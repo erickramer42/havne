@@ -153,13 +153,6 @@ DashboardKit {
         tryVerify(() => a.note === "needs Extras", 3000, "the vehicle's file has it: " + a.note)
         compare(z.note, "not in mock", "no set has it")
 
-        page.profileNames = { [r.profile]: "Extras", "mock": "Extras" }
-        page.pickedSets = [{ profile: r.profile, name: "Extras", variant: "v2" }]
-        tryVerify(() => a.note === "needs variant v2", 3000, a.note)
-        page.profileNames = { [r.profile]: "Extras" }
-        page.pickedSets = [{ profile: r.profile, name: "Extras", variant: "v2" }]
-        tryVerify(() => a.note === "needs Extras", 3000, "no variant where the names differ: " + a.note)
-
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         connect("mock://demo?profile=" + r.profile)

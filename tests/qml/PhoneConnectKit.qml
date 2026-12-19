@@ -96,7 +96,7 @@ PhoneKit {
         verify(!find(list, "connectPickHint").visible)
     }
 
-    function test_withoutThePermissionTheListAsks() {
+    function test_withoutThePermissionTheListAsksAndWithoutScanningOffersRefresh() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM1"])
         compare(list.bluetoothAsks, 0, "nothing asked at the list's first show")
@@ -119,23 +119,13 @@ PhoneKit {
         verify(!find(list, "connectRefresh").visible, "a phone scans, so no Refresh")
         verify(find(list, "connectBluetoothNone").visible && find(list, "connectScan").visible,
                "nothing paired: where to pair, and Scan")
-        find(main.contentItem, "settingsPage").bluetoothAdapters =
-            [{ name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" }]
-        tryVerify(() => !find(list, "connectBluetoothNone").visible, 2000, "one paired: its row instead")
-        list.bluetoothAvailable = false
-        list.bluetoothPermission = "unavailable"
-    }
-
-    function test_withoutScanningTheNoneNoticeOffersRefresh() {
-        const main = phoneMain()
-        const list = connectListOn(main, [])
-        list.bluetoothAvailable = true
-        list.bluetoothPermission = "granted"
         list.bluetoothScan = false
         list.bluetoothPairing = "your system's Bluetooth settings"
+        find(main.contentItem, "settingsPage").bluetoothAdapters =
+            [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
         verify(waitForPolish(main), "laid out")
         const none = find(list, "connectBluetoothNone")
-        verify(none.visible, "nothing paired: where to pair")
+        verify(none.visible, "nothing paired but a headset: where to pair")
         compare(none.text, "Pair an adapter in your system's Bluetooth settings, then Refresh")
         verify(!find(list, "connectScan").visible, "no BLE scan to offer")
         const refresh = find(list, "connectRefresh")
@@ -143,11 +133,14 @@ PhoneKit {
         const before = list.bluetoothAsks
         mouseClick(refresh)
         compare(list.bluetoothAsks, before + 1, "a tap lists again")
+        find(main.contentItem, "settingsPage").bluetoothAdapters =
+            [{ name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" }]
+        tryVerify(() => !none.visible, 2000, "one paired: its row instead")
         list.bluetoothAvailable = false
         list.bluetoothPermission = "unavailable"
     }
 
-    function test_theDemoRowIsAlwaysThereAndNeverTheDefault() {
+    function test_theDemoRowIsNeverTheDefaultAndASoleAdapterIs() {
         const main = phoneMain()
         Theme.developerMode = false
         const list = connectListOn(main, [])
@@ -161,9 +154,19 @@ PhoneKit {
         const go = find(list, "connectGo")
         compare(go.text, "Connect")
         verify(!go.enabled && !go.highlighted, "the demo is never chosen by default")
-        mouseClick(find(list, "connectOther"))
-        tryCompare(main, "currentPage", main.settingsPage, 2000)
-        verify(!Bridge.connecting && !Bridge.connected, "nothing to connect to")
+        try {
+            find(main.contentItem, "settingsPage").serialPorts = [{ name: "COM9", device: "" }]
+            tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "the port and the demo")
+            compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data")
+            compare(list.chosen, "elm327://COM9", "the one adapter")
+            verify(find(list, "connectRow_0").checked, "its row marked")
+            verify(go.enabled && go.highlighted && go.text === "Connect", "one tap connects")
+            find(main.contentItem, "settingsPage").serialPorts =
+                [{ name: "COM9", device: "" }, { name: "COM8", device: "" }]
+            tryCompare(list, "chosen", "", 2000, "two: none chosen")
+        } finally {
+            Theme.developerMode = false
+        }
     }
 
     function test_otherPairedDevicesSitUnderAFold() {
@@ -192,19 +195,6 @@ PhoneKit {
         verify(findChild(list, "connectRow_2") !== null, "the picked row stays")
     }
 
-    function test_onlyOtherPairedDevicesStillAskForAnAdapter() {
-        const main = phoneMain()
-        const list = connectListOn(main, [])
-        list.bluetoothAvailable = true
-        list.bluetoothPermission = "granted"
-        find(main.contentItem, "settingsPage").bluetoothAdapters =
-            [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-        verify(waitForPolish(main), "laid out")
-        tryVerify(() => find(list, "connectBluetoothNone").visible, 2000, "where to pair, with a headset only")
-        list.bluetoothAvailable = false
-        list.bluetoothPermission = "unavailable"
-    }
-
     function test_aRecentAddressOfAListedDeviceTakesItsName() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM9?profile=raw"])
@@ -215,25 +205,6 @@ PhoneKit {
         compare(find(row, "connectRowKind").text, "ELM327 adapter")
         compare(list.recentRows[0].detail.indexOf("elm327://COM9") >= 0, true, "the address is its detail")
         compare(find(list, "connectAdapters").visible, true)
-    }
-
-    function test_aSoleAdapterIsChosen() {
-        const main = phoneMain()
-        const list = connectListOn(main, [])
-        try {
-            find(main.contentItem, "settingsPage").serialPorts = [{ name: "COM9", device: "" }]
-            tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "the port and the demo")
-            compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data")
-            compare(list.chosen, "elm327://COM9", "the one adapter")
-            verify(find(list, "connectRow_0").checked, "its row marked")
-            const go = find(list, "connectGo")
-            verify(go.enabled && go.highlighted && go.text === "Connect", "one tap connects")
-            find(main.contentItem, "settingsPage").serialPorts =
-                [{ name: "COM9", device: "" }, { name: "COM8", device: "" }]
-            tryCompare(list, "chosen", "", 2000, "two: none chosen")
-        } finally {
-            Theme.developerMode = false
-        }
     }
 
     function test_twoRecentsOnOneAdapterReadDifferentOnAPhone() {
@@ -297,7 +268,7 @@ PhoneKit {
         compare(find(find(again, "connectRow_2"), "connectRowAddress").text, "mock://older")
     }
 
-    function test_theConnectListWaitsWhileASessionStartsOrEnds() {
+    function test_theConnectListWaitsWhileASessionStartsOrEndsAndOtherAddressOpensSettings() {
         const main = phoneMain()
         const dash = find(main.contentItem, "dashboardPage")
         const list = connectListOn(main, ["mock://demo"])
@@ -320,6 +291,10 @@ PhoneKit {
         compare(find(back, "connectGo").text, "Disconnecting…")
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         tryVerify(() => find(back, "connectGo").enabled, 2000, "and it's ready again")
+        const settings = find(main.contentItem, "settingsPage")
+        mouseClick(find(back, "connectOther"))
+        tryCompare(main, "currentPage", main.settingsPage, 2000)
+        tryCompare(settings, "shownKey", "connection", 2000)
     }
 
     function test_aRelayStopsTheListsConnect() {
@@ -333,17 +308,10 @@ PhoneKit {
         tryVerify(() => !go.enabled, 2000, "no connect while it runs")
         tryVerify(() => note.visible, 2000, "and the list says why")
         compare(note.text, "Stop the relay to connect")
+        verify(find(list, "connectOther").enabled, "Other address... still opens Settings")
         Relay.stop()
         tryVerify(() => go.enabled, 2000, "and again after")
         verify(!note.visible, "the words go with the relay")
-    }
-
-    function test_aRelayLeavesTheLoneConnectToSettings() {
-        const main = phoneMain()
-        const list = connectListOn(main, [])
-        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
-        tryCompare(Relay, "running", true)
-        verify(find(list, "connectOther").enabled, "Other address... still opens Settings")
     }
 
     function vehicleWith(label, uri) {
@@ -377,7 +345,7 @@ PhoneKit {
         tryVerify(() => rowIs(list, 0, "elm327://COM1"), 2000, "none saved: the newest")
     }
 
-    function test_aTappedRowOutranksTheVehiclesAddress() {
+    function test_aTappedRowOutranksTheVehiclesAddressUntilANewListComes() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
         const list = connectListOn(main, ["elm327://COM1", "elm327://COM2", "elm327://COM3"])
@@ -391,49 +359,16 @@ PhoneKit {
         verify(rowIs(list, 0, "elm327://COM1"), "the same address changes nothing")
         settings.vehicles = vehicleWith("Other car", "elm327://COM3")
         tryVerify(() => rowIs(list, 2, "elm327://COM3"), 2000, "another vehicle's address replaces the tap")
-    }
-
-    function test_aNewListDropsTheTappedRow() {
-        const main = phoneMain()
-        const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, ["mock://first", "mock://second"])
+        settings.vehicles = vehicleWith("No address", "")
         mouseClick(find(list, "connectRow_1"))
-        tryVerify(() => rowIs(list, 1, "mock://second"), 2000, "the tap")
-        settings.connectFromPart.recentUris = ["mock://third", "mock://first", "mock://second"]
-        tryVerify(() => rowIs(list, 0, "mock://third"), 2000, "the newest again")
-        compare(list.chosen, "mock://third")
-    }
-
-    function test_aFailedConnectOffersTheLog() {
-        const main = phoneMain()
-        Theme.developerMode = true
-        const log = find(main.contentItem, "logPage")
-        log.view = "frames"
-        try {
-            const list = connectListOn(main, ["mock://demo?profile=no-such-profile"])
-            const show = find(list, "connectShowLog")
-            verify(!show.visible, "no failure, no Show log")
-            mouseClick(find(list, "connectGo"))
-            tryVerify(() => show.visible, 5000, "Show log beside the bridge's words")
-            verify(show.height >= Theme.touchTarget - 0.5, "a touch's size: " + show.height)
-            const right = show.mapToItem(main.contentItem, show.width, 0).x
-            verify(right <= main.contentItem.width + 0.5, "inside the glass: " + right)
-            mouseClick(show)
-            tryCompare(main, "currentPage", main.logPage, 2000, "the Log")
-            verify(!log.showingFrames, "the activity, not the frames")
-            const text = find(log, "activityLog")
-            compare(text.cursorPosition, text.length, "at its newest line")
-            verify(main.goBack(), "Back is taken")
-            compare(main.currentPage, main.dashboardPage, "back on Dash")
-        } finally {
-            Theme.developerMode = false
-            log.view = "activity"
-        }
+        tryVerify(() => rowIs(list, 1, "elm327://COM2"), 2000, "the tap")
+        settings.connectFromPart.recentUris = ["elm327://COM9", "elm327://COM1", "elm327://COM2", "elm327://COM3"]
+        tryVerify(() => rowIs(list, 0, "elm327://COM9"), 2000, "a new list drops the tap: the newest again")
+        compare(list.chosen, "elm327://COM9")
     }
 
     function test_theLogsBackArrowReturnsWhereTheLogCameFrom_data() {
         return [{ tag: "Settings", from: 6, name: "Back to Settings" },
-                { tag: "Dash", from: 1, name: "Back to Dash" },
                 { tag: "no tab", from: 0, name: "Back to Dash" }]
     }
     function test_theLogsBackArrowReturnsWhereTheLogCameFrom(data) {
@@ -458,32 +393,42 @@ PhoneKit {
             compare(settings.pageKey, "", "Settings' list")
     }
 
-    function test_aFailedConnectFromTheListSaysWhyAndChangesNothing() {
+    function test_aFailedConnectFromTheListSaysWhyOffersTheLogAndChangesNothing() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
-        const refused = "mock://demo?profile=no-such-profile"
-        const list = connectListOn(main, [refused, "mock://demo"])
-        const error = find(list, "connectError")
-        verify(!error.visible, "nothing to say yet")
-        mouseClick(find(list, "connectGo"))
-        tryVerify(() => error.visible && error.text !== "", 5000, "the bridge's words")
-        verify(!Bridge.connected)
-        compare(JSON.stringify(settings.connectFromPart.recentUris), JSON.stringify([refused, "mock://demo"]),
-                "a failed connect writes nothing")
-        const second = find(list, "connectRow_1")
-        mouseClick(second)
-        tryVerify(() => second.checked, 2000)
-        mouseClick(find(list, "connectGo"))
-        tryVerify(() => Bridge.connected, 5000, "the other connects")
-    }
-
-    function test_otherAddressOpensSettingsConnectField() {
-        const main = phoneMain()
-        const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, ["mock://demo"])
-        mouseClick(find(list, "connectOther"))
-        tryCompare(main, "currentPage", main.settingsPage, 2000)
-        tryCompare(settings, "shownKey", "connection", 2000)
+        Theme.developerMode = true
+        const log = find(main.contentItem, "logPage")
+        log.view = "frames"
+        try {
+            const refused = "mock://demo?profile=no-such-profile"
+            const list = connectListOn(main, [refused, "mock://demo"])
+            const show = find(list, "connectShowLog")
+            const error = find(list, "connectError")
+            verify(!show.visible && !error.visible, "no failure, no Show log, nothing to say")
+            mouseClick(find(list, "connectGo"))
+            tryVerify(() => show.visible && error.visible && error.text !== "", 5000, "the bridge's words")
+            verify(!Bridge.connected)
+            compare(JSON.stringify(settings.connectFromPart.recentUris), JSON.stringify([refused, "mock://demo"]),
+                    "a failed connect writes nothing")
+            verify(show.height >= Theme.touchTarget - 0.5, "a touch's size: " + show.height)
+            const right = show.mapToItem(main.contentItem, show.width, 0).x
+            verify(right <= main.contentItem.width + 0.5, "inside the glass: " + right)
+            mouseClick(show)
+            tryCompare(main, "currentPage", main.logPage, 2000, "the Log")
+            verify(!log.showingFrames, "the activity, not the frames")
+            const text = find(log, "activityLog")
+            compare(text.cursorPosition, text.length, "at its newest line")
+            verify(main.goBack(), "Back is taken")
+            compare(main.currentPage, main.dashboardPage, "back on Dash")
+            const second = find(list, "connectRow_1")
+            mouseClick(second)
+            tryVerify(() => second.checked, 2000)
+            mouseClick(find(list, "connectGo"))
+            tryVerify(() => Bridge.connected, 5000, "the other connects")
+        } finally {
+            Theme.developerMode = false
+            log.view = "activity"
+        }
     }
 
     function test_theConnectListGoesInEditModeAndOnTheDesktopForm() {
@@ -533,7 +478,7 @@ PhoneKit {
                + list.height + " tall")
     }
 
-    function test_theReportsPagesTakeSettingsVehicles() {
+    function test_theReportsPagesAndTheDashboardTakeSettingsVehicles() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
         const folder = Harness.recordingFixtures + "/findings"
@@ -542,11 +487,6 @@ PhoneKit {
             picks: [], own: "", baseline: folder }] }
         compare(find(main.contentItem, "diagnosticsPage").baselineFolder, folder)
         compare(find(main.contentItem, "recordingsPage").baselineFolder, folder)
-    }
-
-    function test_theDashboardTakesSettingsPickedSetsAndNames() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
         const settings = find(main.contentItem, "settingsPage")
         const dash = find(main.contentItem, "dashboardPage")
         verify(settings.importPart.importFile(Harness.writeExamplePlugin("main-sets.havne-plugin.json")))
@@ -561,6 +501,7 @@ PhoneKit {
         } finally {
             for (const p of settings.picksPart.pluginList)
                 settings.rowActionsPart.removePlugin(p.sha256)
+            settings.saveVehicles(VehicleBook.empty())
         }
     }
 

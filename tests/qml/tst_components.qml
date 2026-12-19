@@ -145,11 +145,14 @@ TestCase {
         verify(!Qt.colorEqual(h.primary.hoverColor, Theme.primary), "primary hover differs")
         const lighter = h.primary.hoverColor.hslLightness > Theme.primary.hslLightness
         compare(lighter, Theme.primary.hslLightness <= 0.5, "hover direction")
+        sameColor(h.chosen.contentItem.color, Theme.text, "a chosen choice's text")
+        h.quiet.hoverEnabled = true
+        mouseMove(h.quiet, 5, 5)
+        tryVerify(() => h.quiet.hovered)
+        sameColor(h.quiet.background.color, Theme.elevated, "a hovered quiet button")
     }
 
-    function test_aDisabledPrimaryDrawsAsADisabledSecondary_data() { return everyPalette() }
-    function test_aDisabledPrimaryDrawsAsADisabledSecondary(data) {
-        usePalette(data.name)
+    function test_aDisabledPrimaryDrawsAsADisabledSecondary() {
         const h = buttonHost(0)
         h.primary.enabled = false
         sameColor(h.primary.background.color, Theme.elevated, "a disabled primary's fill")
@@ -193,9 +196,7 @@ TestCase {
                "compact keeps its bound")
     }
 
-    function test_aFieldDrawsTheCardsControlsInEveryPalette_data() { return everyPalette() }
-    function test_aFieldDrawsTheCardsControlsInEveryPalette(data) {
-        usePalette(data.name)
+    function test_aFieldDrawsTheCardsControls() {
         const h = fieldHost(0)
         sameColor(h.other.background.color, Theme.elevated, "fill")
         sameColor(h.other.background.border.color, Theme.outline, "border at rest")
@@ -243,18 +244,14 @@ TestCase {
         compare(h.box.indicator.border.width, 1, "a pointer focus leaves the ring off")
     }
 
-    function test_aCheckBoxWithNoTextIsATouchsWidth() {
-        const h = fieldHost(0)
+    function test_aCheckBoxIsATouchSizeAndItsTextTakesTheClick() {
+        const h = fieldHost(48)
         verify(h.bare.width >= Theme.touchTarget, "bare width " + h.bare.width)
         verify(h.box.width > 0 && h.box.contentItem.text !== "", "a box with text keeps its own")
         mouseClick(h.box, h.box.width - 4, h.box.height / 2)
         compare(h.box.checked, true, "a click on the text")
         mouseClick(h.box, 10, h.box.height / 2)
         compare(h.box.checked, false, "a click on the indicator")
-    }
-
-    function test_aCheckBoxIsAPhonesTouchSizeWhereAskedAndWrapsItsText() {
-        const h = fieldHost(48)
         verify(h.box.height >= 48, "height " + h.box.height)
         verify(h.longBox.height > h.box.height, "a long label wraps: " + h.longBox.height)
         verify(h.longBox.contentItem.contentWidth <= h.longBox.width, "inside its width")
@@ -288,10 +285,7 @@ TestCase {
         compare(h.first.background.border.width, 0)
     }
 
-    function test_theRecordingsPagesSwitchesAreOnTheTrack_data() { return everyPalette() }
-    function test_theRecordingsPagesSwitchesAreOnTheTrack(data) {
-        usePalette(data.name)
-        compare(Theme.active, data.name)
+    function test_theRecordingsPagesSwitchesAreOnTheTrack() {
         const page = createTemporaryObject(recordingsMaker, testCase.parent)
         verify(page)
         for (const name of ["importKind_csv", "importKind_candump", "detailView_values",

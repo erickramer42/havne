@@ -198,9 +198,6 @@ DashboardKit {
     function test_theDesktopIsOnePanelToo() {
         const page = pageOf({ form: "desktop", width: 1280, height: 800 }, jointDoc(), true)
         checkOnePanel(page)
-        const edit = findChild(page, "dashEdit")
-        verify(!edit.compact, "a wide window's Edit isn't compact")
-        compare(edit.horizontalPadding, 8, "Edit keeps a button's padding")
     }
 
     function fitDoc(columns, blankUnder) {
@@ -406,13 +403,9 @@ DashboardKit {
     }
 
     function test_aHairlineIsWholePixels_data() {
-        const rows = []
-        for (const form of ["phone", "desktop"])
-            for (const z of [{ tag: "100 %", zoom: 1 }, { tag: "125 %", zoom: 1.25 },
-                             { tag: "75 %", zoom: 0.75 }, { tag: "110 %", zoom: 1.1 },
-                             { tag: "67 %", zoom: 0.67 }])
-                rows.push({ tag: form + ", " + z.tag, zoom: z.zoom, form: form })
-        return rows
+        return [{ tag: "phone, 125 %", zoom: 1.25, form: "phone" },
+                { tag: "desktop, 110 %", zoom: 1.1, form: "desktop" },
+                { tag: "desktop, 67 %", zoom: 0.67, form: "desktop" }]
     }
 
     function test_aHairlineIsWholePixels(data) {

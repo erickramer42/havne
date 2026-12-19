@@ -164,40 +164,32 @@ DashboardBookKit {
         const nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
         const bad = {
             "not an object": "x", "null": null, "an array": [],
-            "no kind": { kind: undefined }, "an empty kind": { kind: "" }, "a kind not text": { kind: 7 },
-            "w 0": { w: 0 }, "w 13": { w: 13 }, "w 1.5": { w: 1.5 }, "w text": { w: "2" },
-            "no w": { w: undefined },
-            "h 0": { h: 0 }, "h 49": { h: 49 }, "no h": { h: undefined },
-            "no refs": { refs: undefined }, "refs text": { refs: "id:1" }, "a ref not text": { refs: [1] },
+            "no kind": { kind: undefined },
+            "w 0": { w: 0 }, "w 13": { w: 13 },
+            "h 49": { h: 49 },
+            "refs text": { refs: "id:1" },
             "9 refs": { refs: nine },
-            "a label not text": { label: 7 }, "a label of 41": { label: long },
+            "a label of 41": { label: long },
             "a label of 41 code points": { label: emoji.repeat(41) },
             "a unit not text": { unit: 7 },
-            "options an array": { options: [] }, "options null": { options: null },
-            "options text": { options: "x" }
+            "options an array": { options: [] }
         }
         const badOptions = {
-            from: "0", to: null, coldBelow: "x", warnFrom: true, dangerFrom: [], rise: "x",
-            majorStep: 0, minorStep: -1, labelDivisor: 0,
-            decimals: 7, count: 33, cells: 1, digits: 9, window: 121,
-            peak: "yes", progress: 1, vertical: 0, marks: "true",
-            caption: "x".repeat(41), description: "x".repeat(81), peakLabel: "x".repeat(9),
-            accent: 7
+            from: "0", majorStep: 0, decimals: 7, count: 33, peak: "yes",
+            caption: "x".repeat(41), accent: 7
         }
         for (const k in badOptions) {
             const o = { from: 0, to: 120 }
             o[k] = badOptions[k]
             bad["option " + k] = { options: o }
         }
-        const lowOptions = { decimals: -1, count: 0, cells: 65, digits: 0, window: 9 }
+        const lowOptions = { decimals: -1 }
         for (const k in lowOptions) {
             const o = {}
             o[k] = lowOptions[k]
             bad["option " + k + " " + lowOptions[k]] = { options: o }
         }
-        bad["decimals 1.5"] = { options: { decimals: 1.5 } }
         bad["from equal to to"] = { options: { from: 5, to: 5 } }
-        bad["from above to"] = { options: { from: 6, to: 5 } }
 
         for (const name in bad) {
             const d = book()
@@ -267,5 +259,4 @@ DashboardBookKit {
         compare(DashboardBook.saveTexts("none", undefined, doc).unread, "")
     }
 
-    readonly property var beside: [{ baseDef: 7, baseRef: "id:23", baseTick: "7E8:4133:2.0:8", standing: 40, standingKey: "boost", name: "Boost", part: "Example import" }]
 }

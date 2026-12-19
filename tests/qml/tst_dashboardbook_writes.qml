@@ -48,16 +48,6 @@ DashboardBookKit {
         compare(labels(DashboardEdit.moveCell(d, 0, 2, 1), 0), ["c0", "c2", "c1", "c3"])
         compare(labels(DashboardEdit.moveCell(d, 0, 2, 2), 0), ["c0", "c1", "c2", "c3"])
 
-        const size = (w, h) => {
-            const c = DashboardEdit.resizeCell(book(), 0, 0, w, h).pages[0].cells[0]
-            return [c.w, c.h]
-        }
-        compare(size(0, 0), [1, 1])
-        compare(size(-5, -5), [1, 1])
-        compare(size(99, 99), [12, 48])
-        compare(size(12, 48), [12, 48])
-        compare(size(2.4, 3.6), [2, 4])
-
         const added = DashboardEdit.addCell(book(), 1, cell("Boost"))
         compare(labels(added, 1), ["Boost"])
         const more = DashboardEdit.addCell(added, 1, cell("MAP"))

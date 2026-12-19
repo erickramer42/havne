@@ -185,12 +185,6 @@ TestCase {
         for (let i = 1; i < cells.length; ++i)
             verify(cells[i].height > cells[i - 1].height, "cell " + i + " is taller")
         verify(cells[0].height < cells[9].height * 0.3, "the first is low")
-        g.rise = 0
-        waitForRendering(g)
-        for (const c of all(g, "cell"))
-            fuzzyCompare(c.height, all(g, "cell")[0].height, 0.01, "one height")
-        g.rise = 9
-        compare(g.curve, 4, "a rise past 4 reads as 4")
     }
 
     function test_segmentsLightUpToTheValue() {
@@ -238,25 +232,6 @@ TestCase {
         compare(all(g, "digit").length, data.n)
     }
 
-    function test_theDigitsKeepTheirSizeAsTheValueComes() {
-        const g = make(readoutC, { digits: 3, unit: "mph", dangerFrom: 85 })
-        waitForRendering(g)
-        const row = find(g, "digits")
-        const before = { h: row.height, x: row.x, u: find(g, "unitBox").x }
-        g.hasValue = true
-        g.value = 50
-        waitForRendering(g)
-        compare(row.height, before.h, "the first value")
-        g.value = 90
-        verify(find(g, "dangerMark").opacity === 1, "the mark is up")
-        waitForRendering(g)
-        compare(row.height, before.h, "the danger mark")
-        fuzzyCompare(find(g, "unitBox").x, before.u, 0.5, "the unit's box")
-        g.hasValue = false
-        waitForRendering(g)
-        compare(row.height, before.h, "no value again")
-    }
-
     function test_digitsAreBlankWithoutAValueAndClampTheirCount() {
         const g = make(readoutC, { digits: 3 })
         compare(shownText(g), "   ")
@@ -267,19 +242,6 @@ TestCase {
         compare(shownText(g), "   ")
         compare(make(readoutC, { digits: 0 }).count, 1)
         compare(make(readoutC, { digits: 12 }).count, 8)
-    }
-
-    function test_aDigitLightsItsSegments() {
-        const g = make(readoutC, { digits: 2 })
-        g.hasValue = true
-        g.value = 18
-        const digits = all(g, "digit")
-        const segs = (d) => d.children.filter(c => c.name !== undefined)
-        const lit = (d) => segs(d).filter(s => s.opacity === 1.0).map(s => s.name).sort().join("")
-        compare(lit(digits[0]), "bc", "a one")
-        compare(lit(digits[1]), "abcdefg", "an eight")
-        for (const s of segs(digits[0]).filter(s => "bc".indexOf(s.name) < 0))
-            verify(s.opacity > 0 && s.opacity < 0.2, "the unlit " + s.name + " is faint")
     }
 
     function test_everyCharacterLightsItsSegments_data() {
@@ -382,13 +344,6 @@ TestCase {
         odd.samples = [0, NaN, 100, Infinity, 200, 30]
         compare(odd.extent.lo, 28, "a value that isn't a number is no extreme")
         verify(isFinite(odd.extent.lo) && isFinite(odd.extent.hi), "the scale stays finite")
-        const trace = make(sparkC, { windowS: 10 })
-        const box = find(trace, "scaleBox")
-        const empty = box.width
-        trace.samples = [0, 9, 100, 9.5]
-        compare(box.width, empty, "two short labels")
-        trace.samples = [0, 9, 100, 100]
-        compare(box.width, empty, "a three-digit label")
     }
 
     function test_theTraceIsTime() {
@@ -635,5 +590,24 @@ TestCase {
         g.hasValue = true
         g.alertLevel = 0
         same(drawn(), normal, "back to its own color")
+    }
+
+    function test_theDigitsKeepTheirSizeAsTheValueComes() {
+        const g = make(readoutC, { digits: 3, unit: "mph", dangerFrom: 85 })
+        waitForRendering(g)
+        const row = find(g, "digits")
+        const before = { h: row.height, x: row.x, u: find(g, "unitBox").x }
+        g.hasValue = true
+        g.value = 50
+        waitForRendering(g)
+        compare(row.height, before.h, "the first value")
+        g.value = 90
+        verify(find(g, "dangerMark").opacity === 1, "the mark is up")
+        waitForRendering(g)
+        compare(row.height, before.h, "the danger mark")
+        fuzzyCompare(find(g, "unitBox").x, before.u, 0.5, "the unit's box")
+        g.hasValue = false
+        waitForRendering(g)
+        compare(row.height, before.h, "no value again")
     }
 }

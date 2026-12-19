@@ -9,8 +9,6 @@ DriveViewKit {
     id: testCase
     name: "DriveView"
 
-    Component { id: spyComponent; SignalSpy {} }
-
     function drivenOnTheFake(knob, value, query) {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -48,17 +46,12 @@ DriveViewKit {
         compare(s.dash.drivePart.driving, false, "and nothing else enters it")
     }
 
-    function test_theDesktopFormHasNoDriveButton() {
-        const s = phoneMain()
-        s.dash.form = "desktop"
-        verify(!find(s.dash, "dashDrive").visible)
-    }
-
     function test_theDesktopFormNeverEnters() {
         dashStore.setValue("phoneDrive", true)
         dashStore.sync()
         const s = phoneMain()
         s.dash.form = "desktop"
+        verify(!find(s.dash, "dashDrive").visible, "no Drive button")
         connect("mock://demo")
         tryCompare(s.main, "currentPage", s.main.dashboardPage, 2000)
         wait(0)
@@ -78,9 +71,11 @@ DriveViewKit {
         verify(!band.visible)
     }
 
-    function test_enterHidesTheBarsAndKeepsTheStatusLine() {
+    function test_enterHidesTheBarsNamesTheLinkOnTheStatusLineAndFillsTheScreen() {
         const s = driven()
         const b = bars(s)
+        const swipe = find(s.dash, "dashPages")
+        const before = swipe.height
         verify(b.head.visible && b.tab.visible, "both show before")
         verify(!find(s.dash, "driveStatusLine").visible, "no line outside the view")
         mouseClick(find(s.dash, "dashDrive"))
@@ -94,19 +89,16 @@ DriveViewKit {
         verify(line.visible, "the status line stays")
         compare(line.height, 28)
         compare(s.stand.visibility, Window.FullScreen, "the system bars go")
-    }
-
-    function test_thePanelReachesTheScreensEdgesAndKeepsItsSeams() {
-        const s = driven()
-        const swipe = find(s.dash, "dashPages")
-        const before = swipe.height
-        enterOn(s)
+        tryCompare(Bridge, "linkState", "ok", 3000)
+        compare(statusWords(s), Theme.linkShortLabel("ok") + "|· " + "mock://demo")
+        compare(find(s.dash, "driveStatusDot").color, Theme.linkColor("ok"))
+        verify(!find(s.dash, "driveStatusRun").visible, "nothing runs, so it never says No log")
+        verify(waitForPolish(s.main), "laid out")
         verify(swipe.height > before + 100, "more height: " + before + " to " + swipe.height)
         compare(swipe.y, 28, "right under the status line")
         const surface = find(s.dash, "dashPanelSurface")
         tryVerify(() => surface.width > 0, 2000, "the panel is laid out")
-        const left = surface.mapToItem(s.main.contentItem, 0, 0).x
-        compare(left, 0, "to the left edge")
+        compare(surface.mapToItem(s.main.contentItem, 0, 0).x, 0, "to the left edge")
         compare(surface.width, s.main.contentItem.width, "and the whole width")
         compare(surface.radius, 0, "square corners at the screen's edge")
         compare(surface.border.width, 0, "no edge of its own")
@@ -138,16 +130,7 @@ DriveViewKit {
         return find(s.dash, "driveStatusWord").text + "|" + find(s.dash, "driveStatusAddress").text
     }
 
-    function test_theStatusLineNamesTheStateAndTheAddress() {
-        const s = driven("mock://demo?profile=mock")
-        enterOn(s)
-        tryCompare(Bridge, "linkState", "ok", 3000)
-        compare(statusWords(s), Theme.linkShortLabel("ok") + "|· " + "mock://demo")
-        compare(find(s.dash, "driveStatusDot").color, Theme.linkColor("ok"))
-        verify(!find(s.dash, "driveStatusRun").visible, "nothing runs, so it never says No log")
-    }
-
-    function test_theStatusLineShowsALog() {
+    function test_theStatusLineShowsALogAndItsStop() {
         const s = driven()
         enterOn(s)
         tryVerify(() => Bridge.signalModel.subscribedCount > 0, 3000, "signals ticked")
@@ -161,18 +144,6 @@ DriveViewKit {
         const detail = find(s.dash, "driveStatusDetail")
         compare(detail.detail, s.main.logSizeText(Bridge.logBytes))
         compare(detail.visible, detail.detail !== "")
-        compare(s.main.logSizeText(104857), "", "none under 0.1 MB")
-        compare(s.main.logSizeText(104858), "0.1 MB")
-        Bridge.stopLog()
-        tryCompare(Bridge, "logActive", false, 5000)
-    }
-
-    function test_stopLogSaysSoOnTheStatusLineAlone() {
-        const s = driven()
-        enterOn(s)
-        tryVerify(() => Bridge.signalModel.subscribedCount > 0, 3000, "signals ticked")
-        compare(Bridge.startLog(), true)
-        tryCompare(Bridge, "logActive", true, 3000)
         const run = find(s.dash, "driveStatusRun")
         Bridge.stopLog()
         tryCompare(run, "text", qsTr("Log ended"), 5000)
@@ -221,7 +192,7 @@ DriveViewKit {
         compare(find(s.dash, "driveStatusDetail").text, "· 2 marks")
     }
 
-    function test_aTapRevealsTheBarsOverTheGauges() {
+    function test_aTapRevealsTheBarsOverTheGaugesAndTheyHideAfterTheDelay() {
         const s = driven()
         enterOn(s)
         const swipe = find(s.dash, "dashPages")
@@ -234,12 +205,6 @@ DriveViewKit {
         verify(!b.head.visible, "the header stays hidden")
         compare(swipe.height, height, "the gauges don't reflow")
         compare(find(s.dash, "driveExit").text, qsTr("Exit drive"))
-    }
-
-    function test_theBarsHideAfterTheDelay() {
-        const s = driven()
-        enterOn(s)
-        revealedOn(s)
         const timer = hideTimer(s)
         verify(timer.running, "the delay runs")
         compare(timer.interval, 4000, "the default")

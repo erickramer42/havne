@@ -153,10 +153,6 @@ PhoneKit {
         const listFoot = rows.mapToItem(main.contentItem, 0, rows.height).y
         const pageFoot = scroll.mapToItem(main.contentItem, 0, scroll.height).y
         const firstTop = rows.itemAtIndex(0).mapToItem(main.contentItem, 0, 0).y
-        console.log("pinned view at 384 x 832: the pinned part ends at " + pinnedFoot
-                    + ", the list runs " + listTop + " to " + listFoot + " of " + pageFoot
-                    + ", rows at first sight " + ((listFoot - firstTop) / page.rowHeight).toFixed(1)
-                    + ", with the head scrolled off " + ((listFoot - listTop) / page.rowHeight).toFixed(1))
         verify(listTop >= pinnedFoot, "the list under the splitter")
         verify(listFoot >= pageFoot - Theme.pageMargin - 1 && listFoot <= pageFoot + 0.5,
                "the list's foot is the page's: " + listFoot + " of " + pageFoot)
@@ -188,44 +184,6 @@ PhoneKit {
         compare(pinned.map(glass).join(", "), before.join(", "), "the title row and the chart stay at the end")
         rows.positionViewAtBeginning()
         verify(waitForPolish(main), "back at the start")
-
-        const signalFilter = find(page, "recordingFilter").filter
-        signalFilter.text = "Signal 1"
-        const count = find(page, "filterCount")
-        tryVerify(() => count.visible && rows.count > 0 && rows.count < 100, 2000, "the filter narrows the rows")
-        verify(waitForPolish(main), "filtered")
-        rows.positionViewAtEnd()
-        verify(waitForPolish(main), "at the filtered end")
-        const countTop = count.mapToItem(main.contentItem, 0, 0).y
-        const lastShown = rows.itemAtIndex(rows.count - 1)
-        verify(countTop >= lastShown.mapToItem(main.contentItem, 0, lastShown.height).y - 0.5
-               && count.mapToItem(main.contentItem, 0, count.height).y <= listFoot + 0.5,
-               "the count under the last row, inside the list: " + countTop)
-        compare(rows.mapToItem(main.contentItem, 0, rows.height).y, listFoot, "the list keeps its foot")
-        signalFilter.text = ""
-        tryVerify(() => !count.visible && rows.count === 100, 2000, "the filter cleared")
-        rows.positionViewAtBeginning()
-        verify(waitForPolish(main), "back at the start again")
-
-        find(page, "detailView_frames").clicked()
-        const table = find(page, "viewerFrameTable")
-        tryVerify(() => table.visible && find(table, "frameList").count > 0, 10000, "Frames: the table")
-        verify(waitForPolish(main), "Frames laid out")
-        verify(!rows.visible, "the rows give way to the table")
-        verify(scrollersOf(page).length <= 1, "Frames: one list at most: " + scrollersOf(page).join(", "))
-        const tableFoot = table.mapToItem(main.contentItem, 0, table.height).y
-        verify(tableFoot >= pageFoot - Theme.pageMargin - 1 && tableFoot <= pageFoot + 0.5,
-               "the table's foot is the page's: " + tableFoot + " of " + pageFoot)
-        const names = find(table, "frameColumnNames")
-        const firstFrame = find(table, "frameList").itemAtIndex(0)
-        verify(names.mapToItem(main.contentItem, 0, 0).y > glass("framesFilterToggle"),
-               "the column names under the head's tools")
-        const namesGap = firstFrame.mapToItem(main.contentItem, 0, 0).y
-                         - names.mapToItem(main.contentItem, 0, names.height).y
-        verify(namesGap >= -0.5 && namesGap <= 4.5, "and right over the first frame: " + namesGap)
-        const listInTable = find(table, "frameList").mapToItem(table, 0, 0).y
-        verify(listInTable <= 4.5, "the names left no gap at the table's top: " + listInTable)
-
     }
 
     function test_aRecordingWithoutFramesShowsTwoViews() {

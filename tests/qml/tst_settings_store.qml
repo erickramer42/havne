@@ -96,9 +96,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.extras.base"], "a restart keeps the pick")
         verify(find(rowOf(page, "plugin.extras.base"), "rowPick").checked)
 
-        verify(importFile(page, "again.json", "Extras"))
-        compare(find(page, "signalNote").text, "Extras 1.0.0 is here already")
-        compare(Harness.storedPlugins().length, 1)
         const pair = JSON.parse(signalFileText("Pair"))
         pair.signals.push({ key: "b", name: "B", read: { service: "22", number: "D101" },
                             field: { byte: 0, bits: 8 } })

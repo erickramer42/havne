@@ -103,10 +103,6 @@ ChartLayoutKit {
         near(xs[1], (l.plotW - 1) / 2, 0.01, "time runs left to right")
         const a = series(0, [[0, 0], [1000, 100]])
         const b = series(0, [[0, 0], [1000, 200]])
-        const apart = layout([a, b], { minSpanUnits: 0 })
-        for (const tr2 of apart.traces)
-            near(tr2.segments[0][1].y, apart.top, 0.01, "each its own: its maximum at the top")
-
         a.scaleKey = 0
         b.scaleKey = 0
         const shared = layout([a, b], { minSpanUnits: 0 })

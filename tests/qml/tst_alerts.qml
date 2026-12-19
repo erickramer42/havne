@@ -109,23 +109,6 @@ TestCase {
                 "stale", "a stale term says so before its state")
     }
 
-    function test_aSignalNotInTheProfileIsSaidInWords() {
-        save([rpm("missing", "Not in the mock", { signal: ["key:not_here"], unit: "kPa", above: 300 }),
-              rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        page.connectPart.uriField.text = "mock://demo"
-        find(page, "settingsAlertsPart").refreshRows()
-        const row = rowOf(page, 0)
-        compare(wordsOf(row, "alertSummary"), "a signal not in this profile above 300 kPa")
-        compare(row.Accessible.description, "key:not_here")
-        compare(wordsOf(rowOf(page, 1), "alertSummary"), "RPM above 6000 RPM")
-        compare(rowOf(page, 1).Accessible.description, "")
-        row.clicked()
-        const term = find(termOf(editorOf(page), 0), "alertTermSignal")
-        compare(term.text, "a signal not in this profile")
-        compare(term.Accessible.description, "key:not_here")
-    }
-
     function test_anImperialLevelReadsInItsSignalsDecimals() {
         save([rpm("fast", "Fast", { signal: ["id:3001"], unit: "km/h", above: 20 })])
         Bridge.unitSystem = 1
@@ -480,4 +463,20 @@ TestCase {
         compare(stored().conditions.map(c => c.key), ["one"], "the file is replaced at once")
     }
 
+    function test_aSignalNotInTheProfileIsSaidInWords() {
+        save([rpm("missing", "Not in the mock", { signal: ["key:not_here"], unit: "kPa", above: 300 }),
+              rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
+        const page = settingsOf()
+        page.connectPart.uriField.text = "mock://demo"
+        find(page, "settingsAlertsPart").refreshRows()
+        const row = rowOf(page, 0)
+        compare(wordsOf(row, "alertSummary"), "a signal not in this profile above 300 kPa")
+        compare(row.Accessible.description, "key:not_here")
+        compare(wordsOf(rowOf(page, 1), "alertSummary"), "RPM above 6000 RPM")
+        compare(rowOf(page, 1).Accessible.description, "")
+        row.clicked()
+        const term = find(termOf(editorOf(page), 0), "alertTermSignal")
+        compare(term.text, "a signal not in this profile")
+        compare(term.Accessible.description, "key:not_here")
+    }
 }

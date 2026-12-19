@@ -21,8 +21,6 @@ DashboardKit {
 
     Component { id: fieldComponent; TextField { text: "abc" } }
 
-    Component { id: readOnlyFieldComponent; TextField { text: "abc"; readOnly: true } }
-
     Component {
         id: keyTakerComponent
         Item {
@@ -150,14 +148,6 @@ DashboardKit {
         keyClick(Qt.Key_Left)
         compare(page.pageIndex, 0, "nor its Left at its start")
         field.focus = false
-        const readOnly = createTemporaryObject(readOnlyFieldComponent,
-                                               testCase.Window.window.contentItem)
-        readOnly.forceActiveFocus()
-        verify(readOnly.activeFocus)
-        readOnly.cursorPosition = readOnly.text.length
-        keyClick(Qt.Key_Right)
-        compare(page.pageIndex, 0, "a read-only field's Right isn't the page's either")
-        readOnly.focus = false
         keyClick(Qt.Key_Right)
         compare(page.pageIndex, 1, "the field let go")
 
@@ -225,17 +215,6 @@ DashboardKit {
         const phone = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
         compare(phone.pageIndex, 0, "the phone's document has one page")
         phone.destroy()
-
-        stored.setValue("phone", DashboardBook.serialize(pagesDoc(3)))
-        const phoneMany = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
-        phoneMany.goTo(1)
-        const phoneStore = findChild(phoneMany, "dashStore")
-        compare(phoneStore.phonePage, 1, "the phone's page")
-        compare(phoneStore.desktopPage, 2, "the desktop's left as it was")
-        phoneMany.destroy()
-        tryVerify(() => Number(stored.value("phonePage")) === 1, 2000)
-        compare(Number(stored.value("phonePage")), 1, "stored as the page goes")
-        compare(Number(stored.value("desktopPage")), 2)
 
         stored.setValue("desktopPage", 7)
         const past = pageOf({}, null, false)

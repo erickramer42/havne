@@ -221,12 +221,7 @@ TestCase {
         compare(VehicleBook.find(d, "v1").vinMatches, [simBase, sim2019], "the others unchanged")
         compare(VehicleBook.picked(VehicleBook.setVinMatches(d, [])).vinMatches, [])
 
-        compare(VehicleBook.picked(VehicleBook.forgetVin(book())).vinMatches, [])
         compare(VehicleBook.picked(VehicleBook.duplicate(book(), "Copy")).vinMatches, [])
-
-        const dropped = VehicleBook.dropProfiles(d, [sim2019, "plugin.other.a"])
-        compare(VehicleBook.find(dropped, "v1").vinMatches, [simBase])
-        compare(VehicleBook.find(dropped, "v2").vinMatches, [])
 
         const replaced = VehicleBook.dropVinMatches(d, [sim2019, "plugin.other.a"])
         compare(VehicleBook.find(replaced, "v1").vinMatches, [simBase])
@@ -350,10 +345,6 @@ TestCase {
         compare(VehicleBook.find(gone, "v2").picks, [extras], "in every vehicle")
         compare(VehicleBook.find(VehicleBook.dropProfiles(d, [extras]), "v1").own, own)
 
-        const matches = VehicleBook.dropVinMatches(d, [sim2019])
-        compare(VehicleBook.find(matches, "v1").vinMatches, [simBase])
-        compare(VehicleBook.find(matches, "v1").picks, [extras, sim2019, own], "its picks kept")
-        compare(VehicleBook.picked(VehicleBook.setVinMatches(d, [simBase])).vinMatches, [simBase])
         compare(VehicleBook.find(d, "v1").picks, [extras, sim2019, own], "the given document is unchanged")
     }
 

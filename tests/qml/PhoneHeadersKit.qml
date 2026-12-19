@@ -77,24 +77,6 @@ PhoneKit {
         compare(main.currentPage, livePage, "still on Live")
     }
 
-    function test_aConnectFromOtherAddressReturnsToDash() {
-        const main = phoneMain()
-        const settings = find(main.contentItem, "settingsPage")
-        main.gotoPage(main.dashboardPage)
-        main.openConnectFromDash()
-        compare(main.currentPage, main.settingsPage)
-        settings.connectPart.uriField.text = "mock://demo"
-        settings.connectFromPart.requestConnect("mock://demo")
-        tryCompare(main, "currentPage", main.dashboardPage, 10000, "back on Dash with the gauges")
-        verify(!settings.backLeaves)
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        main.gotoPage(main.dashboardPage)
-        main.openConnectFromDash()
-        find(find(settings, "settingsConnectionPage"), "settingsBack").clicked()
-        compare(main.currentPage, main.dashboardPage, "the arrow does what Back does")
-    }
-
     function test_thePhonesStatusAndProfileRow() {
         const main = phoneMain()
         const word = find(main.contentItem, "linkPillText")
@@ -183,7 +165,7 @@ PhoneKit {
         verify(header.highlighted, "primary elsewhere")
     }
 
-    function test_aLogRoundTripKeepsBackGoingToTheSender() {
+    function test_aConnectFromOtherAddressAndALogRoundTripKeepBackGoingToTheSender() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
         main.gotoPage(main.dashboardPage)
@@ -200,6 +182,18 @@ PhoneKit {
         verify(main.goBack(), "Back is taken")
         compare(main.currentPage, main.dashboardPage, "where it came from, not the Log")
         verify(!settings.backLeaves, "and the flag is spent")
+        main.openConnectFromDash()
+        compare(main.currentPage, main.settingsPage)
+        settings.connectPart.uriField.text = "mock://demo"
+        settings.connectFromPart.requestConnect("mock://demo")
+        tryCompare(main, "currentPage", main.dashboardPage, 10000, "back on Dash with the gauges")
+        verify(!settings.backLeaves)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+        main.gotoPage(main.dashboardPage)
+        main.openConnectFromDash()
+        find(find(settings, "settingsConnectionPage"), "settingsBack").clicked()
+        compare(main.currentPage, main.dashboardPage, "the arrow does what Back does")
     }
 
     function checkedTabs(bar) {
@@ -245,6 +239,16 @@ PhoneKit {
         main.width = 1400
         tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar again")
         compare(main.currentPage, main.dashboardPage, "and the page stays")
+        const labels = []
+        function walk(item) {
+            if (item.label !== undefined && item.active !== undefined)
+                labels.push(item.label)
+            for (const c of item.children)
+                walk(c)
+        }
+        walk(main.contentItem)
+        verify(labels.indexOf("Activity") >= 0, "the sidebar lists Activity: " + labels)
+        verify(labels.indexOf("Log") < 0, "no Log entry: " + labels)
     }
 
     function test_theStatusReadsTheStateAndTheAddress_data() {
@@ -280,21 +284,5 @@ PhoneKit {
         verify(address.truncated, "the address elides")
         verify(!state.truncated && state.width >= state.implicitWidth - 0.5, "the word doesn't")
         compare(pastTheEdge(row, main.contentItem, []).length, 0, "the row fits")
-    }
-
-    function test_theSidebarNamesTheActivityPage() {
-        const main = mainAt(1400, 800)
-        verify(waitForPolish(main), "laid out")
-        tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar shows")
-        const labels = []
-        function walk(item) {
-            if (item.label !== undefined && item.active !== undefined)
-                labels.push(item.label)
-            for (const c of item.children)
-                walk(c)
-        }
-        walk(main.contentItem)
-        verify(labels.indexOf("Activity") >= 0, "the sidebar lists Activity: " + labels)
-        verify(labels.indexOf("Log") < 0, "no Log entry: " + labels)
     }
 }

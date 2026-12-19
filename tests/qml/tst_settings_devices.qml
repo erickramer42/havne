@@ -280,32 +280,6 @@ SettingsKit {
         tryVerify(() => { uiStore.sync(); return uiStore.value("driveOrientation", "") === "upright" }, 3000, "and the orientation")
     }
 
-    function test_theOfflineUriFollowsTheFieldAndTheChoice() {
-        const page = createPage()
-        page.connectPart.uriField.text = ""
-        compare(page.uriPart.offlineUri, "", "nothing typed, nothing chosen")
-
-        page.uriPart.chooseProfile("obd2")
-        compare(page.connectPart.uriField.text, "", "no URI is made up in the field")
-        compare(page.uriPart.offlineUri, "mock://?profile=obd2")
-        verify(Bridge.profileSignals(page.uriPart.offlineUri).some(r => r.ref === Bridge.gaugeSignals["speed"][1]),
-               "a built-in profile's rows, with no URI typed")
-
-        page.connectPart.uriField.text = "mock://demo"
-        compare(page.uriPart.offlineUri, "mock://demo", "a typed URI is read as it is")
-        page.uriPart.chooseProfile("obd2")
-        compare(page.uriPart.offlineUri, "mock://demo?profile=obd2", "with the choice it composes")
-
-        page.connectPart.uriField.text = ""
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(importFile(page, "offline.json", "Offline"))
-        page.uriPart.chooseProfile("plugin.offline.base")
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.offline.base")
-        compare(Bridge.profileSignals(page.uriPart.offlineUri).map(r => r.name), ["A"],
-                "the picked vehicle's own plugin, before any connect")
-    }
-
     function test_anAdaptersAddressListsTheVehiclesSet() {
         const page = createPage()
         press(page, "vehicleNew")

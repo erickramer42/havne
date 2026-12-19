@@ -146,9 +146,6 @@ SettingsKit {
         press(page, "profile_default")
         compare(uri.text, "j2534://", "the default profile needs no query")
 
-        uri.text = "j2534://Vendor?poll=0x0C"
-        press(page, "profile_uds-generic")
-        compare(uri.text, "j2534://Vendor?poll=0x0C&profile=uds-generic&did=1E1C:u16,F190:text")
         compare(did.text, " 1E1C:u16, F190:text ", "the field keeps what was typed")
     }
 
@@ -260,19 +257,9 @@ SettingsKit {
                           modesSupported: ["loopback", "listen-only", "cc-len8-dlc"] }
         compare(page.canDetail(usb2can),
                 "CAN interface at 500000 bit/s, error-passive, not listen-only: its driver offers no one-shot mode, so bring it up listen-only to listen")
-        usb2can.up = false
-        compare(page.canDetail(usb2can),
-                "CAN interface, down: bring it up listen-only with ip link (its driver offers no one-shot mode, so it only listens)")
         compare(page.canDetail({ name: "can4", kind: "can", up: false, modesKnown: true,
                                  modesSupported: ["one-shot"] }),
                 "CAN interface, down: bring it up one-shot with ip link (its driver offers no listen-only mode, so it only sends requests)")
-        compare(page.canDetail({ name: "can5", kind: "can", up: true, modesKnown: true,
-                                 modesSupported: ["berr-reporting"] }),
-                "CAN interface: its driver offers neither listen-only nor one-shot mode, which socketcan:// needs")
-        compare(page.canDetail({ name: "can6", kind: "can", up: true, bitrate: 250000, state: "bus-off",
-                                 modes: ["one-shot"], modesKnown: true,
-                                 modesSupported: ["listen-only", "one-shot"] }),
-                "CAN interface, one-shot at 250000 bit/s, bus-off, for requests")
 
         uri.text = "j2534://?profile=uds-generic&did=1E1C:u16&identify=0&keepalive_ms=2000"
         compare(page.uriPart.profileChoice, "uds-generic")

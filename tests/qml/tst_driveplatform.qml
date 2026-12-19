@@ -46,6 +46,10 @@ TestCase {
         tryCompare(PhoneWindow, "keepScreenOn", false)
         a.active = true
         tryCompare(PhoneWindow, "keepScreenOn", true, 3000, "and it's asked again on return")
+        const desktop = awake({ mobile: false })
+        desktop.connected = true
+        desktop.dashShown = true
+        compare(desktop.wanted, false, "the desktop form never asks")
     }
 
     function test_powerIsReadOnTheTimerOnlyWhileItMatters() {
