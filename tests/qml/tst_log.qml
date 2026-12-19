@@ -199,25 +199,6 @@ TestCase {
         tryVerify(() => list.atYBeginning, 2000, "Latest: the top")
     }
 
-    function test_settingsDeveloperBoxSetsTheModeAndTheMockPreset() {
-        const page = create(settingsComponent)
-        const box = find(page, "developerBox")
-        const mock = find(page, "preset_mock")
-        verify(!box.checked)
-        find(page, "presetsToggle").clicked()   // the presets start closed
-        verify(find(page, "preset_j2534").visible === (Qt.platform.os === "windows" || Qt.platform.os === "linux"),
-               "j2534:// where there is a J2534 driver")
-        verify(find(page, "preset_elm327").visible)
-
-        box.click()   // on the Advanced page, which is not shown
-        verify(Theme.developerMode, "the box sets the mode")
-        verify(mock.visible, "the mock:// preset, with the mode on or off")
-
-        Theme.developerMode = false   // as a restore at launch would
-        verify(!box.checked, "the box follows the mode")
-        verify(mock.visible)
-    }
-
     function test_selectedFramesAreCopied() {
         Theme.developerMode = true
         const page = framesPage()

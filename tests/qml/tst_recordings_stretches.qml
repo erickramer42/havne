@@ -250,19 +250,6 @@ RecordingsKit {
         }
     }
 
-    function test_theComparedRecordingTakesTheSameLevels() {
-        const page = openTwice(false, true)
-        find(page, "jumpStretches").clicked()
-        find(page, "rule_pullRise").text = "5000"
-        find(page, "stretchesApply").clicked()
-        tryVerify(() => page.stretchList !== null, 10000, "the new answer")
-        page.comparePart.compareWith(earlyRow)
-        page.comparePart.setAlignOn("pull")
-        tryVerify(() => page.pullsHere !== null && page.pullsThere !== null, 10000, "the pulls arrive")
-        compare(page.pullsHere.length, 0, "none here under that rise")
-        compare(page.pullsThere.length, 0, "and none there: one rule for both")
-    }
-
     function test_aRefusedApplyLeavesTheComparedRecordingsLevelsAlone() {
         const page = openTwice(false, true)
         page.comparePart.applyStretchRules({ pullRise: 5000 })

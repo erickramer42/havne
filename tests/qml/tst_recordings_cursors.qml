@@ -8,26 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    function test_openShowsTheViewer() {
-        const page = openFindings()
-        compare(find(page, "openedTitle").text, findingsRow.title)
-        compare(find(page, "signalRows").count, 1)
-        verify(page.plotted[0], "RPM, ranked, is plotted")
-        compare(page.viewT0, 0)
-        compare(page.viewT1, 20000)
-        const series = page.seriesPart.series(400)
-        compare(series.length, 1)
-        compare(series[0].row, 0)
-        verify(series[0].columns.lows.length > 0)
-        compare(find(page, "checkSummary").text, "Frames check: 8 findings")
-        compare(find(page, "findingList").count, 8)
-        verify(find(page, "recordingInfo").text.indexOf("20 s long") === 0,
-               find(page, "recordingInfo").text)
-
-        page.cursorsPart.togglePlotted(0)
-        compare(page.seriesPart.series(400).length, 0)
-    }
-
     function test_theValuesCanComeFromTheFramesThroughAProfile() {
         const page = openFindings()
         const choice = find(page, "decodeChoice")

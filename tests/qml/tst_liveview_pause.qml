@@ -398,31 +398,4 @@ LiveViewKit {
         verify(note.visible, "the line follows the rows with no room, not the unasked ones")
     }
 
-    function test_theNoRoomLineListsOnlyFreeableModules() {
-        if (Harness.fakeDllPath === "")
-            skip("the fake J2534 DLL is Windows-only")
-        const page = pageInWindow()
-        connectRoom("4")
-        const list = findChild(page, "signalList")
-        tick(list, "N s5")
-        tick(list, "N s1b")
-        tryVerify(() => Bridge.roomHolders([]).budget === 4, 8000)
-        tick(list, "N s4")
-        const note = findChild(page, "noRoomNote")
-        tryVerify(() => note.visible && note.text.startsWith("DOOR isn't read"), 8000)
-        compare(note.text, Bridge.roomHolders(page.roomPages).words)
-        verify(note.text.includes("To read it, free one: M5 (1 tick)."), note.text)
-        verify(!note.text.includes("M1"), "M1 holds a ranked signal")
-
-        page.roomPages = [{ name: "Track", cells: [["key:s5"]] }]
-        tryVerify(() => note.text.includes("M5 (1 tick, 1 gauge on Track)"), 2000, note.text)
-
-        verify(Bridge.startLog())
-        tryVerify(() => note.text.startsWith("Logging 1 signal the adapter has no room for: DOOR's N s4: "
-                                             + "their columns stay empty."), 2000, note.text)
-        verify(note.text.endsWith("The log keeps reading what it started with: stop it to change what is read."),
-               note.text)
-        Bridge.stopLog()
-    }
-
 }

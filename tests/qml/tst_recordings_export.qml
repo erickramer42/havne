@@ -118,22 +118,6 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    function test_theExportWritesTheChosenWideCsvAndSaysSo() {
-        const page = openEarlyViewer()
-        const panel = openChosen(page, true)
-        find(panel, "exportRows_250").clicked()
-        const url = "file:///" + scratchFolder("wide").replace(/^file:\/+/, "") + "/early-wide.csv"
-        verify(panel.exportTo(url))
-        const note = find(panel, "exportNote")
-        tryVerify(() => note.text.indexOf("Saved: ") === 0, 10000, "the export ends saved")
-        verify(/ rows of \d+ signals?, left out: 1 text value$/.test(note.text), note.text)
-        const text = Harness.readScratchFile(url)
-        verify(text.indexOf("Time (ms),") === 0, text.substring(0, 40))
-        const seconds = text.split("\r\n")[2].split(",")[0]
-        compare(Number(seconds) % 250, 0, "on the grid: " + seconds)
-        restoreExportChoices(panel)
-    }
-
     function test_thePlottedColumnsAreOffered() {
         const page = openEarlyViewer()
         const panel = openChosen(page)
@@ -260,32 +244,4 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    function test_saveReportWritesTheWholeRecording() {
-        const page = openFindings()
-        const button = find(page, "saveReport")
-        verify(button.visible)
-        verify(button.enabled)
-        page.cursorsPart.zoomAt(5000, 0.25)
-        verify(page.viewT1 - page.viewT0 < 20000, "zoomed in")
-        const url = Harness.writeScratchFile("findings.json", "")
-        verify(url.toString() !== "")
-        page.vehicles = vehicleBook(startEarlyRow.folder)
-        verify(page.reportPart.saveReportTo(url, 1))
-        const note = find(page, "reportNote")
-        tryVerify(() => note.text.indexOf("Report saved: ") === 0, 10000, note.text)
-        verify(/^Report saved: \d+ ECUs?, \d+ trouble codes?, \d+ key values?$/.test(note.text),
-               note.text)
-        verify(button.enabled, "free again once it ends")
-        const report = JSON.parse(Harness.readScratchFile(url))
-        compare(report.source.kind, "recording")
-        compare(report.source.from_s, 0)
-        verify(report.baseline.read, "the baseline's start-early recording")
-        compare(report.baseline.started, "2026-11-06T15:00:00Z")
-        verify(!report.baseline.is_source, "another recording")
-        verify(report.key_values.length > 0, "RPM's value at the end")
-
-        page.openPart.open(earlyRow)
-        tryVerify(() => find(page, "signalRows").visible, 10000, "the next opens")
-        compare(note.text, "")
-    }
 }

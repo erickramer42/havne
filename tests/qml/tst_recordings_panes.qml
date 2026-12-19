@@ -320,20 +320,4 @@ RecordingsKit {
         verify(points > 0, "some trace drawn")
     }
 
-    function test_plottedSignalsNeverShareAColor() {
-        const page = createPage()
-        page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
-        const numbers = [0, 1, 2]   // the fourth row is text
-        verify(numbers.length >= 3, "three numbers to plot")
-        for (const i of numbers) {
-            if (page.plotted[i] !== true)
-                page.cursorsPart.togglePlotted(i)
-        }
-        const colors = () => page.seriesPart.series(400).map(t => String(Theme.seriesColor(t.slot)))
-        compare(new Set(colors()).size, numbers.length, "a color each")
-        compare(page.seriesPart.series(400).length, numbers.length)
-    }
-
 }

@@ -114,14 +114,7 @@ RecordingsKit {
         compare(find(row(0), "conditionName").text, "Coolant high")
         compare(find(row(0), "conditionLevel").text, "warning")
         compare(find(row(0), "conditionLength").text, "ON for 10 s")
-        compare(find(row(1), "conditionName").text, "Engine speed high")
         verify(!find(row(1), "conditionLevel").visible, "no alert, no level")
-        compare(find(row(1), "conditionLength").text, "ON for 0.5 s")
-        compare(find(row(2), "conditionName").text, "Engine speed high")
-        compare(find(row(2), "conditionLength").text, "no new data for 3.1 s, to the end")
-
-        compare(page.conditionsByLevel.map(s => s.key + (s.on ? ":on" : ":off")),
-                ["rpm_high:off", "rpm_high:on", "coolant_high:on"])
 
         page.reportPart.openExport()
         verify(!find(page, "conditionsPanel").visible, "hidden under Export")

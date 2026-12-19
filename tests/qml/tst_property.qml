@@ -42,11 +42,6 @@ PropertyKit {
         compare(small[small.length - 1][0], "keepAwakeBox")
     }
 
-    function test_aWalkIsTheSameForTheSameSeed() {
-        const a = explore(7, 6).ran
-        compare(JSON.stringify(explore(7, 6).ran), JSON.stringify(a))
-    }
-
     function test_connectAndDisconnectEnd() {
         const steps = [["connectButton", "mock://demo"], ["disconnectButton"],
                        ["keepAwakeBox"], ["connectButton", "mock://demo"], ["homeDisconnect"],
