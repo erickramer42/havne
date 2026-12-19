@@ -559,6 +559,31 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     EXPECT_EQ(picked.second, 1);
 }
 
+TEST(BridgeTest, AJournalWithNoCarReadIsACandidateRowNamingTheFlashesPlugin)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm noVin("ECUIO_FAKE_NO_VIN", "1");
+    {
+        FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+                  "recovery_needed");
+    }
+    const QString print =
+        r.op()->plugin().value(QStringLiteral("fingerprint")).toString();
+    ASSERT_FALSE(print.isEmpty());
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    ASSERT_TRUE(spinUntil([&]() { return !r.op()->candidates().isEmpty(); },
+                          10000, 20));
+    const QVariantMap row = r.op()->candidates().first().toMap();
+    EXPECT_EQ(row.value(QStringLiteral("fingerprint")).toString(), print)
+        << "the candidate names the plugin that began its flash";
+    EXPECT_FALSE(row.value(QStringLiteral("vinKnown")).toBool());
+}
+
 TEST(BridgeTest,
      AnUnfinishedFlashIsListedWithNoCarAndItsExportSaysWhenThereIsNoImage)
 {
