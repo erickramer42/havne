@@ -430,10 +430,13 @@ static uint32_t plan_of(const ecuio_session* s, const journal_head& h)
 
 static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
                                      const plan& p, const std::string& folder,
-                                     journal_record& j, const own_file* reflash,
-                                     uint32_t* sectors, uint64_t* bytes)
+                                     journal_view& found,
+                                     const own_file* reflash, uint32_t* sectors,
+                                     uint64_t* bytes)
 {
-    ecuio_status_t st = recovery_pins(s, p, j.head, reflash != nullptr);
+    journal_record& j = found.record;
+    ecuio_status_t st = recovery_found(found);
+    st = st == ECUIO_OK ? recovery_pins(s, p, j.head, reflash != nullptr) : st;
     st = st == ECUIO_OK && o.src.journal_file
              ? journal_file_open(s, p, folder, j.head, &o.src)
              : st;
@@ -497,14 +500,11 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                                       uint32_t* sectors, uint64_t* bytes)
 {
     journal_view found;
-    ecuio_status_t st = recovery_claim(s, o, p, folder, &found);
-    st = st == ECUIO_OK ? recovery_found(found) : st;
+    const ecuio_status_t st = recovery_claim(s, o, p, folder, &found);
     if (st != ECUIO_OK) {
-        o.journal.close(false);
         return st;
     }
-    return recovery_begin(s, o, p, folder, found.record, nullptr, sectors,
-                          bytes);
+    return recovery_begin(s, o, p, folder, found, nullptr, sectors, bytes);
 }
 
 bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
@@ -680,8 +680,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
         return st;
     }
     if (found.found == journal_found::unfinished && !o.restore) {
-        return recovery_begin(s, o, p, folder, found.record, &own, sectors,
-                              bytes);
+        return recovery_begin(s, o, p, folder, found, &own, sectors, bytes);
     }
     const bool held = ecuio_module_part_written(s, channel);
     if (found.found != journal_found::none || held) {
