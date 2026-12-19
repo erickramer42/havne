@@ -131,7 +131,6 @@ constexpr float kLaunchRpm = 4000.0f;        /* launch-control two-step */
 constexpr float kClutchInRpm = 1300.0f;      /* clutch in below this */
 constexpr float kDfcoOnRpm = 1400.0f;        /* decel fuel cut, closed throttle */
 constexpr float kDfcoOffRpm = 1200.0f;
-constexpr float kPeakTorqueNm = 400.0f;
 
 /* The start: the starter's speed, and how fast rpm flares in the first
  * second after the engine catches (rpm a tick, ~2800 rpm/s) */
