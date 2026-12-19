@@ -112,7 +112,7 @@ def plan_cmd(a):
             return git("show", f"{a.head}:{path}")
         except subprocess.CalledProcessError:
             return ""
-    diff = git("diff", "-U0", "--no-renames", f"{a.base}...{a.head}", "--", "core/src", "tests")
+    diff = git("diff", "-U0", "--find-renames", f"{a.base}...{a.head}", "--", "core/src", "tests")
     by_file = changed_lines(diff)
     tracked = git("ls-tree", "-r", "--name-only", a.head, "--", "tests").split()
     tests = {t: show(t) for t in tracked if TEST_SOURCE.match(t)}

@@ -131,7 +131,7 @@ def refused(path, text, wanted=None):
 
 
 def added_lines(base, head):
-    args = ["diff", "--unified=0", "--no-renames", "--diff-filter=AM"]
+    args = ["diff", "--unified=0", "--find-renames", "--diff-filter=AMR"]
     args += ["--cached", base] if head is None else [base, head]
     diff = git(*args).decode("utf-8", "replace")
     files, cur = {}, None
@@ -231,6 +231,16 @@ def selftest():
             nos = [no for no, _ in refused("a.cpp", content("a.cpp", None), {1, 2, 3, 4})]
             if nos != [1, 4]:
                 print("selftest staged:", nos)
+                bad += 1
+            run("commit", "-qm", "b")
+            os.makedirs(d + "/sub")
+            run("mv", "a.cpp", "sub/a.cpp")
+            with open(d + "/sub/a.cpp", "a") as f:
+                f.write("// moved\n")
+            run("add", "-A")
+            got = sorted((p, sorted(w)) for p, w in added_lines("HEAD", None).items())
+            if got != [("sub/a.cpp", [5])]:
+                print("selftest moved:", got)
                 bad += 1
         finally:
             os.chdir(cwd)
