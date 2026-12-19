@@ -269,11 +269,11 @@ write has run only against the simulated ECU, never on a car.
    the run stops cleanly and nothing is erased or written. The steps before the erase take seconds, so
    **Cancel** is for a stall there (a slow unlock, the wait for the VIN). Past the first erase the app says
    "Don't interrupt: this takes a while" and hides **Cancel** through the close that follows, and `havne-cli` asks you to keep its window and
-   the link to the car open until it ends. **Cancel** comes back at the ignition-off prompt, where the write
+   the link to the car open until it ends. In Python a Ctrl+C or timeout in `wait()`, or leaving `with Session`, then warns and waits for
+   the run's end; `wait()` raises after it. **Cancel** comes back at the ignition-off prompt, where the write
    is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
    question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
-   question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing
-   the window leaves them uncleared.
+   question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing the window leaves them uncleared.
 5. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
 6. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start

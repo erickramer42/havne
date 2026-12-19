@@ -1,0 +1,2 @@
+### Fixed
+- Python: a Ctrl+C or timeout in `Operation.wait()`, or leaving `with Session` (or `Session.close()`), during a flash past its first erase no longer cuts the write and leaves the module needing recovery: the binding warns, waits for the run's end, and `wait()` raises after it. Before the first erase a Ctrl+C or timeout in `wait()` asks the run to stop, as Cancel does in `havne-cli` and the app.

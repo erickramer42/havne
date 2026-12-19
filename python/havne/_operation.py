@@ -1,6 +1,8 @@
 import ctypes
 import hashlib
 import os
+import signal
+import threading
 import time
 import warnings
 from collections import namedtuple
@@ -64,6 +66,54 @@ def _flags(parked, battery_support, may_unlock, may_clear, clear_caused):
             (e.ECUIO_OPERATION_MAY_CLEAR_CAUSED if clear_caused else 0))
 
 
+def _past_floor(handle):
+    """Asks the run to stop: True when core refuses, the run being a flash
+    past its first erase, which runs to its end"""
+    return lib.ecuio_session_operation_cancel_clean(handle) == e.ECUIO_ERR_IN_USE
+
+
+class WriteHeldWarning(UserWarning):
+    """A stop or a session's close held until a flash past its first erase
+    had a whole write"""
+
+
+warnings.filterwarnings("always", category=WriteHeldWarning, append=True)
+
+
+def _ctrl_c_to(pressed):
+    if threading.current_thread() is not threading.main_thread():
+        return None
+    try:
+        return signal.signal(signal.SIGINT, lambda *_: pressed.append(KeyboardInterrupt()))
+    except (ValueError, OSError):
+        return None
+
+
+def hold_to_end(handle, before, poll_s=0.05, stacklevel=3):
+    """Holds while core refuses the run's stop (a flash past its first
+    erase), said once in a WriteHeldWarning. A Ctrl+C, or the warning
+    raised as an error, is kept meanwhile and returned for the caller to
+    raise; None when nothing was"""
+    if not _past_floor(handle):
+        return None
+    pressed, held, said = [], None, False
+    before_c = _ctrl_c_to(pressed)
+    try:
+        while _past_floor(handle):
+            try:
+                if not said:
+                    said = True
+                    warnings.warn(f"{before} waits for the write: {_PAST_FLOOR_WORDS}",
+                                  WriteHeldWarning, stacklevel=stacklevel)
+                time.sleep(poll_s)
+            except (KeyboardInterrupt, Warning) as again:
+                held = held or again
+    finally:
+        if before_c is not None:
+            signal.signal(signal.SIGINT, before_c)
+    return pressed[0] if pressed else held
+
+
 def _own_file_words(path):
     try:
         with open(path, "rb") as f:
@@ -118,15 +168,32 @@ class Operation:
         return out
 
     def wait(self, timeout_s=None, poll_s=0.05):
-        """The state once the run has ended; TimeoutError past timeout_s"""
+        """The state once the run has ended. A Ctrl+C, or timeout_s passing,
+        asks the run to stop and raises KeyboardInterrupt or TimeoutError;
+        past a flash's first erase the write isn't stopped: a
+        WriteHeldWarning says so, and the raise comes once it is whole"""
         end = None if timeout_s is None else time.monotonic() + timeout_s
-        while True:
+        try:
+            while True:
+                s = self.state()
+                if s.end != "none":
+                    return s
+                if end is not None and time.monotonic() > end:
+                    raise TimeoutError(f"the run is still {s.phase} after {timeout_s} s")
+                time.sleep(poll_s)
+        except (KeyboardInterrupt, TimeoutError) as why:
+            handle = self._session._handle()
+            if not _past_floor(handle):
+                if isinstance(why, TimeoutError):
+                    raise TimeoutError(f"{why}: the run is asked to stop") from None
+                raise
+            again = hold_to_end(handle, "the stop", poll_s)
+            if again is not None or isinstance(why, KeyboardInterrupt):
+                raise again or why
             s = self.state()
-            if s.end != "none":
-                return s
-            if end is not None and time.monotonic() > end:
-                raise TimeoutError(f"the run is still {s.phase} after {timeout_s} s")
-            time.sleep(poll_s)
+            raise TimeoutError(f"the run was past its first erase at {timeout_s} s, so the "
+                               f"stop waited for the whole write ({s.sectors_done} of "
+                               f"{s.sectors} sectors)") from why
 
     def cancel(self):
         """Asks the run to stop; past a flash's first erase an Error (IN_USE),
