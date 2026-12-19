@@ -1,6 +1,7 @@
 #include "case_rows.h"
 #include "session_flash_support.h"
 
+#include "../core/src/folder_files.h"
 #include "../core/src/operation_journal.h"
 
 #include <gtest/gtest.h>
@@ -73,6 +74,42 @@ static bool erased_after(const Bench& b, size_t from)
 }
 
 CASE_ROWS(unplaced, case_rows::None);
+
+CASE_ROW(unplaced,
+         the_unread_vins_journal_unreadable_or_claimed_refuses_a_flash,
+         no_fixture)
+{
+    {
+        Bench b;
+        b.journals = true;
+        put_journal(b, R"({"havne_journal": 1, "state": "writing"})");
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "the flash journal 000007E8.havnejournal isn't one this "
+                     "Havne reads: the module may be mid-flash");
+        EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+        EXPECT_EQ(journal_file(b, kCarA), "") << "no fresh flash beside it";
+    }
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, record_after(silent()), 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    ecuio_files::file_lock other;
+    std::string why;
+    ASSERT_EQ(
+        ecuio_files::lock_file(
+            ecuio_operation::journal_path(b.folder.str(), 0x7E8) + ".lock", 0,
+            &other, &why),
+        ecuio_files::lock_got::locked)
+        << why;
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "another session is flashing or recovering this module from "
+                 "this folder");
+    EXPECT_EQ(journal_file(b, kCarA), "") << "no fresh flash beside it";
+}
 
 CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
          no_fixture)

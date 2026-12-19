@@ -35,8 +35,8 @@ struct own_file {
 
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const own_file& own, bool held, uint32_t* sectors,
-                             uint64_t* bytes);
+                             const own_file& own, uint32_t channel,
+                             uint32_t* sectors, uint64_t* bytes);
 
 bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
                         const journal_head& h);

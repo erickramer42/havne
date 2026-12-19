@@ -652,8 +652,10 @@ static ecuio_status_t flash_claim(session_run& o, const plan& p,
         return ECUIO_OK;
     }
     journal_view unread;
-    if (o.journal.claim(folder, p.rx_id, std::string(), &unread, &why) &&
-        unread.found == journal_found::unfinished) {
+    if (!o.journal.claim(folder, p.rx_id, std::string(), &unread, &why)) {
+        return refuse(o.journal.refused(), why);
+    }
+    if (unread.found != journal_found::none) {
         o.journal_key.clear();
         *found = std::move(unread);
         return ECUIO_OK;
@@ -666,8 +668,8 @@ static ecuio_status_t flash_claim(session_run& o, const plan& p,
 
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const own_file& own, bool held, uint32_t* sectors,
-                             uint64_t* bytes)
+                             const own_file& own, uint32_t channel,
+                             uint32_t* sectors, uint64_t* bytes)
 {
     std::string why;
     journal_view found;
@@ -681,11 +683,12 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
         return recovery_begin(s, o, p, folder, found.record, &own, sectors,
                               bytes);
     }
+    const bool held = ecuio_module_part_written(s, channel);
     if (found.found != journal_found::none || held) {
         o.journal.close(false);
         return found.found != journal_found::none
                    ? refuse(ECUIO_ERR_IN_USE, found.why)
-                   : ecuio_refuse_part_written_held(s, 0);
+                   : ecuio_refuse_part_written_held(s, channel);
     }
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
     const uint32_t n = flash_select(p, chosen);
