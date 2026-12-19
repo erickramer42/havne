@@ -279,16 +279,15 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     const std::vector<uint32_t> write_run = {lc, ECUIO_CONSENT_LINE_POWER,
                                              ECUIO_CONSENT_LINE_NO_UNDO};
     const uint32_t monitors = ECUIO_CONSENT_LINE_MONITORS;
-    const std::vector<uint32_t> write_behind = {
-        risks,
-        es,
-        lo,
-        ECUIO_CONSENT_LINE_BRICKED,
-        limits,
-        ECUIO_CONSENT_LINE_EMISSIONS,
-        ECUIO_CONSENT_LINE_STABILITY,
-        ECUIO_CONSENT_LINE_RESTRAINTS,
-        ECUIO_CONSENT_LINE_WARRANTY};
+    const std::vector<uint32_t> write_behind = {risks,
+                                                es,
+                                                lo,
+                                                ECUIO_CONSENT_LINE_BRICKED,
+                                                limits,
+                                                ECUIO_CONSENT_LINE_EMISSIONS,
+                                                ECUIO_CONSENT_LINE_STABILITY,
+                                                ECUIO_CONSENT_LINE_RESTRAINTS,
+                                                ECUIO_CONSENT_LINE_WARRANTY};
     const auto joined = [](std::vector<std::vector<uint32_t>> parts) {
         std::vector<uint32_t> out;
         for (const auto& p : parts) {
@@ -300,7 +299,12 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     const uint32_t road = ECUIO_CONSENT_LINE_ROAD_USE;
     const uint32_t data = ECUIO_CONSENT_LINE_COPY_DATA;
     const std::vector<uint32_t> dump_behind = {
-        risks, es, lo, limits, ECUIO_CONSENT_LINE_WARRANTY_READ, data,
+        risks,
+        es,
+        lo,
+        limits,
+        ECUIO_CONSENT_LINE_WARRANTY_READ,
+        data,
         ECUIO_CONSENT_LINE_OWN_RISK_READ};
 
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_UNLOCK),
@@ -381,11 +385,11 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
 CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
 {
     const std::vector<uint32_t> repeat = {
-        ECUIO_CONSENT_LINE_LOCKOUT_COUNT,  ECUIO_CONSENT_LINE_POWER,
-        ECUIO_CONSENT_LINE_NO_UNDO,        ECUIO_CONSENT_LINE_OWN_RESTORE,
-        ECUIO_CONSENT_LINE_MONITORS,       ECUIO_CONSENT_LINE_WHAT_RISKS,
-        ECUIO_CONSENT_LINE_ENGINE_STATE,   ECUIO_CONSENT_LINE_LOCKOUT,
-        ECUIO_CONSENT_LINE_BRICKED,        ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+        ECUIO_CONSENT_LINE_LOCKOUT_COUNT, ECUIO_CONSENT_LINE_POWER,
+        ECUIO_CONSENT_LINE_NO_UNDO,       ECUIO_CONSENT_LINE_OWN_RESTORE,
+        ECUIO_CONSENT_LINE_MONITORS,      ECUIO_CONSENT_LINE_WHAT_RISKS,
+        ECUIO_CONSENT_LINE_ENGINE_STATE,  ECUIO_CONSENT_LINE_LOCKOUT,
+        ECUIO_CONSENT_LINE_BRICKED,       ECUIO_CONSENT_LINE_RESTORE_LIMITS,
         ECUIO_CONSENT_LINE_OWN_RISK};
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), repeat);
 

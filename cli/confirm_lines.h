@@ -91,11 +91,9 @@ inline std::vector<ConfirmLine> confirm_lines(Confirm c, uint32_t attempts,
         const bool action = (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0;
         const bool full = action || l.heading[0] == '\0' ||
                           l.id == ECUIO_CONSENT_LINE_WHAT_RISKS;
-        out.push_back({l.key,
-                       confirm_filled(full ? l.text : l.heading, attempts,
-                                      failed),
-                       action, (l.flags & ECUIO_CONSENT_LINE_BEHIND) != 0,
-                       l.heading});
+        out.push_back(
+            {l.key, confirm_filled(full ? l.text : l.heading, attempts, failed),
+             action, (l.flags & ECUIO_CONSENT_LINE_BEHIND) != 0, l.heading});
     }
     return out;
 }
