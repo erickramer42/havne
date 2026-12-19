@@ -115,14 +115,6 @@ RecordingsKit {
         verify(page.stretchList !== null, "no ask was made")
     }
 
-    function storedViews() {
-        const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.sync()
-        const text = String(store.value("views", "{}"))
-        store.destroy()
-        return text
-    }
-
     function nameOfRow(page, row) {
         return page.recording.signalList.find(s => s.index === row).name
     }

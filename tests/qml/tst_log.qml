@@ -250,7 +250,7 @@ TestCase {
         Bridge.logPaused = true
     }
 
-    function test_theFilterNarrowsTheTable() {
+    function test_theFilterNarrowsTheTableAndExportCsvSaysItLeavesIdentificationOut() {
         Theme.developerMode = true
         const page = create(logComponent)
         heldFrames(page)
@@ -300,12 +300,7 @@ TestCase {
         compare(Bridge.model.count, held)
         compare(ids.text, "")
         verify(!status.visible)
-    }
 
-    function test_exportCsvSaysItLeavesIdentificationOut() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        heldFrames(page)
         const button = find(page, "exportFrames")
         verify(button.visible && button.enabled)
         const words = find(page, "exportWords")

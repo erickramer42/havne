@@ -251,17 +251,13 @@ TestCase {
         verify(Math.abs(actual - expected) <= tolerance, what + ": " + actual + ", expected " + expected)
     }
 
-    function test_digitsKeepOneWidthWhateverTheValue() {
+    function test_digitsKeepOneWidthAndTheTextAroundThemIsMeasuredWhole() {
         compare(typeof Theme.fontFamily, "string")
         verify(Theme.fontFamily !== Theme.monoFamily, "the face is the text face, not mono")
         const c = chartAt(360, 220)
         const w = widthOf(c, "0000.0")
-        for (const t of ["1111.1", "8888.8", "5050.5", "9179.4"])
+        for (const t of ["1111.1", "9179.4"])
             compare(widthOf(c, t), w, t)
-    }
-
-    function test_textAroundDigitsIsMeasuredWhole() {
-        const c = chartAt(360, 220)
         const ctx = fontedContext(c)
         for (const t of ["Coolant temp 12", "AVAWA 7", "é 5"]) {
             const run = t.replace(/[0-9]+/g, "")

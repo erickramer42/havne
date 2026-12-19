@@ -127,35 +127,23 @@ LiveViewKit {
         }
     }
 
-    function test_spaceOnAFocusedCheckBoxIsTheBoxsNotThePauses() {
+    function test_spaceAndTheCursor() {
         if (Theme.mobile)
             skip("Space is a desktop's key")
         const page = pageInGrownWindow()
         const list = connectMock(page)
         waitForHistory(1500)
+        const field = findChild(page, "filterText")
         const box = findChild(list.itemAtIndex(0), "plotCheck")
         verify(box.enabled, "the first mock row can be plotted")
         const before = box.checked
-        findChild(page, "filterText").focus = false
+        field.focus = false
         box.forceActiveFocus()
         verify(box.activeFocus, "the box has the focus")
         keyClick(Qt.Key_Space)
         tryCompare(box, "checked", !before, 2000, "Space toggles the box")
         verify(!page.paused, "and the chart is not paused")
         box.focus = false
-        page.forceActiveFocus()
-        keyClick(Qt.Key_Space)
-        verify(page.paused, "Space off a button pauses as before")
-    }
-
-    function test_spaceAndTheCursor() {
-        if (Theme.mobile)
-            skip("Space is a desktop's key")
-        const page = pageInGrownWindow()
-        connectMock(page)
-        waitForHistory(1500)
-        const field = findChild(page, "filterText")
-        field.focus = false
         page.forceActiveFocus()
         keyClick(Qt.Key_Space)
         verify(page.paused, "Space pauses")

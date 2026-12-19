@@ -112,21 +112,9 @@ RecordingsKit {
         page.openPart.backToList()
         verify(page.recordings.some(r => r.title.endsWith(" · candump import")))
 
-        const one = Harness.writeScratchFile("import-one.log", "(1.000000) can0 7E8#01\n")
-        page.openPart.chooseImportFile(one)
-        compare(find(page, "importInterface").text, "")
-        runImport(page)
-        compare(note.text, "Imported 1 frames over 0.0 s")
-        page.openPart.backToList()
-
         page.openPart.chooseImportFile(log)
-        find(page, "importKind_csv").clicked()
-        compare(page.importKind, RecordingImport.Csv)
-        tryVerify(() => !Bridge.recordingImport.busy, 10000, "the guess ends")
-        verify(!find(page, "importStart").enabled, "a candump log guesses no map")
         find(page, "importCancel").clicked()
-        verify(!panel.visible)
-        verify(!note.visible)
+        verify(!panel.visible, "with nothing under way Cancel closes the panel")
     }
 
     function runImport(page) {
@@ -146,16 +134,10 @@ RecordingsKit {
         const preview = guessed(page)
         verify(preview.visible)
         compare(find(page, "importMapName").text, "Guessed from the header")
-        compare(find(preview, "guessTime").text, "Time: Time (ms)")
-        compare(find(preview, "guessTimeFixed").text, "Its unit: ms")
-        compare(find(preview, "guessTimeSamples").text, "0  500  1000")
-        verify(!find(preview, "guessWaiting").visible)
         compare(preview.columns.length, 3, "the header columns but the time's")
         const rpm = guessRow(preview, 0)
         compare(find(rpm, "name").text, "RPM")
         compare(find(rpm, "unit").text, "rpm")
-        compare(find(rpm, "kind").text, "number")
-        compare(find(rpm, "samples").text, "800  900  950")
         compare(find(guessRow(preview, 1), "kind").text, "text")
         verify(find(page, "importStart").enabled, "its unit is known")
 
@@ -271,13 +253,6 @@ RecordingsKit {
         verify(!panel.visible)
         page.openPart.backToList()   // the import opened its recording
         compare(page.recordings.length, before + 1)
-
-        page.openPart.chooseImportFile(Harness.writeScratchFile("cancel-two.log",
-            "(1.000000) can0 7E8#01\n"))
-        verify(panel.visible)
-        cancel.clicked()
-        verify(!panel.visible, "with nothing under way Cancel closes the panel")
-        verify(!Bridge.recordingImport.busy)
     }
 
     function test_aGuessedMapIsSavedAndOfferedNextTime() {

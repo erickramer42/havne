@@ -15,15 +15,6 @@ RecordingsKit {
         return page
     }
 
-    function sizesIn(panel) {
-        tryVerify(() => panel.sizes.length >= 3, 10000, "the sizes come back")
-    }
-
-    function restoreExportChoices(panel) {
-        panel.rowChoice = "sweep"
-        panel.customText = ""
-    }
-
     function openChosen(page, sized) {
         const panel = openExport(page)
         restoreExportChoices(panel)

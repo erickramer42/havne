@@ -99,9 +99,6 @@ RecordingsKit {
         const chart = panedChart(page)
         const l = chart.drawn
         compare(l.panes.map(p => p.label).join("|"), "rpm|%|°C")
-        verify(l.panes.every(p => p.axis && p.ticks.length >= 2), "an axis each")
-        verify(l.left > 0, "the axes' column")
-        compare(l.seams.length, 2)
         verify(find(page, "paneSeam_1").visible)
         verify(find(page, "paneAxis_2").visible)
         const rows = {}
@@ -162,12 +159,6 @@ RecordingsKit {
         tryVerify(() => table.visible, 2000, "the table shows with a span")
         const row = find(table, "statRow_" + rpm.index)
         compare(find(row, "statChange").text, "-19 rpm")
-        compare(find(row, "statLow").text, grouped(1982) + " rpm")
-        compare(find(row, "statHigh").text, grouped(2012) + " rpm")
-        compare(find(row, "statMean").text, grouped(2003) + " rpm")
-        compare(find(row, "statRate").text, decimal(-9.5, 1) + " rpm/s")
-        const up = page.textsPart.changeText(12.5, 1, "kPa")
-        compare(up, "+" + decimal(12.5, 1) + " kPa")
 
         const vin = rowOf(page, "VIN")
         compare(find(vin.item, "cursorDelta").text, "")

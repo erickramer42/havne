@@ -3,68 +3,11 @@ import QtQuick
 import QtTest
 import App
 import AppTest
-TestCase {
+RecordingsKit {
     id: testCase
     name: "RecordingsKeys"
-    when: windowShown
-
-    Component {
-        id: pageComponent
-        RecordingsPage { width: 900; height: 900 }
-    }
-
-    function init() {
-        failOnWarning(/^qrc:\/qt\/qml\/App\//)
-        setStoredViews("{}")
-    }
-
-    function createPage() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        verify(page)
-        return page
-    }
-
-    function find(item, name) {
-        const found = findChild(item, name)
-        verify(found, "no " + name)
-        return found
-    }
-
-    readonly property var earlyRow: ({
-        title: "2026-11-03 10:00:00 · Early", uri: "replay://x?profile=obd2",
-        folder: Harness.recordingFixtures + "/pull-early", source: "", profile: "obd2" })
-
-    function openExport(page) {
-        find(page, "exportButton").clicked()
-        const panel = find(page, "exportPanel")
-        tryVerify(() => panel.visible, 2000, "the panel opens")
-        return panel
-    }
-    function sizesIn(panel) {
-        tryVerify(() => panel.sizes.length >= 3, 10000, "the sizes come back")
-    }
-    function restoreExportChoices(panel) {
-        panel.rowChoice = "sweep"
-        panel.customText = ""
-    }
-
-    function setStoredViews(text) {
-        const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.setValue("views", text)
-        store.sync()
-        store.destroy()
-    }
-    function storedViews() {
-        const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.sync()
-        const text = String(store.value("views", "{}"))
-        store.destroy()
-        return text
-    }
 
     function keyedRecording(name) {
-        const folder = Harness.writeFramesRecording(name, 1, 10000)
-        verify(folder !== "", "the folder is made")
         const header = "ecuio session recording, format 4 (ADR-0049)\n"
                        + "started  2026-11-17 09:00:00.000 (local time)\n"
                        + "profile  obd2\n"
@@ -77,15 +20,10 @@ TestCase {
             rows.push((t * 100000) + ",7E8:410C:2.0:16," + (800 + 10 * t) + ",rpm")
             rows.push((t * 100000) + ",7E8:410D:2.0:8," + t + ",km/h")
         }
-        verify(Harness.writeScratchFile(name + "/events.log", header).toString() !== "")
-        verify(Harness.writeScratchFile(name + "/signals.csv", rows.join("\n") + "\n").toString() !== "")
-        return { title: name, uri: "replay://x?profile=obd2", source: "", folder: folder,
-                 profile: "obd2" }
+        return valuesRecording(name, 1, 10000, header, rows, "obd2")
     }
 
     function olderRecording(name) {
-        const folder = Harness.writeFramesRecording(name, 50, 100000)
-        verify(folder !== "", "the folder is made")
         const header = "ecuio session recording, format 2 (ADR-0049)\n"
                        + "started  2026-11-17 09:00:00.000 (local time)\n"
                        + "profile  obd2\n"
@@ -96,10 +34,7 @@ TestCase {
         const rows = ["host_us,signal,value,unit"]
         for (let t = 1; t <= 50; ++t)
             rows.push((t * 100000) + ",RPM,804,rpm")
-        verify(Harness.writeScratchFile(name + "/events.log", header).toString() !== "")
-        verify(Harness.writeScratchFile(name + "/signals.csv", rows.join("\n") + "\n").toString() !== "")
-        return { title: name, uri: "replay://x?profile=obd2", source: "", folder: folder,
-                 profile: "obd2" }
+        return valuesRecording(name, 50, 100000, header, rows, "obd2")
     }
 
     function test_aPaneIsKeptByKeyAndOneKeptByNameIsRead() {
@@ -231,8 +166,6 @@ TestCase {
     }
 
     function twoRpmRecording(name, from7E8, from7E9) {
-        const folder = Harness.writeFramesRecording(name, 50, 100000)
-        verify(folder !== "", "the folder is made")
         const header = "ecuio session recording, format 4 (ADR-0049)\n"
                        + "started  2026-11-18 09:00:00.000 (local time)\n"
                        + "profile  obd2\n"
@@ -246,10 +179,7 @@ TestCase {
             rows.push((t * 100000) + ",7E8:410C:2.0:16," + (from7E8 + 10 * t) + ",rpm")
             rows.push((t * 100000) + ",7E9:410C:2.0:16," + (from7E9 + 10 * t) + ",rpm")
         }
-        verify(Harness.writeScratchFile(name + "/events.log", header).toString() !== "")
-        verify(Harness.writeScratchFile(name + "/signals.csv", rows.join("\n") + "\n").toString() !== "")
-        return { title: name, uri: "replay://x?profile=obd2", source: "", folder: folder,
-                 profile: "obd2" }
+        return valuesRecording(name, 50, 100000, header, rows, "obd2")
     }
 
     function test_compareGoesByKeyElseByANameEachHasOnce() {

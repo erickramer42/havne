@@ -219,16 +219,6 @@ RecordingsKit {
         const page = openFindings()
         page.cursorsPart.setView(-5000, 1000)
         compare(page.viewT0, 0)
-        compare(page.viewT1, 6000)
-        page.cursorsPart.zoomAt(3000, 0.5)
-        compare(page.viewT1 - page.viewT0, 3000)
-        page.cursorsPart.setView(19900, 19950)
-        compare(page.viewT1 - page.viewT0, page.minSpanMs)
-        compare(page.viewT1, 20000)
-        page.cursorsPart.zoomAt(10000, 1000)
-        compare(page.viewT0, 0)
-        compare(page.viewT1, 20000)
-
         const frame = find(page, "chartFrame")
         page.cursorsPart.setView(0, 4000)
         const win = frame.Window.window

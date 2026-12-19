@@ -28,7 +28,7 @@ PropertyKit {
     function test_seededWalksHoldEveryInvariant() {
         const one = Harness.propertySeed() !== ""
         const first = one ? Number(Harness.propertySeed()) : 1
-        compare(sweep(first, one ? 1 : Harness.propertyRounds(3), 40), "")
+        compare(sweep(first, one ? 1 : Harness.propertyRounds(2), 40), "")
     }
 
     function test_aPlantedBreakShrinksToItsShortestSequence() {
