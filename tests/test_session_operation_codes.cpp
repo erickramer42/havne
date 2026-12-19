@@ -462,5 +462,14 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
                   row.read && !row.clear)
             << words;
     }
+    const auto o = std::make_unique<session_run>();
+    o->codes_withheld = true;
+    char words[256];
+    codes_summary(*o, words, sizeof words);
+    EXPECT_EQ(std::string(words), kept);
+    o->codes_over = 1;
+    codes_summary(*o, words, sizeof words);
+    EXPECT_EQ(std::string(words),
+              std::string("codes the run caused: 1 more not kept; ") + kept);
 }
 } // namespace
