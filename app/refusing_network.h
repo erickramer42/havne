@@ -99,11 +99,6 @@ public:
 class RefusingUrlInterceptor : public QQmlAbstractUrlInterceptor
 {
 public:
-    static bool names_another_host(const QUrl& url)
-    {
-        return url_names_another_host(url);
-    }
-
     // How many URLs it has emptied, for the tests that show an engine has it
     static int refused() { return refusedCount().load(); }
 
@@ -111,7 +106,7 @@ public:
     {
         // Only a string URL (an Image's source): a QML or qmldir file passes,
         // since an install run from a share has its own qml/ folder there
-        if (type != UrlString || !names_another_host(url)) {
+        if (type != UrlString || !url_names_another_host(url)) {
             return url;
         }
         ++refusedCount();

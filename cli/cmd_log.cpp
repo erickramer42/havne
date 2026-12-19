@@ -7,6 +7,7 @@
 #include "default_pick.h"
 #include "log_lines.h"
 #include "no_room.h"
+#include "partial_file.h"
 #include "jsonl.h"
 #include "scan_line.h"
 #include "sleep_watch.h"
@@ -44,7 +45,7 @@ uint64_t folder_bytes(const std::string& folder)
     return cli::recording_bytes(folder, [](const std::string& path) {
 #ifdef _WIN32
         WIN32_FILE_ATTRIBUTE_DATA a;
-        if (GetFileAttributesExW(wide(path.c_str()).c_str(),
+        if (GetFileAttributesExW(cli::utf8_to_wide(path.c_str()).c_str(),
                                  GetFileExInfoStandard, &a)) {
             return (static_cast<uint64_t>(a.nFileSizeHigh) << 32) |
                    a.nFileSizeLow;

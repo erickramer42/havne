@@ -66,7 +66,6 @@ std::string one_line(const char* text);
 std::string label_lines(const ecuio_signal_set_t* set,
                         const ecuio_signal_def_t& d, const std::string& name);
 std::string reduce_label(const char* label);
-std::string errno_text(int err);
 FILE* open_file(const std::string& path);
 bool write_bytes(const std::string& path, const std::string& bytes);
 bool make_root(const std::string& root, std::string* why);

@@ -6,6 +6,7 @@
 
 #include "operation_sink.h"
 
+#include "bounded_text.h"
 #include "dump_handle.h"
 #include "folder_files.h"
 #include "frames_csv.h"
@@ -36,13 +37,6 @@ constexpr size_t kReserve = 2048;
 bool seam(int step)
 {
     return dump_test_fail_at.compare_exchange_strong(step, 0);
-}
-
-void copy_words(char* out, size_t cap, const char* s)
-{
-    const size_t n = (std::min)(cap - 1, std::strlen(s));
-    std::memcpy(out, s, n);
-    out[n] = '\0';
 }
 
 } // namespace
@@ -551,7 +545,7 @@ void dump_sink::place(const std::string& name)
         }
     }
     partial_.clear();
-    copy_words(name_, sizeof name_, name.c_str());
+    ecuio_copy_text(name_, sizeof name_, name.c_str());
     state_.store(sink_state::saved, std::memory_order_release);
 }
 
@@ -587,7 +581,7 @@ void dump_sink::end(sink_state s, const char* words)
     if (state() != sink_state::writing) {
         return;
     }
-    copy_words(words_, sizeof words_, words);
+    ecuio_copy_text(words_, sizeof words_, words);
     let_go();
     state_.store(s, std::memory_order_release);
 }
