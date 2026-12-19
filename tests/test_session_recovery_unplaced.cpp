@@ -1,6 +1,7 @@
 #include "case_rows.h"
 #include "session_flash_support.h"
 
+#include "../core/src/folder_files.h"
 #include "../core/src/operation_journal.h"
 
 #include <gtest/gtest.h>
@@ -73,6 +74,43 @@ static bool erased_after(const Bench& b, size_t from)
 }
 
 CASE_ROWS(unplaced, case_rows::None);
+
+CASE_ROW(unplaced,
+         the_unread_vins_journal_unreadable_or_claimed_refuses_a_flash,
+         no_fixture)
+{
+    {
+        Bench b;
+        b.journals = true;
+        put_journal(b, R"({"havne_journal": 1, "state": "writing"})");
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "the flash journal 000007E8.havnejournal isn't one this "
+                     "Havne reads: the module may be mid-flash");
+        EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+        EXPECT_EQ(journal_file(b, kCarA), "") << "no fresh flash beside it";
+    }
+    const ecuio_operation::journal_record unnamed = record_after(silent());
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    ecuio_files::file_lock other;
+    std::string why;
+    ASSERT_EQ(
+        ecuio_files::lock_file(
+            ecuio_operation::journal_path(b.folder.str(), 0x7E8) + ".lock", 0,
+            &other, &why),
+        ecuio_files::lock_got::locked)
+        << why;
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "another session is flashing or recovering this module from "
+                 "this folder");
+    EXPECT_EQ(journal_file(b, kCarA), "") << "no fresh flash beside it";
+}
 
 CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
          no_fixture)
@@ -252,6 +290,24 @@ CASE_ROW(unplaced, the_journal_holds_the_modules_identification, no_fixture)
     EXPECT_EQ(j.head.ecu_name, "");
     ASSERT_EQ(j.mark.ident_count, 1u) << "the boot id, read before the floor";
     EXPECT_EQ(j.head.images.size(), 1u);
+}
+
+CASE_ROW(unplaced, a_flash_held_over_the_unread_vins_journal_is_recovered_by_it,
+         no_fixture)
+{
+    const ecuio_operation::journal_record unnamed = record_after(silent());
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 1, silent()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    const CarLink car(b);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED)
+        << "the flash held the unread VIN's report, which the recovery lifts";
 }
 
 TEST(SessionRecoveryTest, AJournalTheVinCantPlaceIsPickedAndPinned)

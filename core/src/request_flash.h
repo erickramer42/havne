@@ -170,7 +170,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     const uint32_t operation = o.operation;
     if (flash_journal_goes_back(o) && !o.journal.before_failed()) {
         ecuio_recovery_fill(r, o.recover_before);
-        r.operation = operation;
+        r.operation = o.reflash_other ? o.before_operation : operation;
         r.attempts = o.attempts;
         return;
     }
@@ -316,6 +316,14 @@ inline void judge_identity(session_run& o)
                          o.recover ? m.idents : nullptr,
                          o.recover ? m.ident_count : 0, o.identity_words,
                          sizeof o.identity_words)) {
+        o.unlisted = true;
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
+    if (o.reflash_other &&
+        !hardware_bound(*o.p, r.ident_size, r.ident_value, m.idents,
+                        m.ident_count, o.identity_words,
+                        sizeof o.identity_words)) {
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);
         return;

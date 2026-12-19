@@ -66,11 +66,12 @@ void strike_at(Bench& b, const Point& p, strike s)
     };
 }
 
-void recovered_whole(Bench& b, uint32_t operation = 0)
+void recovered_whole(Bench& b, uint32_t operation = 0, bool by_flash = false)
 {
     b.script = {};
     b.unsent = {};
-    ecuio_operation_request_t q = request(kFlags | ECUIO_OPERATION_RECOVER);
+    ecuio_operation_request_t q =
+        request(kFlags | (by_flash ? 0u : ECUIO_OPERATION_RECOVER));
     q.operation = operation;
     ASSERT_EQ(ecuio_session_operation_start_from(
                   b.s, &q, b.folder.str().c_str(), nullptr),
@@ -98,7 +99,7 @@ void held_and_named(Bench& b)
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(b.count(0x11), 0u) << "a module past its floor is held";
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_EQ(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the module's software was left part-written: recover it "
                  "first");
@@ -130,7 +131,7 @@ CASE_ROW(points, an_interruption_at_each_step_is_held_and_recovered_whole,
                 continue;
             }
             held_and_named(b);
-            recovered_whole(b);
+            recovered_whole(b, 0, s == strike::refused);
         }
     }
 }

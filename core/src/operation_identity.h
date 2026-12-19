@@ -60,6 +60,11 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const journal_ident* journaled, uint32_t count, char* why,
                      size_t cap);
 
+bool hardware_bound(const plan& p, const uint8_t* size,
+                    const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
+                    const journal_ident* journaled, uint32_t count, char* why,
+                    size_t cap);
+
 /* size 0 is unread; why names a mismatch or the first id left unread */
 identity judge_read(const plan& p, const ident_expect& x, const uint8_t* size,
                     const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,

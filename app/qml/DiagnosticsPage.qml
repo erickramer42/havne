@@ -805,6 +805,7 @@ Page {
                     candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
                     pickRefusal: operationPanel.pickedPrint !== "" ? root.pluginRefusal([operationPanel.pickedPrint]) : ""
+                    overHeld: root.operating !== null && root.operating.kind === "flash" && root.heldOf(root.operating.plan) !== null
                     vehicles: root.vehicles
                     noAnswers: root.recoverNoAnswers
                     benchOffered: root.benchName() !== ""
