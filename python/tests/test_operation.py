@@ -285,6 +285,10 @@ def test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_e
             warnings.simplefilter("error")
             with pytest.raises(TimeoutError, match="still unlocking"):
                 run.wait(0)
+            until("the first erase is unanswered", lambda: run.state().phase == "erasing")
+            assert not run.state().checks & havne.c.ECUIO_OPERATION_CHECK_ERASED
+            with pytest.raises(TimeoutError, match="still erasing"):
+                run.wait(0)
         until("the flash is writing", lambda: run.state().phase == "writing")
         with pytest.warns(havne.WriteHeldWarning, match=HELD), \
                 pytest.raises(TimeoutError, match=r"waited for its end \(written, 2 of 2"):

@@ -94,6 +94,14 @@ _WRITE_PHASES = (e.ECUIO_OPERATION_PHASE_ERASING, e.ECUIO_OPERATION_PHASE_WRITIN
                  e.ECUIO_OPERATION_PHASE_VERIFYING)
 
 
+def _seen_past_floor(handle):
+    """A flash past its first erase, read without asking the run to stop:
+    erasing starts before the first erase goes out, so the erase's answer
+    says it"""
+    s = _run_state(handle)
+    return s.phase in _WRITE_PHASES and bool(s.checks & e.ECUIO_OPERATION_CHECK_ERASED)
+
+
 def _short_of_question(handle):
     s = _run_state(handle)
     return (s.end == e.ECUIO_OPERATION_END_NONE and
@@ -230,7 +238,7 @@ class Operation:
         except (KeyboardInterrupt, TimeoutError) as why:
             handle = self._session._handle()
             if isinstance(why, TimeoutError):
-                if _run_state(handle).phase not in _WRITE_PHASES:
+                if not _seen_past_floor(handle):
                     raise
             elif not _past_floor(handle):
                 raise
