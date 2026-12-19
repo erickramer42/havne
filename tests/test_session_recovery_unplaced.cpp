@@ -93,8 +93,9 @@ CASE_ROW(unplaced,
         EXPECT_EQ(count_routine(b, 0xFF00), 0u);
         EXPECT_EQ(journal_file(b, kCarA), "") << "no fresh flash beside it";
     }
+    const ecuio_operation::journal_record unnamed = record_after(silent());
     Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, record_after(silent()), 0));
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
     ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
     ecuio_files::file_lock other;
     std::string why;
