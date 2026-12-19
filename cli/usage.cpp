@@ -6,6 +6,9 @@
 #include "commands.h"
 #include "common.h"
 
+#include <cstdio>
+#include <string>
+
 namespace cmd {
 
 namespace {
@@ -47,7 +50,8 @@ void usage_stream(FILE* to)
         "         recording).\n"
         "         --plugin loads a plugin (a folder or a packed file) and\n"
         "         registers its variants as plugin.<id>.<variant>; the URI's\n"
-        "         profile= names the one to read. A plugin that talks to\n"
+        "         profile= names the one to read (a plugin with one variant\n"
+        "         needs none). A plugin that talks to\n"
         "         a car (elm327://, j2534://) runs only with your consent\n"
         "         in the store (--consent-store names another than the\n"
         "         app's), and the session line says it. Without one a\n"
@@ -233,25 +237,25 @@ void usage_operations_synopsis(FILE* to)
     std::fprintf(
         to,
         "       havne-cli dids <uri> <DID>... [--ecu <rx>] [--timeout <s>]\n"
-        "       havne-cli dump <uri> --plugin <pkg> --out <folder> "
+        "       havne-cli dump <uri> --plugin <pkg> [--out <folder>] "
         "[--operation <id>]\n"
         "                      [--parked] [--yes]\n"
         "                      [--consent <fingerprint>]\n"
         "                      [--consent-store <path>]\n"
         "                      [--security-store <path>] [--vehicle <label>]\n"
         "       havne-cli dumps verify <file> [<file>...]\n"
-        "       havne-cli flash <uri> --plugin <pkg> --image <sha256>...\n"
+        "       havne-cli flash <uri> --plugin <pkg> [--image <sha256>...]\n"
         "                      [--own-restore [<file>]]\n"
         "                      [<write options>]\n"
         "       havne-cli restore <uri> --plugin <pkg> (<copy> | --raw "
         "<file>)\n"
-        "                      --image <sha256>\n"
+        "                      [--image <sha256>]\n"
         "                      [<write options>]\n"
         "       havne-cli recover <uri> --plugin <pkg> [--journal <name>]\n"
         "                      [<write options>]\n"
         "         write options: [--folder <folder>] [--operation <id>]\n"
         "                      [--parked] [--battery-support] [--yes]\n"
-        "                      [--clear-caused]\n"
+        "                      [--keep-codes]\n"
         "                      [--consent <fingerprint>] "
         "[--consent-store <path>]\n"
         "                      [--security-store <path>] [--vehicle "
@@ -262,16 +266,19 @@ void usage_operations(FILE* to)
 {
     std::fprintf(
         to,
-        "dump     copies a module's memory by a plugin's plan (--operation\n"
-        "         names it among several): read once, each block checked,\n"
-        "         sealed as a .havnedump in --out and read back. Once the\n"
+        "dump     copies a module's memory by a plugin's dump plan\n"
+        "         (--operation names it among several; a flash plan is\n"
+        "         refused before connecting): read once, each block checked,\n"
+        "         sealed as a .havnedump in --out (the backups folder\n"
+        "         unless given) and read back. Once the\n"
         "         module talks, the run shows its confirmation lines (a\n"
-        "         clear of trouble codes the plan ends with among them) and\n"
+        "         clear of trouble codes the run ends with among them) and\n"
         "         a terminal asks once; a script's word is --yes (the\n"
         "         lines). A plain dump warns of a vehicle not said parked\n"
         "         or moving, and of low voltage, and reads on; a\n"
         "         kernel-assisted dump is write-class: it needs --parked\n"
-        "         and stops on a moving vehicle. Every module's codes are read\n"
+        "         and stops on a moving vehicle. Every module's codes are "
+        "read\n"
         "         before and after, and a caused line names each one the\n"
         "         run set. Then every module read is cleared, under the\n"
         "         dump's own word, not only one with a caused code: every\n"
@@ -287,7 +294,9 @@ void usage_operations(FILE* to)
         "         addresses. Exit 3: a copy didn't verify.\n"
         "flash    writes a plugin's images into a module, every sector:\n"
         "         --image names each image by its SHA-256 (plugins check\n"
-        "         lists them), and a mismatch asks nothing of the module.\n"
+        "         lists them) and is optional for a plan with one image,\n"
+        "         which the run names by its SHA-256; a mismatch asks\n"
+        "         nothing of the module.\n"
         "         Your own restore (a copy you made, or a file of your own)\n"
         "         is optional: --own-restore records it, and a flash\n"
         "         without it records none. --own-restore takes the next\n"
@@ -301,7 +310,8 @@ void usage_operations(FILE* to)
         "         backups folder (the app's, or --folder).\n"
         "restore  writes a copy in the backups folder back, or with --raw a\n"
         "         file of the plan's ranges end to end; --image is its\n"
-        "         SHA-256. A restore left part-written is recovered by the\n"
+        "         SHA-256, needed for --raw (a copy's name holds its own).\n"
+        "         A restore left part-written is recovered by the\n"
         "         same restore again.\n"
         "recover  writes again what a module left part-written needs, as\n"
         "         its journal in the backups folder names. Each car has its\n"
@@ -315,6 +325,13 @@ void usage_operations(FILE* to)
         "         Exit 4: a write ended with nothing written; 5: the module\n"
         "         was left part-written: recover it before the vehicle is\n"
         "         driven.\n"
+        "         Each ends by clearing trouble codes as a dump does,\n"
+        "         under the write's own confirmation: each module whose\n"
+        "         codes were read before and after loses every stored\n"
+        "         code and freeze frame, and its emissions monitors start\n"
+        "         over (a plan with an ignition-off close sends its own\n"
+        "         clear instead). --keep-codes sends no such clear and is\n"
+        "         refused for a plan whose own close clears.\n"
         "         flash, restore and recover need a backups folder and\n"
         "         make it; every other session reads the journals only\n"
         "         where the settings folder's backups already is, and says\n"
@@ -339,7 +356,72 @@ void usage_dids(FILE* to)
         "         or refused.\n");
 }
 
+std::string usage_text()
+{
+    std::string text;
+    FILE* f = std::tmpfile();
+    if (f == nullptr) {
+        return text;
+    }
+    usage(f);
+    if (std::fflush(f) == 0 && std::fseek(f, 0, SEEK_SET) == 0) {
+        for (int ch = std::fgetc(f); ch != EOF; ch = std::fgetc(f)) {
+            text.push_back(static_cast<char>(ch));
+        }
+    }
+    std::fclose(f);
+    return text;
+}
+
+bool starts(const std::string& s, const std::string& prefix)
+{
+    return s.compare(0, prefix.size(), prefix) == 0;
+}
+
 } // namespace
+
+bool usage_for(const std::string& command, FILE* to)
+{
+    const std::string text = usage_text();
+    const std::string name = "havne-cli " + command;
+    std::string out;
+    bool in_synopsis = true;
+    bool keep = false;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        end = end == std::string::npos ? text.size() : end + 1;
+        const std::string line = text.substr(at, end - at);
+        at = end;
+        if (line == "\n") {
+            in_synopsis = false;
+            keep = false;
+            continue;
+        }
+        if (in_synopsis) {
+            const bool head =
+                line.size() > 7 + name.size() &&
+                (starts(line, "usage: ") || starts(line, "       h"));
+            if (head) {
+                keep = starts(line.substr(7), name) &&
+                       (line[7 + name.size()] == ' ' ||
+                        line[7 + name.size()] == '\n');
+            }
+        } else if (!starts(line, "         ")) {
+            keep =
+                starts(line, command) && (line.size() == command.size() + 1 ||
+                                          line[command.size()] == ' ');
+        }
+        if (keep) {
+            out += line;
+        }
+    }
+    if (out.empty()) {
+        return false;
+    }
+    std::fputs(out.c_str(), to);
+    return true;
+}
 
 void usage(FILE* to)
 {
@@ -416,7 +498,7 @@ void usage(FILE* to)
     std::fprintf(to, "       havne-cli devices\n"
                      "       havne-cli vin <VIN>\n"
                      "       havne-cli dtc <code>\n"
-                     "       havne-cli --version | --help\n"
+                     "       havne-cli --version | --help | <command> --help\n"
                      "\n");
     usage_stream(to);
     usage_log(to);

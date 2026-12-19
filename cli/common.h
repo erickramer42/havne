@@ -160,6 +160,8 @@ void write_start(Output& out);
 void write_error(Output& out, ecuio_status_t status,
                  const char* detail = nullptr);
 
+void write_refusal(Output& out, ecuio_status_t status, const char* detail);
+
 #ifdef _WIN32
 std::wstring wide(const char* utf8);
 #endif

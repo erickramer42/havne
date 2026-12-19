@@ -481,6 +481,10 @@ int use_plugin(const char* path, const char* uri)
                 g_plugin_variant = v;
             }
         }
+        if (!given && info.variant_count == 1) {
+            known = true;
+            g_plugin_variant = 0;
+        }
         if (!known) {
             std::fprintf(stderr,
                          "havne-cli: --plugin needs the URI's profile= to "

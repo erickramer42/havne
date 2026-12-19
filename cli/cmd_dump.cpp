@@ -2,6 +2,7 @@
 #include "dump_lines.h"
 #include "operation_run.h"
 #include "operation_words.h"
+#include "settings_home.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -91,8 +92,13 @@ int read_dump(int argc, char** argv, DumpArgs* a)
                           "--plugin <pkg>");
     }
     if (a->out == nullptr) {
-        return dump_usage("dump needs the folder its copy is kept in: "
-                          "--out <folder>");
+        const std::string home = cli::settings_home();
+        if (home.empty()) {
+            return dump_usage("no settings folder is known: name the folder "
+                              "its copy is kept in with --out <folder>");
+        }
+        a->out_default = home + "/backups";
+        a->out = a->out_default.c_str();
     }
     return -1;
 }
@@ -161,7 +167,15 @@ int finish(Output& out, const ecuio_operation_state_t& s, const DumpArgs& a)
         std::fprintf(stderr, "havne-cli: the copy is kept%s: %s\n",
                      verified == 1 ? " and reads back whole"
                                    : ", but doesn't read back whole",
-                     path.c_str());
+                     std::filesystem::u8path(path).generic_u8string().c_str());
+        if (verified == 1) {
+            std::fprintf(stderr,
+                         "havne-cli: to put it back: havne-cli restore %s "
+                         "--plugin %s %s%s%s\n",
+                         a.uri, a.plugin, s.name,
+                         a.out_default.empty() ? " --folder " : "",
+                         a.out_default.empty() ? a.out : "");
+        }
         if (s.words[0] != '\0') {
             std::fprintf(stderr, "havne-cli: %s\n", s.words);
         }
