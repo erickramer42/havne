@@ -5,6 +5,7 @@
 //
 // Public headers only: what any program linking core can do.
 
+#include "count_text.h"
 #include "frames_lines.h"
 #include "transfer_lines.h"
 #include "jsonl.h"
@@ -386,9 +387,8 @@ int cmd_import(int argc, char** argv)
     write_line(out, l);
     if (report.rows_no_time > 0) {
         // Left out and counted, never silent
-        std::fprintf(stderr, "havne-cli: %llu %s with no time left out\n",
-                     static_cast<unsigned long long>(report.rows_no_time),
-                     report.rows_no_time == 1 ? "row" : "rows");
+        std::fprintf(stderr, "havne-cli: %s with no time left out\n",
+                     cli::count_of(report.rows_no_time, "row", "rows").c_str());
     }
     return ended(out, kExitOk);
 }

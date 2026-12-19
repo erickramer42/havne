@@ -9,6 +9,7 @@
 #ifndef HAVNE_CLI_PAGE_LINES_H
 #define HAVNE_CLI_PAGE_LINES_H
 
+#include "count_text.h"
 #include "jsonl.h"
 #include "layout_check.h"
 
@@ -115,8 +116,7 @@ inline void judge_keys(const ecuio_plugin_t* p, uint32_t variant_count,
 inline std::string verdict_words(const layout::Verdict& v)
 {
     if (v.problem == "dropped") {
-        return std::to_string(v.dropped_cells) +
-               (v.dropped_cells == 1 ? " cell doesn't" : " cells don't") +
+        return count_of(v.dropped_cells, "cell doesn't", "cells don't") +
                " read: a field of the wrong kind or past its bound";
     }
     return layout::layout_words(v);
