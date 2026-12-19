@@ -223,6 +223,16 @@ constexpr line_row kLines[] = {
      "The plugin's publisher answers for what the plugin contains and causes "
      "to be sent; read its terms below. You're responsible for the vehicle "
      "and for the law where you drive it."},
+    {ECUIO_CONSENT_LINE_WHAT_RISKS, 0, 0, "what-risks", "What this risks",
+     "What this risks: the risks you agreed to when you allowed this "
+     "plugin, and the terms this run goes on under. They hold for this run "
+     "as they stand."},
+    {ECUIO_CONSENT_LINE_OWN_RISK_READ, 0, kAction, "own-risk-read", "",
+     "To the extent the law allows, Havne's authors accept no responsibility "
+     "for damage, warranty refusals or legal consequences from this read. "
+     "The plugin's publisher answers for what the plugin contains and causes "
+     "to be sent. You're responsible for the vehicle and for the law where "
+     "you drive it."},
 };
 
 constexpr uint32_t at(uint32_t confirm)
@@ -241,18 +251,20 @@ struct confirm_row {
     uint32_t id;
     uint32_t at;
     uint32_t needs = 0;
+    uint32_t behind{};
 };
 
+constexpr uint32_t kBehind = kDump | kWrites;
+
 constexpr confirm_row kConfirm[] = {
-    {ECUIO_CONSENT_LINE_ENGINE_STATE, kEvery},
-    {ECUIO_CONSENT_LINE_LOCKOUT, kEvery},
+    {ECUIO_CONSENT_LINE_ENGINE_STATE, kEvery, 0, kBehind},
+    {ECUIO_CONSENT_LINE_LOCKOUT, kEvery, 0, kBehind},
     {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, kEvery},
     {ECUIO_CONSENT_LINE_POWER_READ, kDump},
     {ECUIO_CONSENT_LINE_POWER, kWrites},
-    {ECUIO_CONSENT_LINE_BRICKED, kWrites},
+    {ECUIO_CONSENT_LINE_BRICKED, kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
-    {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, kWrites},
-    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites},
+    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, at(ECUIO_CONFIRM_FLASH)},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
@@ -267,17 +279,19 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
      ECUIO_CONFIRM_NO_WAY_BACK},
     {ECUIO_CONSENT_LINE_MONITORS, kWrites},
-    {ECUIO_CONSENT_LINE_EMISSIONS, kWrites},
-    {ECUIO_CONSENT_LINE_STABILITY, kWrites},
-    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrites},
-    {ECUIO_CONSENT_LINE_WARRANTY, kWrites},
-    {ECUIO_CONSENT_LINE_ROAD_USE, at(ECUIO_CONFIRM_FLASH) |
-                                      at(ECUIO_CONFIRM_RESTORE_FILE) |
-                                      at(ECUIO_CONFIRM_RECOVERY)},
-    {ECUIO_CONSENT_LINE_EMISSIONS_READ, kDump},
-    {ECUIO_CONSENT_LINE_WARRANTY_READ, kDump},
-    {ECUIO_CONSENT_LINE_COPY_DATA, kDump | kRestores},
-    {ECUIO_CONSENT_LINE_OWN_RISK, kEvery},
+    {ECUIO_CONSENT_LINE_EMISSIONS, kWrites, 0, kBehind},
+    {ECUIO_CONSENT_LINE_STABILITY, kWrites, 0, kBehind},
+    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrites, 0, kBehind},
+    {ECUIO_CONSENT_LINE_WARRANTY, kWrites, 0, kBehind},
+    {ECUIO_CONSENT_LINE_ROAD_USE,
+     at(ECUIO_CONFIRM_FLASH) | at(ECUIO_CONFIRM_RESTORE_FILE) |
+         at(ECUIO_CONFIRM_RECOVERY),
+     0, kBehind},
+    {ECUIO_CONSENT_LINE_WARRANTY_READ, kDump, 0, kBehind},
+    {ECUIO_CONSENT_LINE_COPY_DATA, kDump | kRestores, 0, kBehind},
+    {ECUIO_CONSENT_LINE_OWN_RISK, kWrites | at(ECUIO_CONFIRM_UNLOCK), 0,
+     kBehind},
+    {ECUIO_CONSENT_LINE_OWN_RISK_READ, kDump, 0, kBehind},
 };
 
 const line_row* find_row(uint32_t id)
@@ -306,6 +320,26 @@ void put(const line_row& row, ecuio_consent_line_t* out)
     l.text = row.text;
     l.heading = row.heading;
     *out = l;
+}
+
+struct confirm_ask {
+    uint32_t confirm;
+    uint32_t kind;
+    bool repeat;
+    uint32_t shown;
+};
+
+bool shows(const confirm_row& c, const confirm_ask& a)
+{
+    const line_row& row = row_of(c.id);
+    const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
+                     c.needs == ECUIO_CONFIRM_CLEAR_MODULES ||
+                     c.needs == ECUIO_CONFIRM_CLEAR_CAUSED ||
+                     c.needs == ECUIO_CONFIRM_NO_WAY_BACK;
+    return (c.at & at(a.kind)) != 0 &&
+           (!a.repeat || (row.flags & kAction) != 0) &&
+           (!own || (a.confirm & c.needs) != 0) &&
+           (c.needs == 0 || own || c.needs == a.shown);
 }
 
 struct fill_values {
@@ -456,25 +490,30 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     }
     const uint32_t modules = clear & ECUIO_CONFIRM_CLEAR_MODULES;
     const uint32_t one = clear & ~ECUIO_CONFIRM_CLEAR_MODULES;
-    const uint32_t shown = (one & ECUIO_CONFIRM_CLEAR_EVERY) != 0
-                               ? ECUIO_CONFIRM_CLEAR_EVERY
-                           : modules != 0 ? 0u
-                                          : one;
+    const confirm_ask ask{confirm, kind, repeat,
+                          (one & ECUIO_CONFIRM_CLEAR_EVERY) != 0
+                              ? ECUIO_CONFIRM_CLEAR_EVERY
+                          : modules != 0 ? 0u
+                                         : one};
     uint32_t seen = 0;
-    for (const confirm_row& c : kConfirm) {
-        const line_row& row = row_of(c.id);
-        const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
-                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES ||
-                         c.needs == ECUIO_CONFIRM_CLEAR_CAUSED ||
-                         c.needs == ECUIO_CONFIRM_NO_WAY_BACK;
-        if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0) ||
-            (own && (confirm & c.needs) == 0) ||
-            (c.needs != 0 && !own && c.needs != shown)) {
-            continue;
-        }
-        if (seen++ == index) {
-            put(row, out);
-            return ECUIO_OK;
+    for (const bool behind : {false, true}) {
+        bool header = !behind;
+        for (const confirm_row& c : kConfirm) {
+            if (!shows(c, ask) || ((c.behind & at(kind)) != 0) != behind) {
+                continue;
+            }
+            if (!header) {
+                header = true;
+                if (seen++ == index) {
+                    put(row_of(ECUIO_CONSENT_LINE_WHAT_RISKS), out);
+                    return ECUIO_OK;
+                }
+            }
+            if (seen++ == index) {
+                put(row_of(c.id), out);
+                out->flags |= behind ? ECUIO_CONSENT_LINE_BEHIND : 0u;
+                return ECUIO_OK;
+            }
         }
     }
     return ECUIO_ERR_INVALID_ARGUMENT;

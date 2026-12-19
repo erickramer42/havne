@@ -46,6 +46,7 @@ Rectangle {
 
     function freshQuestion() {
         pickedLabel = ""
+        risksOpen = false
         sourceBox.currentIndex = -1
         ownRestoreBox.checked = false
         pick.picked = -1
@@ -71,6 +72,8 @@ Rectangle {
         return out
     }
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
+    readonly property var risksLine: lines.find(l => l.key === "what-risks") ?? null
+    property bool risksOpen: false
     readonly property bool recovering: kind === "recover"
     readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true)
     readonly property bool needsPick: recovering && candidates.length > 0
@@ -208,7 +211,7 @@ Rectangle {
             }
         }
         Repeater {
-            model: !root.asking ? [] : root.lines.filter(l => l.key !== "own-restore")
+            model: !root.asking ? [] : root.lines.filter(l => !l.behind && l.key !== "what-risks" && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -219,6 +222,43 @@ Rectangle {
                 wrapMode: Text.Wrap
                 text: modelData.words
                 color: modelData.action ? Theme.warning : Theme.text
+            }
+        }
+        ThemedButton {
+            objectName: "operationRisks"
+            visible: root.asking && root.risksLine !== null
+            flat: true
+            checkable: true
+            checked: root.risksOpen
+            text: root.risksLine?.heading ?? ""
+            onClicked: root.risksOpen = !root.risksOpen
+            onToggled: toggle()
+        }
+        ColumnLayout {
+            objectName: "operationRisksLines"
+            visible: root.asking && root.risksOpen && root.risksLine !== null
+            Layout.fillWidth: true
+            spacing: 6
+            Label {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: root.risksLine?.words ?? ""
+                color: Theme.textDim
+            }
+            Repeater {
+                model: !root.asking ? [] : root.lines.filter(l => l.behind)
+                Label {
+                    required property var modelData
+                    textFormat: Text.PlainText
+                    objectName: "operationLine_" + modelData.key
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    wrapMode: Text.Wrap
+                    text: modelData.words
+                    color: Theme.text
+                }
             }
         }
         ColumnLayout {

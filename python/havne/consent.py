@@ -27,10 +27,11 @@ ConsentRecord.__doc__ = ("One consent: the plugin's id and version, its fingerpr
                          "tell an own file's record, which has an empty id; text_version is "
                          "ECUIO_CONSENT_TEXT_VERSION at the give (0 for a record made before "
                          "records carried it) and set the ECUIO_CONSENT_SET_* lines shown")
-ConsentLine = namedtuple("ConsentLine", "id key text heading action")
+ConsentLine = namedtuple("ConsentLine", "id key text heading action behind", defaults=(False,))
 ConsentLine.__doc__ = ("One line a consent shows: ECUIO_CONSENT_LINE_*, its name in records, "
-                       "its text and one-line heading (\"\" for none), and whether it is an "
-                       "action line, shown in full")
+                       "its text and one-line heading (\"\" for none), whether it is an "
+                       "action line, shown in full, and (at a confirmation) whether it waits "
+                       "behind the \"what-risks\" line, one tap away")
 
 _SETS = {"conversation": e.ECUIO_CONSENT_SET_CONVERSATION,
          "read": e.ECUIO_CONSENT_SET_READ, "write": e.ECUIO_CONSENT_SET_WRITE}
@@ -229,7 +230,8 @@ def _lines(get, value, call, **fill):
         check(rc, call)
         lines.append(ConsentLine(raw.id, text(raw.key), consent_fill(text(raw.text), **fill),
                                  text(raw.heading),
-                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
+                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION),
+                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_BEHIND)))
 
 
 def _mask_of(classes, name, version):
@@ -278,7 +280,9 @@ def consent_title(classes="conversation", name="", version="", allow=False):
 def confirm_lines(confirm, attempts, failed, repeat=False, clear=None, routine=False,
                   modules=False):
     """The lines a write's confirmation shows, in order and filled: an action
-    line in full, any other by its heading. confirm is one of "unlock", "dump",
+    line in full, any other by its heading. The run's own lines come first,
+    then "what-risks" and the lines behind it (consent's, and the terms the
+    run goes on under). confirm is one of "unlock", "dump",
     "flash", "restore-copy" (the module's own copy), "restore-file" and
     "recovery"; attempts the run's unlock attempts and failed the module's
     failed ones on record; repeat (a flash only) is the same image again in

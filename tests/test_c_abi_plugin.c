@@ -273,10 +273,10 @@ int c_abi_plugin(void)
             strcmp(line.key, "asks") == 0 && line.heading[0] == 0 &&
             ecuio_confirm_line(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT, 0,
                                &line) == ECUIO_OK &&
-            line.id == ECUIO_CONSENT_LINE_ENGINE_STATE &&
+            line.id == ECUIO_CONSENT_LINE_LOCKOUT_COUNT &&
             ecuio_confirm_line(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT, 0,
                                &line) == ECUIO_ERR_INVALID_ARGUMENT &&
-            line.id == ECUIO_CONSENT_LINE_ENGINE_STATE &&
+            line.id == ECUIO_CONSENT_LINE_LOCKOUT_COUNT &&
             ecuio_confirm_line(ECUIO_CONFIRM_FLASH, 0, NULL) ==
                 ECUIO_ERR_NULL_ARGUMENT &&
             ecuio_consent_title(ECUIO_CONSENT_SET_CONVERSATION,

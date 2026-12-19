@@ -368,6 +368,10 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
         say_held(session, channel);
         return kExitConnect;
     }
+    if (!g_interrupted.load() && !files_unchanged(out, a)) {
+        say_held(session, channel);
+        return kExitConnect;
+    }
     if (!g_interrupted.load() &&
         !confirm_write(out, session, a, channel, b.recovering)) {
         say_held(session, channel);

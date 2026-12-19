@@ -433,12 +433,26 @@ bool ask_run(OperationArgs* a, bool write)
 
 void write_confirm(Output& out, const std::vector<cli::ConfirmLine>& lines)
 {
+    std::string risks;
+    std::string behind;
     for (const cli::ConfirmLine& line : lines) {
         BigLine b(cli::kWriteLineBytes +
                   cli::Line::string_bytes(line.words.c_str()));
         cli::confirm_line(b.line, line.key, line.words);
         write_line(out, b.line);
-        std::fprintf(stderr, "havne-cli: %s\n", line.words.c_str());
+        if (line.behind) {
+            behind += (behind.empty() ? "" : ", ") + line.key;
+        } else if (line.key == "what-risks") {
+            risks = line.words;
+        } else {
+            std::fprintf(stderr, "havne-cli: %s\n", line.words.c_str());
+        }
+    }
+    if (!behind.empty()) {
+        std::fprintf(stderr,
+                     "havne-cli: %s Their confirm lines on standard output: "
+                     "%s.\n",
+                     risks.c_str(), behind.c_str());
     }
 }
 
