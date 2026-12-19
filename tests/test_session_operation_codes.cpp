@@ -424,13 +424,17 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
         "sent";
     const struct {
         bool write;
+        bool recover;
         flash_end result;
+        bool read;
         bool clear;
     } rows[] = {
-        {false, flash_end::none, true},
-        {true, flash_end::written, true},
-        {true, flash_end::canceled, false},
-        {true, flash_end::refused, false},
+        {false, false, flash_end::none, true, true},
+        {true, false, flash_end::written, true, true},
+        {true, true, flash_end::written, true, true},
+        {true, false, flash_end::canceled, true, false},
+        {true, false, flash_end::refused, true, false},
+        {true, false, flash_end::canceled, false, false},
     };
     for (const auto& row : rows) {
         SCOPED_TRACE(&row - rows);
@@ -438,6 +442,7 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
         p.has_flash = row.write;
         const auto o = std::make_unique<session_run>();
         o->p = &p;
+        o->recover = row.recover;
         o->f.result = row.result;
         o->clear_caused = true;
         o->got_found = 2;
@@ -445,7 +450,7 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
         o->got_codes[1] = 0xC12101u;
         o->got_status[0] = o->got_status[1] = 9;
         module_codes& d = o->cmods[0];
-        d.before_read = true;
+        d.before_read = row.read;
         d.before_n = 2;
         d.before[0] = o->got_codes[0];
         d.before[1] = o->got_codes[1];
@@ -454,7 +459,7 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
         char words[256];
         codes_summary(*o, words, sizeof words);
         EXPECT_EQ(std::string(words).find(kept) != std::string::npos,
-                  !row.clear)
+                  row.read && !row.clear)
             << words;
     }
 }

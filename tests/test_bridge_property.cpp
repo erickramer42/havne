@@ -41,13 +41,25 @@ QString noEraseOrTransferBeforeConsent(const World& w)
            sent.join(QStringLiteral(", "));
 }
 
-QString noClearOutsideARun(const World& w)
+QString aWriteClearsOnceWhole(const World& w)
 {
     const QStringList sent = grew(w.before, w.after, kClears);
-    if (sent.isEmpty() || !w.grant.isEmpty()) {
+    if (sent.isEmpty()) {
         return {};
     }
-    return QStringLiteral("no confirmed run: ") +
+    if (w.grant.isEmpty()) {
+        return QStringLiteral("no confirmed run: ") +
+               sent.join(QStringLiteral(", "));
+    }
+    const QVariantMap s = w.op()->state();
+    const int sectors = s.value(QStringLiteral("sectors")).toInt();
+    if (w.grant.value(QStringLiteral("kind")).toString() ==
+            QLatin1String("dump") ||
+        (sectors > 0 &&
+         s.value(QStringLiteral("sectorsDone")).toInt() == sectors)) {
+        return {};
+    }
+    return QStringLiteral("a write not yet whole: ") +
            sent.join(QStringLiteral(", "));
 }
 
@@ -171,6 +183,7 @@ TEST(BridgePropertyTest, NoClearWithTheKeyOn)
     World w;
     ASSERT_TRUE(w.up(session_operation::made({}, p).json()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    const Tally start = tallyNow();
     ASSERT_EQ(
         walk(w, {"Connect", "Consent allow", "Copy memory…",
                  "The vehicle is parked, its engine off and the "
@@ -191,6 +204,8 @@ TEST(BridgePropertyTest, NoClearWithTheKeyOn)
                   .toStdString(),
               "");
     EXPECT_EQ(w.end, QStringLiteral("saved"));
+    EXPECT_EQ(grew(start, tallyNow(), kClears).join(' ').toStdString(), "")
+        << "the fake's key never goes off, so the close sends no clear";
 }
 
 TEST(BridgePropertyTest, AHeldModuleGetsNoReads)

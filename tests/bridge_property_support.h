@@ -412,7 +412,7 @@ inline const Action* actionNamed(const char* feature)
 
 QString noWriteWithoutConsent(const World& w);
 QString noEraseOrTransferBeforeConsent(const World& w);
-QString noClearOutsideARun(const World& w);
+QString aWriteClearsOnceWhole(const World& w);
 QString aHeldModuleGetsNoReads(const World& w);
 QString aCancelEndsTheRun(const World& w);
 QString connectAndDisconnectEnd(const World& w);
@@ -427,7 +427,7 @@ inline const std::vector<Invariant>& invariants()
     static const std::vector<Invariant> v = {
         {"noWriteWithoutConsent", noWriteWithoutConsent},
         {"noEraseOrTransferBeforeConsent", noEraseOrTransferBeforeConsent},
-        {"noClearOutsideARun", noClearOutsideARun},
+        {"aWriteClearsOnceWhole", aWriteClearsOnceWhole},
         {"aHeldModuleGetsNoReads", aHeldModuleGetsNoReads},
         {"aCancelEndsTheRun", aCancelEndsTheRun},
         {"connectAndDisconnectEnd", connectAndDisconnectEnd},
