@@ -769,7 +769,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     checks |= o->src.checks;
-    if (o->recover && channel < ECUIO_MAX_CHANNELS) {
+    if (o->recover) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         if (ecuio_module_recovery_t* r =
                 ecuio_recovery_of(s, channel, o->journal_key)) {
