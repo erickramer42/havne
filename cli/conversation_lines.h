@@ -17,6 +17,7 @@
 #include "jsonl.h"
 
 #include "ecuio/core.h"
+#include "ecuio/plugin.h"
 
 #include <cstdint>
 #include <cstring>
@@ -184,6 +185,14 @@ inline void conversation_line(Line& l, const ecuio_channel_conversation_t& r)
     l.u64(r.delay_left_ms);
     l.key("kept");
     l.raw((r.flags & ECUIO_CONVERSATION_NOT_KEPT) ? "false" : "true");
+    char words[256];
+    size_t n = 0;
+    if (ecuio_unlock_line(&r, ECUIO_UNLOCK_LINE_STATE, words, sizeof words,
+                          &n) == ECUIO_OK &&
+        n > 0) {
+        l.key("words");
+        l.string(words, n);
+    }
     l.ch('}');
 }
 

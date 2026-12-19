@@ -52,7 +52,9 @@ TEST(CliUnlockLineTest, AReportsLineNamesItsModuleAndWhereTheWordStands)
     EXPECT_EQ(line_of(r),
               R"({"type":"conversation","ecu":"0x7E8","state":"faulted",)"
               R"("fault":"window","level":"01","unlock":"failed",)"
-              R"("nrc":"35","failed":2,"delay_left_ms":9500,"kept":false})");
+              R"("nrc":"35","failed":2,"delay_left_ms":9500,"kept":false,)"
+              R"("words":"The module refused the key for level 0x01: )"
+              R"(invalid key (0x35). Try again in 10 s"})");
 }
 
 TEST(CliUnlockLineTest, TheUnlockLineSaysAskedDelayedOrRefused)

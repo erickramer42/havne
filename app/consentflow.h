@@ -161,6 +161,8 @@ public:
     // The user's word for one attempt at level on channel's module:
     // { ok, words }; ok means asked of core, and unlockAnswered follows
     Q_INVOKABLE QVariantMap unlock(int channel, int level);
+    Q_INVOKABLE QString unlockText(const QVariantMap& entry,
+                                   double nowMs) const;
 
     // Seams, never called from app code
     void setLimitForTesting(int ms) { m_limitMs = ms; }

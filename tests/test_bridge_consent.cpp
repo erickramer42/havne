@@ -77,15 +77,15 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
         return ConsentFlow::outcomeLine(report, ends, seen).toStdString();
     };
     EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 1, 0x35),
-              "ECU 0x7E8: the module refused the key: invalid key (0x35), "
-              "level 01");
+              "ECU 0x7E8: The module refused the key for level 0x01: invalid "
+              "key (0x35)");
     EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 1, 0x35), "");
     EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 2, 0),
-              "ECU 0x7E8: the module didn't take the key, level 01");
+              "ECU 0x7E8: The module didn't take the key for level 0x01");
     EXPECT_EQ(said(ECUIO_UNLOCK_UNLOCKED, 3, 0),
-              "ECU 0x7E8: unlocked, level 01");
+              "ECU 0x7E8: Unlocked, level 0x01");
     EXPECT_EQ(said(ECUIO_UNLOCK_LOST, 3, 0),
-              "ECU 0x7E8: locked again, the session was lost");
+              "ECU 0x7E8: Locked again, the session was lost");
 #if defined(_WIN32) || defined(__linux__)
     {
         const auto keys = [](const std::string& json, QStringList* classes) {

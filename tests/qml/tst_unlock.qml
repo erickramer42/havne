@@ -14,7 +14,7 @@ TestCase {
     function entry(over) {
         return Object.assign({
             channel: 0, ecu: "ecm", rx: 0x7E8, state: "talking", unlock: "none",
-            level: 0, nrc: 0, nrcWords: "", failed: 0, delayLeftMs: 0, delayEndsMs: 0, kept: true,
+            level: 0, nrc: 0, failed: 0, delayLeftMs: 0, delayEndsMs: 0, kept: true,
             levels: [{ level: 1, delayMs: 10000 }]
         }, over)
     }
@@ -121,13 +121,18 @@ TestCase {
         compare(page.unlockText(entry({ unlock: "seed" })), "Unlocking...")
         compare(page.unlockText(entry({ unlock: "unlocked", level: 1 })), "Unlocked, level 0x01")
         page.nowMs = 100000
-        compare(page.unlockText(entry({ unlock: "failed", nrc: 0x35, nrcWords: "invalid key (0x35)", delayEndsMs: 107500 })),
-                "The module refused the key: invalid key (0x35). Try again in 8 s")
-        compare(page.unlockText(entry({ unlock: "failed", nrc: 0x35, nrcWords: "invalid key (0x35)", delayEndsMs: 90000 })),
-                "The module refused the key: invalid key (0x35)")
-        compare(page.unlockText(entry({ unlock: "failed", nrc: 0, delayEndsMs: 90000 })),
-                "The module didn't take the key")
-        compare(page.unlockText(entry({ unlock: "delayed", delayEndsMs: 130000 })),
+        compare(page.unlockText(entry({ unlock: "failed", level: 1, nrc: 0x35, delayEndsMs: 107500 })),
+                "The module refused the key for level 0x01: invalid key (0x35). Try again in 8 s")
+        page.nowMs = 107000
+        compare(page.unlockText(entry({ unlock: "failed", level: 1, nrc: 0x35, delayEndsMs: 107500 })),
+                "The module refused the key for level 0x01: invalid key (0x35). Try again in 1 s",
+                "the wait counts down with the clock")
+        compare(page.unlockText(entry({ unlock: "failed", level: 1, nrc: 0x35, delayEndsMs: 90000 })),
+                "The module refused the key for level 0x01: invalid key (0x35)")
+        compare(page.unlockText(entry({ unlock: "failed", level: 1, nrc: 0, delayEndsMs: 90000 })),
+                "The module didn't take the key for level 0x01")
+        compare(page.unlockText(entry({ unlock: "lost" })), "Locked again, the session was lost")
+        compare(page.unlockText(entry({ unlock: "delayed", delayEndsMs: 137000 })),
                 "The module asks for a wait: 30 s")
     }
 
