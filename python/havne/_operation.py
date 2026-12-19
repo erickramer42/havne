@@ -172,6 +172,20 @@ class _Run:
             ids.append(text(op.id))
         raise ValueError(f"the plugin has no plan {plan!r}: " + ", ".join(ids))
 
+    def _dump_plan(self, plan):
+        index = self._plan_of(plan)
+        if self._plugin is None:
+            raise ValueError("a dump checks its plan is a dump plan: make the session "
+                             "with plugin=")
+        op = e.ecuio_plugin_operation_t()
+        op.struct_size = ctypes.sizeof(op)
+        check(lib.ecuio_plugin_operation(self._plugin._handle, index, ctypes.byref(op)),
+              "ecuio_plugin_operation")
+        if op.kind not in (e.ECUIO_OPERATION_KIND_DUMP, e.ECUIO_OPERATION_KIND_KERNEL_READ):
+            raise ValueError(f"plan {text(op.id)!r} is a flash: use flash(), restore() "
+                             "or recover()")
+        return index
+
     def _request(self, plan, flags):
         q = e.ecuio_operation_request_t()
         q.struct_size = ctypes.sizeof(q)
@@ -186,14 +200,15 @@ class _Run:
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
              may_clear=False, clear_caused=False):
-        """Starts a dump plan into folder; returns its Operation. The run clears
-        every module it judged (codes read before and after): every stored
-        code and freeze frame goes and its emissions readiness monitors
-        start over, whether the run set a code there or not. clear_caused
-        changes nothing for a dump; flash, restore and recover take it for
-        the same clear"""
-        q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear,
-                                       clear_caused))
+        """Starts a dump plan into folder; returns its Operation. A flash plan
+        raises ValueError before anything is asked of the module. The run
+        clears every module it judged (codes read before and after): every
+        stored code and freeze frame goes and its emissions readiness
+        monitors start over, whether the run set a code there or not.
+        clear_caused changes nothing for a dump; flash, restore and recover
+        clear alike unless given clear_caused=False"""
+        q = self._request(self._dump_plan(plan),
+                          _flags(parked, battery_support, may_unlock, may_clear, clear_caused))
         check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),
                                                 utf8(os.fspath(folder))),
               "ecuio_session_operation_start")
@@ -201,8 +216,10 @@ class _Run:
 
     def flash(self, plan, folder, *, own_restore=None, parked=False,
               battery_support=False, may_unlock=False, may_clear=False,
-              clear_caused=False):
-        """Starts a flash plan, every sector written. A restore of your own
+              clear_caused=True):
+        """Starts a flash plan, every sector written; like a dump, it ends by
+        clearing every module it judged, unless clear_caused=False (a plan
+        whose own close clears still clears). A restore of your own
         (a copy you made, or a file of your own) is optional: own_restore=True
         journals that you hold one (none records no restore word), or a
         path names its raw file (the plan's images end to end): on a car link a UserWarning
@@ -235,20 +252,22 @@ class _Run:
 
     def restore(self, plan, folder, image, *, raw=False, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
-                clear_caused=False):
+                clear_caused=True):
         """Starts a restore of image (a copy's name in folder; with raw=True a
-        file's path); every sector is written"""
+        file's path); every sector is written, then the codes cleared as
+        flash() clears them"""
         return self._restore(plan, folder, image, raw,
                              _flags(parked, battery_support, may_unlock, may_clear,
                                     clear_caused))
 
     def recover(self, plan, folder, image=None, *, raw=False, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
-                clear_caused=False):
+                clear_caused=True):
         """Starts the recovery of a module whose flash didn't finish: with no
         image the flash's images again, else the copy (or with raw=True the
         file) its journal pinned. The car's own journal is the one recovered
-        (named by its VIN), else one whose car's VIN wasn't read"""
+        (named by its VIN), else one whose car's VIN wasn't read. The codes
+        are cleared as flash() clears them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER)
         if image is not None:

@@ -1017,9 +1017,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
-        set(_write_modes keyoff_words,unread)
+        set(_write_modes keyoff_words,unread,refusals)
         if(WIN32)
-            set(_write_modes written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,${_write_modes})
+            set(_write_modes written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         endif()
         if(_app_j2534)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
@@ -1314,10 +1314,10 @@ if(TARGET havne-cli)
         "name one with --operation")
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
-        "the plugin declares no plan 'none'")
+        "the plugin declares no dump plan 'none'")
     app_cli_usage_says(DumpTheOnlyVariantNeedsNoProfileInTheUri
         "dump|mock://x|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
-        "the plugin declares no plan 'none'")
+        "the plugin declares no dump plan 'none'")
     add_test(NAME CliUsageTest.CommandHelpIsThatCommands
         COMMAND havne-cli flash --help)
     set_tests_properties(CliUsageTest.CommandHelpIsThatCommands PROPERTIES
@@ -1339,6 +1339,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteTheOwnRestoreIsFlashs
         "restore|mock://x|c|--plugin|p|--image|${_cli_sha}|--own-restore"
         "--own-restore is flash's")
+    app_cli_usage_says(WriteKeepCodesAndClearCausedIsUsage
+        "recover|mock://x|--plugin|p|--keep-codes|--clear-caused"
+        "--keep-codes keeps the codes --clear-caused clears")
     app_cli_usage_says(WriteRecoverTakesNoImage
         "recover|mock://x|--plugin|p|--image|${_cli_sha}" "with no --image")
     app_cli_usage_says(WriteFlashTakesNoRawIsUsage

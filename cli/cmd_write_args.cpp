@@ -75,6 +75,7 @@ Option flag_option(const char* w, WriteArgs* a)
                : std::strcmp(w, "--battery-support") == 0 ? &a->battery
                : std::strcmp(w, "--yes") == 0             ? &a->yes
                : std::strcmp(w, "--clear-caused") == 0    ? &a->clear_caused
+               : std::strcmp(w, "--keep-codes") == 0      ? &a->keep_codes
                                                           : nullptr;
     if (to == nullptr) {
         return Option::other;
@@ -185,6 +186,11 @@ int check_write_args(WriteArgs* a)
                      cmd);
         return kExitUsage;
     }
+    if (a->keep_codes && a->clear_caused) {
+        return dump_usage("--keep-codes keeps the codes --clear-caused "
+                          "clears: give one");
+    }
+    a->clear_caused = !a->keep_codes;
     if (a->kind == cli::WriteKind::flash && a->raw != nullptr) {
         return dump_usage("flash writes the plan's images: --raw is "
                           "restore's");
@@ -252,6 +258,11 @@ int pick_write_plan(WriteArgs* a)
                     : 0u;
     }
     const char* cmd = command_word(a->kind);
+    if (fits == 1 && a->keep_codes &&
+        (cli::plan_closing(g_plugin, a->index) & kClearBits) != 0) {
+        return dump_usage("the plan's own close clears the trouble codes: "
+                          "--keep-codes can't keep them");
+    }
     if (fits == 1) {
         return -1;
     }

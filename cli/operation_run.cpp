@@ -247,6 +247,12 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
                                     "session is left first\n");
 }
 
+bool plan_dumps(const ecuio_plugin_operation_t& o)
+{
+    return o.kind == ECUIO_OPERATION_KIND_DUMP ||
+           o.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
+}
+
 } // namespace
 
 int dump_usage(const char* words)
@@ -272,36 +278,53 @@ int pick_plan(OperationArgs* a)
 {
     uint32_t count = 0;
     if (!(plugin_info(g_plugin).tiers & ECUIO_PLUGIN_TIER_OPERATION) ||
-        ecuio_plugin_operation_count(g_plugin, &count) != ECUIO_OK ||
-        count == 0) {
-        return dump_usage("the plugin declares no plan to run (the "
-                          "operation tier; plugins check lists its plans)");
+        ecuio_plugin_operation_count(g_plugin, &count) != ECUIO_OK) {
+        count = 0;
     }
     std::string ids;
+    uint32_t dumps = 0;
     for (uint32_t i = 0; i < count; ++i) {
         ecuio_plugin_operation_t o;
         if (!plan_at(i, &o)) {
             continue;
         }
-        ids += (ids.empty() ? "" : ", ") + std::string(o.id);
-        if (a->operation != nullptr && std::strcmp(a->operation, o.id) == 0) {
+        const bool named =
+            a->operation != nullptr && std::strcmp(a->operation, o.id) == 0;
+        if (named && !plan_dumps(o)) {
+            std::fprintf(stderr,
+                         "havne-cli: plan '%s' is a flash: dump runs dump "
+                         "plans only; flash, restore and recover run it\n",
+                         a->operation);
+            return kExitUsage;
+        }
+        if (!plan_dumps(o)) {
+            continue;
+        }
+        if (named || (a->operation == nullptr && dumps == 0)) {
             a->index = i;
+        }
+        if (named) {
             return -1;
         }
+        ids += (ids.empty() ? "" : ", ") + std::string(o.id);
+        ++dumps;
     }
-    if (a->operation == nullptr && count == 1) {
-        a->index = 0;
+    if (dumps == 0) {
+        return dump_usage("the plugin declares no dump plan (the operation "
+                          "tier; plugins check lists its plans)");
+    }
+    if (a->operation == nullptr && dumps == 1) {
         return -1;
     }
     if (a->operation != nullptr) {
         std::fprintf(stderr,
-                     "havne-cli: the plugin declares no plan '%s': %s\n",
+                     "havne-cli: the plugin declares no dump plan '%s': %s\n",
                      a->operation, ids.c_str());
     } else {
         std::fprintf(stderr,
-                     "havne-cli: the plugin declares %u plans: name one with "
-                     "--operation (%s)\n",
-                     count, ids.c_str());
+                     "havne-cli: the plugin declares %u dump plans: name one "
+                     "with --operation (%s)\n",
+                     dumps, ids.c_str());
     }
     return kExitUsage;
 }
@@ -335,10 +358,6 @@ bool said_yes(const char* asked)
     return false;
 }
 
-constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
-                                ECUIO_CONFIRM_CLEAR_EVERY |
-                                ECUIO_CONFIRM_CLEAR_MODULES;
-
 uint32_t closing_confirm(const OperationArgs& a)
 {
     return cli::plan_closing(g_plugin, a.index) |
@@ -366,12 +385,12 @@ int check_run_words(const OperationArgs& a, bool write)
                      kParkedWords);
     }
     if (!a.yes) {
-        const bool clears =
-            (closing_confirm(a) & kClearBits) != 0;
+        const bool clears = (closing_confirm(a) &
+                             (kClearBits | ECUIO_CONFIRM_CLEAR_CAUSED)) != 0;
         std::fprintf(stderr,
                      "havne-cli: the run shows its confirmation lines once "
                      "the module talks%s: give --yes to accept them\n",
-                     clears ? ", the clear of trouble codes the plan ends "
+                     clears ? ", the clear of trouble codes the run ends "
                               "with among them"
                             : "");
     }
