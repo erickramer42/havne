@@ -17,8 +17,11 @@ TestCase {
             { tag: "ok",           state: "ok",           color: Theme.success, label: "Session active", word: "Live" },
             { tag: "quiet",        state: "quiet",        color: Theme.warning, label: "Link quiet", word: "Quiet" },
             { tag: "refused",      state: "refused",      color: Theme.warning, label: "Nothing to read" },
+            { tag: "requests",     state: "requests",     color: Theme.warning, label: "Requests failing", word: "Failing" },
+            { tag: "stopped",      state: "stopped",      color: Theme.warning, label: "Replay stopped", word: "Stopped" },
             { tag: "disconnected", state: "disconnected", color: Theme.textDim, label: "No session", word: "No session" },
             { tag: "fault",        state: "fault",        color: Theme.danger, label: "Adapter fault", word: "Fault" },
+            { tag: "degraded",     state: "degraded",     color: Theme.danger, label: "Link degraded", word: "Degraded" },
             { tag: "unknown",      state: "a later state", color: Theme.danger, label: "Link degraded", word: "Degraded" },
         ]
     }
