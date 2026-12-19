@@ -14,6 +14,8 @@
 #include "commands.h"
 #include "common.h"
 
+#include <cstring>
+
 #include "ecuio/core.h"
 
 using namespace cmd;
@@ -66,6 +68,12 @@ int run(int argc, char** argv)
     }
     if (command == "--version") {
         std::printf("havne-cli %s\n", ecuio_version_string());
+        return kExitOk;
+    }
+    if (argc == 3 &&
+        (std::strcmp(argv[2], "--help") == 0 ||
+         std::strcmp(argv[2], "-h") == 0) &&
+        usage_for(command, stdout)) {
         return kExitOk;
     }
     if (command == "devices" && argc == 2) {
