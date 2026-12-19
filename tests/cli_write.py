@@ -623,19 +623,34 @@ def plans_case(c):
     if code != 3 or len(errors) != 1 or "nothing to recover" not in \
             errors[0].get("detail", ""):
         return f"plans: exit {code} {rows!r} {err!r}"
-    dump = c.args("dump", ["--operation", "flash-code", "--out", c.d],
-                  folder=False, plugin=c.chain)
-    dump.remove("--battery-support")
-    code, out, err = run(c.cli, dump, c.env())
-    if code != 2 or out.strip() or "plan 'flash-code' is a flash" not in err:
-        return f"plans: a dump of a flash plan: exit {code} {out!r} {err!r}"
+    return None
+
+
+def refusals_case(c):
+    """Refused before connecting: a dump names a flash plan or the plugin
+    has no dump plan; --keep-codes on a plan whose own close clears"""
+    for plugin, extra, words in (
+            (c.chain, ["--operation", "flash-code"],
+             "plan 'flash-code' is a flash"),
+            (c.plugin, [], "declares no dump plan")):
+        dump = c.args("dump", extra + ["--out", c.d], folder=False,
+                      plugin=plugin)
+        dump.remove("--battery-support")
+        code, out, err = run(c.cli, dump, c.env())
+        if code != 2 or out.strip() or words not in err:
+            return f"refusals, dump {extra!r}: exit {code} {out!r} {err!r}"
+    give_consent(c.cli, c.kernel_close, c.store())
+    code, rows, err = c.write("flash", ["--image", plan_images(
+        c, c.kernel_close, "flash-code")[-1], "--keep-codes"],
+        plugin=c.kernel_close)
+    if code != 2 or rows or "--keep-codes can't keep them" not in err:
+        return f"refusals, a plan that clears: exit {code} {rows!r} {err!r}"
     return None
 
 
 def codes_case(c):
     """A write clears every module it read under its one confirm line;
-    --keep-codes drops the line and sends no clear, and is refused before
-    connecting for a plan whose own close clears"""
+    --keep-codes drops the line and sends no clear"""
     for extra, kept in (([], False), (["--keep-codes"], True)):
         code, rows, err, sent = wired_write(
             c, "flash", ["--image", c.image, "--own-restore"] + extra)
@@ -645,12 +660,6 @@ def codes_case(c):
                 or ("clear-caused" in lines) == kept or cleared == kept:
             return f"codes {extra!r}: exit {code} {lines!r} {sent[-6:]!r} " \
                 f"{err!r}"
-    give_consent(c.cli, c.kernel_close, c.store())
-    code, rows, err = c.write("flash", ["--image", plan_images(
-        c, c.kernel_close, "flash-code")[-1], "--keep-codes"],
-        plugin=c.kernel_close)
-    if code != 2 or rows or "--keep-codes can't keep them" not in err:
-        return f"codes, a plan that clears: exit {code} {rows!r} {err!r}"
     return None
 
 
@@ -747,7 +756,7 @@ CASES = {"written": written_case,
          "keyoff": keyoff_case, "points": points_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
          "keyoff_past": keyoff_past_case, "unread": unread_case,
-         "codes": codes_case}
+         "codes": codes_case, "refusals": refusals_case}
 
 
 def one_mode(case, cli, writer, dll):
