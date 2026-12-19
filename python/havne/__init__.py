@@ -21,7 +21,7 @@ from .errors import (CheckFailed, Error, ExprRefused, LibraryNotFound, LibraryVe
                      TooSoon, status_name)
 from .session import Frame, ModuleState, Recorder, RecorderState, Session, Stream, Value
 from ._conversation import Conversation
-from ._operation import Operation, OperationCode, OperationState, Recovery
+from ._operation import Operation, OperationCode, OperationState, Recovery, WriteHeldWarning
 from .consent import (ConsentLine, ConsentRecord, ConsentStore, confirm_lines,
                       consent_fill, consent_lines, consent_title,
                       default_path as consent_path)
@@ -44,7 +44,7 @@ from . import _ecuio as c
 __all__ = [
     "__version__", "library_path", "core_version", "c",
     "Error", "CheckFailed", "ExprRefused", "LibraryNotFound", "LibraryVersionError",
-    "status_name", "TooSoon",
+    "status_name", "TooSoon", "WriteHeldWarning",
     "Session", "Stream", "Frame", "Value", "Recorder", "RecorderState", "ModuleState",
     "Recording", "Signal", "Marker", "Column", "Stats", "Stretch",
     "RecordedConditions", "RecordedConditionEvent",

@@ -268,7 +268,8 @@ write has run only against the simulated ECU, never on a car.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
    take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while" and hides
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe; `havne-cli` asks you to keep its
-   window and the link open until it ends. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
+   window and the link open until it ends. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
+   after its ignition-off question; leaving `with Session` waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
    the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
