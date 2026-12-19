@@ -68,11 +68,11 @@ Rectangle {
                 Row {
                     id: planRow
                     required property var modelData
-                    visible: actions.held === null
+                    readonly property bool free: actions.held === null
                     spacing: Theme.spacing
                     ThemedButton {
                         objectName: "opDump_" + planRow.modelData.id
-                        visible: planRow.modelData.kind === "dump"
+                        visible: planRow.free && planRow.modelData.kind === "dump"
                         enabled: card.host.canOperate
                         compact: true
                         text: qsTr("Copy memory…")
@@ -81,6 +81,7 @@ Rectangle {
                     ThemedButton {
                         objectName: "opFlash_" + planRow.modelData.id
                         visible: planRow.modelData.kind === "flash" && !planRow.modelData.restoreOnly
+                                 && (planRow.free || actions.held.state === "needed")
                         enabled: card.host.canOperate
                         compact: true
                         text: qsTr("Flash…")
@@ -88,7 +89,7 @@ Rectangle {
                     }
                     ThemedButton {
                         objectName: "opRestore_" + planRow.modelData.id
-                        visible: planRow.modelData.kind === "flash" && planRow.modelData.restores
+                        visible: planRow.free && planRow.modelData.kind === "flash" && planRow.modelData.restores
                         enabled: card.host.canOperate
                         compact: true
                         text: qsTr("Restore…")

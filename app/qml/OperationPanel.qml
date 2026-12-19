@@ -29,6 +29,7 @@ Rectangle {
     property string refusal: ""
     property string pickRefusal: ""
     property string savedCopy: ""
+    property bool overHeld: false
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
@@ -76,7 +77,8 @@ Rectangle {
     readonly property bool recovering: kind === "recover"
     readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true)
     readonly property bool needsPick: recovering && candidates.length > 0
-    readonly property bool powerReady: !recovering || checklist.complete
+    readonly property bool powerAsked: recovering || overHeld
+    readonly property bool powerReady: !powerAsked || checklist.complete
     readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
     readonly property string pickedPrint: needsPick && pick.picked >= 0 ? candidates[pick.picked].fingerprint ?? "" : ""
     readonly property bool pickReady: !needsPick || pick.picked >= 0
@@ -115,8 +117,8 @@ Rectangle {
     }
     function ask() {
         const a = { index: plan.index, kind: kind,
-                    parked: recovering ? checklist.keyOnChecked : parkedBox.checked,
-                    battery: recovering ? checklist.chargerChecked : batteryBox.checked,
+                    parked: powerAsked ? checklist.keyOnChecked : parkedBox.checked,
+                    battery: powerAsked ? checklist.chargerChecked : batteryBox.checked,
                     candidate: needsPick && pick.picked >= 0 ? root.candidates[pick.picked].index : -1,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
@@ -313,20 +315,20 @@ Rectangle {
         RecoveryChecklist {
             id: checklist
             objectName: "recoveryChecklist"
-            visible: root.recovering && root.asking
+            visible: root.powerAsked && root.asking
             Layout.fillWidth: true
         }
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: root.asking && root.writes && !root.recovering
+            visible: root.asking && root.writes && !root.powerAsked
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
         ThemedCheckBox {
             id: batteryBox
             objectName: "operationBattery"
-            visible: root.asking && root.kind !== "dump" && !root.recovering
+            visible: root.asking && root.kind !== "dump" && !root.powerAsked
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
         }
@@ -411,7 +413,7 @@ Rectangle {
                 visible: root.asking && root.pickRefusal === ""
                 highlighted: true
                 text: root.primaryWords()
-                enabled: (root.recovering ? root.powerReady : (parkedBox.checked || !root.writes))
+                enabled: (root.powerAsked ? root.powerReady : (parkedBox.checked || !root.writes))
                          && root.pickReady && root.sourceReady && !root.spent
                 onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }

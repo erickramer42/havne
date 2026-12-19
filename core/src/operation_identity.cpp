@@ -207,6 +207,35 @@ static bool listed_value(const ident& d, const uint8_t* v, size_t n)
     return false;
 }
 
+bool hardware_bound(const plan& p, const uint8_t* size,
+                    const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
+                    const journal_ident* journaled, uint32_t count, char* why,
+                    size_t cap)
+{
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        const ident& d = p.idents[i];
+        if (d.values.empty() ||
+            (d.role == ECUIO_DUMP_ROLE_SOFTWARE && !map_binds(p, d.did))) {
+            continue;
+        }
+        bool held = size[i] > 0 && listed_value(d, value[i], size[i]);
+        for (uint32_t k = 0; size[i] == 0 && !held && k < count; ++k) {
+            const journal_ident& j = journaled[k];
+            held = j.did == d.did && j.role == d.role &&
+                   listed_value(d, j.value, j.size);
+        }
+        if (!held) {
+            std::snprintf(why, cap,
+                          "the module's %s id %04X, read now or before the "
+                          "unfinished flash, is none the plan lists: flash "
+                          "with the plan that began it, or recover the module",
+                          role_word(d.role), static_cast<unsigned>(d.did));
+            return false;
+        }
+    }
+    return true;
+}
+
 bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
                      const journal_ident* journaled, uint32_t count, char* why,

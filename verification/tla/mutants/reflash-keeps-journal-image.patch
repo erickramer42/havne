@@ -1,0 +1,13 @@
+expect: SendsJournaledImages FlashRecovery
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -223,7 +223,7 @@
+ ReflashChoices ==
+     {[by |-> IF disk.kind = "plan" /\ disk.img = s.img THEN "same" ELSE "other",
+       img |-> s.img, hand |-> FALSE,
+-      rec |-> [disk EXCEPT !.img = s.img, !.kind = "plan", !.src = s.src,
++      rec |-> [disk EXCEPT !.kind = "plan", !.src = s.src,
+                !.hash = s.hash, !.stamp = s.stamp, !.pin = s.pin]] :
+      s \in ReflashSources}
+ 

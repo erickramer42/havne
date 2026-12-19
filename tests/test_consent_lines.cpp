@@ -634,3 +634,98 @@ TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
 {
     CASE_ROWS_RUN(words_move);
 }
+
+TEST(ConsentLinesTest, EachUnlockStateHasItsOneSentence)
+{
+    struct row {
+        uint8_t unlock;
+        uint8_t nrc;
+        uint32_t delay_ms;
+        const char* state;
+        const char* end;
+    };
+    const row rows[] = {
+        {ECUIO_UNLOCK_NONE, 0, 0, "", ""},
+        {ECUIO_UNLOCK_WAITING, 0, 0, "Unlocking...", ""},
+        {ECUIO_UNLOCK_SEED, 0, 0, "Unlocking...", ""},
+        {ECUIO_UNLOCK_KEY, 0, 0, "Unlocking...", ""},
+        {ECUIO_UNLOCK_UNLOCKED, 0, 0, "Unlocked, level 0x01",
+         "ECU 0x7E8: Unlocked, level 0x01"},
+        {ECUIO_UNLOCK_ALREADY_UNLOCKED, 0, 0, "Unlocked, level 0x01", ""},
+        {ECUIO_UNLOCK_FAILED, 0x35, 7001,
+         "The module refused the key for level 0x01: invalid key (0x35). "
+         "Try again in 8 s",
+         "ECU 0x7E8: The module refused the key for level 0x01: invalid key "
+         "(0x35). Try again in 8 s"},
+        {ECUIO_UNLOCK_FAILED, 0x35, 0,
+         "The module refused the key for level 0x01: invalid key (0x35)",
+         "ECU 0x7E8: The module refused the key for level 0x01: invalid key "
+         "(0x35)"},
+        {ECUIO_UNLOCK_FAILED, 0, 0,
+         "The module didn't take the key for level 0x01",
+         "ECU 0x7E8: The module didn't take the key for level 0x01"},
+        {ECUIO_UNLOCK_FAILED, 0xF3, 1000,
+         "The module refused the key for level 0x01: 0xF3. Try again in 1 s",
+         "ECU 0x7E8: The module refused the key for level 0x01: 0xF3. Try "
+         "again in 1 s"},
+        {ECUIO_UNLOCK_DELAYED, 0, 30000, "The module asks for a wait: 30 s",
+         ""},
+        {ECUIO_UNLOCK_ENDED, 0x22, 0,
+         "The module refused the seed for level 0x01: conditions not correct "
+         "(0x22)",
+         "ECU 0x7E8: The module refused the seed for level 0x01: conditions "
+         "not correct (0x22)"},
+        {ECUIO_UNLOCK_ENDED, 0, 0,
+         "The unlock of level 0x01 ended before a key went",
+         "ECU 0x7E8: The unlock of level 0x01 ended before a key went"},
+        {ECUIO_UNLOCK_LOST, 0, 0, "Locked again, the session was lost",
+         "ECU 0x7E8: Locked again, the session was lost"},
+        {ECUIO_UNLOCK_NO_LEVEL, 0, 0, "", ""},
+        {ECUIO_UNLOCK_KEY_TOO_LONG, 0, 0, "", ""},
+        {ECUIO_UNLOCK_BUSY, 0, 0, "", ""},
+        {ECUIO_UNLOCK_REFUSED, 0, 0, "", ""},
+        {200, 0, 0, "", ""},
+    };
+    const auto said = [](const ecuio_channel_conversation_t& r, uint32_t kind) {
+        char buf[256];
+        size_t n = 99;
+        EXPECT_EQ(ecuio_unlock_line(&r, kind, buf, sizeof buf, &n), ECUIO_OK);
+        EXPECT_EQ(n, std::strlen(buf));
+        return std::string(buf);
+    };
+    for (const row& w : rows) {
+        ecuio_channel_conversation_t r{};
+        r.rx_id = 0x7E8;
+        r.level = 0x01;
+        r.unlock = w.unlock;
+        r.nrc = w.nrc;
+        r.delay_left_ms = w.delay_ms;
+        EXPECT_EQ(said(r, ECUIO_UNLOCK_LINE_STATE), w.state) << int{w.unlock};
+        EXPECT_EQ(said(r, ECUIO_UNLOCK_LINE_END), w.end) << int{w.unlock};
+    }
+
+    ecuio_channel_conversation_t r{};
+    r.unlock = ECUIO_UNLOCK_LOST;
+    const std::string want = "Locked again, the session was lost";
+    size_t n = 0;
+    EXPECT_EQ(ecuio_unlock_line(&r, ECUIO_UNLOCK_LINE_STATE, nullptr, 0, &n),
+              ECUIO_OK);
+    EXPECT_EQ(n, want.size()) << "the length a caller needs";
+    std::string tight(want.size(), 'x');
+    n = 0;
+    EXPECT_EQ(ecuio_unlock_line(&r, ECUIO_UNLOCK_LINE_STATE, &tight[0],
+                                tight.size(), &n),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(n, want.size());
+    EXPECT_EQ(tight, std::string(want.size(), 'x')) << "nothing written";
+    n = 7;
+    EXPECT_EQ(ecuio_unlock_line(&r, 2, nullptr, 0, &n),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(n, 7u) << "length untouched for an unknown kind";
+    EXPECT_EQ(ecuio_unlock_line(nullptr, 0, nullptr, 0, &n),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_unlock_line(&r, 0, nullptr, 0, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_unlock_line(&r, 0, nullptr, 1, &n),
+              ECUIO_ERR_NULL_ARGUMENT);
+}

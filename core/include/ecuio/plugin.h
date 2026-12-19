@@ -414,6 +414,12 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
                                   uint32_t failed, char* buf, size_t cap,
                                   size_t* length);
 
+#define ECUIO_UNLOCK_LINE_STATE 0u
+#define ECUIO_UNLOCK_LINE_END   1u
+ecuio_status_t ecuio_unlock_line(const ecuio_channel_conversation_t* report,
+                                 uint32_t kind, char* buf, size_t cap,
+                                 size_t* length);
+
 #define ECUIO_CONFIRM_UNLOCK       1u
 #define ECUIO_CONFIRM_DUMP         2u
 #define ECUIO_CONFIRM_FLASH        3u

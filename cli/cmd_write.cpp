@@ -157,6 +157,16 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
         show_candidates(out, session, b->channel);
         return kExitConnect;
     }
+    if (r.state == ECUIO_RECOVERY_UNREADABLE) {
+        write_error(out, ECUIO_ERR_IN_USE, r.words);
+        std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
+                     cli::write_kind_word(a.kind), r.words);
+        return kExitConnect;
+    }
+    if (held && a.kind == cli::WriteKind::flash) {
+        std::fprintf(stderr, "havne-cli: the flash goes on as that unfinished "
+                             "flash's recovery, writing the image named\n");
+    }
     ecuio_recovery_candidate_t k;
     if (a.kind == cli::WriteKind::recover && !held &&
         !candidate_at(session, b->channel, 0, &k)) {

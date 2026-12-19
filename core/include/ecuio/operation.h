@@ -442,11 +442,10 @@ ecuio_session_operation_start(ecuio_session_t* session,
  *     transport whose writes can't carry the flash's requests.
  *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a name without the own-restore
  *     raw pair.
- *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
- *     didn't finish, or can't be read; another session holds the module's
- *     claim.
  *   ECUIO_ERR_LOAD_FAILED, with words: the journal can't be written.
  */
+/* trap: a flash over a part-written module runs as its journal's recovery */
+/* trap: IN_USE: an unreadable journal, or another session's claim */
 ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);

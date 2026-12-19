@@ -249,7 +249,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
-  limit. `havne-cli stream --unlock <ecu>:<level>` does the same.
+  limit. The card and the log then say how it went ("Unlocked, level 0x01"); `havne-cli stream --unlock` too.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
 ## Copy, flash and recover a module
@@ -275,11 +275,11 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
-7. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
-   (`havne-cli recover`). Recover now: tick that the key is on and the engine off (a charger is advised, not required),
-   keep the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
-   recovers it: under another, **Recover...** names that plugin and offers no start. `havne-cli recover` waits for the
-   VIN; when no module answers it, it lists the module's candidate journals and recovers the one you name (`--journal`).
+7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the
+   module is whole; Home lists it. Recover now: key on, engine off (a charger is advised, not required), adapter and
+   battery connected to the end. With no VIN read it asks **Is this the car connected now?**, nothing preselected; a
+   silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash recovers it.
+   `havne-cli recover` waits for the VIN, else recovers the candidate journal you name (`--journal`).
 
 ## The Activity page, Settings and the drive view
 

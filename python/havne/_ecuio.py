@@ -850,6 +850,8 @@ ECUIO_UNLOCK_ENDED = 6
 ECUIO_UNLOCK_FAILED = 5
 ECUIO_UNLOCK_KEY = 3
 ECUIO_UNLOCK_KEY_TOO_LONG = 9
+ECUIO_UNLOCK_LINE_END = 1
+ECUIO_UNLOCK_LINE_STATE = 0
 ECUIO_UNLOCK_LOST = 7
 ECUIO_UNLOCK_NONE = 0
 ECUIO_UNLOCK_NO_LEVEL = 8
@@ -2984,6 +2986,7 @@ FUNCTIONS = {
     'ecuio_stream_received': (None, [POINTER(ecuio_stream_t), POINTER(c_uint8), c_uint32]),  # stream.h
     'ecuio_stream_register': (c_int, [c_char_p, POINTER(ecuio_stream_callbacks_t), POINTER(POINTER(ecuio_stream_t))]),  # stream.h
     'ecuio_stream_unregister': (c_int, [POINTER(ecuio_stream_t)]),  # stream.h
+    'ecuio_unlock_line': (c_int, [POINTER(ecuio_channel_conversation_t), c_uint32, c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_unregister_conditions_callback': (c_int, [POINTER(ecuio_session_t), ecuio_conditions_callback_t, c_void_p]),  # conditions.h
     'ecuio_unregister_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h
     'ecuio_unregister_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h

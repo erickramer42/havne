@@ -80,30 +80,10 @@ Page {
         return c !== null && c.state === "talking" && (c.levels ?? []).length > 0
                && ["none", "failed", "delayed", "busy", "refused"].indexOf(c.unlock) >= 0
     }
-    function delayLeftS(c) {
-        return Math.max(0, Math.ceil((c.delayEndsMs - nowMs) / 1000))
-    }
     function unlockText(c) {
         if (c === null)
             return ""
-        switch (c.unlock) {
-        case "waiting":
-        case "seed":
-        case "key":
-            return qsTr("Unlocking...")
-        case "unlocked":
-        case "alreadyUnlocked":
-            return qsTr("Unlocked, level 0x%1").arg(c.level.toString(16).toUpperCase().padStart(2, "0"))
-        case "failed": {
-            const refusal = c.nrc === 0 ? qsTr("The module didn't take the key")
-                                        : qsTr("The module refused the key: %1").arg(c.nrcWords)
-            return delayLeftS(c) > 0 ? qsTr("%1. Try again in %2 s").arg(refusal).arg(delayLeftS(c))
-                                     : refusal
-        }
-        case "delayed":
-            return qsTr("The module asks for a wait: %1 s").arg(delayLeftS(c))
-        }
-        return unlockWords[String(c.channel)] ?? ""
+        return Bridge.consent.unlockText(c, nowMs) || (unlockWords[String(c.channel)] ?? "")
     }
     function unlockOpen(c) {
         unlocking = c.channel
@@ -805,6 +785,7 @@ Page {
                     candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
                     pickRefusal: operationPanel.pickedPrint !== "" ? root.pluginRefusal([operationPanel.pickedPrint]) : ""
+                    overHeld: root.operating !== null && root.operating.kind === "flash" && root.heldOf(root.operating.plan) !== null
                     vehicles: root.vehicles
                     noAnswers: root.recoverNoAnswers
                     benchOffered: root.benchName() !== ""

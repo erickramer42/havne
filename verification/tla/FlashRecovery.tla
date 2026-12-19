@@ -9,13 +9,17 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* (request_flash.h flash_finish), cleared by a recovery's start
 \* (request_operation.h take_armed), clear in a new session. Close:
 \* core_operation_closed.cpp ecuio_operation_closed. StartFlash:
-\* core_operation_flash.cpp flash_journal (a journal found refuses the
-\* flash), then take_armed and operation_flash.h flash_begin, whose
+\* core_operation_flash.cpp flash_journal (a writing journal makes the
+\* flash its recovery: StartRecovery's ReflashChoices; an unreadable one is
+\* not modeled), then take_armed and operation_flash.h flash_begin, whose
 \* flash_select takes every sector of the plan: a flash and a restore write
 \* each one whatever the module holds (flash_source_judged takes no copy but
 \* the own restore's raw file; a restore takes no current copy).
 \* StartRecovery: core_operation.cpp through core_operation_flash.cpp
-\* flash_recovery_journal and recovery_choice (Choices), then take_armed and
+\* flash_recovery_journal and recovery_choice (Choices), or a flash over the
+\* writing journal through flash_journal, recovery_begin and reflash_names
+\* (ReflashChoices: any plan's image, the own restore file pinned or not;
+\* the same image goes on from its written sectors), then take_armed and
 \* operation_flash.h flash_begin_from. JournalPost: request_flash.h
 \* flash_step's post. Flush: operation_journal.h journal_writer::loop.
 \* JournalFailStop: request_flash.h flash_journal_holds. Offer:
@@ -30,6 +34,8 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* Not modeled: the journal's VIN key, the unread VIN's journal and the
 \* person's pick of a candidate (core_operation_flash.cpp recovery_claim,
 \* ECUIO_OPERATION_RECOVER_CANDIDATE): here one car's journal at one path.
+\* Nor a reflash's plan of other sectors: recovery_pins refuses one that
+\* doesn't hold every journaled sector, and every plan here writes Sectors.
 \* The map at recovery (ADR-0072): a journal's sectors are judged again at
 \* the run's start (operation_flash.h flash_begin_from and
 \* flash_gate_begin through memory_map.h sector_in_map; request_operation.h
@@ -208,6 +214,21 @@ Retarget(x, src) ==
 FileIs(x) == file.img = x
 HashHeld == FileIs(disk.hash)
 
+ReflashSources ==
+    {[img |-> x, src |-> "copy", hash |-> None, stamp |-> 0, pin |-> None] :
+     x \in Img}
+    \cup
+    (IF file.img = "gone" THEN {}
+     ELSE {[img |-> x, src |-> "F", hash |-> file.img, stamp |-> file.stamp,
+            pin |-> file.img] : x \in Img})
+
+ReflashChoices ==
+    {[by |-> IF disk.kind = "plan" /\ disk.img = s.img THEN "same" ELSE "other",
+      img |-> s.img, hand |-> FALSE,
+      rec |-> [disk EXCEPT !.img = s.img, !.kind = "plan", !.src = s.src,
+               !.hash = s.hash, !.stamp = s.stamp, !.pin = s.pin]] :
+     s \in ReflashSources}
+
 Choices ==
     {[by |-> "same", img |-> disk.img, rec |-> disk, hand |-> FALSE]}
     \cup
@@ -238,6 +259,7 @@ Choices ==
             rec |-> Retarget(x, "F")] :
            x \in {y \in Img \ {disk.img} : FileIs(y)}}
      ELSE {})
+    \cup ReflashChoices
 
 InMap(j) == ~j.out
 

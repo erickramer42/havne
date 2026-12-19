@@ -8,8 +8,7 @@
 
 namespace consentwords {
 
-QString phrase(uint8_t nrc);
-QString outcome(const ecuio_channel_conversation_t& r);
+QString line(const ecuio_channel_conversation_t& r, uint32_t kind);
 QString unlock(ecuio_status_t rc, const ecuio_unlock_answer_t& answer,
                const QString& why);
 

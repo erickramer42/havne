@@ -726,7 +726,7 @@ QString ConsentFlow::outcomeLine(const ecuio_channel_conversation_t& r,
     }
     endsSeen = r.words_ended;
     unlockSeen = r.unlock;
-    return consentwords::outcome(r);
+    return consentwords::line(r, ECUIO_UNLOCK_LINE_END);
 }
 
 void ConsentFlow::poll(uint32_t channels)
@@ -769,8 +769,6 @@ void ConsentFlow::poll(uint32_t channels)
         e.insert(QStringLiteral("unlock"), wordOf(kUnlocks, std::size(kUnlocks), r[c].unlock));
         e.insert(QStringLiteral("level"), int{r[c].level});
         e.insert(QStringLiteral("nrc"), int{r[c].nrc});
-        e.insert(QStringLiteral("nrcWords"),
-                 r[c].nrc != 0 ? consentwords::phrase(r[c].nrc) : QString());
         e.insert(QStringLiteral("failed"), qint64{r[c].failed});
         e.insert(QStringLiteral("delayLeftMs"), qint64{r[c].delay_left_ms});
         e.insert(QStringLiteral("delayEndsMs"), now + r[c].delay_left_ms);
@@ -813,6 +811,24 @@ QVariantList ConsentFlow::unlockLines() const
         }
     }
     return out;
+}
+
+QString ConsentFlow::unlockText(const QVariantMap& entry, double nowMs) const
+{
+    ecuio_channel_conversation_t r{};
+    const QString word = entry.value(QStringLiteral("unlock")).toString();
+    for (size_t i = 0; i < std::size(kUnlocks); ++i) {
+        if (word == QLatin1String(kUnlocks[i])) {
+            r.unlock = static_cast<uint8_t>(i);
+        }
+    }
+    r.level =
+        static_cast<uint8_t>(entry.value(QStringLiteral("level")).toInt());
+    r.nrc = static_cast<uint8_t>(entry.value(QStringLiteral("nrc")).toInt());
+    const double left =
+        entry.value(QStringLiteral("delayEndsMs")).toDouble() - nowMs;
+    r.delay_left_ms = left > 0 ? static_cast<uint32_t>(left) : 0;
+    return consentwords::line(r, ECUIO_UNLOCK_LINE_STATE);
 }
 
 QVariantMap ConsentFlow::unlock(int channel, int level)
