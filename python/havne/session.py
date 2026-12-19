@@ -919,10 +919,10 @@ class Session(_Talk, _Run, _Focus):
 
 
 def _close_session(s, queues, recorders):
-    """Session.close()'s order, from close() or the finalizer: a write
-    past its first erase held to whole, the session closed (its worker
+    """Session.close()'s order, from close() or the finalizer: a flash
+    past its first erase held to its end, the session closed (its worker
     joined), its queues, the session destroyed, then its recorders"""
-    hold_to_end(s, "the session's close", stacklevel=2)
+    hold_to_end(s, "the session's close")
     lib.ecuio_session_close(s)
     for q in queues:
         q.close()

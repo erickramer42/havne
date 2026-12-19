@@ -160,9 +160,9 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
-def press_ctrl_c(monkeypatch, phase):
+def press_ctrl_c(monkeypatch, phase=None):
     """A Ctrl+C raised from wait()'s state read at phase, then a real one
-    while the stop is held"""
+    while the stop or close is held"""
     from havne import _operation
 
     state, floor, pressed = _operation.Operation.state, _operation._past_floor, []
@@ -177,7 +177,7 @@ def press_ctrl_c(monkeypatch, phase):
     def again(handle):
         past = floor(handle)
         pressed.extend([past] if past else [])
-        if past and len(pressed) == 4:
+        if past and len(pressed) == (4 if phase else 3):
             signal.raise_signal(signal.SIGINT)
         return past
 
@@ -185,7 +185,7 @@ def press_ctrl_c(monkeypatch, phase):
     monkeypatch.setattr(_operation, "_past_floor", again)
 
 
-HELD = "waits for the write: past the point of no return"
+HELD = "waits for the run's end: past the point of no return"
 
 
 def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch):
@@ -197,13 +197,18 @@ def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch
         def ecuio_session_operation_cancel_clean(self, handle):
             if len(answers) == 3:
                 signal.raise_signal(signal.SIGINT)
-            return answers.pop(0)
+            return answers.pop(0) if answers else e.ECUIO_OK
+
+        def ecuio_session_get_operation(self, handle, state):
+            state._obj.end = e.ECUIO_OPERATION_END_WRITTEN
+            return e.ECUIO_OK
 
     monkeypatch.setattr(_operation, "lib", Core())
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         held = _operation.hold_to_end(None, "the stop", poll_s=0)
     assert isinstance(held, KeyboardInterrupt) and answers == []
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
 
 @pytest.mark.parametrize("phase, end, sectors", [("unlocking", "canceled", 0),
@@ -216,30 +221,31 @@ def test_ctrl_c_in_wait_stops_a_flash_only_before_its_first_erase(kit, monkeypat
         press_ctrl_c(monkeypatch, phase)
         with warnings.catch_warnings(record=True) as said, pytest.raises(KeyboardInterrupt):
             run.wait(60)
-        assert run.state().sectors_done == sectors
         assert [HELD in str(w.message) for w in said] == ([True] if sectors else [])
-        done = run.wait(60)
+        done = run.state() if sectors else run.wait(60)
         assert (done.end, done.sectors_done) == (end, sectors), done.words
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
-def test_a_timeout_past_the_first_erase_raises_once_the_write_is_whole(kit):
+def test_a_timeout_past_the_first_erase_raises_at_the_runs_end(kit):
     with fake(kit, **SLOW) as s:
         run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
         until("the flash is writing", lambda: run.state().phase == "writing")
         with pytest.warns(havne.WriteHeldWarning, match=HELD), \
-                pytest.raises(TimeoutError, match=r"waited for the whole write \(2 of 2"):
+                pytest.raises(TimeoutError, match=r"waited for its end \(written, 2 of 2"):
             run.wait(0)
 
 
-def test_leaving_the_session_past_the_first_erase_waits_for_the_write(kit):
+def test_leaving_the_session_past_the_first_erase_waits_for_the_write(kit, monkeypatch):
     from havne import _ecuio as e
     from havne._core import lib
 
-    with pytest.warns(havne.WriteHeldWarning, match="the session's close " + HELD):
+    with pytest.warns(havne.WriteHeldWarning, match="the session's close " + HELD), \
+            pytest.raises(KeyboardInterrupt):
         with fake(kit, **SLOW) as s:
             run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
             until("the flash is writing", lambda: run.state().phase == "writing")
+            press_ctrl_c(monkeypatch)
     journal = e.ecuio_journal_entry_t()
     journal.struct_size = ctypes.sizeof(journal)
     assert lib.ecuio_journal_get(str(kit["folder"]).encode(), 0,

@@ -2,6 +2,7 @@ import ctypes
 import hashlib
 import os
 import signal
+import sys
 import threading
 import time
 import warnings
@@ -74,43 +75,65 @@ def _past_floor(handle):
 
 class WriteHeldWarning(UserWarning):
     """A stop or a session's close held until a flash past its first erase
-    had a whole write"""
+    had ended"""
 
 
-warnings.filterwarnings("always", category=WriteHeldWarning, append=True)
+def _running(handle):
+    s = e.ecuio_operation_state_t()
+    s.struct_size = ctypes.sizeof(s)
+    check(lib.ecuio_session_get_operation(handle, ctypes.byref(s)),
+          "ecuio_session_get_operation")
+    return s.end == e.ECUIO_OPERATION_END_NONE
+
+
+def _say_held(before, stacklevel):
+    """The hold's warning, shown at every hold: a registry of its own, so
+    the filters' ignore and error still apply but no earlier one hides it"""
+    try:
+        caller = sys._getframe(stacklevel)
+    except ValueError:
+        caller = sys._getframe(1)
+    warnings.warn_explicit(f"{before} waits for the run's end: {_PAST_FLOOR_WORDS}",
+                           WriteHeldWarning, caller.f_code.co_filename, caller.f_lineno,
+                           registry={})
 
 
 def _ctrl_c_to(pressed):
-    if threading.current_thread() is not threading.main_thread():
-        return None
+    """Python's own Ctrl+C handler swapped for one that keeps the press; a
+    script's own handler, or one set outside Python, stays"""
+    if (threading.current_thread() is not threading.main_thread() or
+            signal.getsignal(signal.SIGINT) is not signal.default_int_handler):
+        return False
     try:
-        return signal.signal(signal.SIGINT, lambda *_: pressed.append(KeyboardInterrupt()))
+        signal.signal(signal.SIGINT, lambda *_: pressed.append(KeyboardInterrupt()))
     except (ValueError, OSError):
-        return None
+        return False
+    return True
 
 
-def hold_to_end(handle, before, poll_s=0.05, stacklevel=3):
-    """Holds while core refuses the run's stop (a flash past its first
-    erase), said once in a WriteHeldWarning. A Ctrl+C, or the warning
-    raised as an error, is kept meanwhile and returned for the caller to
-    raise; None when nothing was"""
+def hold_to_end(handle, before, poll_s=0.05, stacklevel=2):
+    """Holds a flash past its first erase (core refusing its stop) until
+    the run has ended, said in a WriteHeldWarning. Once the write is
+    whole the stop is taken: the run ends without its ignition-off
+    question. A Ctrl+C, or the warning raised as an error, is kept
+    meanwhile and returned for the caller to raise; None when nothing
+    was"""
     if not _past_floor(handle):
         return None
     pressed, held, said = [], None, False
-    before_c = _ctrl_c_to(pressed)
+    swapped = _ctrl_c_to(pressed)
     try:
-        while _past_floor(handle):
+        while _past_floor(handle) or _running(handle):
             try:
                 if not said:
                     said = True
-                    warnings.warn(f"{before} waits for the write: {_PAST_FLOOR_WORDS}",
-                                  WriteHeldWarning, stacklevel=stacklevel)
+                    _say_held(before, stacklevel + 1)
                 time.sleep(poll_s)
             except (KeyboardInterrupt, Warning) as again:
                 held = held or again
     finally:
-        if before_c is not None:
-            signal.signal(signal.SIGINT, before_c)
+        if swapped:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
     return pressed[0] if pressed else held
 
 
@@ -171,7 +194,7 @@ class Operation:
         """The state once the run has ended. A Ctrl+C, or timeout_s passing,
         asks the run to stop and raises KeyboardInterrupt or TimeoutError;
         past a flash's first erase the write isn't stopped: a
-        WriteHeldWarning says so, and the raise comes once it is whole"""
+        WriteHeldWarning says so, and the raise comes at the run's end"""
         end = None if timeout_s is None else time.monotonic() + timeout_s
         try:
             while True:
@@ -192,7 +215,7 @@ class Operation:
                 raise again or why
             s = self.state()
             raise TimeoutError(f"the run was past its first erase at {timeout_s} s, so the "
-                               f"stop waited for the whole write ({s.sectors_done} of "
+                               f"stop waited for its end ({s.end}, {s.sectors_done} of "
                                f"{s.sectors} sectors)") from why
 
     def cancel(self):
