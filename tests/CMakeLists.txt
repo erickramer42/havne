@@ -1744,6 +1744,9 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             set_tests_properties(PythonTest.${_app_name} PROPERTIES
                 RESOURCE_LOCK vcan0 LABELS "python;vcan")
         endif()
+        if(_app_name STREQUAL "test_operation")
+            set_tests_properties(PythonTest.${_app_name} PROPERTIES TIMEOUT 360)
+        endif()
     endforeach()
 
     add_test(NAME ExampleTest.notebook

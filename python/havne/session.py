@@ -30,7 +30,7 @@ from . import _ecuio as e
 from ._core import check, lib, text, utf8, with_profile
 from ._conversation import _Talk
 from ._focus import TEXT_KINDS, _Focus
-from ._operation import _Run, hold_to_end
+from ._operation import _Run, drop_session, hold_to_end, keep_after, own_session
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -346,6 +346,7 @@ class Session(_Talk, _Run, _Focus):
         check(lib.ecuio_session_create(utf8(uri), ctypes.byref(self._s)), "ecuio_session_create")
         self._finalizer = weakref.finalize(self, _close_session, self._s, self._queues,
                                            self._recorders)
+        own_session(self._s)
         self._mark = object()
         self._names = self._read_names()
         self._keys = None
@@ -923,11 +924,16 @@ class Session(_Talk, _Run, _Focus):
 def _close_session(s, queues, recorders):
     """Session.close()'s order, from close() or the finalizer: a flash
     past its first erase held to its end, the session closed (its worker
-    joined), its queues, the session destroyed, then its recorders"""
-    hold_to_end(s, "the session's close")
+    joined), its queues, the session destroyed, then its recorders. A
+    Ctrl+C or terminate signal held meanwhile is sent again after, unless
+    the interpreter is already exiting"""
+    held = hold_to_end(s, "the session's close")
+    drop_session(s)
     lib.ecuio_session_close(s)
     for q in queues:
         q.close()
     lib.ecuio_session_destroy(s)
     for r in recorders:
         r.close()
+    if isinstance(held, (KeyboardInterrupt, SystemExit)) and not weakref.finalize._shutdown:
+        keep_after(held)
