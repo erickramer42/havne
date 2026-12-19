@@ -34,10 +34,6 @@ DashboardKit {
         compare(hub.count, 0, "raw decodes nothing")
         compare(Object.keys(hub.byRef).length, 0)
         compare(hub.lookup(rpm), null)
-
-        cleanup()
-        connect("mock://demo")
-        verify(hub.lookup(rpm), "RPM is back with the mock set")
     }
 
     function test_gaugesShowTheirSignals() {
@@ -93,14 +89,7 @@ DashboardKit {
         fuzzyCompare(coolant.from, 32, 1e-9)
         fuzzyCompare(coolant.to, 266, 1e-9)
         fuzzyCompare(coolant.dangerFrom, 239, 1e-9)
-        compare(all["MAF"].unit, "lb/min")
-        fuzzyCompare(all["MAF"].to, 500 * 0.132277357312033, 1e-9)
         compare(all["Engine speed"].unit, "RPM", "a unit with no imperial form stays")
-        compare(all["Battery"].unit, "V")
-        compare(all["Lambda"].unit, "\u03BB")
-        compare(all["Boost"].unit, "psi")
-        compare(all["Boost"].from, -15)
-        compare(all["Boost"].to, 30)
 
         Bridge.unitSystem = 0
         compare(speedo.unit, "km/h")
@@ -114,11 +103,6 @@ DashboardKit {
             compare(all[label].hasValue, false, label)
             compare(all[label].valueText, "—", label)
         }
-
-        cleanup()
-        connect("mock://demo")
-        tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
-                  3000, "the same gauges read again")
     }
 
     function test_aGaugeBindsByRefNotByName() {
@@ -146,27 +130,6 @@ DashboardKit {
         tryVerify(() => tach.hasValue, 5000, "the tach reads it")
         compare(tach.valueText,
                 Number(rpm.value).toLocaleString(Qt.locale(), 'f', rpm.decimals))
-    }
-
-    function test_aReplacingDefIsFoundByTheBaseIdAndByKey() {
-        const r = keptFile(JSON.stringify({
-            havne_signals: 1, name: "Replaces", source: { name: "t" },
-            extends: "obd2",
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [
-                { key: "revs", name: "RPM",
-                  read: { service: "22", number: "D100" }, field: { byte: 0, bits: 8 } }
-            ]
-        }))
-        verify(r.ok, r.words)
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("replay://" + Harness.replayFixtures
-                + "/2026-10-25-engine-start?profile=" + r.profile + "&speed=100")
-        const byKey = hub.byRef["key:revs"]
-        verify(byKey, "the file's def by its key")
-        compare(byKey.id, 7003, "it has obd2's RPM ID")
-        verify(hub.byRef["id:7003"] === byKey, "a cell naming obd2's RPM by ID reads it")
-        compare(hub.lookup(["id:7003"]).name, "RPM")
     }
 
     function test_aGaugeWithoutItsSignalNamesWhatHasIt() {

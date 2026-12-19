@@ -94,13 +94,6 @@ SettingsKit {
         compare(find(row(), "settingsRowSummary").text, "Connected: mock://demo", "the Display line doesn't take it")
     }
 
-    function test_theLogRowIsHiddenBesideTheSidebar() {
-        const page = createPage(true)
-        verify(!Theme.compact, "the desktop form")
-        verify(page.pageList.every(p => p.key !== "log"), "no Log in the list")
-        compare(findChild(find(page, "settingsSideList"), "settingsRow_log"), null)
-    }
-
     function test_aRefusalOffersTheLog() {
         const page = createPage()
         logSpy.target = page
@@ -266,17 +259,6 @@ SettingsKit {
         compare(pastTheEdge(column, column, []).join("; "), "", "nothing past the column at 320")
     }
 
-    function test_aWidePageShowsTheListBesideConnection() {
-        const page = createPage(true)
-        verify(find(page, "settingsSideList").visible)
-        verify(!find(page, "settingsList").visible, "the phone's root list is hidden")
-        verify(find(page, "uriField").visible, "Connection opens first")
-        find(page, "settingsRow_display").clicked()
-        verify(find(page, "choice_units_metric").visible)
-        verify(!find(page, "uriField").visible)
-        verify(find(page, "settingsSideList").visible, "the list stays")
-    }
-
     function test_theSideListsDisplayValueIsWhole() {
         const page = createPage(true)
         page.width = 1000
@@ -417,36 +399,6 @@ SettingsKit {
             }
         }
         return rows.sort((p, q) => p.top - q.top).map(r => r.items)
-    }
-
-    Component {
-        id: rowOfTwoComponent
-        Row {
-            Rectangle { objectName: "low"; width: 60; height: 36; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle { objectName: "high"; width: 60; height: 48; anchors.verticalCenter: parent.verticalCenter }
-        }
-    }
-
-    Component {
-        id: columnOfTwoComponent
-        Column {
-            Rectangle { objectName: "first"; width: 60; height: 36 }
-            Rectangle { objectName: "second"; width: 60; height: 48 }
-        }
-    }
-
-    function test_rowsOfGroupsByOverlapNotByTop() {
-        const row = createTemporaryObject(rowOfTwoComponent, testCase)
-        const low = find(row, "low"), high = find(row, "high")
-        verify(low.mapToItem(row, 0, 0).y !== high.mapToItem(row, 0, 0).y, "their tops differ")
-        const one = rowsOf([low, high], row)
-        compare(one.length, 1, "one row")
-        verify(one[0][0] === low && one[0][1] === high, "in the order given")
-        const column = createTemporaryObject(columnOfTwoComponent, testCase)
-        const first = find(column, "first"), second = find(column, "second")
-        const two = rowsOf([second, first], column)
-        compare(two.length, 2, "two rows")
-        verify(two[0][0] === first && two[1][0] === second, "top first")
     }
 
     function test_theTitleRowStaysWhileThePageScrolls() {

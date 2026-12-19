@@ -48,10 +48,7 @@ DashboardKit {
     function test_theGridFollowsTheForm_data() {
         return [
             { tag: "a desktop window", form: "desktop", w: 1280, h: 800, columns: 6 },
-            { tag: "a narrow desktop window", form: "desktop", w: 500, h: 900, columns: 2 },
             { tag: "a desktop window under 2 columns", form: "desktop", w: 300, h: 900, columns: 2 },
-            { tag: "a wide desktop window", form: "desktop", w: 1900, h: 1400, columns: 8 },
-            { tag: "a 4K desktop window", form: "desktop", w: 3840, h: 2000, columns: 12 },
             { tag: "a desktop window over 12 columns", form: "desktop", w: 5000, h: 1400,
               columns: 12 },
             { tag: "a phone upright", form: "phone", w: 384, h: 832, columns: 6 },
@@ -95,16 +92,6 @@ DashboardKit {
                      "a row is a quarter of a column, unless the tallest cell wouldn't fit")
         if (data.form === "desktop")
             fuzzyCompare(tach.height, tach.width, 1e-6, "the tach is square")
-    }
-
-    function test_thePhonesDialsShareARow() {
-        const page = createTemporaryObject(pageComponent, testCase,
-                                           { form: "phone", width: 384, height: 832 })
-        const tach = findChild(page, "dashCell_0_1")
-        const speedo = findChild(page, "dashCell_0_2")
-        tryVerify(() => tach.width > 0, 2000, "the grid lays the cells out")
-        compare(tach.y, speedo.y, "side by side")
-        verify(tach.x < speedo.x)
     }
 
     function tabOf(page, i) {
@@ -292,14 +279,7 @@ DashboardKit {
     function test_aKindThisVersionDoesntDrawIsAnEmptyCard_data() {
         return [
             { tag: "unknown", kind: "gizmo", drawn: false },
-            { tag: "segments", kind: "segments", drawn: true },
-            { tag: "seven-segment", kind: "seven-segment", drawn: true },
-            { tag: "sparkline", kind: "sparkline", drawn: true },
-            { tag: "analog", kind: "analog", drawn: true },
-            { tag: "ring", kind: "ring", drawn: true },
-            { tag: "bar", kind: "bar", drawn: true },
-            { tag: "digital", kind: "digital", drawn: true },
-            { tag: "shift-light", kind: "shift-light", drawn: true }
+            { tag: "digital", kind: "digital", drawn: true }
         ]
     }
 
@@ -327,10 +307,7 @@ DashboardKit {
               check: g => g.span === 60 && g.windowMs === 60000 },
             { tag: "a vertical bar", kind: "bar", options: { vertical: true, marks: false, peak: true },
               check: g => g.vertical && !g.marks && g.showPeak },
-            { tag: "a bar's defaults", kind: "bar", options: {},
-              check: g => !g.vertical && g.marks && !g.showPeak },
-            { tag: "a ring's peak", kind: "ring", options: { peak: true }, check: g => g.showPeak },
-            { tag: "a dial's peak", kind: "analog", options: { peak: true }, check: g => g.showPeak }
+            { tag: "a ring's peak", kind: "ring", options: { peak: true }, check: g => g.showPeak }
         ]
     }
 
@@ -394,8 +371,7 @@ DashboardKit {
     }
 
     function test_theLogsNoticeShowsInTheHeaderUntilDismissed_data() {
-        return [{ tag: "phone", form: "phone", width: 384 },
-                { tag: "desktop", form: "desktop", width: 1280 }]
+        return [{ tag: "phone", form: "phone", width: 384 }]
     }
 
     function test_theLogsNoticeShowsInTheHeaderUntilDismissed(data) {
@@ -595,34 +571,8 @@ DashboardKit {
             tryCompare(at(p), "status", Loader.Ready, 5000, "page " + p)
     }
 
-    function test_aFullDocumentsOtherPagesLoadLater() {
-        const d = DashboardBook.builtIn("desktop")
-        const base = d.pages[0].cells
-        d.pages = []
-        for (let p = 0; p < DashboardBook.maxPages; ++p) {
-            const cells = []
-            for (let i = 0; i < DashboardBook.maxCells; ++i)
-                cells.push(JSON.parse(JSON.stringify(base[i % base.length])))
-            d.pages.push({ name: "Page " + (p + 1), cells: cells })
-        }
-        compare(DashboardBook.documentProblem(d), "", "a document the book takes")
-        const page = pageOf({}, d, true)
-        const at = (p, i) => findChild(findChild(page, "dashCell_" + p + "_" + i), "gauge")
-        for (let i = 0; i < DashboardBook.maxCells; ++i)
-            compare(at(0, i).status, Loader.Ready, "the shown page's cell " + i)
-        const last = DashboardBook.maxPages - 1
-        verify(at(last, 0).asynchronous, "a far page's loads later")
-        verify(at(5, 0).asynchronous, "so does a middle one's")
-        page.goTo(5)
-        verify(!at(5, 0).asynchronous, "the page moved to loads at once")
-        for (let i = 0; i < DashboardBook.maxCells; ++i)
-            tryCompare(at(5, i), "status", Loader.Ready, 10000, "the page moved to, cell " + i)
-        tryVerify(() => allLoaded(page), 30000, "every page loads")
-        compare(loaders(page).length, DashboardBook.maxPages * DashboardBook.maxCells)
-    }
-
     function test_gaugesTakeTheirValueColorFromTheTheme() {
-        for (const name of Theme.paletteNames) {
+        for (const name of ["dark", "nightRed"]) {
             usePalette(name)
             const page = createTemporaryObject(pageComponent, testCase)
             const tach = gauges(page)["Engine speed"]

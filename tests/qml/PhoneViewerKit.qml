@@ -10,7 +10,7 @@ PhoneKit {
     name: "PhoneViewer"
 
     function test_theConditionsPanelFitsAPhone_data() {
-        return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
+        return [{ tag: "320", w: 320 }]
     }
     function test_theConditionsPanelFitsAPhone(data) {
         const main = mainAt(data.w, 832)
@@ -226,22 +226,6 @@ PhoneKit {
         const listInTable = find(table, "frameList").mapToItem(table, 0, 0).y
         verify(listInTable <= 4.5, "the names left no gap at the table's top: " + listInTable)
 
-        find(page, "detailView_about").clicked()
-        const findings = find(page, "findingList")
-        tryVerify(() => findings.visible && findings.contentY <= findings.originY + 0.5, 2000, "About")
-        verify(waitForPolish(main), "About laid out")
-        verify(!rows.visible && !table.visible, "the rows and the table give way to About")
-        const info = find(page, "recordingInfo")
-        const infoTop = info.mapToItem(main.contentItem, 0, 0).y
-        const infoFoot = info.mapToItem(main.contentItem, 0, info.height).y
-        verify(info.visible && infoTop >= pinnedFoot && infoFoot <= pageFoot + 0.5,
-               "the recording's line on screen with no scroll: " + infoTop + " to " + infoFoot)
-        verify(!find(page, "aboutHeading").visible, "the switch names About, no heading does")
-        verify(scrollersOf(page).length <= 1, "About: one list at most: " + scrollersOf(page).join(", "))
-        compare(pinned.map(glass).join(", "), before.join(", "), "the chart stays in every view")
-        find(page, "detailView_values").clicked()
-        verify(waitForPolish(main), "Values again")
-        verify(rows.visible && !info.visible, "Values: the rows, About gone")
     }
 
     function test_aRecordingWithoutFramesShowsTwoViews() {

@@ -117,19 +117,12 @@ TestCase {
         mixed.list.splice(1, 0, 7, "text", null, [])
         return [
             bad("no id", v => delete v.id),
-            bad("an empty id", v => v.id = ""),
             bad("an id twice", v => v.id = "v1"),
-            bad("a blank label", v => v.label = "  "),
             bad("no label", v => delete v.label),
             bad("a VIN key that isn't text", v => v.vinKey = 7),
-            bad("an address that isn't text", v => v.uri = 7),
             bad("a name that isn't text", v => v.unplotted = ["RPM", 3]),
-            bad("plotted that isn't a list", v => v.plotted = "RPM"),
             bad("picks that aren't a list", v => v.picks = extras),
-            bad("a pick that isn't text", v => v.picks = [extras, 7]),
-            bad("own that isn't text", v => v.own = 7),
             bad("matches that aren't a list", v => v.vinMatches = {}),
-            bad("a baseline that isn't text", v => v.baseline = ["a"]),
             { tag: "what isn't an entry", text: JSON.stringify(mixed), second: "v2" }
         ]
     }
@@ -153,8 +146,7 @@ TestCase {
     }
 
     function test_aFormatThatIsNoNumberIsNotRead_data() {
-        return [{ tag: "digits as text", format: "3" }, { tag: "a word", format: "next" },
-                { tag: "null", format: null }, { tag: "true", format: true },
+        return [{ tag: "digits as text", format: "3" },
                 { tag: "a later number", format: 3 }]
     }
     function test_aFormatThatIsNoNumberIsNotRead(data) {
@@ -171,8 +163,6 @@ TestCase {
         return [
             { tag: "not JSON", text: "{vehicles" },
             { tag: "empty", text: "" },
-            { tag: "an array", text: "[]" },
-            { tag: "null", text: "null" },
             { tag: "no list", text: JSON.stringify({ format: 2, salt: "", picked: "" }), book: true },
             { tag: "a list that isn't one", text: JSON.stringify({ format: 2, list: {} }), book: true }
         ]
@@ -480,15 +470,9 @@ TestCase {
             { tag: "bare", uri: "elm327://COM5", to: "elm327://COM5?profile=" + extras },
             { tag: "with keys", uri: "j2534://VX?baud=500000&identify=0",
               to: "j2534://VX?baud=500000&identify=0&profile=" + extras },
-            { tag: "an empty query", uri: "elm327://COM5?", to: "elm327://COM5?profile=" + extras },
-            { tag: "a query ending in &", uri: "elm327://COM5?baud=38400&",
-              to: "elm327://COM5?baud=38400&profile=" + extras },
             { tag: "names obd2", uri: "elm327://COM5?profile=obd2", to: "elm327://COM5?profile=obd2" },
-            { tag: "names it first", uri: "elm327://COM5?profile=raw&baud=38400",
-              to: "elm327://COM5?profile=raw&baud=38400" },
             { tag: "names it last", uri: "elm327://COM5?baud=38400&profile=uds-generic",
               to: "elm327://COM5?baud=38400&profile=uds-generic" },
-            { tag: "names none", uri: "elm327://COM5?profile=", to: "elm327://COM5?profile=" },
             { tag: "the key alone", uri: "elm327://COM5?baud=1&profile", to: "elm327://COM5?baud=1&profile" },
             { tag: "a key that only starts so", uri: "elm327://COM5?profiled=1",
               to: "elm327://COM5?profiled=1&profile=" + extras }

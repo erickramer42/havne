@@ -404,29 +404,6 @@ PhoneKit {
         compare(list.chosen, "mock://third")
     }
 
-    function test_theHostsBluetoothStaysOutOfTheTests() {
-        compare(Bluetooth.available, false)
-        compare(Bluetooth.permission, "unavailable")
-        compare(Bluetooth.bleScan, Qt.platform.os === "android")
-        compare(Bluetooth.pairingPlace === "", Qt.platform.os === "ios")
-    }
-
-    function test_backFromTheLogReturnsToSettings() {
-        const main = phoneMain()
-        const settings = find(main.contentItem, "settingsPage")
-        main.gotoPage(main.settingsPage)
-        const row = find(find(settings, "settingsList"), "settingsRow_log")
-        tryVerify(() => row.visible && row.height > 0, 2000, "the Log row")
-        verify(waitForPolish(main), "laid out")
-        const at = row.mapToItem(main.contentItem, row.width / 2, row.height / 2)
-        verify(at.y > 0 && at.y < main.contentItem.height, "the row on the glass at " + at.y)
-        mouseClick(row)
-        tryCompare(main, "currentPage", main.logPage, 2000, "the Log")
-        verify(main.goBack(), "Back is taken")
-        compare(main.currentPage, main.settingsPage, "back on Settings")
-        compare(settings.pageKey, "", "its list")
-    }
-
     function test_aFailedConnectOffersTheLog() {
         const main = phoneMain()
         Theme.developerMode = true

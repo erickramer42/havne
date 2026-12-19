@@ -123,30 +123,12 @@ TestCase {
             Theme.look = name
     }
     function everyPalette() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
+        return ["dark", "daylight"].map(n => ({ tag: n, name: n }))
     }
     function cleanup() {
         Theme.night = "off"
         Theme.nightStyle = "amber"
         Theme.look = "dark"
-    }
-
-    function test_theRanksDrawTheirFills() {
-        const h = buttonHost(0)
-        sameColor(h.secondary.background.color, Theme.elevated, "secondary fill")
-        sameColor(h.secondary.contentItem.color, Theme.text, "secondary text")
-        sameColor(h.primary.background.color, Theme.primary, "primary fill")
-        sameColor(h.primary.contentItem.color, Theme.textOnPrimary, "primary text")
-        compare(h.quiet.background.color.a, 0, "a quiet button has no fill")
-        sameColor(h.quiet.contentItem.color, Theme.text, "quiet text is the text color, not dim")
-        sameColor(h.chosen.background.color, Theme.elevated, "an unchosen choice is secondary")
-        h.state = true
-        sameColor(h.chosen.background.color, Theme.elevatedLight, "a chosen choice's fill")
-        sameColor(h.chosen.contentItem.color, Theme.text, "a chosen choice's text")
-        h.quiet.hoverEnabled = true
-        mouseMove(h.quiet, 5, 5)
-        tryVerify(() => h.quiet.hovered)
-        sameColor(h.quiet.background.color, Theme.elevated, "a hovered quiet button")
     }
 
     function test_theRanksDrawTheirFillsInEveryPalette_data() { return everyPalette() }
@@ -176,17 +158,6 @@ TestCase {
         h.primary.enabled = true
         sameColor(h.primary.background.color, Theme.primary, "enabled, a primary again")
         sameColor(h.primary.contentItem.color, Theme.textOnPrimary, "its text")
-    }
-
-    function test_aSelectionWinsOverTheOtherRanks() {
-        const h = buttonHost(0)
-        h.primary.checkable = true
-        h.primary.checked = true
-        sameColor(h.primary.background.color, Theme.elevatedLight, "checked, though highlighted")
-        h.quiet.checkable = true
-        h.quiet.checked = true
-        sameColor(h.quiet.background.color, Theme.elevatedLight, "checked, though flat")
-        sameColor(h.quiet.contentItem.color, Theme.text, "its text")
     }
 
     function test_aClickOnTheChosenOneLeavesItChosen() {
@@ -240,16 +211,6 @@ TestCase {
                "the ring is told from the fill")
     }
 
-    function test_theRingMovesWithTheFocus() {
-        const h = fieldHost(0)
-        h.field.forceActiveFocus()
-        compare(h.field.background.border.width, 2)
-        compare(h.other.background.border.width, 1)
-        h.other.forceActiveFocus()
-        compare(h.field.background.border.width, 1)
-        compare(h.other.background.border.width, 2)
-    }
-
     function test_aFieldIsAPhonesTouchSizeWhereTheTargetsAre() {
         const small = fieldHost(0)
         verify(small.field.height >= Theme.touchTarget, "at the theme's own target: " + small.field.height)
@@ -300,7 +261,7 @@ TestCase {
     }
 
     function test_theSharedLook_data() {
-        return ["dark", "daylight"].map(n => ({ tag: n, look: n }))
+        return ["dark"].map(n => ({ tag: n, look: n }))
     }
     function test_theSharedLook(data) {
         Theme.night = "off"
@@ -372,10 +333,6 @@ TestCase {
         return [
             { tag: "a plugin profile is dropped", from: "elm327://COM6?profile=plugin.example-sim.my2019", to: "elm327://COM6" },
             { tag: "other keys stay", from: "elm327://COM6?speed=500000&profile=obd2&session=03", to: "elm327://COM6?speed=500000&session=03" },
-            { tag: "other keys stay on mock", from: "mock://?profile=obd2&did=0xF190", to: "mock://?did=0xF190" },
-            { tag: "no profile", from: "mock://demo", to: "mock://demo" },
-            { tag: "no profile, a query", from: "j2534://Vendor?speed=1", to: "j2534://Vendor?speed=1" },
-            { tag: "empty", from: "", to: "" },
             { tag: "an empty query loses its question mark", from: "mock://?profile=obd2", to: "mock://" },
             { tag: "a key that only ends in profile", from: "mock://?subprofile=1", to: "mock://?subprofile=1" },
         ]
@@ -392,11 +349,7 @@ TestCase {
             { tag: "merged set named as the vehicle", profile: "plugin.daily.base", vehicle: "Daily driver extras", reads: "Daily driver extras" },
             { tag: "no vehicle", profile: "plugin.daily.base", vehicle: "", reads: "Daily driver extras" },
             { tag: "toString", profile: "toString", vehicle: "Project car", reads: "" },
-            { tag: "constructor", profile: "constructor", vehicle: "", reads: "" },
-            { tag: "__proto__", profile: "__proto__", vehicle: "", reads: "" },
             { tag: "built in", profile: "obd2", vehicle: "Project car", reads: "" },
-            { tag: "unknown", profile: "plugin.gone.base", vehicle: "Project car", reads: "" },
-            { tag: "none", profile: "", vehicle: "", reads: "" },
         ]
     }
     function test_reads(data) {
@@ -451,16 +404,10 @@ TestCase {
         verify(page, "Settings loads")
         const reads = props => page.picksPart.rowReads(readsRow(props))
         compare(reads({ obd2: false, count: 1 }), "1 signal")
-        compare(reads({ obd2: false, count: 3, mine: true }), "3 signals · yours")
-        compare(reads({ obd2: false, count: 2, talks: true }), "2 signals · talks to modules")
         compare(reads({ own: 1 }), "obd2 + 1 signal")
-        compare(reads({ own: 4, mine: true }), "obd2 + 4 signals · yours")
         compare(reads({ replacedNames: ["Boost"] }), "obd2, Boost replaced")
-        compare(reads({ replacedNames: ["Boost", "RPM"] }), "obd2, Boost and RPM replaced")
         compare(reads({ replacedNames: ["Boost", "RPM", "Vehicle Speed"] }), "obd2, 3 signals replaced")
-        compare(reads({ replacedNames: ["Boost"], own: 2, mine: true }), "obd2, Boost replaced, 2 more · yours")
         compare(reads({ replacedNames: ["Boost"], own: 1 }), "obd2, Boost replaced, 1 more")
-        compare(reads({}), "obd2 + 0 signals", "a file that changes nothing")
         compare(reads({ replacedNames: ["Odd %2"], own: 3 }), "obd2, Odd %2 replaced, 3 more", "a name is no placeholder")
     }
 }

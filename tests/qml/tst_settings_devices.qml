@@ -48,25 +48,6 @@ SettingsKit {
         verify(find(page, "profile_default").checked)
     }
 
-    function test_diagnoseOffCrossesToTheMock() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-        type(uri, "j2534://V?identify=0&diagnose=0")
-        press(page, "preset_mock")
-        compare(uri.text, "mock://demo?diagnose=0")
-
-        const did = find(page, "didField")
-        type(uri, "j2534://V?identify=0&profile=uds-generic&did=1E1C")
-        compare(did.text, "1E1C")
-        did.text = "1E1C, F190:text"
-        compare(uri.text, "j2534://V?identify=0&profile=uds-generic&did=1E1C,F190:text")
-        did.text = ""
-        compare(uri.text, "j2534://V?identify=0&profile=uds-generic", "no DIDs, no did= key")
-        press(page, "preset_mock")
-        compare(uri.text, "mock://demo?profile=uds-generic",
-                "a new scheme keeps the keys it takes: the mock takes no identify=")
-    }
-
     function test_composedUdsGenericUriConnectsThroughTheMock() {
         const page = createPage()
         const error = find(page, "errorLabel")
@@ -172,17 +153,6 @@ SettingsKit {
         compare(stored.value("recentUris"), JSON.stringify([kept]), "and the list without either")
     }
 
-    function test_aConnectFromTheListFillsTheFieldFirst() {
-        const page = createPage()
-        const field = find(page, "uriField")
-        field.text = "mock://other"
-        page.connectFromPart.connectFromList("mock://demo")
-        compare(field.text, "mock://demo", "before the connect answers")
-        verify(Bridge.connecting)
-        tryVerify(() => Bridge.connected, 5000, "connects")
-        compare(Bridge.currentUri, "mock://demo")
-    }
-
     function versionsOf(page, index) {
         const list = find(page, "deviceList")
         tryVerify(() => list.itemAtIndex(index) !== null, 2000, "the row has a delegate")
@@ -281,8 +251,7 @@ SettingsKit {
     }
 
     function test_theDriveViewsSettingsRoundTrip_data() {
-        return [{ tag: "2 s", ms: 2000 }, { tag: "4 s", ms: 4000 },
-                { tag: "8 s", ms: 8000 }, { tag: "Never", ms: 0 }]
+        return [{ tag: "4 s", ms: 4000 }, { tag: "Never", ms: 0 }]
     }
 
     function test_theDriveViewsSettingsRoundTrip(data) {

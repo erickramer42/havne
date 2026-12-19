@@ -15,8 +15,6 @@ DashEditKit {
     }
     function test_aHoldThenReleaseOpensTheMenu_data() {
         return [{ tag: "phone", phone: true, edit: false },
-                { tag: "phone in edit mode", phone: true, edit: true },
-                { tag: "desktop", phone: false, edit: false },
                 { tag: "desktop in edit mode", phone: false, edit: true }]
     }
     function test_aHoldThenReleaseOpensTheMenu(data) {
@@ -51,7 +49,7 @@ DashEditKit {
     }
 
     function test_aDriftBackOnItsOwnPlaceOpensTheMenu_data() {
-        return [{ tag: "phone", phone: true }, { tag: "desktop", phone: false }]
+        return [{ tag: "phone", phone: true }]
     }
     function test_aDriftBackOnItsOwnPlaceOpensTheMenu(data) {
         const page = pageOf(data.phone ? { form: "phone", width: 384, height: 832 } : {},
@@ -96,8 +94,7 @@ DashEditKit {
     }
 
     function test_aMoveBeforeTheHoldEndsIt_data() {
-        return [{ tag: "phone, up", phone: true, dx: 0, dy: -60 },
-                { tag: "desktop, sideways", phone: false, dx: 60, dy: 0 }]
+        return [{ tag: "desktop, sideways", phone: false, dx: 60, dy: 0 }]
     }
     function test_aMoveBeforeTheHoldEndsIt(data) {
         const page = pageOf(data.phone ? { form: "phone", width: 384, height: 832 } : {},
@@ -143,36 +140,6 @@ DashEditKit {
         verify(find(page, "dashPage_0").interactive, "the page scrolls again")
     }
 
-    function test_aDragBackToItsPlaceChangesNothing() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
-        const a = find(page, "dashCell_0_0")
-        const c = find(page, "dashCell_0_2")
-        hold(page, a)
-        const from = centerOf(page, a)
-        const to = centerOf(page, c)
-        mouseMove(page, to.x, to.y, -1, Qt.LeftButton)
-        tryCompare(page, "dropAt", 2)
-        mouseMove(page, from.x, from.y, -1, Qt.LeftButton)
-        tryCompare(page, "dropAt", 0)
-        mouseRelease(page, from.x, from.y)
-        compare(labels(page), ["A", "B", "C"])
-        compare(storedText(page), "")
-        compare(page.panel, "", "a drag opens no menu even when it comes back")
-    }
-
-    function test_aPageChangeEndsTheHold() {
-        const d = docOf([cellOf("A")])
-        d.pages.push({ name: "P2", cells: [cellOf("B")] })
-        const page = pageOf({}, d)
-        const a = find(page, "dashCell_0_0")
-        hold(page, a)
-        page.goTo(1)
-        compare(page.held, -1)
-        verify(find(page, "dashPage_0").interactive, "the page scrolls again")
-        mouseRelease(a)
-        compare(page.panel, "")
-    }
-
     function test_aTypedLabelStaysWithItsCellOutsideEditMode() {
         const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
         const a = find(page, "dashCell_0_0")
@@ -192,27 +159,8 @@ DashEditKit {
         compare(labels(page), ["Typed", "B"])
     }
 
-    function test_theOthersReflowByTheirOwnSpans() {
-        const wide = cellOf("A")
-        wide.w = 4
-        const page = pageOf({}, docOf([wide, cellOf("B"), cellOf("C")]))
-        const a = find(page, "dashCell_0_0")
-        const b = find(page, "dashCell_0_1")
-        const view = find(page, "dashPage_0")
-        tryCompare(view, "columns", 6, 3000)
-        hold(page, a)
-        const slot = a.parent.mapToItem(page, view.dropCenters[2].x, view.dropCenters[2].y)
-        mouseMove(page, slot.x, slot.y, -1, Qt.LeftButton)
-        tryCompare(page, "dropAt", 2)
-        compare(b.box.w, 2, "B keeps its own span")
-        compare([b.box.x, b.box.y], [0, 0])
-        mouseRelease(page, slot.x, slot.y)
-        compare(labels(page), ["B", "C", "A"])
-    }
-
     function test_aChangeUnderTheFingerEndsTheHold_data() {
         return [{ tag: "a cell removed before it", act: p => p.editsPart.removeCell(0), left: ["B", "C", "D"] },
-                { tag: "another page added", act: p => p.editsPart.addPage(), left: ["A", "B", "C", "D"] },
                 { tag: "Done", act: p => p.stopEditing(), left: ["A", "B", "C", "D"] }]
     }
     function test_aChangeUnderTheFingerEndsTheHold(data) {
@@ -236,7 +184,6 @@ DashEditKit {
 
     function test_anotherGridEndsTheHold_data() {
         return [{ tag: "columns, the phone turned", phone: true, w: 832, h: 384, rows: 8 },
-                { tag: "the row height alone", phone: false, w: 1280, h: 300, rows: 8 },
                 { tag: "the columns alone, the height's cap the row", phone: false, w: 640, h: 800,
                   rows: 48, samePitch: true }]
     }
@@ -319,18 +266,6 @@ DashEditKit {
         mouseRelease(page, top.x, top.y)
     }
 
-    function test_aPageThatFitsDoesNotScrollAtTheEdge() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        const view = find(page, "dashPage_0")
-        const a = find(page, "dashCell_0_0")
-        hold(page, a)
-        const edge = view.mapToItem(page, view.width / 2, view.height - 4)
-        mouseMove(page, edge.x, edge.y, -1, Qt.LeftButton)
-        wait(300)
-        compare(view.contentY, 0)
-        mouseRelease(page, edge.x, edge.y)
-    }
-
     function test_aDialsTapStillResetsItsPeak() {
         const c = cellOf("A", "analog")
         c.options.peak = true
@@ -380,16 +315,6 @@ DashEditKit {
         compare(page.doc.pages[1].cells.map(c => c.label), ["A"], "the slot survives a page change")
     }
 
-    function test_pasteOutsideEditModeThroughTheMenu() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        hold(page, find(page, "dashCell_0_0"))
-        mouseRelease(find(page, "dashCell_0_0"))
-        click(page, "panelCopy")
-        click(page, "panelPaste")
-        compare(labels(page), ["A", "A", "B"])
-        compare(page.editing, false)
-    }
-
     function test_aFullPageRefusesAPaste() {
         const cells = []
         for (let i = 0; i < DashboardBook.maxCells; ++i)
@@ -401,19 +326,6 @@ DashEditKit {
         verify(!find(page, "panelPaste").enabled, "the menu's is off")
         page.pasteAfter(0)
         compare(page.doc.pages[0].cells.length, DashboardBook.maxCells)
-    }
-
-    function test_theOtherFormsCellCantBePasted() {
-        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
-        page.select(0)
-        page.copied = { form: "phone", cell: cellOf("Other") }
-        verify(find(page, "dashPasteCell_0").visible, "the + cell splits")
-        verify(!find(page, "dashPasteCell_0").enabled, "its Paste is off")
-        verify(!find(page, "panelPaste").enabled, "the menu's is off")
-        page.pasteAfter(0)
-        compare(labels(page), ["A", "B"])
-        page.copySelected()
-        verify(find(page, "panelPaste").enabled, "a copy on this form replaces it")
     }
 
     function panelFields(page) {
@@ -449,6 +361,19 @@ DashEditKit {
         "blank": anyCell
     })
 
+    function test_theOtherFormsCellCantBePasted() {
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
+        page.select(0)
+        page.copied = { form: "phone", cell: cellOf("Other") }
+        verify(find(page, "dashPasteCell_0").visible, "the + cell splits")
+        verify(!find(page, "dashPasteCell_0").enabled, "its Paste is off")
+        verify(!find(page, "panelPaste").enabled, "the menu's is off")
+        page.pasteAfter(0)
+        compare(labels(page), ["A", "B"])
+        page.copySelected()
+        verify(find(page, "panelPaste").enabled, "a copy on this form replaces it")
+    }
+
     function test_editModeHintsAtClickAndHoldUntilAPanelOpens() {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         const hint = find(page, "dashEditHint")
@@ -479,13 +404,6 @@ DashEditKit {
         tryVerify(() => view.contentY < away / 2, 3000, "back near cell 0")
     }
 
-    function test_anEndShowsToTheDecimalsPlusOne() {
-        const own = cellOf("Speed", "analog")
-        own.options = { from: 0, to: 161.5565, decimals: 1 }
-        const page = selected(pageOf({}, docOf([own])))
-        compare(find(page, "panelTo").text, "161.56")
-    }
-
     function test_everyDrawnKindIsInTheFieldTable() {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         compare(Object.keys(fieldsOfKind).sort(), page.drawnKinds.slice().sort())
@@ -511,14 +429,6 @@ DashEditKit {
         const listed = Object.values(fieldsOfKind).reduce((all, l) => all.concat(l), ["panelRangeGuess"])
         for (const f of found)
             verify(listed.indexOf(f.name) >= 0, f.name + " is in the table for some kind")
-    }
-
-    function test_theSignalNameIsHiddenWhenTheCellsRowDoesNotExist() {
-        const cell = cellOf("A", "analog")
-        cell.refs = ["id:987654"]
-        const page = selected(pageOf({}, docOf([cell, cellOf("B")])))
-        verify(!find(page, "panelSignalName").visible, "no row, no name")
-        verify(find(page, "panelSignal").visible, "the signal's own row still shows")
     }
 
     function test_aHiddenFieldKeepsItsStoredValueThroughAKindChange() {

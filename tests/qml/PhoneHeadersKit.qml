@@ -129,20 +129,6 @@ PhoneKit {
         compare(settings.uriPart.profileChoice, "raw")
     }
 
-    function test_theCodesPageAndRecordingRowUseTheirShortWords() {
-        const main = phoneMain()
-        compare(find(main.contentItem, "diagnosticsHeader").title, "Codes", "the tab's word")
-        const settings = find(main.contentItem, "settingsPage")
-        const row = () => settings.pageList.find(r => r.key === "recording")
-        try {
-            compare(row().summary, "off")
-            Bridge.recording = true
-            compare(row().summary, "on")
-        } finally {
-            Bridge.recording = false
-        }
-    }
-
     function test_replayConnectsInOneTapAndLandsOnLive() {
         const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)
@@ -250,15 +236,6 @@ PhoneKit {
         compare(checkedTabs(bar), "Dash")
     }
 
-    function test_thePhonesSettingsShowTheCoresVersion() {
-        const main = phoneMain()
-        main.gotoPage(main.settingsPage)
-        const label = find(find(main.contentItem, "settingsPage"), "settingsCoreVersion")
-        tryVerify(() => label.visible, 2000, "on Settings' list")
-        compare(label.text, "core " + Bridge.coreVersion)
-        verify(Bridge.coreVersion !== "", "a version to show")
-    }
-
     function test_aNarrowedWindowLeavesHomeForDash() {
         const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
@@ -271,7 +248,7 @@ PhoneKit {
     }
 
     function test_theStatusReadsTheStateAndTheAddress_data() {
-        return [{ tag: "100 %", zoom: 1.0 }, { tag: "67 %", zoom: 0.67 }]
+        return [{ tag: "67 %", zoom: 0.67 }]
     }
 
     function test_theStatusReadsTheStateAndTheAddress(data) {

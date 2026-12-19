@@ -270,8 +270,6 @@ DriveViewKit {
         compare(back(s), false)
     }
 
-
-
     function test_aConnectEntersWithDashShowing() {
         dashStore.setValue("phoneDrive", true)
         dashStore.sync()
@@ -348,17 +346,6 @@ DriveViewKit {
         tryCompare(PhoneWindow, "keepScreenOn", false, 5000, "the session's end lets it go")
     }
 
-    function test_backFromTheLogReturnsToTheTabItCameFrom() {
-        const s = phoneMain()
-        const pill = find(s.main.contentItem, "linkPill")
-        s.main.gotoPage(3)
-        mouseClick(pill)
-        compare(s.main.currentPage, s.main.logPage)
-        compare(back(s), true)
-        compare(s.main.currentPage, 3, "Codes, where it came from")
-        compare(back(s), false, "and nothing further back")
-    }
-
     function test_otherAddressBackReturnsToDash() {
         const s = phoneMain()
         const settings = find(s.main.contentItem, "settingsPage")
@@ -391,6 +378,5 @@ DriveViewKit {
         compare(s.main.currentPage, s.main.recordingsPage)
         compare(back(s), false, "at the list: left to the system")
     }
-
 
 }

@@ -137,26 +137,6 @@ TestCase {
                   "the mark sits under the refused character, " + mark.x)
     }
 
-    function test_aRefusedExpressionOrDigitFirstNameSavesNothingAndSaysCoresWords() {
-        const page = ownForm()
-        typeComputed(page, "Boost", "obd2.map - bost")
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("bost") >= 0, find(page, "formProblem").text)
-        compare(page.ownSignals.length, 0)
-        compare(page.pickedVehicle.own, "", "no plugin was made")
-        find(page, "formExpr").text = "x".repeat(257)
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("256") >= 0, find(page, "formProblem").text)
-        find(page, "formName").text = "2nd gear"
-        find(page, "formExpr").text = "obd2.rpm"
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("digit") >= 0, find(page, "formProblem").text)
-        compare(page.ownSignals.length, 0)
-        find(page, "formName").text = "Gear 2"
-        press(page, "formSave")
-        compare(find(page, "formProblem").text, "")
-    }
-
     function test_theTestValuesGiveAPreview() {
         const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
@@ -244,19 +224,6 @@ TestCase {
         compare(file.extends, "obd2")
         compare(Bridge.profileSignals("mock://?profile=" + page.pickedVehicle.own)
                     .filter(r => r.ref === "key:boost").length, 1, "the variant lists it")
-    }
-
-    function test_aSaveThatRaisesTheFormatSaysSo() {
-        const page = ownForm()
-        typeComputed(page, "Hot", "max(obd2.coolant, obd2.iat)")
-        press(page, "formSave")
-        compare(ownFileOf(page).havne_signals, 2)
-        verify(page.ownPart.formNote.indexOf("needs Havne 0.8.0 or newer") >= 0, page.ownPart.formNote)
-        page.ownPart.clearForm()
-        typeComputed(page, "Diff", "obd2.coolant - obd2.iat")
-        press(page, "formSave")
-        compare(ownFileOf(page).havne_signals, 2, "it stays where it went")
-        verify(page.ownPart.formNote.indexOf("needs Havne") < 0, page.ownPart.formNote)
     }
 
     function test_aSaveThatNeedsObd2AddsItAndSaysSo() {

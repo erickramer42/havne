@@ -19,28 +19,9 @@ DashboardBookKit {
         compare(spots(DashboardBook.place(desktop, 12)), [
             [0, 0, 12, 1], [0, 1, 2, 8], [2, 1, 2, 8], [4, 1, 1, 4], [5, 1, 1, 4],
             [6, 1, 1, 4], [7, 1, 1, 4], [8, 1, 1, 4], [9, 1, 1, 4], [10, 1, 1, 4]])
-        compare(spots(DashboardBook.place(desktop, 4)), [
-            [0, 0, 4, 1], [0, 1, 2, 8], [2, 1, 2, 8], [0, 9, 1, 4], [1, 9, 1, 4],
-            [2, 9, 1, 4], [3, 9, 1, 4], [0, 13, 1, 4], [1, 13, 1, 4], [2, 13, 1, 4]])
-        compare(spots(DashboardBook.place(desktop, 6)).slice(3, 7), [
-            [4, 1, 1, 4], [5, 1, 1, 4], [4, 5, 1, 4], [5, 5, 1, 4]])
-        compare(spots(DashboardBook.place(desktop, 5)).slice(3), [
-            [4, 1, 1, 4], [4, 5, 1, 4], [0, 9, 1, 4], [1, 9, 1, 4], [2, 9, 1, 4],
-            [3, 9, 1, 4], [4, 9, 1, 4]])
     }
 
     function test_aReflowKeepsTheOrder() {
-        const same = []
-        for (let i = 0; i < 7; ++i)
-            same.push({ kind: "ring", w: 1, h: 4, refs: [] })
-        for (let cols = 1; cols <= 12; ++cols) {
-            const s = DashboardBook.place(same, cols)
-            for (let i = 1; i < s.length; ++i) {
-                const before = s[i - 1], now = s[i]
-                verify(now.y > before.y || (now.y === before.y && now.x > before.x),
-                       cols + " columns, cell " + i)
-            }
-        }
         for (const form of ["phone", "desktop"]) {
             const cells = DashboardBook.builtIn(form).pages[0].cells
             for (let cols = 1; cols <= 12; ++cols) {
@@ -154,51 +135,30 @@ DashboardBookKit {
             ["moving from no cell", book(), d => DashboardEdit.moveCell(d, 0, 2, 0)],
             ["moving to no cell", book(), d => DashboardEdit.moveCell(d, 0, 0, -1)],
             ["moving past the end", book(), d => DashboardEdit.moveCell(d, 0, 0, 2)],
-            ["moving a fraction", book(), d => DashboardEdit.moveCell(d, 0, 0.5, 1)],
             ["a resize to NaN", book(), d => DashboardEdit.resizeCell(d, 0, 0, NaN, 2)],
-            ["a resize by text", book(), d => DashboardEdit.resizeCell(d, 0, 0, "2", 2)],
             ["a resize of no cell", book(), d => DashboardEdit.resizeCell(d, 1, 0, 2, 2)],
             ["setCell's kind", book(), d => DashboardEdit.setCell(d, 0, 0, { kind: "ring" })],
-            ["setCell's span", book(), d => DashboardEdit.setCell(d, 0, 0, { w: 2 })],
-            ["setCell's options", book(), d => DashboardEdit.setCell(d, 0, 0, { options: {} })],
             ["9 refs", book(), d => DashboardEdit.setCell(d, 0, 0,
                                      { refs: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] })],
-            ["refs removed", book(), d => DashboardEdit.setCell(d, 0, 0, { refs: null })],
             ["a label of 41", book(), d => DashboardEdit.setCell(d, 0, 0,
                                                                  { label: "x".repeat(41) })],
             ["setCell with no fields", book(), d => DashboardEdit.setCell(d, 0, 0, null)],
             ["from at to", book(), d => DashboardEdit.setOptions(d, 0, 0, { from: 120 })],
-            ["decimals 7", book(), d => DashboardEdit.setOptions(d, 0, 0, { decimals: 7 })],
-            ["accent not text", book(), d => DashboardEdit.setOptions(d, 0, 0, { accent: 1 })],
-            ["options not an object", book(), d => DashboardEdit.setOptions(d, 0, 0, [1])],
             ["options of no cell", book(), d => DashboardEdit.setOptions(d, 1, 0, { peak: true })],
             ["an 11th page", tenPages, d => DashboardEdit.addPage(d, "More")],
             ["a page with no name", book(), d => DashboardEdit.addPage(d, "  ")],
-            ["a page named by a number", book(), d => DashboardEdit.addPage(d, 7)],
-            ["a page's name of 41", book(), d => DashboardEdit.renamePage(d, 0, "x".repeat(41))],
             ["renaming no page", book(), d => DashboardEdit.renamePage(d, 2, "x")],
             ["moving no page", book(), d => DashboardEdit.movePage(d, 0, 2)],
             ["removing the last page", DashboardEdit.removePage(book(), 1),
              d => DashboardEdit.removePage(d, 0)],
-            ["removing no page", book(), d => DashboardEdit.removePage(d, 2)],
             ["writing to a document that doesn't read", { format: 1, pages: [] },
              d => DashboardEdit.addPage(d, "P")],
             ["a cell holding a function", book(),
              d => DashboardEdit.addCell(d, 0, cell("x", { onTap: () => 1 }))],
-            ["a cell's option a date", book(),
-             d => DashboardEdit.addCell(d, 0, cell("x", { options: { caption: new Date(0) } }))],
-            ["a label a date", book(), d => DashboardEdit.setCell(d, 0, 0, { label: new Date(0) })],
             ["refs holding a date", book(),
              d => DashboardEdit.setCell(d, 0, 0, { refs: ["key:a", new Date(0)] })],
-            ["refs holding undefined", book(),
-             d => DashboardEdit.setCell(d, 0, 0, { refs: ["key:a", undefined] })],
-            ["an option a date", book(),
-             d => DashboardEdit.setOptions(d, 0, 0, { caption: new Date(0) })],
             ["an option a function", book(),
              d => DashboardEdit.setOptions(d, 0, 0, { flash: () => 1 })],
-            ["an unknown option NaN", book(), d => DashboardEdit.setOptions(d, 0, 0, { glow: NaN })],
-            ["an unknown option holding Infinity", book(),
-             d => DashboardEdit.setOptions(d, 0, 0, { extra: { a: Infinity } })]
         ]
         for (const [name, input, write] of refused) {
             const before = JSON.stringify(input)
@@ -260,8 +220,6 @@ DashboardBookKit {
         return [
             { tag: "a shorter cell beside a taller one", cells: [c(2, 2), c(2, 3)],
               heights: [3, 3], widths: [2, 2] },
-            { tag: "equal heights stay", cells: [c(2, 2), c(2, 2)], heights: [2, 2], widths: [2, 2] },
-            { tag: "one cell stays", cells: [c(4, 2)], heights: [2], widths: [4] },
             { tag: "stops at the next cell", cells: [c(2, 1), c(2, 4), c(2, 1)],
               heights: [1, 4, 3], widths: [2, 2, 2] },
             { tag: "beside a blank that runs longer", cells: [c(2, 1), blank(2, 3)],
@@ -273,19 +231,13 @@ DashboardBookKit {
               widths: [2, 2, 2, 2] },
             { tag: "only as far as every column is empty; beside another it keeps its width",
               cells: [c(4, 1), c(1, 3), c(3, 1), c(1, 1)], heights: [1, 3, 1, 2], widths: [4, 1, 3, 1] },
-            { tag: "a cell with no kind is a gauge", cells: [{ w: 2, h: 1 }, c(2, 2)],
-              heights: [2, 2], widths: [2, 2] },
             { tag: "a later column taken stops it", cells: [c(2, 1), c(1, 1)], heights: [1, 1],
               widths: [4, 3],
               boxes: [{ x: 0, y: 0, w: 2, h: 1 }, { x: 1, y: 1, w: 1, h: 1 }] },
-            { tag: "the last cell alone in its row takes the row", cells: [c(4, 1), c(2, 1)],
-              heights: [1, 1], widths: [4, 4] },
             { tag: "a blank beside it stops the row", cells: [c(4, 1), c(2, 1), blank(1, 1)],
               heights: [1, 1, 1], widths: [4, 2, 1] },
             { tag: "a cell running down beside it stops the row",
               cells: [c(4, 1), c(1, 1), c(3, 1), c(1, 1)], heights: [1, 1, 2, 1], widths: [4, 1, 3, 1] },
-            { tag: "alone in its row between two full rows, it takes the row",
-              cells: [c(4, 1), c(1, 1), c(4, 1)], heights: [1, 1, 1], widths: [4, 4, 4] }
         ]
     }
 

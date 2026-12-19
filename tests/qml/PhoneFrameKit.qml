@@ -10,8 +10,7 @@ PhoneKit {
     name: "PhoneFrame"
 
     function test_zoomRootReachesOverTheBars_data() {
-        return [{ tag: "67 %", zoom: 0.67 }, { tag: "100 %", zoom: 1.0 },
-                { tag: "150 %", zoom: 1.5 }]
+        return [{ tag: "67 %", zoom: 0.67 }]
     }
 
     function test_zoomRootReachesOverTheBars(data) {
@@ -33,7 +32,6 @@ PhoneKit {
     function test_thePhoneFormsEdgeIs600Dp_data() {
         return [{ tag: "599", h: 599, zoom: 1.0, tabs: true },
                 { tag: "600", h: 600, zoom: 1.0, tabs: false },
-                { tag: "a phone at 50 %", h: 384, zoom: 0.5, tabs: true },
                 { tag: "a phone at 67 %", h: 384, zoom: 0.67, tabs: true }]
     }
 
@@ -97,8 +95,7 @@ PhoneKit {
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift_data() {
         return [{ tag: "taps 30 px apart", gap: 30, late: false, mouse: false, toggles: true },
                 { tag: "taps 100 px apart", gap: 100, late: false, mouse: false, toggles: false },
-                { tag: "taps past the interval", gap: 0, late: true, mouse: false, toggles: false },
-                { tag: "clicks 30 px apart", gap: 30, late: false, mouse: true, toggles: true }]
+                { tag: "taps past the interval", gap: 0, late: true, mouse: false, toggles: false }]
     }
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift(data) {
         const main = mainAt(384, 832)

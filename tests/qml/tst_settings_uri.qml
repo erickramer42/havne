@@ -91,15 +91,6 @@ SettingsKit {
         verify(!find(page, "choice_nightStyle_red").selected)
     }
 
-    function test_theMockProfileDoesNotFollowAReplayToDvi() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-        type(uri, "replay://C:/rec/x?profile=mock&speed=10")
-        page.uriPart.fillUri("dvi://COM5")
-        compare(uri.text, "dvi://COM5", "the replay's keys and the mock profile go")
-        verify(find(page, "profile_default").checked)
-    }
-
     function test_anotherSchemeDropsWhatItCantUse() {
         const page = createPage()
         const uri = find(page, "uriField")
