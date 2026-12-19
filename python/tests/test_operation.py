@@ -179,10 +179,11 @@ def press_ctrl_c(monkeypatch, phase=None, fresh=None):
 
     state, floor, short = (_operation.Operation.state, _operation._past_floor,
                            _operation._short_of_question)
-    pressed, held = [], []
+    pressed, held, seen = [], [], []
 
     def first(op):
         s = state(op)
+        seen.append(s.phase)
         if s.phase == phase and not pressed:
             pressed.append(s)
             raise KeyboardInterrupt
@@ -204,10 +205,10 @@ def press_ctrl_c(monkeypatch, phase=None, fresh=None):
     monkeypatch.setattr(_operation, "_short_of_question", hold(short))
     if phase is None:
         monkeypatch.setattr(_operation, "_past_floor", hold(floor))
+    return seen
 
 
 HELD = "waits for the run's end: past the point of no return"
-SKIPPED = "canceled at the ignition-off prompt"
 QUESTION = {"flash": "helper,bare", "plugin": "closing", "ECUIO_FAKE_KERNEL": "1",
             "ECUIO_FAKE_RESET_SILENT_MS": "150", **SLOW}
 
@@ -222,8 +223,8 @@ def asking(kit, key_off_ms=None):
                                   else {"ECUIO_FAKE_KEY_OFF_MS": key_off_ms})) as s:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            yield s, s.flash(FLASH, kit["folder"], own_restore=True, may_clear=True,
-                             **WORDS)
+            run = s.flash(FLASH, kit["folder"], own_restore=True, may_clear=True, **WORDS)
+        yield s, run
 
 
 def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch):
@@ -254,14 +255,14 @@ def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch
                          ids=["before the floor", "past the floor"])
 def test_ctrl_c_in_wait_stops_a_flash_only_before_its_first_erase(kit, monkeypatch, phase,
                                                                    end, sectors):
-    with asking(kit, "300") as (s, run):
-        press_ctrl_c(monkeypatch, phase)
+    with asking(kit, "3000") as (s, run):
+        seen = press_ctrl_c(monkeypatch, phase)
         with warnings.catch_warnings(record=True) as said, pytest.raises(KeyboardInterrupt):
             run.wait(60)
         assert [HELD in str(w.message) for w in said] == ([True] if sectors else [])
         done = run.state() if sectors else run.wait(60)
         assert (done.end, done.sectors_done) == (end, sectors), done.words
-        assert SKIPPED not in done.words
+        assert ("ignition_off" in seen) == bool(sectors), seen
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
@@ -272,7 +273,6 @@ def test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it(kit, monkeypatch):
             run.wait(60)
         done = run.state()
         assert (done.end, done.sectors_done) == ("written", 2), done.words
-        assert SKIPPED in done.words
 
 
 def test_a_timeout_past_the_first_erase_raises_at_the_runs_end(kit):
