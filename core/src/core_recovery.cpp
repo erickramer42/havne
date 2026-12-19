@@ -3,8 +3,8 @@
 
 #include "conversation_registry.h"
 #include "error_detail.h"
-#include "operation_flash_start.h"
-#include "operation_identity.h"
+#include "operation/operation_flash_start.h"
+#include "operation/operation_identity.h"
 #include "session.h"
 
 #include <cstdio>

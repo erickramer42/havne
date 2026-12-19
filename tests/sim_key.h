@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_SIM_KEY_H
 #define ECUIO_TESTS_SIM_KEY_H
 
-#include "../core/src/sim_security.h"
+#include "../core/src/sim/sim_security.h"
 
 #include <cstdint>
 #include <vector>

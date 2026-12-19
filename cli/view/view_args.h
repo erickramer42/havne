@@ -1,4 +1,4 @@
-// File/layer: cli/view_args.h | havne-cli, `view`'s argument words (ADR-0049)
+// File/layer: cli/view/view_args.h | havne-cli, `view`'s argument words (ADR-0049)
 // Testing: UNIT: CliViewTest (test_cli)
 //
 // What `havne-cli view`'s options take, as numbers and enums: --align-on,

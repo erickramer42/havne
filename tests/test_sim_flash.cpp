@@ -1,8 +1,8 @@
 #include "case_rows.h"
 #include "sim_memory_support.h"
 
-#include "../core/src/sim_session.h"
-#include "../core/src/sim_uri.h"
+#include "../core/src/sim/sim_session.h"
+#include "../core/src/sim/sim_uri.h"
 
 #include <gtest/gtest.h>
 

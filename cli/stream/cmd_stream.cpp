@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_stream.cpp | havne-cli, stream (ADR-0031)
+// File/layer: cli/stream/cmd_stream.cpp | havne-cli, stream (ADR-0031)
 // Testing: UNIT: CliGoldenTest, CliReplayTest, CliRecordTest,
 //          CliSignalTest, CliConditionsRunTest, CliExitTest,
 //          CliUsageTest, CliConsentRunTest (ctest);
@@ -8,7 +8,7 @@
 
 #include "condition_lines.h"
 #include "default_pick.h"
-#include "log_lines.h"
+#include "log/log_lines.h"
 #include "timing_line.h"
 #include "jsonl.h"
 #include "line_ring.h"

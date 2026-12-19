@@ -7,7 +7,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/socketcan.h"
 #include "ecuio/sim.h"
-#include "socketcan_wire.h"
+#include "transports/socketcan_wire.h"
 
 #include <gtest/gtest.h>
 

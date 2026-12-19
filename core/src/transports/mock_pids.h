@@ -1,4 +1,4 @@
-// File/layer: core/src/mock_pids.h | internal, C++17, Qt-free, header-only
+// File/layer: core/src/transports/mock_pids.h | internal, C++17, Qt-free, header-only
 // Testing: UNIT: MockPidsTest, CoreTest (test_core)
 //
 // The demo car's Service 01 values (mock://, under a profile that reads
@@ -17,8 +17,8 @@
 #include "ecuio/signals.h"
 #include "mock_ecu.h"
 #include "pid_support.h"
-#include "request_engine.h"
-#include "sim_ecu.h"
+#include "request/request_engine.h"
+#include "sim/sim_ecu.h"
 
 #include <cstdint>
 #include <cstring>

@@ -8,7 +8,7 @@
 #include "json.h"
 #include "json_build.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "store_file.h"
 #include "store_read.h"
 #include "tier2_ceiling.h"

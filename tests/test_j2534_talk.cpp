@@ -16,7 +16,7 @@
 
 #include "did_read_support.h"
 #include "j2534_backend_fixture.h"
-#include "sim_security.h"
+#include "sim/sim_security.h"
 #include "sim_key.h"
 #include "talk_support.h"
 

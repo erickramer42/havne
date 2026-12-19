@@ -1,7 +1,7 @@
 #ifndef ECUIO_FLASH_VERIFY_H
 #define ECUIO_FLASH_VERIFY_H
 
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 
 #include <cstddef>
 #include <cstdint>

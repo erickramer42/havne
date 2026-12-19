@@ -1,4 +1,4 @@
-// File/layer: cli/plugin_lines.h | havne-cli, a plugin's lines (ADR-0052)
+// File/layer: cli/plugins/plugin_lines.h | havne-cli, a plugin's lines (ADR-0052)
 // Testing: UNIT (tests/test_cli_files.cpp and test_cli_signals.cpp,
 //          CliPluginTest); the commands in the golden runs (tests/golden/cli/plugins-*.jsonl, on
 //          plugins/example-sim), CliPluginMakeTest,
@@ -17,7 +17,7 @@
 #include "consent_lines.h"
 #include "jsonl.h"
 #include "key_field.h"
-#include "signal_file_lines.h"
+#include "signals/signal_file_lines.h"
 
 #include "ecuio/plugin.h"
 #include "ecuio/signal_sets.h"

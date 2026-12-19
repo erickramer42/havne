@@ -1,5 +1,5 @@
 #include "dump_file_support.h"
-#include "operation_journal.h"
+#include "operation/operation_journal.h"
 #include "sha256.h"
 
 #include "ecuio/core.h"

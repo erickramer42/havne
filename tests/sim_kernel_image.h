@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_SIM_KERNEL_IMAGE_H
 #define ECUIO_TESTS_SIM_KERNEL_IMAGE_H
 
-#include "sim_kernel.h"
+#include "sim/sim_kernel.h"
 
 #include <cstdint>
 #include <cstring>

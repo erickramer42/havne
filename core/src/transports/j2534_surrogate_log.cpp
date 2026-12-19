@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_surrogate_log.cpp | C++17, Qt-free,
+// File/layer: core/src/transports/j2534_surrogate_log.cpp | C++17, Qt-free,
 //             Win32-guarded
 // Testing: HARNESS: J2534SurrogateTest.EarlierSessionLogIsKept,
 //          .ClientAndChildLinesShareTheSessionLog; J2534ConnectTest (the

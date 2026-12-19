@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_gateway.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_gateway.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimGatewayTest (test_obd2), fuzz_sim
 //

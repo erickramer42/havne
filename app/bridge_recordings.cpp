@@ -4,7 +4,7 @@
 #include "sessionbridge.h"
 #include "ecuio/recording.h"
 #include "recording_signals.h" /* cli/: a replay's own signal file */
-#include "signal_file_lines.h" /* cli/: the profile a URI selects */
+#include "signals/signal_file_lines.h" /* cli/: the profile a URI selects */
 
 #include <QByteArray>
 #include <QCryptographicHash>

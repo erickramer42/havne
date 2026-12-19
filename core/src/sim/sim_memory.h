@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_memory.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_memory.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
 //

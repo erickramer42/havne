@@ -11,10 +11,10 @@
 #include "hex.h"
 #include "json.h"
 #include "json_build.h"
-#include "plugin_loader.h"
-#include "plugin_rules.h"
+#include "plugin/plugin_loader.h"
+#include "plugin/plugin_rules.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 #include <cstdio>
 #include <cstring>

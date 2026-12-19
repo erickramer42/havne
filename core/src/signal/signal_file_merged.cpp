@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_merged.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_merged.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergedTextTest (test_signals); FUZZ: fuzz_signal_file,
 //          fuzz_signal_merge
 //
@@ -13,7 +13,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "json.h"
-#include "plugin_rules.h"
+#include "plugin/plugin_rules.h"
 #include "sha256.h"
 #include "signal_file_build.h"
 #include "signal_file_parts.h"

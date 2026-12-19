@@ -1,4 +1,4 @@
-// File/layer: core/src/operation_plan.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/operation/operation_plan.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: PluginOperationTest (test_core)
 //

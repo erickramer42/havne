@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_build.h | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_build.h | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileTest, PluginTest, PluginWrapTest,
 //          ConditionFileTest (test_signals); RecorderTest (test_core)
 //

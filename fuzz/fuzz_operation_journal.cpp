@@ -1,4 +1,4 @@
-#include "operation_journal.h"
+#include "operation/operation_journal.h"
 
 #include <stddef.h>
 #include <stdint.h>

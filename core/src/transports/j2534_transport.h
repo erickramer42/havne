@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_transport.h | internal, C++17, Qt-free,
+// File/layer: core/src/transports/j2534_transport.h | internal, C++17, Qt-free,
 // Testing: HARNESS: test_j2534_connect, test_j2534_stream,
 //          test_j2534_health (through the transport they build)
 //
@@ -18,7 +18,7 @@
 #include "ecuio/core.h"
 #include "ecuio/j2534.h"
 #include "session.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "j2534_clock.h"
 #include "host_clock.h"
 #include "stop_signal.h"

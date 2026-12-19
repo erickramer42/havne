@@ -1,6 +1,6 @@
 
 #include "test_cli_support.h"
-#include "transfer_lines.h"
+#include "transfer/transfer_lines.h"
 
 #include <gtest/gtest.h>
 

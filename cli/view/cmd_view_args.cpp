@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_view_args.cpp | havne-cli, view's arguments read and checked
+// File/layer: cli/view/cmd_view_args.cpp | havne-cli, view's arguments read and checked
 // Testing: UNIT: CliUsageTest, CliViewRunTest (ctest)
 //
 // Public headers only: what any program linking core can do.

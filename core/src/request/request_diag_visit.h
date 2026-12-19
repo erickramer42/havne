@@ -1,4 +1,4 @@
-// File/layer: core/src/request_diag_visit.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_diag_visit.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // A visit (ADR-0065): a read of a closed module's codes opens it,

@@ -30,10 +30,10 @@
 #include "ecuio/j2534_ptypes.h"    /* FLOW_CONTROL_FILTER, CAN_29BIT_ID,
                                       TX_ISO15765_FRAME_PAD */
 #include "session.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "j2534_hold.h"
-#include "request_setup.h"
-#include "request_conversation.h"
+#include "request/request_setup.h"
+#include "request/request_conversation.h"
 #include "link_health.h"
 #include "j2534_clock.h"
 #include "host_clock.h"

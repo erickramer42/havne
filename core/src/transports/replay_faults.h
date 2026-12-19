@@ -1,4 +1,4 @@
-// File/layer: core/src/replay_faults.h | internal, C++17, Qt-free,
+// File/layer: core/src/transports/replay_faults.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: CoreTest.ReplayFaults* (the query's grammar and its
 //          refusals, the generator's determinism, each kind's effect and

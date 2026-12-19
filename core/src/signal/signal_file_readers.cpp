@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_readers.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_readers.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileFormat3Test, SignalNeedsTest, MergedTextTest
 //          (test_signals), c_abi_merge
 //

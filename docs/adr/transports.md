@@ -65,7 +65,7 @@ signature).
 never requests) could not be played back: a replay gives regression evidence, a load source and a demo.
 
 **Decision:**
-- `replay://` is a core transport (`core/src/replay_transport.cpp`) on every platform.
+- `replay://` is a core transport (`core/src/transports/replay_transport.cpp`) on every platform.
   `replay://<path>[?profile=][&did=][&speed=<x>|max][&loop=1][&from=<s>][&to=<s>]`. `<path>` is a recording
   folder or its `frames.csv` and must be absolute (`ecuio_is_absolute_path`) or `BAD_URI`. With no `?profile=`
   a replay decodes with `raw`; `events.log` is never read for it. `speed` is 0.1 to 100 (default 1), `max`
@@ -93,7 +93,7 @@ never requests) could not be played back: a replay gives regression evidence, a 
   view`/`info`: the rows from the first at or after `from` to the first past `to`, either optional, at most
   three decimals, `to` after `from` (else `BAD_URI`). A stretch with no frame is `LOAD_FAILED`. Its first
   frame is 0, session info counts the stretch, faults (ADR-0041) fall on its frames alone, and the simulated
-  ECU takes the same keys through `core/src/recording_stretch.h`.
+  ECU takes the same keys through `core/src/recording/recording_stretch.h`.
 - The committed real-bus fixture (`tests/fixtures/replay/`) is scrubbed under the bench-session rules (every
   identification reply removed). A round-trip test (record the mock through core's recorder, replay at `max`,
   compare with `signals.csv`) holds writer and reader to one format.
@@ -112,7 +112,7 @@ work. A normal-mode controller acknowledges every frame and at a wrong rate send
 bus; listen-only never transmits. Interfaces are configured with `CAP_NET_ADMIN`.
 
 **Decision:**
-- `socketcan://<interface>` (`core/src/socketcan_transport.cpp`) builds on Linux, Android excluded; elsewhere
+- `socketcan://<interface>` (`core/src/transports/socketcan_transport.cpp`) builds on Linux, Android excluded; elsewhere
   `NO_TRANSPORT`. The name is 1 to 15 of letters, digits, `_`, `-`, `.`.
 - Core reads the interface, never configures it (section 2). Attach asks rtnetlink (`RTM_GETLINK`) and
   refuses with `LOAD_FAILED`: no such interface, not CAN, down, or a `can` controller not in listen-only mode
@@ -178,7 +178,7 @@ and core cannot take the interface down unprivileged.
   refusals name the commands. The safe order on a car is listen-only first with traffic present, then normal
   mode. Driver-offered modes (`IFLA_CAN_CTRLMODE_SUPPORTED`, Linux 6.0 and later) are read: a driver without
   the needed mode is refused first (`one_shot_unoffered`, `listen_only_unoffered`), naming a command only for a
-  mode the driver offers. Wording is in `core/src/socketcan_wire.h`.
+  mode the driver offers. Wording is in `core/src/transports/socketcan_wire.h`.
 - The first request proves the rate (section 3). The socket receives its own frames
   (`CAN_RAW_RECV_OWN_MSGS`); the echo confirms transmit. Until proven: an echo then a reply, or a Flow
   Control from the ECU, proves it; an echo with no reply proves it only if no error frame arrives within N_As
@@ -193,7 +193,7 @@ and core cannot take the interface down unprivileged.
   one module's silence; an overflow or an unfollowable Flow Control counts nothing.
 - URI (section 4): `socketcan://<interface>?profile=obd2&baud=500000[&filter=<rx id>][&txid=][&poll=]
   [&probe=][&identify=][&diagnose=][&pack=]`: a requesting profile takes the request keys of `j2534://` and
-  `elm327://` (`core/src/request_setup.h`); `filter` is then one receive ID (a mask or list is `BAD_URI`).
+  `elm327://` (`core/src/request/request_setup.h`); `filter` is then one receive ID (a mask or list is `BAD_URI`).
 - Worker (section 5): the kernel filter passes the channels' reply IDs, request IDs (the echo) and error
   frames. A reassembled message reaches callbacks and engine as a J2534 or ELM327 message does (reply ID,
   service byte first, no PCI). Flow Control goes out in the pass of its First Frame; an echo is matched to its
@@ -222,7 +222,7 @@ wrong. Real sessions lose frames silently or to an overflow, flip bits, cut repl
   `ECUIO_FRAME_FLAG_OVERFLOW`), `corrupt:<p>` (one data bit flips), `truncate:<p>` (data cut to 0 up to one
   byte less). `<p>` is a percentage above 0 to 100, up to three decimals; a kind appears once; a dropped
   frame is not also corrupted.
-- `?seed=` (1 to 2^32 - 1, default 1) seeds a pure xorshift generator (`core/src/replay_faults.h`), one draw
+- `?seed=` (1 to 2^32 - 1, default 1) seeds a pure xorshift generator (`core/src/transports/replay_faults.h`), one draw
   per fault per frame, then the bit or length: the same URI gives the same faults everywhere (a loop draws on).
 - Section 2: `ECUIO_SESSION_INFO_REPLAY_FAULTS`; `ecuio_session_get_replay_faults(session, out)` copies frames
   read and each kind's count (zeros for other sessions); `havne-cli stream` writes them as `faults` in `end`.

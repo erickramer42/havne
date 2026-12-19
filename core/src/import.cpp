@@ -24,8 +24,8 @@
 #include "error_detail.h"
 #include "folder_files.h"
 #include "frames_csv.h"      /* kHeader */
-#include "recording_lines.h" /* csv_quoted, signal_line, frame_row */
-#include "recording_rows.h"  /* kFormat2, kFormat3, append_value */
+#include "recording/recording_lines.h" /* csv_quoted, signal_line, frame_row */
+#include "recording/recording_rows.h"  /* kFormat2, kFormat3, append_value */
 #include "test_hook.h"
 
 #include "ecuio/core.h"

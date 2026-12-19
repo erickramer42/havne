@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_modules.h | internal, not
+// File/layer: core/src/request/request_engine_modules.h | internal, not
 //             ABI-exported; a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // Which modules are open and how many requests they have out (ADR-0065):

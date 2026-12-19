@@ -2,7 +2,7 @@
 // Testing: FUZZ: fuzz_sim
 
 #include "fuzz_sim_gateway.h"
-#include "sim_ecu.h"
+#include "sim/sim_ecu.h"
 
 #include <stddef.h>
 #include <stdint.h>

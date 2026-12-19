@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_rows.h | internal, C++17, Qt-free,
+// File/layer: core/src/recording/recording_rows.h | internal, C++17, Qt-free,
 //             header-only; ALL platforms
 // Testing: UNIT: RecordingRowsTest, RecordingTest, ConditionRecordingTest,
 //          JsonTest (test_core); CsvExportTest and CsvGuessTest

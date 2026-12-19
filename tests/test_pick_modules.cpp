@@ -1,7 +1,7 @@
 
 #include "test_obd2_support.h"
 
-#include "../core/src/request_modules.h"
+#include "../core/src/request/request_modules.h"
 
 #include <cstdint>
 #include <vector>

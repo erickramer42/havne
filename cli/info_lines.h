@@ -10,7 +10,7 @@
 #define HAVNE_CLI_INFO_LINES_H
 
 #include "jsonl.h"
-#include "view_lines.h"
+#include "view/view_lines.h"
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"

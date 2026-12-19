@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_view.cpp | havne-cli, view (ADR-0049)
+// File/layer: cli/view/cmd_view.cpp | havne-cli, view (ADR-0049)
 // Testing: UNIT: CliGoldenTest, CliViewRunTest, CliUsageTest (ctest);
 //          CliViewTest, CliViewFramesTest (test_cli)
 //
@@ -9,7 +9,7 @@
 #include "view_frames.h"
 #include "view_lines.h"
 #include "jsonl.h"
-#include "plugin_lines.h"
+#include "plugins/plugin_lines.h"
 #include "recording_signals.h"
 #include "together.h"
 
@@ -86,7 +86,7 @@ const ecuio_signal_file_t* given_file(const std::string& profile)
 }
 
 // view's open of one recording: its signals.csv, or with --frames its
-// frames.csv through the set cli/view_frames.h's rules pick, *decoded
+// frames.csv through the set cli/view/view_frames.h's rules pick, *decoded
 // naming it. A failure's why for the error line, never a path.
 ecuio_status_t open_viewed(const ViewArgs& args, const char* folder,
                            ecuio_recording_t** r, std::string* decoded,

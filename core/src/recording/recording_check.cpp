@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_check.cpp | C++17, Qt-free; the frames
+// File/layer: core/src/recording/recording_check.cpp | C++17, Qt-free; the frames
 //             check (ADR-0049)
 // Testing: UNIT: RecordingCheckTest (test_core); FUZZ: fuzz_recording
 //

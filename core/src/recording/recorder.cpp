@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder.cpp | C++17, Qt-free; the recorder
+// File/layer: core/src/recording/recorder.cpp | C++17, Qt-free; the recorder
 //             (ADR-0049), armed too (ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);

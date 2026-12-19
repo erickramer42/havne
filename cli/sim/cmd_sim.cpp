@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_sim.cpp | havne-cli, sim (ADR-0046) and sim --elm327 (ADR-0055)
+// File/layer: cli/sim/cmd_sim.cpp | havne-cli, sim (ADR-0046) and sim --elm327 (ADR-0055)
 // Testing: UNIT: CliGoldenTest, CliElm327RunTest, CliUsageTest (ctest);
 //          CliSimTest, CliElm327Test (test_cli)
 //
@@ -9,7 +9,7 @@
 #include "sim_line.h"
 #include "elm327_emulator.h"
 #include "elm327_lines.h"
-#include "log_lines.h"
+#include "log/log_lines.h"
 #include "together.h"
 
 #include "commands.h"

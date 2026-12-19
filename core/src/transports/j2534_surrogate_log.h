@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_surrogate_log.h | C++17, Qt-free, core-internal,
+// File/layer: core/src/transports/j2534_surrogate_log.h | C++17, Qt-free, core-internal,
 //             Win32 only
 // Testing: HARNESS: J2534SurrogateTest.EarlierSessionLogIsKept; Cross-arch
 //

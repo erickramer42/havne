@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_lines.h | C++17, Qt-free; a recording's
+// File/layer: core/src/recording/recording_lines.h | C++17, Qt-free; a recording's
 //             lines as core writes them (ADR-0049)
 // Testing: UNIT: RecorderTest, CsvImportTest (test_core)
 //

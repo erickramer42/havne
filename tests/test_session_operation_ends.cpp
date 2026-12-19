@@ -3,7 +3,7 @@
 #include "operation_run_support.h"
 #include "session_operation_support.h"
 
-#include "../core/src/request_operation_steps.h"
+#include "../core/src/request/request_operation_steps.h"
 
 #include <ecuio/dump.h>
 

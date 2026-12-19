@@ -1,4 +1,4 @@
-// File/layer: core/src/mock_drive_model.h | internal, not ABI-exported; included by mock_drive_cycle.h alone
+// File/layer: core/src/transports/mock_drive_model.h | internal, not ABI-exported; included by mock_drive_cycle.h alone
 // C++17, Qt-free
 // Testing: UNIT: CoreTest (test_core)
 //

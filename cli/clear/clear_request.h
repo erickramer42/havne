@@ -1,4 +1,4 @@
-// File/layer: cli/clear_request.h | havne-cli and the app's bridge: one
+// File/layer: cli/clear/clear_request.h | havne-cli and the app's bridge: one
 //             clear request over many ECUs, and when one has ended;
 //             public headers only
 // Testing: HARNESS: CliClearRunTest.TwoEcusAreOneRequest (tests/

@@ -1,7 +1,7 @@
 #ifndef ECUIO_REQUEST_OPERATION_CLOSING_H
 #define ECUIO_REQUEST_OPERATION_CLOSING_H
 
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "request_engine.h"
 #include "session.h"
 #include "tier3_ceiling.h"

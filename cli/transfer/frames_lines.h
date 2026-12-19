@@ -1,4 +1,4 @@
-// File/layer: cli/frames_lines.h | havne-cli, a recording's frames read
+// File/layer: cli/transfer/frames_lines.h | havne-cli, a recording's frames read
 //             back as recorded (ADR-0049)
 // Testing: UNIT: CliFramesTest (test_cli)
 //
@@ -12,7 +12,7 @@
 #define HAVNE_CLI_FRAMES_LINES_H
 
 #include "jsonl.h"
-#include "view_lines.h" /* parse_seconds */
+#include "view/view_lines.h" /* parse_seconds */
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"

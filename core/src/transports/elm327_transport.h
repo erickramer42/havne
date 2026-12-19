@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_transport.h | internal, C++17, Qt-free,
+// File/layer: core/src/transports/elm327_transport.h | internal, C++17, Qt-free,
 //             every platform (ADR-0026)
 // Testing: HARNESS: Elm327SessionTest, Elm327TalkTest, Elm327TurnsTest
 //          (test_elm327)
@@ -19,8 +19,8 @@
 #include "elm327_log.h"
 #include "elm327_port.h"
 #include "elm327_protocol.h"
-#include "request_engine.h"
-#include "request_probe.h"
+#include "request/request_engine.h"
+#include "request/request_probe.h"
 #include "link_health.h"
 #include "host_clock.h"
 #include "stop_signal.h"

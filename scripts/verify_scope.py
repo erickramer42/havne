@@ -145,10 +145,18 @@ AREA_TABLE = [
 ]
 
 
+FOLDER = re.compile(r"^(core/src|cli)/\w+/(?=[^/]+$)")
+
+
+def by_name(path):
+    """path with its core/src or cli folder dropped: the folder repeats the file's prefix"""
+    return FOLDER.sub(r"\1/", path)
+
+
 def area_of(path):
     """The area a path maps to, or None (a path the table doesn't name)"""
     for pattern, spec in AREA_TABLE:
-        if re.match(pattern, path):
+        if re.match(pattern, by_name(path)):
             return spec
     return None
 
@@ -459,7 +467,7 @@ def ci_own(paths):
         hit = any(
             (is_build_file(p) and not p.startswith(("docs/", "tests/")))
             or p in CI_FILES
-            or re.match(pattern, p)
+            or re.match(pattern, by_name(p))
             for p in paths
         )
         out[group] = "yes" if hit else "no"
@@ -524,7 +532,7 @@ def selftest():
         (["tests/test_store_migration.cpp"], "no"),
         (["app/CMakeLists.txt"], "yes"),
         (["app/android/AndroidManifest.xml"], "yes"),
-        (["core/src/sim.cpp", "app/qml/Main.qml"], "yes"),
+        (["core/src/sim/sim.cpp", "app/qml/Main.qml"], "yes"),
         (["tests/test_core.cpp"], "yes"),
         ([".github/workflows/ci.yml"], "yes"),
         ([], "yes"),
@@ -534,12 +542,12 @@ def selftest():
         (["app/qml/Main.qml"], "no", "yes"),
         (["python/havne/_session.py", "tests/test_python.py"], "no", "yes"),
         (["scripts/verify.sh", "README.md"], "no", "yes"),
-        (["core/src/sim.cpp"], "yes", "yes"),
+        (["core/src/sim/sim.cpp"], "yes", "yes"),
         (["tests/CMakeLists.txt"], "yes", "yes"),
         (["fuzz/fuzz_vin.cpp"], "yes", "no"),
         (["fuzz/seeds.py"], "no", "no"),
         (["fuzz/CMakeLists.txt"], "yes", "yes"),
-        (["fuzz/seeds.py", "core/src/sim.cpp"], "yes", "yes"),
+        (["fuzz/seeds.py", "core/src/sim/sim.cpp"], "yes", "yes"),
         ([".github/workflows/ci.yml"], "yes", "yes"),
         (["scripts/verify_scope.py"], "yes", "yes"),
         ([], "yes", "yes"),
@@ -551,11 +559,11 @@ def selftest():
     for paths, want in [
         (["docs/ci.md", "tests/test_core.cpp"], none),
         (["surrogate/main.cpp"], none),
-        (["core/src/j2534_loader.cpp"], none),
-        (["core/src/sim.cpp"], none),
+        (["core/src/transports/j2534_loader.cpp"], none),
+        (["core/src/sim/sim.cpp"], none),
         (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
         (["core/include/ecuio/ecuio.h"], {**none, "fuzz": "yes", "mac": "yes"}),
-        (["core/src/elm327_tcp.cpp"], {**none, "mac": "yes"}),
+        (["core/src/transports/elm327_tcp.cpp"], {**none, "mac": "yes"}),
         (["core/src/host_awake.cpp"], {**none, "mac": "yes"}),
         (["packaging/linux/make-appimage.sh"], {**none, "mac": "yes"}),
         (["app/macos/Info.plist.in"], {**none, "mac": "yes"}),
@@ -618,7 +626,7 @@ def selftest():
         kind, _, regex, cross = plan(list(paths), root)
         return kind, regex, cross
 
-    kind, regex, cross = areas("core/src/elm327_worker.cpp")
+    kind, regex, cross = areas("core/src/transports/elm327_worker.cpp")
     check("elm327 is areas", kind, AREAS)
     check("elm327 runs its suites", bool(re.search(regex, "Elm327SessionTest.X")), True)
     check("elm327 runs the bridge", bool(re.search(regex, "BridgeTest.X")), True)
@@ -626,11 +634,11 @@ def selftest():
     check("elm327 skips python", bool(re.search(regex, "PythonTest.x")), False)
     check("elm327 takes the cross-arch steps", cross, True)
     check("elm327 takes only the QML that names it", bool(re.search(regex, "QmlTest.dashboard")), False)
-    kind, regex, cross = areas("cli/cmd_log.cpp")
+    kind, regex, cross = areas("cli/log/cmd_log.cpp")
     check("cli is areas without cross", (kind, cross), (AREAS, False))
     check("cli runs the cli", bool(re.search(regex, "CliLogRunTest.x")), True)
     check("cli skips the bridge", bool(re.search(regex, "BridgeTest.x")), False)
-    kind, regex, cross = areas("core/src/request_engine.h")
+    kind, regex, cross = areas("core/src/request/request_engine.h")
     check("the engine runs the bridge and QML", all(re.search(regex, n) for n in
           ["BridgeTest.x", "QmlTest.home", "Elm327SessionTest.x", "RequestEngineTest.x"]), True)
     check("the engine skips python and the sandbox", any(re.search(regex, n) for n in
@@ -668,8 +676,10 @@ def selftest():
         check("a header nothing includes is full", derived("core/src/lone.h"), None)
         check("a cycle of headers with no source is full", derived("core/src/loop_a.h"), None)
     real = includers(root)
-    check("every core/src file maps to an area", [n for n in sorted(os.listdir(os.path.join(root, "core", "src")))
-          if n.endswith(CPP) and not area_of("core/src/" + n) and not (n.endswith(".h") and header_areas("core/src/" + n, real, root=root))], [])
+    core_files = sorted(os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+                        for d, _, names in os.walk(os.path.join(root, "core", "src")) for n in names)
+    check("every core/src file maps to an area", [n for n in core_files
+          if n.endswith(CPP) and not area_of(n) and not (n.endswith(".h") and header_areas(n, real, root=root))], [])
     for path, runs, skips in [
             ("core/src/dump_file.cpp", ["J2534OperationTest.x", "CliDumpTest.x", "c_abi", "SessionOperationTest.x"],
              ["RecorderTest.x", "SandboxTest.x", "DocsTest.x"]),
@@ -694,8 +704,8 @@ def selftest():
            bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "Elm327SessionTest.x"))), (True, False))
     check("an unlisted core file is full", areas("core/src/not_listed.cpp")[0], FULL)
     check("an unlisted test file is full", areas("tests/fake_ecu.h")[0], FULL)
-    check("one unlisted path makes it full", areas("cli/cmd_log.cpp", "core/src/not_listed.cpp")[0], FULL)
-    check("a build file makes it full", areas("cli/cmd_log.cpp", "cli/CMakeLists.txt")[0], FULL)
+    check("one unlisted path makes it full", areas("cli/log/cmd_log.cpp", "core/src/not_listed.cpp")[0], FULL)
+    check("a build file makes it full", areas("cli/log/cmd_log.cpp", "cli/CMakeLists.txt")[0], FULL)
     kind, regex, cross = areas("app/sessionbridge.cpp", "app/qml/A.qml")
     check("app C++ with QML", (kind, cross, bool(re.search(regex, "QmlTest.home"))), (AREAS, False, True))
     check("the QML words come from the files", bool(qml_files(root, "elm327")), True)
@@ -768,7 +778,7 @@ def selftest():
     check("a shell script with a registered self-test is scripts", own("scripts/train.sh")[0], SCRIPTS)
     check("a script nobody registers is full", own("scripts/not_registered.py")[0], FULL)
     check("one script without a self-test makes it full", own("scripts/docs_only.py", "scripts/not_registered.py")[0], FULL)
-    check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim.cpp")[0], FULL)
+    check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim/sim.cpp")[0], FULL)
     check("a script beside a build file is full", own("scripts/docs_only.py", "cli/CMakeLists.txt")[0], FULL)
     check("a script beside QML is full", own("scripts/docs_only.py", "app/qml/A.qml")[0], FULL)
     check("a script beside a test source is full", own("scripts/docs_only.py", "tests/test_core.cpp")[0], FULL)

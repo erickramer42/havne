@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_protocol.h | internal, not ABI-exported;
+// File/layer: core/src/transports/elm327_protocol.h | internal, not ABI-exported;
 //             the ELM327 wire (ADR-0026), for the ELM327 transport
 // C++17, Qt-free, no platform headers. No I/O, no clock, no allocation.
 // Testing: UNIT: Elm327ProtocolTest (test_elm327)

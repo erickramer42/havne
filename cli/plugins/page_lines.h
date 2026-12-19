@@ -1,4 +1,4 @@
-// File/layer: cli/page_lines.h | havne-cli, plugins check's pages (ADR-0052)
+// File/layer: cli/plugins/page_lines.h | havne-cli, plugins check's pages (ADR-0052)
 // Testing: UNIT: CliPluginTest (test_cli); goldens plugins-check-pages.jsonl
 //
 // A plugin's Dashboard pages as plugins check judges them: each page
@@ -11,7 +11,7 @@
 
 #include "count_text.h"
 #include "jsonl.h"
-#include "layout_check.h"
+#include "check/layout_check.h"
 
 #include "ecuio/plugin.h"
 

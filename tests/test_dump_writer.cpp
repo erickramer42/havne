@@ -1,7 +1,7 @@
 
 #include "case_rows.h"
 #include "dump_file_support.h"
-#include "operation_sink.h"
+#include "operation/operation_sink.h"
 
 #include <gtest/gtest.h>
 

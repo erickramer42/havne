@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_keys.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/recording/recording_keys.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: RecorderTest, RecordingTest (test_core)
 //
 // recording_keys.h's calls that aren't inline.

@@ -18,7 +18,7 @@
 
 #include "json.h"              /* core/src: a page's text read back */
 #include "sha256.h"
-#include "signal_file_build.h" /* core/src: a variant's merged text */
+#include "signal/signal_file_build.h" /* core/src: a variant's merged text */
 #include "tier2_ceiling.h"     /* core/src: what a conversation may declare */
 #include "wasm_check.h"        /* core/src: a module's most bytes */
 

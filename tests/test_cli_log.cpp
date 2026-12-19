@@ -1,7 +1,7 @@
 
 #include "test_cli_support.h"
 #include "default_pick.h"
-#include "log_lines.h"
+#include "log/log_lines.h"
 
 #include "ecuio/profile.h"
 

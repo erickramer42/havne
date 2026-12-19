@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "../core/src/request_engine.h"
-#include "../core/src/request_turns.h"
+#include "../core/src/request/request_engine.h"
+#include "../core/src/request/request_turns.h"
 #include "case_rows.h"
 
 #include <cstdint>

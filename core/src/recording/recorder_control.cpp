@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder_control.cpp | C++17, Qt-free; what a caller
+// File/layer: core/src/recording/recorder_control.cpp | C++17, Qt-free; what a caller
 //             does to a recorder in flight (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);

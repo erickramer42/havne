@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_log.h | internal, C++17, Qt-free
+// File/layer: core/src/transports/elm327_log.h | internal, C++17, Qt-free
 // Testing: HARNESS: Elm327SessionTest, Elm327LogTest (test_elm327)
 //
 // The ELM327 transport's wire log (ADR-0026): one file per connect in

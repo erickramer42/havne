@@ -1,4 +1,4 @@
-// File/layer: cli/layout_check.h | havne-cli, a dashboard layout file's check (ADR-0057)
+// File/layer: cli/check/layout_check.h | havne-cli, a dashboard layout file's check (ADR-0057)
 // Testing: UNIT: CliLayoutTest (test_cli), the shared corpus tests/data/layouts
 //
 // `havne-cli layout check <file>`: the reading rules of the app's

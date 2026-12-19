@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_set.h | internal, C++17, Qt-free; a
+// File/layer: core/src/recording/recording_set.h | internal, C++17, Qt-free; a
 //             recording's header lines and the set that decodes it
 //             (ADR-0054)
 // Testing: UNIT: ExportTest, CsvExportTest, FolderExportTest, HealthTest
@@ -19,7 +19,7 @@
 #include "frames_csv.h" /* read_line */
 #include "recording_keys.h"
 #include "recording_rows.h"
-#include "signal_keys.h" /* the find rule, for a named column */
+#include "signal/signal_keys.h" /* the find rule, for a named column */
 #include "uds_generic.h"
 #include "uri_query.h"
 

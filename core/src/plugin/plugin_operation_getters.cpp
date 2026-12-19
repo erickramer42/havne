@@ -1,5 +1,5 @@
 #include "error_detail.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 #include "plugin_loader.h"
 
 #include <algorithm>

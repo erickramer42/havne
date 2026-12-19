@@ -1,4 +1,4 @@
-// File/layer: cli/transfer_lines.h | havne-cli, a recording out to another
+// File/layer: cli/transfer/transfer_lines.h | havne-cli, a recording out to another
 //             tool's format and a log in as one (ADR-0054)
 // Testing: UNIT: CliTransferTest (test_cli)
 //
@@ -19,7 +19,7 @@
 #define HAVNE_CLI_TRANSFER_LINES_H
 
 #include "jsonl.h"
-#include "view_lines.h" /* parse_seconds */
+#include "view/view_lines.h" /* parse_seconds */
 
 #include "ecuio/recording.h"
 

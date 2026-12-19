@@ -1,7 +1,7 @@
 #ifndef ECUIO_PLUGIN_OPERATION_READ_H
 #define ECUIO_PLUGIN_OPERATION_READ_H
 
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 #include "plugin_loader.h"
 
 #include <initializer_list>

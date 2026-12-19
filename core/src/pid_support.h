@@ -12,7 +12,7 @@
 #ifndef ECUIO_PID_SUPPORT_H
 #define ECUIO_PID_SUPPORT_H
 
-#include "computed.h" /* ecuio_computed_lacks */
+#include "signal/computed.h" /* ecuio_computed_lacks */
 #include "ecuio/core.h"
 #include "ecuio/signals.h"
 

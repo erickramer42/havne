@@ -1,4 +1,4 @@
-// File/layer: core/src/request_probe.h | internal, not ABI-exported
+// File/layer: core/src/request/request_probe.h | internal, not ABI-exported
 // The start's emissions probe (ADR-0065's RANGE): at attach, before
 // the module table is fixed, one functional 01 00, its replies heard for
 // the one-shot's wait. A module that answers 41 00 is open for RANGE,

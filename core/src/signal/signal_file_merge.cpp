@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_merge.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_merge.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals), c_abi_merge;
 //          FUZZ: fuzz_signal_merge
 //
@@ -14,7 +14,7 @@
 #include "error_detail.h"
 #include "json.h"
 #include "json_build.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "signal_file_build.h"
 #include "sha256.h"
 #include "signal_file_merge.h"

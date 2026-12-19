@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "plugin_rules.h"
+#include "plugin/plugin_rules.h"
 #include "plugin_wrap_support.h"
 
 using namespace plugin_wrap_test;

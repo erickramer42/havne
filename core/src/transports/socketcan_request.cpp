@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_request.cpp | C++17, Qt-free; Linux only
+// File/layer: core/src/transports/socketcan_request.cpp | C++17, Qt-free; Linux only
 //             (ECUIO_HAVE_SOCKETCAN)
 // Testing: HARNESS: SocketCanRequestTest, SocketCanFaultTest,
 //          SocketCanTalkTest (test_vcan)
@@ -16,9 +16,9 @@
 #if ECUIO_HAVE_SOCKETCAN
 
 #include "link_health.h"
-#include "request_setup.h"
-#include "request_conversation.h"
-#include "request_turns.h"
+#include "request/request_setup.h"
+#include "request/request_conversation.h"
+#include "request/request_turns.h"
 #include "socketcan_send.h"
 #include "worker_turn.h"
 

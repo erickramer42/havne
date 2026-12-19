@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_keys.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_keys.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalKeysTest (test_signals)
 //
 // A signal's key (ADR-0065, signals.h): the address key's

@@ -2,7 +2,7 @@
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
-#include "computed.h"
+#include "signal/computed.h"
 #include "property_rounds.h"
 #include "test_signal_expr_support.h"
 

@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_reader.h | internal, C++17, Qt-free; the
+// File/layer: core/src/recording/recording_reader.h | internal, C++17, Qt-free; the
 //             reader's types (ADR-0049)
 // Testing: UNIT: RecordingTest, RecordingFramesTest, RecordingStatsTest,
 //          RecordingStretchesTest, ConditionRecordingTest (test_core)
@@ -11,7 +11,7 @@
 #ifndef ECUIO_RECORDING_READER_H
 #define ECUIO_RECORDING_READER_H
 
-#include "frame_decoder.h"
+#include "signal/frame_decoder.h"
 #include "frames_csv.h" /* native_path, file_size, seek_to, parse_row */
 #include "isotp.h"
 #include "recording_check.h" /* iso15765_id */

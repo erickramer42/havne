@@ -44,7 +44,7 @@ the loop staying in the transport; failing on an unknown vehicle (`raw` always c
 `?poll=`, probe and vehicle information want one mechanism, and a manufacturer set should be data, not code.
 
 **Decision:**
-- One engine (`core/src/request_engine.h`) does no I/O and reads no clock: the worker passes the time in, writes
+- One engine (`core/src/request/request_engine.h`) does no I/O and reads no clock: the worker passes the time in, writes
   what it hands out and gives it the frames read. One request is outstanding per channel (an rx/tx pair);
   channels progress independently on J2534 and SocketCAN, while an ELM327 asks one channel at a time (turns).
 - Correlation: a frame on the channel's rx ID answers the outstanding request when it starts with service + 0x40
@@ -84,7 +84,7 @@ the loop staying in the transport; failing on an unknown vehicle (`raw` always c
   for, and it stands still while the turn is elsewhere. `?probe=0` skips the walk and the drops (`?poll=`
   implies it). `ecuio_session_get_channel_support` reports bitmaps, answered ranges, dropped requests with reason
   and code, `pids_supported` and `pids_through`.
-- Turns on an adapter that asks one channel at a time (`core/src/request_turns.h`): the holder keeps the turn
+- Turns on an adapter that asks one channel at a time (`core/src/request/request_turns.h`): the holder keeps the turn
   until it has asked as many rotation rows as it held at the start (a pack counts each row, a one-shot none),
   nothing is due but a wait, the turn lasted `ECUIO_ENGINE_TURN_US` (1 s, unless it is asking its walk), another
   channel's session is urgent (entry due, or last request `max(keepalive_ms, S3 - 1 s)` ago) or a talk's key
@@ -184,7 +184,7 @@ and the simulated ECU only.
   sends `3E 00`, never `3E 80` (the reply keeps link health and one-outstanding whole), and a bare keep-alive
   gives way to other channels' rows. A channel idle for `ECUIO_ENGINE_S3_LATE_US` (S3 less 250 ms) enters again
   and counts a loss in place of `3E 00`; the J2534 hold's session gate opens 300 ms before S3, an event of a held
-  channel's own (`core/src/j2534_hold.h`, `ecuio_engine_due_session`).
+  channel's own (`core/src/transports/j2534_hold.h`, `ecuio_engine_due_session`).
 - A `7F <sid> 7E` or `7F <sid> 7F` to another request means the session was lost: `10 03` again, and the
   request asked again first (a one-shot goes back unasked). The same code from that request again before it has
   answered is its own answer: it drops with the probe on (`ECUIO_DROP_ACCESS`) and the first loss is given back

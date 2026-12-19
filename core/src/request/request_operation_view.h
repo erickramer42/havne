@@ -1,7 +1,7 @@
 #ifndef ECUIO_REQUEST_OPERATION_VIEW_H
 #define ECUIO_REQUEST_OPERATION_VIEW_H
 
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "request_engine.h"
 #include "request_operation_codes.h"
 

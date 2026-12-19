@@ -3,7 +3,7 @@
 #include "session_operation_support.h"
 
 #include "../core/src/host_power.h"
-#include "../core/src/operation_checks.h"
+#include "../core/src/operation/operation_checks.h"
 
 #include <ecuio/internal.h>
 

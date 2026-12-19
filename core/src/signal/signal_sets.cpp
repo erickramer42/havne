@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_sets.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_sets.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: Obd2SetTest, Obd2DecodeTest, Obd2MuxTest (test_obd2);
 //          CoreTest (test_core); SignalsTest, SignalTablesTest (test_signals)
 

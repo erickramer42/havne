@@ -1,9 +1,9 @@
-// File/layer: cli/elm327_lines.h | havne-cli, the ELM327 emulator's
+// File/layer: cli/sim/elm327_lines.h | havne-cli, the ELM327 emulator's
 //             address and lines (ADR-0055); public headers only
 // Testing: UNIT: CliElm327Test (test_cli)
 //
 // `havne-cli sim <uri> --elm327 tcp:[<address>:]<port>`: where the
-// emulator listens (cli/elm327_listener.h), 127.0.0.1 unless the user
+// emulator listens (cli/sim/elm327_listener.h), 127.0.0.1 unless the user
 // names another IPv4 address (a listener the LAN can reach is the
 // user's choice), port 0 for one the system picks. Lines: `elm327`
 // {uri, listen} once listening (the URI as the sim line shows it),

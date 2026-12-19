@@ -1,4 +1,4 @@
-// File/layer: core/src/request_modules.h | internal, C++17, Qt-free,
+// File/layer: core/src/request/request_modules.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: CoreTest (test_core); HARNESS: Elm327SessionTest
 //          (test_elm327), J2534HealthTest (test_j2534_health)

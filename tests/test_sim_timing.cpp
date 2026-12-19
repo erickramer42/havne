@@ -2,8 +2,8 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
-#include "sim_ecu.h"
-#include "sim_timing.h"
+#include "sim/sim_ecu.h"
+#include "sim/sim_timing.h"
 
 #include <gtest/gtest.h>
 

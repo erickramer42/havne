@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_hold.h | internal, not ABI-exported; the
+// File/layer: core/src/transports/j2534_hold.h | internal, not ABI-exported; the
 //             J2534 worker's hold, pure and header-only: no clock, no I/O
 //             and no platform headers, so it builds and is tested on every
 //             platform and the pacing bench calls it as the worker does
@@ -79,8 +79,8 @@
 #ifndef ECUIO_J2534_HOLD_H
 #define ECUIO_J2534_HOLD_H
 
-#include "request_engine.h"
-#include "request_turns.h"
+#include "request/request_engine.h"
+#include "request/request_turns.h"
 
 #include <cstdint>
 

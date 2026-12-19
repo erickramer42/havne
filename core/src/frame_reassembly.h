@@ -11,7 +11,7 @@
 #define ECUIO_FRAME_REASSEMBLY_H
 
 #include "isotp.h"
-#include "recording_check.h" /* iso15765_id */
+#include "recording/recording_check.h" /* iso15765_id */
 #include "scrub.h"           /* segment_reply_id */
 
 #include "ecuio/core.h"

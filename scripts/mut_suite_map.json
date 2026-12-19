@@ -41,7 +41,7 @@
   "CoreTest",
   "Elm327SessionTest"
  ],
- "core/src/computed.h": [
+ "core/src/signal/computed.h": [
   "ComputedTest",
   "SignalFileTest",
   "CoreTest",
@@ -264,7 +264,7 @@
   "CsvImportTest",
   "ImportCancelTest"
  ],
- "core/src/def_index.h": [
+ "core/src/signal/def_index.h": [
   "DefIndexTest",
   "CoreTest",
   "Elm327SessionTest",
@@ -330,7 +330,7 @@
   "PluginTest",
   "RecorderTest"
  ],
- "core/src/elm327_close.cpp": [
+ "core/src/transports/elm327_close.cpp": [
   "Elm327SessionTest",
   "Elm327TalkTest",
   "Elm327ConversationTest",
@@ -338,10 +338,10 @@
   "Elm327AwakeTest",
   "Elm327ModulesTest"
  ],
- "core/src/elm327_listen.cpp": [
+ "core/src/transports/elm327_listen.cpp": [
   "Elm327SessionTest"
  ],
- "core/src/elm327_log.cpp": [
+ "core/src/transports/elm327_log.cpp": [
   "Elm327SessionTest",
   "Elm327AwakeTest",
   "Elm327ConversationTest",
@@ -354,7 +354,7 @@
   "Elm327TcpTest",
   "Elm327TurnsTest"
  ],
- "core/src/elm327_port.cpp": [
+ "core/src/transports/elm327_port.cpp": [
   "Elm327PortTest",
   "Elm327SessionTest",
   "Elm327AwakeTest",
@@ -365,7 +365,7 @@
   "Elm327TalkTest",
   "Elm327TurnsTest"
  ],
- "core/src/elm327_protocol.h": [
+ "core/src/transports/elm327_protocol.h": [
   "Elm327ProtocolTest",
   "Elm327SessionTest",
   "Elm327TurnsTest",
@@ -377,7 +377,7 @@
   "Elm327TalkTest",
   "Elm327ConversationTest"
  ],
- "core/src/elm327_setup.cpp": [
+ "core/src/transports/elm327_setup.cpp": [
   "Elm327SessionTest",
   "Elm327AwakeTest",
   "Elm327ConversationTest",
@@ -390,10 +390,10 @@
   "Elm327TcpTest",
   "Elm327TurnsTest"
  ],
- "core/src/elm327_stream.cpp": [
+ "core/src/transports/elm327_stream.cpp": [
   "Elm327StreamTest"
  ],
- "core/src/elm327_tcp.cpp": [
+ "core/src/transports/elm327_tcp.cpp": [
   "Elm327TcpTest",
   "Elm327SessionTest",
   "Elm327AwakeTest",
@@ -401,7 +401,7 @@
   "Elm327ModulesTest",
   "Elm327OperationTest"
  ],
- "core/src/elm327_transport.cpp": [
+ "core/src/transports/elm327_transport.cpp": [
   "Elm327SessionTest",
   "Elm327ConversationTest",
   "Elm327StreamTest",
@@ -413,7 +413,7 @@
   "Elm327PackTest",
   "Elm327TurnsTest"
  ],
- "core/src/elm327_transport.h": [
+ "core/src/transports/elm327_transport.h": [
   "Elm327SessionTest",
   "Elm327ConversationTest",
   "Elm327OperationTest",
@@ -421,7 +421,7 @@
   "Elm327PackTest",
   "Elm327TurnsTest"
  ],
- "core/src/elm327_worker.cpp": [
+ "core/src/transports/elm327_worker.cpp": [
   "Elm327SessionTest",
   "Elm327ConversationTest",
   "Elm327TalkTest",
@@ -510,7 +510,7 @@
   "OperationJournalTest",
   "ConsentStoreTest"
  ],
- "core/src/frame_decoder.cpp": [
+ "core/src/signal/frame_decoder.cpp": [
   "RecordingFramesTest",
   "CoreTest",
   "Elm327SessionTest",
@@ -612,7 +612,7 @@
   "ScrubFramesTest",
   "Elm327SessionTest"
  ],
- "core/src/j2534_hold.h": [
+ "core/src/transports/j2534_hold.h": [
   "J2534HoldTest",
   "PacingTest"
  ],
@@ -652,7 +652,7 @@
   "Elm327TurnsTest",
   "SocketCanSendTest"
  ],
- "core/src/mock_drive_cycle.h": [
+ "core/src/transports/mock_drive_cycle.h": [
   "CoreTest",
   "SimAskTest",
   "SimSecurityTest",
@@ -663,7 +663,7 @@
   "ClearRequestTest",
   "CliClearTest"
  ],
- "core/src/mock_drive_model.h": [
+ "core/src/transports/mock_drive_model.h": [
   "CliElm327Test",
   "CoreTest",
   "SimAskTest",
@@ -674,13 +674,13 @@
   "ClearRequestTest",
   "CliClearTest"
  ],
- "core/src/mock_ecu.h": [
+ "core/src/transports/mock_ecu.h": [
   "ClearRequestTest",
   "CoreTest",
   "CliClearTest",
   "ArmedRecorderTest"
  ],
- "core/src/mock_pids.h": [
+ "core/src/transports/mock_pids.h": [
   "CoreTest",
   "RecorderTest",
   "ArmedRecorderTest",
@@ -688,7 +688,7 @@
   "ConditionSessionTest",
   "PacingTest"
  ],
- "core/src/mock_transport.cpp": [
+ "core/src/transports/mock_transport.cpp": [
   "CoreTest",
   "DeclaredSessionTest",
   "RecorderTest",
@@ -732,7 +732,7 @@
  "core/src/obdb_importer.h": [
   "ObdbImportTest"
  ],
- "core/src/operation_checks.h": [
+ "core/src/operation/operation_checks.h": [
   "SessionOperationTest",
   "OperationChecksTest",
   "SessionRecoveryTest",
@@ -740,7 +740,7 @@
   "SessionIdentityTest",
   "Elm327OperationTest"
  ],
- "core/src/operation_flash.h": [
+ "core/src/operation/operation_flash.h": [
   "OperationFlashTest",
   "SessionOperationTest",
   "SessionRecoveryTest",
@@ -748,14 +748,14 @@
   "SessionRestoreTest",
   "Elm327OperationTest"
  ],
- "core/src/operation_identity.cpp": [
+ "core/src/operation/operation_identity.cpp": [
   "SessionIdentityTest",
   "SessionOperationTest",
   "SessionRecoveryTest",
   "SessionRestoreTest",
   "Elm327OperationTest"
  ],
- "core/src/operation_journal.cpp": [
+ "core/src/operation/operation_journal.cpp": [
   "SessionRecoveryTest",
   "OperationJournalTest",
   "SessionIdentityTest",
@@ -763,18 +763,18 @@
   "SessionOperationTest",
   "Elm327OperationTest"
  ],
- "core/src/operation_journal.h": [
+ "core/src/operation/operation_journal.h": [
   "SessionRecoveryTest",
   "SessionRestoreTest",
   "OperationJournalTest",
   "SessionIdentityTest",
   "SessionOperationTest"
  ],
- "core/src/operation_kernel_read.h": [
+ "core/src/operation/operation_kernel_read.h": [
   "OperationRunTest",
   "SessionOperationTest"
  ],
- "core/src/operation_plan.h": [
+ "core/src/operation/operation_plan.h": [
   "PluginOperationTest",
   "SessionOperationTest",
   "ConsentLinesTest",
@@ -783,13 +783,13 @@
   "Elm327OperationTest",
   "SessionIdentityTest"
  ],
- "core/src/operation_restore.cpp": [
+ "core/src/operation/operation_restore.cpp": [
   "SessionRestoreTest",
   "SessionIdentityTest",
   "SessionRecoveryTest",
   "SessionOperationTest"
  ],
- "core/src/operation_run.h": [
+ "core/src/operation/operation_run.h": [
   "OperationRunTest",
   "SessionOperationTest",
   "SessionRestoreTest",
@@ -797,19 +797,19 @@
   "SessionRecoveryTest",
   "SessionIdentityTest"
  ],
- "core/src/operation_session.h": [
+ "core/src/operation/operation_session.h": [
   "SessionOperationTest",
   "SessionRecoveryTest",
   "SessionRestoreTest",
   "SessionIdentityTest"
  ],
- "core/src/operation_sink.cpp": [
+ "core/src/operation/operation_sink.cpp": [
   "DumpWriterTest",
   "SessionOperationTest",
   "SessionRestoreTest",
   "Elm327OperationTest"
  ],
- "core/src/operation_sink.h": [
+ "core/src/operation/operation_sink.h": [
   "DumpWriterTest",
   "SessionOperationTest"
  ],
@@ -844,12 +844,12 @@
   "Elm327ModulesTest",
   "ArmedRecorderTest"
  ],
- "core/src/plugin.cpp": [
+ "core/src/plugin/plugin.cpp": [
   "PluginTest",
   "CliPluginTest",
   "PluginConversationTest"
  ],
- "core/src/plugin_conversation.cpp": [
+ "core/src/plugin/plugin_conversation.cpp": [
   "PluginConversationTest",
   "PluginOperationTest",
   "ConsentLinesTest",
@@ -858,7 +858,7 @@
   "SessionIdentityTest",
   "SessionRecoveryTest"
  ],
- "core/src/plugin_fingerprint.cpp": [
+ "core/src/plugin/plugin_fingerprint.cpp": [
   "PluginOperationTest",
   "SessionOperationTest",
   "ConsentLinesTest",
@@ -866,30 +866,30 @@
   "SessionRecoveryTest",
   "SessionRestoreTest"
  ],
- "core/src/plugin_loader.h": [
+ "core/src/plugin/plugin_loader.h": [
   "CliPluginTest",
   "PluginTest"
  ],
- "core/src/plugin_manifest.cpp": [
+ "core/src/plugin/plugin_manifest.cpp": [
   "PluginTest",
   "PluginConversationTest",
   "PluginPagesTest",
   "PluginFingerprintTest",
   "PluginWrapTest"
  ],
- "core/src/plugin_merge.cpp": [
+ "core/src/plugin/plugin_merge.cpp": [
   "PluginWrapTest",
   "PluginTest",
   "PluginConversationTest",
   "CliPluginTest",
   "Elm327SessionTest"
  ],
- "core/src/plugin_operation_getters.cpp": [
+ "core/src/plugin/plugin_operation_getters.cpp": [
   "PluginOperationTest",
   "ConsentLinesTest",
   "CliWriteLineTest"
  ],
- "core/src/plugin_operations.cpp": [
+ "core/src/plugin/plugin_operations.cpp": [
   "PluginOperationTest",
   "SessionOperationTest",
   "SessionRecoveryTest",
@@ -897,25 +897,25 @@
   "SessionRestoreTest",
   "CliWriteLineTest"
  ],
- "core/src/plugin_pages.cpp": [
+ "core/src/plugin/plugin_pages.cpp": [
   "PluginPagesTest",
   "PluginFingerprintTest",
   "CliPluginTest",
   "PluginWrapTest"
  ],
- "core/src/plugin_publisher.cpp": [
+ "core/src/plugin/plugin_publisher.cpp": [
   "PluginPublisherTest",
   "ConsentStoreTest",
   "ConsentSessionTest",
   "Elm327SessionTest",
   "PluginOperationTest"
  ],
- "core/src/plugin_rules.h": [
+ "core/src/plugin/plugin_rules.h": [
   "PluginWrapTest",
   "PluginTest",
   "CliPluginTest"
  ],
- "core/src/plugin_wrap.cpp": [
+ "core/src/plugin/plugin_wrap.cpp": [
   "PluginWrapTest",
   "CliPluginTest",
   "PluginConversationTest",
@@ -959,7 +959,7 @@
   "CoreTest",
   "ConditionSessionTest"
  ],
- "core/src/recorder.cpp": [
+ "core/src/recording/recorder.cpp": [
   "ArmedRecorderTest",
   "ConditionSessionTest",
   "ConditionRecordingTest",
@@ -968,18 +968,18 @@
   "RecorderModulesTest",
   "RecorderSessionTest"
  ],
- "core/src/recorder.h": [
+ "core/src/recording/recorder.h": [
   "ConditionRecordingTest",
   "ConditionSessionTest",
   "Elm327SessionTest",
   "RecorderSessionTest",
   "RecorderTest"
  ],
- "core/src/recorder_armed.cpp": [
+ "core/src/recording/recorder_armed.cpp": [
   "ArmedRecorderTest",
   "RecorderTest"
  ],
- "core/src/recorder_attach.cpp": [
+ "core/src/recording/recorder_attach.cpp": [
   "RecorderTest",
   "ArmedRecorderTest",
   "ConsentSessionTest",
@@ -987,12 +987,12 @@
   "ConditionRecordingTest",
   "CoreConversationTest"
  ],
- "core/src/recorder_control.cpp": [
+ "core/src/recording/recorder_control.cpp": [
   "RecorderTest",
   "ArmedRecorderTest",
   "ConditionRecordingTest"
  ],
- "core/src/recorder_text.cpp": [
+ "core/src/recording/recorder_text.cpp": [
   "RecorderTest",
   "ArmedRecorderTest",
   "Elm327SessionTest",
@@ -1000,12 +1000,12 @@
   "ConditionRecordingTest",
   "ConditionSessionTest"
  ],
- "core/src/recorder_text.h": [
+ "core/src/recording/recorder_text.h": [
   "RecorderTest",
   "ArmedRecorderTest",
   "Elm327SessionTest"
  ],
- "core/src/recorder_writer.cpp": [
+ "core/src/recording/recorder_writer.cpp": [
   "RecorderTest",
   "Elm327SessionTest",
   "ConditionRecordingTest",
@@ -1013,19 +1013,19 @@
   "RecorderModulesTest",
   "RecordingTest"
  ],
- "core/src/recording_aids.h": [
+ "core/src/recording/recording_aids.h": [
   "RecordingStretchesTest",
   "RecordingAidsTest",
   "RecordingFramesTest"
  ],
- "core/src/recording_check.cpp": [
+ "core/src/recording/recording_check.cpp": [
   "RecordingCheckTest"
  ],
- "core/src/recording_check.h": [
+ "core/src/recording/recording_check.h": [
   "RecordingCheckTest",
   "CheckRulesTest"
  ],
- "core/src/recording_keys.cpp": [
+ "core/src/recording/recording_keys.cpp": [
   "RecorderTest",
   "RecordingKeysTest",
   "ConditionRecordingTest",
@@ -1033,7 +1033,7 @@
   "RecordingTest",
   "ArmedRecorderTest"
  ],
- "core/src/recording_keys.h": [
+ "core/src/recording/recording_keys.h": [
   "RecordingKeysTest",
   "RecordingTest",
   "HealthTest",
@@ -1041,13 +1041,13 @@
   "ArmedRecorderTest",
   "ConditionRecordingTest"
  ],
- "core/src/recording_lines.h": [
+ "core/src/recording/recording_lines.h": [
   "RecorderTest",
   "RecordingTest",
   "ArmedRecorderTest",
   "ConditionRecordingTest"
  ],
- "core/src/recording_reader.cpp": [
+ "core/src/recording/recording_reader.cpp": [
   "RecordingTest",
   "ConditionRecordingTest",
   "RecordingFramesTest",
@@ -1055,7 +1055,7 @@
   "HealthCancelTest",
   "HealthTest"
  ],
- "core/src/recording_reader.h": [
+ "core/src/recording/recording_reader.h": [
   "RecordingFramesTest",
   "HealthCancelTest",
   "ConditionRecordingTest",
@@ -1063,7 +1063,7 @@
   "HealthTest",
   "RecordingTest"
  ],
- "core/src/recording_reader_events.cpp": [
+ "core/src/recording/recording_reader_events.cpp": [
   "RecordingTest",
   "FolderExportTest",
   "ConditionRecordingTest",
@@ -1073,19 +1073,19 @@
   "RecordingFramesTest",
   "HealthTest"
  ],
- "core/src/recording_reader_rows.cpp": [
+ "core/src/recording/recording_reader_rows.cpp": [
   "RecordingTest",
   "RecordingFramesTest",
   "HealthCancelTest",
   "RecorderTest",
   "HealthTest"
  ],
- "core/src/recording_reader_search.cpp": [
+ "core/src/recording/recording_reader_search.cpp": [
   "RecordingStretchesTest",
   "RecordingFramesTest",
   "RecordingTest"
  ],
- "core/src/recording_reader_source.cpp": [
+ "core/src/recording/recording_reader_source.cpp": [
   "RecordingFramesTest",
   "HealthCancelTest",
   "RecordingKeysTest",
@@ -1094,12 +1094,12 @@
   "RecordingTest",
   "FolderExportTest"
  ],
- "core/src/recording_reader_stats.cpp": [
+ "core/src/recording/recording_reader_stats.cpp": [
   "RecordingStatsTest",
   "RecordingFramesTest",
   "RecordingStretchesTest"
  ],
- "core/src/recording_rows.h": [
+ "core/src/recording/recording_rows.h": [
   "RecordingRowsTest",
   "RecordingTest",
   "FolderExportTest",
@@ -1109,7 +1109,7 @@
   "RecordingFramesTest",
   "RecorderTest"
  ],
- "core/src/recording_set.h": [
+ "core/src/recording/recording_set.h": [
   "ExportTest",
   "RecordingKeysTest",
   "FolderExportTest",
@@ -1118,25 +1118,25 @@
   "CsvExportTest",
   "ExportCancelTest"
  ],
- "core/src/recording_stretch.h": [
+ "core/src/recording/recording_stretch.h": [
   "CoreTest",
   "SimTest",
   "SimRecordingTest",
   "SimEcuTest",
   "QueueTest"
  ],
- "core/src/replay_faults.h": [
+ "core/src/transports/replay_faults.h": [
   "CoreTest",
   "QueueTest"
  ],
- "core/src/replay_transport.cpp": [
+ "core/src/transports/replay_transport.cpp": [
   "CoreTest",
   "QueueTest",
   "RecorderTest",
   "RecordingFramesTest",
   "RecordingTest"
  ],
- "core/src/request_conversation.h": [
+ "core/src/request/request_conversation.h": [
   "Elm327ConversationTest",
   "ConversationSessionTest",
   "Elm327OperationTest",
@@ -1148,7 +1148,7 @@
   "SessionIdentityTest",
   "SessionRestoreTest"
  ],
- "core/src/request_diag_visit.h": [
+ "core/src/request/request_diag_visit.h": [
   "DiagVisitTest",
   "SessionOperationTest",
   "EngineHoldTest",
@@ -1156,7 +1156,7 @@
   "Elm327AwakeTest",
   "Elm327ConversationTest"
  ],
- "core/src/request_engine_declared.h": [
+ "core/src/request/request_engine_declared.h": [
   "DeclaredSessionTest",
   "Elm327SessionTest",
   "SessionOperationTest",
@@ -1164,7 +1164,7 @@
   "Elm327TalkTest",
   "Elm327TurnsTest"
  ],
- "core/src/request_engine_diag.h": [
+ "core/src/request/request_engine_diag.h": [
   "ClearRequestTest",
   "DeclaredSessionTest",
   "DiagVisitTest",
@@ -1176,7 +1176,7 @@
   "RequestModulesTest",
   "RequestQuietTest"
  ],
- "core/src/request_engine_focus.h": [
+ "core/src/request/request_engine_focus.h": [
   "RequestEngineTest",
   "Elm327SessionTest",
   "RequestTableTest",
@@ -1186,7 +1186,7 @@
   "PacingTest",
   "PickOnlyTest"
  ],
- "core/src/request_engine_ident.h": [
+ "core/src/request/request_engine_ident.h": [
   "RequestEngineTest",
   "Elm327SessionTest",
   "Elm327TurnsTest",
@@ -1195,7 +1195,7 @@
   "DiagVisitTest",
   "DiagnosticsTest"
  ],
- "core/src/request_engine_modules.h": [
+ "core/src/request/request_engine_modules.h": [
   "DiagVisitTest",
   "Elm327SessionTest",
   "Elm327ModulesTest",
@@ -1204,7 +1204,7 @@
   "Elm327TalkTest",
   "Elm327TurnsTest"
  ],
- "core/src/request_engine_pack.h": [
+ "core/src/request/request_engine_pack.h": [
   "RequestEngineTest",
   "J2534HoldTest",
   "PacingTest",
@@ -1214,7 +1214,7 @@
   "Elm327AwakeTest",
   "ModuleCodesTest"
  ],
- "core/src/request_engine_quiet.h": [
+ "core/src/request/request_engine_quiet.h": [
   "RequestQuietTest",
   "PacingTest",
   "ClearRequestTest",
@@ -1226,7 +1226,7 @@
   "RequestEngineTest",
   "DeclaredSessionTest"
  ],
- "core/src/request_engine_reply.h": [
+ "core/src/request/request_engine_reply.h": [
   "RequestEngineTest",
   "Elm327SessionTest",
   "J2534HoldTest",
@@ -1238,7 +1238,7 @@
   "SessionOperationTest",
   "RequestQuietTest"
  ],
- "core/src/request_engine_rotation.h": [
+ "core/src/request/request_engine_rotation.h": [
   "RequestEngineTest",
   "Elm327SessionTest",
   "PacingTest",
@@ -1249,7 +1249,7 @@
   "CoreConversationTest",
   "ConversationTest"
  ],
- "core/src/request_engine_scan.h": [
+ "core/src/request/request_engine_scan.h": [
   "RequestEngineTest",
   "Elm327SessionTest",
   "ScanRetryTest",
@@ -1263,7 +1263,7 @@
   "EngineHoldTest",
   "DeclaredSessionTest"
  ],
- "core/src/request_engine_send.h": [
+ "core/src/request/request_engine_send.h": [
   "Elm327SessionTest",
   "KeyWindowTest",
   "DeclaredSessionTest",
@@ -1275,7 +1275,7 @@
   "RequestEngineTest",
   "DiagVisitTest"
  ],
- "core/src/request_engine_services.h": [
+ "core/src/request/request_engine_services.h": [
   "ConsentSessionTest",
   "ConversationSessionTest",
   "CoreConversationTest",
@@ -1289,7 +1289,7 @@
   "DiagVisitTest",
   "SessionIdentityTest"
  ],
- "core/src/request_engine_session.h": [
+ "core/src/request/request_engine_session.h": [
   "SessionControlTest",
   "SessionOperationTest",
   "ConversationTest",
@@ -1301,7 +1301,7 @@
   "Elm327TalkTest",
   "RequestQuietTest"
  ],
- "core/src/request_engine_state.h": [
+ "core/src/request/request_engine_state.h": [
   "Elm327SessionTest",
   "DeclaredSessionTest",
   "RequestQuietTest",
@@ -1313,7 +1313,7 @@
   "Elm327ConversationTest",
   "SessionRecoveryTest"
  ],
- "core/src/request_engine_table.h": [
+ "core/src/request/request_engine_table.h": [
   "Elm327SessionTest",
   "RequestEngineTest",
   "RequestTableTest",
@@ -1322,7 +1322,7 @@
   "RecorderTest",
   "PacingTest"
  ],
- "core/src/request_engine_walk.h": [
+ "core/src/request/request_engine_walk.h": [
   "Elm327SessionTest",
   "RequestEngineTest",
   "PacingTest",
@@ -1332,17 +1332,17 @@
   "ConditionRecordingTest",
   "ConditionSessionTest"
  ],
- "core/src/request_flash.h": [
+ "core/src/request/request_flash.h": [
   "SessionOperationTest",
   "SessionRecoveryTest",
   "SessionIdentityTest",
   "SessionRestoreTest"
  ],
- "core/src/request_module_codes.h": [
+ "core/src/request/request_module_codes.h": [
   "ClearRequestTest",
   "CliClearTest"
  ],
- "core/src/request_modules.h": [
+ "core/src/request/request_modules.h": [
   "Elm327SessionTest",
   "Elm327ModulesTest",
   "Elm327ConversationTest",
@@ -1350,7 +1350,7 @@
   "Elm327AwakeTest",
   "Elm327PackTest"
  ],
- "core/src/request_operation.h": [
+ "core/src/request/request_operation.h": [
   "SessionOperationTest",
   "Elm327OperationTest",
   "SessionRestoreTest",
@@ -1358,42 +1358,42 @@
   "SessionIdentityTest",
   "Elm327AwakeTest"
  ],
- "core/src/request_operation_closing.h": [
+ "core/src/request/request_operation_closing.h": [
   "SessionOperationTest",
   "SessionRecoveryTest",
   "SessionRestoreTest",
   "Elm327OperationTest",
   "SessionIdentityTest"
  ],
- "core/src/request_operation_closing_modules.h": [
+ "core/src/request/request_operation_closing_modules.h": [
   "SessionOperationTest",
   "SessionRecoveryTest",
   "Elm327OperationTest",
   "SessionIdentityTest",
   "SessionRestoreTest"
  ],
- "core/src/request_operation_codes.h": [
+ "core/src/request/request_operation_codes.h": [
   "SessionOperationTest",
   "Elm327OperationTest",
   "SessionRestoreTest",
   "SessionIdentityTest",
   "SessionRecoveryTest"
  ],
- "core/src/request_operation_steps.h": [
+ "core/src/request/request_operation_steps.h": [
   "SessionOperationTest",
   "SessionRestoreTest",
   "SessionRecoveryTest",
   "Elm327OperationTest",
   "SessionIdentityTest"
  ],
- "core/src/request_operation_view.h": [
+ "core/src/request/request_operation_view.h": [
   "SessionOperationTest",
   "SessionRestoreTest",
   "SessionRecoveryTest",
   "SessionIdentityTest",
   "Elm327OperationTest"
  ],
- "core/src/request_params.h": [
+ "core/src/request/request_params.h": [
   "Elm327SessionTest",
   "Elm327TalkTest",
   "SocketCanTest",
@@ -1406,7 +1406,7 @@
   "Elm327StreamTest",
   "Elm327TcpTest"
  ],
- "core/src/request_probe.h": [
+ "core/src/request/request_probe.h": [
   "Elm327SessionTest",
   "Elm327ModulesTest",
   "ProbeRangeTest",
@@ -1414,7 +1414,7 @@
   "Elm327AwakeTest",
   "Elm327ConversationTest"
  ],
- "core/src/request_setup.h": [
+ "core/src/request/request_setup.h": [
   "Elm327SessionTest",
   "CoreTest",
   "Elm327ModulesTest",
@@ -1422,7 +1422,7 @@
   "Elm327TcpTest",
   "Elm327TurnsTest"
  ],
- "core/src/request_talk.h": [
+ "core/src/request/request_talk.h": [
   "SessionOperationTest",
   "EngineTalkTest",
   "ConversationTest",
@@ -1435,7 +1435,7 @@
   "ConversationSessionTest",
   "ConsentSessionTest"
  ],
- "core/src/request_timing.h": [
+ "core/src/request/request_timing.h": [
   "RequestTimingTest",
   "Elm327SessionTest",
   "Elm327PackTest",
@@ -1445,7 +1445,7 @@
   "Elm327StreamTest",
   "Elm327TcpTest"
  ],
- "core/src/request_turns.h": [
+ "core/src/request/request_turns.h": [
   "RequestTurnsTest",
   "Elm327SessionTest",
   "PacingTest",
@@ -1520,7 +1520,7 @@
  "core/src/sha256.h": [
   "ArmedRecorderTest"
  ],
- "core/src/signal_expr.cpp": [
+ "core/src/signal/signal_expr.cpp": [
   "SignalExprTest",
   "SignalFileTest",
   "CliExprTest",
@@ -1530,7 +1530,7 @@
   "PluginFingerprintTest",
   "MergeTest"
  ],
- "core/src/signal_file.cpp": [
+ "core/src/signal/signal_file.cpp": [
   "SignalFileTest",
   "PluginTest",
   "SignalExprTest",
@@ -1539,16 +1539,16 @@
   "MergedTextTest",
   "RecorderTest"
  ],
- "core/src/signal_file_build.h": [
+ "core/src/signal/signal_file_build.h": [
   "PluginTest",
   "RecorderTest"
  ],
- "core/src/signal_file_expr.cpp": [
+ "core/src/signal/signal_file_expr.cpp": [
   "SignalExprTest",
   "CliExprTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_format3.cpp": [
+ "core/src/signal/signal_file_format3.cpp": [
   "SignalNeedsTest",
   "MergeTest",
   "PluginTest",
@@ -1558,7 +1558,7 @@
   "Elm327SessionTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_merge.cpp": [
+ "core/src/signal/signal_file_merge.cpp": [
   "MergeTest",
   "PluginTest",
   "MergeSessionTest",
@@ -1567,7 +1567,7 @@
   "ConversationRegistryTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_merge.h": [
+ "core/src/signal/signal_file_merge.h": [
   "MergeTest",
   "ConversationRegistryTest",
   "MergeSessionTest",
@@ -1576,7 +1576,7 @@
   "ConsentStoreTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_merge_notes.cpp": [
+ "core/src/signal/signal_file_merge_notes.cpp": [
   "MergeTest",
   "RecorderTest",
   "PluginTest",
@@ -1585,7 +1585,7 @@
   "ConversationRegistryTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_merge_signals.cpp": [
+ "core/src/signal/signal_file_merge_signals.cpp": [
   "MergeTest",
   "MergeSessionTest",
   "RecorderTest",
@@ -1594,7 +1594,7 @@
   "ConversationRegistryTest",
   "MergedTextTest"
  ],
- "core/src/signal_file_merged.cpp": [
+ "core/src/signal/signal_file_merged.cpp": [
   "MergedTextTest",
   "RecorderTest",
   "PluginTest",
@@ -1602,7 +1602,7 @@
   "MergeTest",
   "MergeSessionTest"
  ],
- "core/src/signal_file_parts.cpp": [
+ "core/src/signal/signal_file_parts.cpp": [
   "SignalFileTest",
   "PluginTest",
   "PluginFingerprintTest",
@@ -1610,7 +1610,7 @@
   "MergeTest",
   "RecorderTest"
  ],
- "core/src/signal_file_readers.cpp": [
+ "core/src/signal/signal_file_readers.cpp": [
   "MergedTextTest",
   "MergeTest",
   "SignalNeedsTest",
@@ -1619,7 +1619,7 @@
   "PluginWrapTest",
   "CliLogTest"
  ],
- "core/src/signal_file_rules.cpp": [
+ "core/src/signal/signal_file_rules.cpp": [
   "SignalFileTest",
   "ConditionFileTest",
   "MergedTextTest",
@@ -1632,30 +1632,30 @@
   "PluginPagesTest",
   "ConsentStoreTest"
  ],
- "core/src/signal_file_source.cpp": [
+ "core/src/signal/signal_file_source.cpp": [
   "SignalFileTest",
   "MergedTextTest",
   "CliPluginTest",
   "MergeSessionTest",
   "SignalKeysTest"
  ],
- "core/src/signal_keys.cpp": [
+ "core/src/signal/signal_keys.cpp": [
   "SignalKeysTest",
   "RecorderTest",
   "RecordingKeysTest",
   "CliLogTest"
  ],
- "core/src/signal_keys.h": [
+ "core/src/signal/signal_keys.h": [
   "SignalKeysTest",
   "RecordingKeysTest",
   "CliLogTest",
   "ExportTest"
  ],
- "core/src/signal_set_module.cpp": [
+ "core/src/signal/signal_set_module.cpp": [
   "SignalSetModuleTest",
   "CliLogTest"
  ],
- "core/src/signal_sets.cpp": [
+ "core/src/signal/signal_sets.cpp": [
   "SignalTablesTest",
   "CoreTest",
   "MergeTest",
@@ -1665,7 +1665,7 @@
   "SignalExprTest",
   "CliExprTest"
  ],
- "core/src/signals.cpp": [
+ "core/src/signal/signals.cpp": [
   "SignalsTest",
   "CoreTest",
   "HealthTest",
@@ -1674,7 +1674,7 @@
   "RecordingFramesTest",
   "PacingTest"
  ],
- "core/src/sim.cpp": [
+ "core/src/sim/sim.cpp": [
   "SimAskTest",
   "SimGatewayTest",
   "ConversationSessionTest",
@@ -1684,24 +1684,24 @@
   "SimEcuTest",
   "SimTest"
  ],
- "core/src/sim_boot.h": [
+ "core/src/sim/sim_boot.h": [
   "SimEcuTest",
   "SimAskTest"
  ],
- "core/src/sim_bus.cpp": [
+ "core/src/sim/sim_bus.cpp": [
   "SimTest"
  ],
- "core/src/sim_canned.h": [
+ "core/src/sim/sim_canned.h": [
   "CliElm327Test",
   "PacingTest",
   "SessionOperationTest",
   "SimEcuTest"
  ],
- "core/src/sim_codes.h": [
+ "core/src/sim/sim_codes.h": [
   "SimAskTest",
   "SimEcuTest"
  ],
- "core/src/sim_dids.h": [
+ "core/src/sim/sim_dids.h": [
   "SimDidsTest",
   "PacingTest",
   "SimAskTest",
@@ -1709,7 +1709,7 @@
   "SimGatewayTest",
   "SimMemoryTest"
  ],
- "core/src/sim_ecu.h": [
+ "core/src/sim/sim_ecu.h": [
   "CliElm327Test",
   "SimAskTest",
   "SimEcuTest",
@@ -1717,7 +1717,7 @@
   "SimGatewayTest",
   "SimSecurityTest"
  ],
- "core/src/sim_engine.h": [
+ "core/src/sim/sim_engine.h": [
   "PacingTest",
   "SimEcuTest",
   "SimSecurityTest",
@@ -1726,7 +1726,7 @@
   "SimAskTest",
   "SessionOperationTest"
  ],
- "core/src/sim_faults.h": [
+ "core/src/sim/sim_faults.h": [
   "SimAskTest",
   "SimEcuTest",
   "SimGatewayTest",
@@ -1735,7 +1735,7 @@
   "ConversationSessionTest",
   "PacingTest"
  ],
- "core/src/sim_flash.h": [
+ "core/src/sim/sim_flash.h": [
   "SimFlashTest",
   "SessionRecoveryTest",
   "SessionOperationTest",
@@ -1747,19 +1747,19 @@
   "OperationRunTest",
   "SimProgrammingTest"
  ],
- "core/src/sim_gateway.h": [
+ "core/src/sim/sim_gateway.h": [
   "SimGatewayTest",
   "ConversationSessionTest",
   "SimEcuTest",
   "SimAskTest",
   "CliElm327Test"
  ],
- "core/src/sim_gateway_route.h": [
+ "core/src/sim/sim_gateway_route.h": [
   "SimGatewayTest",
   "ConversationSessionTest",
   "SimEcuTest"
  ],
- "core/src/sim_kernel.h": [
+ "core/src/sim/sim_kernel.h": [
   "SimKernelTest",
   "OperationRunTest",
   "SessionOperationTest",
@@ -1770,7 +1770,7 @@
   "SessionRecoveryTest",
   "SimAskTest"
  ],
- "core/src/sim_memory.h": [
+ "core/src/sim/sim_memory.h": [
   "SimMemoryTest",
   "OperationRunTest",
   "SessionOperationTest",
@@ -1783,7 +1783,7 @@
   "SessionRecoveryTest",
   "SessionIdentityTest"
  ],
- "core/src/sim_module.h": [
+ "core/src/sim/sim_module.h": [
   "SimEcuTest",
   "PacingTest",
   "SimGatewayTest",
@@ -1792,10 +1792,10 @@
   "SimSecurityTest",
   "SimAskTest"
  ],
- "core/src/sim_node_codes.h": [
+ "core/src/sim/sim_node_codes.h": [
   "SimAskTest"
  ],
- "core/src/sim_pids.h": [
+ "core/src/sim/sim_pids.h": [
   "SimEcuTest",
   "PacingTest",
   "ArmedRecorderTest",
@@ -1804,16 +1804,16 @@
   "CoreTest",
   "RecorderTest"
  ],
- "core/src/sim_recording.h": [
+ "core/src/sim/sim_recording.h": [
   "SimRecordingTest",
   "SimMemoryTest",
   "SimTest"
  ],
- "core/src/sim_restart.h": [
+ "core/src/sim/sim_restart.h": [
   "SessionOperationTest",
   "SimAskTest"
  ],
- "core/src/sim_security.h": [
+ "core/src/sim/sim_security.h": [
   "SimGatewayTest",
   "SimSecurityTest",
   "FakeSecurityTest",
@@ -1825,7 +1825,7 @@
   "CoreConversationTest",
   "SimAskTest"
  ],
- "core/src/sim_session.h": [
+ "core/src/sim/sim_session.h": [
   "SessionOperationTest",
   "SimAskTest",
   "SimFlashTest",
@@ -1838,7 +1838,7 @@
   "SessionIdentityTest",
   "SimEcuTest"
  ],
- "core/src/sim_timing.h": [
+ "core/src/sim/sim_timing.h": [
   "SimGatewayTest",
   "SimAskTest",
   "SimTimingTest",
@@ -1847,7 +1847,7 @@
   "CliElm327Test",
   "SimKernelTest"
  ],
- "core/src/sim_types.h": [
+ "core/src/sim/sim_types.h": [
   "CliElm327Test",
   "CoreTest",
   "PacingTest",
@@ -1856,7 +1856,7 @@
   "SimGatewayTest",
   "SimSecurityTest"
  ],
- "core/src/sim_uri.h": [
+ "core/src/sim/sim_uri.h": [
   "SimEcuTest",
   "SimAskTest",
   "SimGatewayTest",
@@ -1868,21 +1868,21 @@
   "SimDidsTest",
   "SimTimingTest"
  ],
- "core/src/socketcan_interfaces.cpp": [
+ "core/src/transports/socketcan_interfaces.cpp": [
   "SocketCanTest",
   "SimTest"
  ],
- "core/src/socketcan_link.h": [
+ "core/src/transports/socketcan_link.h": [
   "SocketCanTest",
   "SimTest"
  ],
- "core/src/socketcan_send.h": [
+ "core/src/transports/socketcan_send.h": [
   "SocketCanSendTest"
  ],
- "core/src/socketcan_transport.cpp": [
+ "core/src/transports/socketcan_transport.cpp": [
   "SocketCanTest"
  ],
- "core/src/socketcan_wire.h": [
+ "core/src/transports/socketcan_wire.h": [
   "SocketCanTest",
   "SimTest"
  ],

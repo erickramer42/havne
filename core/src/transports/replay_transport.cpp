@@ -1,4 +1,4 @@
-// File/layer: core/src/replay_transport.cpp | C++17, Qt-free, CI-validated headless build
+// File/layer: core/src/transports/replay_transport.cpp | C++17, Qt-free, CI-validated headless build
 // Testing: UNIT: CoreTest, RecorderTest (test_core); BRIDGE: BridgeTest
 //          (test_bridge)
 //
@@ -19,7 +19,7 @@
 #include "ecuio/internal.h"
 #include "error_detail.h"
 #include "frames_csv.h"
-#include "recording_stretch.h"
+#include "recording/recording_stretch.h"
 #include "pull_queue.h"
 #include "replay_faults.h"
 #include "session.h"

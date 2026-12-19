@@ -11,8 +11,8 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signal_sets.h"
-#include "j2534_clock.h"
-#include "request_engine.h"
+#include "transports/j2534_clock.h"
+#include "request/request_engine.h"
 
 #if ECUIO_HAVE_J2534
 #include "win32_shim.h"

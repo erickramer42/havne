@@ -1,6 +1,6 @@
 
-#include "elm327_lines.h"
-#include "sim_line.h"
+#include "sim/elm327_lines.h"
+#include "sim/sim_line.h"
 
 #include <gtest/gtest.h>
 

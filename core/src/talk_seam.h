@@ -24,7 +24,7 @@
 #ifndef ECUIO_TALK_SEAM_H
 #define ECUIO_TALK_SEAM_H
 
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "session.h"
 
 /* The worker's pass over the session's slot at now_us: offers a request

@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_worker.cpp | C++17, Qt-free, every
+// File/layer: core/src/transports/elm327_worker.cpp | C++17, Qt-free, every
 //             platform (ADR-0026)
 // Testing: HARNESS: Elm327SessionTest, Elm327TalkTest, Elm327TurnsTest,
 //          Elm327ConversationTest (test_elm327); BENCH
@@ -11,9 +11,9 @@
 #include "elm327_transport.h"
 
 #include "hex.h"
-#include "request_setup.h"
-#include "request_conversation.h"
-#include "request_turns.h"
+#include "request/request_setup.h"
+#include "request/request_conversation.h"
+#include "request/request_turns.h"
 #include "precise_wait.h"
 #include "worker_turn.h"
 

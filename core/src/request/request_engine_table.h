@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_table.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine_table.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // The request table: init, a pick-only table, the check, enrolment

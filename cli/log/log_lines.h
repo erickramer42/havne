@@ -1,4 +1,4 @@
-// File/layer: cli/log_lines.h | havne-cli, the analysis log from the
+// File/layer: cli/log/log_lines.h | havne-cli, the analysis log from the
 //             command line (ADR-0056)
 // Testing: UNIT: CliLogTest (test_cli); HARNESS: CliLogRunTest
 //          (tests/cli_log.py), CliUsageTest.Log*

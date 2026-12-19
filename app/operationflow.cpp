@@ -2,9 +2,9 @@
 
 #include "bridgetext.h"
 #include "consentflow.h"
-#include "confirm_lines.h"   /* cli/ */
-#include "dump_lines.h"      /* cli/ */
-#include "operation_words.h" /* cli/ */
+#include "operation/confirm_lines.h"   /* cli/ */
+#include "operation/dump_lines.h"      /* cli/ */
+#include "operation/operation_words.h" /* cli/ */
 
 #include "ecuio/dump.h"
 #include "ecuio/profile.h"

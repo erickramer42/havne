@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder.h | internal, C++17, Qt-free; what the
+// File/layer: core/src/recording/recorder.h | internal, C++17, Qt-free; what the
 //             session and its recorder share (ADR-0049)
 // Testing: HARNESS: RecorderTest (test_core), CoreTest's no-allocation
 //          case with a recorder attached; UNIT: ConditionRecordingTest,

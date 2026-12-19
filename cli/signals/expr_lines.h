@@ -1,4 +1,4 @@
-// File/layer: cli/expr_lines.h | havne-cli, signals expr's arguments and lines (ADR-0062)
+// File/layer: cli/signals/expr_lines.h | havne-cli, signals expr's arguments and lines (ADR-0062)
 // Testing: UNIT: CliExprTest (test_cli)
 //
 // What `havne-cli signals expr` needs besides core's calls (signals.h's
@@ -11,7 +11,7 @@
 
 #include "jsonl.h"
 #include "signal_file_lines.h" /* kind_word, own_signal */
-#include "view_lines.h"        /* parse_decimal, parse_seconds */
+#include "view/view_lines.h"        /* parse_decimal, parse_seconds */
 
 #include "ecuio/core.h"
 #include "ecuio/signals.h"

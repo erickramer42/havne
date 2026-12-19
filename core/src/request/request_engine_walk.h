@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_walk.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine_walk.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // The supported-PID walk (ADR-0015) and the channel's

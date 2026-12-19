@@ -1,4 +1,4 @@
-// File/layer: core/src/signals.cpp | C++17, Qt-free
+// File/layer: core/src/signal/signals.cpp | C++17, Qt-free
 // Testing: UNIT: SignalsTest, SignalTablesTest (test_signals)
 
 #include "hex.h"

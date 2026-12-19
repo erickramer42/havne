@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_reader.cpp | C++17, Qt-free; the reader
+// File/layer: core/src/recording/recording_reader.cpp | C++17, Qt-free; the reader
 //             (ADR-0049)
 // Testing: UNIT: RecordingTest, RecordingFramesTest, RecordingStatsTest,
 //          RecordingStretchesTest, ConditionRecordingTest (test_core)
@@ -31,7 +31,7 @@
 #include "ecuio/recording.h"
 #include "error_detail.h"
 #include "recording_keys.h"
-#include "signal_keys.h" /* the find rule */
+#include "signal/signal_keys.h" /* the find rule */
 
 #include "ecuio/internal.h"
 

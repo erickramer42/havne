@@ -15,8 +15,8 @@
 #define HAVNE_CLI_HEALTH_LINES_H
 
 #include "jsonl.h"
-#include "transfer_lines.h" /* left_out_word */
-#include "view_lines.h"     /* parse_seconds */
+#include "transfer/transfer_lines.h" /* left_out_word */
+#include "view/view_lines.h"     /* parse_seconds */
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"

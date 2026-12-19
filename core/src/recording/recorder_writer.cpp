@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder_writer.cpp | C++17, Qt-free; the
+// File/layer: core/src/recording/recorder_writer.cpp | C++17, Qt-free; the
 //             recorder's writer thread (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);

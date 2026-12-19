@@ -5,7 +5,7 @@
 #include "engine_talk_support.h"
 #include "plugin_conversation_support.h"
 
-#include "../core/src/request_conversation.h"
+#include "../core/src/request/request_conversation.h"
 
 #include <ecuio/internal.h>
 #include <ecuio/plugin.h>

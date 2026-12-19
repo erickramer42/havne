@@ -2,7 +2,7 @@
 
 #include "car_sized_set.h"
 
-#include "../core/src/request_setup.h"
+#include "../core/src/request/request_setup.h"
 
 #include <ecuio/plugin.h>
 

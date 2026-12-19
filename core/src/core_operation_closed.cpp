@@ -6,8 +6,8 @@
 
 #include "ecuio/operation.h"
 #include "ecuio/internal.h"
-#include "operation_session.h"
-#include "recorder.h"
+#include "operation/operation_session.h"
+#include "recording/recorder.h"
 #include "session.h"
 
 #include <cstdio>

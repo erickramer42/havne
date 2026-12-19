@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_publisher.cpp | C++17, Qt-free, every
+// File/layer: core/src/plugin/plugin_publisher.cpp | C++17, Qt-free, every
 //             platform
 // Testing: UNIT: PluginPublisherTest (test_signals); FUZZ:
 //          fuzz_plugin_manifest

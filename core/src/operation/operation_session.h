@@ -1,4 +1,4 @@
-// File/layer: core/src/operation_session.h | internal, C++17, Qt-free, every
+// File/layer: core/src/operation/operation_session.h | internal, C++17, Qt-free, every
 //             platform
 // Testing: UNIT: SessionOperationTest (test_core); HARNESS: the transports'
 //          operation cases
@@ -31,7 +31,7 @@
 #include "operation_restore.h"
 #include "operation_run.h"
 #include "operation_sink.h"
-#include "request_talk.h"
+#include "request/request_talk.h"
 
 #include <atomic>
 #include <cstdint>

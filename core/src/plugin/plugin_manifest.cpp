@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_manifest.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/plugin/plugin_manifest.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest, PluginWrapTest, PluginConversationTest
 //          (test_signals); FUZZ: fuzz_plugin_manifest
 //

@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_keys.h | internal, C++17, Qt-free,
+// File/layer: core/src/recording/recording_keys.h | internal, C++17, Qt-free,
 //             every platform
 // Testing: UNIT: RecorderTest, RecordingTest (test_core)
 //

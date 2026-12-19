@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_merge.h | internal, C++17, Qt-free
+// File/layer: core/src/signal/signal_file_merge.h | internal, C++17, Qt-free
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
 // The merge of signal files into one set (ADR-0065,

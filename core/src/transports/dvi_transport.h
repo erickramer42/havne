@@ -9,8 +9,8 @@
 #include "elm327_protocol.h"
 #include "host_clock.h"
 #include "isotp.h"
-#include "request_engine.h"
-#include "request_probe.h"
+#include "request/request_engine.h"
+#include "request/request_probe.h"
 #include "session.h"
 #include "stop_signal.h"
 

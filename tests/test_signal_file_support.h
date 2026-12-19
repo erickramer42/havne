@@ -5,8 +5,8 @@
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
-#include "computed.h"
-#include "request_engine.h"
+#include "signal/computed.h"
+#include "request/request_engine.h"
 
 #include <cctype>
 #include <clocale>

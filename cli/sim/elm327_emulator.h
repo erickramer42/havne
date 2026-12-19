@@ -1,4 +1,4 @@
-// File/layer: cli/elm327_emulator.h | havne-cli, the ELM327 emulator's
+// File/layer: cli/sim/elm327_emulator.h | havne-cli, the ELM327 emulator's
 //             text (ADR-0055); public headers only
 // Testing: UNIT: CliElm327Test (test_cli); HARNESS: CliElm327RunTest
 //

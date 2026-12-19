@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_loader.cpp | C++17, Qt-free, CI-validated headless
+// File/layer: core/src/transports/j2534_loader.cpp | C++17, Qt-free, CI-validated headless
 // Testing: HARNESS: J2534ConnectTest (test_j2534_connect); test_j2534_load;
 //          test_j2534_stream; test_j2534_routing; J2534DiscoveryTest
 //          (test_j2534_discovery); a line of core's own in the session

@@ -1,4 +1,4 @@
-// File/layer: cli/summary_lines.h | havne-cli, log's closing summary
+// File/layer: cli/log/summary_lines.h | havne-cli, log's closing summary
 // Testing: UNIT: CliSummaryTest (test_cli); CliLogRunTest (ctest)
 //
 // What a log reached (ADR-0056): values a second, sweeps a

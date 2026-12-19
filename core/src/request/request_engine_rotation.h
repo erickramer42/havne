@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_rotation.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine_rotation.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // The rotation (ADR-0015) and its rate classes (ADR-0039):

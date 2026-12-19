@@ -2,7 +2,7 @@
 // Testing: FUZZ: fuzz_sur_reply
 //
 // The surrogate client's reading of the child's replies
-// (core/src/j2534_sur_reply.h). The input is a script, then the pipe's
+// (core/src/transports/j2534_sur_reply.h). The input is a script, then the pipe's
 // bytes: [count] then [kind, cap] for each request, count 1 to 8. A
 // kind's low two bits pick a READ, an IOCTL, a text reply or a plain
 // one; 0x04 makes its reply late (its first read times out with nothing
@@ -14,7 +14,7 @@
 #include <ecuio/core.h>
 #include <ecuio/surrogate_protocol.h>
 
-#include "j2534_sur_reply.h" /* core/src: pure, no platform headers */
+#include "transports/j2534_sur_reply.h" /* core/src: pure, no platform headers */
 
 #include <stddef.h>
 #include <stdint.h>

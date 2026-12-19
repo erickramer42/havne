@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_wrap.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/plugin/plugin_wrap.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginWrapTest (test_signals); FUZZ: fuzz_plugin_wrap
 //
 // Making and changing a packed plugin (ADR-0064, plugin.h): a signal
@@ -17,7 +17,7 @@
 #include "least_core.h"
 #include "plugin_rules.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "status_guard.h"
 
 #include <cstdio>

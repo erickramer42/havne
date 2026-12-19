@@ -1,8 +1,8 @@
 #include "dvi_transport.h"
 
-#include "request_conversation.h"
-#include "request_setup.h"
-#include "request_turns.h"
+#include "request/request_conversation.h"
+#include "request/request_setup.h"
+#include "request/request_turns.h"
 #include "worker_turn.h"
 
 #include <algorithm>

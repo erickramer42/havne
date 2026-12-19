@@ -1,4 +1,4 @@
-// File/layer: core/src/mock_ecu.h | internal, C++17, Qt-free, header-only
+// File/layer: core/src/transports/mock_ecu.h | internal, C++17, Qt-free, header-only
 // Testing: UNIT: CoreTest (test_core)
 //
 // The simulated car's engine ECU (mock://, ADR-0037) for the diagnostics
@@ -15,7 +15,7 @@
 
 #include "ecuio/signals.h"
 #include "mock_drive_cycle.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 
 #include <cstdint>
 #include <cstring>

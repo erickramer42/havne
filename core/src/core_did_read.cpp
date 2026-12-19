@@ -1,7 +1,7 @@
 #include "ecuio/core.h"
 #include "did_split.h"
 #include "error_detail.h"
-#include "request_talk.h"
+#include "request/request_talk.h"
 #include "session.h"
 
 #include <cstring>

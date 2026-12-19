@@ -5,7 +5,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
-#include "sim_security.h"
+#include "sim/sim_security.h"
 #include "talk_support.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"

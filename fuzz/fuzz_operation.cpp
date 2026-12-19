@@ -1,7 +1,7 @@
 // File/layer: fuzz/fuzz_operation.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: fuzz_operation
 //
-// A dump's run (core/src/operation_run.h) stepped by the input: a plan of
+// A dump's run (core/src/operation/operation_run.h) stepped by the input: a plan of
 // one to three steps and up to two identifiers, then a script that
 // answers each request (the right bytes, a silence, a refusal with any
 // code, a pending answer with any wait, one bit wrong, one byte short or
@@ -23,7 +23,7 @@
 //     whose every answer was the right one, a silence or a refusal, each
 //     byte handed over is the module's own.
 
-#include "operation_run.h" /* core/src: the machine */
+#include "operation/operation_run.h" /* core/src: the machine */
 #include "tier3_ceiling.h"
 
 #include <stddef.h>

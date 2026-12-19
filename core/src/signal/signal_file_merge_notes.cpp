@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_merge_notes.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_merge_notes.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
 // The notes of a merge (ADR-0065, ecuio_signal_file_note): what

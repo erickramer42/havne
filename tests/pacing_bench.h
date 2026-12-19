@@ -1,16 +1,16 @@
 #ifndef ECUIO_TESTS_PACING_BENCH_H
 #define ECUIO_TESTS_PACING_BENCH_H
 
-#include "summary_lines.h"
+#include "log/summary_lines.h"
 
-#include "elm327_protocol.h"
+#include "transports/elm327_protocol.h"
 #include "isotp.h"
-#include "j2534_hold.h"
-#include "request_engine.h"
-#include "request_setup.h"
-#include "request_turns.h"
+#include "transports/j2534_hold.h"
+#include "request/request_engine.h"
+#include "request/request_setup.h"
+#include "request/request_turns.h"
 #include "session.h"
-#include "sim_timing.h"
+#include "sim/sim_timing.h"
 
 #include "ecuio/core.h"
 #include "ecuio/sim.h"

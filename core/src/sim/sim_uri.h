@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_uri.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_uri.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimEcuTest, SimGatewayTest (the URI), fuzz_sim
 //
@@ -10,7 +10,7 @@
 #include "sim_types.h"
 #include "uri_query.h"
 #include "absolute_path.h"
-#include "recording_stretch.h"
+#include "recording/recording_stretch.h"
 #include "sim_faults.h"
 #include "sim_timing.h"
 #include <cstdio>

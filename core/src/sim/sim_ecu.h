@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_ecu.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_ecu.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimEcuTest, SimRecordingTest (test_obd2)
 //
@@ -38,11 +38,11 @@
 #include "ecuio/core.h"
 #include "ecuio/profile.h" /* ECUIO_PROFILE_NAME_MAX */
 #include "ecuio/vin.h"
-#include "mock_drive_cycle.h"
-#include "mock_ecu.h"
+#include "transports/mock_drive_cycle.h"
+#include "transports/mock_ecu.h"
 #include "sim_canned.h"
 #include "sim_faults.h"
-#include "recording_stretch.h"
+#include "recording/recording_stretch.h"
 #include "sim_memory.h"
 #include "sim_recording.h"
 #include "sim_security.h"

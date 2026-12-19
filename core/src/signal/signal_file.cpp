@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileTest, PluginTest, PluginWrapTest (test_signals);
 //          FUZZ: fuzz_signal_file
 //
@@ -13,7 +13,7 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "json.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "signal_expr.h"
 #include "signal_file_build.h"
 #include "signal_file_parts.h"

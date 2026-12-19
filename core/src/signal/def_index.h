@@ -1,4 +1,4 @@
-// File/layer: core/src/def_index.h | C++17, Qt-free, ALL platforms (internal)
+// File/layer: core/src/signal/def_index.h | C++17, Qt-free, ALL platforms (internal)
 // Testing: UNIT: DefIndexTest, CoreTest (test_core)
 //
 // The defs of a set that a frame can match (ADR-0024), found

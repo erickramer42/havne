@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_clock.h | internal, not ABI-exported;
+// File/layer: core/src/transports/j2534_clock.h | internal, not ABI-exported;
 //             included by j2534_transport.cpp, j2534_worker.cpp and, for
 //             the lag seam, core.cpp
 // C++17, Qt-free, no platform headers.

@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_build.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/sim/sim_build.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SimTest (test_socketcan); SimRecordingTest, SimAskTest,
 //          SimGatewayTest (test_obd2)
 //

@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_engine.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_engine.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimEcuTest, SimSecurityTest, SimMemoryTest (test_obd2)
 //

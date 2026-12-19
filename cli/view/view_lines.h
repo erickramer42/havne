@@ -1,4 +1,4 @@
-// File/layer: cli/view_lines.h | havne-cli, a recording's view as lines (ADR-0049)
+// File/layer: cli/view/view_lines.h | havne-cli, a recording's view as lines (ADR-0049)
 // Testing: UNIT: CliViewTest (test_cli)
 //
 // `havne-cli view`'s lines, read through the reader (recording.h): what
@@ -367,7 +367,7 @@ inline size_t columns_line_bytes(uint32_t columns)
 // One signal's columns on the axis: {"type":"columns", recording, signal,
 // key, samples [], and a number's lowest [], highest [] and mean [], null
 // where a column is empty; then, for a recording after the first aligned
-// one that shows the signal's pair (cli/signal_pairs.h) as a number in
+// one that shows the signal's pair (cli/view/signal_pairs.h) as a number in
 // the same unit, delta_from (that first's place) and delta [], its mean
 // less the first's, null where either has no mean}. A column's numbers are all
 // over one set of samples: the ones a query counts there, or under

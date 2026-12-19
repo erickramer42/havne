@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/plugin/plugin.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest, PluginWrapTest, PluginConversationTest
 //          (test_signals), ConversationRegistryTest (test_core); HARNESS:
 //          RecorderTest (test_core); FUZZ:
@@ -18,7 +18,7 @@
 #include "plugin_loader.h"
 #include "plugin_rules.h"
 #include "profile_hold.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "status_guard.h"
 
 #include <algorithm>

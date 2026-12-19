@@ -12,7 +12,7 @@
 #include "ecuio/signals.h"
 #include "json.h"
 #include "obdb_import.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 
 namespace {
 struct Note {

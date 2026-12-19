@@ -1,4 +1,4 @@
-// File/layer: core/src/request_conversation.h | internal, C++17, Qt-free,
+// File/layer: core/src/request/request_conversation.h | internal, C++17, Qt-free,
 //             every platform, header-only
 // Testing: UNIT: ConversationSessionTest (test_core)
 //

@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_port.h | internal, C++17, Qt-free
+// File/layer: core/src/transports/elm327_port.h | internal, C++17, Qt-free
 // Testing: HARNESS: Elm327PortTest (test_elm327); BENCH
 //
 // The OS's serial ports behind ecuio_elm327_port_ops_t (internal.h):

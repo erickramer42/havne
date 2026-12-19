@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_transport.h | internal, C++17, Qt-free;
+// File/layer: core/src/transports/socketcan_transport.h | internal, C++17, Qt-free;
 //             Linux only (ECUIO_HAVE_SOCKETCAN)
 // Testing: UNIT: SocketCanTest (test_socketcan); HARNESS: SocketCanBusTest,
 //          SocketCanRequestTest, SocketCanFaultTest (test_vcan)
@@ -18,7 +18,7 @@
 #include "host_clock.h"
 #include "isotp.h"
 #include "link_health.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "session.h"
 #include "socketcan_wire.h"
 

@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_close.cpp | C++17, Qt-free, every
+// File/layer: core/src/transports/elm327_close.cpp | C++17, Qt-free, every
 //             platform (ADR-0060)
 // Testing: HARNESS: Elm327SessionTest (test_elm327)
 //

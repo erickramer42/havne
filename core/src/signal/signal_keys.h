@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_keys.h | internal, C++17, Qt-free,
+// File/layer: core/src/signal/signal_keys.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: SignalKeysTest (test_signals)
 //

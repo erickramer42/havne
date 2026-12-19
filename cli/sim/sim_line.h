@@ -1,4 +1,4 @@
-// File/layer: cli/sim_line.h | havne-cli, the simulated ECU's lines (ADR-0046)
+// File/layer: cli/sim/sim_line.h | havne-cli, the simulated ECU's lines (ADR-0046)
 // Testing: UNIT: CliSimTest (test_cli)
 //
 // `havne-cli sim`'s own lines: `sim` names what answers and where, the

@@ -7,9 +7,9 @@
 // Public headers only: what any program linking core can do.
 
 #include "condition_lines.h"
-#include "plugin_lines.h"
+#include "plugins/plugin_lines.h"
 #include "recording_signals.h"
-#include "signal_file_lines.h"
+#include "signals/signal_file_lines.h"
 #include "together.h"
 
 #include "profile_source.h"

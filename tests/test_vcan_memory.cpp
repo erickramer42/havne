@@ -1,7 +1,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/sim.h"
-#include "sim_memory.h"
+#include "sim/sim_memory.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_sim.h"
 

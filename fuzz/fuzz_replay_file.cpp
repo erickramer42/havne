@@ -3,7 +3,7 @@
 
 #include <ecuio/core.h>
 
-#include "replay_faults.h" /* core/src: ?faults= and its draws, pure */
+#include "transports/replay_faults.h" /* core/src: ?faults= and its draws, pure */
 
 #include <stddef.h>
 #include <stdint.h>

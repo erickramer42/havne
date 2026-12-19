@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_set_module.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_set_module.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalSetModuleTest (test_signals)
 //
 // The module a def of a set is read on (signals.h,
@@ -10,7 +10,7 @@
 #include "ecuio/signals.h"
 
 #include "computed.h"
-#include "request_engine_table.h"
+#include "request/request_engine_table.h"
 
 #include <cstdint>
 #include <functional>

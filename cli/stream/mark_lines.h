@@ -1,4 +1,4 @@
-// File/layer: cli/mark_lines.h | havne-cli, C++17, header-only, no core
+// File/layer: cli/stream/mark_lines.h | havne-cli, C++17, header-only, no core
 // Testing: UNIT: CliMarkLinesTest (test_cli)
 //
 // What a user types into `stream --record` while it runs (ADR-0049):

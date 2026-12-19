@@ -5,8 +5,8 @@
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 
-#include "computed.h"      /* core/src: the reference's machine */
-#include "frame_decoder.h" /* core/src: the set's decode, chains and all */
+#include "signal/computed.h"      /* core/src: the reference's machine */
+#include "signal/frame_decoder.h" /* core/src: the set's decode, chains and all */
 #include "json.h"          /* core/src: the file with an expression put in */
 
 #include "fuzz_same_tables.h"

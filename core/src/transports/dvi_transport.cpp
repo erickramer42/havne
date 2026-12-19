@@ -7,7 +7,7 @@
 #include "elm327_tcp.h"
 #include "error_detail.h"
 #include "precise_wait.h"
-#include "request_setup.h"
+#include "request/request_setup.h"
 #include "session.h"
 #include "status_guard.h"
 #include "uri_query.h"

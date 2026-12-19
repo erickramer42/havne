@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder_attach.cpp | C++17, Qt-free; attaching a
+// File/layer: core/src/recording/recorder_attach.cpp | C++17, Qt-free; attaching a
 //             recorder: its open and the session's record call (ADR-0049,
 //             armed too: ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,

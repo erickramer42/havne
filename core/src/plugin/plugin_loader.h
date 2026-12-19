@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_loader.h | internal, C++17, Qt-free, every
+// File/layer: core/src/plugin/plugin_loader.h | internal, C++17, Qt-free, every
 //             platform
 // Testing: UNIT: PluginTest, PluginWrapTest, PluginConversationTest
 //          (test_signals); FUZZ: fuzz_plugin_manifest
@@ -18,9 +18,9 @@
 #include "ecuio/plugin.h"
 #include "json.h"
 #include "least_core.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 #include "plugin_rules.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 #include <cstdint>
 #include <deque>

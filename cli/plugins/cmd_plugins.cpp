@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_plugins.cpp | havne-cli, plugins list, match, check, wrap, put
+// File/layer: cli/plugins/cmd_plugins.cpp | havne-cli, plugins list, match, check, wrap, put
 //             and drop (ADR-0052, ADR-0064)
 // Testing: UNIT: CliGoldenTest, CliPluginMakeTest, CliPluginRunTest,
 //          CliPluginConversationTest, CliUsageTest (ctest); CliPluginTest
@@ -7,9 +7,9 @@
 // Public headers only: what any program linking core can do.
 
 #include "page_lines.h"
-#include "operation_lines.h"
+#include "operation/operation_lines.h"
 #include "plugin_lines.h"
-#include "signal_file_lines.h"
+#include "signals/signal_file_lines.h"
 
 #include "commands.h"
 #include "profile_source.h"

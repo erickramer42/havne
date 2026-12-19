@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder_text.cpp | C++17, Qt-free; the
+// File/layer: core/src/recording/recorder_text.cpp | C++17, Qt-free; the
 //             recorder's text helpers and its folder's naming (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);

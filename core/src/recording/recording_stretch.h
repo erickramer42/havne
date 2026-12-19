@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_stretch.h | internal, C++17, Qt-free,
+// File/layer: core/src/recording/recording_stretch.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: CoreTest (test_core); SimEcuTest, SimRecordingTest
 //          (test_obd2)

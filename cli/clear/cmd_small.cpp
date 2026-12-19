@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_small.cpp | havne-cli, clear (ADR-0038), vin, dtc and devices
+// File/layer: cli/clear/cmd_small.cpp | havne-cli, clear (ADR-0038), vin, dtc and devices
 // Testing: UNIT: CliGoldenTest, CliClearRunTest, CliUsageTest (ctest);
 //          CliClearTest, CliVinTest, CliDtcTest, CliCanTest (test_cli)
 //
@@ -8,8 +8,8 @@
 #include "clear_run.h"
 #include "module_clear_run.h"
 #include "diagnostics_line.h"
-#include "dump_lines.h"
-#include "operation_run.h"
+#include "operation/dump_lines.h"
+#include "operation/operation_run.h"
 #include "vin_line.h"
 #include "jsonl.h"
 

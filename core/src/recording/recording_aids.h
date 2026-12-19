@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_aids.h | internal, C++17, Qt-free,
+// File/layer: core/src/recording/recording_aids.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: RecordingAidsTest, RecordingStretchesTest (test_core)
 //

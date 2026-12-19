@@ -3,7 +3,7 @@
 
 #include <ecuio/core.h>
 
-#include "socketcan_wire.h" /* core/src: pure, no platform headers */
+#include "transports/socketcan_wire.h" /* core/src: pure, no platform headers */
 
 #include <stddef.h>
 #include <stdint.h>

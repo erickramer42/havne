@@ -1,8 +1,8 @@
 
 #include "engine_talk_support.h"
 
-#include "../core/src/j2534_hold.h"
-#include "../core/src/request_turns.h"
+#include "../core/src/transports/j2534_hold.h"
+#include "../core/src/request/request_turns.h"
 #include "../core/src/tier3_ceiling.h"
 
 #include <cstdint>

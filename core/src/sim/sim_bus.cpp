@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_bus.cpp | C++17, Qt-free; Linux only
+// File/layer: core/src/sim/sim_bus.cpp | C++17, Qt-free; Linux only
 //             (ECUIO_HAVE_SOCKETCAN)
 // Testing: UNIT: SimTest (test_socketcan); HARNESS: SimBusTest (test_vcan)
 //
@@ -19,8 +19,8 @@
 #if ECUIO_HAVE_SOCKETCAN
 
 #include "error_detail.h"
-#include "socketcan_netlink.h"
-#include "socketcan_wire.h"
+#include "transports/socketcan_netlink.h"
+#include "transports/socketcan_wire.h"
 #include "status_guard.h"
 
 #include <chrono>

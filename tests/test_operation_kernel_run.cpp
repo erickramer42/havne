@@ -3,7 +3,7 @@
 #include "sim_kernel_image.h"
 #include "operation_run_support.h"
 
-#include "../core/src/sim_session.h"
+#include "../core/src/sim/sim_session.h"
 
 #include <gtest/gtest.h>
 

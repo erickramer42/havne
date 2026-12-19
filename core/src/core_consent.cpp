@@ -13,10 +13,10 @@
 #include "consent_set.h"
 #include "conversation_bind.h"
 #include "error_detail.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 #include "session.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 #include <cstring>
 #include <mutex>

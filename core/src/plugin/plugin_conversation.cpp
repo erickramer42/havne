@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_conversation.cpp | C++17, Qt-free, every
+// File/layer: core/src/plugin/plugin_conversation.cpp | C++17, Qt-free, every
 //             platform
 // Testing: UNIT: PluginConversationTest (test_signals); FUZZ:
 //          fuzz_plugin_manifest
@@ -17,7 +17,7 @@
 
 #include "base64.h"
 #include "guest_abi.h"
-#include "request_talk.h" /* the door's window bounds */
+#include "request/request_talk.h" /* the door's window bounds */
 #include "sha256.h"
 #include "tier2_ceiling.h"
 #include "wasm_check.h"

@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_port.cpp | C++17, Qt-free; Win32 and POSIX
+// File/layer: core/src/transports/elm327_port.cpp | C++17, Qt-free; Win32 and POSIX
 //             halves, one built per platform
 // Testing: HARNESS: Elm327PortTest, Elm327TcpTest (test_elm327); BENCH
 

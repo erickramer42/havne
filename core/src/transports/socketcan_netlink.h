@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_netlink.h | internal, not ABI-exported;
+// File/layer: core/src/transports/socketcan_netlink.h | internal, not ABI-exported;
 //             socketcan_interfaces.cpp defines it, socketcan_transport.cpp
 //             uses it
 // C++17, Qt-free.

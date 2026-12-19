@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_wire.h | internal, not ABI-exported;
+// File/layer: core/src/transports/socketcan_wire.h | internal, not ABI-exported;
 //             included by socketcan_transport.cpp and socketcan_interfaces.cpp
 // C++17, Qt-free, no platform headers: the kernel's values are mirrored
 // here (and checked against <linux/can.h> and <linux/rtnetlink.h> where

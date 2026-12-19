@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_signals.cpp | havne-cli, signals check, signals import
+// File/layer: cli/signals/cmd_signals.cpp | havne-cli, signals check, signals import
 //             and signals expr
 // Testing: UNIT: CliGoldenTest, CliUsageTest, CliObdbImportTest,
 //          CliPluginMakeTest (ctest); CliSignalFileTest, CliExprTest
@@ -8,7 +8,7 @@
 
 #include "expr_lines.h"
 #include "jsonl.h"
-#include "plugin_lines.h"
+#include "plugins/plugin_lines.h"
 #include "signal_file_lines.h"
 
 #include "commands.h"

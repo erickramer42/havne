@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_parts.h | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_parts.h | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileTest (test_signals); FUZZ: fuzz_signal_file
 //
 // The pieces of a signal file that build reads (signal_file_parts.cpp),

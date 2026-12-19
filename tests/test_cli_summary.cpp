@@ -1,5 +1,5 @@
 
-#include "summary_lines.h"
+#include "log/summary_lines.h"
 
 #include "new_counter.h"
 

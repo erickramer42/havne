@@ -41,8 +41,8 @@
 
 #include "ecuio/plugin.h"
 #include "guest_abi.h"
-#include "request_engine.h"
-#include "request_talk.h"
+#include "request/request_engine.h"
+#include "request/request_talk.h"
 #include "security_access.h"
 
 #include <cstdint>

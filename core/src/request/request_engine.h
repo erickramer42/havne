@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine.h | internal, not ABI-exported;
 //             included by j2534_transport.cpp (its driver) and
 //             profile_registry.cpp (the request limit)
 // C++17, Qt-free, no platform headers.

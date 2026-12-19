@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_pick.h | internal, not ABI-exported; which
+// File/layer: core/src/transports/j2534_pick.h | internal, not ABI-exported; which
 //             discovered entry a j2534:// selector names, pure and
 //             header-only: no registry, no I/O
 // Testing: J2534DiscoveryTest (test_j2534_discovery)

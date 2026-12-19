@@ -1,4 +1,4 @@
-// File/layer: cli/view_frames.h | havne-cli, view --frames (ADR-0049)
+// File/layer: cli/view/view_frames.h | havne-cli, view --frames (ADR-0049)
 // Testing: UNIT: CliViewFramesTest (test_cli)
 //
 // view --frames reads a recording's values from its frames.csv through a

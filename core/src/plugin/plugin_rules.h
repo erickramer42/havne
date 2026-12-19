@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_rules.h | internal, C++17, Qt-free, header-only
+// File/layer: core/src/plugin/plugin_rules.h | internal, C++17, Qt-free, header-only
 // Testing: UNIT: PluginTest, PluginWrapTest (test_signals)
 //
 // A manifest's rules that the plugin loader (plugin_manifest.cpp) and the calls

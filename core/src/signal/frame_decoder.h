@@ -1,4 +1,4 @@
-// File/layer: core/src/frame_decoder.h | internal, C++17, Qt-free; a
+// File/layer: core/src/signal/frame_decoder.h | internal, C++17, Qt-free; a
 //             frame's decode against a set (ADR-0024)
 // Testing: UNIT: CoreTest (test_core)
 //

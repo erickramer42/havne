@@ -20,7 +20,7 @@
 #include <ecuio/recording.h>
 #include <ecuio/signals.h>
 
-#include "recording_rows.h"
+#include "recording/recording_rows.h"
 #include "scrub.h"
 
 #include <stddef.h>

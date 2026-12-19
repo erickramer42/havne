@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_recording.h | internal, C++17, Qt-free;
+// File/layer: core/src/sim/sim_recording.h | internal, C++17, Qt-free;
 //             ALL platforms; the loader in sim.cpp
 // Testing: UNIT: SimRecordingTest (test_obd2); HARNESS: SimBusTest
 //          (test_vcan)
@@ -19,7 +19,7 @@
 
 #include "ecuio/core.h"
 #include "obd2_reply.h"
-#include "recording_stretch.h"
+#include "recording/recording_stretch.h"
 
 #include <algorithm>
 #include <cstdint>

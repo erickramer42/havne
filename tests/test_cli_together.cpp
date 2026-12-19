@@ -1,5 +1,5 @@
 #include "default_pick.h"
-#include "no_room.h"
+#include "log/no_room.h"
 
 #include "ecuio/core.h"
 #include "ecuio/signal_sets.h"

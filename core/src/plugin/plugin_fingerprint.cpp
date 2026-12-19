@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_fingerprint.cpp | C++17, Qt-free, every
+// File/layer: core/src/plugin/plugin_fingerprint.cpp | C++17, Qt-free, every
 //             platform
 // Testing: UNIT: PluginFingerprintTest (test_signals)
 //

@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_tcp.h | internal, C++17, Qt-free
+// File/layer: core/src/transports/elm327_tcp.h | internal, C++17, Qt-free
 // Testing: HARNESS: Elm327TcpTest (test_elm327)
 //
 // A WiFi adapter's TCP socket behind ecuio_elm327_port_ops_t (internal.h),

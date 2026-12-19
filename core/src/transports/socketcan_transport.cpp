@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_transport.cpp | C++17, Qt-free; Linux only
+// File/layer: core/src/transports/socketcan_transport.cpp | C++17, Qt-free; Linux only
 //             (ECUIO_HAVE_SOCKETCAN), its query keys everywhere
 // Testing: UNIT: SocketCanTest (test_socketcan); RecorderTest (test_core);
 //          HARNESS: SocketCanBusTest, SocketCanRequestTest,
@@ -40,9 +40,9 @@ const char* const ecuio_socketcan_query_keys[] = {
 #include "host_clock.h"
 #include "isotp.h"
 #include "link_health.h"
-#include "request_engine.h"
-#include "request_setup.h"
-#include "request_probe.h"
+#include "request/request_engine.h"
+#include "request/request_setup.h"
+#include "request/request_probe.h"
 #include "socketcan_netlink.h"
 #include "status_guard.h"
 

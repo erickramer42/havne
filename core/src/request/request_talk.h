@@ -1,4 +1,4 @@
-// File/layer: core/src/request_talk.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/request/request_talk.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: EngineTalkTest (test_obd2)
 //
@@ -37,7 +37,7 @@
 #include "ecuio/j2534_ptypes.h" /* ECUIO_PT_WRITE_MAX; plain C */
 #include "tier2_ceiling.h"
 #include "tier3_ceiling.h"
-#include "operation_checks.h"
+#include "operation/operation_checks.h"
 
 #include <cstdint>
 

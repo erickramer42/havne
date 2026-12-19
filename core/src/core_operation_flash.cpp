@@ -1,10 +1,10 @@
-#include "operation_flash_start.h"
+#include "operation/operation_flash_start.h"
 
 #include "ecuio/dump.h"
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "folder_files.h"
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "part_written.h"
 #include "recovery_open.h"
 #include "session.h"

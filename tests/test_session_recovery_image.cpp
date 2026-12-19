@@ -3,8 +3,8 @@
 
 #include "../core/src/consent_gate.h"
 #include "../core/src/error_detail.h"
-#include "../core/src/operation_flash_start.h"
-#include "../core/src/operation_journal.h"
+#include "../core/src/operation/operation_flash_start.h"
+#include "../core/src/operation/operation_journal.h"
 #include "../core/src/sha256.h"
 
 #include <gtest/gtest.h>

@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_expr.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_expr.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalExprTest (test_signals); FUZZ: fuzz_signal_file
 //
 // An expression against a loaded signal file (signals.h, ADR-0062): the

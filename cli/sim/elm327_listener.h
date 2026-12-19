@@ -1,10 +1,10 @@
-// File/layer: cli/elm327_listener.h | havne-cli, the ELM327 emulator's
+// File/layer: cli/sim/elm327_listener.h | havne-cli, the ELM327 emulator's
 //             TCP listener (ADR-0055); public headers only
 // Testing: HARNESS: CliElm327RunTest (tests/cli_elm327.py); a failed wait
 //          by hand
 //
-// Serves cli/elm327_emulator.h on a TCP port, as a WiFi ELM327 adapter
-// does, at the address cli/elm327_lines.h parsed. One host at a time, as
+// Serves cli/sim/elm327_emulator.h on a TCP port, as a WiFi ELM327 adapter
+// does, at the address cli/sim/elm327_lines.h parsed. One host at a time, as
 // an adapter takes one: another connection is closed at once (a `client`
 // line says so), after the held host's queued bytes are read, so a host
 // that closed just before it has gone first. Each connection is a power

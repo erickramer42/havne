@@ -1,4 +1,4 @@
-// File/layer: core/src/frame_decoder.cpp | C++17, Qt-free; a frame's decode
+// File/layer: core/src/signal/frame_decoder.cpp | C++17, Qt-free; a frame's decode
 //             against a set (ADR-0024)
 // Testing: UNIT: CoreTest, RecordingFramesTest (test_core); FUZZ:
 //          fuzz_validate_set, fuzz_signal_file

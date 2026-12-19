@@ -3,7 +3,7 @@
 
 #include "consent_gate.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 #include <cstdio>
 #include <cstring>

@@ -4,7 +4,7 @@
 #include "flash_verify.h"
 #include "memory_map.h"
 #include "operation_plan.h"
-#include "request_talk.h"
+#include "request/request_talk.h"
 #include "uds_ids.h"
 
 #include <cstddef>

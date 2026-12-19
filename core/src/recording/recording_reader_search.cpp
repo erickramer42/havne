@@ -1,4 +1,4 @@
-// File/layer: core/src/recording_reader_search.cpp | C++17, Qt-free;
+// File/layer: core/src/recording/recording_reader_search.cpp | C++17, Qt-free;
 //             find, the roles and the stretches (ADR-0049,
 //             ADR-0056)
 // Testing: UNIT: RecordingTest, RecordingStretchesTest (test_core)

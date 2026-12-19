@@ -1,5 +1,5 @@
-#include "../core/src/operation_checks.h"
-#include "../core/src/request_talk.h"
+#include "../core/src/operation/operation_checks.h"
+#include "../core/src/request/request_talk.h"
 #include "case_rows.h"
 
 #include <gtest/gtest.h>

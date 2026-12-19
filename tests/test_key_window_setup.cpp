@@ -5,7 +5,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "link_health.h"
-#include "request_setup.h"
+#include "request/request_setup.h"
 
 #include <atomic>
 #include <memory>

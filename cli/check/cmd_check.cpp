@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_check.cpp | havne-cli, conditions check (ADR-0063)
+// File/layer: cli/check/cmd_check.cpp | havne-cli, conditions check (ADR-0063)
 //             and layout check (ADR-0057)
 // Testing: UNIT: CliGoldenTest, CliUsageTest (ctest); CliConditionTest,
 //          CliLayoutTest (test_cli)
@@ -8,7 +8,7 @@
 #include "condition_lines.h"
 #include "jsonl.h"
 #include "layout_check.h"
-#include "plugin_lines.h"
+#include "plugins/plugin_lines.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -153,7 +153,7 @@ int run_conditions_check(const cli::ConditionsCheckArgs& args)
 }
 
 // layout check <file> [--form phone|desktop]: whether a dashboard layout
-// file reads, and what loading it would drop (cli/layout_check.h, held
+// file reads, and what loading it would drop (cli/check/layout_check.h, held
 // equal to the app's DashboardBook by tests/data/layouts). start, then a
 // layout line; exit 0 when it reads (with pages or cells left out too), 1
 // when it is refused, 3 when the file can't be read, passes the bound or

@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_pids.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_pids.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimEcuTest, SimRecordingTest (test_obd2)
 //
@@ -9,8 +9,8 @@
 #define ECUIO_SIM_PIDS_H
 
 #include "sim_types.h"
-#include "mock_ecu.h"
-#include "mock_drive_cycle.h"
+#include "transports/mock_ecu.h"
+#include "transports/mock_drive_cycle.h"
 #include "sim_canned.h"
 #include <cstdint>
 #include <cstring>

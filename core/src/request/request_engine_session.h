@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_session.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine_session.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // Session control (ADR-0060): entering, keeping, re-entering and

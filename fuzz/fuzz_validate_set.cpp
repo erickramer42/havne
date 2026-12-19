@@ -6,7 +6,7 @@
 
 #include <ecuio/signals.h>
 
-#include "frame_decoder.h" /* core/src: a passed set's decode */
+#include "signal/frame_decoder.h" /* core/src: a passed set's decode */
 
 #include <cmath>
 #include <limits>

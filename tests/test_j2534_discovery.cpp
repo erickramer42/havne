@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "../core/src/j2534_pick.h"
+#include "../core/src/transports/j2534_pick.h"
 #include "new_counter.h"
 #include "open_handles.h"
 

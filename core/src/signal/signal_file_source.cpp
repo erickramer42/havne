@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_source.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_source.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileTest, PluginTest (test_signals);
 //          FUZZ: fuzz_signal_file
 //

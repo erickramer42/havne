@@ -1,4 +1,4 @@
-// File/layer: core/src/operation_sink.cpp | internal, C++17, Qt-free, every
+// File/layer: core/src/operation/operation_sink.cpp | internal, C++17, Qt-free, every
 //             platform
 // Testing: UNIT: DumpWriterTest (test_core)
 //

@@ -12,7 +12,7 @@
 #include "condition_file.h"
 #include "error_detail.h"
 #include "json.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "status_guard.h"
 
 #include <cmath>

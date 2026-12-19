@@ -9,7 +9,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/signals.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 
 #include <stdint.h>
 #include <vector>

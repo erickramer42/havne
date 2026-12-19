@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_impl.h | internal, C++17, Qt-free; the bus's
+// File/layer: core/src/sim/sim_impl.h | internal, C++17, Qt-free; the bus's
 //             members Linux only (ECUIO_HAVE_SOCKETCAN)
 // Testing: UNIT: SimAskTest, SimGatewayTest (test_obd2); HARNESS:
 //          SimBusTest (test_vcan)

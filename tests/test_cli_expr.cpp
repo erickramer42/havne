@@ -1,6 +1,6 @@
 
 #include "test_cli_support.h"
-#include "expr_lines.h"
+#include "signals/expr_lines.h"
 
 #include <gtest/gtest.h>
 

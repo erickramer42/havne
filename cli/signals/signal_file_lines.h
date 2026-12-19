@@ -1,4 +1,4 @@
-// File/layer: cli/signal_file_lines.h | havne-cli, a signal file's lines (ADR-0051)
+// File/layer: cli/signals/signal_file_lines.h | havne-cli, a signal file's lines (ADR-0051)
 // Testing: UNIT: CliSignalFileTest (test_cli)
 //
 // What `havne-cli signals check`, `signals import obdb`, `stream --signals`
@@ -13,7 +13,7 @@
 #define HAVNE_CLI_SIGNAL_FILE_LINES_H
 
 #include "jsonl.h"
-#include "view_lines.h" /* labels_object, labels_bytes */
+#include "view/view_lines.h" /* labels_object, labels_bytes */
 
 #include "ecuio/obdb.h"
 #include "ecuio/signal_sets.h"

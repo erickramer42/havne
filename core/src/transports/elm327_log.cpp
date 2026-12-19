@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_log.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/transports/elm327_log.cpp | C++17, Qt-free, every platform
 // Testing: HARNESS: Elm327SessionTest, Elm327LogTest (test_elm327)
 //
 // The wire log's file (elm327_log.h): its name, its lines, and the

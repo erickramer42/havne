@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_transfer.cpp | havne-cli, frames, and what export and import
+// File/layer: cli/transfer/cmd_transfer.cpp | havne-cli, frames, and what export and import
 //             ask of core (ADR-0054, ADR-0049)
 // Testing: UNIT: CliGoldenTest, CliTransferRunTest, CliUsageTest (ctest);
 //          CliTransferTest, CliFramesTest (test_cli)

@@ -1,4 +1,4 @@
-// File/layer: cli/operation_lines.h | havne-cli, a plugin's operations
+// File/layer: cli/operation/operation_lines.h | havne-cli, a plugin's operations
 //             (ADR-0066)
 // Testing: GOLDEN (CliGoldenTest.PluginsCheckReadsTheExample,
 //          tests/golden/cli/plugins-check-operation.jsonl)
@@ -10,7 +10,7 @@
 #define HAVNE_CLI_OPERATION_LINES_H
 
 #include "jsonl.h"
-#include "plugin_lines.h"
+#include "plugins/plugin_lines.h"
 #include "write_lines.h"
 
 #include "ecuio/dump.h"

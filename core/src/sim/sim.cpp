@@ -1,4 +1,4 @@
-// File/layer: core/src/sim.cpp | C++17, Qt-free, every platform; the bus
+// File/layer: core/src/sim/sim.cpp | C++17, Qt-free, every platform; the bus
 //             is sim_bus.cpp's (Linux), a refusal elsewhere
 // Testing: UNIT: SimTest (test_socketcan); SimRecordingTest, SimAskTest,
 //          SimGatewayTest (test_obd2); HARNESS: SimBusTest (test_vcan)

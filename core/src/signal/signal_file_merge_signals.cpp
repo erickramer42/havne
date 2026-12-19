@@ -1,4 +1,4 @@
-// File/layer: core/src/signal_file_merge_signals.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/signal/signal_file_merge_signals.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
 // ADR-0065's rules for a signal of a merged set: a later part's

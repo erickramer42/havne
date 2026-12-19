@@ -1,7 +1,7 @@
 #ifndef FUZZ_SIM_GATEWAY_H
 #define FUZZ_SIM_GATEWAY_H
 
-#include "sim_ecu.h"
+#include "sim/sim_ecu.h"
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_link.h | internal, not ABI-exported; included by socketcan_wire.h alone
+// File/layer: core/src/transports/socketcan_link.h | internal, not ABI-exported; included by socketcan_wire.h alone
 // C++17, Qt-free
 // Testing: UNIT: SocketCanTest (test_socketcan); HARNESS: SocketCanRequestTest (test_vcan)
 //

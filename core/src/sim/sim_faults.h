@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_faults.h | internal, C++17, Qt-free,
+// File/layer: core/src/sim/sim_faults.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: UNIT: SimEcuTest, SimAskTest (test_obd2); fuzz_sim
 //

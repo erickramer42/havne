@@ -17,9 +17,9 @@
 #include "frame_rows.h"
 #include "frames_csv.h"
 #include "isotp.h"
-#include "recording_rows.h"
-#include "recording_set.h"
-#include "request_timing.h" /* timing_hist: a column's usual interval */
+#include "recording/recording_rows.h"
+#include "recording/recording_set.h"
+#include "request/request_timing.h" /* timing_hist: a column's usual interval */
 #include "scrub.h"
 
 #include "ecuio/conditions.h"

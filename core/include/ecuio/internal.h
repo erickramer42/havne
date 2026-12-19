@@ -125,7 +125,7 @@ ecuio_status_t ecuio_replay_transport_attach(ecuio_session_t* session,
  * <port> is COMn on Windows, a /dev/ path elsewhere, a WiFi adapter's
  * address, or an app-fed stream's name (ecuio/stream.h). Attach checks the
  * values, derives the channels and requests as J2534 attach does
- * (core/src/request_setup.h), refuses a session with nothing to ask
+ * (core/src/request/request_setup.h), refuses a session with nothing to ask
  * (NOT_IMPLEMENTED: passive listening is a later step), then opens the
  * port (LOAD_FAILED with the OS's reason) and runs the adapter's setup
  * (VENDOR_REFUSED naming the command and its answer). The worker starts
@@ -153,7 +153,7 @@ ecuio_status_t ecuio_socketcan_transport_attach(ecuio_session_t* session,
                                                 const struct ecuio_uri_query* query);
 
 /* The byte stream an ELM327 session runs over: an OS serial port
- * (core/src/elm327_port.h), or a test's fake ELM327 behind the opener
+ * (core/src/transports/elm327_port.h), or a test's fake ELM327 behind the opener
  * below. Called from one thread at a time: attach's, then the worker's. */
 typedef struct ecuio_elm327_port_ops {
     /* Writes all len bytes; false when the port failed. */
@@ -238,7 +238,7 @@ void ecuio_set_j2534_clock_lag_us(uint64_t us);
 /* TEST-ONLY, for the transports' own cases (ADR-0066): hands
  * a session that asks requests one request of 1 to 60 bytes for
  * channel's ECU, which its worker sends as a talk at its next pass
- * (core/src/request_talk.h, talk_seam.h; handed over before start, a
+ * (core/src/request/request_talk.h, talk_seam.h; handed over before start, a
  * socketcan:// session's first request): the reply is matched on the
  * request's first echo bytes (1 to 3). kind is what the request is to
  * the key's window: 0 plain (any service but 27), 1 a seed (27 with an
@@ -272,7 +272,7 @@ int ecuio_session_test_talk_result(ecuio_session_t* session, int* offer,
 /* TEST-ONLY: a simulated ECU (ecuio/sim.h) whose security access is
  * strict while on is non-zero: any request but a 27 between a seed and
  * its key spends the seed, so the key answers 7F 27 24
- * (core/src/sim_security.h). Off by default; a NULL changes nothing. */
+ * (core/src/sim/sim_security.h). Off by default; a NULL changes nothing. */
 struct ecuio_sim;
 void ecuio_sim_test_set_strict(struct ecuio_sim* sim, int on);
 

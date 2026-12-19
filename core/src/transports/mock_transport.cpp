@@ -1,4 +1,4 @@
-// File/layer: core/src/mock_transport.cpp | C++17, Qt-free, CI-validated headless build
+// File/layer: core/src/transports/mock_transport.cpp | C++17, Qt-free, CI-validated headless build
 // Testing: UNIT: CoreTest (test_core)
 
 #include "bounded_text.h"
@@ -10,11 +10,11 @@
 #include "mock_drive_cycle.h"
 #include "mock_ecu.h"
 #include "mock_pids.h"
-#include "request_did_read.h"
+#include "request/request_did_read.h"
 #include "host_clock.h"
-#include "request_setup.h"
+#include "request/request_setup.h"
 #include "consent_gate.h"
-#include "sim_session.h"
+#include "sim/sim_session.h"
 #include "status_guard.h"
 
 #include <atomic>

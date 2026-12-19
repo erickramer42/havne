@@ -5,7 +5,7 @@
 #include "ecuio/internal.h"
 #include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
-#include "sim_security.h"
+#include "sim/sim_security.h"
 
 #include <chrono>
 #include <cstdio>

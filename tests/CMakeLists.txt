@@ -2099,6 +2099,7 @@ if(WIN32)
     set_target_properties(test_j2534_discovery PROPERTIES
         VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     )
+    target_include_directories(test_j2534_discovery PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     app_enable_warnings(test_j2534_discovery)
     gtest_discover_tests(test_j2534_discovery DISCOVERY_TIMEOUT 60
         PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}

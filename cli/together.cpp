@@ -1,7 +1,7 @@
 #include "conversation_lines.h"
 #include "default_pick.h"
-#include "plugin_lines.h"
-#include "signal_file_lines.h"
+#include "plugins/plugin_lines.h"
+#include "signals/signal_file_lines.h"
 #include "together.h"
 
 #include "commands.h"

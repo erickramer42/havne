@@ -1,4 +1,4 @@
-// File/layer: core/src/j2534_sur_reply.h | internal, not ABI-exported; the
+// File/layer: core/src/transports/j2534_sur_reply.h | internal, not ABI-exported; the
 //             surrogate client's reading of the child's replies, pure and
 //             header-only: no clock, no I/O and no platform headers, so
 //             fuzz_sur_reply runs the client's own checks on every platform

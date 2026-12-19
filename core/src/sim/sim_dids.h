@@ -1,4 +1,4 @@
-// File/layer: core/src/sim_dids.h | internal, C++17, Qt-free, header-only;
+// File/layer: core/src/sim/sim_dids.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimDidsTest (test_obd2); HARNESS: SimBusTest (test_vcan)
 //

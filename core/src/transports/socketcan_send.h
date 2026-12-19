@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_send.h | internal, C++17, Qt-free, header-only
+// File/layer: core/src/transports/socketcan_send.h | internal, C++17, Qt-free, header-only
 // Testing: UNIT: SocketCanSendTest (test_socketcan); HARNESS:
 //          SocketCanTalkTest (test_vcan)
 //
@@ -25,7 +25,7 @@
 #define ECUIO_SOCKETCAN_SEND_H
 
 #include "isotp.h"
-#include "request_setup.h"
+#include "request/request_setup.h"
 
 #include <cstdint>
 

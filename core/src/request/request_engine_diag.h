@@ -1,4 +1,4 @@
-// File/layer: core/src/request_engine_diag.h | internal, not ABI-exported;
+// File/layer: core/src/request/request_engine_diag.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
 // Diagnostics (ADR-0037) and clears (ADR-0038).
@@ -9,7 +9,7 @@
 #ifndef ECUIO_REQUEST_ENGINE_DIAG_H
 #define ECUIO_REQUEST_ENGINE_DIAG_H
 
-#include "operation_checks.h"
+#include "operation/operation_checks.h"
 #include "request_engine_rotation.h"
 #include "request_engine_services.h"
 

@@ -37,7 +37,7 @@
 #include "ecuio/profile.h"
 
 #include "recording_signals.h" /* cli/: events.log's profile and file lines */
-#include "view_frames.h"       /* cli/: which set decodes the frames */
+#include "view/view_frames.h"       /* cli/: which set decodes the frames */
 
 // What the viewer's source files share: unit helpers and the open's result.
 // Internal: only recordingview*.cpp include it.

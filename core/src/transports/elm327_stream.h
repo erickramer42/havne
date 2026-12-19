@@ -1,4 +1,4 @@
-// File/layer: core/src/elm327_stream.h | internal, C++17, Qt-free
+// File/layer: core/src/transports/elm327_stream.h | internal, C++17, Qt-free
 // Testing: HARNESS: Elm327StreamTest (test_elm327)
 //
 // App-fed streams (ADR-0028, ecuio/stream.h) behind

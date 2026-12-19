@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_log.cpp | havne-cli, log (ADR-0056)
+// File/layer: cli/log/cmd_log.cpp | havne-cli, log (ADR-0056)
 // Testing: UNIT: CliLogRunTest, CliGoldenTest, CliUsageTest (ctest);
 //          CliLogTest, CliSummaryTest (test_cli)
 //
@@ -615,7 +615,7 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
 // folder's header carries the focus, and a log line each period of
 // session time with the recording's size; no frame or values lines, the
 // folder is the output. After the close, an interval line for each signal
-// and a summary line (cli/summary_lines.h) say what the log reached.
+// and a summary line (cli/log/summary_lines.h) say what the log reached.
 // The names are checked against the session's set
 // before any line is written, so a typo is usage: exit 2, nothing on
 // stdout. Ends at Ctrl+C, --seconds, a failed recording (exit 1) or a

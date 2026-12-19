@@ -13,7 +13,7 @@
 // app's consent.json (settings_home.h). Public headers only.
 
 #include "consent_lines.h"
-#include "operation_run.h"
+#include "operation/operation_run.h"
 #include "settings_home.h"
 #include "uri_scheme.h"
 

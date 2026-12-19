@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_merge.cpp | C++17, Qt-free, every platform
+// File/layer: core/src/plugin/plugin_merge.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest, PluginWrapTest (test_signals); HARNESS: RecorderTest
 //          (test_core); FUZZ: fuzz_plugin_manifest
 //

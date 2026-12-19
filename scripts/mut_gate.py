@@ -175,8 +175,8 @@ def selftest():
                             lambda p: src.get(p, ""), tests, [], 5)
     assert [p["line"] for p in plan] == [2] and not over
     assert plan[0]["cands"] == ["OtherTest", "ThingTest"]
-    ident = {"core/src/operation_identity.cpp": ["SessionIdentityTest", "FlashTest"]}
-    got = file_cands("core/src/operation_identity.cpp", lambda p: "", {}, [], lambda f: ident.get(f, []))
+    ident = {"core/src/operation/operation_identity.cpp": ["SessionIdentityTest", "FlashTest"]}
+    got = file_cands("core/src/operation/operation_identity.cpp", lambda p: "", {}, [], lambda f: ident.get(f, []))
     assert got == ["FlashTest", "SessionIdentityTest"]
     assert mapped("core/src/none.cpp") == []
     assert file_cands("core/src/none.cpp", lambda p: "", tests, [], lambda f: []) == []

@@ -1,4 +1,4 @@
-// File/layer: core/src/plugin_operations.cpp | internal, C++17, Qt-free
+// File/layer: core/src/plugin/plugin_operations.cpp | internal, C++17, Qt-free
 // Testing: UNIT: PluginOperationTest (test_core), test_c_abi; FUZZ:
 //          fuzz_plugin_manifest
 //
@@ -9,7 +9,7 @@
 #include "hex.h"
 #include "least_core.h"
 #include "memory_map.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 #include "plugin_loader.h"
 #include "plugin_operation_read.h"
 #include "sha256.h"

@@ -1,4 +1,4 @@
-// File/layer: core/src/recorder_impl.h | internal, C++17, Qt-free; the
+// File/layer: core/src/recording/recorder_impl.h | internal, C++17, Qt-free; the
 //             recorder's class and the records its files share (ADR-0049,
 //             armed too: ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,

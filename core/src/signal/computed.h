@@ -1,4 +1,4 @@
-// File/layer: core/src/computed.h | C++17, Qt-free, every platform, pure
+// File/layer: core/src/signal/computed.h | C++17, Qt-free, every platform, pure
 // Testing: UNIT: ComputedTest, SignalTablesTest (test_signals); CoreTest
 //          (test_core); FUZZ: fuzz_computed
 //

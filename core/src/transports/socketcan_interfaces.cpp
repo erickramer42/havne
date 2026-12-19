@@ -1,4 +1,4 @@
-// File/layer: core/src/socketcan_interfaces.cpp | C++17, Qt-free; netlink on
+// File/layer: core/src/transports/socketcan_interfaces.cpp | C++17, Qt-free; netlink on
 //             Linux, an empty list elsewhere
 // Testing: UNIT: SocketCanTest (test_socketcan); HARNESS: VcanTest
 //          (test_vcan)

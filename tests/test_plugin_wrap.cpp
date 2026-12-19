@@ -15,7 +15,7 @@
 
 #include "json.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "plugin_wrap_support.h"
 #include "test_paths.h"
 

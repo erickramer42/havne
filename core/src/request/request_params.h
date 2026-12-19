@@ -1,4 +1,4 @@
-// File/layer: core/src/request_params.h | internal, C++17, Qt-free,
+// File/layer: core/src/request/request_params.h | internal, C++17, Qt-free,
 //             header-only; no platform headers
 // Testing: HARNESS: J2534QueryParamTest (test_j2534_stream);
 //          Elm327SessionTest (test_elm327); SocketCanRequestTest (test_vcan)

@@ -1,4 +1,4 @@
-// File/layer: core/src/request_operation.h | internal, C++17, Qt-free,
+// File/layer: core/src/request/request_operation.h | internal, C++17, Qt-free,
 //             every platform, header-only
 // Testing: UNIT: SessionOperationTest (test_core); HARNESS: the transports'
 //          operation cases

@@ -1,7 +1,7 @@
 #include "test_j2534_surrogate_support.h"
 #if ECUIO_HAVE_J2534
 
-#include "../core/src/j2534_surrogate_client.h"
+#include "../core/src/transports/j2534_surrogate_client.h"
 
 namespace {
 
