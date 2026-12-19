@@ -175,11 +175,6 @@ std::string reduce_label(const char* label)
     return out;
 }
 
-std::string errno_text(int err)
-{
-    return ecuio_files::errno_words(err);
-}
-
 #ifdef _WIN32
 FILE* open_file(const std::string& path)
 {
@@ -244,7 +239,7 @@ bool make_root(const std::string& root, std::string* why)
         }
 #else
         if (mkdir(prefix.c_str(), 0777) != 0 && errno != EEXIST) {
-            *why = errno_text(errno);
+            *why = ecuio_files::errno_words(errno);
             return false;
         }
 #endif
@@ -278,7 +273,7 @@ bool make_leaf(const std::string& path, bool* taken, std::string* why)
     if (errno == EEXIST) {
         *taken = true;
     } else {
-        *why = errno_text(errno);
+        *why = ecuio_files::errno_words(errno);
     }
 #endif
     return false;
