@@ -29,9 +29,7 @@ TestCase {
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: true },
         { key: "own-restore", words: "An own restore is optional.", action: true },
-        { key: "clear-caused", words: "It may fail an inspection.", action: true },
-        { key: "what-risks", heading: "What this risks", words: "What you agreed to.", action: false },
-        { key: "road-use", words: "Don't drive it until it ends.", action: false, behind: true }
+        { key: "blurb-write", words: "Writing a module is at your own risk.", action: false }
     ]
 
     Component {
@@ -86,13 +84,10 @@ TestCase {
     function test_theLinesShowInFullAndTheStartWaitsForParked() {
         const p = panel({})
         compare(find(p, "operationLine_power-read").color, Theme.warning)
-        const risks = find(p, "operationRisks")
-        compare(risks.text, "What this risks")
-        verify(!find(p, "operationLine_road-use").visible, "a consented line waits behind one tap")
-        verify(!findChild(p, "operationLine_what-risks"), "the heading is the button's own")
-        risks.clicked()
-        compare(find(p, "operationLine_road-use").text, "Don't drive it until it ends.")
-        verify(find(p, "operationLine_road-use").visible)
+        const blurb = find(p, "operationLine_blurb-write")
+        compare(blurb.text, "Writing a module is at your own risk.")
+        verify(blurb.visible, "every line shows, none behind a tap")
+        compare(blurb.color, Theme.text)
         const start = find(p, "operationStart")
         compare(start.text, "Flash this module")
         verify(!start.enabled, "not before parked is ticked")
@@ -114,7 +109,6 @@ TestCase {
         find(p, "operationOwnRestore").checked = true
         start.clicked()
         verify(spy.signalArguments[1][0].ownRestore)
-        compare(find(p, "operationLine_clear-caused").text, "It may fail an inspection.")
         verify(!findChild(p, "operationClearCaused"), "the write's confirm is the clear's word: no tick")
         p.running = true
         p.running = false
@@ -309,7 +303,7 @@ TestCase {
         p.done = true
         verify(!find(p, "operationStart").visible)
         verify(!find(p, "operationParked").visible)
-        verify(findChild(p, "operationLine_road-use") === null)
+        verify(findChild(p, "operationLine_blurb-write") === null)
         verify(find(p, "operationClose").visible)
     }
 

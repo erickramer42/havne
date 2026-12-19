@@ -257,8 +257,8 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         const char* end;
         const char* line;
     } rows[] = {
-        {session_operation::made().json(), "dump", "saved", "power-read"},
-        {flashPackage(), "flash", "written", "road-use"},
+        {session_operation::made().json(), "dump", "saved", "blurb-read"},
+        {flashPackage(), "flash", "written", "blurb-write"},
     };
     for (const auto& row : rows) {
         Running r;
@@ -271,7 +271,7 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
                   kind);
         const QStringList keys = keysOf(r.op()->confirmFor(0, kind));
         EXPECT_TRUE(keys.contains(QString::fromLatin1(row.line))) << row.kind;
-        EXPECT_TRUE(keys.contains(QStringLiteral("clear-caused"))) << row.kind;
+        EXPECT_FALSE(keys.contains(QStringLiteral("clear-caused"))) << row.kind;
         QVariantMap unconfirmed = r.ask(kind);
         unconfirmed.remove(QStringLiteral("confirmed"));
         EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());

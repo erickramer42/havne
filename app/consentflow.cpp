@@ -800,8 +800,7 @@ QVariantList ConsentFlow::unlockLines() const
     ecuio_consent_line_t l{};
     l.struct_size = sizeof l;
     for (uint32_t i = 0;
-         ecuio_consent_line(ECUIO_CONSENT_SET_CONVERSATION, i, &l) == ECUIO_OK;
-         ++i) {
+         ecuio_confirm_line(ECUIO_CONFIRM_UNLOCK, i, &l) == ECUIO_OK; ++i) {
         if (l.id == ECUIO_CONSENT_LINE_ENGINE_STATE ||
             l.id == ECUIO_CONSENT_LINE_LOCKOUT) {
             out << QVariantMap{

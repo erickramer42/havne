@@ -14,9 +14,6 @@ clearing or in writing, may result in:
 - Corrupted firmware or calibration ("bricked" modules)
 - Engine or transmission damage
 - Disabled or degraded safety systems (ABS, TCS, stability control)
-- Cleared emissions readiness monitors, so the vehicle fails an
-  inspection until it has been driven enough for them to complete
-  again (clearing codes does this, every time it succeeds)
 
 **Back up your ECU contents before any session where writes are
 possible. Never flash a vehicle with an unstable power supply.**
