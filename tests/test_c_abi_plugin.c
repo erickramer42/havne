@@ -159,6 +159,10 @@ int c_abi_plugin(void)
                  ECUIO_OPERATION_CLOSING_MODULES == 0x2u &&
                  ECUIO_CONFIRM_CLEAR_MODULES == 0x1000u &&
                  ECUIO_CONSENT_LINE_CLEAR_MODULES == 42u &&
+                 ECUIO_CONSENT_LINE_OWN_RISK_READ == 47u &&
+                 ECUIO_CONSENT_LINE_BLURB_READ == 48u &&
+                 ECUIO_CONSENT_LINE_BLURB_WRITE == 49u &&
+                 ECUIO_CONSENT_LINE_BLURB_PLUGIN == 50u &&
                  ECUIO_CHANNEL_NO_READS == 0x1u &&
                  ECUIO_MODULE_NO_READS == 0x2u &&
                  ecuio_plugin_operation_confirm(plugin, 0, &confirm) ==
@@ -288,7 +292,7 @@ int c_abi_plugin(void)
             ecuio_plugin_consent_set(plugin, &consent_set) == ECUIO_OK &&
             consent_set == ECUIO_CONSENT_SET_CONVERSATION &&
             ecuio_plugin_consent_set(plugin, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
-            ECUIO_CONSENT_TEXT_VERSION == 3u;
+            ECUIO_CONSENT_TEXT_VERSION == 4u;
         if (ecuio_plugin_free(plugin) != ECUIO_OK || !ok) {
             return 1;
         }

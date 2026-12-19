@@ -108,13 +108,12 @@ def written_case(c):
         return f"written: exit {code} {w!r} {err!r}"
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     checks = [r.get("check") for r in of_type(rows, "warning")]
-    if "lockout-count" not in lines or "road-use" not in lines \
+    if "lockout-count" not in lines or "blurb-write" not in lines \
             or "own-restore" not in lines \
             or "own_restore" not in checks or "own_restore_file" in checks:
         return f"written: the warnings {lines!r} {checks!r}"
-    if "What this risks" not in err or "Airbags may be left off" in err \
-            or "restraints" not in err:
-        return f"written: the consented lines aren't behind one line {err!r}"
+    if "Writing a module is at your own risk." not in err or "What this risks" in err:
+        return f"written: the lines aren't all shown in full {err!r}"
     journals = os.listdir(os.path.join(settings, "backups"))
     if [n for n in journals if n.endswith(".havnejournal")] == []:
         return f"written: no journal in the settings' backups {journals!r}"
@@ -193,7 +192,7 @@ def chain_case(c):
             or "ident_matched" not in checks or "read_back" not in checks
             or "written: every sector written and the module's check passed"
             not in err
-            or "clear-module" not in lines
+            or "blurb-write" not in lines
             or len(closing) != 1
             or "7E8  14 FF FF FF  answered" not in closing[0]):
         return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
@@ -274,7 +273,7 @@ def restore_case(c):
     checks = [r.get("check") for r in of_type(rows, "warning")]
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     if code != 0 or w.get("end") != "written" or w.get("kind") != "restore" \
-            or "copy_other_version" not in checks or "road-use" in lines \
+            or "copy_other_version" not in checks or "blurb-write" not in lines \
             or "made by another version of the plugin" not in err:
         return f"restore: exit {code} {w!r} {checks!r} {lines!r} {err!r}"
     return None
@@ -308,7 +307,7 @@ def raw_case(c):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     if code != 3 or len(errors) != 1 or "raw image" not in \
             errors[0].get("detail", "") or of_type(rows, "write") \
-            or "road-use" not in lines:
+            or "blurb-write" not in lines:
         return f"raw: exit {code} {rows!r} {err!r}"
     for command, extra, words in (
             ("restore", ["--raw", c.raw, "--image", sha_of(c.raw)],
@@ -646,15 +645,15 @@ def refusals_case(c):
 
 
 def codes_case(c):
-    """A write clears every module it read under its one confirm line;
-    --keep-codes drops the line and sends no clear"""
+    """A write clears every module it read, with no confirm line of its own;
+    --keep-codes sends no clear"""
     for extra, kept in (([], False), (["--keep-codes"], True)):
         code, rows, err, sent = wired_write(
             c, "flash", ["--image", c.image, "--own-restore"] + extra)
         lines = [r.get("line") for r in of_type(rows, "confirm")]
         cleared = first_at(sent, "07 E0 14 FF FF FF") != len(sent)
         if code != 0 or ended(rows).get("end") != "written" \
-                or ("clear-caused" in lines) == kept or cleared == kept:
+                or "clear-caused" in lines or cleared == kept:
             return f"codes {extra!r}: exit {code} {lines!r} {sent[-6:]!r} " \
                 f"{err!r}"
     return None

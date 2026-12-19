@@ -103,9 +103,7 @@ def test_the_lines_are_cores_words_by_class():
     conversation = havne.consent_lines("conversation")
     assert conversation and all(x.text for x in conversation)
     assert conversation[0].id == havne.c.ECUIO_CONSENT_LINE_HAVNE_1
-    both = havne.consent_lines(["conversation", "read"])
-    assert len(both) > len(conversation)
-    assert [x.id for x in both if x.id < 10] != [], "the shared lines are there"
+    assert havne.consent_lines(["conversation", "read"]) == conversation
     with pytest.raises(ValueError):
         havne.consent_lines("flash")
     with pytest.raises(ValueError):
@@ -133,30 +131,24 @@ def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
         p = havne.Plugin(path)
         assert p.consent_classes == classes, name
         keys[name] = [x.key for x in havne.consent_lines(p)]
-    assert "emissions-read" in keys["dump"] and "emissions" not in keys["dump"]
-    assert "emissions" in keys["flash"] and keys["flash"][-1] == "own-risk"
-    assert not {"emissions", "emissions-read"} & set(keys["talker"])
+    assert keys["talker"] == keys["dump"] == keys["flash"] == \
+        ["asks", "blurb-plugin", "this-version", "not-a-confirmation"]
 
 def test_each_confirmation_has_cores_lines():
     flash = havne.confirm_lines("flash", 2, 1)
-    assert flash[0].key == "lockout-count" and flash[-1].key == "own-risk"
-    risks = [x.key for x in flash].index("what-risks")
-    assert all(x.behind == (i > risks) for i, x in enumerate(flash))
-    assert all(x.action or x.heading for x in flash)
+    assert [x.key for x in flash] == ["lockout-count", "power", "no-undo", "own-restore", "blurb-write"]
+    assert not any(x.behind or x.heading for x in flash)
     repeat = havne.confirm_lines("flash", 2, 1, repeat=True)
-    assert [x.key for x in repeat] == [x.key for x in flash if x.action or x.key == "what-risks"]
+    assert [x.key for x in repeat] == [x.key for x in flash if x.action]
+    assert [x.key for x in havne.confirm_lines("dump", 2, 1)] == \
+        ["engine-state", "lockout-count", "power-read", "blurb-read"]
     assert "recovery" in [x.key for x in havne.confirm_lines("recovery", 2, 1)]
-    assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy", 2, 1)]
     with pytest.raises(ValueError):
         havne.confirm_lines("erase", 2, 1)
     with pytest.raises(ValueError):
         havne.confirm_lines("dump", 2, 1, repeat=True)
     closing = [x.key for x in havne.confirm_lines("dump", 2, 1, clear="every", routine=True)]
-    assert "clear-every" in closing and "closing-routine" in closing
-    assert "clear-module" not in closing
-    assert "clear-module" in [x.key for x in havne.confirm_lines("flash", 2, 1, clear="module")]
-    modules = [x.key for x in havne.confirm_lines("dump", 2, 1, clear="every", modules=True)]
-    assert modules.index("clear-every") + 1 == modules.index("clear-modules")
+    assert "closing-routine" in closing and not [k for k in closing if k.startswith("clear")]
     for bad in ({"clear": "all"}, {"confirm": "unlock", "clear": "module"},
                 {"confirm": "unlock", "routine": True}, {"confirm": "unlock", "modules": True}):
         with pytest.raises(ValueError):
@@ -244,7 +236,7 @@ def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulat
     path = tmp_path / "held.json"
     path.write_text('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
                     f'"fingerprint":"{print_}","given_utc":1700000000,'
-                    '"text_version":3,"set":1}]}')
+                    '"text_version":4,"set":1}]}')
     with havne.ConsentStore(path) as store:
         with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
             s.apply_consent(store)

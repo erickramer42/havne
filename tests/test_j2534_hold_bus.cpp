@@ -134,27 +134,30 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
                 std::to_string(k == 0 ? c.first_ms : c.second_ms);
             ASSERT_NO_FATAL_FAILURE(
                 knob("ECUIO_FAKE_REPLY_DELAY_MS", ms.c_str()));
+            const std::string gap = std::to_string(c.gap_ms);
+            ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_GAP_MS",
+                                         k == 0 ? nullptr : gap.c_str()));
             uint32_t written = 0;
             ASSERT_EQ(ecuio_j2534_write_frame(guard.h, ch,
                                               k == 0 ? c.first : c.second, 7, 0,
                                               0, &written),
                       ECUIO_OK);
             ASSERT_EQ(written, 1u);
-            if (k == 0 && c.gap_ms > 0) {
-                std::this_thread::sleep_for(
-                    std::chrono::milliseconds(c.gap_ms));
-            }
         }
         int e8 = 0;
         int e9 = 0;
         const auto end =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-        while (std::chrono::steady_clock::now() < end) {
+        for (;;) {
+            const bool past_end = std::chrono::steady_clock::now() >= end;
             ecuio_pt_rx_t f = {};
             bool got = false;
             const ecuio_status_t rd =
                 ecuio_j2534_read_msg(guard.h, ch, &f, 10, &got);
             ASSERT_TRUE(rd == ECUIO_OK || rd == ECUIO_ERR_VEHICLE_TIMEOUT);
+            if (!got && past_end) {
+                break;
+            }
             if (!got) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 continue;
@@ -188,7 +191,11 @@ TEST_F(J2534HealthTest, VxTheHoldLosesNoReplyUnderSegments)
     EXPECT_LE(first_lap, 1u);
     const int e8 = g_by_id.e8.load();
     const int e9 = g_by_id.e9.load();
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while ((g_by_id.e8.load() - e8 < 10 || g_by_id.e9.load() - e9 < 10) &&
+           std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     EXPECT_EQ(fake_control::lost_under_segments(page), first_lap);
     EXPECT_GE(g_by_id.e8.load() - e8, 10) << "0x7E8's pace";
     EXPECT_GE(g_by_id.e9.load() - e9, 10) << "0x7E9's pace";

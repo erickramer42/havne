@@ -184,7 +184,7 @@ def run_case(cli, package):
         give_consent(cli, package, store)
         with open(store, encoding="utf-8") as f:
             renewed = json.load(f)["entries"]
-        if [e.get("text_version") for e in renewed] != [3]:
+        if [e.get("text_version") for e in renewed] != [4]:
             print(f"FAIL  a give again: {renewed!r}")
             return 1
         other = changed_terms(package, d)
@@ -425,7 +425,7 @@ def declared_case(cli):
         with open(store, "w", encoding="utf-8", newline="\n") as f:
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
                     f'"fingerprint":"{print_}","given_utc":1700000000,'
-                    '"text_version":3,"set":1}]}')
+                    '"text_version":4,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
             sim = Emulator(cli)
@@ -457,9 +457,7 @@ def terms_of(cli, package):
 
 
 def classes_case(cli, writer, talker):
-    read_line = "Reading a calibration changes nothing"
-    write_lines = ("Emissions rules: a change may break them.",
-                   "To the extent the law allows")
+    shared = None
     with tempfile.TemporaryDirectory(prefix="havne-cli-classes-") as d:
         dump = os.path.join(d, "dump.json")
         flash = os.path.join(d, "flash.json")
@@ -469,23 +467,22 @@ def classes_case(cli, writer, talker):
         if any(m.returncode != 0 for m in made):
             print(f"FAIL  the fixture writer: {[m.stderr for m in made]!r}")
             return 1
-        for package, reads, writes, title in (
-                (talker, False, False, "Allow this plugin to talk to your car?"),
-                (dump, True, False,
-                 "Allow this plugin to unlock and read your car's modules?"),
-                (flash, False, True,
-                 "Allow this plugin to unlock and write to your car's modules?")):
+        for package, title in (
+                (talker, "Allow this plugin to talk to your car?"),
+                (dump, "Allow this plugin to unlock and read your car's modules?"),
+                (flash, "Allow this plugin to unlock and write to your car's modules?")):
             terms = terms_of(cli, package)
-            text = "\n".join(terms["lines"])
+            lines = terms["lines"][1:]
             code, out, _ = run(cli, ["plugins", "terms", package])
-            shown = [(read_line in text) == reads and (read_line in out) == reads]
-            shown += [(w in text) == writes and (w in out) == writes
-                      for w in write_lines]
-            shown += [terms["title"] == title, out.splitlines()[0] == title]
+            shared = lines if shared is None else shared
+            shown = [lines == shared, len(lines) == 3,
+                     lines[0].endswith("you use it at your own risk."),
+                     all(line in out for line in lines),
+                     terms["title"] == title, out.splitlines()[0] == title]
             if code != 0 or not all(shown):
-                print(f"FAIL  {os.path.basename(package)}'s lines: {text!r}")
+                print(f"FAIL  {os.path.basename(package)}'s lines: {lines!r}")
                 return 1
-    print("ok    a plugin's consent shows its plans' classes' lines")
+    print("ok    a plugin's consent shows the same lines under its plans' class's title")
     return 0
 
 

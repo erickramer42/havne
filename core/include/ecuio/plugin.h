@@ -308,7 +308,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
                                             const char* id,
                                             const uint8_t* fingerprint);
 
-#define ECUIO_CONSENT_TEXT_VERSION              3u
+#define ECUIO_CONSENT_TEXT_VERSION              4u
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u
@@ -361,6 +361,9 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_OWN_RESTORE          45u
 #define ECUIO_CONSENT_LINE_WHAT_RISKS           46u
 #define ECUIO_CONSENT_LINE_OWN_RISK_READ        47u
+#define ECUIO_CONSENT_LINE_BLURB_READ           48u
+#define ECUIO_CONSENT_LINE_BLURB_WRITE          49u
+#define ECUIO_CONSENT_LINE_BLURB_PLUGIN         50u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -437,7 +440,6 @@ ecuio_status_t ecuio_unlock_line(const ecuio_channel_conversation_t* report,
 #define ECUIO_CONFIRM_CLEAR_CAUSED  0x2000u
 #define ECUIO_CONFIRM_NO_WAY_BACK   0x4000u
 
-/* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
                                   ecuio_consent_line_t* out);
 

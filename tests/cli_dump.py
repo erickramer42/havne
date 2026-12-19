@@ -294,7 +294,7 @@ def clear_case(cli, writer, d):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     wire = wire_of(logs)
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
-            or "clear-module" not in lines or "allowed" not in err
+            or "blurb-read" not in lines or "allowed" not in err
             or "confirm the vehicle is parked" in err
             or not any(r.get("check") == "not_parked" for r in of_type(rows, "warning"))
             or "run closing  7E8  04  answered" not in wire):
@@ -691,7 +691,7 @@ def chain_case(cli, writer, d):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
-            or "clear-module" not in lines or "the closing" in err \
+            or "blurb-read" not in lines or "the closing" in err \
             or image_of(dumps[0]) != sim_code(8192):
         return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
     return read_back(cli, dumps[0]["path"])
