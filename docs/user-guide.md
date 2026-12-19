@@ -259,9 +259,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 write has run only against the simulated ECU, never on a car.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
-   **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` and `havne-cli dumps verify`.
+   **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
 2. **Flash...** writes an image (a copy taken first is advised; **I hold my own restore of this module** is optional);
-   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
+   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`; `--image` is needed only for a plan with several images, and for `restore --raw`; a command followed by `--help` prints its own usage).
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.

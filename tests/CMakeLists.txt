@@ -1301,8 +1301,6 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpWithoutAUriIsUsage "dump" "dump needs a URI")
     app_cli_usage_says(DumpWithoutAPluginIsUsage "dump|mock://x|--out|d"
         "--plugin <pkg>")
-    app_cli_usage_says(DumpWithoutAFolderIsUsage "dump|mock://x|--plugin|p"
-        "--out <folder>")
     app_cli_usage_says(DumpYesTwiceIsUsage
         "dump|mock://x|--yes|--yes" "--yes is given once")
     app_cli_usage_says(DumpAConsentNotHexIsUsage
@@ -1317,14 +1315,20 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
         "the plugin declares no plan 'none'")
+    app_cli_usage_says(DumpTheOnlyVariantNeedsNoProfileInTheUri
+        "dump|mock://x|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
+        "the plugin declares no plan 'none'")
+    add_test(NAME CliUsageTest.CommandHelpIsThatCommands
+        COMMAND havne-cli flash --help)
+    set_tests_properties(CliUsageTest.CommandHelpIsThatCommands PROPERTIES
+        PASS_REGULAR_EXPRESSION "havne-cli flash <uri>"
+        FAIL_REGULAR_EXPRESSION "havne-cli stream")
     app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
         "dumps takes verify <file>")
     set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
     app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
     app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
         "flash|mock://x|--image|${_cli_sha}" "--plugin <pkg>")
-    app_cli_usage_says(WriteFlashWithoutAnImageIsUsage
-        "flash|mock://x|--plugin|p" "--image <sha256> for each")
     app_cli_usage_says(WriteAnImageThatIsNoSha256IsUsage
         "flash|mock://x|--plugin|p|--image|0123" "64 hex digits")
     app_cli_usage_says(WriteAnImageTwiceIsUsage
@@ -1343,8 +1347,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteRestoreACopyAndARawIsUsage
         "restore|mock://x|c|--plugin|p|--raw|f|--image|${_cli_sha}"
         "restore needs one image")
-    app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
-        "restore|mock://x|c|--plugin|p" "--image <sha256>")
+    app_cli_usage_says(WriteRestoreRawWithoutItsShaIsUsage
+        "restore|mock://x|--plugin|p|--raw|f" "--image <sha256>")
     app_cli_usage_says(WriteRecoverTakesNoRawIsUsage
         "recover|mock://x|--plugin|p|--raw|f" "no --raw")
     app_cli_usage_says(WriteTheJournalIsRecovers

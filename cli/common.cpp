@@ -259,11 +259,8 @@ void write_start(Output& out)
     write_line(out, l);
 }
 
-void write_error(Output& out, ecuio_status_t status, const char* detail)
+static void error_line(Output& out, ecuio_status_t status, const char* detail)
 {
-    if (detail == nullptr) {
-        detail = ecuio_last_error_detail();
-    }
     BigLine b(1024 + std::strlen(detail) * 6);
     cli::Line& l = b.line;
     l.raw("{\"type\":\"error\"");
@@ -275,8 +272,22 @@ void write_error(Output& out, ecuio_status_t status, const char* detail)
     l.string(detail, SIZE_MAX);
     l.ch('}');
     write_line(out, l);
+}
+
+void write_error(Output& out, ecuio_status_t status, const char* detail)
+{
+    if (detail == nullptr) {
+        detail = ecuio_last_error_detail();
+    }
+    error_line(out, status, detail);
     std::fprintf(stderr, "havne-cli: %s%s%s\n", ecuio_status_string(status),
                  *detail ? ": " : "", detail);
+}
+
+void write_refusal(Output& out, ecuio_status_t status, const char* detail)
+{
+    error_line(out, status, detail);
+    std::fprintf(stderr, "havne-cli: %s\n", detail);
 }
 
 #ifdef _WIN32
