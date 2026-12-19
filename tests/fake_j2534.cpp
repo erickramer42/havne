@@ -84,6 +84,7 @@ long __stdcall PassThruConnect(unsigned long DeviceID,
     }
     fake_j2534::g_unacked = 0;
     fake_j2534::g_writes_since_connect = 0;
+    fake_j2534::g_last_written_us = 0;
     fake_j2534::g_keyoff_from_us = -1;
     fake_j2534::g_reset_at_us = -1;
     *pChannelID = fake_j2534::g_channel_id;

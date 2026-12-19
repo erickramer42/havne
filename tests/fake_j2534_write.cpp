@@ -187,7 +187,7 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             static_cast<uint32_t>(fake_j2534::now_us() & 0xFFFFFFFFLL));
     }
 
-    const long long written_us = fake_j2534::now_us();
+    const long long written_us = fake_j2534::written_at_us();
     if (vx && n > 0) {
         fake_j2534::enqueue_rx_locked(pMsg->Data, (n < 4) ? n : 4,
                                       fake_j2534::vendor_stamp(written_us),

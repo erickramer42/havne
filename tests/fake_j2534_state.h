@@ -44,6 +44,7 @@ constexpr unsigned long kVxIndication = ECUIO_PT_TX_MSG_TYPE |
 constexpr unsigned long kVxRefusedEcho = 0x201;
 inline unsigned long g_unacked = 0;
 inline unsigned long g_writes_since_connect = 0;
+inline long long g_last_written_us = 0;
 inline long long g_keyoff_from_us = -1;
 inline long long g_reset_at_us = -1;
 
@@ -107,6 +108,17 @@ inline unsigned long knob_ms(const char* name, unsigned long fallback)
     }
     const unsigned long ms = strtoul(buf, nullptr, 10);
     return (ms <= 60000) ? ms : fallback;
+}
+
+inline long long written_at_us()
+{
+    constexpr unsigned long kUnset = 60001;
+    const unsigned long gap_ms = knob_ms("ECUIO_FAKE_WRITE_GAP_MS", kUnset);
+    g_last_written_us =
+        (gap_ms != kUnset && g_last_written_us != 0)
+            ? g_last_written_us + 1000LL * static_cast<long long>(gap_ms)
+            : now_us();
+    return g_last_written_us;
 }
 
 inline bool in_a_surrogate()
