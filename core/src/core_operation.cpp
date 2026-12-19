@@ -537,7 +537,6 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
     o.journal.close(false);
     o.recover = false;
     o.unplaced = false;
-    o.reflash_other = false;
     if (p.has_flash && (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return start_recovery(s, o, p, b, folder);
     }

@@ -310,11 +310,18 @@ CASE_ROW(recovery_writes, an_overwrite_safe_plan_skips_the_sectors_written,
         ecuio_sim_flash_faults faults;
         uint32_t end;
         uint32_t written;
+        bool by_flash;
     };
     const Case cases[] = {
-        {"whole", {}, ECUIO_OPERATION_END_RECOVERED, 2},
-        {"silent mid-sector", silent(), ECUIO_OPERATION_END_RECOVERY_NEEDED, 1},
-        {"check failed", check, ECUIO_OPERATION_END_CHECK_FAILED, 2},
+        {"whole", {}, ECUIO_OPERATION_END_RECOVERED, 2, false},
+        {"whole, by a flash of the plan",
+         {},
+         ECUIO_OPERATION_END_RECOVERED,
+         2,
+         true},
+        {"silent mid-sector", silent(), ECUIO_OPERATION_END_RECOVERY_NEEDED, 1,
+         false},
+        {"check failed", check, ECUIO_OPERATION_END_CHECK_FAILED, 2, false},
     };
     for (const Case& c : cases) {
         ecuio_operation::journal_record j = silent_record(f);
@@ -322,7 +329,8 @@ CASE_ROW(recovery_writes, an_overwrite_safe_plan_skips_the_sectors_written,
         j.mark.erased = 2;
         Bench b;
         ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1, c.faults, f));
-        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(c.by_flash ? start(b) : recover(b), ECUIO_OK)
+            << ecuio_last_error_detail();
         EXPECT_EQ(b.state().sectors, 1u) << c.at;
         const ecuio_operation_state_t v = b.until_ended(20000);
         ASSERT_EQ(v.end, c.end) << c.at << ": " << v.words;

@@ -292,6 +292,24 @@ CASE_ROW(unplaced, the_journal_holds_the_modules_identification, no_fixture)
     EXPECT_EQ(j.head.images.size(), 1u);
 }
 
+CASE_ROW(unplaced, a_flash_held_over_the_unread_vins_journal_is_recovered_by_it,
+         no_fixture)
+{
+    const ecuio_operation::journal_record unnamed = record_after(silent());
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 1, silent()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    const CarLink car(b);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED)
+        << "the flash held the unread VIN's report, which the recovery lifts";
+}
+
 TEST(SessionRecoveryTest, AJournalTheVinCantPlaceIsPickedAndPinned)
 {
     CASE_ROWS_RUN(unplaced);
