@@ -13,7 +13,7 @@ def gaps_module():
 
 
 def map_cases(m, check):
-    entries = [{"paths": ["cli/cmd_dump*"], "docs": ["docs/user-guide.md#copy"], "covers": ["havne-cli dump"]},
+    entries = [{"paths": ["cli/operation/cmd_dump*"], "docs": ["docs/user-guide.md#copy"], "covers": ["havne-cli dump"]},
                {"paths": ["core/include/ecuio/core.h"], "docs": ["docs/adr/*.md"]}]
     check("untouched", m.missing_docs(entries, ["core/src/x.cpp"]), [])
     check("doc changed too", m.missing_docs(entries, ["cli/operation/cmd_dump.cpp", "docs/user-guide.md"]), [])
