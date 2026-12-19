@@ -251,7 +251,7 @@ struct confirm_row {
     uint32_t id;
     uint32_t at;
     uint32_t needs = 0;
-    uint32_t behind = 0;
+    uint32_t behind{};
 };
 
 constexpr uint32_t kBehind = kDump | kWrites;
