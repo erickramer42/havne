@@ -345,8 +345,10 @@ def test_a_ctrl_c_held_by_a_collected_sessions_close_is_raised_after_it(kit, mon
     assert written_journal(kit)
 
 
-TERMINATE = """
-import signal, sys, threading, time, havne
+STARTED = """
+import atexit, signal, sys, threading, time
+atexit.register(print, "the first registered handler ran", flush=True)
+import havne
 plugin, store, folder, uri, phase, stop = sys.argv[1:]
 s = havne.Session(uri, plugin=havne.Plugin(plugin))
 with havne.ConsentStore(store) as c:
@@ -357,6 +359,8 @@ while s.conversation("pcm").state != "talking":
     time.sleep(0.05)
 run = s.flash("flash-code", folder, own_restore=True, parked=True, battery_support=True,
               may_unlock=True)
+"""
+TERMINATE = STARTED + """
 def send():
     while run.state().phase != phase:
         time.sleep(0.01)
@@ -365,18 +369,34 @@ threading.Thread(target=send, daemon=True).start()
 run.wait(60)
 print("not ended")
 """
+AT_EXIT = STARTED + """
+while run.state().phase != phase:
+    time.sleep(0.01)
+sent = getattr(signal, stop)
+before = signal.getsignal(sent)
+def send():
+    while signal.getsignal(sent) is before:
+        time.sleep(0.01)
+    signal.raise_signal(sent)
+threading.Thread(target=send, daemon=True).start()
+sys.exit(7)
+"""
+
+
+def spawn(kit, script, phase, stop):
+    package = os.path.dirname(os.path.dirname(havne.__file__))
+    for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package, **SLOW}.items():
+        kit["env"].setenv(knob, value)
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    return subprocess.run([sys.executable, "-c", script, str(kit["file"]),
+                           str(kit["store"]), str(kit["folder"]), uri, phase, stop],
+                          capture_output=True, text=True, timeout=120)
 
 
 @pytest.mark.parametrize("stop", [s for s in STOPS if s != "SIGINT"])
 @pytest.mark.parametrize("phase", ["unlocking", "writing"])
 def test_a_terminate_signal_is_held_like_ctrl_c_only_past_the_first_erase(kit, stop, phase):
-    package = os.path.dirname(os.path.dirname(havne.__file__))
-    for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package, **SLOW}.items():
-        kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
-    done = subprocess.run([sys.executable, "-c", TERMINATE, str(kit["file"]),
-                           str(kit["store"]), str(kit["folder"]), uri, phase, stop],
-                          capture_output=True, text=True, timeout=120)
+    done = spawn(kit, TERMINATE, phase, stop)
     assert "not ended" not in done.stdout, done.stderr
     if phase == "writing":
         assert done.returncode == 128 + getattr(signal, stop), done.stderr
@@ -384,6 +404,13 @@ def test_a_terminate_signal_is_held_like_ctrl_c_only_past_the_first_erase(kit, s
     else:
         assert done.returncode not in (0, 1, 128 + getattr(signal, stop)), done.stderr
         assert "WriteHeldWarning" not in done.stderr
+
+
+def test_a_terminate_signal_held_by_the_close_at_exit_is_not_sent_again(kit):
+    done = spawn(kit, AT_EXIT, "writing", "SIGTERM")
+    assert done.returncode == 7, done.stderr
+    assert "the first registered handler ran" in done.stdout, done.stderr
+    assert "WriteHeldWarning" in done.stderr and written_journal(kit), done.stderr
 
 
 def test_a_close_past_the_first_erase_skips_the_ignition_off_question(kit):

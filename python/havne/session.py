@@ -19,6 +19,7 @@
 # Recorder holds no session, and the session holds its streams weakly (a
 # stream holds its session, so a script that keeps one keeps the other).
 
+import atexit
 import ctypes
 import logging
 import threading
@@ -346,6 +347,7 @@ class Session(_Talk, _Run, _Focus):
         check(lib.ecuio_session_create(utf8(uri), ctypes.byref(self._s)), "ecuio_session_create")
         self._finalizer = weakref.finalize(self, _close_session, self._s, self._queues,
                                            self._recorders)
+        _watch_exit()
         own_session(self._s)
         self._mark = object()
         self._names = self._read_names()
@@ -935,5 +937,23 @@ def _close_session(s, queues, recorders):
     lib.ecuio_session_destroy(s)
     for r in recorders:
         r.close()
-    if isinstance(held, (KeyboardInterrupt, SystemExit)) and not weakref.finalize._shutdown:
+    if isinstance(held, (KeyboardInterrupt, SystemExit)) and not _exit["exiting"]:
         keep_after(held)
+
+
+_exit = {"watched": False, "exiting": False}
+
+
+def _mark_exiting():
+    _exit["exiting"] = True
+
+
+def _watch_exit():
+    """Marks the interpreter's exit from an atexit handler registered
+    once, after a session's weakref.finalize: atexit runs last in first
+    out, so the mark is set before finalize's exit pass closes a session
+    left open, and a signal held by that close is not sent again to end
+    the process mid-atexit, skipping the handlers after it"""
+    if not _exit["watched"]:
+        _exit["watched"] = True
+        atexit.register(_mark_exiting)
