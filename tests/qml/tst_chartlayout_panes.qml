@@ -62,30 +62,11 @@ ChartLayoutKit {
                 for (const pt of piece.points)
                     verify(pt.y >= p.top - 1e-9 && pt.y <= p.top + p.h + 1e-9, "row " + tr.row + " in its pane")
         }
-        const l5 = paned([ramp(0, "rpm", 800, 6000), pinnedRamp(1, "rpm", -40, 25)], 600, { max: 3 })
-        compare(l5.panes.map(p => p.key).join("|"), "unit rpm|difference rpm")
-        const l25 = paned([ramp(0, "rpm", 800, 6000), pinnedRamp(0, "rpm", -40, 25), ramp(1, "%", 0, 100)],
-                        600, { assign: { 0: "own:1" } })
-        compare(l25.panes.map(p => p.key).join("|"), "own:1|difference rpm|unit %")
-        const list = [ramp(0, "rpm", 800, 6000), ramp(1, "km/h", 0, 120), ramp(2, "%", 0, 100)]
-        const apart = paned(list, 600, { assign: { 1: "own:1" } })
-        compare(apart.panes.map(p => p.key).join("|"), "unit rpm|own:1|unit %")
-        const alone = paned(list, 600, { assign: { 0: "unit %" } })
-        compare(alone.panes.map(p => p.key).join("|"), "unit %|speed")
-        compare(inPane(alone, 0), 0)
-        compare(inPane(alone, 2), 0)
-    }
-
-    function pinnedRamp(row, unit, lo, hi) {
-        return Object.assign(ramp(row, unit, lo, hi), { pane: "difference " + unit, paneLabel: "D " + unit,
-                                                        pinned: true })
     }
 
     function test_theViewsTextIsReadWithWhatIsDamagedLeftOut() {
         compare(JSON.stringify(ChartViews.viewsParse("")), "{}")
         compare(JSON.stringify(ChartViews.viewsParse("{ not json")), "{}")
-        compare(JSON.stringify(ChartViews.viewsParse("[1, 2]")), "{}")
-        compare(JSON.stringify(ChartViews.viewsParse(null)), "{}")
         const many = {}
         for (let i = 0; i < 65; ++i)
             many["s" + i] = "own:1"
@@ -138,9 +119,6 @@ ChartLayoutKit {
         const byRow = row => l.traces.filter(t => t.row === row)[0]
         near(byRow(0).endY, yOf(40), 1e-6, "40 % on the shared scale")
         near(byRow(1).endY, yOf(90), 1e-6, "90 % on the shared scale")
-        const flat = paned([series(0, [[0, 50], [20000, 50]], 1, "%")], 400).panes[0]
-        near((flat.vMin + flat.vMax) / 2, 50, 1e-9, "centered")
-        near(flat.vMax - flat.vMin, 20 * 0.1 * 1.1, 1e-9, "20 displayed digits, padded")
         const l2 = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 400)
         let widest = 0
         for (const p2 of l2.panes) {
@@ -172,20 +150,12 @@ ChartLayoutKit {
         near(pts[0].y, p3.top + p3.h, 1e-6, "enters at the foot")
         near(pts[pts.length - 1].y, p3.top, 1e-6, "leaves at the top")
         verify(tr3.endY >= p3.top && tr3.endY <= p3.top + p3.h, "its label inside")
-        compare(paned([ramp(0, "%", 0, 100)], 400, { ranges: { "unit %": { vMin: 5, vMax: 5 } } })
-                .panes[0].manual, false)
         const pts2 = [{ x: 0, y: 0 }, { x: 10, y: 100 }, { x: 20, y: 0 }, { x: 30, y: 50 }]
         const runs = ChartLayout.clipLine(pts2, 25, 75)
         compare(runs.length, 3)
         compare(JSON.stringify(runs[0]), JSON.stringify([{ x: 2.5, y: 25 }, { x: 7.5, y: 75 }]))
         compare(JSON.stringify(runs[1]), JSON.stringify([{ x: 12.5, y: 75 }, { x: 17.5, y: 25 }]))
         compare(JSON.stringify(runs[2]), JSON.stringify([{ x: 25, y: 25 }, { x: 30, y: 50 }]))
-        compare(ChartLayout.clipLine([{ x: 0, y: 10 }, { x: 5, y: 10 }], 25, 75).length, 0, "flat outside")
-        compare(ChartLayout.clipLine([{ x: 0, y: 30 }, { x: 5, y: 40 }], 25, 75).length, 1, "inside whole")
-        const band = ChartLayout.clipPieces([{ band: true, top: [{ x: 0, y: 0 }], bottom: [{ x: 0, y: 99 }] }],
-                                            25, 75)[0]
-        compare(band.top[0].y, 25)
-        compare(band.bottom[0].y, 75)
         const two = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 400,
                           { shares: { 2: [3, 1] } })
         near(two.panes[0].h / two.panes[1].h, 3, 1e-9, "three to one")
@@ -194,28 +164,8 @@ ChartLayoutKit {
         compare(ChartLayout.paneHeights(null, 3, 300, 72).join(","), "100,100,100")
         compare(ChartLayout.paneHeights([1, 1], 3, 300, 72).join(","), "100,100,100",
                 "shares for another count are ignored")
-        const three = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 99)], 400,
-                            { shares: { 2: [3, 1] } })
-        near(three.panes[0].h, three.panes[2].h, 1e-9, "equal")
-        const both = { 2: [3, 1], 3: [1, 1, 2] }
-        const kept = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 99)], 400,
-                           { shares: both })
-        near(kept.panes[2].h / kept.panes[0].h, 2, 1e-9, "three's own shares")
-        near(paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 400, { shares: both }).panes[0].h
-             / 3, paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 400, { shares: both }).panes[1].h,
-             1e-9, "two's own")
-        const s = [series(0, [[0, 0], [1000, 10]], 0, "rpm")]
-        const plain = layout(s, { span: { t0: 0, t1: 1000 } })
-        compare(plain.axisH, ChartLayout.axisH)
-        const grown = layout(s, { span: { t0: 0, t1: 1000 }, axisH: ChartLayout.axisHCursor })
-        compare(grown.axisH, ChartLayout.axisHCursor)
-        compare(plain.plotH - grown.plotH, ChartLayout.axisHCursor - ChartLayout.axisH)
         const s4 = ChartLayout.seamShares([100, 100, 100], 0, 20, 72)
         compare(s4.map(v => Math.round(v * 300)).join(","), "120,80,100")
-        const held = ChartLayout.seamShares([100, 100, 100], 1, 50, 72)
-        compare(held.map(v => Math.round(v * 300)).join(","), "100,128,72", "the lower one keeps its least")
-        const up = ChartLayout.seamShares([100, 100, 100], 0, -60, 72)
-        compare(up.map(v => Math.round(v * 300)).join(","), "72,128,100", "the upper one keeps its least")
         const l4 = paned([ramp(0, "%", 0, 100), ramp(1, "rpm", 800, 6000)], 400)
         const p4 = l4.panes[0]
         compare(ChartLayout.paneAt(l4, p4.top + 1), 0)

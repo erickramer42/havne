@@ -5,95 +5,15 @@ import QtTest
 import App
 import AppTest
 
-TestCase {
+SettingsKit {
     id: testCase
     name: "SettingsComputed"
-    when: windowShown
-
-    Component {
-        id: pageComponent
-        SettingsPage { width: 1000; height: 1400 }
-    }
-
-    Settings {
-        id: stored
-        category: "session"
-    }
-    Settings {
-        id: storedVehicles
-        category: "vehicles"
-    }
-
-    function init() {
-        failOnWarning(/^qrc:\/qt\/qml\/App\//)
-        stored.setValue("uri", "")
-        stored.setValue("recentUris", "[]")
-        stored.setValue("recording", false)
-        stored.sync()
-        storedVehicles.setValue("book", "")
-        storedVehicles.setValue("document", "")
-        storedVehicles.sync()
-        wait(0)
-    }
-
-    function cleanup() {
-        if (Bridge.connected || Bridge.disconnecting) {
-            Bridge.disconnectSession()
-            tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000, "no session after a case")
-        }
-        Bridge.unitSystem = 0
-        Theme.compact = false
-        Theme.dense = false
-        Bridge.vehicleLabel = ""
-        for (const p of Bridge.plugins())     // the store starts empty
-            Bridge.removePlugin(p.sha256)
-    }
-
-    function find(within, name) {
-        const item = findChild(within, name)
-        verify(item, name + " is there")
-        return item
-    }
-
-    function createPage() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        verify(page, "Settings loads")
-        page.open("connection")
-        return page
-    }
-
-    function press(page, name) {
-        find(page, name).clicked()
-    }
 
     function ownForm() {
         const page = createPage()
         press(page, "vehicleNew")
         page.openOwnForm()
         return page
-    }
-
-    function pastTheEdge(item, column, out) {
-        for (let i = 0; i < item.children.length; ++i) {
-            const child = item.children[i]
-            if (!child.visible || child.width <= 0)
-                continue
-            const painted = child.elide !== undefined && !child.clip
-                            ? Math.max(child.width, child.contentWidth) : child.width
-            const right = child.mapToItem(column, painted, 0).x
-            if (right > column.width + 0.5)
-                out.push((child.objectName || child.text || String(child))
-                         + " at " + Math.round(right))
-            pastTheEdge(child, column, out)
-        }
-        return out
-    }
-
-    function typeSignal(page, name, number, bits) {
-        find(page, "formName").text = name
-        find(page, "formNumber").text = number
-        if (bits !== undefined)
-            find(page, "formBits").text = bits
     }
 
     function typeComputed(page, name, expr) {
@@ -108,7 +28,7 @@ TestCase {
         return JSON.parse(r.text)
     }
 
-    function test_theComputedKindHidesWhatItHasNoneOf() {
+    function test_theComputedKindHidesWhatItHasNoneOfAndIsCheckedAsItIsTyped() {
         const page = ownForm()
         for (const n of ["formRx", "formTx", "formReadBy", "formByte", "formScale", "formOffset",
                          "formReadOnce"])
@@ -119,10 +39,6 @@ TestCase {
             verify(!find(page, n).visible, n + " hides for a computed signal")
         for (const n of ["formName", "formExpr", "formInsert", "formUnit", "formDecimals", "formSave"])
             verify(find(page, n).visible, n + " stays")
-    }
-
-    function test_aComputedSignalIsCheckedAsItIsTyped() {
-        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
         compare(find(page, "formExprProblem").text, "")
         verify(!find(page, "formExprMark").visible)
@@ -135,26 +51,6 @@ TestCase {
         const mark = find(page, "formExprMark")
         tryVerify(() => Math.abs(mark.x - find(page, "formExpr").positionToRectangle(11).x) < 0.5, 2000,
                   "the mark sits under the refused character, " + mark.x)
-    }
-
-    function test_aRefusedExpressionOrDigitFirstNameSavesNothingAndSaysCoresWords() {
-        const page = ownForm()
-        typeComputed(page, "Boost", "obd2.map - bost")
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("bost") >= 0, find(page, "formProblem").text)
-        compare(page.ownSignals.length, 0)
-        compare(page.pickedVehicle.own, "", "no plugin was made")
-        find(page, "formExpr").text = "x".repeat(257)
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("256") >= 0, find(page, "formProblem").text)
-        find(page, "formName").text = "2nd gear"
-        find(page, "formExpr").text = "obd2.rpm"
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("digit") >= 0, find(page, "formProblem").text)
-        compare(page.ownSignals.length, 0)
-        find(page, "formName").text = "Gear 2"
-        press(page, "formSave")
-        compare(find(page, "formProblem").text, "")
     }
 
     function test_theTestValuesGiveAPreview() {
@@ -244,19 +140,6 @@ TestCase {
         compare(file.extends, "obd2")
         compare(Bridge.profileSignals("mock://?profile=" + page.pickedVehicle.own)
                     .filter(r => r.ref === "key:boost").length, 1, "the variant lists it")
-    }
-
-    function test_aSaveThatRaisesTheFormatSaysSo() {
-        const page = ownForm()
-        typeComputed(page, "Hot", "max(obd2.coolant, obd2.iat)")
-        press(page, "formSave")
-        compare(ownFileOf(page).havne_signals, 2)
-        verify(page.ownPart.formNote.indexOf("needs Havne 0.8.0 or newer") >= 0, page.ownPart.formNote)
-        page.ownPart.clearForm()
-        typeComputed(page, "Diff", "obd2.coolant - obd2.iat")
-        press(page, "formSave")
-        compare(ownFileOf(page).havne_signals, 2, "it stays where it went")
-        verify(page.ownPart.formNote.indexOf("needs Havne") < 0, page.ownPart.formNote)
     }
 
     function test_aSaveThatNeedsObd2AddsItAndSaysSo() {

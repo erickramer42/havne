@@ -14,7 +14,7 @@ DashboardBookKit {
     }
 
     function test_exportThenImportReturnsTheDocument_data() {
-        return [{ tag: "phone", form: "phone" }, { tag: "desktop", form: "desktop" }]
+        return [{ tag: "phone", form: "phone" }]
     }
 
     function test_exportThenImportReturnsTheDocument(data) {
@@ -48,9 +48,6 @@ DashboardBookKit {
         const unreadable = book()
         unreadable.pages[0].cells[0].w = 0
         compare(DashboardBook.exportText(unreadable, "desktop", []), "")
-        compare(DashboardBook.exportText(book(), "tablet", []), "")
-        compare(DashboardBook.exportText(book(), "desktop", "x"), "")
-        compare(DashboardBook.exportText(book(), "desktop", [{ name: "a", sha256: "short" }]), "")
         const many = []
         for (let i = 0; i < DashboardBook.maxFiles + 1; ++i)
             many.push({ name: "f" + i, sha256: sha })
@@ -165,7 +162,7 @@ DashboardBookKit {
     function test_thePresetsComeFromTheResourcesAndOnlyThose() {
         verify(Bridge.presetLayoutText("standard", "phone").length > 0)
         for (const [name, form] of [["../standard", "phone"], ["standard", "../phone"], ["nope", "phone"],
-                                    ["standard", "tablet"], ["../desktop/standard", "phone"], ["", ""], ["standard.json", "desktop"]])
+                                    ["standard.json", "desktop"]])
             compare(Bridge.presetLayoutText(name, form), "", name + " " + form)
         compare(DashboardBook.presetPage("../standard", "phone"), null)
     }

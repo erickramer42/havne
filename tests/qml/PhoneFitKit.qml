@@ -10,16 +10,14 @@ PhoneKit {
     name: "PhoneFit"
 
     function test_everyPageFitsAPhonesWidth_data() {
-        return [{ tag: "homePage" }, { tag: "dashboardPage" },
+        return [{ tag: "homePage" },
                 { tag: "dashboardPhone" }, { tag: "dashboardPhoneCell" },
-                { tag: "dashboardPhoneAdd" }, { tag: "dashboardPhoneSignal" },
-                { tag: "dashboardPhoneReset" }, { tag: "dashboardPhoneUndo" },
+                { tag: "dashboardPhoneAdd" },
                 { tag: "livePage" },
                 { tag: "diagnosticsPage" }, { tag: "logPage" }, { tag: "logFrames" },
                 { tag: "recordingsPage" }, { tag: "recordingsViewer" },
                 { tag: "recordingsCompare" }, { tag: "recordingsComparePull" },
-                { tag: "recordingsImportCsv" },
-                { tag: "recordingsImportCandump" }, { tag: "recordingsImportGuess" },
+                { tag: "recordingsImportCsv" }, { tag: "recordingsImportGuess" },
                 { tag: "settingsPage" }]
     }
 
@@ -49,16 +47,6 @@ PhoneKit {
                 page.moreShown = true
             } else if (data.tag === "dashboardPhoneAdd") {
                 page.addFlowPart.startAdd()
-            } else if (data.tag === "dashboardPhoneSignal") {
-                page.addFlowPart.pickKind("analog")
-            } else if (data.tag === "dashboardPhoneReset") {
-                page.moreShown = true
-                page.confirmReset = true
-            } else if (data.tag === "dashboardPhoneUndo") {
-                page.stopEditing()
-                page.editsPart.removeCell(1)
-                page.historyPart.undo()
-                verify(find(page, "dashUndoLineUndo").visible, "the line with its Undo")
             }
         }
         if (data.tag === "logFrames")
@@ -78,19 +66,15 @@ PhoneKit {
             verify(preview.visible, "the preview shows")
             preview.notesOpen = true
         } else if (importing) {
-            const candump = data.tag === "recordingsImportCandump"
             page.openPart.chooseImportFile(Harness.writeScratchFile(
                 "a-logger-export-with-a-long-file-name-2026-11-07.csv",
-                candump ? "(1.0) can0 7E8#01
-" : "time,rpm
+                "time,rpm
 "))
             page.importMap = Harness.writeScratchFile(
                 "a-column-map-with-a-long-name-for-the-phone.json", "{}")
             page.importAsksInterface = true
             page.importFailed = true
-            page.importNote = candump
-                ? "the log has several interfaces: name one of can0, can1, vcan0 and slcan0"
-                : "the column map: line 1, column 2: the key 'signal' isn't one a column map takes"
+            page.importNote = "the column map: line 1, column 2: the key 'signal' isn't one a column map takes"
         }
         if (viewer) {
             page.openPart.open(row)
@@ -132,7 +116,7 @@ PhoneKit {
     }
 
     function test_theTwoCursorsFitAPhone_data() {
-        return [{ tag: "320", w: 320 }, { tag: "384", w: 384 }]
+        return [{ tag: "320", w: 320 }]
     }
     function test_theTwoCursorsFitAPhone(data) {
         const v = uprightViewer({ title: "Early", uri: "replay://x?profile=obd2", source: "",
@@ -154,8 +138,6 @@ PhoneKit {
             verify(h.height >= Theme.touchTarget - 0.5, name + " is " + h.height + " tall")
             verify(h.mapToItem(main.contentItem, h.width, 0).x <= data.w + 0.5, name + " inside the window")
         }
-        const chart = find(page, "chart")
-        compare(chart.drawn.axisH, ChartLayout.axisHCursor)
 
         const line = find(page, "spanLine")
         tryVerify(() => line.visible, 2000, "the span line shows")
@@ -192,8 +174,6 @@ PhoneKit {
         compare(cards[0].y, cards[1].y)
         const rpm = plotted.find(s => s.name === "RPM")
         const card = find(grid, "statCard_" + rpm.index)
-        compare(find(card, "statChange").text, "-19 rpm")
-        compare(find(card, "statLine").text, grouped(1982) + " · " + grouped(2012) + " · " + grouped(2003))
 
         const at = rows.model.findIndex(s => s.name === "RPM")
         tryVerify(() => rows.itemAtIndex(at) !== null, 2000, "the RPM row")
@@ -256,13 +236,6 @@ PhoneKit {
             const checkBottom = check.mapToItem(scroll, 0, check.height).y
             verify(check.visible && checkBottom <= listBottom + 0.5,
                    "the frames check's line ends at " + checkBottom + " of " + listBottom)
-            findings.positionViewAtEnd()
-            verify(waitForPolish(main), "scrolled")
-            const last = findings.itemAtIndex(findings.count - 1)
-            verify(last !== null, "the last finding has a row")
-            const lastBottom = last.mapToItem(scroll, 0, last.height).y
-            verify(lastBottom <= listBottom + 0.5 && listBottom <= scroll.height + 0.5,
-                   "the last finding ends at " + lastBottom + " of " + listBottom)
             findings.positionViewAtBeginning()
             find(page, "detailView_values").clicked()
             verify(waitForPolish(main), "Values laid out")

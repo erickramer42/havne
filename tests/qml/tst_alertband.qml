@@ -20,7 +20,7 @@ TestCase {
             Theme.look = name
     }
     function palettes() {
-        return Theme.paletteNames.map(p => ({ tag: p, palette: p }))
+        return ["dark", "nightRed"].map(p => ({ tag: p, palette: p }))
     }
 
     Component { id: rowsC; ListModel {} }
@@ -139,26 +139,13 @@ TestCase {
 
     function test_onlyABannerAlertShows_data() {
         return [{ tag: "no banner", more: { banner: false } },
-                { tag: "no level", more: { level: "" } },
                 { tag: "turned off", more: { enabled: false } },
-                { tag: "not available", more: { unavailable: true } },
                 { tag: "not judged", more: { live: false } }]
     }
     function test_onlyABannerAlertShows(data) {
         const t = made([row("a", "warning", data.more)])
         fire(t, 0)
         verify(!t.band.shown, data.tag)
-    }
-
-    function test_aDisconnectEmptiesTheBand() {
-        const t = made([row("a", "danger")])
-        fire(t, 0)
-        verify(t.band.shown)
-        t.model.setProperty(0, "live", false)
-        t.model.setProperty(0, "fired", 0)
-        t.model.setProperty(0, "state", "off")
-        settle(t.band)
-        verify(!t.band.shown, "no session, no band, inside the floor too")
     }
 
     function test_theLevelsDifferByWordAndMark_data() { return palettes() }

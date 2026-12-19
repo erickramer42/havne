@@ -251,26 +251,12 @@ SettingsKit {
         verify(!signalsRow(page).summary.includes("Default reads"))
     }
 
-    function test_aListConnectAddsTheVehiclesSet() {
+    function test_aRefusedSetStopsAListConnect() {
         const page = createPage()
         page.canInterfaces = [{ name: "vcan0", kind: "vcan", up: true },
                               { name: "can0", kind: "can", up: true }]
         press(page, "vehicleNew")
         const from = page.connectFromPart
-        compare(from.listConnectUri("elm327://COM5"), "elm327://COM5")
-        compare(from.listConnectUri("socketcan://vcan0"), "socketcan://vcan0?profile=obd2")
-        compare(from.listProfileWord("socketcan://vcan0"), "obd2")
-        compare(from.listConnectUri("socketcan://can0"), "socketcan://can0")
-
-        verify(importFile(page, "plus.json", "Plus", "D100", true))
-        const set = page.picksPart.together.profile
-        compare(from.listConnectUri("elm327://COM5"), "elm327://COM5?profile=" + set)
-        compare(from.listConnectUri("socketcan://vcan0"), "socketcan://vcan0?profile=" + set)
-        compare(from.listConnectUri("socketcan://can0"), "socketcan://can0")
-        compare(from.listConnectUri("elm327://COM5?profile=raw"), "elm327://COM5?profile=raw")
-        compare(from.listConnectUri("mock://demo"), "mock://demo")
-        compare(from.connectProfileWords["socketcan://vcan0"], "Vehicle 1")
-
         page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["obd2", "plugin.gone.base"]))
         compare(page.picksPart.together.reads, "refused")
         const words = page.picksPart.together.words

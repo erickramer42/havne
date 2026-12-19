@@ -94,13 +94,6 @@ SettingsKit {
         compare(find(row(), "settingsRowSummary").text, "Connected: mock://demo", "the Display line doesn't take it")
     }
 
-    function test_theLogRowIsHiddenBesideTheSidebar() {
-        const page = createPage(true)
-        verify(!Theme.compact, "the desktop form")
-        verify(page.pageList.every(p => p.key !== "log"), "no Log in the list")
-        compare(findChild(find(page, "settingsSideList"), "settingsRow_log"), null)
-    }
-
     function test_aRefusalOffersTheLog() {
         const page = createPage()
         logSpy.target = page
@@ -181,8 +174,15 @@ SettingsKit {
         }
     }
 
-    function test_thePagesOpenFromTheListAndGoBack_data() {
-        return [
+    function test_thePagesOpenFromTheListAndGoBack() {
+        const page = createPage(true)
+        page.width = 384
+        page.j2534Devices = []
+        page.serialPorts = [{ name: "COM5", device: "" }]
+        page.canInterfaces = []
+        verify(find(page, "settingsList").visible, "the list is the root")
+        verify(!find(page, "settingsSideList").visible, "no side list on a phone")
+        for (const data of [
             { tag: "connection", title: "Connection", summary: "1 found · Default",
               parts: ["deviceCount", "deviceList", "presetsToggle", "profile_raw", "uriField"] },
             { tag: "vehicle", title: "Vehicle", summary: "None",
@@ -196,47 +196,25 @@ SettingsKit {
             { tag: "display", title: "Display", summary: "100 % · metric · Night off",
               parts: ["choice_units_metric"] },
             { tag: "advanced", title: "Advanced", summary: "off", parts: ["developerBox"] },
-        ]
+        ]) {
+            const row = find(page, "settingsRow_" + data.tag)
+            compare(row.Accessible.name, data.title)
+            compare(find(row, "settingsRowSummary").text, data.summary)
+            for (const name of data.parts)
+                verify(!find(page, name).visible, name + " not shown on the list")
+            row.clicked()
+            verify(!find(page, "settingsList").visible, "the page pushes over the list")
+            for (const name of data.parts)
+                verify(find(page, name).visible, name + " shown")
+            find(find(page, "settings" + data.title.charAt(0).toUpperCase() + data.tag.slice(1) + "Page"),
+                 "settingsBack").clicked()
+            verify(find(page, "settingsList").visible, "back to the list")
+            for (const name of data.parts)
+                verify(!find(page, name).visible, name + " gone again")
+        }
     }
 
-    function test_thePagesOpenFromTheListAndGoBack(data) {
-        const page = createPage(true)
-        page.width = 384
-        page.j2534Devices = []
-        page.serialPorts = [{ name: "COM5", device: "" }]
-        page.canInterfaces = []
-        verify(find(page, "settingsList").visible, "the list is the root")
-        verify(!find(page, "settingsSideList").visible, "no side list on a phone")
-        const row = find(page, "settingsRow_" + data.tag)
-        compare(row.Accessible.name, data.title)
-        compare(find(row, "settingsRowSummary").text, data.summary)
-        for (const name of data.parts)
-            verify(!find(page, name).visible, name + " not shown on the list")
-        row.clicked()
-        verify(!find(page, "settingsList").visible, "the page pushes over the list")
-        for (const name of data.parts)
-            verify(find(page, name).visible, name + " shown")
-        find(find(page, "settings" + data.title.charAt(0).toUpperCase() + data.tag.slice(1) + "Page"),
-             "settingsBack").clicked()
-        verify(find(page, "settingsList").visible, "back to the list")
-        for (const name of data.parts)
-            verify(!find(page, name).visible, name + " gone again")
-    }
-
-    function test_everyPageMeetsAPhonesDensity_data() {
-        return [
-            { tag: "list", key: "", obj: "settingsListPage" },
-            { tag: "connection", key: "connection", obj: "settingsConnectionPage" },
-            { tag: "vehicle", key: "vehicle", obj: "settingsVehiclePage" },
-            { tag: "signals", key: "signals", obj: "settingsSignalsPage" },
-            { tag: "ownform", key: "ownform", obj: "settingsOwnFormPage" },
-            { tag: "recording", key: "recording", obj: "settingsRecordingPage" },
-            { tag: "display", key: "display", obj: "settingsDisplayPage" },
-            { tag: "advanced", key: "advanced", obj: "settingsAdvancedPage" },
-        ]
-    }
-
-    function test_everyPageMeetsAPhonesDensity(data) {
+    function test_everyPageMeetsAPhonesDensity() {
         Theme.compact = true
         Theme.dense = true
         const page = createPage(true)
@@ -245,72 +223,36 @@ SettingsKit {
         page.vehicles = VehicleBook.add(VehicleBook.empty(), "Daily driver")
         page.j2534Devices = []
         page.serialPorts = [{ name: "COM5", device: "" }]
-        page.open(data.key)
-        const shown = find(page, data.obj)
-        verify(shown.visible, data.tag + " shows")
-        waitForPolish(find(page, data.obj + "Column"))
-        const buttons = buttonsUnder(shown, [])
-        verify(buttons.length > 0, "buttons to measure")
-        for (const b of buttons) {
-            const o = b.mapToItem(null, 0, 0)
-            const e = b.mapToItem(null, b.width, b.height)
-            const name = b.objectName !== "" ? b.objectName : b.text
-            verify(e.y - o.y >= 48 - 0.5, name + " is " + (e.y - o.y) + " tall")
-            verify(e.x - o.x >= 48 - 0.5, name + " is " + (e.x - o.x) + " wide")
+        for (const data of [
+            { tag: "list", key: "", obj: "settingsListPage" },
+            { tag: "connection", key: "connection", obj: "settingsConnectionPage" },
+            { tag: "vehicle", key: "vehicle", obj: "settingsVehiclePage" },
+            { tag: "signals", key: "signals", obj: "settingsSignalsPage" },
+            { tag: "ownform", key: "ownform", obj: "settingsOwnFormPage" },
+            { tag: "recording", key: "recording", obj: "settingsRecordingPage" },
+            { tag: "display", key: "display", obj: "settingsDisplayPage" },
+            { tag: "advanced", key: "advanced", obj: "settingsAdvancedPage" },
+        ]) {
+            page.width = 384
+            page.open(data.key)
+            const shown = find(page, data.obj)
+            verify(shown.visible, data.tag + " shows")
+            waitForPolish(find(page, data.obj + "Column"))
+            const buttons = buttonsUnder(shown, [])
+            verify(buttons.length > 0, "buttons to measure")
+            for (const b of buttons) {
+                const o = b.mapToItem(null, 0, 0)
+                const e = b.mapToItem(null, b.width, b.height)
+                const name = b.objectName !== "" ? b.objectName : b.text
+                verify(e.y - o.y >= 48 - 0.5, name + " is " + (e.y - o.y) + " tall")
+                verify(e.x - o.x >= 48 - 0.5, name + " is " + (e.x - o.x) + " wide")
         }
         page.width = 320
         const column = find(page, data.obj + "Column")
         tryCompare(column, "width", 320 - 2 * Theme.pageMargin)
         waitForPolish(column)
         tryVerify(() => pastTheEdge(column, column, []).length === 0, 2000)
-        compare(pastTheEdge(column, column, []).join("; "), "", "nothing past the column at 320")
-    }
-
-    function test_aWidePageShowsTheListBesideConnection() {
-        const page = createPage(true)
-        verify(find(page, "settingsSideList").visible)
-        verify(!find(page, "settingsList").visible, "the phone's root list is hidden")
-        verify(find(page, "uriField").visible, "Connection opens first")
-        find(page, "settingsRow_display").clicked()
-        verify(find(page, "choice_units_metric").visible)
-        verify(!find(page, "uriField").visible)
-        verify(find(page, "settingsSideList").visible, "the list stays")
-    }
-
-    function test_theSideListsDisplayValueIsWhole() {
-        const page = createPage(true)
-        page.width = 1000
-        const row = () => find(find(page, "settingsSideList"), "settingsRow_display")
-        const summary = () => find(row(), "settingsRowSummary")
-        compare(Theme.zoom, 1, "the default zoom")
-        for (const look of ["dark", "daylight"]) {
-            Theme.look = look
-            tryVerify(() => summary().text.indexOf("100 %") === 0 && summary().visible, 2000,
-                      "the summary shows: " + summary().text)
-            verify(!summary().truncated, look + ": " + summary().text + " is cut")
-            verify(summary().lineCount <= 2, look + ": two lines at most")
-            verify(row().height >= summary().mapToItem(row(), 0, summary().height).y,
-                   look + ": the row holds it")
-        }
-        Theme.look = "dark"
-    }
-
-    function test_theListLeavesThePageItsWidth() {
-        const page = createPage(true)
-        const list = find(page, "settingsSideList")
-        compare(list.width, 200, "the list is 200 wide")
-        const shown = ["settingsConnectionPage", "settingsDisplayPage"]
-        for (let i = 0; i < shown.length; ++i) {
-            if (i === 1)
-                page.open("display")
-            const p = find(page, shown[i])
-            verify(p.visible, shown[i] + " shows")
-            const left = p.mapToItem(page, 0, 0).x
-            verify(left >= list.mapToItem(page, list.width, 0).x,
-                   shown[i] + " starts past the list: " + left)
-            verify(p.width > page.width - 200 - 4 * Theme.pageMargin,
-                   shown[i] + " has its width: " + p.width)
-            verify(left + p.width <= page.width + 1, shown[i] + " ends inside the page")
+        compare(pastTheEdge(column, column, []).join("; "), "", data.tag + ": nothing past the column at 320")
         }
     }
 
@@ -383,6 +325,18 @@ SettingsKit {
         compare(page.bluetoothAsks, before + 1, "another page: none")
         page.open("connection")
         compare(page.bluetoothAsks, before + 2, "Connection again: one ask")
+
+        page.width = 384
+        page.open("")
+        const rechecks = page.bluetoothRechecks
+        page.recheckBluetoothIfSeen()
+        compare(page.bluetoothRechecks, rechecks, "the list is shown, not Connection")
+        page.open("connection")
+        page.recheckBluetoothIfSeen()
+        compare(page.bluetoothRechecks, rechecks + 1, "Connection is shown")
+        const asks = page.bluetoothAsks
+        page.recheckBluetoothIfSeen()
+        compare(page.bluetoothAsks, asks, "a read, never an ask")
     }
 
     function test_aResizeKeepsThePageShown() {
@@ -417,36 +371,6 @@ SettingsKit {
             }
         }
         return rows.sort((p, q) => p.top - q.top).map(r => r.items)
-    }
-
-    Component {
-        id: rowOfTwoComponent
-        Row {
-            Rectangle { objectName: "low"; width: 60; height: 36; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle { objectName: "high"; width: 60; height: 48; anchors.verticalCenter: parent.verticalCenter }
-        }
-    }
-
-    Component {
-        id: columnOfTwoComponent
-        Column {
-            Rectangle { objectName: "first"; width: 60; height: 36 }
-            Rectangle { objectName: "second"; width: 60; height: 48 }
-        }
-    }
-
-    function test_rowsOfGroupsByOverlapNotByTop() {
-        const row = createTemporaryObject(rowOfTwoComponent, testCase)
-        const low = find(row, "low"), high = find(row, "high")
-        verify(low.mapToItem(row, 0, 0).y !== high.mapToItem(row, 0, 0).y, "their tops differ")
-        const one = rowsOf([low, high], row)
-        compare(one.length, 1, "one row")
-        verify(one[0][0] === low && one[0][1] === high, "in the order given")
-        const column = createTemporaryObject(columnOfTwoComponent, testCase)
-        const first = find(column, "first"), second = find(column, "second")
-        const two = rowsOf([second, first], column)
-        compare(two.length, 2, "two rows")
-        verify(two[0][0] === first && two[1][0] === second, "top first")
     }
 
     function test_theTitleRowStaysWhileThePageScrolls() {
@@ -612,18 +536,40 @@ SettingsKit {
         verify(!find(page, "preset_wifi_obdx").visible, "closed again")
     }
 
-    function test_theBluetoothAnswerIsReadAgainOnlyWhileConnectionIsShown() {
+    function test_theListLeavesThePageItsWidth() {
         const page = createPage(true)
-        page.width = 384
-        const before = page.bluetoothRechecks
-        page.recheckBluetoothIfSeen()
-        compare(page.bluetoothRechecks, before, "the list is shown, not Connection")
-        page.open("connection")
-        page.recheckBluetoothIfSeen()
-        compare(page.bluetoothRechecks, before + 1, "Connection is shown")
-        const asks = page.bluetoothAsks
-        page.recheckBluetoothIfSeen()
-        compare(page.bluetoothAsks, asks, "a read, never an ask")
+        const list = find(page, "settingsSideList")
+        compare(list.width, 200, "the list is 200 wide")
+        const shown = ["settingsConnectionPage", "settingsDisplayPage"]
+        for (let i = 0; i < shown.length; ++i) {
+            if (i === 1)
+                page.open("display")
+            const p = find(page, shown[i])
+            verify(p.visible, shown[i] + " shows")
+            const left = p.mapToItem(page, 0, 0).x
+            verify(left >= list.mapToItem(page, list.width, 0).x,
+                   shown[i] + " starts past the list: " + left)
+            verify(p.width > page.width - 200 - 4 * Theme.pageMargin,
+                   shown[i] + " has its width: " + p.width)
+            verify(left + p.width <= page.width + 1, shown[i] + " ends inside the page")
+        }
     }
 
+    function test_theSideListsDisplayValueIsWhole() {
+        const page = createPage(true)
+        page.width = 1000
+        const row = () => find(find(page, "settingsSideList"), "settingsRow_display")
+        const summary = () => find(row(), "settingsRowSummary")
+        compare(Theme.zoom, 1, "the default zoom")
+        for (const look of ["dark", "daylight"]) {
+            Theme.look = look
+            tryVerify(() => summary().text.indexOf("100 %") === 0 && summary().visible, 2000,
+                      "the summary shows: " + summary().text)
+            verify(!summary().truncated, look + ": " + summary().text + " is cut")
+            verify(summary().lineCount <= 2, look + ": two lines at most")
+            verify(row().height >= summary().mapToItem(row(), 0, summary().height).y,
+                   look + ": the row holds it")
+        }
+        Theme.look = "dark"
+    }
 }

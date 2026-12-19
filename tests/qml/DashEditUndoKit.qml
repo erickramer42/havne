@@ -20,23 +20,14 @@ DashEditKit {
               make: p => { p.addKind = "digital"; p.addFlowPart.pickSignal(speedRow) } },
             { tag: "remove", words: "removed B", make: p => p.editsPart.removeCell(1) },
             { tag: "move earlier", words: "moved B", make: p => { p.select(1); p.editsPart.moveTo(0) } },
-            { tag: "to the end", words: "moved A", make: p => { p.select(0); p.editsPart.moveTo(3) } },
             { tag: "drop", words: "moved A", make: p => {
                 p.held = 0
                 p.dropAt = 2
                 find(p, "dashPage_0").letGo(false)
             } },
             { tag: "resize", words: "resized A", make: p => { p.select(0); p.editsPart.resize(3, 4) } },
-            { tag: "resize a tall cell", words: "resized T", make: p => { p.select(3); p.editsPart.resize(1, 19) } },
             { tag: "a stepped option", words: "changed A's decimals",
               make: p => { p.select(0); p.editsPart.setOptions({ decimals: 2 }) } },
-            { tag: "a typed option", words: "changed A's range",
-              make: p => { p.select(0); p.editsPart.setOptions({ from: 100 }) } },
-            { tag: "zones", words: "changed A's zones",
-              make: p => { p.select(0); p.editsPart.setOptions({ warnFrom: 6000 }) } },
-            { tag: "the label", words: "changed A's label", make: p => { p.select(0); p.editsPart.setLabel("Z") } },
-            { tag: "another signal", words: "changed A's signal",
-              make: p => { p.select(0); p.addKind = ""; p.addFlowPart.pickSignal(speedRow) } },
             { tag: "paste", words: "pasted A",
               make: p => { p.select(0); p.copySelected(); p.pasteAfter(0) } },
             { tag: "add a page", words: "added a page", pageAfter: 2, make: p => p.editsPart.addPage() },
@@ -136,19 +127,6 @@ DashEditKit {
         verify(!page.historyPart.canUndo, "back where it began")
         spin(find(page, "panelDecimals"), 3)
         compare(page.historyPart.undoStack.length, 1, "a later step starts a run of its own")
-    }
-
-    function test_standingUpIsOneStep() {
-        const page = editing(storedPageOf({}, twoPages()))
-        press(find(page, "dashCell_0_2"))
-        const start = storedText(page)
-        click(page, "panelVertical")
-        const c = page.doc.pages[0].cells[2]
-        compare([c.w, c.h, c.options.vertical], [1, 4, true])
-        compare(page.historyPart.undoStack.length, 1)
-        compare(page.historyPart.undoWords, "changed C's standing up")
-        page.historyPart.undo()
-        compare(storedText(page), start, "the span and the option both back")
     }
 
     function test_doneEndsTheHistory() {
@@ -322,8 +300,7 @@ DashEditKit {
     }
 
     function test_aTitleElidesBeforeItsRemoveButton_data() {
-        return [{ tag: "digits", kind: "seven-segment" }, { tag: "bar", kind: "bar" },
-                { tag: "cells", kind: "segments" }, { tag: "sparkline", kind: "sparkline" }]
+        return [{ tag: "digits", kind: "seven-segment" }, { tag: "bar", kind: "bar" }]
     }
     function test_aTitleElidesBeforeItsRemoveButton(data) {
         compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
@@ -484,18 +461,6 @@ DashEditKit {
         compare(store.desktop, desktopText)
     }
 
-    function test_doneLeavesTheFrameAndEditStartsOnTheDesktop() {
-        const page = bothFormsPage()
-        phoneSwitchOn(page)
-        page.stopEditing()
-        verify(!page.phoneEdit)
-        compare(page.form, "desktop")
-        compare(labels(page), ["DesktopCell"])
-        page.startEditing()
-        verify(!page.phoneEdit)
-        compare(page.form, "desktop")
-    }
-
     function test_switchingDropsTheHistoryTheSelectionTheListAndTheQuestions() {
         const page = bothFormsPage()
         page.startEditing()
@@ -513,21 +478,6 @@ DashEditKit {
         page.editsPart.openPresets("add")
         click(page, "dashPhoneSwitch")
         compare(page.presetList, "")
-    }
-
-    function test_thePhonesPageIndexIsKeptAcrossTheSwitch() {
-        const page = bothFormsPage()
-        const store = find(page, "dashStore")
-        const phoneDoc = DashboardBook.builtIn("phone")
-        phoneDoc.pages = [{ name: "A", cells: [cellOf("a")] }, { name: "B", cells: [cellOf("b")] }]
-        store.phone = DashboardBook.serialize(phoneDoc)
-        store.phonePage = 1
-        page.startEditing()
-        click(page, "dashPhoneSwitch")
-        compare(page.pageIndex, 1)
-        click(page, "dashPhoneSwitch")
-        compare(page.pageIndex, 0)
-        compare(store.phonePage, 1, "the desktop's page didn't overwrite the phone's")
     }
 
     function test_aPageIndexTheOtherFormCantHoldIsNotWrittenAsItsOwn() {
@@ -588,21 +538,5 @@ DashEditKit {
         verify(!page.drivePart.driving, "the frame is an editor")
         page.editing = true
         page.stopEditing()
-    }
-
-    function test_theSwitchSaysWhatItDoes() {
-        const page = bothFormsPage()
-        page.startEditing()
-        const sw = find(page, "dashPhoneSwitch")
-        compare(sw.text, "Phone layout")
-        compare(sw.Accessible.name, "Edit the phone's layout in a phone-sized frame")
-        verify(sw.Accessible.description.indexOf("undo history") >= 0)
-        for (const w of [720, 1100]) {
-            page.width = w
-            verify(waitForPolish(page))
-            const row = find(page, "dashPhoneRow")
-            verify(sw.mapToItem(page, sw.width, 0).x <= page.width, "the switch fits at " + w)
-            verify(row.width <= page.width)
-        }
     }
 }

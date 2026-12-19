@@ -140,12 +140,7 @@ RecordingsKit {
                 verify(!rows.visible, "the rows give way to About")
                 const findings = find(page, "findingList")
                 const headAt = () => findings.headerItem.mapToItem(findings, 0, 0).y
-                const until = Date.now() + 2000
-                while (headAt() < -0.5 && Date.now() < until)
-                    wait(20)
-                verify(headAt() >= -0.5, "About's list at its start: head at " + headAt()
-                       + ", contentY " + findings.contentY + ", originY " + findings.originY
-                       + ", head height " + findings.headerItem.height)
+                tryVerify(() => headAt() >= -0.5, 2000, "About's list at its start")
                 inOrder(["chartSplitter", "zoomAll", "detailView_about", "recordingInfo", "decodeChoice",
                          "checkSummary"])
                 const save = yOf("saveReport")
@@ -213,7 +208,5 @@ RecordingsKit {
             page.height = 900
         }
     }
-
-    readonly property var dataRows: ["frameRowArea", "idRowArea"]
 
 }

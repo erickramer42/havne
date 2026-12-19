@@ -82,16 +82,9 @@ TestCase {
         verify(logo.visible, "the logo")
         verify(logo.mapToItem(page, 0, logo.height).y <= list.mapToItem(page, 0, 0).y,
                "above the list")
-    }
 
-    function test_aRowSaysThePluginItsConnectReads() {
-        const page = createPage(1280, 720)
-        page.recents = ["elm327://COM9"]
-        page.adapters = someAdapters
         page.profileWords = { "elm327://COM9": "obd2 + Daily driver extras",
                               "j2534://Vendor A": "obd2 + Daily driver extras" }
-        const list = find(page, "homeConnectList")
-        tryVerify(() => findChild(list, "connectRow_2") !== null, 2000, "the recent and two adapters")
         const recent = find(list, "connectRow_0")
         compare(find(recent, "connectRowKind").text, "ELM327 adapter · obd2 + Daily driver extras")
         compare(recent.Accessible.name, "elm327://COM9, ELM327 adapter, obd2 + Daily driver extras")

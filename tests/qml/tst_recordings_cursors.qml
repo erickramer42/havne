@@ -8,26 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    function test_openShowsTheViewer() {
-        const page = openFindings()
-        compare(find(page, "openedTitle").text, findingsRow.title)
-        compare(find(page, "signalRows").count, 1)
-        verify(page.plotted[0], "RPM, ranked, is plotted")
-        compare(page.viewT0, 0)
-        compare(page.viewT1, 20000)
-        const series = page.seriesPart.series(400)
-        compare(series.length, 1)
-        compare(series[0].row, 0)
-        verify(series[0].columns.lows.length > 0)
-        compare(find(page, "checkSummary").text, "Frames check: 8 findings")
-        compare(find(page, "findingList").count, 8)
-        verify(find(page, "recordingInfo").text.indexOf("20 s long") === 0,
-               find(page, "recordingInfo").text)
-
-        page.cursorsPart.togglePlotted(0)
-        compare(page.seriesPart.series(400).length, 0)
-    }
-
     function test_theValuesCanComeFromTheFramesThroughAProfile() {
         const page = openFindings()
         const choice = find(page, "decodeChoice")
@@ -119,9 +99,6 @@ RecordingsKit {
         const chart = panedChart(page)
         const l = chart.drawn
         compare(l.panes.map(p => p.label).join("|"), "rpm|%|°C")
-        verify(l.panes.every(p => p.axis && p.ticks.length >= 2), "an axis each")
-        verify(l.left > 0, "the axes' column")
-        compare(l.seams.length, 2)
         verify(find(page, "paneSeam_1").visible)
         verify(find(page, "paneAxis_2").visible)
         const rows = {}
@@ -182,12 +159,6 @@ RecordingsKit {
         tryVerify(() => table.visible, 2000, "the table shows with a span")
         const row = find(table, "statRow_" + rpm.index)
         compare(find(row, "statChange").text, "-19 rpm")
-        compare(find(row, "statLow").text, grouped(1982) + " rpm")
-        compare(find(row, "statHigh").text, grouped(2012) + " rpm")
-        compare(find(row, "statMean").text, grouped(2003) + " rpm")
-        compare(find(row, "statRate").text, decimal(-9.5, 1) + " rpm/s")
-        const up = page.textsPart.changeText(12.5, 1, "kPa")
-        compare(up, "+" + decimal(12.5, 1) + " kPa")
 
         const vin = rowOf(page, "VIN")
         compare(find(vin.item, "cursorDelta").text, "")

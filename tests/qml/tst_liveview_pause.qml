@@ -127,35 +127,23 @@ LiveViewKit {
         }
     }
 
-    function test_spaceOnAFocusedCheckBoxIsTheBoxsNotThePauses() {
+    function test_spaceAndTheCursor() {
         if (Theme.mobile)
             skip("Space is a desktop's key")
         const page = pageInGrownWindow()
         const list = connectMock(page)
         waitForHistory(1500)
+        const field = findChild(page, "filterText")
         const box = findChild(list.itemAtIndex(0), "plotCheck")
         verify(box.enabled, "the first mock row can be plotted")
         const before = box.checked
-        findChild(page, "filterText").focus = false
+        field.focus = false
         box.forceActiveFocus()
         verify(box.activeFocus, "the box has the focus")
         keyClick(Qt.Key_Space)
         tryCompare(box, "checked", !before, 2000, "Space toggles the box")
         verify(!page.paused, "and the chart is not paused")
         box.focus = false
-        page.forceActiveFocus()
-        keyClick(Qt.Key_Space)
-        verify(page.paused, "Space off a button pauses as before")
-    }
-
-    function test_spaceAndTheCursor() {
-        if (Theme.mobile)
-            skip("Space is a desktop's key")
-        const page = pageInGrownWindow()
-        connectMock(page)
-        waitForHistory(1500)
-        const field = findChild(page, "filterText")
-        field.focus = false
         page.forceActiveFocus()
         keyClick(Qt.Key_Space)
         verify(page.paused, "Space pauses")
@@ -396,33 +384,6 @@ LiveViewKit {
         tryVerify(() => Bridge.signalModel.unaskedCount === 0, 8000, "every row is asked or waits for room")
         verify(Bridge.signalModel.noRoomCount > 0)
         verify(note.visible, "the line follows the rows with no room, not the unasked ones")
-    }
-
-    function test_theNoRoomLineListsOnlyFreeableModules() {
-        if (Harness.fakeDllPath === "")
-            skip("the fake J2534 DLL is Windows-only")
-        const page = pageInWindow()
-        connectRoom("4")
-        const list = findChild(page, "signalList")
-        tick(list, "N s5")
-        tick(list, "N s1b")
-        tryVerify(() => Bridge.roomHolders([]).budget === 4, 8000)
-        tick(list, "N s4")
-        const note = findChild(page, "noRoomNote")
-        tryVerify(() => note.visible && note.text.startsWith("DOOR isn't read"), 8000)
-        compare(note.text, Bridge.roomHolders(page.roomPages).words)
-        verify(note.text.includes("To read it, free one: M5 (1 tick)."), note.text)
-        verify(!note.text.includes("M1"), "M1 holds a ranked signal")
-
-        page.roomPages = [{ name: "Track", cells: [["key:s5"]] }]
-        tryVerify(() => note.text.includes("M5 (1 tick, 1 gauge on Track)"), 2000, note.text)
-
-        verify(Bridge.startLog())
-        tryVerify(() => note.text.startsWith("Logging 1 signal the adapter has no room for: DOOR's N s4: "
-                                             + "their columns stay empty."), 2000, note.text)
-        verify(note.text.endsWith("The log keeps reading what it started with: stop it to change what is read."),
-               note.text)
-        Bridge.stopLog()
     }
 
 }

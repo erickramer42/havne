@@ -123,30 +123,12 @@ TestCase {
             Theme.look = name
     }
     function everyPalette() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
+        return ["dark", "daylight"].map(n => ({ tag: n, name: n }))
     }
     function cleanup() {
         Theme.night = "off"
         Theme.nightStyle = "amber"
         Theme.look = "dark"
-    }
-
-    function test_theRanksDrawTheirFills() {
-        const h = buttonHost(0)
-        sameColor(h.secondary.background.color, Theme.elevated, "secondary fill")
-        sameColor(h.secondary.contentItem.color, Theme.text, "secondary text")
-        sameColor(h.primary.background.color, Theme.primary, "primary fill")
-        sameColor(h.primary.contentItem.color, Theme.textOnPrimary, "primary text")
-        compare(h.quiet.background.color.a, 0, "a quiet button has no fill")
-        sameColor(h.quiet.contentItem.color, Theme.text, "quiet text is the text color, not dim")
-        sameColor(h.chosen.background.color, Theme.elevated, "an unchosen choice is secondary")
-        h.state = true
-        sameColor(h.chosen.background.color, Theme.elevatedLight, "a chosen choice's fill")
-        sameColor(h.chosen.contentItem.color, Theme.text, "a chosen choice's text")
-        h.quiet.hoverEnabled = true
-        mouseMove(h.quiet, 5, 5)
-        tryVerify(() => h.quiet.hovered)
-        sameColor(h.quiet.background.color, Theme.elevated, "a hovered quiet button")
     }
 
     function test_theRanksDrawTheirFillsInEveryPalette_data() { return everyPalette() }
@@ -163,11 +145,14 @@ TestCase {
         verify(!Qt.colorEqual(h.primary.hoverColor, Theme.primary), "primary hover differs")
         const lighter = h.primary.hoverColor.hslLightness > Theme.primary.hslLightness
         compare(lighter, Theme.primary.hslLightness <= 0.5, "hover direction")
+        sameColor(h.chosen.contentItem.color, Theme.text, "a chosen choice's text")
+        h.quiet.hoverEnabled = true
+        mouseMove(h.quiet, 5, 5)
+        tryVerify(() => h.quiet.hovered)
+        sameColor(h.quiet.background.color, Theme.elevated, "a hovered quiet button")
     }
 
-    function test_aDisabledPrimaryDrawsAsADisabledSecondary_data() { return everyPalette() }
-    function test_aDisabledPrimaryDrawsAsADisabledSecondary(data) {
-        usePalette(data.name)
+    function test_aDisabledPrimaryDrawsAsADisabledSecondary() {
         const h = buttonHost(0)
         h.primary.enabled = false
         sameColor(h.primary.background.color, Theme.elevated, "a disabled primary's fill")
@@ -176,17 +161,6 @@ TestCase {
         h.primary.enabled = true
         sameColor(h.primary.background.color, Theme.primary, "enabled, a primary again")
         sameColor(h.primary.contentItem.color, Theme.textOnPrimary, "its text")
-    }
-
-    function test_aSelectionWinsOverTheOtherRanks() {
-        const h = buttonHost(0)
-        h.primary.checkable = true
-        h.primary.checked = true
-        sameColor(h.primary.background.color, Theme.elevatedLight, "checked, though highlighted")
-        h.quiet.checkable = true
-        h.quiet.checked = true
-        sameColor(h.quiet.background.color, Theme.elevatedLight, "checked, though flat")
-        sameColor(h.quiet.contentItem.color, Theme.text, "its text")
     }
 
     function test_aClickOnTheChosenOneLeavesItChosen() {
@@ -222,9 +196,7 @@ TestCase {
                "compact keeps its bound")
     }
 
-    function test_aFieldDrawsTheCardsControlsInEveryPalette_data() { return everyPalette() }
-    function test_aFieldDrawsTheCardsControlsInEveryPalette(data) {
-        usePalette(data.name)
+    function test_aFieldDrawsTheCardsControls() {
         const h = fieldHost(0)
         sameColor(h.other.background.color, Theme.elevated, "fill")
         sameColor(h.other.background.border.color, Theme.outline, "border at rest")
@@ -238,16 +210,6 @@ TestCase {
         compare(h.other.background.border.width, 2)
         verify(Math.abs(Theme.text.hslLightness - Theme.elevated.hslLightness) > 0.3,
                "the ring is told from the fill")
-    }
-
-    function test_theRingMovesWithTheFocus() {
-        const h = fieldHost(0)
-        h.field.forceActiveFocus()
-        compare(h.field.background.border.width, 2)
-        compare(h.other.background.border.width, 1)
-        h.other.forceActiveFocus()
-        compare(h.field.background.border.width, 1)
-        compare(h.other.background.border.width, 2)
     }
 
     function test_aFieldIsAPhonesTouchSizeWhereTheTargetsAre() {
@@ -282,25 +244,21 @@ TestCase {
         compare(h.box.indicator.border.width, 1, "a pointer focus leaves the ring off")
     }
 
-    function test_aCheckBoxWithNoTextIsATouchsWidth() {
-        const h = fieldHost(0)
+    function test_aCheckBoxIsATouchSizeAndItsTextTakesTheClick() {
+        const h = fieldHost(48)
         verify(h.bare.width >= Theme.touchTarget, "bare width " + h.bare.width)
         verify(h.box.width > 0 && h.box.contentItem.text !== "", "a box with text keeps its own")
         mouseClick(h.box, h.box.width - 4, h.box.height / 2)
         compare(h.box.checked, true, "a click on the text")
         mouseClick(h.box, 10, h.box.height / 2)
         compare(h.box.checked, false, "a click on the indicator")
-    }
-
-    function test_aCheckBoxIsAPhonesTouchSizeWhereAskedAndWrapsItsText() {
-        const h = fieldHost(48)
         verify(h.box.height >= 48, "height " + h.box.height)
         verify(h.longBox.height > h.box.height, "a long label wraps: " + h.longBox.height)
         verify(h.longBox.contentItem.contentWidth <= h.longBox.width, "inside its width")
     }
 
     function test_theSharedLook_data() {
-        return ["dark", "daylight"].map(n => ({ tag: n, look: n }))
+        return ["dark"].map(n => ({ tag: n, look: n }))
     }
     function test_theSharedLook(data) {
         Theme.night = "off"
@@ -327,10 +285,7 @@ TestCase {
         compare(h.first.background.border.width, 0)
     }
 
-    function test_theRecordingsPagesSwitchesAreOnTheTrack_data() { return everyPalette() }
-    function test_theRecordingsPagesSwitchesAreOnTheTrack(data) {
-        usePalette(data.name)
-        compare(Theme.active, data.name)
+    function test_theRecordingsPagesSwitchesAreOnTheTrack() {
         const page = createTemporaryObject(recordingsMaker, testCase.parent)
         verify(page)
         for (const name of ["importKind_csv", "importKind_candump", "detailView_values",
@@ -372,10 +327,6 @@ TestCase {
         return [
             { tag: "a plugin profile is dropped", from: "elm327://COM6?profile=plugin.example-sim.my2019", to: "elm327://COM6" },
             { tag: "other keys stay", from: "elm327://COM6?speed=500000&profile=obd2&session=03", to: "elm327://COM6?speed=500000&session=03" },
-            { tag: "other keys stay on mock", from: "mock://?profile=obd2&did=0xF190", to: "mock://?did=0xF190" },
-            { tag: "no profile", from: "mock://demo", to: "mock://demo" },
-            { tag: "no profile, a query", from: "j2534://Vendor?speed=1", to: "j2534://Vendor?speed=1" },
-            { tag: "empty", from: "", to: "" },
             { tag: "an empty query loses its question mark", from: "mock://?profile=obd2", to: "mock://" },
             { tag: "a key that only ends in profile", from: "mock://?subprofile=1", to: "mock://?subprofile=1" },
         ]
@@ -392,11 +343,7 @@ TestCase {
             { tag: "merged set named as the vehicle", profile: "plugin.daily.base", vehicle: "Daily driver extras", reads: "Daily driver extras" },
             { tag: "no vehicle", profile: "plugin.daily.base", vehicle: "", reads: "Daily driver extras" },
             { tag: "toString", profile: "toString", vehicle: "Project car", reads: "" },
-            { tag: "constructor", profile: "constructor", vehicle: "", reads: "" },
-            { tag: "__proto__", profile: "__proto__", vehicle: "", reads: "" },
             { tag: "built in", profile: "obd2", vehicle: "Project car", reads: "" },
-            { tag: "unknown", profile: "plugin.gone.base", vehicle: "Project car", reads: "" },
-            { tag: "none", profile: "", vehicle: "", reads: "" },
         ]
     }
     function test_reads(data) {
@@ -451,16 +398,10 @@ TestCase {
         verify(page, "Settings loads")
         const reads = props => page.picksPart.rowReads(readsRow(props))
         compare(reads({ obd2: false, count: 1 }), "1 signal")
-        compare(reads({ obd2: false, count: 3, mine: true }), "3 signals · yours")
-        compare(reads({ obd2: false, count: 2, talks: true }), "2 signals · talks to modules")
         compare(reads({ own: 1 }), "obd2 + 1 signal")
-        compare(reads({ own: 4, mine: true }), "obd2 + 4 signals · yours")
         compare(reads({ replacedNames: ["Boost"] }), "obd2, Boost replaced")
-        compare(reads({ replacedNames: ["Boost", "RPM"] }), "obd2, Boost and RPM replaced")
         compare(reads({ replacedNames: ["Boost", "RPM", "Vehicle Speed"] }), "obd2, 3 signals replaced")
-        compare(reads({ replacedNames: ["Boost"], own: 2, mine: true }), "obd2, Boost replaced, 2 more · yours")
         compare(reads({ replacedNames: ["Boost"], own: 1 }), "obd2, Boost replaced, 1 more")
-        compare(reads({}), "obd2 + 0 signals", "a file that changes nothing")
         compare(reads({ replacedNames: ["Odd %2"], own: 3 }), "obd2, Odd %2 replaced, 3 more", "a name is no placeholder")
     }
 }

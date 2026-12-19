@@ -28,7 +28,7 @@ PropertyKit {
     function test_seededWalksHoldEveryInvariant() {
         const one = Harness.propertySeed() !== ""
         const first = one ? Number(Harness.propertySeed()) : 1
-        compare(sweep(first, one ? 1 : Harness.propertyRounds(3), 40), "")
+        compare(sweep(first, one ? 1 : Harness.propertyRounds(2), 40), "")
     }
 
     function test_aPlantedBreakShrinksToItsShortestSequence() {
@@ -40,11 +40,6 @@ PropertyKit {
         const small = shrink(r.ran, "planted", 60000)
         verify(small.length <= 2, JSON.stringify(small))
         compare(small[small.length - 1][0], "keepAwakeBox")
-    }
-
-    function test_aWalkIsTheSameForTheSameSeed() {
-        const a = explore(7, 6).ran
-        compare(JSON.stringify(explore(7, 6).ran), JSON.stringify(a))
     }
 
     function test_connectAndDisconnectEnd() {

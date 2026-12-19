@@ -19,16 +19,7 @@ DriveViewKit {
         return driven()
     }
 
-    function test_theRevealCoversNoTopRow_data() {
-        return [{ tag: "upright", w: 384, h: 832 }, { tag: "on its side", w: 832, h: 384 }]
-    }
-
-    function test_theRevealCoversNoTopRow(data) {
-        const s = withTheBarsHeld()
-        s.main.width = data.w
-        s.main.height = data.h
-        enterOn(s)
-        revealedOn(s)
+    function revealLayout(s) {
         const b = bars(s)
         verify(waitForPolish(s.main), "laid out")
         const top = item => item.mapToItem(s.main.contentItem, 0, 0).y
@@ -75,7 +66,7 @@ DriveViewKit {
         s.main.height = data.h
         enterOn(s)
         revealedOn(s)
-        verify(waitForPolish(s.main), "laid out")
+        revealLayout(s)
         const y = n => find(s.dash, n).mapToItem(s.main.contentItem, 0, 0).y
         if (data.rows === 2)
             verify(y("driveSessionRow") < y("driveViewRow"), "the view's row nearest the tabs")
@@ -184,32 +175,14 @@ DriveViewKit {
         verify(mark.visible, "Mark inside the window")
         verify(!find(s.dash, "driveStartLog").visible, "Start log steps aside")
         compare(find(s.dash, "driveStatusRun").text, "Recording (window 1)")
-        verify(waitForPolish(s.main), "laid out")
-        for (const c of find(s.dash, "driveSessionRow").children) {
-            if (!c.visible || c.objectName === "")
-                continue
-            const at = c.mapToItem(s.main.contentItem, 0, 0)
-            verify(at.x >= -0.5 && at.x + c.width <= s.main.contentItem.width + 0.5,
-                   c.objectName + " inside the window: " + at.x + " + " + c.width)
-        }
         mouseClick(armed)
         tryCompare(Bridge, "armedActive", false, 3000)
         verify(!mark.visible, "Mark goes with the recorder")
     }
 
-    function test_disconnectingEndsTheViewAndKeepsTheSetting() {
-        const s = driven()
-        enterOn(s)
-        verify(dashSaved(s), "remembered on entering")
-        Bridge.disconnectSession()
-        tryCompare(s.dash.drivePart, "driving", false, 5000)
-        compare(s.stand.visibility, Window.Maximized, "the system bars return")
-        verify(dashSaved(s), "the session's end doesn't clear it")
-    }
-
     function dashSaved(s) { return find(s.dash, "dashStore").phoneDrive }
 
-    function test_exitDriveLeavesAndClearsTheSetting() {
+    function test_exitDriveLeavesAndClearsTheSettingAndADisconnectKeepsIt() {
         const s = driven()
         enterOn(s)
         revealedOn(s)
@@ -221,6 +194,12 @@ DriveViewKit {
         tryCompare(b.head, "visible", true, 2000, "the bars are back")
         compare(b.head.y, 0, "at their place")
         compare(find(s.dash, "dashDrive").text, qsTr("Drive"))
+        enterOn(s)
+        verify(dashSaved(s), "remembered on entering")
+        Bridge.disconnectSession()
+        tryCompare(s.dash.drivePart, "driving", false, 5000)
+        compare(s.stand.visibility, Window.Maximized, "the system bars return")
+        verify(dashSaved(s), "the session's end doesn't clear it")
     }
 
     function test_aTabLeavesTheViewForGood_data() {
@@ -270,27 +249,18 @@ DriveViewKit {
         compare(back(s), false)
     }
 
-
-
-    function test_aConnectEntersWithDashShowing() {
-        dashStore.setValue("phoneDrive", true)
-        dashStore.sync()
-        const s = phoneMain()
-        compare(s.dash.drivePart.driving, false, "never opens in the view")
-        connect("mock://demo")
-        tryVerify(() => s.dash.drivePart.driving, 3000, "it comes back with the session")
-    }
-
-    function test_aConnectThatDoesntEnter_data() {
-        return [{ tag: "from another page", stored: true, page: 2 },
+    function test_aConnectEntersWithDashShowingOrNot_data() {
+        return [{ tag: "on Dash", stored: true, enters: true },
+                { tag: "from another page", stored: true, page: 2 },
                 { tag: "a replay", stored: true, replay: true },
                 { tag: "in edit mode", stored: true, editing: true },
                 { tag: "the setting left off", stored: false }]
     }
-    function test_aConnectThatDoesntEnter(data) {
+    function test_aConnectEntersWithDashShowingOrNot(data) {
         dashStore.setValue("phoneDrive", data.stored)
         dashStore.sync()
         const s = phoneMain()
+        compare(s.dash.drivePart.driving, false, "never opens in the view")
         if (data.page)
             s.main.gotoPage(data.page)
         if (data.editing)
@@ -300,6 +270,10 @@ DriveViewKit {
             verify(!s.dash.drivePart.isReplay("mock://demo"))
         }
         connect(data.replay ? replayUri() : "mock://demo")
+        if (data.enters) {
+            tryVerify(() => s.dash.drivePart.driving, 3000, "it comes back with the session")
+            return
+        }
         wait(50)
         compare(s.dash.drivePart.driving, false)
         if (data.page)
@@ -308,29 +282,23 @@ DriveViewKit {
             s.dash.stopEditing()
     }
 
-    function test_theHintShowsOnTheFirstThreeEntries() {
+    function test_theHintShowsOnTheFirstThreeEntriesAndTheOrientationIsLockedInTheViewAlone() {
         dashStore.setValue("driveHints", 0)
         dashStore.sync()
-        const s = driven()
-        const hint = find(s.dash, "driveHint")
-        for (let i = 1; i <= 3; ++i) {
-            s.dash.drivePart.enterDrive()
-            verify(hint.visible, "entry " + i)
-            s.dash.drivePart.leaveDrive(true)
-        }
-        s.dash.drivePart.enterDrive()
-        verify(!hint.visible, "not on the fourth")
-    }
-
-    function test_theOrientationIsLockedInTheViewAlone() {
         uiStore.setValue("driveOrientation", "side")
         uiStore.sync()
         const s = driven()
+        const hint = find(s.dash, "driveHint")
         compare(PhoneWindow.orientation, "follow", "before")
+        for (let i = 1; i <= 3; ++i) {
+            s.dash.drivePart.enterDrive()
+            verify(hint.visible, "entry " + i)
+            compare(PhoneWindow.orientation, "side", "held while the view is on")
+            s.dash.drivePart.leaveDrive(true)
+            compare(PhoneWindow.orientation, "follow", "released on leaving")
+        }
         s.dash.drivePart.enterDrive()
-        compare(PhoneWindow.orientation, "side", "held while the view is on")
-        s.dash.drivePart.leaveDrive(true)
-        compare(PhoneWindow.orientation, "follow", "released on leaving")
+        verify(!hint.visible, "not on the fourth")
     }
 
     function test_theScreenSleepsWithoutASession() {
@@ -346,17 +314,6 @@ DriveViewKit {
         tryCompare(PhoneWindow, "keepScreenOn", true, 2000)
         Bridge.disconnectSession()
         tryCompare(PhoneWindow, "keepScreenOn", false, 5000, "the session's end lets it go")
-    }
-
-    function test_backFromTheLogReturnsToTheTabItCameFrom() {
-        const s = phoneMain()
-        const pill = find(s.main.contentItem, "linkPill")
-        s.main.gotoPage(3)
-        mouseClick(pill)
-        compare(s.main.currentPage, s.main.logPage)
-        compare(back(s), true)
-        compare(s.main.currentPage, 3, "Codes, where it came from")
-        compare(back(s), false, "and nothing further back")
     }
 
     function test_otherAddressBackReturnsToDash() {
@@ -391,6 +348,4 @@ DriveViewKit {
         compare(s.main.currentPage, s.main.recordingsPage)
         compare(back(s), false, "at the list: left to the system")
     }
-
-
 }

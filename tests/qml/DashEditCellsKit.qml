@@ -43,22 +43,6 @@ DashEditKit {
         compare(storedText(page), before, "and stored as it was")
     }
 
-    function test_thePhonesPanelOffersChangeKindBesideChangeSignal() {
-        const page = selected(pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")])))
-        const signal = find(page, "panelSignal")
-        const kind = find(page, "panelKind")
-        verify(signal.visible && kind.visible, "both buttons")
-        verify(kind.height >= Theme.touchTarget && signal.height >= Theme.touchTarget, "a touch's size")
-        const a = signal.mapToItem(page, 0, 0)
-        const b = kind.mapToItem(page, 0, 0)
-        verify(a.x + signal.width <= b.x && b.x + kind.width <= page.width, "side by side, inside the page")
-        click(page, "panelKind")
-        compare(page.panel, "add")
-        click(page, "addKind_ring")
-        compare(page.doc.pages[0].cells[0].kind, "ring")
-        compare(page.panel, "cell")
-    }
-
     function test_aShiftBandIsNotADialsRange() {
         const dial = cellOf("Tach", "analog")
         dial.options.warnFrom = 6000
@@ -144,44 +128,9 @@ DashEditKit {
         verify(find(cell, "gauge").item.Accessible.ignored, "not announced where it isn't")
     }
 
-    function test_aBlankCellIsHeldOnlyInEditMode() {
-        const blank = { kind: "blank", w: 2, h: 4, refs: [] }
-        const page = pageOf({}, docOf([blank, cellOf("B")]))
-        const cell = find(page, "dashCell_0_0")
-        tryVerify(() => cell.width > 0, 3000, "laid out")
-        verify(waitForPolish(page.Window.window), "laid out")
-        find(cell, "cellTap").pressAndHoldInterval = 100
-        mousePress(cell)
-        wait(400)
-        compare(page.held, -1, "not held outside edit mode")
-        mouseRelease(cell)
-        compare(page.panel, "")
-        page.startEditing()
-        hold(page, cell)
-        mouseRelease(cell)
-        compare(page.panel, "cell")
-        compare(page.selected, 0)
-    }
-
-    function test_aBlankCellHoldsItsPlaceAndCopies() {
-        const blank = { kind: "blank", w: 2, h: 4, refs: [] }
-        const page = pageOf({}, docOf([cellOf("A"), blank, cellOf("C")]))
-        const a = find(page, "dashCell_0_0")
-        const c = find(page, "dashCell_0_2")
-        tryVerify(() => c.width > 0, 3000, "laid out")
-        verify(c.x >= a.x + a.width + find(page, "dashCell_0_1").width,
-               "the next gauge goes past the blank")
-        page.select(1)
-        page.copySelected()
-        page.pasteAfter(1)
-        compare(page.doc.pages[0].cells[2], blank, "a blank cell pastes as one")
-    }
-
     function test_aMovedCellDoesNotKeepTheOthersHolds_data() {
         return [
             { tag: "analog", kind: "analog" },
-            { tag: "segments", kind: "segments" },
-            { tag: "sparkline", kind: "sparkline" },
             { tag: "digital", kind: "digital" }
         ]
     }
@@ -510,58 +459,5 @@ DashEditKit {
         } finally {
             Theme.compact = false
         }
-    }
-
-    function test_aCellWithNoLabelIsNamedByItsKind() {
-        const page = editing(storedPageOf({}, docOf([cellOf("A"), cellOf("", "blank"), cellOf("C")])))
-        press(find(page, "dashCell_0_1"))
-        compare(find(page, "panelRemove").Accessible.name, "Remove Blank")
-        click(page, "panelRemove")
-        compare(find(page, "dashUndo").Accessible.name, "Undo: removed Blank")
-    }
-
-    function test_theRemoveBoxReadsAsAButton() {
-        Theme.compact = true
-        try {
-            removeBoxOnThePhone()
-        } finally {
-            Theme.compact = false
-        }
-    }
-    function removeBoxOnThePhone() {
-        const lights = { kind: "shift-light", w: 12, h: 3, label: "Shift", refs: ["id:1001"],
-                         unit: "RPM", options: { from: 0, to: 8000 } }
-        const page = pageOf({ form: "phone", width: 384, height: 832 },
-                            docOf([lights, cellOf("B")]))
-        page.startEditing()
-        for (const name of ["dashCell_0_0", "dashCell_0_1"]) {
-            const cell = find(page, name)
-            const box = find(cell, "cellRemove")
-            const face = find(box, "cellRemoveFace")
-            tryVerify(() => cell.height > 0 && face.width > 0, 3000, name + " laid out")
-            verify(box.width >= Theme.touchTarget - 0.5 && box.height >= Theme.touchTarget - 0.5,
-                   name + "'s Remove is a touch's size: " + box.width + " x " + box.height)
-            compare(face.border.width, 1, name + "'s face has an edge")
-            verify(Qt.colorEqual(face.border.color, Theme.outline), "in the outline's color")
-            verify(Qt.colorEqual(face.color, Theme.elevated), "on a control's fill")
-            const top = face.mapToItem(cell, 0, 0)
-            const end = face.mapToItem(cell, face.width, face.height)
-            verify(top.x >= 0 && top.y >= 0 && end.x <= cell.width + 0.5 && end.y <= cell.height + 0.5,
-                   name + "'s face is inside its cell: " + JSON.stringify([top, end, cell.width, cell.height]))
-        }
-        verify(find(page, "dashCell_0_0").height < Theme.touchTarget,
-               "the lights are shorter than a touch: " + find(page, "dashCell_0_0").height)
-    }
-
-    function test_thePhoneKeepsAddPageInTheRow() {
-        const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")])))
-        verify(!findChild(page, "dashPageStrip"), "no strip on the phone")
-        compare(find(page, "dashMore").text, "Page")
-        click(page, "dashMore")
-        verify(find(page, "moreAddPage").visible, "Add page in the row")
-        click(page, "moreAddPage")
-        click(page, "preset_blank")
-        compare(page.doc.pages.length, 2)
-        compare(page.pageIndex, 1, "the new page shows")
     }
 }

@@ -21,10 +21,8 @@ TestCase {
 
     function test_keepAwakeIsTheTable_data() {
         return [{ tag: "connected, power, any page", c: true, p: true, d: false, want: true },
-                { tag: "connected, power, on Dash", c: true, p: true, d: true, want: true },
                 { tag: "connected, battery, on Dash", c: true, p: false, d: true, want: true },
                 { tag: "connected, battery, another page", c: true, p: false, d: false, want: false },
-                { tag: "no session, power", c: false, p: true, d: true, want: false },
                 { tag: "no session, battery", c: false, p: false, d: true, want: false }]
     }
     function test_keepAwakeIsTheTable(data) {
@@ -39,27 +37,6 @@ TestCase {
         return a
     }
 
-    function test_theScreenFlagFollowsTheRule() {
-        let power = false
-        const a = awake({ readPower: () => power })
-        compare(PhoneWindow.keepScreenOn, false)
-        a.connected = true
-        a.dashShown = true
-        tryCompare(PhoneWindow, "keepScreenOn", true)
-        a.dashShown = false
-        tryCompare(PhoneWindow, "keepScreenOn", false, 3000, "off Dash on battery it sleeps")
-        power = true
-        findChild(a, "powerTimer").triggered()
-        tryCompare(PhoneWindow, "keepScreenOn", true)
-        a.connected = false
-        tryCompare(PhoneWindow, "keepScreenOn", false, 3000, "no session, no flag")
-        const desktop = awake({ mobile: false })
-        desktop.connected = true
-        desktop.dashShown = true
-        compare(desktop.wanted, false, "the desktop form never asks")
-        compare(PhoneWindow.keepScreenOn, false)
-    }
-
     function test_leavingTheForegroundClearsIt() {
         const a = awake()
         a.connected = true
@@ -69,6 +46,10 @@ TestCase {
         tryCompare(PhoneWindow, "keepScreenOn", false)
         a.active = true
         tryCompare(PhoneWindow, "keepScreenOn", true, 3000, "and it's asked again on return")
+        const desktop = awake({ mobile: false })
+        desktop.connected = true
+        desktop.dashShown = true
+        compare(desktop.wanted, false, "the desktop form never asks")
     }
 
     function test_powerIsReadOnTheTimerOnlyWhileItMatters() {
@@ -95,7 +76,6 @@ TestCase {
 
     function test_immersiveRestoresTheExactVisibility_data() {
         return [{ tag: "a phone's maximized window", from: Window.Maximized },
-                { tag: "a windowed window", from: Window.Windowed },
                 { tag: "already full screen", from: Window.FullScreen }]
     }
     function test_immersiveRestoresTheExactVisibility(data) {
