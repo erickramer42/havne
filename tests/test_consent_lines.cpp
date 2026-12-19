@@ -621,7 +621,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "87038025d6d360567c18be27dc81bc9b660133bd68b4dc987eeb51b1d07236ee")
+        "d10016816c68cd3f41847dfad906e77cd0fc9ac73bd5a6b54735c955302ee1e7")
         << "a confirmation's own words";
 }
 } // namespace

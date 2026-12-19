@@ -1101,6 +1101,12 @@
    "objectName": "operationIgnitionCancel"
   },
   {
+   "name": "What this risks",
+   "type": "ThemedButton",
+   "file": "OperationPanel.qml",
+   "objectName": "operationRisks"
+  },
+  {
    "name": "Operation source",
    "type": "PlainComboBox",
    "file": "OperationPanel.qml",
