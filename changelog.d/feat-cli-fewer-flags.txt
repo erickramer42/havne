@@ -1,0 +1,2 @@
+### Changed
+- havne-cli flash needs no --image for a plan with one image, and restore needs none for a named copy; dump writes to the backups folder unless --out names another and prints the restore command; a plugin with one variant needs no profile= in the URI; <command> --help prints that command's usage; a recover with nothing to do and the no-journal notice read plainly.

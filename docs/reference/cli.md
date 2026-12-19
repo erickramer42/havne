@@ -46,7 +46,8 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          recording).
          --plugin loads a plugin (a folder or a packed file) and
          registers its variants as plugin.<id>.<variant>; the URI's
-         profile= names the one to read. A plugin that talks to
+         profile= names the one to read (a plugin with one variant
+         needs none). A plugin that talks to
          a car (elm327://, j2534://) runs only with your consent
          in the store (--consent-store names another than the
          app's), and the session line says it. Without one a
@@ -199,7 +200,7 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
 ## dump
 
 ```text
-       havne-cli dump <uri> --plugin <pkg> --out <folder> [--operation <id>]
+       havne-cli dump <uri> --plugin <pkg> [--out <folder>] [--operation <id>]
                       [--parked] [--yes]
                       [--consent <fingerprint>]
                       [--consent-store <path>]
@@ -210,7 +211,8 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
 dump     copies a module's memory by a plugin's dump plan
          (--operation names it among several; a flash plan is
          refused before connecting): read once, each block checked,
-         sealed as a .havnedump in --out and read back. Once the
+         sealed as a .havnedump in --out (the backups folder
+         unless given) and read back. Once the
          module talks, the run shows its confirmation lines (a
          clear of trouble codes the run ends with among them) and
          a terminal asks once; a script's word is --yes (the
@@ -245,7 +247,7 @@ dumps    verify reads each copy whole and checks its checksums and
 ## flash
 
 ```text
-       havne-cli flash <uri> --plugin <pkg> --image <sha256>...
+       havne-cli flash <uri> --plugin <pkg> [--image <sha256>...]
                       [--own-restore [<file>]]
                       [<write options>]
 ```
@@ -253,7 +255,9 @@ dumps    verify reads each copy whole and checks its checksums and
 ```text
 flash    writes a plugin's images into a module, every sector:
          --image names each image by its SHA-256 (plugins check
-         lists them), and a mismatch asks nothing of the module.
+         lists them) and is optional for a plan with one image,
+         which the run names by its SHA-256; a mismatch asks
+         nothing of the module.
          Your own restore (a copy you made, or a file of your own)
          is optional: --own-restore records it, and a flash
          without it records none. --own-restore takes the next
@@ -271,14 +275,15 @@ flash    writes a plugin's images into a module, every sector:
 
 ```text
        havne-cli restore <uri> --plugin <pkg> (<copy> | --raw <file>)
-                      --image <sha256>
+                      [--image <sha256>]
                       [<write options>]
 ```
 
 ```text
 restore  writes a copy in the backups folder back, or with --raw a
          file of the plan's ranges end to end; --image is its
-         SHA-256. A restore left part-written is recovered by the
+         SHA-256, needed for --raw (a copy's name holds its own).
+         A restore left part-written is recovered by the
          same restore again.
 ```
 
@@ -688,7 +693,7 @@ dtc      names a trouble code (P0301): SAE J2012's title for a
 ## --version, --help
 
 ```text
-       havne-cli --version | --help
+       havne-cli --version | --help | <command> --help
 ```
 
 ## Interrupts and exit codes

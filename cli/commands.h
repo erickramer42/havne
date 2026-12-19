@@ -32,6 +32,7 @@ namespace cmd {
 
 // usage.cpp
 void usage(FILE* to);
+bool usage_for(const std::string& command, FILE* to);
 
 // cmd_stream.cpp
 struct StreamArgs {
@@ -106,6 +107,7 @@ struct OperationArgs {
 // cmd_dump.cpp
 struct DumpArgs : OperationArgs {
     const char* out = nullptr;
+    std::string out_default;
 };
 int run_dump(const DumpArgs& args);
 int cmd_dump(int argc, char** argv);
@@ -127,6 +129,7 @@ struct WriteArgs : OperationArgs {
     const char* own_file = nullptr;
     std::string own_sha;
     std::string copy_name;
+    std::string implied_image;
 };
 bool file_sha256(const char* path, std::string* hex, std::string* why);
 int run_write(const WriteArgs& args);

@@ -95,10 +95,12 @@ def ended(rows):
 
 def written_case(c):
     settings = os.path.join(c.d, "settings")
-    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"],
+    code, rows, err = c.write("flash", ["--own-restore"],
                               folder=False,
                               env_extra={"HAVNE_SETTINGS_DIR": settings})
     w = ended(rows)
+    if c.image not in err:
+        return f"written: the implied image is not named {err!r}"
     if code != 0 or w.get("end") != "written" or w.get("kind") != "flash" \
             or w.get("recovery") != "none" or w.get("sectors") != 2 \
             or w.get("sectors_done") != 2 \
@@ -264,9 +266,7 @@ def restore_case(c):
     why = chain_case(c)
     if why:
         return why
-    code, rows, err = c.write("restore", [c.copy, "--image",
-                                          sha_of(os.path.join(c.backups,
-                                                              c.copy))])
+    code, rows, err = c.write("restore", [c.copy])
     w = ended(rows)
     checks = [r.get("check") for r in of_type(rows, "warning")]
     lines = [r.get("line") for r in of_type(rows, "confirm")]
@@ -621,7 +621,7 @@ def plans_case(c):
     code, rows, err = c.write("recover", [], plugin=c.plans)
     errors = of_type(rows, "error")
     if code != 3 or len(errors) != 1 or "nothing to recover" not in \
-            errors[0].get("detail", ""):
+            errors[0].get("detail", "") or "invalid argument" in err:
         return f"plans: exit {code} {rows!r} {err!r}"
     return None
 
@@ -684,6 +684,8 @@ def image_case(c):
              "your restore file", None),
             ("flash", ["--image", c.image, "--own-restore", c.d],
              "your restore file", None),
+            ("flash", ["--operation", "flash-code", "--own-restore"],
+             "the plan writes several images", c.plans),
             ("flash", ["--operation", "flash-code", "--image", two[0],
                        "--own-restore"], "the plan writes 2 images", c.plans)):
         code, rows, err = c.write(command, extra, plugin=plugin)
