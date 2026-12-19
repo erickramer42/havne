@@ -450,7 +450,6 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
             {QStringLiteral("action"), l.action},
-            {QStringLiteral("behind"), l.behind},
             {QStringLiteral("heading"), QString::fromStdString(l.heading)},
         });
     }

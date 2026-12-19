@@ -30,8 +30,7 @@ ConsentRecord.__doc__ = ("One consent: the plugin's id and version, its fingerpr
 ConsentLine = namedtuple("ConsentLine", "id key text heading action behind", defaults=(False,))
 ConsentLine.__doc__ = ("One line a consent shows: ECUIO_CONSENT_LINE_*, its name in records, "
                        "its text and one-line heading (\"\" for none), whether it is an "
-                       "action line, shown in full, and (at a confirmation) whether it waits "
-                       "behind the \"what-risks\" line, one tap away")
+                       "action line; behind is always False: every line shows in full")
 
 _SETS = {"conversation": e.ECUIO_CONSENT_SET_CONVERSATION,
          "read": e.ECUIO_CONSENT_SET_READ, "write": e.ECUIO_CONSENT_SET_WRITE}

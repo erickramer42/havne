@@ -29,174 +29,64 @@ constexpr line_row kLines[] = {
     {ECUIO_CONSENT_LINE_HAVNE_1, kAll, 0, "asks", "",
      "{name} {version} asks to send requests to your car's modules, beyond "
      "the reads Havne makes on its own."},
-    {ECUIO_CONSENT_LINE_HAVNE_2, kAll, 0, "checked", "",
-     "Havne checks each request against the services the plugin declares "
-     "and against its own limits."},
+    {ECUIO_CONSENT_LINE_BLURB_PLUGIN, kAll, 0, "blurb-plugin", "",
+     "Havne checks each request against the plugin's declared services and "
+     "its own limits, but can't tell whether the plugin is correct. Its "
+     "publisher, not Havne, answers for it; you use it at your own risk."},
     {ECUIO_CONSENT_LINE_WRITE_ON_ASK, 0, 0, "write-on-ask", "",
      "A plugin can't send a write on its own: writing, if the plugin offers "
      "it, asks again at the time."},
-    {ECUIO_CONSENT_LINE_HAVNE_3, kAll, 0, "can-lock", "",
-     "Some requests can lock a module for a while or for good if they go "
-     "wrong. Havne can't tell whether this plugin's content is correct."},
-    {ECUIO_CONSENT_LINE_HAVNE_4, kAll, 0, "publisher-answers", "",
-     "The publisher below, not the Havne project, answers for what this "
-     "plugin contains and what it causes to be sent."},
     {ECUIO_CONSENT_LINE_HAVNE_5, kAll, 0, "this-version", "",
      "Allowing is for this version only. If the plugin changes in any way, "
      "Havne asks again."},
     {ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION, kAll, 0, "not-a-confirmation", "",
      "Consent lets this plugin bind to a session and run its operations. It "
      "is not a confirmation of any write: each write asks again."},
-    {ECUIO_CONSENT_LINE_EMISSIONS_READ, kRead, 0, "emissions-read",
-     "Emissions law: reading changes nothing.",
-     "Reading a calibration changes nothing in the vehicle. Changing it "
-     "later may be restricted by emissions law, and this copy is the way "
-     "back to the original."},
-    {ECUIO_CONSENT_LINE_WARRANTY_READ, kRead, 0, "warranty-read",
-     "A read may leave a record in the module.",
-     "Some modules record a diagnostic session or a programming-session "
-     "entry. A read can leave such a record."},
-    {ECUIO_CONSENT_LINE_EMISSIONS, kWrite, 0, "emissions",
-     "Emissions rules: a change may break them.",
-     "Changing an engine or transmission calibration can take the vehicle "
-     "outside the emissions rules it was approved under, and those rules "
-     "differ from place to place. Havne can't tell whether a change keeps "
-     "the vehicle compliant. The legal consequences of changing a vehicle's "
-     "software are yours, not Havne's."},
-    {ECUIO_CONSENT_LINE_STABILITY, kWrite, 0, "stability",
-     "ABS, traction and stability control may degrade.",
-     "The module you write may carry or affect ABS, traction control (TCS) "
-     "or stability control, directly or by the torque requests it sends and "
-     "answers. A wrong or interrupted write can disable or degrade them "
-     "without a warning light. Havne doesn't know which systems this module "
-     "touches."},
-    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrite, 0, "restraints",
-     "Airbags may be left off.",
-     "If this module is part of the airbag or restraint system, or "
-     "exchanges data with it, a wrong or interrupted write can leave those "
-     "systems off. Check the airbag light comes on and goes out at key-on, "
-     "and read the airbag module's codes before you drive."},
-    {ECUIO_CONSENT_LINE_BRICKED, kWrite, kAction, "bricked", "",
-     "A write that fails or is interrupted can leave the module unable to "
-     "start, communicate or be recovered. The vehicle may not run, and the "
-     "module may need to be removed and repaired or replaced by a "
-     "specialist."},
-    {ECUIO_CONSENT_LINE_WARRANTY, kWrite, 0, "warranty",
-     "The warranty may be void or limited.",
-     "Changing a module's software can void or limit a warranty on the "
-     "powertrain or other systems, and a manufacturer may refuse a claim for "
-     "damage it traces to the change. Many modules keep a record that their "
-     "software was written, and writing the original copy back may not "
-     "erase that record."},
-    {ECUIO_CONSENT_LINE_ENGINE_STATE, kAll, kAction, "engine-state", "",
-     "A diagnostic session, and above all the programming session, can stop "
-     "the module's normal work: an engine or transmission module may stop "
-     "controlling the vehicle until the session ends or the vehicle is "
-     "reset. Do this only with the vehicle parked, and never while it is "
-     "moving."},
-    {ECUIO_CONSENT_LINE_LOCKOUT, kAll, kAction, "lockout", "",
-     "The unlock sends a key a plugin computed. A wrong key counts toward a "
-     "lockout, and some modules lock for a long time, or for good, after a "
-     "few wrong keys. Havne never retries an unlock by itself."},
+    {ECUIO_CONSENT_LINE_ENGINE_STATE, 0, kAction, "engine-state", "",
+     "Park the vehicle, engine off, ignition on: the module may stop its "
+     "normal work until the run ends."},
+    {ECUIO_CONSENT_LINE_LOCKOUT, 0, kAction, "lockout", "",
+     "A wrong key counts toward a lockout, and some modules lock for good. "
+     "Havne never retries an unlock by itself."},
     {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, 0, kAction, "lockout-count", "",
      "This run will make [K] unlock [Ks], one for each session it reads "
      "or writes in. This module has [N] failed [Ns] on record."},
     {ECUIO_CONSENT_LINE_POWER_READ, 0, kAction, "power-read", "",
-     "Keep the vehicle's power steady while Havne reads. A read draws "
-     "little, but a power loss mid-read can leave a module in a session it "
-     "doesn't leave by itself."},
+     "Keep the vehicle's power steady while Havne reads."},
     {ECUIO_CONSENT_LINE_POWER, 0, kAction, "power", "",
-     "Keep the vehicle's power steady for the whole write: a battery charger "
-     "or power supply connected and set to its power-supply mode, a charged "
-     "laptop or phone, and a cable that can't come loose. A power or "
-     "connection loss during a write is the most common way to ruin a "
-     "module. Havne reads the battery before it starts and through the "
-     "write, and won't start on a reading that is too low, too high or "
-     "missing, but it can't hold the power up. Writing a 24 V vehicle isn't "
+     "Connect a battery charger or power supply in its power-supply mode, "
+     "and a cable that can't come loose. Havne won't start on a battery "
+     "reading that is too low, too high or missing. 24 V vehicles aren't "
      "supported."},
     {ECUIO_CONSENT_LINE_NO_UNDO, 0, kAction, "no-undo", "",
-     "From the point of no return you can't stop the write safely: stopping "
-     "can leave the module unusable, and the only ways forward are finishing "
-     "the write or writing it again. The point of no return is the first "
-     "erase or download request Havne sends. Before it you can stop at any "
-     "time, and nothing is written."},
+     "Cancel is safe until the first erase. After it, let the write finish: "
+     "stopping can leave the module unusable."},
     {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, 0, kAction, "dry-run-limits", "",
      "A run on Havne's simulated ECU proves a plan's sequence and Havne's "
      "checks on a made-up module, not on your vehicle. It doesn't prove that "
      "this vehicle takes the image, that the key is right, or that the write "
      "lands."},
-    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, 0, kAction, "restore-limits", "",
-     "A saved original copy isn't a restore on its own. Putting it back "
-     "needs a plugin whose plan fits this module, and a module another tool "
-     "has flashed since, or replaced, may not take it. Havne can't check "
-     "that this plugin's plan restores this vehicle."},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, 0, kAction, "own-restore", "",
-     "A flash writes every sector of the module and Havne keeps no restore "
-     "for it. A restore of your own, a copy you made of this module or a "
-     "file of your own, is optional."},
+     "Havne keeps no restore of a flash. A copy of your own is optional."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
-     "The last write to this module stopped before it finished. This write "
-     "writes back the file its journal names, or any other flashable file. "
-     "Until it finishes, the module may not run and the vehicle may not "
-     "start."},
+     "The last write to this module didn't finish. Until this one does, the "
+     "vehicle may not start."},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, 0, kAction, "closing-routine", "",
-     "This run ends by starting a routine on the module before it leaves "
-     "the run's session: the plan's closing step names its number. Havne "
-     "can't check what the routine does; the plugin's publisher answers "
-     "for it."},
-    {ECUIO_CONSENT_LINE_CLEAR_MODULE, 0, kAction, "clear-module", "",
-     "This run ends by clearing the module's trouble codes: they and their "
-     "freeze frames are gone, and its emissions readiness monitors start "
-     "over. The vehicle may fail an inspection until it has been driven "
-     "enough for them to complete again."},
-    {ECUIO_CONSENT_LINE_CLEAR_EVERY, 0, kAction, "clear-every", "",
-     "This run ends by clearing every module's trouble codes: they and their "
-     "freeze frames are gone, and the emissions readiness monitors start "
-     "over. The vehicle may fail an inspection until it has been driven "
-     "enough for them to complete again."},
-    {ECUIO_CONSENT_LINE_CLEAR_MODULES, 0, kAction, "clear-modules", "",
-     "This run ends by asking each of the vehicle's modules this session "
-     "knows, one at a time, to clear its trouble codes, those the run "
-     "caused among them: they and their freeze frames are gone, and the "
-     "emissions readiness monitors start over. The vehicle may fail an "
-     "inspection until it has been driven enough for them to complete "
-     "again."},
-    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, 0, kAction, "clear-caused", "",
-     "Havne reads every module's trouble codes before the run and again "
-     "after it, then clears the codes on all of those modules, one at a "
-     "time, not only where the run set a code: every stored code and its "
-     "freeze frame is gone, those from before the run too, and the "
-     "emissions readiness monitors start over. The vehicle may fail an "
-     "inspection until it has been driven enough for them to complete "
-     "again. The codes the run caused are listed when the run ends, with "
-     "any that weren't cleared."},
+     "This run ends by starting a routine the plan names; Havne can't check "
+     "what it does."},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, 0, kAction, "no-way-back", "",
      "This plan holds the vehicle's modules in a special session and has "
      "no closing step to bring them back. If a run of it stops early, a "
      "module may stay silent, with warning lamps lit, until the engine is "
      "started."},
-    {ECUIO_CONSENT_LINE_MONITORS, 0, kAction, "monitors", "",
-     "A write usually resets the vehicle's emissions readiness monitors. The "
-     "vehicle may fail an inspection until it has been driven enough for "
-     "them to complete again."},
-    {ECUIO_CONSENT_LINE_ROAD_USE, 0, 0, "road-use",
-     "Road use, insurance and inspection.",
-     "A changed calibration may be illegal to drive on public roads, may "
-     "need a disclosure to your insurer, and may fail an inspection. This "
-     "depends on the vehicle, the change and where you live."},
-    {ECUIO_CONSENT_LINE_COPY_DATA, kRead, 0, "copy-data",
-     "The copy holds identifying data.",
-     "The copy holds the module's identifiers and may hold the vehicle's "
-     "identity or security data (a VIN, immobilizer data) that no scrub "
-     "removes. Havne never deletes it without asking, but it can still be "
-     "lost with the phone, an uninstall or a disk. On Android it is not in "
-     "the phone's backup, so export it from Havne to keep it. A shared copy "
-     "can identify the vehicle and the owner."},
-    {ECUIO_CONSENT_LINE_COPYRIGHT, kRead | kWrite, 0, "copyright",
-     "The calibration is someone's software.",
-     "A calibration is software the manufacturer or a supplier wrote, and "
-     "its license or the law may limit copying, changing or sharing it. What "
-     "you do with a copy is your responsibility."},
+    {ECUIO_CONSENT_LINE_BLURB_READ, 0, 0, "blurb-read", "",
+     "Copying a module is at your own risk. The copy can hold the VIN and "
+     "immobilizer data: keep it private."},
+    {ECUIO_CONSENT_LINE_BLURB_WRITE, 0, 0, "blurb-write", "",
+     "Writing a module is at your own risk. A failed write can leave the "
+     "vehicle unable to run, and a changed calibration can affect "
+     "emissions, warranty and safety systems. Check the warning lights at "
+     "key-on before you drive."},
     {ECUIO_CONSENT_LINE_TITLE_CONVERSATION, 0, 0, "title-conversation", "",
      "Allow this plugin to talk to your car?"},
     {ECUIO_CONSENT_LINE_TITLE_READ, 0, 0, "title-read", "",
@@ -217,22 +107,6 @@ constexpr line_row kLines[] = {
      "This plugin now reads your car's modules."},
     {ECUIO_CONSENT_LINE_AGAIN_WRITES, 0, 0, "again-writes", "",
      "This plugin now writes to your car's modules."},
-    {ECUIO_CONSENT_LINE_OWN_RISK, kWrite, kAction, "own-risk", "",
-     "To the extent the law allows, Havne's authors accept no responsibility "
-     "for damage, warranty refusals or legal consequences from this write. "
-     "The plugin's publisher answers for what the plugin contains and causes "
-     "to be sent; read its terms below. You're responsible for the vehicle "
-     "and for the law where you drive it."},
-    {ECUIO_CONSENT_LINE_WHAT_RISKS, 0, 0, "what-risks", "What this risks",
-     "What this risks: the risks you agreed to when you allowed this "
-     "plugin, and the terms this run goes on under. They hold for this run "
-     "as they stand."},
-    {ECUIO_CONSENT_LINE_OWN_RISK_READ, 0, kAction, "own-risk-read", "",
-     "To the extent the law allows, Havne's authors accept no responsibility "
-     "for damage, warranty refusals or legal consequences from this read. "
-     "The plugin's publisher answers for what the plugin contains and causes "
-     "to be sent. You're responsible for the vehicle and for the law where "
-     "you drive it."},
 };
 
 constexpr uint32_t at(uint32_t confirm)
@@ -241,57 +115,32 @@ constexpr uint32_t at(uint32_t confirm)
 }
 
 constexpr uint32_t kDump = at(ECUIO_CONFIRM_DUMP);
-constexpr uint32_t kRestores = at(ECUIO_CONFIRM_RESTORE_COPY) |
-                               at(ECUIO_CONFIRM_RESTORE_FILE) |
-                               at(ECUIO_CONFIRM_RECOVERY);
-constexpr uint32_t kWrites = at(ECUIO_CONFIRM_FLASH) | kRestores;
-constexpr uint32_t kEvery = at(ECUIO_CONFIRM_UNLOCK) | kDump | kWrites;
+constexpr uint32_t kUnlock = at(ECUIO_CONFIRM_UNLOCK);
+constexpr uint32_t kWrites =
+    at(ECUIO_CONFIRM_FLASH) | at(ECUIO_CONFIRM_RESTORE_COPY) |
+    at(ECUIO_CONFIRM_RESTORE_FILE) | at(ECUIO_CONFIRM_RECOVERY);
 
 struct confirm_row {
     uint32_t id;
     uint32_t at;
     uint32_t needs = 0;
-    uint32_t behind{};
 };
 
-constexpr uint32_t kBehind = kDump | kWrites;
-
 constexpr confirm_row kConfirm[] = {
-    {ECUIO_CONSENT_LINE_ENGINE_STATE, kEvery, 0, kBehind},
-    {ECUIO_CONSENT_LINE_LOCKOUT, kEvery, 0, kBehind},
-    {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, kEvery},
+    {ECUIO_CONSENT_LINE_ENGINE_STATE, kUnlock | kDump},
+    {ECUIO_CONSENT_LINE_LOCKOUT, kUnlock},
+    {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, kUnlock | kDump | kWrites},
     {ECUIO_CONSENT_LINE_POWER_READ, kDump},
     {ECUIO_CONSENT_LINE_POWER, kWrites},
-    {ECUIO_CONSENT_LINE_BRICKED, kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
-    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, at(ECUIO_CONFIRM_FLASH)},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
      ECUIO_CONFIRM_ROUTINE},
-    {ECUIO_CONSENT_LINE_CLEAR_MODULE, kDump | kWrites, ECUIO_CONFIRM_CLEAR},
-    {ECUIO_CONSENT_LINE_CLEAR_EVERY, kDump | kWrites,
-     ECUIO_CONFIRM_CLEAR_EVERY},
-    {ECUIO_CONSENT_LINE_CLEAR_MODULES, kDump | kWrites,
-     ECUIO_CONFIRM_CLEAR_MODULES},
-    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kDump},
-    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kWrites, ECUIO_CONFIRM_CLEAR_CAUSED},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
      ECUIO_CONFIRM_NO_WAY_BACK},
-    {ECUIO_CONSENT_LINE_MONITORS, kWrites},
-    {ECUIO_CONSENT_LINE_EMISSIONS, kWrites, 0, kBehind},
-    {ECUIO_CONSENT_LINE_STABILITY, kWrites, 0, kBehind},
-    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrites, 0, kBehind},
-    {ECUIO_CONSENT_LINE_WARRANTY, kWrites, 0, kBehind},
-    {ECUIO_CONSENT_LINE_ROAD_USE,
-     at(ECUIO_CONFIRM_FLASH) | at(ECUIO_CONFIRM_RESTORE_FILE) |
-         at(ECUIO_CONFIRM_RECOVERY),
-     0, kBehind},
-    {ECUIO_CONSENT_LINE_WARRANTY_READ, kDump, 0, kBehind},
-    {ECUIO_CONSENT_LINE_COPY_DATA, kDump | kRestores, 0, kBehind},
-    {ECUIO_CONSENT_LINE_OWN_RISK, kWrites | at(ECUIO_CONFIRM_UNLOCK), 0,
-     kBehind},
-    {ECUIO_CONSENT_LINE_OWN_RISK_READ, kDump, 0, kBehind},
+    {ECUIO_CONSENT_LINE_BLURB_READ, kDump},
+    {ECUIO_CONSENT_LINE_BLURB_WRITE, kWrites},
 };
 
 const line_row* find_row(uint32_t id)
@@ -322,24 +171,11 @@ void put(const line_row& row, ecuio_consent_line_t* out)
     *out = l;
 }
 
-struct confirm_ask {
-    uint32_t confirm;
-    uint32_t kind;
-    bool repeat;
-    uint32_t shown;
-};
-
-bool shows(const confirm_row& c, const confirm_ask& a)
+bool shows(const confirm_row& c, uint32_t confirm, uint32_t kind, bool repeat)
 {
-    const line_row& row = row_of(c.id);
-    const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
-                     c.needs == ECUIO_CONFIRM_CLEAR_MODULES ||
-                     c.needs == ECUIO_CONFIRM_CLEAR_CAUSED ||
-                     c.needs == ECUIO_CONFIRM_NO_WAY_BACK;
-    return (c.at & at(a.kind)) != 0 &&
-           (!a.repeat || (row.flags & kAction) != 0) &&
-           (!own || (a.confirm & c.needs) != 0) &&
-           (c.needs == 0 || own || c.needs == a.shown);
+    return (c.at & at(kind)) != 0 &&
+           (!repeat || (row_of(c.id).flags & kAction) != 0) &&
+           (c.needs == 0 || (confirm & c.needs) != 0);
 }
 
 struct fill_values {
@@ -488,32 +324,11 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
         out->struct_size < sizeof(ecuio_consent_line_t)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    const uint32_t modules = clear & ECUIO_CONFIRM_CLEAR_MODULES;
-    const uint32_t one = clear & ~ECUIO_CONFIRM_CLEAR_MODULES;
-    const confirm_ask ask{confirm, kind, repeat,
-                          (one & ECUIO_CONFIRM_CLEAR_EVERY) != 0
-                              ? ECUIO_CONFIRM_CLEAR_EVERY
-                          : modules != 0 ? 0u
-                                         : one};
     uint32_t seen = 0;
-    for (const bool behind : {false, true}) {
-        bool header = !behind;
-        for (const confirm_row& c : kConfirm) {
-            if (!shows(c, ask) || ((c.behind & at(kind)) != 0) != behind) {
-                continue;
-            }
-            if (!header) {
-                header = true;
-                if (seen++ == index) {
-                    put(row_of(ECUIO_CONSENT_LINE_WHAT_RISKS), out);
-                    return ECUIO_OK;
-                }
-            }
-            if (seen++ == index) {
-                put(row_of(c.id), out);
-                out->flags |= behind ? ECUIO_CONSENT_LINE_BEHIND : 0u;
-                return ECUIO_OK;
-            }
+    for (const confirm_row& c : kConfirm) {
+        if (shows(c, confirm, kind, repeat) && seen++ == index) {
+            put(row_of(c.id), out);
+            return ECUIO_OK;
         }
     }
     return ECUIO_ERR_INVALID_ARGUMENT;

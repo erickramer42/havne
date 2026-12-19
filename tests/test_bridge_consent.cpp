@@ -104,24 +104,25 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
         const QStringList talker =
             keys(conversation_session::made3().json(), &classes);
         EXPECT_EQ(classes, QStringList{QStringLiteral("conversation")});
-        EXPECT_FALSE(talker.contains(QStringLiteral("emissions-read")));
-        EXPECT_FALSE(talker.contains(QStringLiteral("emissions")));
-        const QStringList dump =
-            keys(session_operation::made().json(), &classes);
+        const QStringList shown = {QStringLiteral("asks"),
+                                   QStringLiteral("blurb-plugin"),
+                                   QStringLiteral("this-version"),
+                                   QStringLiteral("not-a-confirmation")};
+        EXPECT_EQ(talker, shown);
+        EXPECT_EQ(keys(session_operation::made().json(), &classes), shown);
         EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
                                         QStringLiteral("read")}));
-        EXPECT_TRUE(dump.contains(QStringLiteral("emissions-read")));
-        EXPECT_FALSE(dump.contains(QStringLiteral("own-risk")));
-        const QStringList flash =
-            keys(flash_test::made(flash_test::Flash()).json(), &classes);
+        EXPECT_EQ(keys(flash_test::made(flash_test::Flash()).json(), &classes),
+                  shown);
         EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
                                         QStringLiteral("write")}));
-        for (const char* k : {"asks", "emissions", "restraints", "bricked",
-                              "lockout", "copyright", "own-risk"}) {
-            EXPECT_TRUE(flash.contains(QLatin1String(k))) << k;
+        PluginStore store;
+        QStringList unlock;
+        for (const QVariant& l : ConsentFlow(&store).unlockLines()) {
+            unlock << l.toMap().value(QStringLiteral("key")).toString();
         }
-        EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
-        EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
+        EXPECT_EQ(unlock, (QStringList{QStringLiteral("engine-state"),
+                                       QStringLiteral("lockout")}));
         const QString name = QStringLiteral("Talker");
         const QString version = QStringLiteral("1.0.0");
         EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION,

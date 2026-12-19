@@ -264,24 +264,15 @@ TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)
               "you hold your own restore: every sector is written");
 }
 
-TEST(CliWriteLineTest, ACopysRestoreLeavesTheRoadUseLineOut)
+TEST(CliWriteLineTest, EachWriteShowsItsOwnLinesInFull)
 {
-    EXPECT_TRUE(has(keys_of(cli::Confirm::flash), "road-use"));
-    EXPECT_TRUE(has(keys_of(cli::Confirm::restore_file), "road-use"));
-    EXPECT_FALSE(has(keys_of(cli::Confirm::restore_copy), "road-use"));
     EXPECT_TRUE(has(keys_of(cli::Confirm::recovery), "recovery"));
     EXPECT_FALSE(has(keys_of(cli::Confirm::flash), "recovery"));
-    for (const cli::ConfirmLine& l :
-         cli::confirm_lines(cli::Confirm::flash, 2, 1)) {
-        if (l.key == "road-use") {
-            EXPECT_FALSE(l.action);
-            EXPECT_EQ(l.words, "Road use, insurance and inspection.");
-        }
-    }
     for (const cli::Confirm c :
          {cli::Confirm::flash, cli::Confirm::restore_copy,
           cli::Confirm::restore_file, cli::Confirm::recovery}) {
         EXPECT_TRUE(has(keys_of(c), "lockout-count"));
+        EXPECT_EQ(keys_of(c).back(), "blurb-write");
         for (const cli::ConfirmLine& l : cli::confirm_lines(c, 2, 1)) {
             EXPECT_EQ(l.words.find('['), std::string::npos) << l.words;
             EXPECT_EQ(l.words.find('{'), std::string::npos) << l.words;
@@ -353,19 +344,16 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         std::vector<std::string> added;
     } rows[] = {
         {cli::Confirm::dump, 0, {}},
-        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR, {"clear-module"}},
         {cli::Confirm::dump,
-         ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY,
-         {"clear-every"}},
+         ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
+             ECUIO_CONFIRM_CLEAR_CAUSED,
+         {}},
         {cli::Confirm::flash,
          ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR,
-         {"closing-routine", "clear-module"}},
+         {"closing-routine"}},
         {cli::Confirm::dump, fixture_closing(0), {}},
-        {cli::Confirm::dump,
-         fixture_closing(1),
-         {"closing-routine", "clear-every"}},
-        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR_CAUSED, {}},
-        {cli::Confirm::flash, ECUIO_CONFIRM_CLEAR_CAUSED, {"clear-caused"}},
+        {cli::Confirm::dump, fixture_closing(1), {"closing-routine"}},
+        {cli::Confirm::flash, ECUIO_CONFIRM_NO_WAY_BACK, {"no-way-back"}},
     };
     for (const auto& row : rows) {
         const std::vector<std::string> plain = keys_of(row.kind);
@@ -378,8 +366,6 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         }
         EXPECT_EQ(added, row.added) << row.closing;
     }
-    EXPECT_TRUE(has(keys_of(cli::Confirm::dump), "clear-caused"));
-    EXPECT_FALSE(has(keys_of(cli::Confirm::flash), "clear-caused"));
 }
 
 TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
