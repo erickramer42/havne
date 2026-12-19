@@ -141,8 +141,7 @@ def kept_memory(c, seed):
 
 
 def chain_dump(c, folder, kept):
-    dump = c.args("dump", ["--operation", "dump-code", "--out", folder],
-                  folder=False, plugin=c.chain)
+    dump = c.args("dump", ["--out", folder], folder=False, plugin=c.chain)
     dump.remove("--battery-support")
     code, out, err = run(c.cli, dump, c.env(env_extra=kept))
     dumps = of_type(rows_of(out), "dump")
@@ -355,15 +354,20 @@ def held_case(c):
     return None
 
 
-def kernel_write(c, command, extra, flash, plugin=None, env_extra=None):
+def wired_write(c, command, extra, flash="1", plugin=None, env_extra=None):
     logs = tempfile.mkdtemp(prefix="wire-", dir=c.d)
     code, rows, err = c.write(
-        command, extra, flash=flash, plugin=plugin or c.kernel,
-        env_extra={"ECUIO_FAKE_KERNEL": "1", "ECUIO_SUR_LOG_FRAMES": "1",
-                   "TMP": logs, "TEMP": logs, **(env_extra or {})})
+        command, extra, flash=flash, plugin=plugin,
+        env_extra={"ECUIO_SUR_LOG_FRAMES": "1", "TMP": logs, "TEMP": logs,
+                   **(env_extra or {})})
     sent = [x.split(": ", 2)[2].split()[2:] for x in
             surrogate_log(logs).splitlines() if "OP_WRITE frame:" in x]
     return code, rows, err, [" ".join(f) for f in sent]
+
+
+def kernel_write(c, command, extra, flash, plugin=None, env_extra=None):
+    return wired_write(c, command, extra, flash, plugin or c.kernel,
+                       {"ECUIO_FAKE_KERNEL": "1", **(env_extra or {})})
 
 
 def first_at(sent, head):
@@ -622,6 +626,43 @@ def plans_case(c):
     return None
 
 
+def refusals_case(c):
+    """Refused before connecting: a dump names a flash plan or the plugin
+    has no dump plan; --keep-codes on a plan whose own close clears"""
+    for plugin, extra, words in (
+            (c.chain, ["--operation", "flash-code"],
+             "plan 'flash-code' is a flash"),
+            (c.plugin, [], "declares no dump plan")):
+        dump = c.args("dump", extra + ["--out", c.d], folder=False,
+                      plugin=plugin)
+        dump.remove("--battery-support")
+        code, out, err = run(c.cli, dump, c.env())
+        if code != 2 or out.strip() or words not in err:
+            return f"refusals, dump {extra!r}: exit {code} {out!r} {err!r}"
+    give_consent(c.cli, c.kernel_close, c.store())
+    code, rows, err = c.write("flash", ["--image", plan_images(
+        c, c.kernel_close, "flash-code")[-1], "--keep-codes"],
+        plugin=c.kernel_close)
+    if code != 2 or rows or "--keep-codes can't keep them" not in err:
+        return f"refusals, a plan that clears: exit {code} {rows!r} {err!r}"
+    return None
+
+
+def codes_case(c):
+    """A write clears every module it read under its one confirm line;
+    --keep-codes drops the line and sends no clear"""
+    for extra, kept in (([], False), (["--keep-codes"], True)):
+        code, rows, err, sent = wired_write(
+            c, "flash", ["--image", c.image, "--own-restore"] + extra)
+        lines = [r.get("line") for r in of_type(rows, "confirm")]
+        cleared = first_at(sent, "07 E0 14 FF FF FF") != len(sent)
+        if code != 0 or ended(rows).get("end") != "written" \
+                or ("clear-caused" in lines) == kept or cleared == kept:
+            return f"codes {extra!r}: exit {code} {lines!r} {sent[-6:]!r} " \
+                f"{err!r}"
+    return None
+
+
 def plan_images(c, plugin, plan):
     _, out, _ = run(c.cli, ["plugins", "check", plugin])
     return [s.get("sha256") for p in of_type(rows_of(out), "operation")
@@ -716,7 +757,8 @@ CASES = {"written": written_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
-         "keyoff_past": keyoff_past_case, "unread": unread_case}
+         "keyoff_past": keyoff_past_case, "unread": unread_case,
+         "codes": codes_case, "refusals": refusals_case}
 
 
 def one_mode(case, cli, writer, dll):

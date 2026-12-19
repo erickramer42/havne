@@ -17,6 +17,9 @@
 namespace cmd {
 
 constexpr unsigned long kTalkingMs = 60 * 1000;
+constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
+                                ECUIO_CONFIRM_CLEAR_EVERY |
+                                ECUIO_CONFIRM_CLEAR_MODULES;
 
 int dump_usage(const char* words);
 bool plan_at(uint32_t i, ecuio_plugin_operation_t* o);

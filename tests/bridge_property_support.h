@@ -355,11 +355,6 @@ inline std::vector<Action> operationActions()
          questionOpen, [](World& w) { tick(w, "battery"); }},
         {"I hold my own restore of this module", "operationOwnRestore",
          questionOpen, [](World& w) { tick(w, "ownRestore"); }},
-        {"Operation clear caused", "operationClearCaused",
-         [](const World& w) {
-             return questionOpen(w) && w.kind != QLatin1String("dump");
-         },
-         [](World& w) { tick(w, "clearCaused"); }},
         {"Operation start", "operationStart", questionOpen, start},
         {"Cancel", "operationCancel", running,
          [](World& w) {
@@ -417,7 +412,7 @@ inline const Action* actionNamed(const char* feature)
 
 QString noWriteWithoutConsent(const World& w);
 QString noEraseOrTransferBeforeConsent(const World& w);
-QString noClearWithTheKeyOn(const World& w);
+QString aWriteClearsOnceWhole(const World& w);
 QString aHeldModuleGetsNoReads(const World& w);
 QString aCancelEndsTheRun(const World& w);
 QString connectAndDisconnectEnd(const World& w);
@@ -432,7 +427,7 @@ inline const std::vector<Invariant>& invariants()
     static const std::vector<Invariant> v = {
         {"noWriteWithoutConsent", noWriteWithoutConsent},
         {"noEraseOrTransferBeforeConsent", noEraseOrTransferBeforeConsent},
-        {"noClearWithTheKeyOn", noClearWithTheKeyOn},
+        {"aWriteClearsOnceWhole", aWriteClearsOnceWhole},
         {"aHeldModuleGetsNoReads", aHeldModuleGetsNoReads},
         {"aCancelEndsTheRun", aCancelEndsTheRun},
         {"connectAndDisconnectEnd", connectAndDisconnectEnd},
