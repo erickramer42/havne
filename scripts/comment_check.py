@@ -166,16 +166,19 @@ def content(path, head):
 PATH = re.compile(r"[\w.-]*(?:/[\w.-]+)+")
 
 
-def by_name(text):
-    """text with each path cut to its last part, so a comment that only follows a moved file reads the same"""
-    return PATH.sub(lambda m: m.group(0).rsplit("/", 1)[-1], text)
+def by_name(line):
+    """line with each path cut to its last part and its spacing folded, so a line that only follows a moved
+    file reads the same"""
+    return " ".join(PATH.sub(lambda m: m.group(0).rsplit("/", 1)[-1], line).split())
 
 
 def kept(base, old, lines):
-    """the removed comment lines' texts, by name: an added line that repeats one keeps a comment"""
+    """the removed lines holding a comment, by name: an added line that repeats one keeps its comment"""
     if old is None or not lines or kind(old) is None:
         return []
-    return [by_name(t) for _, t in refused(old, content(old, base), lines)]
+    text = content(old, base)
+    rows = text.splitlines()
+    return [by_name(rows[no - 1]) for no, _ in refused(old, text, lines)]
 
 
 def cmd_check(base, head):
@@ -185,9 +188,11 @@ def cmd_check(base, head):
         if kind(path) is None or not wanted:
             continue
         before = kept(base, *gone[path])
-        for no, t in refused(path, content(path, head), wanted):
-            if by_name(t) in before:
-                before.remove(by_name(t))
+        text = content(path, head)
+        rows = text.splitlines()
+        for no, t in refused(path, text, wanted):
+            if by_name(rows[no - 1]) in before:
+                before.remove(by_name(rows[no - 1]))
                 continue
             print(f"{path}:{no}: comment: {t[:70]}")
             bad += 1
@@ -275,13 +280,13 @@ def selftest():
                 bad += 1
             plain = "".join(f"int v{i};\n" for i in range(12))
             with open(d + "/sub/a.cpp", "w") as f:
-                f.write("int a; // old\n// new\n// see sub/a.cpp\n" + plain)
+                f.write('#include "sub/b.h" // old\n// new\n// see sub/a.cpp\n' + plain)
             run("add", "-A")
             run("commit", "-qm", "c")
             os.makedirs(d + "/sub2")
             run("mv", "sub/a.cpp", "sub2/a.cpp")
             with open(d + "/sub2/a.cpp", "w") as f:
-                f.write("int a = 1; // old\n// newer\n// see sub2/a.cpp\n" + plain)
+                f.write('#include "sub2/b.h"  // old\n// newer\n// see sub2/a.cpp\n' + plain)
             run("add", "-A")
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -289,6 +294,17 @@ def selftest():
             got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
             if got != ["sub2/a.cpp:2"]:
                 print("selftest kept:", got)
+                bad += 1
+            run("commit", "-qm", "d")
+            with open(d + "/sub2/a.cpp", "w") as f:
+                f.write('#include "sub2/c.h"  // old\n// newer\n// see sub2/a.cpp\n' + plain)
+            run("add", "-A")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cmd_check("HEAD", None)
+            got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
+            if got != ["sub2/a.cpp:1"]:
+                print("selftest changed code:", got)
                 bad += 1
         finally:
             os.chdir(cwd)
