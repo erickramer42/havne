@@ -10,6 +10,7 @@ ColumnLayout {
     property var vehicles: ({})
     property var plugins: []
     property bool connected: false
+    property bool canRecover: true
     signal recoverRequested(var journal)
 
     function carLabel(j) {
@@ -89,7 +90,7 @@ ColumnLayout {
                     Layout.alignment: Qt.AlignRight
                     Layout.topMargin: 4
                     text: qsTr("Recover")
-                    enabled: !Bridge.disconnecting
+                    enabled: !Bridge.disconnecting && (!root.connected || root.canRecover)
                     onClicked: root.recoverRequested(card.modelData)
                 }
             }

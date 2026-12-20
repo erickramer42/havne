@@ -209,6 +209,21 @@ TestCase {
         compare(find(page, "homeJournalsTitle").text, "A flash didn't finish")
     }
 
+    function test_recoverFollowsCanOperateWhileConnected() {
+        const page = journalPage(380, [journalRow])
+        const btn = find(page, "homeRecover_0")
+        verify(!Bridge.connected)
+        page.canRecover = false
+        verify(btn.enabled, "no car: Recover opens the connect page")
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => Bridge.connected, 5000)
+        verify(!btn.enabled, "connected but Diagnostics can't operate")
+        page.canRecover = true
+        verify(btn.enabled)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "no session")
+    }
+
     Component {
         id: spyComponent
         SignalSpy {}

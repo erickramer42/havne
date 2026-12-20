@@ -495,6 +495,7 @@ ApplicationWindow {
                         onListShown: root.listAdapters()
                         onDashboardRequested: root.gotoPage(root.dashboardPage)
                         vehicles: settingsView.vehicles
+                        canRecover: diagnosticsView.canOperate
                         onRecoverRequested: j => root.recoverJournal(j)
                     }
                     Item {
