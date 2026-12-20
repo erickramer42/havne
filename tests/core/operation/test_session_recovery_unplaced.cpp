@@ -144,9 +144,8 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     Bytes changed = image_two_sectors();
     changed[0] ^= 0x01;
     const std::string other = raw_of(b, changed, "other.bin");
-    EXPECT_EQ(
-        restore(b, other, nullptr, kFlags | kPick | ECUIO_OPERATION_RAW_IMAGE),
-        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(flash_file(b, other, sha_of(changed), kFlags | kPick),
+              ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a journal the car's VIN can't place is recovered only with "
                  "its own image or the restore file it names");

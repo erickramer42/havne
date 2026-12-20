@@ -260,15 +260,12 @@ def hold_to_end(handle, before, poll_s=0.05, stacklevel=2, to_question=False):
     return pressed[0] if pressed else held
 
 
-def _own_file_words(path):
-    try:
-        with open(path, "rb") as f:
-            sha = hashlib.sha256(f.read()).hexdigest()
-    except OSError:
-        sha = ""
-    return (f"your restore file {sha[:12] + '... ' if sha else ''}can't be matched to the module: if this flash "
-            "stops, this Havne writes it back only on a bus no car is on, so recover the "
-            "module by sending its images again")
+def _sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class Operation:
@@ -420,11 +417,6 @@ class _Run:
         q.flags = flags
         return q
 
-    def _car_link(self):
-        scheme, _, rest = self.uri.partition("://")
-        return (not (scheme == "socketcan" and rest.startswith("vcan")) or
-                os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
-
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
              may_clear=False, clear_caused=False):
         """Starts a dump plan into folder; returns its Operation. A flash plan
@@ -441,34 +433,55 @@ class _Run:
               "ecuio_session_operation_start")
         return Operation(self)
 
-    def flash(self, plan, folder, *, own_restore=None, parked=False,
-              battery_support=False, may_unlock=False, may_clear=False,
-              clear_caused=True):
+    def flash(self, plan, folder, *, file=None, sha256=None, own_restore=None,
+              own_sha256=None, parked=False, battery_support=False, may_unlock=False,
+              may_clear=False, clear_caused=True):
         """Starts a flash plan, every sector written; over the module's
-        unfinished flash it runs as that flash's recovery. Like a dump, it ends
-        by clearing every module it judged, unless clear_caused=False (a plan
-        whose own close clears still clears). A restore of your own
-        (a copy you made, or a file of your own) is optional: own_restore=True
-        journals that you hold one (none records no restore word), or a
-        path names its raw file (the plan's images end to end): on a car link a UserWarning
-        says what a stopped flash then needs, once core has accepted the
-        start"""
+        unfinished flash it runs as that flash's recovery. With file= (a path)
+        and sha256= (its SHA-256 in hex) it writes your file in place of the
+        plan's images: the file holds the plan's ranges end to end, and core
+        holds what it reads to that hash before anything is sent. Like a
+        dump, it ends by clearing every module it judged, unless
+        clear_caused=False (a plan whose own close clears still clears). A
+        restore of your own (a copy you made, or a file of your own) is
+        optional: own_restore=True journals that you hold one (none records
+        no restore word), or a path names its raw file (the plan's images end
+        to end); beside file= it is held to own_sha256=, or to the hash read
+        at the call"""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
         own_file = None
         if isinstance(own_restore, (str, os.PathLike)):
-            flags |= e.ECUIO_OPERATION_RAW_IMAGE
             own_file = os.fspath(own_restore)
+        if (file is None) != (sha256 is None):
+            raise ValueError("file= and sha256= go together: the file and its SHA-256")
+        if own_sha256 is not None and (own_file is None or file is None):
+            raise ValueError("own_sha256= holds your restore file beside file=: a flash of "
+                             "the plan's images takes that file by its path alone")
+        if file is not None:
+            if own_file is not None and own_sha256 is None:
+                own_sha256 = _sha256_of(own_file)
+            return self._file(plan, folder, file, sha256, flags, own_file, own_sha256)
+        if own_file is not None:
+            flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
-        if own_file is not None and self._car_link():
-            warnings.warn(_own_file_words(own_file), stacklevel=2)
         return Operation(self)
 
-    def _restore(self, plan, folder, image, raw, flags):
+    def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None):
+        q = self._request(plan, flags)
+        check(lib.ecuio_session_operation_flash_file(
+            self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
+            utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
+            "ecuio_session_operation_flash_file")
+        return Operation(self)
+
+    def _restore(self, plan, folder, image, raw, flags, sha256=None):
+        if raw and sha256 is not None:
+            return self._file(plan, folder, image, sha256, flags)
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags)
@@ -478,28 +491,29 @@ class _Run:
             "ecuio_session_operation_restore")
         return Operation(self)
 
-    def restore(self, plan, folder, image, *, raw=False, parked=False,
+    def restore(self, plan, folder, image, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=True):
         """Starts a restore of image (a copy's name in folder; with raw=True a
-        file's path); every sector is written, then the codes cleared as
-        flash() clears them"""
+        file's path, which a car's bus takes only with sha256=, its SHA-256);
+        every sector is written, then the codes cleared as flash() clears
+        them"""
         return self._restore(plan, folder, image, raw,
                              _flags(parked, battery_support, may_unlock, may_clear,
-                                    clear_caused))
+                                    clear_caused), sha256)
 
-    def recover(self, plan, folder, image=None, *, raw=False, parked=False,
+    def recover(self, plan, folder, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=True):
         """Starts the recovery of a module whose flash didn't finish: with no
         image the flash's images again, else the copy (or with raw=True the
-        file) its journal pinned. The car's own journal is the one recovered
-        (named by its VIN), else one whose car's VIN wasn't read. The codes
-        are cleared as flash() clears them"""
+        file, with sha256= on a car's bus) its journal pinned. The car's own
+        journal is the one recovered (named by its VIN), else one whose car's
+        VIN wasn't read. The codes are cleared as flash() clears them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER)
         if image is not None:
-            return self._restore(plan, folder, image, raw, flags)
+            return self._restore(plan, folder, image, raw, flags, sha256)
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),

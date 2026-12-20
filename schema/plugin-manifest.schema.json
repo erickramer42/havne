@@ -1081,7 +1081,7 @@
         },
         "restore": {
           "title": "Restore",
-          "description": "Whether the flash's steps also write back a copy the person names in place of its images (false when left out). With it, the downloads may name no file, each giving its bytes instead, and the plan then only restores.",
+          "description": "Whether the flash's steps also write back a copy Havne read in place of its images (false when left out). A file of the person's own that holds the plan's ranges goes to any flash, with it or without.",
           "type": "boolean"
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
@@ -1166,7 +1166,7 @@
     },
     "operationImage": {
       "title": "Image",
-      "description": "A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or, in a flash that only restores, no file and its length as bytes. The steps of one plan all name a file or none does.",
+      "description": "A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or no file and its length as bytes, the flash then writing a file the person names or a copy. The steps of one plan all name a file or none does.",
       "type": "object",
       "required": ["step", "name", "session", "address", "address_bytes", "size_bytes"],
       "oneOf": [

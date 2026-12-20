@@ -95,7 +95,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_recovery_image.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
-    core/operation/test_session_restore.cpp
+    core/operation/test_session_restore.cpp core/operation/test_session_flash_file.cpp
     core/request/test_session_identity.cpp
     core/operation/test_session_operation_held.cpp core/operation/test_session_operation_opening.cpp
     core/operation/test_session_operation_closing.cpp core/operation/test_session_operation_modules.cpp
@@ -1017,9 +1017,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
-        set(_write_modes keyoff_words,unread,refusals)
+        set(_write_modes keyoff_words,unread,refusals,raw)
         if(WIN32)
-            set(_write_modes written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
+            set(_write_modes written,restore,corrupt,read_back,read_silent,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         else()
             set(_write_modes ${_write_modes},hangup)
         endif()

@@ -414,7 +414,7 @@ CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
     ASSERT_NO_FATAL_FAILURE(restorer.start(restore_made(false)));
     EXPECT_EQ(start(restorer), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "this plan carries no image: it only restores a copy");
+                 "this plan carries no image: flash a file of your own with it");
     EXPECT_TRUE(restorer.files().empty());
 }
 

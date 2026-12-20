@@ -965,7 +965,7 @@ CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
         << "asked, refused, and the recovery went on";
 }
 
-CASE_ROW(close_after, an_unmatched_file_is_unchecked_though_the_module_matched,
+CASE_ROW(close_after, a_raw_file_is_bound_by_the_module_the_journal_matched,
          b)
 {
     Flash f = sim_flash();
@@ -986,9 +986,9 @@ CASE_ROW(close_after, an_unmatched_file_is_unchecked_though_the_module_matched,
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
-        << "the module is the journal's; the file is nobody's to match";
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED)
+        << "the module is the journal's, and its id was compared: no "
+           "unchecked warning for the file";
 }
 
 TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)

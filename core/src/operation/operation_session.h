@@ -144,6 +144,7 @@ struct session_run {
     bool held_awake = false; /* core's keep-awake claim, released at the end */
     bool recover = false;
     bool restore = false;
+    bool raw_file = false;
 
     std::atomic<uint8_t> stage{kStageIdle};
     std::atomic<bool> cancel{false};

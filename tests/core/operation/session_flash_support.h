@@ -7,6 +7,7 @@
 
 #include "../../../core/src/consent_gate.h"
 #include "../../../core/src/operation/operation_journal.h"
+#include "../../../core/src/sha256.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -226,6 +227,23 @@ inline ecuio_status_t restore(Bench& b, const std::string& image,
     const ecuio_operation_request_t q = request(flags);
     return ecuio_session_operation_restore(b.s, &q, b.folder.str().c_str(),
                                            image.c_str(), current);
+}
+
+inline std::string sha_of(const Bytes& bytes)
+{
+    return ecuio_sha256::hex_of(bytes.data(), bytes.size());
+}
+
+inline ecuio_status_t flash_file(Bench& b, const std::string& path,
+                                 const std::string& sha256,
+                                 uint32_t flags = kFlags,
+                                 const char* own = nullptr,
+                                 const char* own_sha256 = nullptr)
+{
+    const ecuio_operation_request_t q = request(flags);
+    return ecuio_session_operation_flash_file(b.s, &q, b.folder.str().c_str(),
+                                              path.c_str(), sha256.c_str(),
+                                              own, own_sha256);
 }
 
 struct CarLink {

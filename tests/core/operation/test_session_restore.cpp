@@ -291,6 +291,11 @@ CASE_ROW(restore_writes, a_restore_is_a_plan_that_declares_it, plain)
     EXPECT_EQ(ecuio_session_operation_restore(
                   plain.s, &q, plain.folder.str().c_str(), nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
+    ASSERT_EQ(restore(plain, raw_of(plain, image_two_sectors()), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << "a raw file goes to any flash plan: " << ecuio_last_error_detail();
+    EXPECT_EQ(plain.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 
     Bench only;
     arm(only);

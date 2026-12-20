@@ -195,8 +195,7 @@ ecuio_status_t copy_is_the_modules(const module_ids& ids, const journal_mark& m,
     return ECUIO_OK;
 }
 
-ecuio_status_t recovery_image_judged(const ecuio_session* s,
-                                     const session_run& o,
+ecuio_status_t recovery_image_judged(const session_run& o,
                                      const journal_mark& m, recovery_by by,
                                      bool* matched)
 {
@@ -205,15 +204,6 @@ ecuio_status_t recovery_image_judged(const ecuio_session* s,
         return ECUIO_OK;
     }
     *matched = false;
-    if (o.restore && !o.src.raw && !o.src.ids.vin.empty() && car_link(s) &&
-        car_vin_of(s).state == vin_state::unread) {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "the car's VIN isn't read yet, so the copy " +
-                          o.src.name +
-                          " can't be matched to it: recover with the file "
-                          "the flash used, or once the car's identification "
-                          "is in");
-    }
     return o.restore && !o.src.raw ? copy_is_the_modules(o.src.ids, m, matched)
                                    : ECUIO_OK;
 }
@@ -254,8 +244,8 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
     }
     ecuio_status_t st = restore_open(*s->conversation, p, folder,
                                      h.path.c_str(), true, true, src);
-    st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
     src->journal_file = true;
+    st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
     if (st == ECUIO_OK &&
         src->name != (h.restore.empty() ? h.own : h.restore)) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -412,7 +402,7 @@ static void reflash_names(const ecuio_session* s, const plan& p,
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.own_restore = own.confirmed;
     h.own = own.sha256;
-    h.path = own.path;
+    h.path = h.raw ? h.path : own.path;
 }
 
 static uint32_t plan_of(const ecuio_session* s, const journal_head& h)
@@ -448,14 +438,16 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     bool matched = false;
     const ident_expect pins = pins_of(p, j.mark);
     st = st == ECUIO_OK ? unplaced_image(o, by, pins) : st;
-    st =
-        st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
+    st = st == ECUIO_OK ? recovery_image_judged(o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {
         o.journal.close(false);
         return st;
     }
     o.src.checks |=
-        o.restore && !matched ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED : 0u;
+        o.restore && !o.src.raw && !matched
+            ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+            : 0u;
+    o.raw_file = o.src.raw;
     o.verdict = identity::unchecked;
     o.current_expect = pins;
     o.recover_before = j;
@@ -648,7 +640,8 @@ static ecuio_status_t flash_claim(session_run& o, const plan& p,
     if (!o.journal.claim(folder, p.rx_id, car, found, &why)) {
         return refuse(o.journal.refused(), why);
     }
-    if (o.restore || car.empty() || found->found != journal_found::none) {
+    if ((o.restore && !o.src.flash) || car.empty() ||
+        found->found != journal_found::none) {
         return ECUIO_OK;
     }
     journal_view unread;
@@ -679,7 +672,8 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     if (st != ECUIO_OK) {
         return st;
     }
-    if (found.found == journal_found::unfinished && !o.restore) {
+    if (found.found == journal_found::unfinished &&
+        (!o.restore || o.src.flash)) {
         return recovery_begin(s, o, p, folder, found, &own, sectors, bytes);
     }
     const bool held = ecuio_module_part_written(s, channel);

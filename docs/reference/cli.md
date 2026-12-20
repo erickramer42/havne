@@ -248,6 +248,7 @@ dumps    verify reads each copy whole and checks its checksums and
 
 ```text
        havne-cli flash <uri> --plugin <pkg> [--image <sha256>...]
+                      [--file <file> --image <sha256>]
                       [--own-restore [<file>]]
                       [<write options>]
 ```
@@ -257,7 +258,10 @@ flash    writes a plugin's images into a module, every sector:
          --image names each image by its SHA-256 (plugins check
          lists them) and is optional for a plan with one image,
          which the run names by its SHA-256; a mismatch asks
-         nothing of the module.
+         nothing of the module. --file writes your own file in
+         place of the images, to any flash plan: it holds the
+         plan's ranges end to end, --image is its SHA-256, and the
+         module's hardware must be one the plan lists.
          Your own restore (a copy you made, or a file of your own)
          is optional: --own-restore records it, and a flash
          without it records none. --own-restore takes the next
@@ -281,7 +285,8 @@ flash    writes a plugin's images into a module, every sector:
 
 ```text
 restore  writes a copy in the backups folder back, or with --raw a
-         file of the plan's ranges end to end; --image is its
+         file of the plan's ranges end to end, as flash --file does;
+         --image is its
          SHA-256, needed for --raw (a copy's name holds its own).
          A restore left part-written is recovered by the
          same restore again.

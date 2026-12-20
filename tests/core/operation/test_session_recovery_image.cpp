@@ -22,11 +22,6 @@ using namespace session_operation;
 using namespace session_flash;
 namespace fs = std::filesystem;
 
-std::string sha_of(const Bytes& bytes)
-{
-    return ecuio_sha256::hex_of(bytes.data(), bytes.size());
-}
-
 constexpr uint32_t kRaw = ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER;
 
 constexpr uint32_t kSources = ECUIO_RECOVERY_RESTORE |
@@ -114,7 +109,8 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
+        << "the bootloader is asked no id: nothing on the module compared";
     EXPECT_EQ(b.region(kCode, 2 * kSector), mine);
     r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_RECOVERED);

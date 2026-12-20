@@ -302,20 +302,30 @@ def changed_file(c, command, extra):
 
 
 def raw_case(c):
-    code, rows, err = c.write("restore", ["--raw", c.raw, "--image",
-                                          sha_of(c.raw)])
-    errors = of_type(rows, "error")
-    lines = [r.get("line") for r in of_type(rows, "confirm")]
-    if code != 3 or len(errors) != 1 or "raw image" not in \
-            errors[0].get("detail", "") or of_type(rows, "write") \
-            or "blurb-write" not in lines:
-        return f"raw: exit {code} {rows!r} {err!r}"
+    for command, extra, kind in (
+            ("restore", ["--raw", c.raw], "restore_raw"),
+            ("flash", ["--file", c.raw, "--own-restore", c.raw], "flash_file")):
+        code, rows, err = c.write(command, extra + ["--image", sha_of(c.raw)])
+        w = ended(rows)
+        lines = [r.get("line") for r in of_type(rows, "confirm")]
+        if code != 0 or w.get("end") != "written" or w.get("kind") != kind \
+                or "own-file" not in lines or "blurb-write" not in lines:
+            return f"{kind}: exit {code} {w!r} {lines!r} {err!r}"
+    named = ["--file", c.raw, "--image", sha_of(c.raw)]
+    code, rows, err = c.write("flash", named, flash="silent")
+    if code != 5 or ended(rows).get("recovery") != "needed":
+        return f"flash_file, held: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("flash", named)
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "goes on as that unfinished flash's recovery" not in err:
+        return f"flash_file, again: exit {code} {ended(rows)!r} {err!r}"
     for command, extra, words in (
-            ("restore", ["--raw", c.raw, "--image", sha_of(c.raw)],
-             "changed after its --image"),
+            ("restore", ["--raw", c.raw], "changed after its --image"),
+            ("flash", ["--file", c.raw], "the file --file names changed"),
             ("flash", ["--image", c.image, "--own-restore", c.raw],
              "your restore file changed")):
-        code, rows, err = changed_file(c, command, extra)
+        named = [] if "--own-restore" in extra else ["--image", sha_of(c.raw)]
+        code, rows, err = changed_file(c, command, extra + named)
         errors = of_type(rows, "error")
         if code != 3 or len(errors) != 1 or words not in \
                 errors[0].get("detail", "") or of_type(rows, "write") \
@@ -332,8 +342,7 @@ def held_case(c):
              if r.get("check") == "own_restore_file"]
     if code != 5 or w.get("recovery") != "needed" \
             or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
-            or len(words) != 1 or sha_of(c.raw)[:12] + "... can't be matched" \
-            not in words[0]:
+            or words:
         return f"held: exit {code} {w!r} {words!r} {err!r}"
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
@@ -674,6 +683,14 @@ def refusals_case(c):
         plugin=c.kernel_close)
     if code != 2 or rows or "--keep-codes can't keep them" not in err:
         return f"refusals, a plan that clears: exit {code} {rows!r} {err!r}"
+    sha = ["--image", sha_of(c.raw)]
+    for command, extra, words in (
+            ("flash", ["--file", c.raw], "flash --file needs the file's SHA-256"),
+            ("flash", ["--raw", c.raw] + sha, "flash names your file with --file"),
+            ("restore", ["--file", c.raw] + sha, "--file is flash's")):
+        code, rows, err = c.write(command, extra)
+        if code != 2 or rows or words not in err:
+            return f"refusals, {command} {extra!r}: exit {code} {rows!r} {err!r}"
     return None
 
 

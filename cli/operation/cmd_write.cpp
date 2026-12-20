@@ -163,7 +163,8 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                      cli::write_kind_word(a.kind), r.words);
         return kExitConnect;
     }
-    if (held && a.kind == cli::WriteKind::flash) {
+    if (held && (a.kind == cli::WriteKind::flash ||
+                 a.kind == cli::WriteKind::flash_file)) {
         std::fprintf(stderr, "havne-cli: the flash goes on as that unfinished "
                              "flash's recovery, writing the image named\n");
     }
@@ -183,16 +184,6 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
 {
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
-    if (a.own_file != nullptr &&
-        cli::car_link_uri(
-            a.uri, cli::env_utf8("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")) {
-        const std::string words = cli::own_file_words(a.own_sha);
-        char buf[cli::kWriteLineBytes];
-        cli::Line l(buf, sizeof buf);
-        cli::warning_line(l, "own_restore_file", words);
-        write_line(out, l);
-        std::fprintf(stderr, "havne-cli: %s\n", words.c_str());
-    }
     out.flush();
     return ask_run(&a, true);
 }
@@ -215,13 +206,18 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
                    (a.own_file != nullptr ? ECUIO_OPERATION_RAW_IMAGE : 0u);
         return ecuio_session_operation_start_from(session, &r, folder,
                                                   a.own_file);
+    case cli::WriteKind::flash_file:
+        r.flags |= a.own ? ECUIO_OPERATION_OWN_RESTORE : 0u;
+        return ecuio_session_operation_flash_file(
+            session, &r, folder, a.file, cli::lower_hex(a.images[0]).c_str(),
+            a.own_file, a.own_file != nullptr ? a.own_sha.c_str() : nullptr);
     case cli::WriteKind::recover:
         r.flags |= ECUIO_OPERATION_RECOVER;
         return ecuio_session_operation_start_from(session, &r, folder, nullptr);
     case cli::WriteKind::restore_raw:
-        r.flags |= ECUIO_OPERATION_RAW_IMAGE;
-        return ecuio_session_operation_restore(session, &r, folder, a.raw,
-                                               nullptr);
+        return ecuio_session_operation_flash_file(
+            session, &r, folder, a.raw, cli::lower_hex(a.images[0]).c_str(),
+            nullptr, nullptr);
     default:
         return ecuio_session_operation_restore(session, &r, folder, a.copy,
                                                nullptr);
@@ -230,8 +226,9 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
 
 bool files_unchanged(Output& out, const WriteArgs& a)
 {
-    const bool raw = a.kind == cli::WriteKind::restore_raw;
-    const char* path = raw ? a.raw : a.own_file;
+    const bool file = a.kind == cli::WriteKind::flash_file;
+    const bool raw = a.kind == cli::WriteKind::restore_raw || file;
+    const char* path = file ? a.file : raw ? a.raw : a.own_file;
     if (path == nullptr || (!raw && a.kind != cli::WriteKind::flash)) {
         return true;
     }
@@ -242,10 +239,12 @@ bool files_unchanged(Output& out, const WriteArgs& a)
         return true;
     }
     const char* words =
-        raw ? "the file --raw names changed after its --image was checked: "
-              "nothing was asked of the module"
-            : "your restore file changed after it was read: nothing was "
-              "asked of the module";
+        file  ? "the file --file names changed after its --image was "
+                "checked: nothing was asked of the module"
+        : raw ? "the file --raw names changed after its --image was checked: "
+                "nothing was asked of the module"
+              : "your restore file changed after it was read: nothing was "
+                "asked of the module";
     write_error(out, ECUIO_ERR_INVALID_ARGUMENT, words);
     std::fprintf(stderr, "havne-cli: %s\n", words);
     return false;

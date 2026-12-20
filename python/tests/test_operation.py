@@ -1,6 +1,7 @@
 import contextlib
 import ctypes
 import gc
+import hashlib
 import json
 import os
 import signal
@@ -103,37 +104,56 @@ def test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal(kit):
                 s.flash(FLASH, kit["folder"], **words)
             assert refused.value.name == "INVALID_ARGUMENT", (what, refused.value.detail)
             assert refusal in refused.value.detail, (what, refused.value.detail)
-        with pytest.raises(havne.Error) as raw:
-            s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
-        assert raw.value.name == "NOT_IMPLEMENTED", raw.value.detail
-        assert "raw image" in raw.value.detail
+        with pytest.raises(havne.Error) as changed:
+            s.flash(FLASH, kit["folder"], file=kit["raw"], sha256="0" * 64, **WORDS)
+        assert changed.value.name == "INVALID_ARGUMENT", changed.value.detail
+        assert "SHA-256 isn't the one named" in changed.value.detail
+        with pytest.raises(ValueError, match="go together"):
+            s.flash(FLASH, kit["folder"], file=kit["raw"], **WORDS)
         with pytest.raises(ValueError, match="plan 'flash-code' is a flash: use flash"):
             s.dump(FLASH, kit["folder"], **WORDS)
         assert s.recoveries()[0].state == "none"
 
 
-def test_a_flash_on_the_own_restore_file_warns_on_a_car_link(kit):
+def test_your_file_is_flashed_on_a_car_link_and_recovered_by_it(kit):
+    sha = hashlib.sha256(kit["raw"].read_bytes()).hexdigest()
     with fake(kit) as s:
-        with pytest.warns(UserWarning, match=r"your restore file [0-9a-f]{12}\.\.\. can't be "
-                                             "matched.*only on a bus no car is on"):
-            run = s.flash(FLASH, kit["folder"], own_restore=kit["raw"], **WORDS)
-        written = run.wait(60)
+        written = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                          own_restore=kit["raw"], own_sha256=sha, **WORDS).wait(60)
         assert (written.end, written.sectors) == ("written", 2), written.words
         assert written.checks & havne.c.ECUIO_OPERATION_CHECK_OWN_RESTORE
-    with fake(kit) as s, warnings.catch_warnings():
-        warnings.simplefilter("error")
-        mine = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
-        assert (mine.end, mine.sectors) == ("written", 2), mine.words
-
-
-def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
-    with fake(kit) as s, warnings.catch_warnings():
-        warnings.simplefilter("error")
-        with pytest.raises(havne.Error):
-            s.flash(FLASH, kit["folder"], own_restore=tmp_path / "missing.bin", **WORDS)
-        with pytest.raises(havne.Error):
-            s.flash(FLASH, kit["folder"], own_restore=kit["raw"], parked=False,
-                    battery_support=True, may_unlock=True)
+        assert not written.checks & havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+        with pytest.raises(havne.Error) as swapped:
+            s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                    own_restore=kit["raw"], own_sha256="0" * 64, **WORDS)
+        assert swapped.value.name == "INVALID_ARGUMENT", swapped.value.detail
+        assert "your restore file's SHA-256 isn't the one named" in swapped.value.detail
+        stock = havne._operation._sha256_of
+        kit["env"].setattr(havne._operation, "_sha256_of", lambda path: "0" * 64)
+        with pytest.raises(havne.Error) as changed:
+            s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                    own_restore=kit["raw"], **WORDS)
+        kit["env"].setattr(havne._operation, "_sha256_of", stock)
+        assert changed.value.name == "INVALID_ARGUMENT", changed.value.detail
+        assert "your restore file's SHA-256 isn't the one named" in changed.value.detail
+        with pytest.raises(ValueError, match="takes that file by its path alone"):
+            s.flash(FLASH, kit["folder"], own_restore=kit["raw"], own_sha256=sha, **WORDS)
+        assert s.recoveries()[0].state == "none", "nothing was asked of the module"
+        with pytest.raises(havne.Error) as unpinned:
+            s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
+        assert unpinned.value.name == "NOT_IMPLEMENTED", unpinned.value.detail
+        pinned = s.restore(FLASH, kit["folder"], kit["raw"], raw=True, sha256=sha, **WORDS)
+        assert pinned.wait(60).end == "written"
+    with fake(kit, "silent") as s:
+        stopped = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha, **WORDS).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    with fake(kit) as s:
+        held = until("the car's journal is read",
+                     lambda: s.recoveries()[0].state != "none" and s.recoveries()[0])
+        assert (held.state, held.image) == ("needed", sha), held
+        assert held.flags & havne.c.ECUIO_RECOVERY_RESTORE_RAW
+        run = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha, **WORDS)
+        assert run.wait(60).end == "recovered"
 
 
 @pytest.mark.parametrize("again", ["recover", "flash"])

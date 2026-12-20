@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -427,6 +428,72 @@ TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
     QVariantMap picked = r.ask(QStringLiteral("recover"), 1);
     picked.insert(QStringLiteral("image"), copy);
     EXPECT_EQ(r.endOf(picked).toStdString(), "recovered");
+    EXPECT_TRUE(r.op()->held().isEmpty());
+}
+
+TEST(BridgeTest, AFlashOfAFileOfYourOwnIsWrittenAndJournaledByItsHash)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    QByteArray bytes;
+    for (const uint8_t b : session_flash::image_two_sectors()) {
+        bytes.append(static_cast<char>(b ^ 0x5A));
+    }
+    const QDir dir(OperationFlow::folder());
+    ASSERT_TRUE(QDir().mkpath(dir.path()));
+    const QString path = dir.filePath(QStringLiteral("tune.bin"));
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(bytes), bytes.size());
+    }
+    const QString sha = QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    QString picked;
+    const QMetaObject::Connection hashed = QObject::connect(
+        r.op(), &OperationFlow::copyAnswered,
+        [&](const QString& what, const QString& name, bool ok,
+            const QString& words) {
+            if (what == QLatin1String("hash") && name == path && ok) {
+                picked = words;
+            }
+        });
+    r.op()->hashFile(path);
+    ASSERT_TRUE(spinUntil([&]() { return !picked.isEmpty(); }, 10000, 20));
+    QObject::disconnect(hashed);
+    EXPECT_EQ(picked, sha) << "the pick's hash, read off the GUI thread";
+    QVariantMap ask = r.ask(QStringLiteral("flash_file"), 0);
+    ask.insert(QStringLiteral("image"), path);
+    ask.insert(QStringLiteral("sha256"), picked);
+    {
+        QFile f(path);
+        QByteArray other = bytes;
+        other[0] = static_cast<char>(other[0] ^ 0x01);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(other), other.size());
+    }
+    const QString swapped = r.endOf(ask);
+    EXPECT_TRUE(swapped.startsWith(QStringLiteral("not started")) &&
+                swapped.contains(QStringLiteral("changed")))
+        << "a file changed after its pick: " << swapped.toStdString();
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(bytes), bytes.size());
+    }
+
+    const Stamps before = journalStamps();
+    EXPECT_EQ(r.endOf(ask).toStdString(), "written");
+    const QList<QJsonObject> journals = journalsChanged(before);
+    ASSERT_EQ(journals.size(), 1);
+    EXPECT_EQ(journals[0]
+                  .value(QStringLiteral("restore"))
+                  .toObject()
+                  .value(QStringLiteral("raw"))
+                  .toString(),
+              sha);
     EXPECT_TRUE(r.op()->held().isEmpty());
 }
 

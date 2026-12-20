@@ -195,24 +195,6 @@ TEST(CliWriteLineTest, APlansImagesAreBoundByTheirDistinctHashes)
     }
 }
 
-TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
-{
-    EXPECT_TRUE(cli::car_link_uri("j2534://C:/x.dll", false));
-    EXPECT_TRUE(cli::car_link_uri("socketcan://can0", false));
-    EXPECT_FALSE(cli::car_link_uri("socketcan://vcan0", false));
-    EXPECT_TRUE(cli::car_link_uri("socketcan://vcan0", true));
-    EXPECT_FALSE(cli::car_link_uri("mock://", true));
-    EXPECT_FALSE(cli::car_link_uri("replay://run", true));
-    EXPECT_FALSE(cli::car_link_uri("Mock://", true));
-    EXPECT_FALSE(cli::car_link_uri("SocketCAN://vcan0", false));
-    EXPECT_TRUE(cli::car_link_uri("bogus://x", false));
-    EXPECT_EQ(cli::own_file_words(std::string(64, 'e')),
-              "your restore file eeeeeeeeeeee... can't be matched to the "
-              "module: if this flash stops, this Havne writes it back only on "
-              "a bus no car is on, so recover the module by sending its "
-              "images again");
-}
-
 TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
 {
     ecuio_module_recovery_t r{};
@@ -227,7 +209,7 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     r.flags = ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW;
     std::snprintf(r.image, sizeof r.image, "%s", std::string(64, '9').c_str());
     EXPECT_EQ(cli::recover_command(r),
-              "havne-cli restore <uri> --plugin <pkg> --raw <the file whose "
+              "havne-cli flash <uri> --plugin <pkg> --file <the file whose "
               "SHA-256 begins 999999999999> --image <its SHA-256>");
     r.state = ECUIO_RECOVERY_UNREADABLE;
     EXPECT_EQ(cli::recover_command(r),

@@ -364,6 +364,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_BLURB_READ           48u
 #define ECUIO_CONSENT_LINE_BLURB_WRITE          49u
 #define ECUIO_CONSENT_LINE_BLURB_PLUGIN         50u
+#define ECUIO_CONSENT_LINE_OWN_FILE             51u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -889,7 +890,6 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 /* ecuio_plugin_operation_flash_t.flags */
 #define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
 #define ECUIO_OPERATION_FLASH_RESTORE        0x2u
-/* derived: the plan carries no image, so it runs only as a restore */
 #define ECUIO_OPERATION_FLASH_RESTORE_ONLY 0x4u
 #define ECUIO_OPERATION_FLASH_HELPER       0x8u
 

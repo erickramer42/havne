@@ -243,7 +243,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
               (ids{lc, power, undo, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_FILE),
-              (ids{lc, power, undo, write}));
+              (ids{lc, power, undo, ECUIO_CONSENT_LINE_OWN_FILE, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RECOVERY),
               (ids{lc, power, undo, ECUIO_CONSENT_LINE_RECOVERY, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |
@@ -317,7 +317,7 @@ CASE_ROW(words_move, every_line_id_has_its_text_on_a_screen, no_fixture)
         shown.insert(l.id);
     }
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
-         id <= ECUIO_CONSENT_LINE_BLURB_PLUGIN; ++id) {
+         id <= ECUIO_CONSENT_LINE_OWN_FILE; ++id) {
         const bool unused = kRetired.count(id) != 0 ||
                             id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ||
                             id == ECUIO_CONSENT_LINE_DRY_RUN_LIMITS;
@@ -556,7 +556,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "5b77b5d800508aeaaa56135367af43fac59aabadc9cc57b8f42c7525b72f3d5d")
+        "e328edfc81f097c04683e42227a32c374c6b1f8ba70022806337a14f217e877e")
         << "a confirmation's own words";
 }
 } // namespace

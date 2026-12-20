@@ -78,6 +78,7 @@ bool kindOf(const QString& kind, cli::Confirm* c)
         {"flash", cli::Confirm::flash},
         {"restore", cli::Confirm::restore_copy},
         {"restore_file", cli::Confirm::restore_file},
+        {"flash_file", cli::Confirm::restore_file},
         {"recover", cli::Confirm::recovery},
     };
     for (const auto& k : kKinds) {
@@ -209,6 +210,10 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
                     ? ECUIO_OPERATION_RAW_IMAGE
                     : 0u);
     }
+    if (kind == QLatin1String("flash_file") &&
+        ask.value(QStringLiteral("ownRestore")).toBool()) {
+        return flags | ECUIO_OPERATION_OWN_RESTORE;
+    }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
         const bool named =
@@ -220,6 +225,14 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
         return flags | ECUIO_OPERATION_RAW_IMAGE;
     }
     return flags;
+}
+
+bool fileAsk(const QString& kind, const QVariantMap& ask)
+{
+    return kind == QLatin1String("flash_file") ||
+           kind == QLatin1String("restore_file") ||
+           (kind == QLatin1String("recover") &&
+            ask.value(QStringLiteral("raw")).toBool());
 }
 
 ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
@@ -237,6 +250,13 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
         ask.value(QStringLiteral("image")).toString().toUtf8();
     if (kind == QLatin1String("dump")) {
         return ecuio_session_operation_start(s, &r, folder.constData());
+    }
+    if (fileAsk(kind, ask)) {
+        const QByteArray sha =
+            ask.value(QStringLiteral("sha256")).toString().toLatin1();
+        return ecuio_session_operation_flash_file(
+            s, &r, folder.constData(), image.constData(), sha.constData(),
+            nullptr, nullptr);
     }
     if (kind == QLatin1String("recover")) {
         return image.isEmpty()

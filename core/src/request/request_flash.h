@@ -308,6 +308,16 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
 }
 
 /* The identifiers read, held to the copies' before the floor */
+inline bool module_answered(const plan& p, const run& r)
+{
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        if (!p.idents[i].values.empty() && r.ident_size[i] > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline void judge_identity(session_run& o)
 {
     run& r = o.r;
@@ -340,6 +350,10 @@ inline void judge_identity(session_run& o)
     if (current == identity::mismatch) {
         std::snprintf(o.identity_words, sizeof o.identity_words, "%s", why);
         stop(r, run_end::identity_unmatched);
+        return;
+    }
+    if (o.raw_file) {
+        o.verdict = module_answered(*o.p, r) ? identity::match : current;
         return;
     }
     if (o.recover || !o.restore) {

@@ -137,9 +137,17 @@ Page {
     property var operating: null
     property string operationNote: ""
     property string pickedImage: ""
+    property string pickedSha: ""
     function operationAsksAgain() {
         operationPanel.clearAnswers()
         pickedImage = ""
+        pickedSha = ""
+    }
+    function imagePicked(path) {
+        pickedImage = path
+        pickedSha = ""
+        if (path !== "")
+            Bridge.operation.hashFile(path)
     }
     function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
     function candidatesOf(ecu) { return candidates.filter(c => sameEcu(c.ecu, ecu)) }
@@ -216,7 +224,9 @@ Page {
     readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
     function operationOpen(plan, kind) {
         operating = { plan: plan, kind: kind,
-                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
+                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))),
+                      fileLines: kind !== "flash" ? []
+                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, "flash_file"))) }
         operationNote = ""
         operationDone = false
         savedCopy = ""
@@ -321,6 +331,8 @@ Page {
         function onCopyAnswered(what, name, ok, words) {
             if (what === "journal")
                 root.operationNote = words
+            if (what === "hash" && name === root.pickedImage)
+                root.pickedSha = ok ? words : ""
         }
         function onEnded(end, words) {
             if (root.operating !== null && root.operating.kind === "recover")
@@ -781,6 +793,7 @@ Page {
                     plan: root.operating !== null ? root.operating.plan : ({})
                     kind: root.operating !== null ? root.operating.kind : ""
                     lines: root.operating !== null ? root.operating.lines : []
+                    fileLines: root.operating !== null ? (root.operating.fileLines ?? []) : []
                     copies: root.copies
                     candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
@@ -796,6 +809,7 @@ Page {
                     fileOffered: !Theme.mobile
                     note: root.operationNote
                     pickedFile: root.pickedImage
+                    pickedSha: root.pickedSha
                     onStartChosen: ask => root.operationStart(ask)
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
@@ -925,7 +939,8 @@ Page {
 
     DocumentOpenDialog {
         id: imageDialog
-        title: qsTr("Choose the image to write back")
-        onAccepted: root.pickedImage = Bridge.operation.localPathOf(selectedFile)
+        title: root.operating !== null && root.operating.kind === "flash" ? qsTr("Choose the file to flash")
+                                                                           : qsTr("Choose the image to write back")
+        onAccepted: root.imagePicked(Bridge.operation.localPathOf(selectedFile))
     }
 }

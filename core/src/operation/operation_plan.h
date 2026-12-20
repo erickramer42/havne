@@ -289,7 +289,6 @@ inline bool programming_of(const plan& p)
            p.steps.front().session == ECUIO_STEP_SESSION_PROGRAMMING;
 }
 
-/* A plan that writes back a copy alone: it carries no image of its own */
 inline bool restore_only(const plan& p)
 {
     return p.has_flash && !p.steps.empty() && p.steps[0].file.empty();
