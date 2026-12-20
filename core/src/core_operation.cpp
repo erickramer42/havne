@@ -495,7 +495,7 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
     o.unlisted = false;
-    o.raw_file = o.restore && o.src.raw;
+    o.raw_file = o.src.raw;
     ecuio_operation::own_file own;
     own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if (copy != nullptr) {

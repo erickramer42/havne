@@ -310,6 +310,14 @@ def raw_case(c):
         if code != 0 or w.get("end") != "written" or w.get("kind") != kind \
                 or "own-file" not in lines or "blurb-write" not in lines:
             return f"{kind}: exit {code} {w!r} {lines!r} {err!r}"
+    named = ["--file", c.raw, "--image", sha_of(c.raw)]
+    code, rows, err = c.write("flash", named, flash="silent")
+    if code != 5 or ended(rows).get("recovery") != "needed":
+        return f"flash_file, held: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("flash", named)
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "goes on as that unfinished flash's recovery" not in err:
+        return f"flash_file, again: exit {code} {ended(rows)!r} {err!r}"
     for command, extra, words in (
             ("restore", ["--raw", c.raw], "changed after its --image"),
             ("flash", ["--file", c.raw], "the file --file names changed"),

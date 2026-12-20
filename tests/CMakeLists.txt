@@ -1017,9 +1017,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
-        set(_write_modes keyoff_words,unread,refusals)
+        set(_write_modes keyoff_words,unread,refusals,raw)
         if(WIN32)
-            set(_write_modes written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
+            set(_write_modes written,restore,corrupt,read_back,read_silent,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         endif()
         if(_app_j2534)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash

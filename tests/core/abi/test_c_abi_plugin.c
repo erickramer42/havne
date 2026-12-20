@@ -163,6 +163,7 @@ int c_abi_plugin(void)
                  ECUIO_CONSENT_LINE_BLURB_READ == 48u &&
                  ECUIO_CONSENT_LINE_BLURB_WRITE == 49u &&
                  ECUIO_CONSENT_LINE_BLURB_PLUGIN == 50u &&
+                 ECUIO_CONSENT_LINE_OWN_FILE == 51u &&
                  ECUIO_CHANNEL_NO_READS == 0x1u &&
                  ECUIO_MODULE_NO_READS == 0x2u &&
                  ecuio_plugin_operation_confirm(plugin, 0, &confirm) ==

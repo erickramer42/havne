@@ -216,6 +216,26 @@ CASE_ROW(only_what, a_hardware_id_beside_the_maps_did_is_still_compared, b)
     EXPECT_FALSE(erased(b));
 }
 
+CASE_ROW(only_what, a_copys_hardware_id_the_module_leaves_unread_is_unchecked,
+         b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(
+        R"({"did": "D220", "role": "hardware"}, )"
+        R"({"did": "D2FE", "role": "hardware"})")));
+    const std::string copy = copy_of(b, [](ecuio_dump_file::record& r) {
+        ecuio_dump_file::ident extra = r.idents[0];
+        extra.did = 0xD2FE;
+        r.idents.push_back(extra);
+    });
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "a copy's id the module didn't answer, unlike a raw file's map "
+           "binding, leaves the image unchecked";
+}
+
 CASE_ROW(only_what, only_what_the_plan_calls_hardware_is_compared, b)
 {
     arm(b);

@@ -317,7 +317,7 @@ CASE_ROW(words_move, every_line_id_has_its_text_on_a_screen, no_fixture)
         shown.insert(l.id);
     }
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
-         id <= ECUIO_CONSENT_LINE_BLURB_PLUGIN; ++id) {
+         id <= ECUIO_CONSENT_LINE_OWN_FILE; ++id) {
         const bool unused = kRetired.count(id) != 0 ||
                             id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ||
                             id == ECUIO_CONSENT_LINE_DRY_RUN_LIMITS;
