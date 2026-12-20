@@ -128,6 +128,14 @@ def test_your_file_is_flashed_on_a_car_link_and_recovered_by_it(kit):
                     own_restore=kit["raw"], own_sha256="0" * 64, **WORDS)
         assert swapped.value.name == "INVALID_ARGUMENT", swapped.value.detail
         assert "your restore file's SHA-256 isn't the one named" in swapped.value.detail
+        stock = havne._operation._sha256_of
+        kit["env"].setattr(havne._operation, "_sha256_of", lambda path: "0" * 64)
+        with pytest.raises(havne.Error) as changed:
+            s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                    own_restore=kit["raw"], **WORDS)
+        kit["env"].setattr(havne._operation, "_sha256_of", stock)
+        assert changed.value.name == "INVALID_ARGUMENT", changed.value.detail
+        assert "your restore file's SHA-256 isn't the one named" in changed.value.detail
         with pytest.raises(ValueError, match="takes that file by its path alone"):
             s.flash(FLASH, kit["folder"], own_restore=kit["raw"], own_sha256=sha, **WORDS)
         assert s.recoveries()[0].state == "none", "nothing was asked of the module"

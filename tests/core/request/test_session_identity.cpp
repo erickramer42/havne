@@ -372,7 +372,7 @@ CASE_ROW(only_what, a_recovery_takes_another_cars_copy_with_no_vin_read, b)
     EXPECT_EQ(b.region(kCode, 2 * kSector), bytes);
 }
 
-CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_carries_unchecked, b)
+CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_needs_its_hash, b)
 {
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
@@ -392,7 +392,7 @@ CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_carries_unchecked, b)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
 }
 
 CASE_ROW(only_what, a_copy_from_this_car_is_matched, b)

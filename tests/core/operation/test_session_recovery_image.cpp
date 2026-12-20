@@ -109,7 +109,7 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
     EXPECT_EQ(b.region(kCode, 2 * kSector), mine);
     r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_RECOVERED);

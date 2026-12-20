@@ -444,7 +444,10 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
         return st;
     }
     o.src.checks |=
-        o.restore && !matched ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED : 0u;
+        o.restore && !o.src.raw && !matched
+            ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+            : 0u;
+    o.raw_file = o.src.raw;
     o.verdict = identity::unchecked;
     o.current_expect = pins;
     o.recover_before = j;

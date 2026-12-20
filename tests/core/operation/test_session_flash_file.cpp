@@ -117,8 +117,11 @@ CASE_ROW(flash_file, a_file_outside_the_ranges_or_its_hash_sends_nothing, b)
     for (char& c : upper) {
         c = c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c;
     }
+    ASSERT_NE(std::string(ecuio_last_error_detail()), "");
     ASSERT_EQ(flash_file(b, path, upper), ECUIO_OK)
         << ecuio_last_error_detail();
+    EXPECT_STREQ(ecuio_last_error_detail(), "")
+        << "the refusal before leaves no words on a start that was taken";
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 }
 
@@ -153,7 +156,10 @@ CASE_ROW(flash_file, a_held_file_flash_runs_again_as_its_recovery, b)
     ASSERT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_TRUE(b.s->operation->recover);
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
+        << "the module's hardware id was compared: held is no reason to warn";
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
     EXPECT_NE(journal_file(b).find(sha_of(tune)), std::string::npos)
         << "the journal still names the file by its SHA-256";

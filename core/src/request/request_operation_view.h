@@ -237,8 +237,7 @@ inline uint32_t checks_of(const session_run& o)
            (o.f.verified ? ECUIO_OPERATION_CHECK_READ_BACK : 0u) |
            (o.f.erased ? ECUIO_OPERATION_CHECK_ERASED : 0u) |
            (o.f.wrote ? ECUIO_OPERATION_CHECK_WROTE : 0u) |
-           (((o.restore && (!o.raw_file || o.recover)) ||
-             o.current_expect.on) &&
+           ((o.restore || o.current_expect.on) && !o.raw_file &&
                     o.identity_judged &&
                     o.verdict == identity::unchecked
                 ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
