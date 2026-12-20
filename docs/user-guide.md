@@ -58,7 +58,7 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
 
-A value never received shows a dash, never a made-up 0, and one older than 3 s dims.
+A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 
 ![Live: rpm, speed, MAF and lambda through a 3rd-gear pull onto the limiter](images/live.png)
 
