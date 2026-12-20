@@ -392,7 +392,8 @@ CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_needs_its_hash, b)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "no id compared on the module, so the file goes unchecked";
 }
 
 CASE_ROW(only_what, a_copy_from_this_car_is_matched, b)

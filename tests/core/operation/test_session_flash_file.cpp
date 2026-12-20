@@ -59,8 +59,8 @@ CASE_ROW(flash_file, a_file_on_a_car_is_bound_by_the_plans_hardware_ids, b)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
-    EXPECT_EQ(ident_of(v), 0u)
-        << "the plan's map bound the module: no warning that nothing did";
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED)
+        << "the module answered a hardware id the plan's map lists";
     const std::string text = journal_file(b);
     EXPECT_NE(text.find("\"restore\": {\"raw\": \"" + sha_of(tune) + "\"}"),
               std::string::npos)
@@ -156,29 +156,47 @@ CASE_ROW(flash_file, a_plan_with_no_image_flashes_a_file, b)
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
 }
 
-CASE_ROW(flash_file, a_held_file_flash_runs_again_as_its_recovery, b)
+ecuio_operation_state_t held_file_flashed_again(Bench& b, bool boot_answers)
 {
+    Flash f = sim_flash();
+    bound(f);
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
     arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    EXPECT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     const Bytes tune = a_tune();
     const std::string path = raw_of(b, tune);
-    ASSERT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_OK)
+    EXPECT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_OK)
         << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_RESTORE_RAW, 0u);
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
-
-    ASSERT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_OK)
+    b.node.s.flash.faults.bootid = boot_answers;
+    EXPECT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_TRUE(b.s->operation->recover);
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
-        << "the module's hardware id was compared: held is no reason to warn";
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
     EXPECT_NE(journal_file(b).find(sha_of(tune)), std::string::npos)
         << "the journal still names the file by its SHA-256";
+    return v;
+}
+
+CASE_ROW(flash_file, a_held_file_flash_runs_again_as_its_recovery, b)
+{
+    const ecuio_operation_state_t v = held_file_flashed_again(b, true);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED)
+        << "the bootloader answered a hardware id the map lists";
+}
+
+CASE_ROW(flash_file, a_held_file_flash_with_its_boot_id_unread_is_unchecked,
+         b)
+{
+    const ecuio_operation_state_t v = held_file_flashed_again(b, false);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "no id compared on the module: the file is written unchecked";
 }
 
 CASE_ROW(flash_file, a_file_and_your_own_restore_go_together_each_by_its_hash,
