@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
@@ -78,6 +79,7 @@ bool kindOf(const QString& kind, cli::Confirm* c)
         {"flash", cli::Confirm::flash},
         {"restore", cli::Confirm::restore_copy},
         {"restore_file", cli::Confirm::restore_file},
+        {"flash_file", cli::Confirm::restore_file},
         {"recover", cli::Confirm::recovery},
     };
     for (const auto& k : kKinds) {
@@ -208,6 +210,10 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
                     ? ECUIO_OPERATION_RAW_IMAGE
                     : 0u);
     }
+    if (kind == QLatin1String("flash_file") &&
+        ask.value(QStringLiteral("ownRestore")).toBool()) {
+        return flags | ECUIO_OPERATION_OWN_RESTORE;
+    }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
         const bool named =
@@ -219,6 +225,14 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
         return flags | ECUIO_OPERATION_RAW_IMAGE;
     }
     return flags;
+}
+
+QByteArray sha256Of(const QString& path)
+{
+    QFile f(path);
+    QCryptographicHash h(QCryptographicHash::Sha256);
+    return f.open(QIODevice::ReadOnly) && h.addData(&f) ? h.result().toHex()
+                                                        : QByteArray();
 }
 
 ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
@@ -243,6 +257,13 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
                          s, &r, folder.constData(), nullptr)
                    : ecuio_session_operation_restore(
                          s, &r, folder.constData(), image.constData(), nullptr);
+    }
+    if (kind == QLatin1String("flash_file")) {
+        const QByteArray sha =
+            sha256Of(ask.value(QStringLiteral("image")).toString());
+        return ecuio_session_operation_flash_file(s, &r, folder.constData(),
+                                                  image.constData(),
+                                                  sha.constData());
     }
     if (kind == QLatin1String("flash")) {
         return ecuio_session_operation_start_from(

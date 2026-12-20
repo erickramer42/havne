@@ -133,7 +133,10 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             bool raw, bool recover, restore_source* out)
 {
     *out = restore_source{};
-    if (!p.has_flash || (!p.writes.restore && !recover)) {
+    if (!p.has_flash) {
+        return refuse("this plan writes no image: it isn't a flash");
+    }
+    if (!raw && !p.writes.restore && !recover) {
         return refuse("this plan writes no copy back: its plugin declares no "
                       "\"restore\"");
     }
@@ -148,6 +151,24 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
     return ECUIO_OK;
 }
 
+ecuio_status_t file_named(const char* sha256, restore_source* src)
+{
+    if (sha256 == nullptr) {
+        return ECUIO_OK;
+    }
+    src->flash = true;
+    std::string named = sha256;
+    for (char& c : named) {
+        c = c >= 'A' && c <= 'F' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    if (named != src->name) {
+        *src = restore_source{};
+        return refuse("the file's SHA-256 isn't the one named: it changed "
+                      "after it was picked, and nothing was sent");
+    }
+    return ECUIO_OK;
+}
+
 bool car_link(const ecuio_session* s)
 {
     return !s->no_car_bus &&
@@ -157,33 +178,23 @@ bool car_link(const ecuio_session* s)
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
                                 bool recover, restore_source* src)
 {
-    const car_vin vin = car_vin_of(s);
-    if (!src->raw && another_car(src->ids, vin)) {
-        return refuse("the copy " + src->name +
-                      " was read from another car: its VIN isn't this car's");
-    }
     if (recover) {
         return ECUIO_OK;
     }
-    src->car = car_link(s);
-    if (!src->raw) {
-        src->expect = expect_of(p, src->ids, vin);
+    if (src->raw) {
+        src->checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;
+        return ECUIO_OK;
     }
-    if (src->expect.compared && !src->expect.vin_unread) {
+    src->car = car_link(s);
+    src->expect = expect_of(p, src->ids);
+    if (src->expect.compared) {
         return ECUIO_OK;
     }
     if (src->car) {
-        ecuio_detail_set(
-            "%s",
-            src->raw ? "a raw image holds no record to match the module by, "
-                       "so this Havne restores one only on a bus no car is on"
-            : src->expect.compared
-                ? "the car's VIN isn't read yet, so the copy can't be matched "
-                  "to it: restore it once the car's identification is in"
-                : "the copy shares neither a hardware id nor its memory map's "
-                  "id with this plan, so it can't be matched to the module: "
-                  "this "
-                  "Havne restores it only on a bus no car is on");
+        ecuio_detail_set("the copy shares neither a hardware id nor its memory "
+                         "map's id with this plan, so it can't be matched to "
+                         "the module: this Havne restores it only on a bus no "
+                         "car is on");
         return ECUIO_ERR_NOT_IMPLEMENTED;
     }
     src->checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;

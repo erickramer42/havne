@@ -29,6 +29,7 @@ struct restore_source {
     module_ids ids;
     ident_expect expect;
     bool car = false; /* unmatched, the run ends before the floor */
+    bool flash = false;
 };
 
 /* noun opens the words: "the image", "your restore file" */
@@ -38,7 +39,6 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
 ecuio_status_t copy_fits(const ecuio_conversation_part& part, const plan& p,
                          const ecuio_dump_info_t& info, const std::string& n);
 
-/* recover takes a plan with no "restore": a plain flash's pinned copy */
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
                             bool raw, bool recover, restore_source* out);
@@ -46,6 +46,8 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
 /* A recovery's car-link rule is its journal's (flash_recovery_journal) */
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
                                 bool recover, restore_source* src);
+
+ecuio_status_t file_named(const char* sha256, restore_source* src);
 
 bool car_link(const ecuio_session* s);
 

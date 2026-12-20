@@ -14,7 +14,11 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* not modeled), then take_armed and operation_flash.h flash_begin, whose
 \* flash_select takes every sector of the plan: a flash and a restore write
 \* each one whatever the module holds (flash_source_judged takes no copy but
-\* the own restore's raw file; a restore takes no current copy).
+\* the own restore's raw file; a restore takes no current copy). A flash of
+\* the person's file (core_operation.cpp ecuio_session_operation_flash_file,
+\* held to its SHA-256 by operation_restore.cpp file_named) runs as a
+\* restore of a raw file: FlashSources' "restore" source, and over a writing
+\* journal FileReflashChoices.
 \* StartRecovery: core_operation.cpp through core_operation_flash.cpp
 \* flash_recovery_journal and recovery_choice (Choices), or a flash over the
 \* writing journal through flash_journal, recovery_begin and reflash_names
@@ -229,6 +233,14 @@ ReflashChoices ==
                !.hash = s.hash, !.stamp = s.stamp, !.pin = s.pin]] :
      s \in ReflashSources}
 
+FileReflashChoices ==
+    IF file.img = "gone" THEN {}
+    ELSE {[by |-> IF disk.img = file.img THEN "same" ELSE "other",
+           img |-> file.img, hand |-> FALSE,
+           rec |-> [disk EXCEPT !.img = file.img, !.kind = "restore",
+                    !.src = "F", !.hash = file.img, !.stamp = file.stamp,
+                    !.pin = None]]}
+
 Choices ==
     {[by |-> "same", img |-> disk.img, rec |-> disk, hand |-> FALSE]}
     \cup
@@ -259,7 +271,7 @@ Choices ==
             rec |-> Retarget(x, "F")] :
            x \in {y \in Img \ {disk.img} : FileIs(y)}}
      ELSE {})
-    \cup ReflashChoices
+    \cup ReflashChoices \cup FileReflashChoices
 
 InMap(j) == ~j.out
 

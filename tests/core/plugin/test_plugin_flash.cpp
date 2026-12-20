@@ -242,7 +242,7 @@ TEST(PluginOperationTest, AFlashsBootRangesAreNeverWithinReach)
         << "at 3 address bytes, 01000000 would go out as 000000";
 }
 
-TEST(PluginOperationTest, AFlashThatRestoresMayCarryNoImage)
+TEST(PluginOperationTest, AFlashMayCarryNoImage)
 {
     Flash f;
     f.flash_extra = R"(, "restore": true)";
@@ -274,20 +274,23 @@ TEST(PluginOperationTest, AFlashThatRestoresMayCarryNoImage)
     EXPECT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 0, &bytes, &length),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "this plan carries no image: it only restores a copy");
+                 "this plan carries no image: flash a file of your own with it");
     EXPECT_EQ(bytes, nullptr);
     EXPECT_EQ(length, 1u);
+
+    f.flash_extra.clear();
+    p = loaded(f);
+    ASSERT_NE(p.get(), nullptr) << "no \"restore\": the person's file alone";
+    got = {};
+    got.struct_size = sizeof got;
+    ASSERT_EQ(ecuio_plugin_operation_flash(p.get(), 0, &got), ECUIO_OK);
+    EXPECT_EQ(got.flags, ECUIO_OPERATION_FLASH_RESTORE_ONLY);
 }
 
 TEST(PluginOperationTest, AFlashsImagesAreItsBinsOrNone)
 {
     Flash f;
     f.images[0].bin = false;
-    EXPECT_EQ(why(f), "operation 'flash-code''s downloads name no file: only "
-                      "a flash that restores a copy (\"restore\": true) has "
-                      "none");
-
-    f.flash_extra = R"(, "restore": true)";
     Image second;
     second.name = "more";
     second.file = "more.bin";

@@ -4,7 +4,6 @@
 #include "dump_lines.h"
 #include "jsonl.h"
 #include "operation_words.h"
-#include "uri_scheme.h"
 
 #include "ecuio/core.h"
 #include "ecuio/operation.h"
@@ -200,24 +199,6 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
     return c;
 }
 
-inline bool car_link_uri(const char* uri, bool vcan_as_can)
-{
-    const ecuio_uri_scheme_t s = uri_scheme(uri);
-    if (s.backend != 0 && (s.flags & ECUIO_URI_SCHEME_LIVE) == 0) {
-        return false;
-    }
-    return s.backend != ECUIO_BACKEND_SOCKETCAN ||
-           std::strncmp(uri + s.prefix_len, "vcan", 4) != 0 || vcan_as_can;
-}
-
-inline std::string own_file_words(const std::string& sha)
-{
-    return "your restore file " + sha.substr(0, 12) +
-           "... can't be matched to the module: if this flash stops, this "
-           "Havne writes it back only on a bus no car is on, so recover the "
-           "module by sending its images again";
-}
-
 inline std::string recover_command(const ecuio_module_recovery_t& r)
 {
     const std::string image(r.image, strnlen(r.image, sizeof r.image));
@@ -229,7 +210,7 @@ inline std::string recover_command(const ecuio_module_recovery_t& r)
         return "havne-cli recover <uri> --plugin <pkg>";
     }
     if ((r.flags & ECUIO_RECOVERY_RESTORE_RAW) != 0) {
-        return "havne-cli restore <uri> --plugin <pkg> --raw <the file "
+        return "havne-cli flash <uri> --plugin <pkg> --file <the file "
                "whose SHA-256 begins " +
                image.substr(0, 12) + "> --image <its SHA-256>";
     }

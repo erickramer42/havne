@@ -68,6 +68,10 @@ constexpr line_row kLines[] = {
      "lands."},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, 0, kAction, "own-restore", "",
      "Havne keeps no restore of a flash. A copy of your own is optional."},
+    {ECUIO_CONSENT_LINE_OWN_FILE, 0, kAction, "own-file", "",
+     "The image is your own file, not one the plugin ships or a copy Havne "
+     "read. Havne checks that it fits the plan's ranges and that this "
+     "module's hardware is one the plan lists, not what the file holds."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
      "The last write to this module didn't finish. Until this one does, the "
      "vehicle may not start."},
@@ -134,6 +138,7 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_POWER, kWrites},
     {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, at(ECUIO_CONFIRM_FLASH)},
+    {ECUIO_CONSENT_LINE_OWN_FILE, at(ECUIO_CONFIRM_RESTORE_FILE)},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
      ECUIO_CONFIRM_ROUTINE},

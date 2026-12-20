@@ -216,7 +216,9 @@ Page {
     readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
     function operationOpen(plan, kind) {
         operating = { plan: plan, kind: kind,
-                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
+                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))),
+                      fileLines: kind !== "flash" ? []
+                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, "flash_file"))) }
         operationNote = ""
         operationDone = false
         savedCopy = ""
@@ -781,6 +783,7 @@ Page {
                     plan: root.operating !== null ? root.operating.plan : ({})
                     kind: root.operating !== null ? root.operating.kind : ""
                     lines: root.operating !== null ? root.operating.lines : []
+                    fileLines: root.operating !== null ? (root.operating.fileLines ?? []) : []
                     copies: root.copies
                     candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
@@ -925,7 +928,8 @@ Page {
 
     DocumentOpenDialog {
         id: imageDialog
-        title: qsTr("Choose the image to write back")
+        title: root.operating !== null && root.operating.kind === "flash" ? qsTr("Choose the file to flash")
+                                                                           : qsTr("Choose the image to write back")
         onAccepted: root.pickedImage = Bridge.operation.localPathOf(selectedFile)
     }
 }

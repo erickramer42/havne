@@ -243,7 +243,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
               (ids{lc, power, undo, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_FILE),
-              (ids{lc, power, undo, write}));
+              (ids{lc, power, undo, ECUIO_CONSENT_LINE_OWN_FILE, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RECOVERY),
               (ids{lc, power, undo, ECUIO_CONSENT_LINE_RECOVERY, write}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |

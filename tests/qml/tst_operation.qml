@@ -126,6 +126,35 @@ TestCase {
         verify(!find(p, "operationStart").enabled, "no second run from one click")
     }
 
+    function test_aFlashTakesThePlansImageOrAFileOfYourOwn() {
+        const fileLines = [{ key: "own-file", words: "The image is your own file.", action: true }]
+        const p = panel({ fileLines: fileLines,
+                          copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" }] })
+        compare(p.sources.map(s => s.key), ["plan", "file"], "a flash takes no copy")
+        const box = find(p, "operationSource")
+        compare(box.displayText, "The plan's image")
+        find(p, "operationParked").checked = true
+        verify(find(p, "operationStart").enabled, "the plan's image needs no pick")
+        compare(p.ask().kind, "flash")
+        box.currentIndex = 1
+        box.activated(1)
+        verify(!find(p, "operationStart").enabled, "no file picked yet")
+        p.pickedFile = "C:/x/tune.bin"
+        verify(find(p, "operationStart").enabled)
+        compare(p.ask().kind, "flash_file")
+        compare(p.ask().image, "C:/x/tune.bin")
+        verify(find(p, "operationLine_own-file").visible, "core's own-file line shows")
+        verify(!find(p, "operationOwnRestore").visible, "the journal names the one file")
+
+        const only = panel({ fileLines: fileLines,
+                             plan: Object.assign({}, flashPlan, { restoreOnly: true }) })
+        compare(only.sources.map(s => s.key), ["file"])
+        find(only, "operationParked").checked = true
+        verify(!find(only, "operationStart").enabled, "a plan with no image waits for a file")
+        const phone = panel({ fileOffered: false })
+        verify(!find(phone, "operationSource").visible, "no file pick where none is offered")
+    }
+
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
         const p = panel({ kind: "restore", fileOffered: true,
                           copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },

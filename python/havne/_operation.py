@@ -1,6 +1,5 @@
 import _thread
 import ctypes
-import hashlib
 import os
 import signal
 import sys
@@ -260,17 +259,6 @@ def hold_to_end(handle, before, poll_s=0.05, stacklevel=2, to_question=False):
     return pressed[0] if pressed else held
 
 
-def _own_file_words(path):
-    try:
-        with open(path, "rb") as f:
-            sha = hashlib.sha256(f.read()).hexdigest()
-    except OSError:
-        sha = ""
-    return (f"your restore file {sha[:12] + '... ' if sha else ''}can't be matched to the module: if this flash "
-            "stops, this Havne writes it back only on a bus no car is on, so recover the "
-            "module by sending its images again")
-
-
 class Operation:
     """A run of a plan in a session: state() as it stands, wait() for its
     end, cancel() to ask it to stop"""
@@ -420,11 +408,6 @@ class _Run:
         q.flags = flags
         return q
 
-    def _car_link(self):
-        scheme, _, rest = self.uri.partition("://")
-        return (not (scheme == "socketcan" and rest.startswith("vcan")) or
-                os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
-
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
              may_clear=False, clear_caused=False):
         """Starts a dump plan into folder; returns its Operation. A flash plan
@@ -441,31 +424,42 @@ class _Run:
               "ecuio_session_operation_start")
         return Operation(self)
 
-    def flash(self, plan, folder, *, own_restore=None, parked=False,
-              battery_support=False, may_unlock=False, may_clear=False,
+    def flash(self, plan, folder, *, file=None, sha256=None, own_restore=None,
+              parked=False, battery_support=False, may_unlock=False, may_clear=False,
               clear_caused=True):
         """Starts a flash plan, every sector written; over the module's
-        unfinished flash it runs as that flash's recovery. Like a dump, it ends
-        by clearing every module it judged, unless clear_caused=False (a plan
-        whose own close clears still clears). A restore of your own
-        (a copy you made, or a file of your own) is optional: own_restore=True
-        journals that you hold one (none records no restore word), or a
-        path names its raw file (the plan's images end to end): on a car link a UserWarning
-        says what a stopped flash then needs, once core has accepted the
-        start"""
+        unfinished flash it runs as that flash's recovery. With file= (a path)
+        and sha256= (its SHA-256 in hex) it writes your file in place of the
+        plan's images: the file holds the plan's ranges end to end, and core
+        holds what it reads to that hash before anything is sent. Like a
+        dump, it ends by clearing every module it judged, unless
+        clear_caused=False (a plan whose own close clears still clears). A
+        restore of your own (a copy you made, or a file of your own) is
+        optional: own_restore=True journals that you hold one (none records
+        no restore word), or, with the plan's images, a path names its raw
+        file (the plan's images end to end)"""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
         own_file = None
         if isinstance(own_restore, (str, os.PathLike)):
+            if file is not None:
+                raise ValueError("with file=, own_restore takes True alone: the journal "
+                                 "names the one file flashed")
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
             own_file = os.fspath(own_restore)
+        if (file is None) != (sha256 is None):
+            raise ValueError("file= and sha256= go together: the file and its SHA-256")
         q = self._request(plan, flags)
+        if file is not None:
+            check(lib.ecuio_session_operation_flash_file(
+                self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
+                utf8(os.fspath(file)), utf8(sha256)),
+                "ecuio_session_operation_flash_file")
+            return Operation(self)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
-        if own_file is not None and self._car_link():
-            warnings.warn(_own_file_words(own_file), stacklevel=2)
         return Operation(self)
 
     def _restore(self, plan, folder, image, raw, flags):

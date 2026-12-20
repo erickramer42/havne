@@ -36,14 +36,12 @@ bool vin_may_come(const ecuio_session* s);
 struct ident_expect {
     bool on = false;
     bool compared = false;
-    bool vin_unread = false;
     const char* holder = "its copy";
     uint8_t size[ECUIO_PLUGIN_MAX_IDENTS] = {};
     uint8_t value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
 };
 
-bool another_car(const module_ids& m, const car_vin& v);
-ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v);
+ident_expect expect_of(const plan& p, const module_ids& m);
 
 struct journal_ident;
 struct journal_mark;

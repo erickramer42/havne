@@ -36,6 +36,7 @@ constexpr WriteOption kWriteOptions[] = {
     {"--operation", "--operation takes one plan's id", &WriteArgs::operation},
     {"--folder", "--folder takes one folder", &WriteArgs::folder},
     {"--raw", "--raw takes one file", &WriteArgs::raw},
+    {"--file", "--file takes one file", &WriteArgs::file},
     {"--journal", "--journal takes one candidate journal's name",
      &WriteArgs::journal},
     {"--security-store", "--security-store takes one file",
@@ -48,8 +49,9 @@ constexpr size_t kImageFileMost = 64u * 1024u * 1024u;
 const char* command_word(cli::WriteKind k)
 {
     return k == cli::WriteKind::recover ? "recover"
-           : k == cli::WriteKind::flash ? "flash"
-                                        : "restore";
+           : k == cli::WriteKind::restore || k == cli::WriteKind::restore_raw
+               ? "restore"
+               : "flash";
 }
 
 Option value_option(int argc, char** argv, int* i, WriteArgs* a)
@@ -166,9 +168,30 @@ int check_images(const WriteArgs& a)
         return dump_usage("restore --raw needs the file's SHA-256, once: "
                           "--image <sha256>");
     }
+    if (a.kind == cli::WriteKind::flash_file && a.images.size() != 1) {
+        return dump_usage("flash --file needs the file's SHA-256, once: "
+                          "--image <sha256>");
+    }
     if (a.kind == cli::WriteKind::restore && a.images.size() > 1) {
         return dump_usage("--image names the copy's SHA-256, once");
     }
+    return -1;
+}
+
+int take_file(WriteArgs* a)
+{
+    if (a->file == nullptr) {
+        return -1;
+    }
+    if (a->kind != cli::WriteKind::flash) {
+        return dump_usage("--file is flash's: a restore names its file with "
+                          "--raw");
+    }
+    if (a->own_file != nullptr) {
+        return dump_usage("with --file, --own-restore takes no file: the "
+                          "journal names the one file flashed");
+    }
+    a->kind = cli::WriteKind::flash_file;
     return -1;
 }
 
@@ -192,10 +215,15 @@ int check_write_args(WriteArgs* a)
     }
     a->clear_caused = !a->keep_codes;
     if (a->kind == cli::WriteKind::flash && a->raw != nullptr) {
-        return dump_usage("flash writes the plan's images: --raw is "
+        return dump_usage("flash names your file with --file: --raw is "
                           "restore's");
     }
-    if (a->own && a->kind != cli::WriteKind::flash) {
+    const int rc = take_file(a);
+    if (rc >= 0) {
+        return rc;
+    }
+    if (a->own && a->kind != cli::WriteKind::flash &&
+        a->kind != cli::WriteKind::flash_file) {
         return dump_usage("--own-restore is flash's: your word that you "
                           "hold a restore of your own, optional");
     }
@@ -227,6 +255,9 @@ bool plan_fits(const WriteArgs& a, uint32_t index)
     if (!plan_at(index, &o) || o.kind != ECUIO_OPERATION_KIND_FLASH ||
         ecuio_plugin_operation_flash(g_plugin, index, &f) != ECUIO_OK) {
         return false;
+    }
+    if (a.kind == cli::WriteKind::flash_file) {
+        return true;
     }
     if (a.kind == cli::WriteKind::flash || a.kind == cli::WriteKind::recover) {
         return (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) == 0;
@@ -418,11 +449,13 @@ int bind_file(WriteArgs* a)
     if (a->kind == cli::WriteKind::restore && a->images.empty()) {
         return -1;
     }
-    const std::string path = a->kind == cli::WriteKind::restore
-                                 ? (std::filesystem::u8path(a->backups) /
-                                    std::filesystem::u8path(a->copy))
-                                       .u8string()
-                                 : std::string(a->raw);
+    const std::string path =
+        a->kind == cli::WriteKind::restore
+            ? (std::filesystem::u8path(a->backups) /
+               std::filesystem::u8path(a->copy))
+                  .u8string()
+            : std::string(a->kind == cli::WriteKind::flash_file ? a->file
+                                                                : a->raw);
     std::string hex;
     std::string why;
     if (!file_sha256(path.c_str(), &hex, &why)) {

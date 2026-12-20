@@ -389,8 +389,6 @@ step read_flash_step(const Value& v)
     return s;
 }
 
-/* A flash's images are its own bins, or, for one that only restores a
- * copy, none */
 void judge_images(const Value& steps, const plan& out, const std::string& what)
 {
     size_t files = 0;
@@ -399,10 +397,6 @@ void judge_images(const Value& steps, const plan& out, const std::string& what)
     }
     if (files != 0 && files != out.steps.size()) {
         refuse(steps, what + "'s downloads each name a file, or none does");
-    }
-    if (files == 0 && !out.writes.restore) {
-        refuse(steps, what + "'s downloads name no file: only a flash that "
-                             "restores a copy (\"restore\": true) has none");
     }
 }
 

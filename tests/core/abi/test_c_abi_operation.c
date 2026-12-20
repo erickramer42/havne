@@ -200,6 +200,8 @@ int c_abi_operation(void)
                    ECUIO_ERR_NULL_ARGUMENT;
     ok = ok && ecuio_session_operation_restore(NULL, &request, "", "", NULL) ==
                    ECUIO_ERR_NULL_ARGUMENT;
+    ok = ok && ecuio_session_operation_flash_file(NULL, &request, "", "x",
+                                                  "") == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok && ecuio_session_operation_cancel(NULL) == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok &&
          ecuio_session_operation_cancel_clean(NULL) == ECUIO_ERR_NULL_ARGUMENT;

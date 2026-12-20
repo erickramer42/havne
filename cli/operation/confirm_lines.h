@@ -48,6 +48,7 @@ inline Confirm confirm_of(WriteKind k, bool recovering)
     case WriteKind::restore:
         return Confirm::restore_copy;
     case WriteKind::restore_raw:
+    case WriteKind::flash_file:
         return Confirm::restore_file;
     default:
         return Confirm::flash;

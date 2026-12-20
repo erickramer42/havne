@@ -258,8 +258,8 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
-2. **Flash...** writes an image (a copy taken first is advised; **I hold my own restore of this module** is optional);
-   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`; `--image` is needed only for a plan with several images, and for `restore --raw`; a command followed by `--help` prints its own usage).
+2. **Flash...** writes the plan's image or, under **What to flash**, **A file of your own...** that holds the plan's ranges end to end (a copy taken first is advised; **I hold my own restore of this module** is optional);
+   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli flash --file <file> --image <sha256>`, `havne-cli restore`; `--image` is needed for a plan with several images, a `--file` and `restore --raw`; a command followed by `--help` prints its own usage).
    Each question shows all its lines in full: the power, when Cancel stops being safe, the unlock count and the risk you take (`havne-cli` prints them as `confirm` lines).
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map

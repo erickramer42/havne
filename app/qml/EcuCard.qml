@@ -80,7 +80,7 @@ Rectangle {
                     }
                     ThemedButton {
                         objectName: "opFlash_" + planRow.modelData.id
-                        visible: planRow.modelData.kind === "flash" && !planRow.modelData.restoreOnly
+                        visible: planRow.modelData.kind === "flash" && (!planRow.modelData.restoreOnly || !Theme.mobile)
                                  && (planRow.free || actions.held.state === "needed")
                         enabled: card.host.canOperate
                         compact: true

@@ -11,6 +11,7 @@ Rectangle {
     readonly property bool noInterrupt: kind === "flash" || kind === "restore" || kind === "recover"
     readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
+    property var fileLines: []
     property var copies: []
     property var runState: ({})
     property bool running: false
@@ -60,8 +61,15 @@ Rectangle {
         return name !== "" ? qsTr("%1 · %2").arg(when).arg(name) : when
     }
 
+    readonly property string planImageLabel: qsTr("The plan's image")
     readonly property var sources: {
         const out = []
+        if (picksImage) {
+            if (plan.restoreOnly !== true)
+                out.push({ key: "plan", name: "", label: planImageLabel })
+            out.push({ key: "file", name: "", label: qsTr("A file of your own...") })
+            return out
+        }
         for (const c of copies) {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: copyWords(c) })
@@ -70,9 +78,12 @@ Rectangle {
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
-    readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
+    readonly property bool picksImage: kind === "flash" && fileOffered
+    readonly property bool ownFile: picksImage && source !== null && source.key === "file"
+    readonly property var shownLines: ownFile ? fileLines : lines
+    readonly property var ownRestoreLine: kind === "flash" ? shownLines.find(l => l.key === "own-restore") ?? null : null
     readonly property bool recovering: kind === "recover"
-    readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true)
+    readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true) || picksImage
     readonly property bool needsPick: recovering && candidates.length > 0
     readonly property bool powerAsked: recovering || overHeld
     readonly property bool powerReady: !powerAsked || checklist.complete
@@ -81,8 +92,10 @@ Rectangle {
     readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
-    readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null && source.label === pickedLabel
-                                        && (source.key !== "file" || pickedFile !== ""))
+    readonly property bool planImageShown: picksImage && plan.restoreOnly !== true && (source === null || source.key === "plan")
+    readonly property bool sourceReady: !needsSource || planImageShown
+                                        || (pickedLabel !== "" && source !== null && source.label === pickedLabel
+                                            && (source.key !== "file" || pickedFile !== ""))
     readonly property bool asking: !running && !done && refusal === ""
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
@@ -119,7 +132,10 @@ Rectangle {
                     candidate: needsPick && pick.picked >= 0 ? root.candidates[pick.picked].index : -1,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
-        if (needsSource) {
+        if (ownFile) {
+            a.kind = "flash_file"
+            a.image = pickedFile
+        } else if (needsSource && source.key !== "plan") {
             if (source.key === "file") {
                 a.kind = recovering ? "recover" : "restore_file"
                 a.raw = recovering
@@ -208,7 +224,7 @@ Rectangle {
             }
         }
         Repeater {
-            model: !root.asking ? [] : root.lines.filter(l => l.key !== "own-restore")
+            model: !root.asking ? [] : root.shownLines.filter(l => l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -229,7 +245,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("What to write back")
+                text: root.picksImage ? qsTr("What to flash") : qsTr("What to write back")
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }
@@ -239,7 +255,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 currentIndex: -1
-                displayText: currentIndex < 0 ? qsTr("Choose one") : currentText
+                displayText: currentIndex >= 0 ? currentText : root.planImageShown ? root.planImageLabel : qsTr("Choose one")
                 model: root.sources.map(s => s.label)
                 onModelChanged: Qt.callLater(() => {
                     const i = root.pickedLabel === "" ? -1 : model.indexOf(root.pickedLabel)

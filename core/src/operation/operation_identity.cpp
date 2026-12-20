@@ -312,16 +312,10 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     return false;
 }
 
-bool another_car(const module_ids& m, const car_vin& v)
-{
-    return !m.vin.empty() && v.state == vin_state::in && v.text != m.vin;
-}
-
-ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v)
+ident_expect expect_of(const plan& p, const module_ids& m)
 {
     ident_expect x;
     x.on = true;
-    x.vin_unread = !m.vin.empty() && v.state == vin_state::unread;
     for (size_t i = 0; i < p.idents.size(); ++i) {
         const ident& want = p.idents[i];
         const bool binds = map_binds(p, want.did);
@@ -369,8 +363,7 @@ identity judge_read(const plan& p, const ident_expect& x, const uint8_t* size,
             return identity::mismatch;
         }
     }
-    return unread == 0 && x.compared && !x.vin_unread ? identity::match
-                                                      : identity::unchecked;
+    return unread == 0 && x.compared ? identity::match : identity::unchecked;
 }
 
 } // namespace ecuio_operation

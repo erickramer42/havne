@@ -385,7 +385,7 @@ ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     if (ecuio_operation::restore_only(*p)) {
-        ecuio_detail_set("this plan carries no image: it only restores a copy");
+        ecuio_detail_set("this plan carries no image: flash a file of your own with it");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     *bytes = p->steps[index - lead].blob.data();

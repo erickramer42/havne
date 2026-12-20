@@ -572,11 +572,14 @@ std::string folder_key(const std::string& folder)
 
 ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
                           uint32_t channel, bool recover, const char* copy,
-                          const char* folder, bool restore)
+                          const char* folder, const char* image,
+                          const char* sha)
 {
+    const bool restore = image != nullptr;
     if (ecuio_operation::restore_only(p) && !restore) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "this plan carries no image: it only restores a copy");
+                      "this plan carries no image: flash a file of your "
+                      "own with it");
     }
     if (p.has_flash && !s->journal_folder.empty() &&
         folder_key(s->journal_folder) != folder_key(folder)) {
@@ -588,7 +591,7 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "a recovery is a flash's, with no copy");
     }
-    if (!recover && (!p.has_flash || restore) &&
+    if (!recover && (!p.has_flash || (restore && sha == nullptr)) &&
         ecuio_module_part_written(s, channel)) {
         return ecuio_refuse_part_written(s, channel);
     }
@@ -665,12 +668,13 @@ ecuio_status_t judge_module(ecuio_session_t* s, const plan& p,
     return st;
 }
 
-/* A restore's image, judged before anything is sent; none for a flash */
 ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
-                           uint32_t flags, const char* folder,
-                           const char* image,
+                           const ecuio_operation_request_t& q,
+                           const char* folder, const char* image,
+                           const char* sha256,
                            ecuio_operation::restore_source* src)
 {
+    const uint32_t flags = q.flags;
     if (image == nullptr) {
         return ECUIO_OK;
     }
@@ -680,8 +684,9 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
         src->journal_file = true;
         return ECUIO_OK;
     }
-    const ecuio_status_t st = ecuio_operation::restore_open(
+    ecuio_status_t st = ecuio_operation::restore_open(
         *s->conversation, p, folder, image, raw, recover, src);
+    st = st == ECUIO_OK ? ecuio_operation::file_named(sha256, src) : st;
     return st == ECUIO_OK
                ? ecuio_operation::restore_identity(s, p, recover, src)
                : st;
@@ -702,7 +707,7 @@ session_run* run_of(ecuio_session_t* s)
 
 ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
                      const char* folder, const char* copy,
-                     const char* image = nullptr)
+                     const char* image = nullptr, const char* sha = nullptr)
 {
     const plan* p = nullptr;
     uint32_t channel = 0;
@@ -713,7 +718,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     const bool recover = (q.flags & ECUIO_OPERATION_RECOVER) != 0;
-    st = judge_hold(s, *p, channel, recover, copy, folder, restore);
+    st = judge_hold(s, *p, channel, recover, copy, folder, image, sha);
     st = st == ECUIO_OK
              ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
              : st;
@@ -739,7 +744,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     bool open = false;
     st = judge_module(s, *p, *b, channel, q.flags, &open);
     ecuio_operation::restore_source src;
-    st = st == ECUIO_OK ? open_source(s, *p, q.flags, folder, image, &src) : st;
+    st = st == ECUIO_OK ? open_source(s, *p, q, folder, image, sha, &src) : st;
     if (st != ECUIO_OK) {
         return st;
     }
@@ -876,6 +881,35 @@ ecuio_status_t ecuio_session_operation_restore(
     try {
         return no_rows_on(session, start(session, *request, folder_utf8,
                                          nullptr, image_utf8));
+    } catch (const std::bad_alloc&) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
+}
+
+ecuio_status_t ecuio_session_operation_flash_file(
+    ecuio_session_t* session, const ecuio_operation_request_t* request,
+    const char* folder_utf8, const char* path_utf8, const char* sha256_hex)
+{
+    ecuio_detail_clear();
+    if (session == nullptr || request == nullptr || folder_utf8 == nullptr ||
+        path_utf8 == nullptr || sha256_hex == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (path_utf8[0] == '\0' || std::strlen(sha256_hex) != 64 ||
+        std::strspn(sha256_hex, "0123456789abcdefABCDEF") != 64) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a flash of a file names it by its path and its "
+                      "SHA-256: 64 hex digits");
+    }
+    const std::lock_guard<std::mutex> calls(session->conversation_mutex);
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    ecuio_operation_request_t q = *request;
+    q.flags |= ECUIO_OPERATION_RAW_IMAGE;
+    try {
+        return no_rows_on(session, start(session, q, folder_utf8, nullptr,
+                                         path_utf8, sha256_hex));
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

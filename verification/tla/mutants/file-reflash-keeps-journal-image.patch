@@ -1,0 +1,13 @@
+expect: SendsJournaledImages FlashRecovery
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -237,7 +237,7 @@
+     IF file.img = "gone" THEN {}
+     ELSE {[by |-> IF disk.img = file.img THEN "same" ELSE "other",
+            img |-> file.img, hand |-> FALSE,
+-           rec |-> [disk EXCEPT !.img = file.img, !.kind = "restore",
++           rec |-> [disk EXCEPT !.kind = "restore",
+                     !.src = "F", !.hash = file.img, !.stamp = file.stamp,
+                     !.pin = None]]}
+

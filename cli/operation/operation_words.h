@@ -226,13 +226,15 @@ constexpr RecoveryFlag kRecoveryFlags[] = {
     {ECUIO_RECOVERY_FILE_AT_HAND, "file_at_hand"},
 };
 
-enum class WriteKind { flash, restore, restore_raw, recover };
+enum class WriteKind { flash, restore, restore_raw, recover, flash_file };
 
 inline const char* write_kind_word(WriteKind k)
 {
     switch (k) {
     case WriteKind::flash:
         return "flash";
+    case WriteKind::flash_file:
+        return "flash_file";
     case WriteKind::restore:
         return "restore";
     case WriteKind::restore_raw:

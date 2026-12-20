@@ -123,6 +123,7 @@ struct WriteArgs : OperationArgs {
     std::vector<const char*> images;
     const char* copy = nullptr;
     const char* raw = nullptr;
+    const char* file = nullptr;
     const char* journal = nullptr;
     bool own = false;
     bool keep_codes = false;

@@ -228,6 +228,15 @@ inline ecuio_status_t restore(Bench& b, const std::string& image,
                                            image.c_str(), current);
 }
 
+inline ecuio_status_t flash_file(Bench& b, const std::string& path,
+                                 const std::string& sha256,
+                                 uint32_t flags = kFlags)
+{
+    const ecuio_operation_request_t q = request(flags);
+    return ecuio_session_operation_flash_file(
+        b.s, &q, b.folder.str().c_str(), path.c_str(), sha256.c_str());
+}
+
 struct CarLink {
     explicit CarLink(Bench& b)
     {
