@@ -5,9 +5,10 @@ GH=${TRAIN_GH:-gh}
 REMOTE=${TRAIN_REMOTE:-origin}
 MOST=4
 TRIES=${TRAIN_TRIES:-10}
-EVERY_JOB='scope core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
+EVERY_JOB='scope core-and-tests abi core-sanitizers core-tsan fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
-    macos-app cited-tests workflow-check tla ci-result'
+    macos-app cited-tests workflow-check tla diff-coverage ci-result'
+GATE_JOBS='mutation-gate mutation-judge'
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
@@ -25,7 +26,10 @@ train.sh: approved PRs share one CI run, then land one by one.
                              labeled safety or abi, the run was dispatched
                              with all=true and deep=true and each job in
                              EVERY_JOB passed, cited-tests, workflow-check
-                             and tla among them; build-vs, win-coverage and
+                             and tla among them; a safety PR's train is
+                             dispatched with mutation_base=<its base> too,
+                             and mutation-gate and mutation-judge must
+                             pass; build-vs, win-coverage and
                              the iOS simulator smoke stay main-only)
                              and main still its
                              base: for each PR in order, with main where the
@@ -102,12 +106,14 @@ check_bases() {
 }
 
 scope_flags() {
-    local n labels every=""
+    local base=$1 n labels every="" gate=""
+    shift
     for n in "$@"; do
         labels=$(pr_field "$n" labels '.labels[].name') || fail "can't read #$n's labels"
         ! grep -qxE 'safety|abi' <<<"$labels" || every="-f all=true -f deep=true"
+        ! grep -qx safety <<<"$labels" || gate=" -f mutation_base=$base"
     done
-    echo "$every"
+    echo "$every$gate"
 }
 
 record_of() { echo "$(git rev-parse --git-common-dir)/$1"; }
@@ -179,7 +185,7 @@ build() {
     done
     [ -n "$kept" ] || refuse "build: every PR was dropped; nothing pushed"
     # shellcheck disable=SC2086
-    flags=$(scope_flags $kept) || exit $?
+    flags=$(scope_flags "$start" $kept) || exit $?
     name=$(push_new "$WT") || exit $?
     # shellcheck disable=SC2086
     "$GH" workflow run ci.yml --ref "$name" $flags ||
@@ -197,7 +203,8 @@ runs_of() {
 jobs_of() { "$GH" run view "$1" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"'; }
 
 leg_counts() {
-    awk -v list="${EVERY_JOB//$'\n'/ }" '
+    local list=${2:-$EVERY_JOB}
+    awk -v list="${list//$'\n'/ }" '
         BEGIN { n = split(list, js, / +/) }
         {
             c = $1
@@ -232,10 +239,14 @@ full_run_counts() {
 }
 
 every_job_passed() {
-    local id=$1 url=$2 jobs ref verdict
+    local id=$1 url=$2 flags=${3:-} jobs ref verdict list=$EVERY_JOB job
     jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
     ref=$(full_run_counts) || exit $?
-    verdict=$(printf '%s\n--\n%s\n' "$ref" "$(leg_counts "$jobs")" | awk '
+    if [[ "$flags" == *mutation_base=* ]]; then
+        list="$EVERY_JOB $GATE_JOBS"
+        for job in $GATE_JOBS; do ref="$ref"$'\n'"$job 1 0 0"; done
+    fi
+    verdict=$(printf '%s\n--\n%s\n' "$ref" "$(leg_counts "$jobs" "$list")" | awk '
         $0 == "--" { run = 1; next }
         !run { want[$1] = $2; next }
         want[$1] == 0 { print "unknown", $1; exit }
@@ -253,7 +264,7 @@ green_run() {
     while read -r sha state event id url; do
         [ "$sha" = "$tip" ] && [ "$event" = workflow_dispatch ] || continue
         [ "$state" = completed/success ] || refuse "land: the run on $name is $state: $url"
-        [ -z "$every" ] || every_job_passed "$id" "$url"
+        [ -z "$every" ] || every_job_passed "$id" "$url" "$every"
         echo "$url"
         return
     done < <(runs_of "$name")
@@ -372,7 +383,7 @@ land() {
     ! grep -qvE '^[0-9a-f]{40} [0-9]+ [0-9a-f]{40}$' <<<"$rows" ||
         refuse "land: $NAME holds a commit train.sh did not make"
     # shellcheck disable=SC2046
-    every=$(scope_flags $(cut -d' ' -f2 <<<"$rows")) || exit $?
+    every=$(scope_flags "$main" $(cut -d' ' -f2 <<<"$rows")) || exit $?
     [[ "$every" == *all=true* ]] || every=""
     URL=$(green_run "$NAME" "$tip" "$every") || exit $?
     POSTED="" LANDED=" "

@@ -7,7 +7,8 @@
                                          file, the N suites that hit the
                                          most of its lines
   check <out.json> <root>                exit 1 on a suite the map lists
-                                         that no test source defines
+                                         that no test source defines, or
+                                         a file it maps that the tree lacks
   selftest
 """
 import argparse
@@ -57,6 +58,10 @@ def stale(map_, root):
     return sorted({s for v in map_.values() for s in v} - known_suites(root))
 
 
+def gone_files(map_, root):
+    return sorted(f for f in map_ if not os.path.isfile(os.path.join(root, f)))
+
+
 def suite_names(build):
     out = subprocess.run(["ctest", "-N"], cwd=build, capture_output=True, text=True, check=True).stdout
     names = re.findall(r"^\s*Test\s+#\d+:\s+(\S+)", out, re.M)
@@ -95,6 +100,8 @@ def selftest():
     per["CcTest"] = {"core/src/x.cpp": 40, "core/src/y.cpp": 2, "core/src/z.cpp": 2}
     assert rank(per, 1) == {"core/src/x.cpp": ["CcTest"]}
     assert rank(per, 5) == {"core/src/x.cpp": ["CcTest", "AaTest", "BbTest"]}
+    root = Path(__file__).resolve().parent.parent
+    assert gone_files({"scripts/mut_suite_map.py": [], "core/src/none.cpp": []}, root) == ["core/src/none.cpp"]
     print("mut_suite_map selftest: ok")
     return 0
 
@@ -113,10 +120,14 @@ def main(argv):
     sub.add_parser("selftest")
     a = ap.parse_args(argv[1:])
     if a.cmd == "check":
-        gone = stale(json.load(open(a.map)), a.root)
+        map_ = json.load(open(a.map))
+        gone = stale(map_, a.root)
         for name in gone:
             print(f"{a.map} lists {name}, which no test defines: regenerate it")
-        return 1 if gone else 0
+        files = gone_files(map_, a.root)
+        for name in files:
+            print(f"{a.map} maps {name}, which the tree lacks: regenerate it")
+        return 1 if gone or files else 0
     return selftest() if a.cmd == "selftest" else gen(a)
 
 

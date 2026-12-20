@@ -29,6 +29,7 @@
 # suite prints the regex, then one line per name: the name, a tab and that
 # name's own regex, which verify.sh uses to refuse a name matching nothing.
 
+import importlib.util
 import os
 import re
 import sys
@@ -423,11 +424,23 @@ def tidy(paths):
     return "no", "no C++ changed"
 
 
+def docs_only_module():
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs_only.py")
+    spec = importlib.util.spec_from_file_location("docs_only", here)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def ci_core(paths):
-    """(yes|no, reason): whether a change can reach CI's Qt-free jobs"""
+    """(yes|no, reason): whether a change can reach CI's Qt-free jobs; a page
+    core-and-tests checks against the code (docs_only.RUNS_CODE) does"""
     if not paths:
         return "yes", "no changed path to judge"
+    runs_code = docs_only_module().runs_code
     for p in paths:
+        if runs_code(p):
+            return "yes", p + " is checked against the code by core-and-tests"
         kind = classify_path(p)
         if kind in (NONE, QML):
             continue
@@ -453,6 +466,18 @@ def ci_build(paths):
     if not paths or any(p in CI_FILES or is_build_file(p) or not p.startswith("fuzz/") for p in paths):
         return "yes"
     return "no"
+
+
+SAFETY = re.compile(
+    r"^(core/src/(.*(flash|recovery)|operation/|plugin/plugin_operation|request/request_operation"
+    r"|core_operation|dump_|consent_|core_consent\.|security_|unlock_line|journal_list)"
+    r"|core/include/ecuio/(operation|dump)\.h$|verification/tla/|cli/operation/(operation_run|cmd_dump)"
+    r"|cli/[^/]+/write_)")
+
+
+def ci_safety(paths):
+    """yes|no: whether a change touches dump, flash, consent, security-store or unlock code"""
+    return "yes" if any(SAFETY.match(p) for p in paths) else "no"
 
 
 OWN_TABLE = [
@@ -541,6 +566,33 @@ def selftest():
         ([], "yes"),
     ]:
         check(f"ci {paths}", ci_core(paths)[0], want)
+    check("ci README", ci_core(["README.md"])[0], "yes")
+    check("ci reference page", ci_core(["docs/reference/cli.md"])[0], "yes")
+    for paths, want in [
+        (["core/src/operation/operation_journal.cpp"], "yes"),
+        (["core/src/plugin/plugin_operations.cpp"], "yes"),
+        (["core/src/request/request_operation_steps.h"], "yes"),
+        (["core/src/dump_file.cpp"], "yes"),
+        (["core/src/core_operation_flash.cpp"], "yes"),
+        (["core/src/core_recovery.cpp"], "yes"),
+        (["core/src/transports/flash_x.cpp"], "yes"),
+        (["verification/tla/FlashSequence.tla"], "yes"),
+        (["cli/operation/operation_run.cpp"], "yes"),
+        (["cli/operation/cmd_dump.cpp"], "yes"),
+        (["core/src/consent_store.cpp"], "yes"),
+        (["core/src/core_consent.cpp"], "yes"),
+        (["core/src/security_store_owner.h"], "yes"),
+        (["core/src/unlock_line.cpp"], "yes"),
+        (["core/src/journal_list.cpp"], "yes"),
+        (["core/include/ecuio/operation.h"], "yes"),
+        (["core/include/ecuio/dump.h"], "yes"),
+        (["core/include/ecuio/dump_stream.h", "core/src/consented.cpp"], "no"),
+        (["docs/ci.md", "cli/x/write_y.cpp"], "yes"),
+        (["core/src/candump.h", "core/src/sim/sim.cpp", "docs/adr/0072-flash.md"], "no"),
+        ([".github/workflows/ci.yml"], "no"),
+        ([], "no"),
+    ]:
+        check(f"ci safety {paths}", ci_safety(paths), want)
     for paths, tidy_want, build_want in [
         (["app/qml/Main.qml"], "no", "yes"),
         (["python/havne/_session.py", "tests/test_python.py"], "no", "yes"),
@@ -876,7 +928,8 @@ def main(argv):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
         core, why = ci_core(paths)
-        sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n")
+        sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n"
+                         f"safety={ci_safety(paths)}\n")
         return 0
     if command == "own" and len(argv) == 2:
         data = sys.stdin.buffer.read().decode("utf-8", "replace")

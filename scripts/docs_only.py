@@ -42,6 +42,11 @@ PART = r"[A-Za-z0-9_][A-Za-z0-9_. -]*"
 DOCS_MD = re.compile(r"docs(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.md")
 DOCS_IMAGE = re.compile(r"docs/images(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.(png|gif|jpe?g)")
 REGULAR = ("000000", "100644")
+RUNS_CODE = ("README.md", "docs/user-guide.md", "docs/plugins.md", "docs/reference/")
+
+
+def runs_code(path):
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in RUNS_CODE)
 
 
 def is_docs_path(path):
@@ -59,6 +64,8 @@ def judge(paths):
     for path in paths:
         if not is_docs_path(path):
             return False, path + " is outside the docs list"
+        if runs_code(path):
+            return False, path + " is checked against the code"
     n = len(paths)
     return True, "only docs changed (" + (f"{n} file" if n == 1 else f"{n} files") + ")"
 
@@ -244,7 +251,14 @@ def selftest():
         check("not docs " + repr(path), is_docs_path(path), False)
 
     check("empty", judge([])[0], False)
-    check("docs", judge(["docs/a.md", "README.md"]), (True, "only docs changed (2 files)"))
+    check("docs", judge(["docs/a.md", "CHANGELOG.md"]), (True, "only docs changed (2 files)"))
+    for path in ("README.md", "docs/user-guide.md", "docs/plugins.md", "docs/reference/cli.md"):
+        check("runs code " + path, judge(["docs/a.md", path]), (False, path + " is checked against the code"))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import doc_blocks
+    import docs_ref
+    check("RUNS_CODE names the pages the doc cases read",
+          sorted(RUNS_CODE), sorted(list(doc_blocks.RUN_DOCS) + [docs_ref.OUT + "/"]))
     check("one", judge(["docs/a.md"])[1], "only docs changed (1 file)")
     check("one stray", judge(["docs/a.md", "core/a.cpp"]), (False, "core/a.cpp is outside the docs list"))
 
