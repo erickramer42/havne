@@ -1,0 +1,2 @@
+### Changed
+- A flash, restore, recovery or kernel read over `dvi://` is refused at its start in words ("proven against a simulated adapter only"), and so is one over any link other than J2534, SocketCAN on `vcan`, `mock://` or `replay://`, whatever the adapter's write bound. Reads over DVI are unchanged.

@@ -33,6 +33,18 @@ void reply(checks& k, const Bytes& d)
     check_reply(k, d.data(), d.size());
 }
 
+TEST(OperationChecksTest, AWriteGoesOnlyOverAProvenLink)
+{
+    for (const char* proven : {"j2534", "mock", "replay"}) {
+        EXPECT_EQ(ecuio_write_link_refusal(proven, false), nullptr) << proven;
+    }
+    EXPECT_EQ(ecuio_write_link_refusal("socketcan", true), nullptr);
+    for (const char* other : {"dvi", "elm327", "", "j2534x"}) {
+        EXPECT_NE(ecuio_write_link_refusal(other, true), nullptr) << other;
+    }
+    EXPECT_NE(ecuio_write_link_refusal("socketcan", false), nullptr);
+}
+
 TEST(OperationChecksTest, OnlyTheFourReadingsPassTheDoor)
 {
     for (unsigned sid = 0; sid < 256; ++sid) {

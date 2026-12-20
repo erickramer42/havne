@@ -156,7 +156,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
   confirmation, and requires a declared recoverable failure path. A generic ELM327 is refused. A `vcan` write to
-  the simulated ECU is allowed for CI. Restore (a copy or the user's file) and recovery re-flash are operations of their own under the same envelope.
+  the simulated ECU is allowed for CI. Restore (a copy or the user's file) and recovery re-flash are operations of their own under the same envelope. (2026-12-20) The gate names each link it lets through: J2534, SocketCAN on `vcan`, or `mock://` and `replay://` in tests. It refuses every other scheme by name (`ecuio_write_link_refusal`) before consent or any request, `dvi://` because it is proven against a simulated adapter only. DVI used to be refused only because its engine carries no write (`write_max` 0), and raising that bound would have opened writes over a link no car has proven. Reads are unchanged.
 - **The request log.** A write session writes a permanent log into `backups/` with every request and reply, except
   `27` seeds and keys and `36` payloads, which are a length (and, for a `27` cut of 16 bytes or more, a SHA-256).
 - **Multi-step plans.** A plan may be an ordered, bounded list of download, upload, routine and reset steps, each

@@ -371,6 +371,18 @@ CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
     ASSERT_NO_FATAL_FAILURE(elm.start(flash_made()));
     EXPECT_EQ(start(elm), ECUIO_ERR_NOT_IMPLEMENTED);
 
+    Bench dvi;
+    dvi.uri = "dvi://bench";
+    arm(dvi);
+    ASSERT_NO_FATAL_FAILURE(dvi.start(flash_made()));
+    EXPECT_EQ(start(dvi), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "an engine that carries the erase opens no unproven link";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "this plan writes to the module, which Havne does over "
+                 "J2534 only: dvi:// is proven against a simulated adapter "
+                 "only");
+    EXPECT_TRUE(dvi.files().empty());
+
     Bench narrow;
     narrow.write_max = 12;
     ASSERT_NO_FATAL_FAILURE(narrow.start(flash_made()));
