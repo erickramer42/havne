@@ -41,6 +41,17 @@ CASE_ROW(kernel_read, a_kernel_read_needs_j2534_or_vcan, elm)
                  "this plan writes to the module, which Havne does over "
                  "J2534 only: SocketCAN runs it on vcan alone");
 
+    Bench dvi;
+    dvi.uri = "dvi://bench";
+    ASSERT_EQ(dvi.write_max, ECUIO_ENGINE_WRITE_MAX);
+    ASSERT_NO_FATAL_FAILURE(dvi.start(kernel_made()));
+    EXPECT_EQ(start_kernel(dvi), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "refused by its link, not its write bound";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "this plan writes to the module, which Havne does over "
+                 "J2534 only: dvi:// is proven against a simulated adapter "
+                 "only");
+
     Bench vcan;
     vcan.uri = "socketcan://vcan0";
     vcan.write_max = 0;

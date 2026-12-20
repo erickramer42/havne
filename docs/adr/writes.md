@@ -273,6 +273,8 @@ with nothing kept. To prove on a car (dump 4): answer times, the kernel's start 
 
 **Note (2026-12-18), the app's vehicle set talks:** a vehicle's merged set is registered with the conversation part of the vehicle's one picked plugin that talks (`ecuio_plugin_register_merged`), so its consent, unlock and plans run under the set as under the plugin's own variant; with two, the vehicle names one (its book's `talker`, chosen on its card) and until then the set runs no plugin's code and Diagnostics says why. A choice per vehicle, not a guess: a set never changes whose code it runs, and two plugins' plans for one module can't both hold it.
 
+**Note (2026-12-20), a write's link is named, never left to its engine:** a flash, restore, recovery or kernel read starts only over a link proven for writes: J2534, SocketCAN on `vcan`, or `mock://` and `replay://` in tests. Every other scheme is refused by name at the gate (`ecuio_write_link_refusal`), before consent or any request: an ELM327 for its 7-byte requests, SocketCAN on a car's bus, `dvi://` as proven against a simulated adapter only, and any scheme added later until it is named here. DVI was refused before only because its engine carries no write (`write_max` 0), so raising that bound would have opened writes over a link no car has proven. Reads over every link are unchanged.
+
 ## ADR-0077: Plugin format 4: one module family and one protocol, in a package dropped into a folder
 
 **Status:** Accepted as a design; nothing of it is built. Built, it amends ADR-0052 (the registry's "no search path", the formats read) and ADR-0066 sections 2.2 and 2.8 (the guest ABI, the package). Formats 1 to 3 and every gate of ADR-0066 and ADR-0072 stand.

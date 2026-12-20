@@ -278,22 +278,11 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
     return ECUIO_OK;
 }
 
-/* A write-class run's link: J2534, or SocketCAN on no car's bus */
 ecuio_status_t judge_link(const ecuio_session_t* s)
 {
-    const std::string scheme = scheme_of(s->uri);
-    if (scheme == "elm327") {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "this plan writes to the module, which needs a J2534 "
-                      "adapter: an ELM327 sends no request longer than a "
-                      "frame");
-    }
-    if (scheme == "socketcan" && !s->no_car_bus) {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "this plan writes to the module, which Havne does over "
-                      "J2534 only: SocketCAN runs it on vcan alone");
-    }
-    return ECUIO_OK;
+    const char* why =
+        ecuio_write_link_refusal(scheme_of(s->uri), s->no_car_bus);
+    return why == nullptr ? ECUIO_OK : refuse(ECUIO_ERR_NOT_IMPLEMENTED, why);
 }
 
 ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,

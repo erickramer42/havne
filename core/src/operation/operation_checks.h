@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 constexpr bool ecuio_check_allowed(uint8_t sid, uint8_t pid)
 {
@@ -17,6 +18,28 @@ constexpr bool ecuio_operation_session_allowed(uint8_t sid, uint8_t sub)
 {
     return (sid == 0x10 && (sub == 0x02 || sub == 0x01)) ||
            (sid == 0x11 && sub == 0x01) || (sid == 0x3E && sub == 0x00);
+}
+
+constexpr const char* ecuio_write_link_refusal(std::string_view scheme,
+                                               bool no_car_bus)
+{
+    if (scheme == "j2534" || scheme == "mock" || scheme == "replay" ||
+        (scheme == "socketcan" && no_car_bus)) {
+        return nullptr;
+    }
+    if (scheme == "elm327") {
+        return "this plan writes to the module, which needs a J2534 adapter: "
+               "an ELM327 sends no request longer than a frame";
+    }
+    if (scheme == "socketcan") {
+        return "this plan writes to the module, which Havne does over J2534 "
+               "only: SocketCAN runs it on vcan alone";
+    }
+    if (scheme == "dvi") {
+        return "this plan writes to the module, which Havne does over J2534 "
+               "only: dvi:// is proven against a simulated adapter only";
+    }
+    return "this plan writes to the module, which Havne does over J2534 only";
 }
 
 enum class ecuio_motion : uint8_t { still, allowed, stop };
