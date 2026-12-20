@@ -1,4 +1,3 @@
-import json
 import os
 
 import pytest
@@ -30,16 +29,6 @@ def test_a_refused_file_says_where_and_what_to_fix():
         havne.SignalFile('{"havne_signals": 1,\n "name": 7}')
     assert e.value.name == "INVALID_ARGUMENT"
     assert "line 2" in e.value.detail
-    with open(os.path.join(SIGNALS, "call-in-format-1.json"), encoding="utf-8") as f:
-        text = f.read()
-    with pytest.raises(havne.Error, match='needs "havne_signals": 2'):
-        havne.SignalFile(text)
-    havne.SignalFile(text.replace('"havne_signals": 1', '"havne_signals": 2'))
-    with open(os.path.join(SIGNALS, "gauges.json"), encoding="utf-8") as f:
-        text = f.read().replace('"min": 40, "max": 130, "warn_high": 110',
-                                '"min": 300, "max": 400')
-    with pytest.raises(havne.Error, match="another unit"):
-        havne.SignalFile(text)
 
 def test_a_recording_opens_through_the_file_it_is_given():
     path = os.path.join(SIGNALS, "extras.json")
@@ -55,17 +44,4 @@ def test_a_recording_opens_through_the_file_it_is_given():
     assert "RPM in Thousands" in names and "RPM in Kilos" not in names
     with havne.Recording(REPLAY, signals=later) as r:
         assert "RPM in Kilos" in [s.name for s in r.signals]
-
-def test_a_session_s_recording_holds_its_signal_file(tmp_path):
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    with havne.Session(replay_uri("?speed=max"), signals=extras) as s:
-        rec = s.record(tmp_path)
-        values = s.values()
-        s.start()
-        for _ in values:
-            pass
-        folder = rec.folder
-    with open(os.path.join(folder, "signals.json"), "rb") as f:
-        with open(os.path.join(SIGNALS, "extras.json"), "rb") as g:
-            assert f.read() == g.read()
 

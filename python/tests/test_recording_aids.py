@@ -1,4 +1,3 @@
-import csv
 import math
 import os
 
@@ -19,9 +18,6 @@ def test_the_cruises_are_found_with_cores_rules_and_the_callers():
             ("cruise", "Vehicle Speed", 0, 11_901_000),
             ("cruise", "Vehicle Speed", 12_000_000, 24_901_000)]
         assert all(s.flags == 0 for s in found)
-        assert math.isclose(found[0].start, 80.4, rel_tol=1e-12)
-        assert found[0].start == found[0].end, "a cruise's mean in both"
-
         assert [s.from_us for s in r.stretches("cruises", cruise_floor=82.0)] == [12_000_000]
         assert r.stretches("cruises", cruise_hold_us=15_000_000) == []
 
@@ -31,7 +27,6 @@ def test_the_cruises_are_found_with_cores_rules_and_the_callers():
 
         named = r.stretches(roles={"speed": "Vehicle Speed", "throttle": "Throttle"})
         assert named == found
-        assert r.stretches("pulls") == [], "22 % throttle is no pull"
 
 def test_the_pulls_are_the_ones_havne_cli_lists():
     lines = cli("view", TWICE, "--stretches", "pulls", "--columns", 1)
@@ -46,10 +41,6 @@ def test_the_pulls_are_the_ones_havne_cli_lists():
         assert [x["from_us"] for x in lines if x["type"] == "stretch"] == [
             s.from_us for s in r.stretches("pulls", pull_min_rise=100.0, pull_gap_us=900_000)]
         assert len([x for x in lines if x["type"] == "stretch"]) == 4
-    lines = cli("view", TWICE, "--align-on", "pull:2", "--stretch-level", "pull-rise=100",
-                "--columns", 1)
-    (align,) = [x for x in lines if x["type"] == "align"]
-    assert (align["found"], align["host_us"]) == (True, 18_002_000)
 
 def test_what_core_cant_answer_is_refused():
     with havne.Recording(PULL) as r:

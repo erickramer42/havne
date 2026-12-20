@@ -1,8 +1,6 @@
 import hashlib
 import json
 import os
-import sys
-import time
 
 import pytest
 
@@ -81,16 +79,5 @@ def test_the_merge_is_havne_clis_byte_for_byte(tmp_path):
                                 (havne.Plugin(os.path.join(PLUGINS, "example-sim")), "base")],
                                base="modules")
     assert out.read_bytes() == m.text.encode("utf-8")
-
-
-ROOM = {
-    "havne_signals": 1, "name": "Room", "source": {"name": "t"},
-    "ecus": [{"id": "m1", "rx": "7E9"}, {"id": "m2", "rx": "7EA"},
-             {"id": "m3", "rx": "7EB"}, {"id": "door", "rx": "7EC"}],
-    "signals": [{"key": f"s{i}", "name": f"N s{i}", "ecu": e,
-                 "read": {"service": "22", "number": f"100{i - 1}"},
-                 "field": {"byte": 0}}
-                for i, e in ((1, "m1"), (2, "m2"), (3, "m3"), (4, "door"))],
-}
 
 
