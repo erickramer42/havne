@@ -3,6 +3,8 @@ name: CI
 # A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
 # fuzz, macos-build (when the diff reaches platform code) and Android. A label
 # added after the push starts no run; the next push or ready_for_review reads it.
+# A diff that touches dump or flash code (verify_scope.py's SAFETY) runs tla,
+# mutation-gate, the sanitizers, tsan and diff-coverage with no label.
 # build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
 # app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
 # the merge queue and a manual deep run cover them. A draft runs the light jobs
@@ -168,6 +170,7 @@ jobs:
       own_mac: ${{ steps.scope.outputs.own_mac }}
       tidy: ${{ steps.scope.outputs.tidy }}
       build: ${{ steps.scope.outputs.build }}
+      safety: ${{ steps.scope.outputs.safety }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,6 +195,7 @@ jobs:
           core=yes
           tidy=yes
           build=yes
+          safety=no
           own=$'own_fuzz=no\nown_load=no\nown_mac=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
@@ -227,7 +231,9 @@ jobs:
               core=$(sed -n 's/^core=//p' <<< "$judged")
               tidy=$(sed -n 's/^tidy=//p' <<< "$judged")
               build=$(sed -n 's/^build=//p' <<< "$judged")
-              [ "$core" = no ] && [ "$FULL_LABEL" != true ] || core=yes
+              safety=$(sed -n 's/^safety=//p' <<< "$judged")
+              [ "$safety" = no ] || safety=yes
+              [ "$core" = no ] && [ "$FULL_LABEL" != true ] && [ "$safety" = no ] || core=yes
               [ "$tidy" = no ] || tidy=yes
               [ "$build" = no ] || build=yes
             fi
@@ -237,7 +243,8 @@ jobs:
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "tidy=$tidy" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
+          echo "safety=$safety" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, dump or flash code: $safety" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash
@@ -494,7 +501,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.safety == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -643,7 +650,7 @@ jobs:
   # outside the list or a failed case fails the job; the summary names both.
   core-tsan:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.safety == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2444,7 +2451,7 @@ jobs:
   tla:
     name: tla (${{ matrix.shard }}/3)
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.core != 'no' && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety'))) }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.core != 'no' && (github.event_name == 'push' || github.event_name == 'merge_group' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.safety == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Every third model or mutant each, in file order (FlashSequence's
@@ -2475,7 +2482,7 @@ jobs:
   mutation-gate:
     name: mutation-gate (${{ matrix.shard }}/4)
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety')) || inputs.mutation_base != '') }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.safety == 'yes')) || inputs.mutation_base != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -2529,7 +2536,8 @@ jobs:
           if-no-files-found: ignore
 
   # The shards' verdicts against the whole plan: a surviving mutant fails
-  # it, a line no shard judged is a warning
+  # it, and so does a plan none of whose lines was judged; a line no shard
+  # judged beside judged ones is a warning
   mutation-judge:
     needs: [scope, mutation-gate]
     if: ${{ (success() || failure()) && needs.mutation-gate.result != 'skipped' }}

@@ -4,14 +4,20 @@
   plan <base> <head> <plan.json> [--cap N]   the range's changed core lines,
                                              each with the ctest names that
                                              cite its file
-  judge <plan.json> <out.json>               exit 1 on a surviving mutant
+  judge <plan.json> <out.json>               exit 1 on a surviving mutant, or
+                                             when the plan has lines and
+                                             none was judged
   selftest
 """
 import argparse
+import contextlib
+import io
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -158,7 +164,11 @@ def judge_cmd(a):
         why = survival_reason(p, e)
         print(f"::error file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
         print(f"SURVIVED {p['file']}:{p['line']}: {e['mutant']}")
-    print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, {len(survived)} survived")
+    print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, "
+          f"{len(unjudged)} unjudged, {len(survived)} survived")
+    if plan and len(unjudged) == len(plan):
+        print(f"::error::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
+        return 1
     return 1 if survived else 0
 
 
@@ -192,6 +202,21 @@ def selftest():
     assert survival_reason({"cands": []}, {"mutant": "m"}) == "no case cites this file"
     res["f:2"]["timeouts"] = ["T.b"]
     assert verdicts(plan, res)[0] == []
+    with tempfile.TemporaryDirectory() as d:
+        pf, of = os.path.join(d, "plan.json"), os.path.join(d, "out.json")
+
+        def judged(plan_, res_):
+            json.dump(plan_, open(pf, "w"))
+            if res_ is not None:
+                json.dump(res_, open(of, "w"))
+            elif os.path.exists(of):
+                os.remove(of)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return judge_cmd(argparse.Namespace(plan=pf, out=of))
+        assert judged(plan, None) == 1, "a plan with no verdicts fails"
+        assert judged(plan, {}) == 1, "a plan none of whose lines was judged fails"
+        assert judged(plan, {"f:1": res["f:1"]}) == 0, "a line past the caps alone warns"
+        assert judged([], None) == 0, "an empty plan passes"
     print("mut_gate selftest: ok")
     return 0
 
