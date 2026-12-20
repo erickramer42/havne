@@ -157,12 +157,63 @@ ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t c,
     return s->recovery[c].back().r;
 }
 
+void ecuio_recovery_began(ecuio_session* s, uint32_t c, const std::string& key,
+                          const char* folder)
+{
+    (void)ecuio_recovery_made(s, c, key);
+    ecuio_recovery_slot& slot = s->recovery[c][slot_index(s, c, key)];
+    if (key.empty() && folder != nullptr) {
+        slot.run_folder = folder;
+    }
+}
+
+void ecuio_recovery_ran(ecuio_session* s, uint32_t c, const std::string& key,
+                        int64_t utc) noexcept
+{
+    for (ecuio_recovery_slot& slot : s->recovery[c]) {
+        if (key.empty() && slot.key.empty() && utc != 0) {
+            slot.past_floor_utc = utc;
+        }
+    }
+}
+
+void ecuio_recovery_place(ecuio_session* s) noexcept
+{
+    char car[ECUIO_VIN_TEXT_LEN] = "";
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        if (ecuio_operation::car_vin_held(s, car, sizeof car) !=
+            ecuio_operation::vin_state::in) {
+            return;
+        }
+    }
+    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS && c < s->module_rx.size();
+         ++c) {
+        try {
+            for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+                if (slot.key.empty() && slot.past_floor_utc != 0 &&
+                    !slot.run_folder.empty()) {
+                    (void)ecuio_operation::journal_place(
+                        slot.run_folder, s->module_rx[c], car, slot.past_floor_utc);
+                }
+            }
+            // NOLINTNEXTLINE(bugprone-empty-catch): it stays the unread VIN's
+        } catch (const std::exception&) {
+        }
+    }
+}
+
 ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s, uint32_t c,
                                              const std::string& car_key)
 {
     const ecuio_module_recovery_t* own = slot_of(s, c, car_key);
-    if (own == nullptr || own->state == ECUIO_RECOVERY_NONE) {
-        const ecuio_module_recovery_t* unknown = slot_of(s, c, std::string());
+    const ecuio_module_recovery_t* unknown = slot_of(s, c, std::string());
+    const auto open = [](const ecuio_module_recovery_t* r) {
+        return r != nullptr && (r->state == ECUIO_RECOVERY_NEEDED ||
+                                r->state == ECUIO_RECOVERY_UNREADABLE);
+    };
+    if (!open(own) && (open(unknown) || own == nullptr ||
+                       own->state == ECUIO_RECOVERY_NONE)) {
         own = unknown != nullptr ? unknown : own;
     }
     return own != nullptr ? *own : ecuio_module_recovery_t{};

@@ -108,6 +108,8 @@ struct ecuio_recovery_slot {
     std::string vin;
     std::string fingerprint;
     uint32_t pins = 0;
+    int64_t past_floor_utc = 0;
+    std::string run_folder;
 };
 
 struct ecuio_session {

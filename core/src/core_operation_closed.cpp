@@ -8,6 +8,7 @@
 #include "ecuio/internal.h"
 #include "operation/operation_session.h"
 #include "recording/recorder.h"
+#include "recovery_open.h"
 #include "session.h"
 
 #include <cstdio>
@@ -77,6 +78,10 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     o->src = ecuio_operation::restore_source{};
     if (!live) {
         return;
+    }
+    if (past_floor && o->channel < ECUIO_MAX_CHANNELS) {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        ecuio_recovery_ran(s, o->channel, o->journal_key, o->journal_utc);
     }
     const bool saved =
         o->sink != nullptr && o->sink->state() == sink_state::saved;

@@ -309,6 +309,81 @@ CASE_ROW(unplaced, a_flash_held_over_the_unread_vins_journal_is_recovered_by_it,
         << "the flash held the unread VIN's report, which the recovery lifts";
 }
 
+CASE_ROW(unplaced, a_vin_read_after_the_flash_places_its_journal, no_fixture)
+{
+    for (const bool stopped : {true, false}) {
+        SCOPED_TRACE(stopped ? "held" : "written");
+        Bench b;
+        arm(b, stopped ? silent() : ecuio_sim_flash_faults{});
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        (void)b.until_ended(20000);
+        EXPECT_NE(journal_file(b), "");
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+        EXPECT_EQ(journal_file(b), "") << "nothing left under the unread VIN";
+        ecuio_operation::journal_record j;
+        ASSERT_TRUE(ecuio_operation::journal_read_any(
+            journal_file(b, kCarA), 0x7E8, ecuio_operation::journal_key(kCarA),
+            &j));
+        EXPECT_EQ(j.head.vin, kCarA);
+        EXPECT_EQ(j.mark.state, stopped
+                                    ? ecuio_operation::journal_state::writing
+                                    : ecuio_operation::journal_state::done);
+    }
+}
+
+CASE_ROW(unplaced, a_journal_this_session_never_wrote_stays_unplaced,
+         no_fixture)
+{
+    const ecuio_operation::journal_record unnamed =
+        record_after(silent(), pinned_flash());
+    ecuio_operation::journal_record other = unnamed;
+    ASSERT_EQ(other.mark.ident_count, 1u);
+    other.mark.idents[0].value[0] ^= 0x01;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(
+        reconnect(b, other, 0, boot_answers(), pinned_flash()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+    const CarLink car(b);
+    const size_t from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+    EXPECT_FALSE(erased_after(b, from)) << "stopped before its floor";
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_NE(journal_file(b), "") << "it may be another car's";
+    EXPECT_EQ(journal_file(b, kCarA), "");
+}
+
+CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
+         no_fixture)
+{
+    const ecuio_operation::journal_record own =
+        record_after(silent(), sim_flash(), kCarA);
+    const ecuio_operation::journal_record unnamed = record_after(silent());
+    Bench b;
+    b.journals = true;
+    put_journal(b, own.head, own.mark);
+    put_journal(b, unnamed.head, unnamed.mark);
+    ecuio_sim_flash_faults faults;
+    faults.boot = true;
+    arm(b, faults);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"done\""),
+              std::string::npos);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "the unread VIN's, offered once the car's own is recovered";
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+}
+
 TEST(SessionRecoveryTest, AJournalTheVinCantPlaceIsPickedAndPinned)
 {
     CASE_ROWS_RUN(unplaced);

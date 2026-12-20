@@ -157,13 +157,16 @@ inline void flash_words(const session_run& o, uint32_t end, char* out,
 inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
                          bool held)
 {
-    if ((!o.recover && !held) || o.channel >= ECUIO_MAX_CHANNELS) {
+    if (o.channel >= ECUIO_MAX_CHANNELS) {
         return;
     }
     const std::lock_guard<std::mutex> lock(s->support_mutex);
+    if (flash_past_floor(o)) {
+        ecuio_recovery_ran(s, o.channel, o.journal_key, o.journal_utc);
+    }
     ecuio_module_recovery_t* slot =
         ecuio_recovery_of(s, o.channel, o.journal_key);
-    if (slot == nullptr) {
+    if ((!o.recover && !held) || slot == nullptr) {
         return;
     }
     ecuio_module_recovery_t& r = *slot;
