@@ -158,12 +158,19 @@ ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t c,
 }
 
 void ecuio_recovery_began(ecuio_session* s, uint32_t c, const std::string& key,
-                          const char* folder)
+                          const char* folder,
+                          const ecuio_operation::journal_began& began)
 {
     (void)ecuio_recovery_made(s, c, key);
     ecuio_recovery_slot& slot = s->recovery[c][slot_index(s, c, key)];
-    if (key.empty() && folder != nullptr) {
-        slot.run_folder = folder;
+    if (!key.empty() || folder == nullptr) {
+        return;
+    }
+    slot.run_folder = folder;
+    if (slot.claimed.utc != began.utc) {
+        slot.claimed = began;
+    } else if (began.recoveries > slot.claimed.recoveries) {
+        slot.claimed.recoveries = began.recoveries;
     }
 }
 
@@ -193,8 +200,15 @@ void ecuio_recovery_place(ecuio_session* s) noexcept
             for (const ecuio_recovery_slot& slot : s->recovery[c]) {
                 if (slot.key.empty() && slot.past_floor.utc != 0 &&
                     !slot.run_folder.empty()) {
+                    const uint32_t latest =
+                        slot.claimed.utc == slot.past_floor.utc &&
+                                slot.claimed.recoveries >
+                                    slot.past_floor.recoveries
+                            ? slot.claimed.recoveries
+                            : slot.past_floor.recoveries;
                     (void)ecuio_operation::journal_place(
-                        slot.run_folder, s->module_rx[c], car, slot.past_floor);
+                        slot.run_folder, s->module_rx[c], car, slot.past_floor,
+                        latest);
                 }
             }
             // NOLINTNEXTLINE(bugprone-empty-catch): it stays the unread VIN's

@@ -848,7 +848,8 @@ void journal_writer::close_as(const journal_record& r)
 }
 
 journal_placed journal_place(const std::string& folder, uint32_t rx,
-                             const std::string& vin, const journal_began& began)
+                             const std::string& vin, const journal_began& began,
+                             uint32_t latest)
 {
     const std::string key = journal_key(vin);
     ecuio_files::file_lock from;
@@ -871,9 +872,9 @@ journal_placed journal_place(const std::string& folder, uint32_t rx,
     const bool own_read = read_record(folder, rx, key, &own, &held);
     const bool own_open = own_read && own.mark.state == journal_state::writing;
     if (moving.head.utc != began.utc ||
-        moving.head.recoveries != began.recoveries ||
-        !moving.head.vin.empty() || (held && !own_read) ||
-        (own_read && own.head.utc > moving.head.utc) ||
+        moving.head.recoveries < began.recoveries ||
+        moving.head.recoveries > latest || !moving.head.vin.empty() ||
+        (held && !own_read) || (own_read && own.head.utc > moving.head.utc) ||
         (own_open && (moving.mark.state != journal_state::done ||
                       !holds_all(moving.head, own.head)))) {
         return journal_placed::kept;

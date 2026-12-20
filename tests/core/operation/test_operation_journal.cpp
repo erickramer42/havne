@@ -634,6 +634,10 @@ TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
     named.vin = "ZZZFAKE11M0000002";
     journal_head newer = head_of();
     newer.utc += 60;
+    journal_head again = head_of();
+    again.recoveries = 1;
+    journal_head twice = head_of();
+    twice.recoveries = 2;
     const journal_began began{two.utc, 0};
     const struct {
         const char* what;
@@ -658,7 +662,21 @@ TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
          {},
          {two.utc + 1, 0},
          journal_placed::kept},
+        {"this session's later run, stopped before its floor",
+         again,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::moved},
         {"another session's recovery of it",
+         twice,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::kept},
+        {"a recovery before this session's",
          two,
          writing(),
          nullptr,
@@ -700,7 +718,7 @@ TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
             put(mine, before);
         }
         EXPECT_EQ(
-            ecuio_operation::journal_place(folder, 0x7E8, kVin, row.began),
+            ecuio_operation::journal_place(folder, 0x7E8, kVin, row.began, 1),
             row.got);
         if (row.got == journal_placed::kept) {
             EXPECT_EQ(read_all(unread),
@@ -718,11 +736,11 @@ TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
     }
     const Folder f;
     const std::string folder = f.path.u8string();
-    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began),
+    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began, 0),
               journal_placed::none);
     put(journal_path(folder, 0x7E8), ecuio_operation::journal_text(two, done));
     put(journal_path(folder, 0x7E8, key), "{\"havne_journal\": 1}");
-    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began),
+    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began, 0),
               journal_placed::kept)
         << "its own unreadable";
     EXPECT_EQ(read_all(journal_path(folder, 0x7E8, key)),

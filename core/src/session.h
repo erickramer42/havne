@@ -110,6 +110,7 @@ struct ecuio_recovery_slot {
     std::string fingerprint;
     uint32_t pins = 0;
     ecuio_operation::journal_began past_floor;
+    ecuio_operation::journal_began claimed;
     std::string run_folder;
 };
 

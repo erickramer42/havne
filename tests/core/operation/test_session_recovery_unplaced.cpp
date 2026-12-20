@@ -333,6 +333,36 @@ CASE_ROW(unplaced, a_vin_read_after_the_flash_places_its_journal, no_fixture)
     }
 }
 
+CASE_ROW(unplaced, a_later_recovery_stopped_before_its_floor_still_places_it,
+         no_fixture)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(pinned_flash())));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    ASSERT_EQ(j.mark.ident_count, 1u);
+    j.mark.idents[0].value[0] ^= 0x01;
+    put_journal(b, j.head, j.mark);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const CarLink car(b);
+    const size_t from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+    EXPECT_FALSE(erased_after(b, from));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_EQ(journal_file(b), "");
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"writing\""),
+              std::string::npos);
+}
+
 CASE_ROW(unplaced, a_journal_this_session_never_wrote_stays_unplaced,
          no_fixture)
 {

@@ -103,8 +103,8 @@ struct journal_began {
 };
 
 journal_placed journal_place(const std::string& folder, uint32_t rx,
-                             const std::string& vin,
-                             const journal_began& began);
+                             const std::string& vin, const journal_began& began,
+                             uint32_t latest);
 
 struct journal_view {
     journal_found found = journal_found::none;
