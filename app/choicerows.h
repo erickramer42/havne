@@ -3,7 +3,7 @@
 //
 // Which row a kept tick names. Core's rule, transcribed: the signal with
 // that key, else the one signal with that name (ecuio_keys::find in
-// core/src/signal_keys.h, what ecuio_signal_set_find answers by). Core is
+// core/src/signal/signal_keys.h, what ecuio_signal_set_find answers by). Core is
 // the source of truth; BridgeTest compares the two answer for answer. The
 // model keeps its own copy because it outlives the session whose set core
 // would search.

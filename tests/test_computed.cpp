@@ -1,7 +1,7 @@
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
-#include "computed.h"
+#include "signal/computed.h"
 
 #include <cfenv>
 #include <cinttypes>

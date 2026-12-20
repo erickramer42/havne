@@ -11,8 +11,8 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
 
 **Decision:**
 - Core holds the simulator behind `ecuio/sim.h` (section 1): `ecuio_sim_create`, `ecuio_sim_create_with`,
-  `ecuio_sim_get_stats`, `ecuio_sim_destroy`. Answers are a pure function (`core/src/sim_ecu.h`); the bus
-  side (`core/src/sim.cpp`) is Linux only (elsewhere `ECUIO_ERR_NO_TRANSPORT`). `ecuio_sim_stats_t` is 96
+  `ecuio_sim_get_stats`, `ecuio_sim_destroy`. Answers are a pure function (`core/src/sim/sim_ecu.h`); the bus
+  side (`core/src/sim/sim.cpp`) is Linux only (elsewhere `ECUIO_ERR_NO_TRANSPORT`). `ecuio_sim_stats_t` is 96
   bytes with `pending` at 80; `ecuio_sim_reply_t` (the unbound `ecuio_sim_ask`) 4136, its `reserved` at 28,
   at most `ECUIO_SIM_MAX_REPLIES` 66 replies to a request (the engine ECU and 32 modules, each with a 78).
 - Only on a virtual bus (section 2): the interface must be `vcan` and up (`LOAD_FAILED` with the reason). A
@@ -24,9 +24,9 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
   more until destroyed (`havne-cli sim` ends `yielded`, exit 1); the option is the guard.
 - URI (section 3): `mock://<label>[?values=drive|canned][&vin=][&faults=][&modules=][&profile=]` plus pace
   keys; any other key is `BAD_URI` naming those taken.
-  - `values`: `drive` (default) answers Service 01 from the mock's drive cycle (`core/src/mock_drive_cycle.h`,
+  - `values`: `drive` (default) answers Service 01 from the mock's drive cycle (`core/src/transports/mock_drive_cycle.h`,
     stepped every 50 ms, `kTickS`, which the worker interval must match; the bitmaps list exactly the PIDs
-    answered); `canned` answers each linear PID with the fakes' reading (`core/src/sim_canned.h`). `vin` is 17
+    answered); `canned` answers each linear PID with the fakes' reading (`core/src/sim/sim_canned.h`). `vin` is 17
     characters of the VIN alphabet, upper case, answered by `09 02`; a made-up VIN when none is given.
   - `faults=<fault>:<n>[@<reply ID>]`: `silent`, `late` (adds 130 ms), `bad_sequence`, `stalled` as ADR-0041's
     ECU, each every Nth reply (1 to 10000), plus `pending:<n>` (every Nth reply goes as `7F <service> 78` at
@@ -63,7 +63,7 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
   last after the end, or with `loop=1` the time taken round the span). Packs are assembled from each PID's
   reply; bitmaps are the car's own, else worked out. A request with no recorded reply is refused; a clear
   `04` is always `7F 04 22`.
-- Engine ECU memory (`core/src/sim_memory.h`, none under a profile, a recording or `modules=2`: `7F 23 11`):
+- Engine ECU memory (`core/src/sim/sim_memory.h`, none under a profile, a recording or `modules=2`: `7F 23 11`):
   64 KiB at `00010000`, the node's VIN at `00018000`; in the extended session once unlocked `23` reads it and
   `35`/`36`/`37` upload it (a `75` names 0x402, 1,024 data bytes; `mem=block:<hex>` up to 0xFFF). DIDs `D220`
   and `D221` give a hardware and a software text unlocked or not. Refusals: outside the session `7F 23 7F`,

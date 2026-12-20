@@ -71,9 +71,9 @@ Where to look in the code:
 
 | File | What it shows |
 |---|---|
-| [`core/src/request_engine.h`](core/src/request_engine.h) | Pacing, the probe and the DID scan with no I/O and no clock |
+| [`core/src/request/request_engine.h`](core/src/request/request_engine.h) | Pacing, the probe and the DID scan with no I/O and no clock |
 | [`core/src/isotp.h`](core/src/isotp.h) | ISO-TP on classic CAN, shared by ELM327 and SocketCAN; fuzzed |
-| [`core/src/j2534_surrogate_client.cpp`](core/src/j2534_surrogate_client.cpp), [`surrogate/surrogate_main.cpp`](surrogate/surrogate_main.cpp) | Both ends of the out-of-process driver host |
+| [`core/src/transports/j2534_surrogate_client.cpp`](core/src/transports/j2534_surrogate_client.cpp), [`surrogate/surrogate_main.cpp`](surrogate/surrogate_main.cpp) | Both ends of the out-of-process driver host |
 | [`core/src/scrub.cpp`](core/src/scrub.cpp) | The scrubbed exports: the check that fails the export rather than write the car's identity |
 | [`core/src/queue.cpp`](core/src/queue.cpp) | The pull queue: the worker never waits, the caller reads in batches |
 | [`app/sessionbridge.cpp`](app/sessionbridge.cpp) | The worker-to-GUI boundary: backpressure and coalescing |

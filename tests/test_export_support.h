@@ -26,7 +26,7 @@
 #include "isotp.h"
 #include "open_handles.h"
 #include "partial_left.h"
-#include "recording_set.h"
+#include "recording/recording_set.h"
 #include "scrub.h"
 #include "sha256.h"
 #include "temp_folder.h"

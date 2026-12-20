@@ -3,7 +3,7 @@
 #include "bounded_text.h"
 #include "error_detail.h"
 #include "folder_files.h"
-#include "operation_journal.h"
+#include "operation/operation_journal.h"
 #include "sha256.h"
 #include "store_file.h"
 

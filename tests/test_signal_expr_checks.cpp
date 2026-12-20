@@ -2,7 +2,7 @@
 #include "property_rounds.h"
 #include "test_signal_expr_support.h"
 
-#include "signal_expr.h"
+#include "signal/signal_expr.h"
 
 TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
 {

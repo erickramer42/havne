@@ -14,7 +14,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "host_clock.h"
-#include "recorder.h"
+#include "recording/recorder.h"
 
 #include <atomic>
 #include <stdint.h>

@@ -27,7 +27,7 @@
 #include "obdbimport.h"
 #include "pluginstore.h"
 #include "recording_signals.h" /* cli/: an address given another profile */
-#include "signal_file_lines.h" /* cli/: the profile an address selects */
+#include "signals/signal_file_lines.h" /* cli/: the profile an address selects */
 
 namespace {
 

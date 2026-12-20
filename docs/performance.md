@@ -7,7 +7,7 @@ Measurements of the stack's cost, each dated with how it was taken (machine, bui
 Result: the worker's lookup and decode cost about 0.13 microseconds a frame at any profile size, and the GUI thread's tick grows linearly with it (about 19 microseconds at 1000 defs).
 
 `tests/bench_bridge.cpp` and the headers beside it, `tests/bench_bridge_*.h` (target `bench_bridge`), measure each thread's work per frame through the bridge, by the size of the session's profile:
-- **On the worker** ([ADR-0024](adr/core.md)): `onFrame` (the frame's 4 KB copy and the queued call), core's lookup of the defs the frame can match (by its CAN ID and key, `core/src/def_index.h`) and their decode into a batch, and the bridge's staging of that batch.
+- **On the worker** ([ADR-0024](adr/core.md)): `onFrame` (the frame's 4 KB copy and the queued call), core's lookup of the defs the frame can match (by its CAN ID and key, `core/src/signal/def_index.h`) and their decode into a batch, and the bridge's staging of that batch.
 - **On the GUI thread:** the drain (the queued call, the frame log and the counters), and one 100 ms tick's update of a model of N rows.
 
 Recording is off and no view is attached. The defs sit four to a CAN ID, 16 bits each, as a passive-bus profile packs them. A raw session, which decodes nothing, is the baseline.

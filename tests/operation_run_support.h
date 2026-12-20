@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_OPERATION_RUN_SUPPORT_H
 #define ECUIO_TESTS_OPERATION_RUN_SUPPORT_H
 
-#include "operation_run.h"
+#include "operation/operation_run.h"
 #include "sim_memory_support.h"
 
 #include <gtest/gtest.h>

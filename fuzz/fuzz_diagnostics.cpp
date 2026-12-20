@@ -5,7 +5,7 @@
 #include <ecuio/signals.h>
 
 #include "diagnostics.h"
-#include "request_engine.h" /* core/src: the engine, with the time passed in */
+#include "request/request_engine.h" /* core/src: the engine, with the time passed in */
 
 #include <math.h>
 #include <stddef.h>

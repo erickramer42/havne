@@ -1,7 +1,7 @@
 // File/layer: fuzz/fuzz_elm327_emulator.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: fuzz_elm327_emulator
 //
-// The ELM327 emulator's text (cli/elm327_emulator.h, ADR-0055): whatever
+// The ELM327 emulator's text (cli/sim/elm327_emulator.h, ADR-0055): whatever
 // a TCP host sends, before an unbound simulated ECU. The first byte picks
 // the car (bit 0: modules=2; bit 1: every fault, each on its own period);
 // the rest goes in a line at a time (each up to and with its CR), the
@@ -15,7 +15,7 @@
 // car's reply IDs, never before the request, their reserved words and
 // data past the length zero; two runs of the same input agree.
 
-#include "elm327_emulator.h"
+#include "sim/elm327_emulator.h"
 
 #include "ecuio/core.h"
 #include "ecuio/sim.h"

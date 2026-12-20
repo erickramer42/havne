@@ -6,7 +6,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "jsonl.h"
-#include "log_lines.h"
+#include "log/log_lines.h"
 #include "partial_file.h"
 
 #include "common.h"

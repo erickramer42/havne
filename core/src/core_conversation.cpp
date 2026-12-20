@@ -12,8 +12,8 @@
 
 #include "conversation_bind.h"
 #include "error_detail.h"
-#include "operation_session.h"
-#include "request_engine_ident.h"
+#include "operation/operation_session.h"
+#include "request/request_engine_ident.h"
 #include "part_written.h"
 #include "session.h"
 

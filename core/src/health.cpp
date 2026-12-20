@@ -24,9 +24,9 @@
 #include "frames_csv.h" /* read_line */
 #include "health_model.h"
 #include "health_replies.h"
-#include "recording_rows.h" /* parse_number */
-#include "recording_set.h"
-#include "recording_stretch.h" /* seconds_text */
+#include "recording/recording_rows.h" /* parse_number */
+#include "recording/recording_set.h"
+#include "recording/recording_stretch.h" /* seconds_text */
 #include "scrub.h"
 #include "session.h"
 

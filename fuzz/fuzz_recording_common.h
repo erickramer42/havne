@@ -8,10 +8,10 @@
 #include <ecuio/recording.h>
 #include <ecuio/signals.h>
 
-#include "recording_aids.h" /* core/src: pure, the stretches' rules */
-#include "recording_check.h" /* core/src: pure, iso15765_id */
-#include "recording_keys.h"  /* core/src: the formats, a keyed signal line */
-#include "recording_rows.h" /* core/src: pure */
+#include "recording/recording_aids.h" /* core/src: pure, the stretches' rules */
+#include "recording/recording_check.h" /* core/src: pure, iso15765_id */
+#include "recording/recording_keys.h"  /* core/src: the formats, a keyed signal line */
+#include "recording/recording_rows.h" /* core/src: pure */
 #include "sha256.h"         /* core/src: pure */
 
 #include <stddef.h>

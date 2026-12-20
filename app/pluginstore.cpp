@@ -723,7 +723,7 @@ QVariantMap PluginStore::exportNote(const QString& sha)
             continue;
         }
         const QString license = QString::fromUtf8(source.license);
-        // havne-cli plugins check's words (cli/plugin_lines.h)
+        // havne-cli plugins check's words (cli/plugins/plugin_lines.h)
         const QString line =
             QStringLiteral("Variant '%1' holds data under %2, a share-alike "
                            "license: whoever passes the plugin on keeps that "

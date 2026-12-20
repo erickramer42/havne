@@ -1,7 +1,7 @@
 #ifndef ECUIO_MEMORY_MAP_H
 #define ECUIO_MEMORY_MAP_H
 
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 
 #include <cstdint>
 

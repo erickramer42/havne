@@ -5,9 +5,9 @@
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "session.h"
-#include "request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
-#include "request_setup.h"    /* the unpicked check's interval */
-#include "computed.h"        /* a computed pick's leaves, for a focus */
+#include "request/request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
+#include "request/request_setup.h"    /* the unpicked check's interval */
+#include "signal/computed.h"        /* a computed pick's leaves, for a focus */
 #include "condition_eval.h"
 #include "condition_file.h" /* the set's bytes and keys, for a recording */
 #include "sha256.h"

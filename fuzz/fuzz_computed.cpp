@@ -1,6 +1,6 @@
 // File/layer: fuzz/fuzz_computed.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: arbitrary computed programs and inputs against the
-//          checker and the stack machine (core/src/computed.h)
+//          checker and the stack machine (core/src/signal/computed.h)
 //
 // The first byte picks the program's form: odd, the input's bytes are
 // the struct as they come; even, a program built from them, each step
@@ -20,7 +20,7 @@
 // passed with every input a number, and one reading numbers alone gives
 // what the machine gives over the values within their bounds.
 
-#include "computed.h"
+#include "signal/computed.h"
 
 #include <math.h>
 #include <stddef.h>

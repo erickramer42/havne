@@ -1,6 +1,6 @@
 #include "session_focus.h"
 #include "error_detail.h"
-#include "request_setup.h"
+#include "request/request_setup.h"
 #include <cstring>
 
 void ecuio_session_focus::set_maps(bool requests, bool pick_only,

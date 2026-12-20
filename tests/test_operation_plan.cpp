@@ -1,6 +1,6 @@
 
 #include "case_rows.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 
 #include <gtest/gtest.h>
 

@@ -2,7 +2,7 @@
 
 #include "session_log_dir.h"
 
-#include "../core/src/j2534_surrogate_client.h"
+#include "../core/src/transports/j2534_surrogate_client.h"
 
 #if ECUIO_HAVE_J2534
 

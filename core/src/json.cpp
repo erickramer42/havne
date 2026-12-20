@@ -10,7 +10,7 @@
 #include "hex.h"
 #include "json.h"
 
-#include "recording_rows.h"
+#include "recording/recording_rows.h"
 
 #include <clocale>
 #include <cmath>

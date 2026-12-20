@@ -3,7 +3,7 @@
 #include <ecuio/core.h>
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
-#include "frame_decoder.h"
+#include "signal/frame_decoder.h"
 #include "test_signal_expr_support.h"
 
 #include <atomic>

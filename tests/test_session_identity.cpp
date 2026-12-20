@@ -3,7 +3,7 @@
 #include "session_flash_support.h"
 
 #include "../core/src/consent_gate.h"
-#include "../core/src/operation_journal.h"
+#include "../core/src/operation/operation_journal.h"
 
 #include <ecuio/internal.h>
 

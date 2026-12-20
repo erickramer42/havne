@@ -10,7 +10,7 @@ add_library(ecuio-core STATIC
     src/session_focus.cpp
     src/session_listeners.cpp
     src/uri_profile.cpp
-    src/frame_decoder.cpp
+    src/signal/frame_decoder.cpp
     src/refused_signals.cpp
     src/dtc_titles.cpp
     src/export.cpp
@@ -29,95 +29,95 @@ add_library(ecuio-core STATIC
     src/import.cpp
     src/json.cpp
     src/obdb_import.cpp
-    src/request_engine_declared.cpp
-    src/request_engine_diag.cpp
-    src/request_engine_ident.cpp
-    src/request_engine_modules.cpp
-    src/request_engine_pack.cpp
-    src/request_engine_scan.cpp
-    src/request_engine_table.cpp
-    src/request_engine_walk.cpp
+    src/request/request_engine_declared.cpp
+    src/request/request_engine_diag.cpp
+    src/request/request_engine_ident.cpp
+    src/request/request_engine_modules.cpp
+    src/request/request_engine_pack.cpp
+    src/request/request_engine_scan.cpp
+    src/request/request_engine_table.cpp
+    src/request/request_engine_walk.cpp
     src/profile_registry.cpp
     src/queue.cpp
-    src/request_engine_focus.cpp
-    src/request_engine_quiet.cpp
-    src/request_engine_reply.cpp
-    src/request_engine_rotation.cpp
-    src/request_engine_send.cpp
-    src/request_engine_services.cpp
-    src/request_engine_session.cpp
-    src/request_engine_state.cpp
-    src/recorder.cpp
-    src/recorder_armed.cpp
-    src/recorder_attach.cpp
-    src/recorder_control.cpp
-    src/recorder_text.cpp
-    src/recorder_writer.cpp
-    src/recording_check.cpp
-    src/recording_reader.cpp
-    src/recording_reader_events.cpp
-    src/recording_reader_source.cpp
-    src/recording_reader_rows.cpp
-    src/recording_reader_stats.cpp
-    src/recording_reader_search.cpp
+    src/request/request_engine_focus.cpp
+    src/request/request_engine_quiet.cpp
+    src/request/request_engine_reply.cpp
+    src/request/request_engine_rotation.cpp
+    src/request/request_engine_send.cpp
+    src/request/request_engine_services.cpp
+    src/request/request_engine_session.cpp
+    src/request/request_engine_state.cpp
+    src/recording/recorder.cpp
+    src/recording/recorder_armed.cpp
+    src/recording/recorder_attach.cpp
+    src/recording/recorder_control.cpp
+    src/recording/recorder_text.cpp
+    src/recording/recorder_writer.cpp
+    src/recording/recording_check.cpp
+    src/recording/recording_reader.cpp
+    src/recording/recording_reader_events.cpp
+    src/recording/recording_reader_source.cpp
+    src/recording/recording_reader_rows.cpp
+    src/recording/recording_reader_stats.cpp
+    src/recording/recording_reader_search.cpp
     src/scrub.cpp
     src/scrub_frames.cpp
     src/sha256.cpp
-    src/mock_transport.cpp
-    src/replay_transport.cpp
-    src/j2534_loader.cpp
-    src/j2534_transport.cpp
-    src/j2534_worker.cpp
-    src/elm327_transport.cpp
-    src/elm327_exchange.cpp
-    src/elm327_worker.cpp
-    src/elm327_setup.cpp
-    src/elm327_listen.cpp
-    src/elm327_close.cpp
-    src/elm327_port.cpp
-    src/elm327_tcp.cpp
-    src/elm327_stream.cpp
-    src/dvi_setup.cpp
-    src/dvi_transport.cpp
-    src/dvi_worker.cpp
-    src/elm327_log.cpp
+    src/transports/mock_transport.cpp
+    src/transports/replay_transport.cpp
+    src/transports/j2534_loader.cpp
+    src/transports/j2534_transport.cpp
+    src/transports/j2534_worker.cpp
+    src/transports/elm327_transport.cpp
+    src/transports/elm327_exchange.cpp
+    src/transports/elm327_worker.cpp
+    src/transports/elm327_setup.cpp
+    src/transports/elm327_listen.cpp
+    src/transports/elm327_close.cpp
+    src/transports/elm327_port.cpp
+    src/transports/elm327_tcp.cpp
+    src/transports/elm327_stream.cpp
+    src/transports/dvi_setup.cpp
+    src/transports/dvi_transport.cpp
+    src/transports/dvi_worker.cpp
+    src/transports/elm327_log.cpp
     src/serial_ports.cpp
-    src/sim.cpp
-    src/sim_build.cpp
-    src/sim_bus.cpp
-    src/socketcan_interfaces.cpp
-    src/socketcan_request.cpp
-    src/socketcan_transport.cpp
-    src/signals.cpp
-    src/signal_file.cpp
-    src/signal_file_parts.cpp
-    src/signal_file_rules.cpp
-    src/signal_file_source.cpp
-    src/signal_file_format3.cpp
-    src/signal_file_merged.cpp
-    src/signal_file_merge.cpp
-    src/signal_file_merge_notes.cpp
-    src/signal_file_merge_signals.cpp
-    src/signal_file_readers.cpp
-    src/signal_expr.cpp
-    src/signal_file_expr.cpp
-    src/signal_keys.cpp
-    src/signal_set_module.cpp
-    src/recording_keys.cpp
+    src/sim/sim.cpp
+    src/sim/sim_build.cpp
+    src/sim/sim_bus.cpp
+    src/transports/socketcan_interfaces.cpp
+    src/transports/socketcan_request.cpp
+    src/transports/socketcan_transport.cpp
+    src/signal/signals.cpp
+    src/signal/signal_file.cpp
+    src/signal/signal_file_parts.cpp
+    src/signal/signal_file_rules.cpp
+    src/signal/signal_file_source.cpp
+    src/signal/signal_file_format3.cpp
+    src/signal/signal_file_merged.cpp
+    src/signal/signal_file_merge.cpp
+    src/signal/signal_file_merge_notes.cpp
+    src/signal/signal_file_merge_signals.cpp
+    src/signal/signal_file_readers.cpp
+    src/signal/signal_expr.cpp
+    src/signal/signal_file_expr.cpp
+    src/signal/signal_keys.cpp
+    src/signal/signal_set_module.cpp
+    src/recording/recording_keys.cpp
     src/condition_file.cpp
     src/condition_eval.cpp
-    src/plugin.cpp
-    src/plugin_manifest.cpp
-    src/plugin_operation_closing.cpp
-    src/plugin_operations.cpp
-    src/plugin_operation_getters.cpp
-    src/plugin_memory.cpp
-    src/plugin_conversation.cpp
-    src/plugin_fingerprint.cpp
-    src/plugin_publisher.cpp
-    src/plugin_merge.cpp
-    src/plugin_pages.cpp
-    src/plugin_wrap.cpp
+    src/plugin/plugin.cpp
+    src/plugin/plugin_manifest.cpp
+    src/plugin/plugin_operation_closing.cpp
+    src/plugin/plugin_operations.cpp
+    src/plugin/plugin_operation_getters.cpp
+    src/plugin/plugin_memory.cpp
+    src/plugin/plugin_conversation.cpp
+    src/plugin/plugin_fingerprint.cpp
+    src/plugin/plugin_publisher.cpp
+    src/plugin/plugin_merge.cpp
+    src/plugin/plugin_pages.cpp
+    src/plugin/plugin_wrap.cpp
     src/security_store.cpp
     src/store_file.cpp
     src/consent_store.cpp
@@ -127,14 +127,14 @@ add_library(ecuio-core STATIC
     src/dump_export.cpp
     src/dump_file.cpp
     src/dump_record.cpp
-    src/operation_sink.cpp
-    src/operation_journal.cpp
+    src/operation/operation_sink.cpp
+    src/operation/operation_journal.cpp
     src/core_operation.cpp
     src/core_operation_flash.cpp
     src/core_operation_closed.cpp
     src/core_operation_codes.cpp
-    src/operation_identity.cpp
-    src/operation_restore.cpp
+    src/operation/operation_identity.cpp
+    src/operation/operation_restore.cpp
     src/core_recovery.cpp
     src/journal_list.cpp
     src/core_consent.cpp
@@ -143,15 +143,15 @@ add_library(ecuio-core STATIC
     src/conversation_registry.cpp
     src/conversation_bind.cpp
     src/core_conversation.cpp
-    src/signal_sets.cpp
+    src/signal/signal_sets.cpp
     src/obd2_signal_sets.cpp
     src/uds_generic.cpp
     src/vin.cpp
     src/wasm_sandbox.cpp
-    src/j2534_surrogate_client.cpp
-    src/j2534_surrogate_io.cpp
-    src/j2534_surrogate_ops.cpp
-    src/j2534_surrogate_pipe.cpp
+    src/transports/j2534_surrogate_client.cpp
+    src/transports/j2534_surrogate_io.cpp
+    src/transports/j2534_surrogate_ops.cpp
+    src/transports/j2534_surrogate_pipe.cpp
 )
 
 # WAMR's objects join the archive (third_party/wamr.cmake), so core stays
@@ -196,6 +196,8 @@ target_include_directories(ecuio-core
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/generated>   # generated version.h
         $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 app_enable_warnings(ecuio-core)
@@ -215,7 +217,7 @@ if(WIN32)
     target_link_libraries(ecuio-core PRIVATE bcrypt ws2_32)
     # Windows only: elsewhere it compiles to nothing, which Apple's ranlib
     # reports. Added before ecuio-core-mt reads the sources (below).
-    target_sources(ecuio-core PRIVATE src/j2534_surrogate_log.cpp)
+    target_sources(ecuio-core PRIVATE src/transports/j2534_surrogate_log.cpp)
 endif()
 
 # The host held awake (core/src/host_awake*.cpp, ADR-0033 "the
@@ -224,7 +226,7 @@ endif()
 # assertions. Neither is Qt.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     target_sources(ecuio-core PRIVATE src/host_awake_linux.cpp
-                                      src/j2534_surrogate_posix.cpp)
+                                      src/transports/j2534_surrogate_posix.cpp)
     target_link_libraries(ecuio-core PRIVATE ${CMAKE_DL_LIBS})
 elseif(APPLE AND NOT IOS)
     target_link_libraries(ecuio-core PRIVATE "-framework IOKit" "-framework CoreFoundation")

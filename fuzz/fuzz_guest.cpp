@@ -19,9 +19,9 @@
 //   - the runtime: every byte the bind took given back at the unbind.
 
 #include "conversation_bind.h"     /* core/src: the bind */
-#include "request_conversation.h"  /* core/src: the worker's steps */
+#include "request/request_conversation.h"  /* core/src: the worker's steps */
 #include "session.h"               /* core/src: the session's parts */
-#include "sim_security.h"          /* core/src: the simulated ECU */
+#include "sim/sim_security.h"          /* core/src: the simulated ECU */
 #include "tier2_ceiling.h"
 #include "wasm_sandbox.h"
 

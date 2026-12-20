@@ -1,6 +1,6 @@
 #include "memory_gate.h"
-#include "operation_flash.h"
-#include "operation_kernel_read.h"
+#include "operation/operation_flash.h"
+#include "operation/operation_kernel_read.h"
 
 #include <stddef.h>
 #include <stdint.h>

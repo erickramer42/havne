@@ -35,7 +35,7 @@ the open fails with `ECUIO_ERR_SURROGATE_FAILED` and the session log names both.
   `PIPE_REJECT_REMOTE_CLIENTS`, one instance and a DACL granting the
   current user alone (the default would let any local user take the only
   instance before the child). `ecuio_j2534_sur_create_pipe`
-  (`core/src/j2534_surrogate_pipe.cpp`) makes it; `J2534PipeTest` checks
+  (`core/src/transports/j2534_surrogate_pipe.cpp`) makes it; `J2534PipeTest` checks
   each protection.
 - **Handles and text:** the child inherits the session log and nothing
   else (a `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` names that one handle; the

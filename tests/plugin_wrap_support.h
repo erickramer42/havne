@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "json.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 namespace plugin_wrap_test {
 using ecuio_json::Value;

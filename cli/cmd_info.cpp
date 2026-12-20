@@ -4,7 +4,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "info_lines.h"
-#include "view_lines.h"
+#include "view/view_lines.h"
 #include "jsonl.h"
 
 #include "commands.h"

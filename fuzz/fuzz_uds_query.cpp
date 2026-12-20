@@ -7,7 +7,7 @@
 
 #include "uds_generic.h"      /* core/src: the builder */
 #include "uri_query.h"        /* core/src: the split */
-#include "request_engine.h"   /* core/src: derive, the limits */
+#include "request/request_engine.h"   /* core/src: derive, the limits */
 
 #include <stddef.h>
 #include <stdint.h>

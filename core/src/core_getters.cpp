@@ -8,7 +8,7 @@
 #include "part_written.h"
 #include "session.h"
 #include "conversation_bind.h"
-#include "request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
+#include "request/request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
 #include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */

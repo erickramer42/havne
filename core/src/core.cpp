@@ -12,17 +12,17 @@
 #include "session.h"
 #include "consent_gate.h"
 #include "conversation_bind.h"
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "recovery_open.h"
 #include "host_awake.h"
-#include "j2534_clock.h"
+#include "transports/j2534_clock.h"
 #include "uds_generic.h"
-#include "request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
-#include "request_setup.h"    /* the unpicked check's interval */
-#include "request_probe.h"    /* the start probe's switch */
+#include "request/request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
+#include "request/request_setup.h"    /* the unpicked check's interval */
+#include "request/request_probe.h"    /* the start probe's switch */
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
 #include "pid_support.h"     /* the signals their ECU doesn't support */
-#include "computed.h"        /* a computed pick's leaves, for a focus */
+#include "signal/computed.h"        /* a computed pick's leaves, for a focus */
 #include "condition_eval.h"
 #include "condition_file.h" /* the set's bytes and keys, for a recording */
 #include "sha256.h"

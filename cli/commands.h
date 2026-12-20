@@ -8,15 +8,15 @@
 #define HAVNE_CLI_COMMANDS_H
 
 #include "condition_lines.h"
-#include "frames_lines.h"
+#include "transfer/frames_lines.h"
 #include "health_lines.h"
-#include "log_lines.h"
-#include "transfer_lines.h"
-#include "view_lines.h"
-#include "plugin_lines.h"
-#include "elm327_lines.h"
+#include "log/log_lines.h"
+#include "transfer/transfer_lines.h"
+#include "view/view_lines.h"
+#include "plugins/plugin_lines.h"
+#include "sim/elm327_lines.h"
 #include "together.h"
-#include "operation_words.h"
+#include "operation/operation_words.h"
 
 #include "common.h"
 

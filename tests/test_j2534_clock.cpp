@@ -1,5 +1,5 @@
 
-#include "j2534_clock.h"
+#include "transports/j2534_clock.h"
 
 #include <gtest/gtest.h>
 

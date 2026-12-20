@@ -1,4 +1,4 @@
-#include "dump_lines.h"
+#include "operation/dump_lines.h"
 
 #include <gtest/gtest.h>
 

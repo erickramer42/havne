@@ -3,7 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
-#include "dvi_wire.h"
+#include "transports/dvi_wire.h"
 #include "fake_ecus.h"
 
 #include <chrono>

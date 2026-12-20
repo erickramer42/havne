@@ -12,7 +12,7 @@
 #include "ecuio/signal_sets.h"
 #include "ecuio/signals.h"
 #include "json.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 
 #include <cstdint>
 #include <string>

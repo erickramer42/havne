@@ -1,6 +1,6 @@
-#include "confirm_lines.h"
+#include "operation/confirm_lines.h"
 #include "journal_folder.h"
-#include "write_lines.h"
+#include "operation/write_lines.h"
 
 #include <gtest/gtest.h>
 

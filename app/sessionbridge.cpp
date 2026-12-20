@@ -9,7 +9,7 @@
 #include "storemigration.h"
 #include "diagnostics_line.h" /* cli/: havne-cli's diagnostics line */
 #include "recording_signals.h" /* cli/: a replay's own signal file */
-#include "signal_file_lines.h" /* cli/: the profile a URI selects */
+#include "signals/signal_file_lines.h" /* cli/: the profile a URI selects */
 #include "default_pick.h" /* cli/: the default pick, as havne-cli's --pick ranked */
 #include "scan_line.h"       /* cli/: when a module's session earns a line */
 #include "urlwrite.h"

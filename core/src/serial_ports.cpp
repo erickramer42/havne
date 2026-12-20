@@ -6,7 +6,7 @@
 
 #include "ecuio/serial.h"
 
-#include "elm327_port.h"
+#include "transports/elm327_port.h"
 #include "serial_ports.h"
 
 #include <cstring>

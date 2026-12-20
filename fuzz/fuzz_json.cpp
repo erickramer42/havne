@@ -2,7 +2,7 @@
 // Testing: FUZZ: fuzz_json
 
 #include "json.h"
-#include "recording_rows.h" /* parse_number: what number_text checks */
+#include "recording/recording_rows.h" /* parse_number: what number_text checks */
 
 #include <stddef.h>
 #include <stdint.h>

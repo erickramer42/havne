@@ -2,7 +2,7 @@
 #define ECUIO_RECOVERY_OPEN_H
 
 #include "ecuio/operation.h"
-#include "operation_journal.h"
+#include "operation/operation_journal.h"
 
 #include <cstdint>
 #include <string>

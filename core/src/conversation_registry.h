@@ -17,7 +17,7 @@
 #include "ecuio/core.h"
 #include "ecuio/plugin.h"
 #include "ecuio/signals.h"
-#include "operation_plan.h"
+#include "operation/operation_plan.h"
 
 #include <cstdint>
 #include <memory>

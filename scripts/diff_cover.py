@@ -122,7 +122,7 @@ def judge_cmd(a):
     hits = {}
     for r in a.reports:
         merge(hits, read_report(r))
-    diff = git("diff", "-U0", "--no-renames", a.base, a.head, "--", *PATHSPECS)
+    diff = git("diff", "-U0", "--find-renames", a.base, a.head, "--", *PATHSPECS)
     covered, coverable, missed = verdict(changed_lines(diff), hits)
     level = "warning" if a.warn_only else "error"
     for path, lines in missed.items():

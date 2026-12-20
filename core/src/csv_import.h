@@ -14,7 +14,7 @@
 #define ECUIO_CSV_IMPORT_H
 
 #include "json.h"
-#include "recording_rows.h" /* parse_number, kNameMax, kUnitMax */
+#include "recording/recording_rows.h" /* parse_number, kNameMax, kUnitMax */
 
 #include "ecuio/signals.h" /* ECUIO_DECODE_TEXT_MAX */
 

@@ -8,9 +8,9 @@
 #include "sim_kernel_image.h"
 #include "sim_memory_support.h"
 
-#include "../core/src/operation_session.h"
+#include "../core/src/operation/operation_session.h"
 #include "../core/src/recovery_open.h"
-#include "../core/src/request_modules.h"
+#include "../core/src/request/request_modules.h"
 
 #include <ecuio/operation.h>
 

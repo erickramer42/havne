@@ -8,7 +8,7 @@
 #include "fake_ecu.h"       /* tests/: the fakes' ECU, header-only */
 #include "isotp.h"          /* core/src: pure */
 #include "obd2_rates.h"     /* core/src: the obd2 set's rate classes */
-#include "request_engine.h" /* core/src: the engine, with the time passed in */
+#include "request/request_engine.h" /* core/src: the engine, with the time passed in */
 #include "uds_generic.h"    /* core/src: the uds-generic builder */
 #include "uri_query.h"      /* core/src: the query split */
 

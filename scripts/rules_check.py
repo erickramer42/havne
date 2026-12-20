@@ -6,10 +6,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 TRANSPORTS = {
-    "elm327": ("core/src/elm327_transport.cpp", "ecuio_elm327_query_keys"),
-    "j2534": ("core/src/j2534_transport.cpp", "ecuio_j2534_query_keys"),
-    "socketcan": ("core/src/socketcan_transport.cpp", "ecuio_socketcan_query_keys"),
-    "dvi": ("core/src/dvi_transport.cpp", "ecuio_dvi_query_keys"),
+    "elm327": ("core/src/transports/elm327_transport.cpp", "ecuio_elm327_query_keys"),
+    "j2534": ("core/src/transports/j2534_transport.cpp", "ecuio_j2534_query_keys"),
+    "socketcan": ("core/src/transports/socketcan_transport.cpp", "ecuio_socketcan_query_keys"),
+    "dvi": ("core/src/transports/dvi_transport.cpp", "ecuio_dvi_query_keys"),
 }
 QUOTED = re.compile(r'"([^"\n]*)"')
 
@@ -40,14 +40,14 @@ def scheme_keys(text, scheme):
 def scan_request_keys(params, transports, scrub, qml):
     keys = request_keys(params)
     if not keys:
-        return ["no request keys found in core/src/request_params.h: the pattern stopped matching, "
+        return ["no request keys found in core/src/request/request_params.h: the pattern stopped matching, "
                 "so the check would pass on nothing: match request_keys in scripts/rules_check.py "
                 "to the file's form"]
     out = []
     for key in keys:
         for name, text in transports.items():
             if key not in transport_keys(text, TRANSPORTS[name][1]):
-                out.append("request key '%s' is read in core/src/request_params.h but missing "
+                out.append("request key '%s' is read in core/src/request/request_params.h but missing "
                            "from %s's key list (%s): add it there" % (key, name, TRANSPORTS[name][0]))
         if key not in scrub_keys(scrub):
             out.append("request key '%s' is missing from kept_query_key in core/src/scrub.cpp: "
@@ -88,7 +88,7 @@ def scan_head_lines(rows_text, recorder_text, export_text):
                        "there on purpose" % (words[const], const))
     for word in sorted(literals):
         if ('"%s  ' % word) not in body:
-            out.append("header line '%s' is written by core/src/recorder_text.cpp but has no entry "
+            out.append("header line '%s' is written by core/src/recording/recorder_text.cpp but has no entry "
                        "in recording_export::head_line (core/src/export_events.cpp): add it to "
                        "kKept or handle it" % word)
     return out
@@ -115,15 +115,15 @@ def scan_operation_words(operation_h, recorder_text, cli_words):
                 "scripts/rules_check.py to the headers again"]
     out = []
     if len(recorder) != len(ends):
-        out.append("operation.h has %d ends but kEnds in core/src/recorder_text.cpp has %d "
+        out.append("operation.h has %d ends but kEnds in core/src/recording/recorder_text.cpp has %d "
                    "words: a new end needs its words there" % (len(ends), len(recorder)))
     if len(spoken) != len(ends):
-        out.append("operation.h has %d ends but dump_end_word in cli/operation_words.h has %d "
+        out.append("operation.h has %d ends but dump_end_word in cli/operation/operation_words.h has %d "
                    "words: a new end needs its words there" % (len(ends), len(spoken)))
     for bit in sorted(checks):
         if "ECUIO_OPERATION_CHECK_%s," % bit not in cli_words:
             out.append("check bit ECUIO_OPERATION_CHECK_%s has no entry in kDumpWarnings "
-                       "(cli/operation_words.h): add its words there" % bit)
+                       "(cli/operation/operation_words.h): add its words there" % bit)
     return out
 
 
@@ -292,7 +292,7 @@ def scan_sets_empty(root):
     out = []
     if not cmake_inputs(root):
         out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read: point scripts/rules_check.py at their new folder")
-    if not list((root / "cli").glob("*.cpp")) or not list((root / "cli").glob("*.h")):
+    if not list((root / "cli").rglob("*.cpp")) or not list((root / "cli").rglob("*.h")):
         out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read: point scripts/rules_check.py at their new folder")
     if not list((root / "tests" / "qml").glob("*.qml")):
         out.append("no tests/qml/*.qml files found: the kit scan has nothing to read: point scripts/rules_check.py at their new folder")
@@ -303,13 +303,13 @@ def check():
     out = []
     out += scan_tool_names()
     transports = {n: read(p) for n, (p, _) in TRANSPORTS.items()}
-    out += scan_request_keys(read("core/src/request_params.h"), transports,
+    out += scan_request_keys(read("core/src/request/request_params.h"), transports,
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
-    out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
+    out += scan_head_lines(read("core/src/recording/recording_rows.h"), read("core/src/recording/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
     out += scan_operation_words(read("core/include/ecuio/operation.h"),
-                                read("core/src/recorder_text.cpp"),
-                                read("cli/operation_words.h"))
+                                read("core/src/recording/recorder_text.cpp"),
+                                read("cli/operation/operation_words.h"))
     out += scan_sets_empty(ROOT)
     cmake_files = cmake_inputs(ROOT)
     for p in cmake_files:
@@ -317,12 +317,12 @@ def check():
             rel = p.relative_to(ROOT).as_posix()
             out += scan_definition_paths(rel, read(rel))
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
-                        for p in (ROOT / "cli").glob("*.h"))
-    cli_sources = sorted((ROOT / "cli").glob("*.cpp"))
+                        for p in (ROOT / "cli").rglob("*.h"))
+    cli_sources = sorted((ROOT / "cli").rglob("*.cpp"))
     cli_texts = [p.read_text(encoding="utf-8", errors="replace") for p in cli_sources]
     out += scan_cli_blocks(cli_texts)
     for p, text in zip(cli_sources, cli_texts):
-        out += scan_cli_linkage("cli/" + p.name, text, headers)
+        out += scan_cli_linkage(p.relative_to(ROOT).as_posix(), text, headers)
     out += scan_cross_regex(read("scripts/verify.sh"), read("docs/development.md"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
     out += scan_kits(files, roots)
@@ -330,15 +330,15 @@ def check():
 
 
 def selftest():
-    params = read("core/src/request_params.h")
+    params = read("core/src/request/request_params.h")
     transports = {n: read(p) for n, (p, _) in TRANSPORTS.items()}
     scrub, qml = read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml")
-    rows, rec, exp = (read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
+    rows, rec, exp = (read("core/src/recording/recording_rows.h"), read("core/src/recording/recorder_text.cpp"),
                       read("core/src/export_events.cpp"))
     verify, docs = read("scripts/verify.sh"), read("docs/development.md")
-    op_h, op_words = read("core/include/ecuio/operation.h"), read("cli/operation_words.h")
+    op_h, op_words = read("core/include/ecuio/operation.h"), read("cli/operation/operation_words.h")
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
-                        for p in (ROOT / "cli").glob("*.h"))
+                        for p in (ROOT / "cli").rglob("*.h"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
 
     def need(label, found, fix):

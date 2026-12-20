@@ -24,7 +24,7 @@
 
 #include "diagnostics.h"
 #include "pid_support.h"    /* ecuio_service01_keyed */
-#include "request_engine.h" /* ecuio_identity_format, ECUIO_IDENT_DATA_OFFSET */
+#include "request/request_engine.h" /* ecuio_identity_format, ECUIO_IDENT_DATA_OFFSET */
 #include "scrub.h"          /* reply_id */
 
 #include "ecuio/core.h"

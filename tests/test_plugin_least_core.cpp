@@ -11,7 +11,7 @@
 #include <string>
 
 #include "least_core.h"
-#include "request_engine.h"
+#include "request/request_engine.h"
 #include "plugin_wrap_support.h"
 
 using namespace plugin_wrap_test;

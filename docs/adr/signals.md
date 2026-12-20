@@ -282,7 +282,7 @@ every addition must give the same bits on every platform and in any recording.
   needed (deep to shallow), worked out (shallow to deep, needed plans only). The reader's marks save leaf values
   only.
 - The unsupported and absent lists hold a computed signal when its program lacks a value with the inputs the
-  session does not get, judged by a walk of its steps (`ecuio_computed_lacks`, `core/src/computed.h`): `if` lacks
+  session does not get, judged by a walk of its steps (`ecuio_computed_lacks`, `core/src/signal/computed.h`): `if` lacks
   one when `p` does or both branches do; `all` and `any` when both parts do; any other step when a part does;
   a format 1 program when any input is gone. The focus keeps every leaf under a picked signal asked.
 - Formats: this core reads 1 to `ECUIO_SIGNAL_FILE_FORMAT` (`_OLDEST` 1). A format 1 file is held to format 1 and

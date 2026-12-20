@@ -8,10 +8,10 @@
 #include <string>
 #include <vector>
 
-#include "elm327_protocol.h"
+#include "transports/elm327_protocol.h"
 #include "hex.h"
-#include "elm327_tcp.h"
-#include "request_engine.h"
+#include "transports/elm327_tcp.h"
+#include "request/request_engine.h"
 
 namespace {
 std::vector<std::string> events_of(elm327_reader& r, const std::string& bytes)

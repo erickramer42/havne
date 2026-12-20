@@ -2,7 +2,7 @@
 #define ECUIO_CLEAR_BUSY_H
 
 #include "error_detail.h"
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "session.h"
 
 /* clear_mutex held, after the report's checks: a stale report says so first */

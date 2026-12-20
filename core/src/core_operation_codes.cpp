@@ -1,5 +1,5 @@
 #include "ecuio/operation.h"
-#include "operation_session.h"
+#include "operation/operation_session.h"
 #include "session.h"
 
 #include <mutex>

@@ -17,7 +17,7 @@
 #include "frames_csv.h"
 #include "scrub.h"
 #include "sha256.h"
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "store_file.h"
 
 #include <algorithm>

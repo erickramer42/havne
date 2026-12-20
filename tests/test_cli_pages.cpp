@@ -1,5 +1,5 @@
 
-#include "page_lines.h"
+#include "plugins/page_lines.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>

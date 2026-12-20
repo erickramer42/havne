@@ -15,7 +15,7 @@ calibration IDs 04, verification numbers 06, ECU name 0A) and ISO 14229-1's iden
 **Decision:**
 - One fixed list, asked once per requesting channel (section 1), in this order: `09 02`, `09 04`, `09 06`,
   `09 0A`, then `22 F187`, `F188`, `F189`, `F18A`, `F18C`, `F190`, `F191`, `F194`, `F195`
-  (`ECUIO_IDENT_REQUESTS` in `core/src/request_engine.h`, each with its display name). A passive session
+  (`ECUIO_IDENT_REQUESTS` in `core/src/request/request_engine.h`, each with its display name). A passive session
   asks nothing; `?poll=` asks its one PID alone; `?identify=0` turns it off.
 - The items go through the channel's one-shot slot after the probe's walk, taking turns with the rotation and
   ahead of it, so live values start at once. A positive reply's data past the header (`49 <item> <count>` or
@@ -78,7 +78,7 @@ code), and `02 PID 00` the freeze frame. The engine already has the one-shot slo
   (ADR-0022). A PID the set does not define is not asked.
 - The bridge logs one line per ECU once complete, and again after Read again (MIL, the lists, readiness with
   incomplete monitors by short name, the freeze frame's code); the recorder routes it into `events.log`.
-- `mock://` has one channel, `0x7E8`, whose report (`core/src/mock_ecu.h`, mirroring the fake ECU in
+- `mock://` has one channel, `0x7E8`, whose report (`core/src/transports/mock_ecu.h`, mirroring the fake ECU in
   `tests/fake_ecu.h` byte for byte) is published complete at attach; `?diagnose=0` gives none. The fake's
   freeze frame (3000 rpm) differs from its live values so a test cannot pass by reading the wrong service.
 - ELM327's response count (section 7): for OBD requests a digit counts frames, not messages, so a too-small

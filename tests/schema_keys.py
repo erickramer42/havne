@@ -3,15 +3,15 @@ import os
 import re
 import sys
 
-LOADERS = ("core/src/signal_file.cpp", "core/src/signal_file_parts.cpp",
-           "core/src/signal_file_source.cpp", "core/src/signal_file_merged.cpp",
-           "core/src/plugin_manifest.cpp",
-           "core/src/plugin_conversation.cpp", "core/src/plugin_publisher.cpp",
-           "core/src/plugin_operations.cpp",
-           "core/src/plugin_operation_closing.cpp", "core/src/plugin.cpp",
-           "core/src/plugin_memory.cpp",
+LOADERS = ("core/src/signal/signal_file.cpp", "core/src/signal/signal_file_parts.cpp",
+           "core/src/signal/signal_file_source.cpp", "core/src/signal/signal_file_merged.cpp",
+           "core/src/plugin/plugin_manifest.cpp",
+           "core/src/plugin/plugin_conversation.cpp", "core/src/plugin/plugin_publisher.cpp",
+           "core/src/plugin/plugin_operations.cpp",
+           "core/src/plugin/plugin_operation_closing.cpp", "core/src/plugin/plugin.cpp",
+           "core/src/plugin/plugin_memory.cpp",
            "core/src/condition_file.cpp")
-RULES = "core/src/signal_file_rules.cpp"
+RULES = "core/src/signal/signal_file_rules.cpp"
 SCHEMAS = ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file")
 
 CALLS = {
@@ -79,15 +79,15 @@ OPEN = {
 }
 
 WORDS = [
-    ("core/src/signal_file.cpp", r'e\.kind != "([a-z]+)"',
+    ("core/src/signal/signal_file.cpp", r'e\.kind != "([a-z]+)"',
      ("signal-file", "/$defs/signal/allOf/0/properties/kind/enum")),
-    ("core/src/signal_file_parts.cpp", r'service->text == "([0-9A-F]+)"',
+    ("core/src/signal/signal_file_parts.cpp", r'service->text == "([0-9A-F]+)"',
      ("signal-file", "/$defs/read/properties/service/enum")),
-    ("core/src/signal_file_parts.cpp", r'order->text [!=]= "([a-z]+)"',
+    ("core/src/signal/signal_file_parts.cpp", r'order->text [!=]= "([a-z]+)"',
      ("signal-file", "/$defs/order/enum")),
-    ("core/src/signal_file.cpp", r'extends->text != "([a-z0-9]+)"',
+    ("core/src/signal/signal_file.cpp", r'extends->text != "([a-z0-9]+)"',
      ("signal-file", "/$defs/extends/enum")),
-    ("core/src/plugin_manifest.cpp", r't\.text != "([a-z]+)"',
+    ("core/src/plugin/plugin_manifest.cpp", r't\.text != "([a-z]+)"',
      ("plugin-manifest", "/properties/tiers/items/enum")),
 ]
 
@@ -98,15 +98,15 @@ LISTS = [
      ("condition-file", "/$defs/checkTerm/properties/check/enum")),
     ("core/src/condition_file.cpp", r"kLevelWords\[\] = \{(.*?)\};",
      ("condition-file", "/$defs/alert/properties/level/enum")),
-    ("core/src/plugin_operations.cpp", r'required\(v, "step", "a step"\),\s*\{(.*?)\}',
+    ("core/src/plugin/plugin_operations.cpp", r'required\(v, "step", "a step"\),\s*\{(.*?)\}',
      ("plugin-manifest", "/$defs/operationStep/properties/step/enum")),
-    ("core/src/plugin_operations.cpp", r'required\(v, "session", what\),\s*\{(.*?)\}',
+    ("core/src/plugin/plugin_operations.cpp", r'required\(v, "session", what\),\s*\{(.*?)\}',
      ("plugin-manifest", "/$defs/operationStep/properties/session/enum")),
-    ("core/src/plugin_conversation.cpp", r"kBinaryKinds\[\] = \{(.*?)\};",
+    ("core/src/plugin/plugin_conversation.cpp", r"kBinaryKinds\[\] = \{(.*?)\};",
      ("plugin-manifest", "/$defs/binaryFile/properties/kind/enum")),
-    ("core/src/plugin_operations.cpp", r'required\(op, "kind", what\),\s*\{(.*?)\}',
+    ("core/src/plugin/plugin_operations.cpp", r'required\(op, "kind", what\),\s*\{(.*?)\}',
      ("plugin-manifest", "/$defs/operation/properties/kind/enum")),
-    ("core/src/plugin_operations.cpp",
+    ("core/src/plugin/plugin_operations.cpp",
      r'required\(v, "role", "an identification"\),\s*\{(.*?)\}',
      ("plugin-manifest", "/$defs/operationIdent/properties/role/enum")),
 ]
@@ -279,7 +279,7 @@ def main():
                         "as the schemas' notes and ^x- do: change both")
 
     words = list(WORDS)
-    with open(os.path.join(root, "core/src/signals.cpp"), encoding="utf-8") as f:
+    with open(os.path.join(root, "core/src/signal/signals.cpp"), encoding="utf-8") as f:
         names = re.search(r"kNames\[\] = \{(.*?)\};", f.read(), re.S)
     groups = [g.lower() for g in re.findall(r'"([^"]*)"', names.group(1))] if names else []
     for src, pattern, (schema, ptr) in words:
@@ -306,7 +306,7 @@ def main():
                             f"{ptr}'s {spelled}")
     spelled = set(pointer(schemas["signal-file"], "/$defs/group/enum"))
     if not groups or set(groups) != spelled:
-        failures.append(f"core/src/signals.cpp's groups {groups} vs "
+        failures.append(f"core/src/signal/signals.cpp's groups {groups} vs "
                         f"signal-file.schema.json#/$defs/group/enum's {sorted(spelled)}")
 
     with open(os.path.join(root, "core/include/ecuio/profile.h"), encoding="utf-8") as f:

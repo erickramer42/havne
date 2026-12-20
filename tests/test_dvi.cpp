@@ -3,7 +3,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
-#include "dvi_wire.h"
+#include "transports/dvi_wire.h"
 #include "fake_dvi.h"
 #include "temp_name.h"
 

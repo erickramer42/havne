@@ -3,7 +3,7 @@
 
 #include <ecuio/core.h>
 
-#include "elm327_protocol.h" /* core/src: the ELM327 wire, pure */
+#include "transports/elm327_protocol.h" /* core/src: the ELM327 wire, pure */
 
 #include <stddef.h>
 #include <stdint.h>

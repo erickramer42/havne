@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "signal_file_build.h"
+#include "signal/signal_file_build.h"
 #include "test_paths.h"
 
 namespace plugin_test {

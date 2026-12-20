@@ -1,7 +1,7 @@
 #include "case_rows.h"
 #include "test_obd2_support.h"
 
-#include "request_setup.h"
+#include "request/request_setup.h"
 #include "session.h"
 
 #include <algorithm>

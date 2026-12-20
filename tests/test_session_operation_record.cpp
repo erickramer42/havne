@@ -4,7 +4,7 @@
 
 #include <ecuio/recording.h>
 
-#include "operation_sink.h"
+#include "operation/operation_sink.h"
 
 #include <algorithm>
 #include <atomic>

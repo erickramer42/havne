@@ -3,10 +3,10 @@
 #define ECUIO_TESTS_FAKE_ECUS_H
 
 #include "fake_ecu.h"
-#include "sim_flash.h"
-#include "sim_kernel.h"
-#include "sim_memory.h"
-#include "sim_security.h"
+#include "sim/sim_flash.h"
+#include "sim/sim_kernel.h"
+#include "sim/sim_memory.h"
+#include "sim/sim_security.h"
 
 #include <atomic>
 #include <chrono>

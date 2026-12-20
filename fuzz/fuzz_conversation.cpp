@@ -19,7 +19,7 @@
 //   - no failure count lower than the keys' ends the wire has shown.
 
 #include "conversation.h" /* core/src: the conversation, the engine */
-#include "sim_security.h" /* core/src: the simulated ECU's security access */
+#include "sim/sim_security.h" /* core/src: the simulated ECU's security access */
 #include "tier2_ceiling.h"
 
 #include <stddef.h>

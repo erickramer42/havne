@@ -8,32 +8,33 @@ add_executable(havne-cli
     session_lines.cpp
     profile_source.cpp
     together.cpp
-    cmd_stream.cpp
-    cmd_log.cpp
-    cmd_view.cpp
-    cmd_view_read.cpp
-    cmd_view_args.cpp
+    stream/cmd_stream.cpp
+    log/cmd_log.cpp
+    view/cmd_view.cpp
+    view/cmd_view_read.cpp
+    view/cmd_view_args.cpp
     cmd_info.cpp
-    cmd_plugins.cpp
-    cmd_plugins_together.cpp
+    plugins/cmd_plugins.cpp
+    plugins/cmd_plugins_together.cpp
     cmd_consent.cpp
-    cmd_dump.cpp
-    cmd_dumps.cpp
-    operation_run.cpp
-    cmd_write_args.cpp
-    cmd_write.cpp
+    operation/cmd_dump.cpp
+    operation/cmd_dumps.cpp
+    operation/operation_run.cpp
+    operation/cmd_write_args.cpp
+    operation/cmd_write.cpp
     cmd_unlock.cpp
-    cmd_signals.cpp
-    cmd_check.cpp
-    cmd_transfer.cpp
+    signals/cmd_signals.cpp
+    check/cmd_check.cpp
+    transfer/cmd_transfer.cpp
     cmd_health.cpp
-    cmd_sim.cpp
+    sim/cmd_sim.cpp
     cmd_play.cpp
-    cmd_small.cpp
+    clear/cmd_small.cpp
     cmd_enhanced_codes.cpp cmd_dids.cpp)
 
 find_package(Threads REQUIRED)
 target_link_libraries(havne-cli PRIVATE ecuio-core Threads::Threads)
+target_include_directories(havne-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 app_enable_warnings(havne-cli)
 # layout check's reader recurses once a level, to 1024: Windows' 1 MB main
 # stack holds about 1300 in a Debug build, so take Linux's and macOS's 8 MB

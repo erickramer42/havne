@@ -41,9 +41,25 @@ Havne is an ECU reader and logger. A Qt-free C++17 **core** sits behind a C ABI.
 
 `scripts/source_rules.py` and the root `CMakeLists.txt`'s Qt-link check enforce the layering; each refusal names where the code goes.
 
-1. **The core never links Qt.** Other front ends (mobile, scripting, another UI toolkit) must be able to drive the same core, and the core must build on a machine with no Qt. CI enforces this twice: a Qt-free job builds the core, and every configure fails if `ecuio-core` links a `Qt*::` target ([ADR-0001](adr/core.md)). `havne-cli` and `app/` reach core only through its public headers, so the UI parses no frames, and transports never include a decoder.
+1. **The core never links Qt.** Other front ends (mobile, scripting, another UI toolkit) must be able to drive the same core, and the core must build on a machine with no Qt. CI enforces this twice: a Qt-free job builds the core, and every configure fails if `ecuio-core` links a `Qt*::` target ([ADR-0001](adr/core.md)). `havne-cli` and `app/` reach core only through its public headers, so the UI parses no frames, and transports never include a decoder (nothing in `core/src/transports/` includes a header from `core/src/signal/`).
 2. **The UI receives final display values.** Decoding, scaling and units live in the core, so there is one decode path and QML can't drift from it. Transports encode requests; they never decode.
 3. **The C ABI is the boundary.** It uses opaque handles, flat `extern "C"` functions and POD structs with `flags`/`reserved` room, and status codes, enum values and wire opcodes are append-only. That keeps foreign-language callers working across versions. Every public name carries the core's own prefix, `ecuio_` or `ECUIO_` (ECU I/O). It names the domain rather than the product, so a product rename leaves the ABI alone. A strict-C compile of every public header pins it. Core also builds as a shared library (`ecuio`, ADR-0053) that exports those functions and nothing else, and a caller that can't take a callback on the worker reads a session through a pull queue (`queue.h`) on a thread of its own. A session has one caller by contract: its API is not safe to call from two threads at once ([ADR-0031](adr/clients.md)).
+
+## Where the code lives
+
+`core/src/` gives each part whose files share a name prefix a folder of its own, and `scripts/source_rules.py` keeps a file with one of those prefixes in its folder:
+
+| Folder | What it holds |
+|---|---|
+| `transports/` | Each transport's worker and wire: `elm327_`, `dvi_`, `j2534_` (with the surrogate's client), `socketcan_`, `mock_` and `replay_` |
+| `request/` | The request engine: pacing, probes, scans, and the requests an operation makes (`request_`) |
+| `operation/` | Dumps, flashes and restores: their plans, checks, journal and sink (`operation_`) |
+| `signal/` | Decoding: the frame decoder, the def index, computed signals, expressions and signal files |
+| `recording/` | The recorder and the recording reader (`recorder`, `recording_`) |
+| `plugin/` | Plugins: manifests, merges, conversations and operations (`plugin_`) |
+| `sim/` | The simulated ECU (`sim_`) |
+
+The session and the C ABI's entry points (`core*.cpp`), consent, conversations, exports, imports, health and the shared helpers stay at the top. A file includes a header in its own folder by name and any other by its path from `core/src/` (`"request/request_engine.h"`). `cli/` has the same shape by command: `operation/` (dump, dumps, write and the run they share), `view/`, `plugins/`, `check/`, `signals/`, `sim/`, `stream/`, `log/`, `transfer/` and `clear/`, with the shared lines and the smaller commands at the top.
 
 ## A frame's journey
 
@@ -81,7 +97,7 @@ A URI picks the transport, and an optional `?profile=` picks how frames decode.
 | any URI with `?profile=user.<name>` | as above | a signal file's set, the user's own PIDs and DIDs ([ADR-0051](adr/signals.md)) |
 | any URI with `?profile=plugin.<id>.<variant>` | as above | a plugin variant's set, its files merged ([ADR-0052](adr/clients.md)) |
 
-Every scheme shares one strict query grammar (`core/src/uri_query.h`; every form and default is in [addresses.md](addresses.md)). `ecuio_session_create` splits the query once and refuses any key the scheme's transport doesn't take, before anything attaches. `j2534://`, `elm327://`, `dvi://` and `socketcan://` share the request keys (the values are `core/src/request_params.h`) and derive their channels and requests the same way (`core/src/request_setup.h`), so a run sheet's query means the same on each.
+Every scheme shares one strict query grammar (`core/src/uri_query.h`; every form and default is in [addresses.md](addresses.md)). `ecuio_session_create` splits the query once and refuses any key the scheme's transport doesn't take, before anything attaches. `j2534://`, `elm327://`, `dvi://` and `socketcan://` share the request keys (the values are `core/src/request/request_params.h`) and derive their channels and requests the same way (`core/src/request/request_setup.h`), so a run sheet's query means the same on each.
 
 A **replay** plays a recording's `frames.csv` ([ADR-0017](adr/recordings.md)) back through the frame API, each frame when the recording's own session time over the speed has passed. It holds only what the bridge received, never the requests, so it's passive: no request engine and no link health. Its default profile is `raw`, which can't decode a recording wrongly. A file that changed after create stops playback early with `ECUIO_ERR_RECORDING_CHANGED`, which the link state shows as `stopped`.
 
@@ -123,12 +139,12 @@ The full reference is [j2534.md](j2534.md); the surrogate has its own, [surrogat
 
 `elm327://` drives an ELM327-compatible adapter over a serial port that core opens itself (`\\.\COMn` on Windows, `termios` elsewhere), a WiFi adapter's TCP socket, or a link the app opens for it. A paired Bluetooth SPP adapter is a serial port on every desktop system, so core never touches a Bluetooth stack; the app opens one itself where it lists adapters ([ADR-0026](adr/elm327.md), [ADR-0028](adr/elm327.md)). The full reference is [elm327.md](elm327.md).
 
-- **A pure protocol layer** (`core/src/elm327_protocol.h`) turns bytes into lines, parses frame lines, reassembles ISO-TP per CAN ID and formats the commands. It does no I/O and reads no clock, so every rule is a unit test over canned bytes.
+- **A pure protocol layer** (`core/src/transports/elm327_protocol.h`) turns bytes into lines, parses frame lines, reassembles ISO-TP per CAN ID and formats the commands. It does no I/O and reads no clock, so every rule is a unit test over canned bytes.
 - **The setup** sends contract commands, each of which must answer OK or the connect is refused naming the command and its answer. Headers stay on, so core sees every CAN ID and PCI byte. The adapter's memory is never written.
 - **The worker** drives the same request engine as J2534's, with one command outstanding for the whole adapter, since an ELM327 takes the next only after its prompt.
 - **App-fed streams** (`stream.h`, [ADR-0028](adr/elm327.md)) are the port for links only the app's framework reaches (classic Bluetooth in the app, Bluetooth LE on Android): the app registers a stream by name (`bt:<address>`), core calls its `open`, `write` and `close`, which return at once, and the app pushes `opened`, the bytes it received and `failed`. Core reopens on the worker's backoff, so the app never reconnects by itself and never blocks core.
 - **Discovery** (`ecuio_serial_ports`, `serial.h`) lists the ports the OS knows and opens none: an adapter's commands could disturb whatever else sits on a port, so the user picks it in Settings.
-- **A wire log** per connect (`core/src/elm327_log.cpp`, in the temporary directory, the newest 50 kept) is the counterpart of the surrogate's session log.
+- **A wire log** per connect (`core/src/transports/elm327_log.cpp`, in the temporary directory, the newest 50 kept) is the counterpart of the surrogate's session log.
 - **Passive listening:** a session with nothing to ask monitors with `AT MA`, which keeps the receive filter and never acknowledges; `BUFFER FULL` flags the next frame `ECUIO_FRAME_FLAG_OVERFLOW`. A session with no channel is refused at create.
 
 ## The simulated ECU

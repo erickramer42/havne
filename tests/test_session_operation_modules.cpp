@@ -4,7 +4,7 @@
 #include "session_flash_support.h"
 #include "session_modules_support.h"
 
-#include "../core/src/request_setup.h"
+#include "../core/src/request/request_setup.h"
 
 #include <gtest/gtest.h>
 

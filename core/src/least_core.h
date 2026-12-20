@@ -20,7 +20,7 @@
 #include "ecuio/plugin.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
-#include "plugin_rules.h"
+#include "plugin/plugin_rules.h"
 
 #include <cstdint>
 #include <string>

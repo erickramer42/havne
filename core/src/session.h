@@ -13,12 +13,12 @@
 #include "ecuio/signals.h"
 #include "conversation_registry.h"
 #include "security_store_owner.h"
-#include "frame_decoder.h"
+#include "signal/frame_decoder.h"
 #include "host_awake.h"
 #include "profile_hold.h"
 #include "pull_queue.h"
-#include "recorder.h"
-#include "request_talk.h"
+#include "recording/recorder.h"
+#include "request/request_talk.h"
 #include "uds_generic.h"
 
 #include <array>

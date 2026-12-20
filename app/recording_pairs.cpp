@@ -2,11 +2,11 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 //
 // RecordingView::pairsWith: Compare's pairs, by the rule havne-cli view's
-// delta takes (cli/signal_pairs.h), so both front ends pair alike.
+// delta takes (cli/view/signal_pairs.h), so both front ends pair alike.
 
 #include "recordingview.h"
 
-#include "signal_pairs.h" /* cli/: a compared signal's pair */
+#include "view/signal_pairs.h" /* cli/: a compared signal's pair */
 
 #include <new>
 #include <vector>

@@ -4,7 +4,7 @@
 #include "sessionbridge.h"
 #include "ecuio/vin.h"
 #include "bridgetext.h"
-#include "clear_request.h"    /* cli/: one clear request over the ECUs */
+#include "clear/clear_request.h"    /* cli/: one clear request over the ECUs */
 #include "diagnostics_line.h" /* cli/: havne-cli's diagnostics line */
 #include "enhanced_codes_line.h" /* cli/: and its enhanced_codes line */
 

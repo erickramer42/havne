@@ -1,0 +1,719 @@
+// File/layer: core/src/transports/elm327_worker.cpp | C++17, Qt-free, every
+//             platform (ADR-0026)
+// Testing: HARNESS: Elm327SessionTest, Elm327TalkTest, Elm327TurnsTest,
+//          Elm327ConversationTest (test_elm327); BENCH
+//
+// The worker and a request's exchange: the I/O under every command,
+// the header switch, a reply's lines into frames, a cut reply's hold.
+// The whole requesting path is in this file and the header.
+
+#include "bounded_text.h"
+#include "elm327_transport.h"
+
+#include "hex.h"
+#include "request/request_setup.h"
+#include "request/request_conversation.h"
+#include "request/request_turns.h"
+#include "precise_wait.h"
+#include "worker_turn.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+
+namespace ecuio_elm327 {
+
+namespace {
+
+/* A reply the count digit cut after its First Frame goes on on the bus:
+ * the adapter sent the flow control, and the ECU sends the rest and
+ * takes no request meanwhile. Its channel is held this long for each
+ * Consecutive Frame still to come, plus the margin (the test car's
+ * engine ECU sent one every 8 ms).
+ * The first hold is at most a second (ISO-TP's longest message would be
+ * 5.9 s); a request asked again after it that still gets NO DATA is
+ * held again, twice as long, at most this many times. */
+constexpr int64_t ELM327_CUT_FRAME_US = 10000;
+constexpr int64_t ELM327_CUT_MARGIN_US = 50000;
+constexpr int64_t ELM327_CUT_HOLD_MAX_US = 1000000;
+constexpr uint8_t ELM327_CUT_RETRIES = 2;
+
+} // namespace
+
+namespace {
+
+/* A request as typed, and what its reply is judged by */
+struct typed_request {
+    char cmd[ELM327_CMD_MAX];
+    uint8_t count;
+    uint8_t pid;
+    uint16_t did;
+    bool pack;
+    bool did_ask;
+};
+
+/* Request r of channel c's command, with the response-count digit when
+ * its reply is taken to fit one line (elm327_response_count); false when
+ * it won't format */
+bool type_request(transport* t, uint32_t c, int32_t r, typed_request* out)
+{
+    ecuio_request_engine& e = t->engine;
+    const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
+    out->pack = r == ECUIO_ENGINE_PACK;
+    /* A talk: its whole request, no response count, never taken back */
+    const bool talk = r == ECUIO_ENGINE_ONCE && e.chans[c].talk.out;
+    uint32_t len = 0;
+    const uint8_t* pdu =
+        ecuio_engine_pdu_of(e.chans[c].talk, talk, q.bytes, q.len, &len);
+    out->count = out->pack ? elm327_pack_count(q.reply_len, t->tx_ids[c])
+                 : (talk || legacy(t))
+                     ? uint8_t{0}
+                     : elm327_response_count(q.bytes, q.len, t->tx_ids[c],
+                                             t->one_frame, t->long_dids);
+    /* The one-shot settles in the reply */
+    out->pid = q.bytes[1];
+    out->did_ask = !out->pack && !talk && q.len == 3 && q.bytes[0] == 0x22;
+    out->did = static_cast<uint16_t>((q.bytes[1] << 8) | q.bytes[2]);
+    return elm327_format_request(pdu, len, out->count, out->cmd,
+                                 sizeof(out->cmd)) != 0;
+}
+
+void take_legacy_line(transport* t, const elm327_legacy_line& l,
+                      reply_seen& seen)
+{
+    if (!elm327_legacy_joins(l.data, l.len) || !elm327_join_take(t->join, l)) {
+        deliver(t, elm327_legacy_reply_id(l.source), l.data, l.len, 0u, seen,
+                true);
+    }
+}
+
+void flush_legacy(transport* t, reply_seen& seen)
+{
+    elm327_join_flush(t->join, [&](uint8_t source, const uint8_t* m, size_t n) {
+        deliver(t, elm327_legacy_reply_id(source), m, n,
+                ECUIO_FRAME_FLAG_REASSEMBLED, seen, true);
+    });
+}
+
+elm327_line classify_reply(transport* t, const elm327_reader& line,
+                           elm327_can_line* f, elm327_legacy_line* l)
+{
+    return legacy(t) ? elm327_classify_legacy(line.line, line.len,
+                                              line.overflow, t->protocol, l)
+                     : elm327_classify(line, t->ext29, f);
+}
+
+void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
+{
+    elm327_can_line f;
+    elm327_legacy_line l;
+    switch (classify_reply(t, line, &f, &l)) {
+    case elm327_line::frame:
+        if (seen.first_us == 0) {
+            seen.first_us = now_us(t);
+        }
+        if (legacy(t)) {
+            take_legacy_line(t, l, seen);
+        } else {
+            take_frame(t, f, seen, true);
+        }
+        break;
+    case elm327_line::no_bus:
+        seen.no_bus = true;
+        break;
+    case elm327_line::refused:
+        seen.refused = true;
+        break;
+    case elm327_line::reset:
+        seen.reset = true;
+        break;
+    case elm327_line::no_data:
+        /* Left to the engine's wait to judge the request, unless an
+         * ECU still sending a cut reply ignored it (learn_reply_length) */
+        seen.no_data = true;
+        break;
+    default:
+        /* The read errors end this read without a reply; OK, a
+         * search, an alert or anything else is ignored */
+        break;
+    }
+}
+
+/* Whether a reply was cut at its prompt; its channel c is held while the
+ * ECU sends the rest */
+bool end_cut_reply(transport* t, uint32_t c, elm327_io io)
+{
+    /* A message still under way at the prompt was cut there: the ECU goes
+     * on sending it, for as many Consecutive Frames as it had left */
+    uint32_t frames_left = 0;
+    if (io == elm327_io::prompt) {
+        for (const isotp_rx_slot& s : t->isotp.slots) {
+            if (s.active && s.expected > s.have) {
+                const uint32_t n = (uint32_t{s.expected} - s.have + 6u) / 7u;
+                frames_left = (n > frames_left) ? n : frames_left;
+            }
+        }
+    }
+    const bool cut = io == elm327_io::prompt && isotp_end_all(t->isotp) > 0;
+    auto& held = t->cut[c];
+    if (cut) {
+        held.hold_us =
+            int64_t{frames_left} * ELM327_CUT_FRAME_US + ELM327_CUT_MARGIN_US;
+        if (held.hold_us > ELM327_CUT_HOLD_MAX_US) {
+            held.hold_us = ELM327_CUT_HOLD_MAX_US;
+        }
+        held.hold_until_us = now_us(t) + held.hold_us;
+    }
+    return cut;
+}
+
+/* What a reply says of its request's length: a DID taken back and asked
+ * again with no digit, a held DID's NO DATA held again or closed, a PID
+ * taken off the digit */
+void learn_reply_length(transport* t, uint32_t c, int32_t r,
+                        const typed_request& typed, bool cut,
+                        const reply_seen& seen)
+{
+    ecuio_request_engine& e = t->engine;
+    auto& held = t->cut[c];
+    if (typed.did_ask && typed.count > 0 && (cut || seen.pending) &&
+        e.chans[c].outstanding == r) {
+        /* The digit ended the reply before its answer: a First Frame, or
+         * the ECU's 7F 22 78 while it works. Taken back, the request goes
+         * again with no digit, so a found DID isn't lost to the wait; after
+         * a cut, once the ECU has sent the rest */
+        elm327_long_did_set(t->long_dids, typed.did);
+        ecuio_engine_sent(&e, c, r, false, now_us(t));
+        held.did = typed.did;
+        held.open = cut;
+        held.tries = 0;
+        elm327_log_write(t->log,
+                         "22 %04X's reply %s: asked again, and with no "
+                         "response count from now on",
+                         static_cast<unsigned>(typed.did),
+                         cut ? "spans frames" : "is pending");
+    } else if (typed.did_ask && held.open && held.did == typed.did &&
+               e.chans[c].outstanding == r) {
+        if (seen.no_data && !seen.matched && !cut &&
+            held.tries < ELM327_CUT_RETRIES) {
+            /* Asked again after a cut and nothing came: the ECU was still
+             * sending, slower than the hold allowed. Held again, longer */
+            ++held.tries;
+            held.hold_us *= 2;
+            held.hold_until_us = now_us(t) + held.hold_us;
+            ecuio_engine_sent(&e, c, r, false, now_us(t));
+            elm327_log_write(t->log,
+                             "22 %04X: NO DATA after a cut reply, the ECU "
+                             "still sending it: asked again in %lld ms",
+                             static_cast<unsigned>(typed.did),
+                             static_cast<long long>(held.hold_us / 1000));
+        } else {
+            held.open = false;
+        }
+    } else if (cut && typed.count > 0 && !typed.pack && !typed.did_ask) {
+        /* The digit ended the reply after a First Frame: the PID's reply
+         * spans frames, and this one is lost to the engine's wait. From
+         * now on it goes without the digit */
+        elm327_one_frame_set(t->one_frame, typed.pid, false);
+        elm327_log_write(t->log,
+                         "01 %02X's reply spans frames: asked with no "
+                         "response count from now on",
+                         static_cast<unsigned>(typed.pid));
+    }
+}
+
+bool memory_read(const transport* t, uint32_t c, int32_t r)
+{
+    const ecuio_request_engine& e = t->engine;
+    const ecuio_engine_talk_state& k = e.chans[c].talk;
+    return e.operation_hold && r == ECUIO_ENGINE_ONCE && k.out &&
+           k.kind == ecuio_talk_kind::read;
+}
+
+uint8_t read_st(transport* t, uint32_t c, bool read)
+{
+    if (!read) {
+        return ELM327_ST_BASE;
+    }
+    const int64_t wait_ticks =
+        (int64_t{t->engine.chans[c].talk.wait_ms} + 3) / 4;
+    const int64_t most =
+        std::clamp<int64_t>(wait_ticks, ELM327_ST_BASE, ELM327_ST_MOST);
+    if (t->read_slowest_us == 0) {
+        return static_cast<uint8_t>(most);
+    }
+    const int64_t fit = (t->read_slowest_us * 3 / 2 + 3999) / 4000;
+    return static_cast<uint8_t>(std::clamp<int64_t>(fit, ELM327_ST_BASE, most));
+}
+
+void learn_read_wait(transport* t, int64_t sent_us, const reply_seen& seen)
+{
+    if (seen.first_us != 0) {
+        const int64_t took = seen.first_us - sent_us;
+        t->read_slowest_us =
+            (std::max)(t->read_slowest_us, (std::max)(took, int64_t{1}));
+    } else if (seen.no_data) {
+        t->read_slowest_us = 0;
+    }
+}
+
+/* Asks request r of channel c (ADR-0026): its header if another
+ * channel's is set, then the request (type_request), then the reply to
+ * its prompt. A 0x22 request whose digit ended the reply before its
+ * answer is taken back, so it's asked again with none. */
+elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
+{
+    /* The header switch, the request and its reply go in the wire log
+     * only with frame logging */
+    const exchange_scope scope(t);
+    ecuio_request_engine& e = t->engine;
+    /* Until the request goes out, an early return leaves it unsent: a
+     * one-shot stays due */
+    const auto unsent = [&](elm327_io io) {
+        ecuio_engine_sent(&e, c, r, false, now_us(t));
+        return io;
+    };
+    const elm327_io before = drain(t, 0);
+    if (before != elm327_io::prompt) {
+        return unsent(before);
+    }
+    char header_cmd[ELM327_CMD_MAX];
+    setup_answer header = set_header(t, t->tx_ids[c], header_cmd);
+    const bool read = memory_read(t, c, r);
+    if (header.ok) {
+        header = set_wait(t, e.operation_hold, read_st(t, c, read), header_cmd);
+    }
+    if (!header.ok) {
+        /* refused mid-session: the setup runs again */
+        return unsent((header.io == elm327_io::prompt) ? elm327_io::reset
+                                                       : header.io);
+    }
+    typed_request typed;
+    if (!type_request(t, c, r, &typed)) {
+        return unsent(elm327_io::prompt); /* never: 1 to 7 bytes */
+    }
+    const int64_t sent_us = now_us(t);
+    ecuio_engine_sent(&e, c, r, true, sent_us);
+    if (legacy(t) && !elm327_legacy_reads(typed.cmd)) {
+        elm327_log_write(t->log,
+                         "%.2s is not a read: a legacy bus is read "
+                         "only, so it is never sent",
+                         typed.cmd);
+        return elm327_io::prompt;
+    }
+    const elm327_io io =
+        command(t, typed.cmd, true, [&](const elm327_reader& line) {
+            take_reply_line(t, line, seen);
+        });
+    if (legacy(t)) {
+        flush_legacy(t, seen);
+    }
+    if (read) {
+        learn_read_wait(t, sent_us, seen);
+    }
+    const bool cut = end_cut_reply(t, c, io);
+    learn_reply_length(t, c, r, typed, cut, seen);
+    return io;
+}
+
+/* The channels whose ECU is still sending a cut reply, a bit each, passed
+ * over until it's done; *left is the soonest hold's rest, INT64_MAX for
+ * none */
+uint32_t held_channels(const transport* t, int64_t now, int64_t* left)
+{
+    uint32_t held = 0;
+    *left = INT64_MAX;
+    for (uint32_t k = 0; k < t->engine.chan_count; ++k) {
+        if (t->cut[k].hold_until_us > now) {
+            const int64_t rest = t->cut[k].hold_until_us - now;
+            *left = (rest < *left) ? rest : *left;
+            held |= 1u << k;
+        }
+    }
+    return held;
+}
+
+/* What the worker keeps across its passes, made in this order */
+struct worker_state : ecuio_worker_turn {
+    transport* t;
+    link_health h;
+    ecuio_unpicked_check unpicked_check;
+    ecuio_engine_turns turns;    /* which channel asks next */
+    const bool passive;
+    /* A requesting worker's waits to the engine's next event end on
+     * time (precise_wait.h) */
+    ecuio_precise_wait precise;
+    uint32_t relisten_ms = 0;
+
+    explicit worker_state(transport* tr)
+        : ecuio_worker_turn(tr->session, tr->engine, true, tr->probe), t(tr),
+          h(tr->session->last_error, tr->session->error_count,
+            tr->session->record_link.get(), tr->session, tr->epoch),
+          passive(asks_nothing(tr)), precise(!passive)
+    {}
+
+    bool stop_requested() const { return t->stop.requested(); }
+    int64_t now() const { return now_us(t); }
+    uint32_t chan_count() const { return t->chan_count; }
+    uint32_t rx_id(uint32_t c) const { return t->rx_ids[c]; }
+    const isotp_rx* isotp() const { return &t->isotp; }
+    void follow_modules();
+    void on_recovered() {}
+    void send_aside() {}
+    void serve_battery();
+    void serve_run_lines();
+    ecuio_pass pass();
+    bool rest();
+    void leave() { leave_sessions(t); }
+};
+
+/* The pass's start: the waits that ran out end; the time, read once */
+int64_t expire_waits(transport* t, worker_state& w)
+{
+    ecuio_request_engine& e = t->engine;
+    if (!e.operation_hold) {
+        t->read_slowest_us = 0;
+    }
+    const int64_t now = now_us(t);
+    ecuio_key_windows_judge(&e, w.h);
+    for (uint32_t c = 0; c < e.chan_count; ++c) {
+        if (ecuio_engine_expire(&e, c, now)) {
+            ecuio_request_timed_out(e, w.h);
+        }
+    }
+    return now;
+}
+
+/* The port and the setup again; false when the session closed meanwhile */
+bool setup_pass(transport* t, worker_state& w)
+{
+    const bool ready = reconnect(t);
+    if (t->stop.requested()) {
+        return false;
+    }
+    if (!ready) {
+        /* The adapter answered wrongly or not at all: start over
+         * from the port */
+        close_port(t);
+    }
+    /* The adapter answering its setup ends the backoff */
+    link_on_read(w.h, !ready, false, false);
+    return true;
+}
+
+/* One monitor, and AT MA again at once or on the relisten backoff;
+ * stopped when the session closed in that wait */
+elm327_io listen_pass(transport* t, worker_state& w)
+{
+    const monitor_end m = listen(t, w.h);
+    const elm327_io io = m.io;
+    if (m.heard) {
+        w.relisten_ms = 0;
+    }
+    if (io == elm327_io::prompt && !m.at_once) {
+        link_on_read(w.h, false, false, true);
+        w.relisten_ms = (w.relisten_ms == 0) ? LINK_BACKOFF_BASE_MS
+                                             : link_backoff_next(w.relisten_ms);
+        if (backoff_sleep(t, w.relisten_ms)) {
+            return elm327_io::stopped;
+        }
+    }
+    return io;
+}
+
+// trap: a write answered NO DATA keeps its wait: the module may be at it
+void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
+{
+    ecuio_engine_channel& ch = t->engine.chans[c];
+    const ecuio_talk_kind k = ch.talk.kind;
+    if (seen.no_data && memory_read(t, c, ch.outstanding)) {
+        t->read_owed |= 1u << c;
+        return;
+    }
+    if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
+        ch.talk.out &&
+        (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
+        ch.deadline_us = (std::min)(ch.deadline_us, now_us(t));
+    }
+}
+
+/* Request r of channel c asked, and its reply judged for the link */
+elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
+{
+    t->read_owed &= ~(1u << c);
+    reply_seen seen;
+    elm327_io io = ask(t, c, r, seen);
+    if (io == elm327_io::prompt) {
+        if (seen.reset) {
+            io = elm327_io::reset;
+        } else if (seen.no_bus || seen.refused) {
+            /* never reached the bus: not sent */
+            ecuio_engine_sent(&t->engine, c, r, false, now_us(t));
+            link_on_write(w.h, false);
+        } else {
+            link_on_write(w.h, true);
+            link_on_read(w.h, false, seen.matched, false);
+            end_unheard_read(t, c, seen);
+        }
+    }
+    return io;
+}
+
+int32_t owed_read(transport* t)
+{
+    for (uint32_t c = 0; c < t->engine.chan_count; ++c) {
+        if ((t->read_owed & (1u << c)) == 0) {
+            continue;
+        }
+        if (memory_read(t, c, t->engine.chans[c].outstanding)) {
+            return static_cast<int32_t>(c);
+        }
+        t->read_owed &= ~(1u << c);
+    }
+    return -1;
+}
+
+int64_t engine_due_us(transport* t, int64_t now, int64_t floor_us,
+                      int64_t held_left)
+{
+    const int64_t next_us =
+        (floor_us > 0) ? floor_us : ecuio_engine_next_event_us(&t->engine, now);
+    return (next_us == 0 && held_left != INT64_MAX) ? held_left : next_us;
+}
+
+// trap: an ELM327 hears only within a reply's wait, AT ST FF at most
+elm327_io listen_owed(transport* t, worker_state& w, uint32_t c, int64_t now,
+                      int64_t next_us)
+{
+    static constexpr uint8_t kListen[2] = {0x3E, 0x80};
+    const exchange_scope scope(t);
+    elm327_io io = drain(t, 0);
+    if (io != elm327_io::prompt) {
+        return io;
+    }
+    char failed[ELM327_CMD_MAX];
+    setup_answer a = set_header(t, t->tx_ids[c], failed);
+    const int64_t until =
+        (std::min)(t->engine.chans[c].deadline_us - now, next_us);
+    const int64_t left = (until + 3999) / 4000;
+    if (a.ok) {
+        a = set_wait(t, true,
+                     static_cast<uint8_t>(std::clamp<int64_t>(
+                         left, ELM327_ST_BASE, ELM327_ST_MOST)),
+                     failed);
+    }
+    if (!a.ok) {
+        return (a.io == elm327_io::prompt) ? elm327_io::reset : a.io;
+    }
+    char cmd[ELM327_CMD_MAX];
+    (void)elm327_format_request(kListen, sizeof kListen, 0, cmd, sizeof cmd);
+    reply_seen seen;
+    io = command(t, cmd, true, [&](const elm327_reader& line) {
+        take_reply_line(t, line, seen);
+    });
+    if (io == elm327_io::prompt && seen.reset) {
+        io = elm327_io::reset;
+    } else if (io == elm327_io::prompt) {
+        link_on_write(w.h, !(seen.no_bus || seen.refused));
+        link_on_read(w.h, false, seen.matched, false);
+    }
+    return io;
+}
+
+/* Nothing due: the wait to the next event, or with nothing left to ask
+ * the idle read, then what came unasked */
+elm327_io idle_pass(transport* t, worker_state& w, int64_t now,
+                    int64_t floor_us, int64_t held_left)
+{
+    ecuio_request_engine& e = t->engine;
+    const int64_t next_us =
+        (std::min)(engine_due_us(t, now, floor_us, held_left),
+                   ecuio_conversations_next_us(t->session, &e, now));
+    const bool asking = next_us != INT64_MAX;
+    uint32_t wait = ELM327_IDLE_READ_MS;
+    if (asking) {
+        const int64_t ms = (next_us + 999) / 1000;
+        wait = (ms < 1)                      ? 1u
+               : (ms > ELM327_WAIT_SLICE_MS) ? ELM327_WAIT_SLICE_MS
+                                             : static_cast<uint32_t>(ms);
+    }
+    elm327_io io = elm327_io::prompt;
+    if (asking) {
+        /* No command is out (ask reads to the prompt), so the adapter is
+         * idle until the engine's next event: wait for it on time, then
+         * take what came unasked */
+        io = w.precise.sleep_until(std::chrono::steady_clock::now() +
+                                       std::chrono::milliseconds(wait),
+                                   t->stop)
+                 ? elm327_io::stopped
+                 : drain(t, 0);
+    } else {
+        io = drain(t, wait);
+    }
+    if (io == elm327_io::prompt && !asking) {
+        if (ecuio_engine_unpicked(&e)) {
+            ecuio_unpicked_pass(&e, w.h, w.unpicked_check, now_us(t));
+        } else {
+            link_on_read(w.h, false, false, true);
+        }
+    }
+    return io;
+}
+
+/* A pass on a set-up adapter: the turn taken, then the monitor, the
+ * request or the wait */
+elm327_io adapter_pass(transport* t, worker_state& w, int64_t now)
+{
+    int64_t held_left = INT64_MAX;
+    const uint32_t held = held_channels(t, now, &held_left);
+    uint32_t c = 0;
+    int64_t floor_us = 0;
+    const int32_t r =
+        ecuio_engine_take_turn(&t->engine, w.turns, held, now, &c, &floor_us);
+    if (w.passive) {
+        return listen_pass(t, w);
+    }
+    if (r != ECUIO_ENGINE_NONE) {
+        return ask_pass(t, w, c, r);
+    }
+    const int32_t owed = owed_read(t);
+    if (owed >= 0) {
+        return listen_owed(t, w, static_cast<uint32_t>(owed), now,
+                           engine_due_us(t, now, floor_us, held_left));
+    }
+    return idle_pass(t, w, now, floor_us, held_left);
+}
+
+/* The pass's end: a failed port or silence closes it, a reset runs the
+ * setup again */
+void judge_io(transport* t, worker_state& w, elm327_io io)
+{
+    if (io == elm327_io::failed || io == elm327_io::silent) {
+        close_port(t);
+        link_on_read(w.h, true, false, false);
+    } else if (io == elm327_io::reset) {
+        /* setup again next pass; hard only if that fails */
+        elm327_log_write(t->log, "the adapter reset: the setup runs again");
+        t->configured = false;
+    }
+}
+
+/* The receive filter typed again when the hearing modules (open or
+ * closing) change; no command is out between passes. A refusal runs the
+ * setup again, which types the filter as it stands */
+void follow_modules(transport* t, const worker_state& w)
+{
+    if (w.passive) {
+        return;
+    }
+    uint32_t hearing = 0;
+    for (uint32_t c = 0; c < t->chan_count; ++c) {
+        if (ecuio_engine_module_hears(t->engine.chans[c])) {
+            hearing |= 1u << c;
+        }
+    }
+    if (hearing == t->hearing) {
+        return;
+    }
+    t->hearing = hearing;
+    if (t->configured && hearing_filter(t) != ECUIO_OK) {
+        elm327_log_write(
+            t->log, "the receive filter was refused: the setup runs again");
+        t->configured = false;
+    }
+}
+
+/* Typed between commands, as AT SH is; anything but a reading is none */
+void serve_battery(transport* t)
+{
+    ecuio_battery_slot& b = t->session->battery;
+    if (b.want == b.served) {
+        return;
+    }
+    uint32_t mv = 0;
+    b.got = t->configured && read_battery(t, &mv);
+    b.mv = b.got ? mv : 0;
+    b.served = b.want;
+}
+
+void serve_run_lines(transport* t)
+{
+    ecuio_run_lines& l = t->session->run_lines;
+    for (uint32_t i = 0; i < l.count; ++i) {
+        elm327_log_write(t->log, "%s", l.text[i]);
+    }
+    l.count = 0;
+}
+
+void worker_state::follow_modules()
+{
+    ecuio_elm327::follow_modules(t, *this);
+}
+
+void worker_state::serve_battery()
+{
+    ecuio_elm327::serve_battery(t);
+}
+
+void worker_state::serve_run_lines()
+{
+    ecuio_elm327::serve_run_lines(t);
+}
+
+ecuio_pass worker_state::pass()
+{
+    const int64_t now = expire_waits(t, *this);
+    if (!t->configured) {
+        return setup_pass(t, *this) ? ecuio_pass::go : ecuio_pass::stopped;
+    }
+    const elm327_io io = adapter_pass(t, *this, now);
+    if (io == elm327_io::stopped) {
+        return ecuio_pass::stopped;
+    }
+    judge_io(t, *this, io);
+    return ecuio_pass::go;
+}
+
+bool worker_state::rest()
+{
+    if (h.backoff_ms == 0) {
+        return false;
+    }
+    if (backoff_sleep(t, h.backoff_ms)) {
+        return true;
+    }
+    h.backoff_ms = link_backoff_next(h.backoff_ms);
+    return false;
+}
+
+} // namespace
+
+/* The worker (ADR-0026): the request engine driven as the J2534
+ * worker drives it, with one command outstanding for the whole adapter,
+ * since an ELM327 takes the next command only after its prompt. Each
+ * pass ends the waits that ran out, asks the channel holding the turn
+ * (request_turns.h), and reads its reply to the prompt. With nothing due it
+ * listens for what the adapter says unasked (a reset): until the next
+ * request's floor or wait, or, with nothing left to ask, for the idle
+ * read's 100 ms, which counts toward quiet as J2534's passive reads do.
+ *
+ * Link health (ADR-0026, link_health.h): a reply with a channel's
+ * message is OK; NO DATA leaves the engine's wait to time the request
+ * out; CAN ERROR and its kin, or '?', is a write that failed; a port
+ * that fails, or no prompt within 5 s, is a hard failure, after which
+ * the port is reopened and the setup run on the backoff's schedule, so a
+ * Bluetooth link that drops and returns recovers without a reconnect. An
+ * adapter that resets on its own gets its setup again, and is a hard
+ * failure only until that succeeds.
+ *
+ * A session with nothing to ask at all listens instead (listen(), AT MA):
+ * a monitor that ends unasked starts again on the backoff's schedule,
+ * reset by a message heard. */
+void elm327_worker(transport* t)
+{
+    worker_state w(t);
+    ecuio_worker_run(w);
+}
+
+} // namespace ecuio_elm327

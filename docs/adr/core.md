@@ -153,7 +153,7 @@ the closed-flag check on a second `close` a use-after-free.
   `j2534_transport.cpp`).
 - Timestamps are session-relative. The J2534 transport takes the host's time since attach for the first frame
   and the vendor's deltas after, counts 32-bit wraps (71.6 min) from the host clock and falls back to it when the
-  vendor clock steps (`core/src/j2534_clock.h`).
+  vendor clock steps (`core/src/transports/j2534_clock.h`).
 - The session follows `FILE`/`free` discipline: `create` allocates and attaches the transport; `close` stops and
   detaches, and a second call returns `ECUIO_ERR_SESSION_CLOSED`; `destroy` frees the session, closing it first
   if needed.
@@ -208,7 +208,7 @@ and decoding cost about 1.4 ns a def a frame, well inside the J2534 worker's 10 
   allocated by `ecuio_session_create` once the set is known. `CoreTest.WorkersAllocateNothingPerFrame` and
   `J2534AdoptionTest.TheWorkerAllocatesNothingPerFrame` register a values callback so a per-frame allocation
   fails them.
-- Create indexes the set by message ID and key shape (`core/src/def_index.h`). A frame looks up its ID, reads
+- Create indexes the set by message ID and key shape (`core/src/signal/def_index.h`). A frame looks up its ID, reads
   its key once per shape, and only the defs found go through `ecuio_def_applies_to_frame` and the decode, in the
   set's order, so cost follows the values a frame carries, not the profile. Every def that matches decodes
   whether or not a view shows it.

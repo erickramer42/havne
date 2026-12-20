@@ -2,7 +2,7 @@
 #include "case_rows.h"
 #include "test_obd2_support.h"
 
-#include "../core/src/request_turns.h"
+#include "../core/src/request/request_turns.h"
 
 #include <cstdint>
 #include <functional>

@@ -2,7 +2,7 @@
 // Testing: structural: consumed identically by loader, surrogate, fake
 //
 // Single source of truth for the PASSTHRU contract between
-// core/src/j2534_loader.cpp, surrogate/surrogate_main.cpp, and
+// core/src/transports/j2534_loader.cpp, surrogate/surrogate_main.cpp, and
 // tests/fake_j2534.cpp. Because everyone compiles from THIS header,
 // layout drift between them is structurally impossible.
 //

@@ -2,9 +2,9 @@
 #define ECUIO_WORKER_TURN_H
 
 #include "link_health.h"
-#include "request_conversation.h"
-#include "request_engine.h"
-#include "request_setup.h"
+#include "request/request_conversation.h"
+#include "request/request_engine.h"
+#include "request/request_setup.h"
 #include "session.h"
 #include "talk_seam.h"
 

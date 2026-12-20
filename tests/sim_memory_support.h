@@ -5,8 +5,8 @@
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
-#include "sim_ecu.h"
-#include "sim_memory.h"
+#include "sim/sim_ecu.h"
+#include "sim/sim_memory.h"
 #include "sim_key.h"
 
 #include <gtest/gtest.h>

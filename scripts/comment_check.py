@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
 import io
 import os
 import re
@@ -130,21 +131,31 @@ def refused(path, text, wanted=None):
             if (wanted is None or no in wanted) and not DIRECTIVE.match(t)]
 
 
-def added_lines(base, head):
-    args = ["diff", "--unified=0", "--no-renames", "--diff-filter=AM"]
+def changed_lines(base, head):
+    """{path: added line numbers}, {path: (its path at base, removed line numbers)}"""
+    args = ["diff", "--unified=0", "--find-renames", "--diff-filter=AMR"]
     args += ["--cached", base] if head is None else [base, head]
     diff = git(*args).decode("utf-8", "replace")
-    files, cur = {}, None
+    files, gone, old, cur = {}, {}, None, None
     for row in diff.split("\n"):
-        if row.startswith("+++ "):
+        if row.startswith("--- "):
+            old = row[6:] if row.startswith("--- a/") else None
+        elif row.startswith("+++ "):
             cur = row[6:] if row.startswith("+++ b/") else None
             if cur:
                 files[cur] = set()
+                gone[cur] = (old, set())
         elif row.startswith("@@") and cur:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", row)
+            m = re.search(r"-(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?", row)
             start, cnt = int(m.group(1)), int(m.group(2) or 1)
+            gone[cur][1].update(range(start, start + cnt))
+            start, cnt = int(m.group(3)), int(m.group(4) or 1)
             files[cur].update(range(start, start + cnt))
-    return files
+    return files, gone
+
+
+def added_lines(base, head):
+    return changed_lines(base, head)[0]
 
 
 def content(path, head):
@@ -152,12 +163,50 @@ def content(path, head):
     return git("show", ref).decode("utf-8", "replace")
 
 
+def renamed(base, head):
+    """the last parts of the paths the range renames"""
+    args = ["diff", "--name-status", "-z", "--find-renames", "--diff-filter=R"]
+    args += ["--cached", base] if head is None else [base, head]
+    rows = git(*args).decode("utf-8", "replace").split("\0")
+    return {os.path.basename(p) for i in range(0, len(rows) - 2, 3) for p in rows[i + 1:i + 3]}
+
+
+PATH = re.compile(r"[\w.-]*(?:/[\w.-]+)+")
+
+
+def by_name(line, names):
+    """line with each path to a renamed file cut to its last part and its spacing folded, so a line that only
+    follows a moved file reads the same"""
+    def cut(m):
+        last = m.group(0).rsplit("/", 1)[-1]
+        return last if last in names else m.group(0)
+    return " ".join(PATH.sub(cut, line).split())
+
+
+def kept(base, old, lines, names):
+    """the removed lines holding a comment, by name: an added line that repeats one keeps its comment"""
+    if old is None or not lines or kind(old) is None:
+        return []
+    text = content(old, base)
+    rows = text.splitlines()
+    return [by_name(rows[no - 1], names) for no, _ in refused(old, text, lines)]
+
+
 def cmd_check(base, head):
     bad = 0
-    for path, wanted in sorted(added_lines(base, head).items()):
+    added, gone = changed_lines(base, head)
+    names = renamed(base, head)
+    for path, wanted in sorted(added.items()):
         if kind(path) is None or not wanted:
             continue
-        for no, t in refused(path, content(path, head), wanted):
+        before = kept(base, *gone[path], names)
+        text = content(path, head)
+        rows = text.splitlines()
+        for no, t in refused(path, text, wanted):
+            line = by_name(rows[no - 1], names)
+            if line in before:
+                before.remove(line)
+                continue
             print(f"{path}:{no}: comment: {t[:70]}")
             bad += 1
     if bad:
@@ -231,6 +280,61 @@ def selftest():
             nos = [no for no, _ in refused("a.cpp", content("a.cpp", None), {1, 2, 3, 4})]
             if nos != [1, 4]:
                 print("selftest staged:", nos)
+                bad += 1
+            run("commit", "-qm", "b")
+            os.makedirs(d + "/sub")
+            run("mv", "a.cpp", "sub/a.cpp")
+            with open(d + "/sub/a.cpp", "a") as f:
+                f.write("// moved\n")
+            run("add", "-A")
+            got = sorted((p, sorted(w)) for p, w in added_lines("HEAD", None).items())
+            if got != [("sub/a.cpp", [5])]:
+                print("selftest moved:", got)
+                bad += 1
+            plain = "".join(f"int v{i};\n" for i in range(12))
+            with open(d + "/sub/a.cpp", "w") as f:
+                f.write('#include "sub/b.h" // old\n// new\n// see sub/a.cpp\n' + plain)
+            with open(d + "/sub/b.h", "w") as f:
+                f.write("#pragma once\n")
+            run("add", "-A")
+            run("commit", "-qm", "c")
+            os.makedirs(d + "/sub2")
+            run("mv", "sub/a.cpp", "sub2/a.cpp")
+            run("mv", "sub/b.h", "sub2/b.h")
+            with open(d + "/sub2/a.cpp", "w") as f:
+                f.write('#include "sub2/b.h"  // old\n// newer\n// see sub2/a.cpp\n' + plain)
+            run("add", "-A")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cmd_check("HEAD", None)
+            got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
+            if got != ["sub2/a.cpp:2"]:
+                print("selftest kept:", got)
+                bad += 1
+            run("commit", "-qm", "d")
+            with open(d + "/sub2/a.cpp", "w") as f:
+                f.write('#include "sub2/c.h"  // old\n// newer\n// see sub2/a.cpp\n' + plain)
+            run("add", "-A")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cmd_check("HEAD", None)
+            got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
+            if got != ["sub2/a.cpp:1"]:
+                print("selftest changed code:", got)
+                bad += 1
+            with open(d + "/r.cpp", "w") as f:
+                f.write("int r = a/b; // why\n" + plain)
+            run("add", "-A")
+            run("commit", "-qm", "e")
+            with open(d + "/r.cpp", "w") as f:
+                f.write("int r = c/b; // why\n" + plain)
+            run("add", "-A")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cmd_check("HEAD", None)
+            got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
+            if got != ["r.cpp:1"]:
+                print("selftest changed path-like code:", got)
                 bad += 1
         finally:
             os.chdir(cwd)

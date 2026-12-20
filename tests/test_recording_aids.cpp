@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "recording_aids.h"
+#include "recording/recording_aids.h"
 
 namespace aids = ecuio_aids;
 
