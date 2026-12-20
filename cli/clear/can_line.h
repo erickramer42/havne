@@ -1,5 +1,5 @@
 // File/layer: cli/clear/can_line.h | havne-cli, a CAN interface as a devices line (ADR-0032)
-// Testing: UNIT (tests/test_cli.cpp, CliCanTest: a controller with its
+// Testing: UNIT (tests/cli/test_cli.cpp, CliCanTest: a controller with its
 //          state, its modes and its driver's, an older kernel's, a vcan,
 //          a mode bit core doesn't name)
 //

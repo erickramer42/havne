@@ -1,5 +1,5 @@
 # SAE J1979 Service 01 PIDs: what Obd2TableTest checks the obd2 set and
-# the fakes' ECU (tests/fake_ecu.h) against. Verify a row against a
+# the fakes' ECU (tests/fakes/fake_ecu.h) against. Verify a row against a
 # public J1979 table before adding or changing it, never from memory;
 # a def or a canned reply written from the same mistake as its test
 # passes every other check.

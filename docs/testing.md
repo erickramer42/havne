@@ -173,7 +173,7 @@ python3 fuzz/seeds.py corpus
 ./build-fuzz/fuzz/fuzz_signal_file corpus/fuzz_signal_file -max_total_time=60
 ```
 
-A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `artifacts/` folder); replay it under the debugger with `fuzz_decode_signal crash-<hash>`. OpenSSF Scorecard's Fuzzing check counts a C++ source that defines `LLVMFuzzerTestOneInput`, so the harnesses on the default branch are what it looks for. The app's store migration (`app/storemigration.cpp`) has no harness, since this tier builds the Qt-free core alone; `BridgeTest.OneStoreMigration*` pin its odd shapes over `tests/data/vehiclebook`.
+A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `artifacts/` folder); replay it under the debugger with `fuzz_decode_signal crash-<hash>`. OpenSSF Scorecard's Fuzzing check counts a C++ source that defines `LLVMFuzzerTestOneInput`, so the harnesses on the default branch are what it looks for. The app's store migration (`app/platform/storemigration.cpp`) has no harness, since this tier builds the Qt-free core alone; `BridgeTest.OneStoreMigration*` pin its odd shapes over `tests/data/vehiclebook`.
 
 ## Model check: the flash journal in TLA+
 

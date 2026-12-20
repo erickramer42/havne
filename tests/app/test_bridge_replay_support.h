@@ -1,0 +1,65 @@
+
+#pragma once
+
+#include <gtest/gtest.h>
+
+#include <QDir>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QSettings>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QVariant>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <initializer_list>
+#include <thread>
+
+#include "bridge/carryover.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include "../fakes/fake_control.h"
+#endif
+#include "bridge_support.h"
+
+namespace {
+inline QString replayUriFor(const QString& folder)
+{
+    QString uri;
+    for (const QByteArray& line : readFile(folder + QStringLiteral("/events.log")).split('\n')) {
+        if (line.startsWith("uri ")) {
+            uri = QString::fromUtf8(line.mid(4).trimmed());
+            break;
+        }
+    }
+    if (uri.isEmpty())
+        return {};
+    QString profile = uri.startsWith(QStringLiteral("mock://")) ? QStringLiteral("mock")
+                                                                : QStringLiteral("obd2");
+    QStringList keep;
+    const qsizetype q = uri.indexOf(QLatin1Char('?'));
+    if (q >= 0) {
+        for (const QString& pair : uri.mid(q + 1).split(QLatin1Char('&'))) {
+            if (pair.startsWith(QStringLiteral("profile=")))
+                profile = pair.mid(8);
+            else if (pair.startsWith(QStringLiteral("did=")))
+                keep << pair;
+        }
+    }
+    keep.prepend(QStringLiteral("profile=") + profile);
+    return QStringLiteral("replay://%1?%2&speed=max").arg(folder, keep.join(QLatin1Char('&')));
+}
+
+} // namespace

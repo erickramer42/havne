@@ -9,7 +9,7 @@
 // car: the region's address, its bytes (a function of the address mixed
 // with the letters of "HAVNE") and the DIDs' texts. It is no module's
 // memory map. sim_ecu.h's engine ECU and the fakes' one ECU
-// (tests/fake_ecus.h) both answer from it. Its own faults (the URI's
+// (tests/fakes/fake_ecus.h) both answer from it. Its own faults (the URI's
 // mem=) break a read on request: a short or changed reply, a byte that
 // moves, an unlock lost, a wrong counter, a refusal.
 

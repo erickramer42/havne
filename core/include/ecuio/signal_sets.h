@@ -37,7 +37,7 @@ extern "C" {
  * IDs occupy a distinct band from the mock set (no cross-set def.id
  * collision even though only one set is ever active per session).
  * Wire shape pinned by the fake's canned responses AND the HARNESS
- * tests in tests/test_obd2.cpp. */
+ * tests in tests/core/request/test_obd2.cpp. */
 #define ECUIO_OBD2_SIG_ENGINE_LOAD_ID  7001
 #define ECUIO_OBD2_SIG_COOLANT_TEMP_ID 7002
 #define ECUIO_OBD2_SIG_RPM_ID          7003

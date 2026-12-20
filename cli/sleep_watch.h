@@ -1,5 +1,5 @@
 // File/layer: cli/sleep_watch.h | havne-cli, a sleep between two polls (ADR-0033)
-// Testing: UNIT (tests/test_cli.cpp, CliSleepTest); a real sleep BENCH
+// Testing: UNIT (tests/cli/test_cli.cpp, CliSleepTest); a real sleep BENCH
 //          (BENCH prep #27)
 //
 // The stream polls ecuio_clock_slept_us every 100 ms. A rise of a second

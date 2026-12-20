@@ -5,7 +5,7 @@
 #include <ecuio/profile.h>
 #include <ecuio/signal_sets.h>
 
-#include "fake_ecu.h"       /* tests/: the fakes' ECU, header-only */
+#include "../tests/fakes/fake_ecu.h"       /* tests/: the fakes' ECU, header-only */
 #include "isotp.h"          /* core/src: pure */
 #include "obd2_rates.h"     /* core/src: the obd2 set's rate classes */
 #include "request/request_engine.h" /* core/src: the engine, with the time passed in */

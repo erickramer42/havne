@@ -22,7 +22,7 @@ SURROGATE_ECUIO = SURROGATE_WIRE | {"j2534.h", "sur_fingerprint.h"}
 SURROGATE_CORE = {"core/src/access_cut.h"}
 TRANSPORTS = "core/src/transports/"
 DECODERS = "core/src/signal/"
-INCLUDE_ROOTS = ("core/src", "cli")
+INCLUDE_ROOTS = ("core/src", "cli", "app")
 FOLDERS = {
     "core/src/transports": ("elm327_", "j2534_", "socketcan_", "mock_", "replay_", "dvi_"),
     "core/src/request": ("request_",),
@@ -32,6 +32,10 @@ FOLDERS = {
     "core/src/operation": ("operation_",),
     "core/src/plugin": ("plugin_", "plugin."),
     "cli/operation": ("operation_", "write_", "cmd_write", "cmd_dump"),
+    "app/bridge": ("bridge_", "bridgeformats.", "bridgeseams.", "bridgesingleton.", "bridgestate.", "bridgetext."),
+    "app/bluetooth": ("bt", "ble", "bluetooth", "pairedclassic"),
+    "app/recording": ("recording",),
+    "app/plugins": ("pluginstore",),
 }
 
 WRITERS = {
@@ -68,7 +72,7 @@ FIX = {
                         "(session.h), which decodes them: nothing in core/src/transports/ includes a header "
                         "from core/src/signal/; move the decoding into signal/frame_decoder.cpp and keep "
                         "the transport to bytes",
-    "folder": "a core/src or cli file whose name starts with a prefix in FOLDERS here lives in that "
+    "folder": "a core/src, cli or app file whose name starts with a prefix in FOLDERS here lives in that "
               "folder, where the folder rules (transport-decode) find it: move it there, or name it "
               "for the folder it is in",
     "surrogate-include": "the surrogate includes only " + ", ".join(sorted(SURROGATE_ECUIO))

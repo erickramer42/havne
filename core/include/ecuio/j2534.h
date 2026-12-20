@@ -1,5 +1,5 @@
 // File/layer: core/include/ecuio/j2534.h | C ABI, internal/public discovery API
-// Testing: see tests/test_j2534_discovery.cpp
+// Testing: see tests/core/transports/test_j2534_discovery.cpp
 
 #ifndef ECUIO_J2534_H
 #define ECUIO_J2534_H

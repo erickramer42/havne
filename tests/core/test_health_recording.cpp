@@ -1,0 +1,315 @@
+
+#include "case_rows.h"
+#include "test_health_support.h"
+#include "../test_paths.h"
+
+namespace {
+void module_recording(const Folder& f)
+{
+    f.write("rec/events.log",
+            "ecuio session recording, format 2 (ADR-0049)\n"
+            "started  2026-11-06 14:00:00.000 (UTC)\n"
+            "utc  2026-11-06T05:30:00.000Z\n"
+            "core  0.5.1\n"
+            "uri  elm327://COM3?profile=uds-generic&did=1E1C,7B8:D801\n"
+            "profile  uds-generic\n"
+            "frame flags  complete\n"
+            "\n");
+    f.write("rec/frames.csv",
+            "host_us,timestamp_us,id,flags,data\n" +
+                row(1000, 0x7B8, kWhole, {0x43, 0x01, 0x01, 0x23}) +
+                row(1100, 0x7B9, kWhole, {0x43, 0x01, 0x01, 0x23}) +
+                row(2000000, 0x7E8, kWhole, {0x62, 0x1E, 0x1C, 0x12}));
+}
+
+TEST(HealthTest, AnIdTheSetDoesntDeclareIsStillNoModule)
+{
+    Folder f;
+    module_recording(f);
+    const Reported json(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
+    ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
+    const ecuio_json::Value v = parsed(json.bytes);
+    for (const ecuio_json::Value& e : v.find("ecus")->items) {
+        EXPECT_NE(e.find("ecu")->text, "0x7B9") << json.bytes;
+    }
+}
+
+TEST(HealthTest, ARangeTakesTheRepliesThatEndInIt)
+{
+    Folder f;
+    car_recording(f);
+    const Reported early(f, f.utf8("rec"), ECUIO_HEALTH_JSON, 0, 5000000);
+    ASSERT_EQ(early.status, ECUIO_OK) << early.detail;
+    const ecuio_json::Value e = parsed(early.bytes);
+    EXPECT_EQ(e.find("source")->find("to_s")->number, 5.0);
+    const ecuio_json::Value& ecu = e.find("ecus")->items.at(0);
+    EXPECT_TRUE(ecu.find("readiness")->find("mil")->boolean);
+    EXPECT_EQ(e.find("inspection")->find("verdict")->text, "mil_on");
+    EXPECT_EQ(e.find("key_values")->items.at(0).find("value")->whole, 850);
+    EXPECT_EQ(e.find("key_values")->items.at(0).find("age_ms")->whole, 1000);
+
+    const Reported late(f, f.utf8("rec"), ECUIO_HEALTH_TEXT, 8500000, 0);
+    ASSERT_EQ(late.status, ECUIO_OK) << late.detail;
+    EXPECT_NE(late.bytes.find("Range: 8.500 s to 9.000 s"), std::string::npos)
+        << late.bytes;
+    EXPECT_NE(late.bytes.find("  Readiness: answered, MIL off, 0 confirmed "
+                              "codes\n"),
+              std::string::npos)
+        << late.bytes;
+    EXPECT_NE(late.bytes.find("  Stored codes: not recorded\n"),
+              std::string::npos);
+    EXPECT_NE(late.bytes.find("  Freeze frame: not recorded\n"),
+              std::string::npos);
+    EXPECT_NE(late.bytes.find("None of the ranked signals has a value."),
+              std::string::npos);
+    EXPECT_NE(late.bytes.find("No VIN was read."), std::string::npos);
+
+    const Reported past(f, f.utf8("rec"), ECUIO_HEALTH_JSON, 500000000, 0);
+    EXPECT_EQ(past.status, ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(past.detail,
+              "the range starts at 500 s, after the recording ends at 9 s");
+    EXPECT_TRUE(past.bytes.empty());
+    const Reported at_end(f, f.utf8("rec"), ECUIO_HEALTH_JSON, 9000000, 0);
+    EXPECT_EQ(at_end.status, ECUIO_OK) << at_end.detail;
+}
+
+TEST(HealthTest, ARecordingOfValuesAloneSaysItHasNoFrames)
+{
+    Folder f;
+    const Reported json(f, ECUIO_GOLDEN_RECORDING, ECUIO_HEALTH_JSON);
+    ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
+    const ecuio_json::Value v = parsed(json.bytes);
+    EXPECT_FALSE(v.find("source")->find("frames")->boolean);
+    EXPECT_EQ(v.find("source")->find("uri")->text,
+              "replay://<path>?profile=obd2&speed=max");
+    EXPECT_TRUE(v.find("ecus")->items.empty());
+    EXPECT_EQ(v.find("ecus_note")->text, "the recording has no frames");
+    EXPECT_GT(json.r.values, 3u);
+    const Reported text(f, ECUIO_GOLDEN_RECORDING, ECUIO_HEALTH_TEXT);
+    EXPECT_NE(text.bytes.find("\nECUs: the recording has no frames\n"),
+              std::string::npos)
+        << text.bytes;
+
+    f.write("empty/events.log", "ecuio session recording, format 2 "
+                                "(ADR-0049)\n\n");
+    const Reported none(f, f.utf8("empty"), ECUIO_HEALTH_JSON);
+    EXPECT_EQ(none.status, ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(none.detail, "the folder has no frames.csv or signals.csv");
+    EXPECT_FALSE(fs::exists(fs::u8path(none.out)));
+    EXPECT_FALSE(
+        partial_left(f.path, fs::u8path(none.out).filename().u8string()));
+
+    f.write("bad/frames.csv", "host_us,timestamp_us,id,flags,data\n" +
+                                  row(2000, 0x7E8, kWhole, {0x43, 0x00}) +
+                                  row(1000, 0x7E8, kWhole, {0x43, 0x00}));
+    const Reported bad(f, f.utf8("bad"), ECUIO_HEALTH_JSON);
+    EXPECT_EQ(bad.status, ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(bad.detail,
+              "frames.csv line 3: host_us is earlier than the row before");
+    EXPECT_TRUE(bad.bytes.empty());
+}
+
+TEST(HealthTest, AnIdentityReplyOutsideTheRangeIsStillChecked)
+{
+    Folder f;
+    const std::string rank1 = ranked_def(1)->name;
+    f.write("rec/events.log", "ecuio session recording, format 2 "
+                              "(ADR-0049)\nprofile  obd2\n\n");
+    f.write(
+        "rec/frames.csv",
+        "host_us,timestamp_us,id,flags,data\n" +
+            row(1000, 0x7E8, kWhole,
+                with_text({0x62, 0xF1, 0x8C}, "12345678")) +
+            row(3000000, 0x7E8, kWhole, {0x41, 0x01, 0x00, 0x07, 0xE5, 0x00}));
+    f.write("rec/signals.csv", "host_us,signal,value,unit\n"
+                               "2500000," +
+                                   rank1 + ",12345678," + ranked_def(1)->unit +
+                                   "\n");
+    const Reported whole(f, f.utf8("rec"), ECUIO_HEALTH_TEXT);
+    EXPECT_EQ(whole.status, ECUIO_ERR_LOAD_FAILED);
+    const Reported later(f, f.utf8("rec"), ECUIO_HEALTH_TEXT, 2000000, 0);
+    EXPECT_EQ(later.status, ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(later.r.failed_class, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
+    EXPECT_EQ(later.detail, "the check found an identification reply's value "
+                            "in the report: nothing was written");
+    EXPECT_TRUE(later.bytes.empty());
+}
+
+CASE_ROWS(since_cleared, case_rows::None);
+
+CASE_ROW(since_cleared, a_since_cleared_value_no_ecu_takes_is_a_key_value,
+         no_fixture)
+{
+    Car car;
+    car.diag.rx_id = 0x7E9;
+    ecuio_health_report_t r{};
+    const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON, &r));
+    EXPECT_TRUE(
+        v.find("ecus")->items.at(0).find("since_cleared")->items.empty());
+    const std::vector<ecuio_json::Value>& keys = v.find("key_values")->items;
+    ASSERT_EQ(keys.size(), 3u);
+    EXPECT_EQ(keys[0].find("name")->text, ranked_def(1)->name);
+    EXPECT_EQ(keys[1].find("name")->text, ranked_def(2)->name);
+    EXPECT_EQ(keys[2].find("name")->text, pid_def(0x31)->name);
+    EXPECT_EQ(keys[2].find("value")->whole, 1234);
+    EXPECT_EQ(keys[2].find("age_ms")->whole, 4000);
+    EXPECT_EQ(r.values, 3u);
+    EXPECT_EQ(r.since_cleared, 1u);
+    const std::string text = car.write(ECUIO_HEALTH_TEXT);
+    const size_t head = text.find("  Since the codes were cleared, on a "
+                                  "reply ID no ECU is listed for:\n");
+    ASSERT_NE(head, std::string::npos) << text;
+    EXPECT_LT(text.find(std::string(ranked_def(2)->name) + ": "), head);
+    EXPECT_GT(text.find(std::string(pid_def(0x31)->name) + ": "), head);
+
+    car.values.erase(car.values.begin());
+    car.values.erase(car.values.begin() + 1, car.values.end());
+    car.in.values = car.values.data();
+    car.in.value_count = static_cast<uint32_t>(car.values.size());
+    const std::string alone = car.write(ECUIO_HEALTH_TEXT);
+    EXPECT_NE(alone.find("  None of the ranked signals has a value.\n"),
+              std::string::npos)
+        << alone;
+    EXPECT_NE(alone.find(std::string(pid_def(0x31)->name) + ": "),
+              std::string::npos);
+}
+
+CASE_ROW(since_cleared,
+         a_recordings_since_cleared_value_with_no_ecu_is_a_key_value,
+         no_fixture)
+{
+    Folder f;
+    f.write("rec/events.log", "ecuio session recording, format 2 (ADR-0049)\n"
+                              "profile  obd2\n"
+                              "frame flags  complete\n"
+                              "\n");
+    f.write("rec/frames.csv",
+            "host_us,timestamp_us,id,flags,data\n" +
+                row(1000, 0x7E8, kWhole, {0x41, 0x31, 0x04, 0xD2}) +
+                row(2000, 0x7E8, kWhole, {0x41, 0x0C, 0x1A, 0xF8}));
+    f.write("rec/signals.csv", std::string("host_us,signal,value,unit\n") +
+                                   "1000," + pid_def(0x31)->name + ",1234," +
+                                   pid_def(0x31)->unit + "\n");
+    const Reported json(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
+    ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
+    EXPECT_EQ(json.r.ecus, 0u);
+    EXPECT_EQ(json.r.since_cleared, 1u);
+    const ecuio_json::Value v = parsed(json.bytes);
+    ASSERT_EQ(v.find("key_values")->items.size(), 1u);
+    EXPECT_EQ(v.find("key_values")->items[0].find("value")->whole, 1234);
+}
+
+TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
+{
+    CASE_ROWS_RUN(since_cleared);
+}
+
+TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
+{
+    Car car;
+    std::snprintf(car.info.profile, sizeof car.info.profile, "%s",
+                  "ob\xFF"
+                  "d\xC3\xA9\xE2\x82");
+    const std::string json = car.write(ECUIO_HEALTH_JSON);
+    const ecuio_json::Value v = parsed(json);
+    std::vector<std::string> facts;
+    strings_of(v, facts);
+    EXPECT_NE(std::find(facts.begin(), facts.end(),
+                        "ob\xEF\xBF\xBD"
+                        "d\xC3\xA9\xEF\xBF\xBD\xEF\xBF\xBD"),
+              facts.end())
+        << json;
+}
+
+TEST(HealthTest, AnEnumerationValueNoTableHoldsHasNoLabel)
+{
+    Car car;
+    ecuio_enum_entry_t entries[4] = {{0, "Off"},
+                                     {1, "Open loop"},
+                                     {2, "Closed loop"},
+                                     {UINT32_MAX, "Top of the table"}};
+    ecuio_signal_def_t d{};
+    d.id = 900;
+    d.message_id = 0x7E8;
+    d.kind = ECUIO_VALUE_ENUM;
+    d.bit_length = 8;
+    d.scale = 1.0;
+    std::snprintf(d.name, sizeof d.name, "Fuel System 1");
+    d.plot_rank = 1;
+    d.table_count = 4;
+    ecuio_signal_set_t set{};
+    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    set.count = 1;
+    set.defs = &d;
+    set.enum_count = 4;
+    set.enums = entries;
+    car.in.set = &set;
+    for (double raw : {-1.0, 2.5, 1e20, 4294967296.0, 4294967298.0}) {
+        SCOPED_TRACE(raw);
+        const ecuio_health_value_t value{900, 0, raw, 0, 0};
+        car.in.values = &value;
+        car.in.value_count = 1;
+        const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON));
+        ASSERT_EQ(v.find("key_values")->items.size(), 1u);
+        EXPECT_EQ(v.find("key_values")->items[0].find("value")->type,
+                  ecuio_json::Type::number);
+    }
+    const ecuio_health_value_t two{900, 0, 2.0, 0, 0};
+    car.in.values = &two;
+    EXPECT_EQ(parsed(car.write(ECUIO_HEALTH_JSON))
+                  .find("key_values")
+                  ->items.at(0)
+                  .find("value")
+                  ->text,
+              "Closed loop");
+    const ecuio_health_value_t top{900, 0, 4294967295.0, 0, 0};
+    car.in.values = &top;
+    EXPECT_EQ(parsed(car.write(ECUIO_HEALTH_JSON))
+                  .find("key_values")
+                  ->items.at(0)
+                  .find("value")
+                  ->text,
+              "Top of the table");
+}
+
+TEST(HealthTest, AReportNotWrittenCountsNothing)
+{
+    Folder f;
+    car_recording(f);
+    const Reported first(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
+    ASSERT_EQ(first.status, ECUIO_OK) << first.detail;
+    ASSERT_EQ(first.r.ecus, 1u);
+    ecuio_health_options_t o{};
+    o.format = ECUIO_HEALTH_JSON;
+    const std::string folder = f.utf8("rec");
+    o.folder_utf8 = folder.c_str();
+    o.out_path_utf8 = first.out.c_str();
+    ecuio_health_report_t r{};
+    EXPECT_EQ(ecuio_health_export(&o, &r), ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the file exists already");
+    EXPECT_EQ(r.ecus, 0u);
+    EXPECT_EQ(r.codes, 0u);
+    EXPECT_EQ(r.values, 0u);
+    EXPECT_EQ(r.since_cleared, 0u);
+    EXPECT_EQ(r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
+    EXPECT_EQ(r.flags, 0u);
+
+    Folder g;
+    car_recording(g);
+    std::string frames = read_file(g.path / "rec" / "frames.csv");
+    frames +=
+        row(9100000, 0x7E8, kWhole, with_text({0x62, 0xF1, 0x8C}, "12345678"));
+    g.write("rec/frames.csv", frames);
+    g.write("rec/signals.csv", std::string("host_us,signal,value,unit\n") +
+                                   "8000000," + ranked_def(1)->name +
+                                   ",12345678," + ranked_def(1)->unit + "\n");
+    const Reported failed(g, g.utf8("rec"), ECUIO_HEALTH_JSON);
+    EXPECT_EQ(failed.status, ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(failed.r.failed_class, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1)
+        << failed.detail;
+    EXPECT_EQ(failed.r.ecus, 0u);
+    EXPECT_EQ(failed.r.values, 0u);
+    EXPECT_EQ(failed.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
+}
+} // namespace

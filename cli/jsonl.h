@@ -1,5 +1,5 @@
 // File/layer: cli/jsonl.h | havne-cli, JSON-lines formatting (ADR-0031)
-// Testing: UNIT (tests/test_cli.cpp, CliLineTest; string_bytes: CliHealthTest,
+// Testing: UNIT (tests/cli/test_cli.cpp, CliLineTest; string_bytes: CliHealthTest,
 //          CliTransferTest)
 //
 // Builds one JSON line into a caller's fixed buffer: no allocation, so

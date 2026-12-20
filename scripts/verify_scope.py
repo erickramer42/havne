@@ -145,12 +145,14 @@ AREA_TABLE = [
 ]
 
 
-FOLDER = re.compile(r"^(core/src|cli)/\w+/(?=[^/]+$)")
+FOLDER = re.compile(r"^(core/src|cli)/\w+/(?=[^/]+$)"
+                    r"|^(tests)/(?:core/\w+|core|cli|app|fakes|bench)/(?=[^/]+$)"
+                    r"|^(app)/(?:bridge|bluetooth|conditions|operation|platform|plugins|recording|signals)/(?=[^/]+$)")
 
 
 def by_name(path):
-    """path with its core/src or cli folder dropped: the folder repeats the file's prefix"""
-    return FOLDER.sub(r"\1/", path)
+    """path with its core/src, cli, tests or app folder dropped, so the table reads file names"""
+    return FOLDER.sub(lambda m: next(g for g in m.groups() if g) + "/", path)
 
 
 def area_of(path):
@@ -191,7 +193,7 @@ def header_areas(path, users, seen=(), root=None):
     spec = area_of(path)
     if spec:
         return [spec]
-    if path.startswith("tests/bench_"):
+    if by_name(path).startswith("tests/bench_"):
         return []
     if path.startswith("tests/") and path.endswith(".cpp"):
         spec = test_area(path, root or ROOT)
@@ -219,9 +221,10 @@ def suite_universe(root):
     """The ctest suite names the tree registers, read from the test sources"""
     names = set()
     tests = os.path.join(root, "tests")
-    for fn in os.listdir(tests):
-        if fn.startswith("test_") and fn.endswith(".cpp"):
-            names.update(re.findall(r"^\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,", read(root, "tests/" + fn), re.M))
+    for folder, _, files in os.walk(tests):
+        for fn in files:
+            if fn.startswith("test_") and fn.endswith(".cpp"):
+                names.update(re.findall(r"^\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,", read(folder, fn), re.M))
     cm = read(root, "tests/CMakeLists.txt")
     names.update(re.findall(r"add_test\(\s*NAME\s+(\w+)[.\s$]", cm))
     names.add("QmlTest")
@@ -528,12 +531,12 @@ def selftest():
 
     for paths, want in [
         (["app/qml/Main.qml", "docs/ci.md"], "no"),
-        (["app/sessionbridge.cpp", "tests/test_bridge_session.cpp", "tests/qml/tst_settings.qml"], "no"),
-        (["tests/test_store_migration.cpp"], "no"),
+        (["app/bridge/sessionbridge.cpp", "tests/app/test_bridge_session.cpp", "tests/qml/tst_settings.qml"], "no"),
+        (["tests/app/test_store_migration.cpp"], "no"),
         (["app/CMakeLists.txt"], "yes"),
         (["app/android/AndroidManifest.xml"], "yes"),
         (["core/src/sim/sim.cpp", "app/qml/Main.qml"], "yes"),
-        (["tests/test_core.cpp"], "yes"),
+        (["tests/core/test_core.cpp"], "yes"),
         ([".github/workflows/ci.yml"], "yes"),
         ([], "yes"),
     ]:
@@ -557,7 +560,7 @@ def selftest():
     none = dict(load="no", fuzz="no", mac="no")
     everything = {group: "yes" for group in none}
     for paths, want in [
-        (["docs/ci.md", "tests/test_core.cpp"], none),
+        (["docs/ci.md", "tests/core/test_core.cpp"], none),
         (["surrogate/main.cpp"], none),
         (["core/src/transports/j2534_loader.cpp"], none),
         (["core/src/sim/sim.cpp"], none),
@@ -569,9 +572,9 @@ def selftest():
         (["app/macos/Info.plist.in"], {**none, "mac": "yes"}),
         (["app/qml/Main.qml"], {**none, "mac": "yes"}),
         (["cli/main.cpp"], {**none, "mac": "yes"}),
-        (["app/bridge_files.cpp"], {**none, "load": "yes", "mac": "yes"}),
-        (["tests/bench_bridge.cpp"], {**none, "load": "yes"}),
-        (["tests/test_bridge_session.cpp"], none),
+        (["app/bridge/bridge_files.cpp"], {**none, "load": "yes", "mac": "yes"}),
+        (["tests/bench/bench_bridge.cpp"], {**none, "load": "yes"}),
+        (["tests/app/test_bridge_session.cpp"], none),
         (["CMakeLists.txt"], everything),
         ([".github/workflows/ci.yml"], everything),
         (["tests/CMakeLists.txt"], none),
@@ -600,7 +603,7 @@ def selftest():
         ("scripts/verify.sh", FULL),
         ("LICENSE", FULL),
         (".github/workflows/ci.yml", FULL),
-        ("app/sessionbridge.cpp", FULL),
+        ("app/bridge/sessionbridge.cpp", FULL),
     ]:
         check(path, classify_path(path), want)
 
@@ -703,10 +706,10 @@ def selftest():
           (bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "J2534HealthTest.x")),
            bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "Elm327SessionTest.x"))), (True, False))
     check("an unlisted core file is full", areas("core/src/not_listed.cpp")[0], FULL)
-    check("an unlisted test file is full", areas("tests/fake_ecu.h")[0], FULL)
+    check("an unlisted test file is full", areas("tests/fakes/fake_ecu.h")[0], FULL)
     check("one unlisted path makes it full", areas("cli/log/cmd_log.cpp", "core/src/not_listed.cpp")[0], FULL)
     check("a build file makes it full", areas("cli/log/cmd_log.cpp", "cli/CMakeLists.txt")[0], FULL)
-    kind, regex, cross = areas("app/sessionbridge.cpp", "app/qml/A.qml")
+    kind, regex, cross = areas("app/bridge/sessionbridge.cpp", "app/qml/A.qml")
     check("app C++ with QML", (kind, cross, bool(re.search(regex, "QmlTest.home"))), (AREAS, False, True))
     check("the QML words come from the files", bool(qml_files(root, "elm327")), True)
 
@@ -781,7 +784,7 @@ def selftest():
     check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim/sim.cpp")[0], FULL)
     check("a script beside a build file is full", own("scripts/docs_only.py", "cli/CMakeLists.txt")[0], FULL)
     check("a script beside QML is full", own("scripts/docs_only.py", "app/qml/A.qml")[0], FULL)
-    check("a script beside a test source is full", own("scripts/docs_only.py", "tests/test_core.cpp")[0], FULL)
+    check("a script beside a test source is full", own("scripts/docs_only.py", "tests/core/test_core.cpp")[0], FULL)
     check("a script's reason", plan(["scripts/docs_only.py"], root)[1],
           "only docs, scripts and workflows with their own self-tests changed (1 file)")
     check("the text names the regex", classify_text("scripts/docs_only.py\n", root).split("\n")[2],

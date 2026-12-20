@@ -185,7 +185,7 @@ test process arms the x86 child's fake).
   `ECUIO_SUR_TEST_SPLIT_REQUEST=<n>`: the child reads the first request
   in two pieces, `n` bytes then the rest, as a byte-mode pipe may.
 - `ECUIO_FAKE_CONTROL`: names the fake's control page
-  (`tests/fake_control.h`), a named shared-memory page the test process
+  (`tests/fakes/fake_control.h`), a named shared-memory page the test process
   creates. A knob set there overrides the environment variable of the
   same name and takes effect mid-session. A test also queues received
   messages on it, with any `RxStatus`, and reads what the fake publishes

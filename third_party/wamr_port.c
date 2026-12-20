@@ -1,5 +1,5 @@
 /* File/layer: third_party/wamr_port.c | what WAMR's kept sources name in the ones left out
- * Testing: WamrBuildTest (tests/test_wamr_build.cpp); a missing one fails the link
+ * Testing: WamrBuildTest (tests/core/plugin/test_wamr_build.cpp); a missing one fails the link
  *
  * Havne's own, compiled with WAMR's objects (wamr.cmake). WAMR's sources
  * call a few functions that live in files Havne does not compile: its

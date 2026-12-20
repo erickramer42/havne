@@ -1,6 +1,6 @@
 // File/layer: cli/conversation_lines.h | havne-cli, a bound module's
 //             conversation and unlock lines (ADR-0066)
-// Testing: UNIT (tests/test_cli_unlock.cpp, CliUnlockLineTest); HARNESS
+// Testing: UNIT (tests/cli/test_cli_unlock.cpp, CliUnlockLineTest); HARNESS
 //          CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
 //          (tests/cli_consent.py unlock)
 //

@@ -85,7 +85,7 @@ typedef struct ecuio_frame {
 } ecuio_frame_t;
 
 /* Compile-time ABI pinning. C++ and C11 paths; C99 falls back to the
- * negative-array-size idiom in tests/test_c_abi.c. */
+ * negative-array-size idiom in tests/core/abi/test_c_abi.c. */
 #if defined(__cplusplus)
 static_assert(sizeof(ecuio_frame_t) == 4120, "ecuio_frame_t size is ABI: bump version if this moves");
 static_assert(offsetof(ecuio_frame_t, data) == 16, "frame data offset is ABI");

@@ -18,7 +18,7 @@
 
 #include <cstdint>
 
-/* A distribution of microseconds, log-linear like app/latencystats.h:
+/* A distribution of microseconds, log-linear like app/bridge/latencystats.h:
  * exact below 16 us, then eight buckets per power of two, so a quantile
  * reads at most 12.5 % above the true value, never below. Up to 2^24 us;
  * longer samples go in the last bucket, whose quantile is the maximum. */

@@ -10,7 +10,7 @@
 //          The floor and the timer's wait: J2534HealthTest.TheFloor*,
 //          .VxTheFloorsWaitReadsNothing
 //          The hold (Known Issue #42): UNIT: J2534HoldTest; on the fake,
-//          tests/test_j2534_hold_bus.cpp (J2534HealthTest)
+//          tests/core/transports/test_j2534_hold_bus.cpp (J2534HealthTest)
 //          The filters following the modules: J2534ModulesTest
 //          Read before a wait ends: J2534HealthTest.AReplyInTheAdapter
 //          WhenItsWaitRunsOutAnswersIt

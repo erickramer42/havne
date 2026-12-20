@@ -110,7 +110,7 @@ and held one format together with a round-trip test alone. A recording outlives 
   and about 7 s of a saturated 5 Mbit/s FD bus (about 5,500 frames/s). `ecuio_record_options_t`: `ring_bytes` 0 =
   4 MiB, `note_lines` 0 = 256; `ecuio_recorder_state_t` is 200 bytes, its `reason[128]`
   (`ECUIO_RECORDING_REASON_LEN`) the OS's reason, never a path.
-- **Cost gates** (`tests/bench_bridge*.h`): recording adds at most 75 ns a frame to the worker (`kMaxRecordedNs`);
+- **Cost gates** (`tests/bench/bench_bridge*.h`): recording adds at most 75 ns a frame to the worker (`kMaxRecordedNs`);
   `bench_bridge --record` fails a recorded looping run under 0.9 of the unrecorded one (the 10% bar) and CI's
   `--load` pair, the faster of each, under 0.66 on Linux or 0.6 elsewhere (`bench_load_judge.h`).
 - **A full ring drops, never blocks.** The count rides the next record that fits and the writer logs "the
@@ -251,7 +251,7 @@ frames carry stamps of their own (J2534 adapter clock, SocketCAN kernel time, th
   it) and refresh interval (one answer to the next, on the frames' stamps; one with a clock fallback between is
   left out and counted `interval_mixed`). The interval clock is named `adapter` (J2534), `kernel` (SocketCAN) or
   `host` (ELM327).
-- Each figure is a fixed-memory log-linear histogram (`app/latencystats.h`: eight buckets to a power of two,
+- Each figure is a fixed-memory log-linear histogram (`app/bridge/latencystats.h`: eight buckets to a power of two,
   exact below 16 microseconds, a quantile at most 12.5% high and never low, maximum exact), recorded with no
   lock and no allocation.
 - `ecuio_session_get_timing(session, &timing, rows, capacity, &count)` (`profile.h`) copies the report, readable
@@ -267,7 +267,7 @@ frames carry stamps of their own (J2534 adapter clock, SocketCAN kernel time, th
   with `t_s` as the recording's time; the CLI writes session time and its `end` line carries ISO-TP counts.
 - The surrogate holds a 1 ms timer for its life (`timeBeginPeriod`), and the J2534 and ELM327 workers' waits use
   a high-resolution waitable timer (`core/src/precise_wait.h`), so waits do not round up to Windows' 15.6 ms step.
-- The pacing model (`tests/pacing_bench.h`, `bench_pacing`, pinned by `PacingTest`) runs the real engine on a
+- The pacing model (`tests/bench/pacing_bench.h`, `bench_pacing`, pinned by `PacingTest`) runs the real engine on a
   simulated clock over the simulated ECU's timing (ADR-0046). A pacing lever ships when the model shows its gain,
   a bench (`bench_timing`) shows it loses nothing and a car run lands within 10% of the model.
 
