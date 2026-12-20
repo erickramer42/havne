@@ -676,6 +676,15 @@ void read_pass(ecuio_socketcan_transport* t, worker_state& w, int ready)
     (void)isotp_expire(w.iso, newest >= 0 ? newest : now_us(t));
 }
 
+void serve_run_lines(ecuio_session_t* s)
+{
+    ecuio_run_lines& l = s->run_lines;
+    for (uint32_t i = 0; i < l.count; ++i) {
+        std::fprintf(stderr, "socketcan: %s\n", l.text[i]);
+    }
+    l.count = 0;
+}
+
 void worker_state::follow_modules()
 {
     ::follow_modules(t, *this);
@@ -683,9 +692,7 @@ void worker_state::follow_modules()
 
 void worker_state::serve_run_lines()
 {
-    ecuio_drain_run_lines(s->run_lines, [](const char* line) {
-        std::fprintf(stderr, "socketcan: %s\n", line);
-    });
+    ::serve_run_lines(s);
 }
 
 void worker_state::send_aside()

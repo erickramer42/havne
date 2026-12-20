@@ -532,24 +532,28 @@ read_step read_pass(ecuio_j2534_transport* t, worker_state& w)
 /* A failed read is no reading, never the link's failure */
 void worker_state::serve_battery()
 {
-    ecuio_serve_battery(t->session->battery, true, [this](uint32_t* mv) {
-        uint8_t raw[4] = {};
-        uint32_t n = 0;
-        if (ecuio_j2534_ioctl(t->handle, t->channel, ECUIO_PT_IOCTL_READ_VBATT,
-                              nullptr, 0, raw, sizeof(raw), &n) != ECUIO_OK ||
-            n != sizeof(raw)) {
-            return false;
-        }
-        memcpy(mv, raw, sizeof(raw));
-        return true;
-    });
+    ecuio_battery_slot& b = t->session->battery;
+    if (b.want == b.served) {
+        return;
+    }
+    uint8_t mv[4] = {};
+    uint32_t n = 0;
+    b.got = ecuio_j2534_ioctl(t->handle, t->channel, ECUIO_PT_IOCTL_READ_VBATT,
+                              nullptr, 0, mv, sizeof(mv), &n) == ECUIO_OK &&
+            n == sizeof(mv);
+    if (b.got) {
+        memcpy(&b.mv, mv, sizeof(mv));
+    }
+    b.served = b.want;
 }
 
 void worker_state::serve_run_lines()
 {
-    ecuio_drain_run_lines(t->session->run_lines, [this](const char* line) {
-        ecuio_j2534_log_line(t->handle, line);
-    });
+    ecuio_run_lines& l = t->session->run_lines;
+    for (uint32_t i = 0; i < l.count; ++i) {
+        ecuio_j2534_log_line(t->handle, l.text[i]);
+    }
+    l.count = 0;
 }
 
 /* True when the stop was seen while waiting */
