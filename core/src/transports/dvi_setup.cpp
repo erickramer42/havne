@@ -533,6 +533,9 @@ void leave_dvi_keeping_stop(transport* t)
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
     n = dvi_set(DVI_NETWORK, DVI_SUB_API, 0, f, sizeof f);
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
+    if (t->stop.requested()) {
+        return;
+    }
     t->configured = false;
     t->binary = false;
 }

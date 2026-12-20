@@ -115,7 +115,7 @@ ecuio_status_t set_channel_filters(transport* t);
 void describe_session(transport* t, ecuio_session_info_t* info);
 bool read_battery(transport* t, uint32_t* mv);
 void leave_dvi(transport* t);
-// trap: the worker must not reset a stop the detach asked for while it ran
+// trap: keeps the detach's stop, and binary when that stop cut the leave short
 void leave_dvi_keeping_stop(transport* t);
 
 dvi_io read_into_reader(transport* t, uint32_t ms);
