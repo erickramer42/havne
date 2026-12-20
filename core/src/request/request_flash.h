@@ -308,12 +308,10 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
 }
 
 /* The identifiers read, held to the copies' before the floor */
-inline bool answered_listed(const plan& p, const run& r)
+inline bool module_answered(const plan& p, const run& r)
 {
     for (size_t i = 0; i < p.idents.size(); ++i) {
-        const ident& d = p.idents[i];
-        if (!d.values.empty() && (!r.boot_only || d.boot) &&
-            r.ident_size[i] > 0) {
+        if (r.ident_size[i] > 0) {
             return true;
         }
     }
@@ -355,7 +353,7 @@ inline void judge_identity(session_run& o)
         return;
     }
     if (o.raw_file) {
-        o.verdict = answered_listed(*o.p, r) ? identity::match : current;
+        o.verdict = module_answered(*o.p, r) ? identity::match : current;
         return;
     }
     if (o.recover || !o.restore) {
