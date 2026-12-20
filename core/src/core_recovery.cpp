@@ -177,8 +177,11 @@ void ecuio_recovery_began(ecuio_session* s, uint32_t c, const std::string& key,
 void ecuio_recovery_ran(ecuio_session* s, uint32_t c, const std::string& key,
                         const ecuio_operation::journal_began& began) noexcept
 {
+    if (began.utc == 0) {
+        return;
+    }
     for (ecuio_recovery_slot& slot : s->recovery[c]) {
-        if (key.empty() && slot.key.empty() && began.utc != 0) {
+        if (key.empty() && slot.key.empty()) {
             slot.past_floor = began;
         }
     }

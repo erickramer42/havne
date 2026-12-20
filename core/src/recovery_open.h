@@ -24,6 +24,7 @@ ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t channel,
 void ecuio_recovery_began(ecuio_session* s, uint32_t channel,
                           const std::string& key, const char* folder,
                           const ecuio_operation::journal_began& began);
+// trap: began.utc is non-zero only where open_run bounded the channel
 void ecuio_recovery_ran(ecuio_session* s, uint32_t channel,
                         const std::string& key,
                         const ecuio_operation::journal_began& began) noexcept;

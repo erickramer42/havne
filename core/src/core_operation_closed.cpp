@@ -79,7 +79,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     if (!live) {
         return;
     }
-    if (past_floor && o->channel < ECUIO_MAX_CHANNELS) {
+    if (past_floor) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         ecuio_recovery_ran(s, o->channel, o->journal_key, o->began);
     }
