@@ -28,8 +28,14 @@ LiveViewKit {
         connectMock(page)
         const chart = findChild(page, "chart")
         tryVerify(() => chart.drawn !== null && chart.drawn.panes.length > 0
-                        && page.recording.signalList.length > 0, 10000, "the mock plots a signal")
+                        && Object.keys(page.plotted).length > 0, 10000, "the mock plots a signal")
         return page
+    }
+
+    function plottedRow(page) {
+        const s = page.recording.signalList.find(r => page.plotted[r.index] === true)
+        verify(s !== undefined, "a plotted row")
+        return s
     }
 
     function paneKeys(page) {
@@ -39,7 +45,7 @@ LiveViewKit {
     function test_aSignalMovesToANewPaneAndStaysForTheVehicle() {
         Bridge.vehicleLabel = "Bench car"
         const page = plottedPage()
-        const s = page.recording.signalList[0]
+        const s = plottedRow(page)
         page.panesPart.openPaneMenu(s.index, page.chart)
         verify(page.paneMenu.count >= 2, "the menu lists By unit and New pane")
         page.panesPart.choosePane("new")
@@ -64,7 +70,7 @@ LiveViewKit {
     function test_theSeamResizesAndADoubleTapResetsIt() {
         Bridge.vehicleLabel = "Bench car"
         const page = plottedPage()
-        const s = page.recording.signalList[0]
+        const s = plottedRow(page)
         page.panesPart.openPaneMenu(s.index, page.chart)
         page.panesPart.choosePane("new")
         tryVerify(() => page.paneBoxes.length > 1, 5000, "two panes, so a seam")
@@ -106,7 +112,7 @@ LiveViewKit {
 
     function test_ThePausedChartKeepsItsPanes() {
         const page = plottedPage()
-        const s = page.recording.signalList[0]
+        const s = plottedRow(page)
         page.panesPart.openPaneMenu(s.index, page.chart)
         page.panesPart.choosePane("new")
         tryVerify(() => paneKeys(page).indexOf("own:1") >= 0, 5000, "its own pane is drawn")

@@ -65,19 +65,41 @@ Page {
         const found = /[?&]profile=([^&]+)/.exec(Bridge.currentUri)
         return found ? found[1] : Bridge.currentUri
     }
-    function withPanes(series) {
+    Instantiator {
+        id: modelRows
+        model: Bridge.signalModel
+        delegate: QtObject {
+            required property int row
+            required property string key
+            required property string name
+            required property bool isText
+            required property bool hidden
+            required property bool subscribed
+            required property bool hasValue
+            readonly property bool plotted: subscribed && !isText && !hidden && hasValue
+            onPlottedChanged: root.noteRows()
+        }
+        onObjectAdded: root.noteRows()
+        onObjectRemoved: root.noteRows()
+    }
+    function untyped(item) {
+        return item
+    }
+    function noteRows() {
+        Qt.callLater(root.readRows)
+    }
+    function readRows() {
         const rows = [], marks = {}
-        for (const s of series) {
-            const id = String(s.id)
-            const kept = viewAssign[id]
-            if (kept !== undefined)
-                s.pane = kept
-            rows.push({ index: s.row, key: id, name: s.name, isText: false })
-            marks[s.row] = true
+        for (let i = 0; i < modelRows.count; ++i) {
+            const r = root.untyped(modelRows.objectAt(i))
+            if (r === null)
+                continue
+            rows.push({ index: r.row, key: r.key, name: r.name, isText: r.isText })
+            if (r.plotted)
+                marks[r.row] = true
         }
         liveRows.signalList = rows
         plotted = marks
-        return series
     }
     ChartPanes {
         id: panesPart
@@ -132,7 +154,7 @@ Page {
             const samples = []
             for (let i = 0; i + 1 < s.samples.length; i += 2)
                 samples.push(s.samples[i] - end, s.samples[i + 1])
-            kept.push({ id: s.id, name: s.name, row: s.row, unit: s.unit, decimals: s.decimals, samples: samples })
+            kept.push({ row: s.row, unit: s.unit, decimals: s.decimals, samples: samples })
         }
         snapshotEndMs = end
         snapshotStartMs = start - end
@@ -230,7 +252,7 @@ Page {
             }
             if (!isNaN(col))
                 flush()
-            const series = { id: s.id, name: s.name, row: s.row, unit: s.unit, decimals: s.decimals, samples: picked }
+            const series = { row: s.row, unit: s.unit, decimals: s.decimals, samples: picked }
             const at = cursorSample(sp)
             if (at >= 0) {
                 series.labelValue = sp[at + 1]
@@ -336,6 +358,7 @@ Page {
     readonly property int minSpanUnits: 20
     readonly property var paneOpts: ({ max: paneLimit, minH: ChartLayout.paneMinH,
                                        shares: paneShares, ranges: paneRanges,
+                                       assign: panesPart.assignRows(),
                                        mixedLabel: qsTr("mixed") })
 
     function seriesColor(row) { return Theme.seriesColor(row) }
@@ -615,8 +638,8 @@ Page {
                 moving: pan.active
                 holds: true
                 fetch: function(widthPx) {
-                    return root.withPanes(root.paused ? root.pausedSeries(widthPx)
-                                       : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx))
+                    return root.paused ? root.pausedSeries(widthPx)
+                                       : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx)
                 }
                 onDrawnChanged: panesPart.notePanes(drawn)
                 layoutOpts: root.paused
