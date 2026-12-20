@@ -131,7 +131,7 @@ TestCase {
                 "The module refused the key for level 0x01: invalid key (0x35)")
         compare(page.unlockText(entry({ unlock: "failed", level: 1, nrc: 0, delayEndsMs: 90000 })),
                 "The module didn't take the key for level 0x01")
-        compare(page.unlockText(entry({ unlock: "lost" })), "Locked again, the session was lost")
+        compare(page.unlockText(entry({ unlock: "lost" })), "Locked again; the module locks when a session ends")
         compare(page.unlockText(entry({ unlock: "delayed", delayEndsMs: 137000 })),
                 "The module asks for a wait: 30 s")
     }
