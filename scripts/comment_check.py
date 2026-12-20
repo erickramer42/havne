@@ -171,6 +171,15 @@ def renamed(base, head):
     return {os.path.basename(p) for i in range(0, len(rows) - 2, 3) for p in rows[i + 1:i + 3]}
 
 
+def branch_renamed():
+    """the last parts of the paths the branch's own commits rename, for a staged check after a moves commit"""
+    try:
+        fork = git("merge-base", "HEAD", "origin/main").decode().strip()
+    except subprocess.CalledProcessError:
+        return set()
+    return renamed(fork, "HEAD")
+
+
 PATH = re.compile(r"[\w.-]*(?:/[\w.-]+)+")
 
 
@@ -178,8 +187,9 @@ def by_name(line, names):
     """line with each path to a renamed file cut to its last part and its spacing folded, so a line that only
     follows a moved file reads the same"""
     def cut(m):
-        last = m.group(0).rsplit("/", 1)[-1]
-        return last if last in names else m.group(0)
+        path = m.group(0).rstrip(".")
+        last = path.rsplit("/", 1)[-1]
+        return last + m.group(0)[len(path):] if last in names else m.group(0)
     return " ".join(PATH.sub(cut, line).split())
 
 
@@ -195,7 +205,7 @@ def kept(base, old, lines, names):
 def cmd_check(base, head):
     bad = 0
     added, gone = changed_lines(base, head)
-    names = renamed(base, head)
+    names = renamed(base, head) | (branch_renamed() if head is None else set())
     for path, wanted in sorted(added.items()):
         if kind(path) is None or not wanted:
             continue
