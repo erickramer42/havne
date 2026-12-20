@@ -40,6 +40,8 @@ struct knobs {
     bool atz_question = false;
     std::string dx_says;
     uint32_t also_answers = 0;
+    uint8_t pending_sid = 0;
+    uint32_t pending_ms = 0;
 };
 
 struct filter {
@@ -56,6 +58,11 @@ public:
     uint32_t entries = 0;
     uint32_t writes = 0;
     uint32_t flow_controls = 0;
+    bool held = false;
+    bool held_answered = false;
+    uint32_t leaves = 0;
+    uint32_t closed_in_dvi = 0;
+    bool left_while_held = false;
     bool in_dvi = false;
     uint8_t protocol = 0xFF;
     uint8_t baud_index = 0xFF;
@@ -68,7 +75,8 @@ public:
     {
         k = knobs{};
         sent.clear();
-        resets = entries = writes = flow_controls = 0;
+        resets = entries = writes = flow_controls = leaves = closed_in_dvi = 0;
+        held = held_answered = left_while_held = false;
         in_dvi = false;
         protocol = baud_index = 0xFF;
         net_mode = DVI_MODE_OFF;
@@ -129,6 +137,11 @@ public:
 
     size_t to_host(uint8_t* buf, size_t cap)
     {
+        if (held && !held_answered &&
+            std::chrono::steady_clock::now() >= held_until_) {
+            held_answered = true;
+            ecu_reply(held_rx_, held_answer_.data(), held_answer_.size());
+        }
         const size_t n = out_.size() < cap ? out_.size() : cap;
         if (n == 0) {
             return 0;
@@ -163,6 +176,30 @@ private:
     bool corrupted_ = false;
     bool busy_ = false;
     uint8_t answer_[4096] = {};
+    uint32_t held_rx_ = 0;
+    std::vector<uint8_t> held_answer_;
+    std::chrono::steady_clock::time_point held_until_{};
+
+    bool hold(uint32_t rx, const uint8_t* req, size_t len)
+    {
+        if (held || k.pending_sid == 0 || len == 0 || req[0] != k.pending_sid) {
+            return false;
+        }
+        held = true;
+        held_rx_ = rx;
+        size_t n = 0;
+        if (fake_ecu::answer_for(rx, req, len, -1, answer_, &n) && n > 0) {
+            held_answer_.assign(answer_, answer_ + n);
+        } else {
+            held_answer_.assign(req, req + (len < 3 ? len : 3));
+            held_answer_[0] = static_cast<uint8_t>(req[0] + 0x40);
+        }
+        held_until_ = std::chrono::steady_clock::now() +
+                      std::chrono::milliseconds(k.pending_ms);
+        const uint8_t pending[3] = {0x7F, req[0], 0x78};
+        ecu_reply(rx, pending, sizeof pending);
+        return true;
+    }
 
     void text_out(const char* s)
     {
@@ -396,6 +433,13 @@ private:
                 rx = f.f.id;
             }
         }
+        if (m.len == 6 && m.body[4] == 0x10 && m.body[5] == 0x01) {
+            ++leaves;
+            left_while_held = left_while_held || (held && !held_answered);
+        }
+        if (rx != 0 && tx_framing && hold(rx, m.body + 4, m.len - 4)) {
+            return;
+        }
         size_t n = 0;
         if (rx == 0 || !tx_framing ||
             !fake_ecu::answer_for(rx, m.body + 4, m.len - 4, -1, answer_,
@@ -510,6 +554,9 @@ inline void port_close(void*)
 {
     port_state& s = state();
     std::lock_guard<std::mutex> g(s.lock);
+    if (s.open && s.a.in_dvi) {
+        ++s.a.closed_in_dvi;
+    }
     s.open = false;
 }
 

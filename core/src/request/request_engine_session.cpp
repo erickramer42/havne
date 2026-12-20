@@ -184,9 +184,11 @@ int64_t ecuio_engine_session_next_us(const ecuio_request_engine* e,
         return INT64_MAX;
     }
     int64_t at = ch.next_send_us;
-    if (ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
-        ch.last_sent_us + e->keepalive_us > at) {
-        at = ch.last_sent_us + e->keepalive_us;
+    if (ch.session_step == ECUIO_SESSION_STATE_ENTERED) {
+        const int64_t keep = ch.last_sent_us + e->keepalive_us;
+        if (keep > at || ecuio_engine_keepalive_passes_floor(e, ch)) {
+            at = keep;
+        }
     }
     const int64_t held = ecuio_engine_key_held_until(e, ch);
     return held > at ? held : at;
@@ -248,17 +250,33 @@ bool ecuio_engine_session_entry_due(ecuio_request_engine* e, uint32_t c,
                                      ch.session_asked);
 }
 
-bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
-                                int64_t now_us)
+namespace {
+
+bool keepalive_free(const ecuio_request_engine* e,
+                    const ecuio_engine_channel& ch)
 {
-    const ecuio_engine_channel& ch = e->chans[c];
     const bool write_unsettled = ch.talk.kind == ecuio_talk_kind::write &&
                                  ch.talk.result.end != ecuio_talk_end::none;
     return ecuio_engine_session_sub(ch) != 0 && !ch.taken &&
            !e->closing_quiet && !write_unsettled &&
-           ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
+           ch.session_step == ECUIO_SESSION_STATE_ENTERED;
+}
+
+}
+
+bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
+                                int64_t now_us)
+{
+    const ecuio_engine_channel& ch = e->chans[c];
+    return keepalive_free(e, ch) &&
            now_us - ch.last_sent_us >= e->keepalive_us &&
            ecuio_engine_session_fill(e, c, ECUIO_TESTER_PRESENT, 0x00);
+}
+
+bool ecuio_engine_keepalive_passes_floor(const ecuio_request_engine* e,
+                                         const ecuio_engine_channel& ch)
+{
+    return keepalive_free(e, ch) && !ecuio_engine_obd_holds(ch);
 }
 
 bool ecuio_engine_loss_abandons(ecuio_engine_channel& ch, int64_t now_us)

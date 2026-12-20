@@ -158,6 +158,7 @@ ecuio_status_t enter(transport* t)
     const size_t n = dvi_reboot(reboot, 3);
     reboot[n] = '\r';
     log_hex(t, ">", reboot, n);
+    t->binary = false;
     if (!write_all(t, reboot, n + 1) ||
         drain_quiet(t, DVI_QUIET_MS) == dvi_io::failed) {
         return ECUIO_ERR_LOAD_FAILED;
@@ -199,6 +200,7 @@ ecuio_status_t enter(transport* t)
         return refuse_entry(t, "DXDP1", e, dx, "OK");
     }
     t->reader.clear();
+    t->binary = true;
     elm327_log_write(t->log, "DVI is on: the stream is binary frames");
     return ECUIO_OK;
 }
@@ -514,16 +516,24 @@ void describe_session(transport* t, ecuio_session_info_t* info)
 
 void leave_dvi(transport* t)
 {
-    if (!t->port_open || !t->configured) {
+    if (!t->port_open || !t->binary) {
         return;
     }
     t->stop.reset();
+    leave_dvi_keeping_stop(t);
+}
+
+void leave_dvi_keeping_stop(transport* t)
+{
+    if (!t->port_open || !t->binary) {
+        return;
+    }
     uint8_t f[8];
     size_t n = dvi_set(DVI_NETWORK, DVI_SUB_MODE, DVI_MODE_OFF, f, sizeof f);
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
     n = dvi_set(DVI_NETWORK, DVI_SUB_API, 0, f, sizeof f);
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
     t->configured = false;
+    t->binary = false;
 }
-
 }

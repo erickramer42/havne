@@ -51,6 +51,7 @@ struct ecuio_dvi_transport {
     bool port_open = false;
 
     bool configured = false;
+    bool binary = false;
 
     bool listen_only = false;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
@@ -79,6 +80,8 @@ struct ecuio_dvi_transport {
     bool acked = false;
     bool write_failed = false;
     uint32_t matched = 0;
+    uint32_t leave_c = UINT32_MAX;
+    bool left = false;
     bool extended_noted = false;
 
     std::unique_ptr<uint8_t[]> out;
@@ -112,6 +115,8 @@ ecuio_status_t set_channel_filters(transport* t);
 void describe_session(transport* t, ecuio_session_info_t* info);
 bool read_battery(transport* t, uint32_t* mv);
 void leave_dvi(transport* t);
+// trap: the worker must not reset a stop the detach asked for while it ran
+void leave_dvi_keeping_stop(transport* t);
 
 dvi_io read_into_reader(transport* t, uint32_t ms);
 bool write_all(transport* t, const uint8_t* data, size_t n);

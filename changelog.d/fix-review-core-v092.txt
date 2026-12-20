@@ -1,0 +1,6 @@
+### Fixed
+- A `?gap=` longer than the keep-alive no longer lets a diagnostic session run out: the `3E 00` goes at its time and the gap still paces the reads.
+- A `dvi://` connect or reconnect that fails after the adapter entered DVI takes it back to text, so `elm327://` on the same adapter works without a power cycle.
+- A `dvi://` close waits for a request still out, or answered `7F xx 78`, to end before it sends `10 01`, as J2534 and SocketCAN do.
+- A DID read of a module a flash left part-written is refused, and no longer blocks every later DID read in the session.
+- On Linux, a close no longer waits up to 15 s for a Bluetooth serial port (`/dev/rfcommN`) that is still connecting.

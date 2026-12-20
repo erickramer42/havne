@@ -110,6 +110,9 @@ bool ecuio_engine_session_entry_due(ecuio_request_engine* e, uint32_t c,
 bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
                                 int64_t now_us);
 
+bool ecuio_engine_keepalive_passes_floor(const ecuio_request_engine* e,
+                                         const ecuio_engine_channel& ch);
+
 bool ecuio_engine_loss_abandons(ecuio_engine_channel& ch, int64_t now_us);
 
 void ecuio_engine_reentry_refused(ecuio_engine_channel& ch,
@@ -167,5 +170,15 @@ int64_t ecuio_engine_leave_wait_until(const ecuio_request_engine* e,
                                       int64_t start_us);
 
 bool ecuio_engine_pending_out(const ecuio_request_engine* e);
+
+inline bool ecuio_engine_ends_leave(const uint8_t* p, size_t len)
+{
+    if (len >= 2 && p[0] == ECUIO_SESSION_CONTROL + 0x40 &&
+        p[1] == ECUIO_SESSION_DEFAULT) {
+        return true;
+    }
+    return len >= 3 && p[0] == ECUIO_NEGATIVE_RESPONSE &&
+           p[1] == ECUIO_SESSION_CONTROL && p[2] != ECUIO_NRC_RESPONSE_PENDING;
+}
 
 #endif

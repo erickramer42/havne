@@ -1,6 +1,7 @@
 #include "ecuio/core.h"
 #include "did_split.h"
 #include "error_detail.h"
+#include "part_written.h"
 #include "request/request_talk.h"
 #include "session.h"
 
@@ -64,6 +65,9 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
     const ecuio_status_t refused = refuse_read(*read, modules);
     if (refused != ECUIO_OK) {
         return refused;
+    }
+    if (ecuio_module_part_written(session, read->channel)) {
+        return ecuio_refuse_part_written(session, read->channel);
     }
     ecuio_did_read_slot& d = session->did_read;
     std::lock_guard<std::mutex> lock(d.mutex);

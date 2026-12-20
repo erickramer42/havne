@@ -681,6 +681,9 @@ TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)
     EXPECT_NE(why.find("34 02 15"), std::string::npos) << why;
     EXPECT_NE(why.find("07"), std::string::npos) << why;
     EXPECT_FALSE(fake_dvi::state().open);
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_FALSE(a.in_dvi) << "left in binary frames, ELM327's ATZ fails";
+    });
 }
 
 TEST_F(DviSessionTest, ASilentAdapterIsRefusedWithinTheReplyWait)
@@ -716,6 +719,32 @@ TEST_F(DviSessionTest, TheCloseTurnsTheNetworkOffAndLeavesDvi)
     EXPECT_FALSE(fake_dvi::state().open);
 }
 
+TEST_F(DviSessionTest, TheCloseReadsAPendingRequestsAnswerBeforeIts1001)
+{
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&session=03&"
+                               "identify=0&diagnose=0")),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        fake([](fake_dvi::adapter& a) {
+            a.k.pending_sid = 0x22;
+            a.k.pending_ms = 400;
+        });
+        s.start();
+        ASSERT_TRUE(wait_for(
+            [&] { return fake([](fake_dvi::adapter& a) { return a.held; }); },
+            10000))
+            << "the read never went out";
+    }
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_TRUE(a.held_answered);
+        EXPECT_EQ(a.leaves, 1u);
+        EXPECT_FALSE(a.left_while_held)
+            << "10 01 went out before the answer to the request answered 78";
+    });
+}
+
 TEST_F(DviSessionTest, AWriteTheAdapterRefusesFailsTheLinkUntilOneIsTaken)
 {
     Session s;
@@ -744,6 +773,32 @@ TEST_F(DviSessionTest, ADroppedPortIsReopenedAndEnteredAgain)
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") > before; }, 10000));
     EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.entries; }), 2u)
         << "the entry and the setup ran again on the reopened port";
+}
+
+TEST_F(DviSessionTest, AReopenedPortWhoseSetupFailsLeavesDviBeforeItCloses)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
+    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    const uint32_t before =
+        fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; });
+    fake([](fake_dvi::adapter& a) {
+        a.k.refuse_sub = DVI_SUB_BAUD;
+        a.k.dropped = false;
+    });
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return fake([](fake_dvi::adapter& a) { return a.entries; }) >= 3;
+        },
+        20000))
+        << "the worker never retried the refused setup";
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; }),
+              before)
+        << "a failed reconnect closed the port in binary frames";
 }
 
 TEST_F(DviSessionTest, AFrameWithAWrongChecksumIsSkippedNotBelieved)

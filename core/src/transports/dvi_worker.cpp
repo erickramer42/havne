@@ -35,6 +35,9 @@ void deliver(transport* t, uint32_t id, const uint8_t* data, size_t len)
             ecuio_conversations_frame(t->session, &t->engine, c, frame.data,
                                       frame.data_length);
         }
+        if (c == t->leave_c && ecuio_engine_ends_leave(data, len)) {
+            t->left = true;
+        }
         ++t->matched;
         return;
     }
@@ -191,6 +194,7 @@ bool setup_pass(transport* t, worker_state& w)
         return false;
     }
     if (!ready) {
+        leave_dvi_keeping_stop(t);
         close_port(t);
     }
     link_on_read(w.h, !ready, false, false);
@@ -335,13 +339,30 @@ void leave_sessions(transport* t)
     if (!t->configured || !t->port_open || t->listen_only) {
         return;
     }
+    ecuio_request_engine& e = t->engine;
+    ecuio_request q[ECUIO_MAX_CHANNELS];
+    bool leave[ECUIO_MAX_CHANNELS] = {};
+    bool any = false;
     for (uint32_t c = 0; c < t->chan_count; ++c) {
-        ecuio_request q;
-        if (!ecuio_engine_session_leave(&t->engine, c, &q)) {
+        leave[c] = ecuio_engine_session_leave(&e, c, &q[c]);
+        any = any || leave[c];
+    }
+    if (!any && !ecuio_engine_pending_out(&e)) {
+        return;
+    }
+    const int64_t start = now_us(t);
+    while (ecuio_engine_leave_wait_until(&e, leave, start) > now_us(t)) {
+        if (read_into_reader(t, DVI_READ_SLICE_MS) == dvi_io::failed) {
+            return;
+        }
+        pump(t);
+    }
+    for (uint32_t c = 0; c < t->chan_count; ++c) {
+        if (!leave[c]) {
             continue;
         }
-        const size_t len = std::min<size_t>(q.len, sizeof(q.bytes));
-        const size_t n = dvi_write_frame(t->tx_ids[c], q.bytes, len,
+        const size_t len = std::min<size_t>(q[c].len, sizeof(q[c].bytes));
+        const size_t n = dvi_write_frame(t->tx_ids[c], q[c].bytes, len,
                                          t->out.get(), t->out_cap);
         elm327_log_write(t->log,
                          "the close returns %X to the default session (10 01)",
@@ -349,15 +370,18 @@ void leave_sessions(transport* t)
         if (n == 0 || !write_all(t, t->out.get(), n)) {
             return;
         }
-        t->matched = 0;
+        t->leave_c = c;
+        t->left = false;
         const auto by = std::chrono::steady_clock::now() +
                         std::chrono::milliseconds(DVI_LEAVE_MS);
-        while (t->matched == 0 && std::chrono::steady_clock::now() < by) {
+        while (!t->left && std::chrono::steady_clock::now() < by) {
             if (read_into_reader(t, DVI_READ_SLICE_MS) == dvi_io::failed) {
+                t->leave_c = UINT32_MAX;
                 return;
             }
             pump(t);
         }
+        t->leave_c = UINT32_MAX;
     }
 }
 
