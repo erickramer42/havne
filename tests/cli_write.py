@@ -642,6 +642,16 @@ def refusals_case(c):
         plugin=c.kernel_close)
     if code != 2 or rows or "--keep-codes can't keep them" not in err:
         return f"refusals, a plan that clears: exit {code} {rows!r} {err!r}"
+    sha = ["--image", sha_of(c.raw)]
+    for command, extra, words in (
+            ("flash", ["--file", c.raw], "flash --file needs the file's SHA-256"),
+            ("flash", ["--file", c.raw] + sha + ["--own-restore", c.raw],
+             "--own-restore takes no file"),
+            ("flash", ["--raw", c.raw] + sha, "flash names your file with --file"),
+            ("restore", ["--file", c.raw] + sha, "--file is flash's")):
+        code, rows, err = c.write(command, extra)
+        if code != 2 or rows or words not in err:
+            return f"refusals, {command} {extra!r}: exit {code} {rows!r} {err!r}"
     return None
 
 
