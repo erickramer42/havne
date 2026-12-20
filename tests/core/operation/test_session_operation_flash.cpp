@@ -112,6 +112,8 @@ CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
                   (ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE),
               0u)
         << "nothing was answered erased or written";
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_PAST_FLOOR, 0u)
+        << "ended with the gate still passed: nothing left to refuse";
     EXPECT_EQ(v.words, held(" (the module refused a request, code 22)"));
     EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
