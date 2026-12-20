@@ -194,6 +194,7 @@ bool setup_pass(transport* t, worker_state& w)
         return false;
     }
     if (!ready) {
+        leave_dvi_keeping_stop(t);
         close_port(t);
     }
     link_on_read(w.h, !ready, false, false);

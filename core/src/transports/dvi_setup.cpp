@@ -520,6 +520,14 @@ void leave_dvi(transport* t)
         return;
     }
     t->stop.reset();
+    leave_dvi_keeping_stop(t);
+}
+
+void leave_dvi_keeping_stop(transport* t)
+{
+    if (!t->port_open || !t->binary) {
+        return;
+    }
     uint8_t f[8];
     size_t n = dvi_set(DVI_NETWORK, DVI_SUB_MODE, DVI_MODE_OFF, f, sizeof f);
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
@@ -528,5 +536,4 @@ void leave_dvi(transport* t)
     t->configured = false;
     t->binary = false;
 }
-
 }

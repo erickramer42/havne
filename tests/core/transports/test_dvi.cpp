@@ -775,6 +775,32 @@ TEST_F(DviSessionTest, ADroppedPortIsReopenedAndEnteredAgain)
         << "the entry and the setup ran again on the reopened port";
 }
 
+TEST_F(DviSessionTest, AReopenedPortWhoseSetupFailsLeavesDviBeforeItCloses)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
+    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    const uint32_t before =
+        fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; });
+    fake([](fake_dvi::adapter& a) {
+        a.k.refuse_sub = DVI_SUB_BAUD;
+        a.k.dropped = false;
+    });
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return fake([](fake_dvi::adapter& a) { return a.entries; }) >= 3;
+        },
+        20000))
+        << "the worker never retried the refused setup";
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; }),
+              before)
+        << "a failed reconnect closed the port in binary frames";
+}
+
 TEST_F(DviSessionTest, AFrameWithAWrongChecksumIsSkippedNotBelieved)
 {
     fake([](fake_dvi::adapter& a) { a.k.bad_checksum_once = true; });

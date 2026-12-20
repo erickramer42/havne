@@ -58,7 +58,6 @@ bool ecuio_engine_due_lead(ecuio_request_engine* e, uint32_t c,
         return true;
     }
     (void)ecuio_talk_key_lapsed(ch.talk, ch.key, now_us);
-    ch.keepalive_under_floor = false;
     if (now_us < ecuio_engine_floor_us(ch)) {
         const bool keep = ecuio_engine_keepalive_passes_floor(e, ch) &&
                           now_us - ch.last_sent_us >= e->keepalive_us &&
@@ -524,6 +523,8 @@ int32_t ecuio_engine_due_obd(ecuio_request_engine* e, uint32_t c)
 int32_t ecuio_engine_due(ecuio_request_engine* e, uint32_t c,
                          int64_t now_us)
 {
+    // trap: a flag left by an unsent pick would let a later ONCE skip the gap
+    e->chans[c].keepalive_under_floor = false;
     if (e->chans[c].part_written) {
         return ECUIO_ENGINE_NONE;
     }
@@ -574,6 +575,7 @@ int32_t ecuio_engine_due(ecuio_request_engine* e, uint32_t c,
 int32_t ecuio_engine_due_session(ecuio_request_engine* e, uint32_t c,
                                  int64_t now_us)
 {
+    e->chans[c].keepalive_under_floor = false;
     const ecuio_engine_channel& ch = e->chans[c];
     if (ch.part_written || ch.outstanding != ECUIO_ENGINE_NONE ||
         now_us < ch.next_send_us || !ecuio_engine_module_open(ch) ||

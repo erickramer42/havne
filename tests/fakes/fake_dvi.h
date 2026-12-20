@@ -61,6 +61,7 @@ public:
     bool held = false;
     bool held_answered = false;
     uint32_t leaves = 0;
+    uint32_t closed_in_dvi = 0;
     bool left_while_held = false;
     bool in_dvi = false;
     uint8_t protocol = 0xFF;
@@ -74,7 +75,7 @@ public:
     {
         k = knobs{};
         sent.clear();
-        resets = entries = writes = flow_controls = leaves = 0;
+        resets = entries = writes = flow_controls = leaves = closed_in_dvi = 0;
         held = held_answered = left_while_held = false;
         in_dvi = false;
         protocol = baud_index = 0xFF;
@@ -553,6 +554,9 @@ inline void port_close(void*)
 {
     port_state& s = state();
     std::lock_guard<std::mutex> g(s.lock);
+    if (s.open && s.a.in_dvi) {
+        ++s.a.closed_in_dvi;
+    }
     s.open = false;
 }
 

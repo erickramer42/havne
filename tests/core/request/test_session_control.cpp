@@ -171,6 +171,36 @@ CASE_ROW(several_held, a_gap_past_s3_keeps_the_session_and_its_pace,
         << "the 6 s gap still paces the reads";
 }
 
+CASE_ROW(several_held, an_unsent_keepalive_pick_leaves_the_next_send_its_gap,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    uds_engine(&e);
+    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
+    e.gap_us = 6000 * kMs;
+    Ecu ecu;
+    const Responder respond = [&](const Bytes& q) { return ecu(q); };
+    ecuio_engine_channel& ch = e.chans[0];
+    int64_t now = 0;
+    bool under = false;
+    while (!under && now < 30000 * kMs) {
+        if (ch.outstanding == ECUIO_ENGINE_NONE &&
+            now < ecuio_engine_floor_us(ch)) {
+            under = ecuio_engine_due(&e, 0, now) == ECUIO_ENGINE_ONCE &&
+                    ch.keepalive_under_floor;
+        }
+        if (!under) {
+            (void)step(&e, 0, &now, respond);
+        }
+    }
+    ASSERT_TRUE(under) << "no keep-alive came due under the floor";
+    now = (std::max)(ecuio_engine_floor_us(ch), ch.next_send_us);
+    ASSERT_EQ(ecuio_engine_due_session(&e, 0, now), ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, now);
+    EXPECT_EQ(ch.next_send_us, now + e.gap_us)
+        << "the first pick's flag let this send skip the gap";
+}
+
 CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
          no_fixture)
 {
