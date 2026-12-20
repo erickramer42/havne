@@ -123,6 +123,14 @@ def test_your_file_is_flashed_on_a_car_link_and_recovered_by_it(kit):
         assert (written.end, written.sectors) == ("written", 2), written.words
         assert written.checks & havne.c.ECUIO_OPERATION_CHECK_OWN_RESTORE
         assert not written.checks & havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+        with pytest.raises(havne.Error) as swapped:
+            s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                    own_restore=kit["raw"], own_sha256="0" * 64, **WORDS)
+        assert swapped.value.name == "INVALID_ARGUMENT", swapped.value.detail
+        assert "your restore file's SHA-256 isn't the one named" in swapped.value.detail
+        with pytest.raises(ValueError, match="takes that file by its path alone"):
+            s.flash(FLASH, kit["folder"], own_restore=kit["raw"], own_sha256=sha, **WORDS)
+        assert s.recoveries()[0].state == "none", "nothing was asked of the module"
         with pytest.raises(havne.Error) as unpinned:
             s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
         assert unpinned.value.name == "NOT_IMPLEMENTED", unpinned.value.detail

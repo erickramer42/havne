@@ -437,7 +437,7 @@ class _Run:
         restore of your own (a copy you made, or a file of your own) is
         optional: own_restore=True journals that you hold one (none records
         no restore word), or a path names its raw file (the plan's images end
-        to end), held to own_sha256= where given"""
+        to end), held to own_sha256= where given with file="""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
@@ -446,6 +446,9 @@ class _Run:
             own_file = os.fspath(own_restore)
         if (file is None) != (sha256 is None):
             raise ValueError("file= and sha256= go together: the file and its SHA-256")
+        if own_sha256 is not None and (own_file is None or file is None):
+            raise ValueError("own_sha256= holds your restore file beside file=: a flash of "
+                             "the plan's images takes that file by its path alone")
         if file is not None:
             return self._file(plan, folder, file, sha256, flags, own_file, own_sha256)
         if own_file is not None:
