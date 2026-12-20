@@ -1,0 +1,2 @@
+### Fixed
+- Diagnostics' count of unanswered recoveries now resets with the session, and Home's Recover is disabled while Diagnostics can't operate, like the held band's.

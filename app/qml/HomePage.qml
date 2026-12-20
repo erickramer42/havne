@@ -20,6 +20,7 @@ Rectangle {
     property var vehicles: ({})
     property var journals: JSON.parse(JSON.stringify(Bridge.operation.journals))
     property var storePlugins: []
+    property bool canRecover: true
     onRecentsChanged: tapped = ""
     onVehicleUriChanged: tapped = ""
 
@@ -301,6 +302,7 @@ Rectangle {
                 vehicles: home.vehicles
                 plugins: home.storePlugins
                 connected: Bridge.connected
+                canRecover: home.canRecover
                 onRecoverRequested: j => home.recoverRequested(j)
             }
 

@@ -55,6 +55,8 @@ Page {
             root.confirmingModule = -1
             root.operating = null
             root.unlockWords = ({})
+            root.recoverNoAnswers = 0
+            root.recoverEcu = ""
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false

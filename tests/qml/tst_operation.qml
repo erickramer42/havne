@@ -679,6 +679,26 @@ TestCase {
         compare(page.recoverNoAnswers, 0)
     }
 
+    function test_theUnansweredRecoveryCountEndsWithTheSession() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        Bridge.operation.ended("no_answer", "")
+        Bridge.operation.ended("no_answer", "")
+        compare(page.recoverNoAnswers, 2)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "no session")
+        compare(page.recoverNoAnswers, 0)
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        compare(page.recoverNoAnswers, 0)
+        verify(!find(page, "recoveryRetry").visible)
+    }
+
     function test_theBenchPackageIsTheJournalOfTheModuleOrThePickedCandidate() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         compare(Harness.connectNow("mock://demo"), "")
