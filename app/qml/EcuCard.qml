@@ -112,7 +112,9 @@ Rectangle {
             objectName: "unlockState"
             visible: text !== ""
             text: card.host.unlockText(card.conversation)
-            color: card.conversation !== null && card.conversation.unlock === "unlocked" ? Theme.success : Theme.warning
+            color: card.conversation === null ? Theme.warning
+                 : card.conversation.unlock === "unlocked" ? Theme.success
+                 : card.conversation.unlock === "lost" ? Theme.textDim : Theme.warning
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }

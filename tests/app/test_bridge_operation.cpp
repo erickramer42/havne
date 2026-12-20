@@ -17,8 +17,10 @@
 #include <QThread>
 
 #include <utility>
+#include <vector>
 
 #include "bridge/sessionbridge.h"
+#include "ecuio/dump.h"
 #include "bridge_support.h"
 
 #ifdef _WIN32
@@ -343,6 +345,52 @@ TEST(BridgeTest, AFlashCanceledBeforeItsFirstEraseEndsCleanAndHoldsNothing)
     EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
 }
 
+TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "100");
+    QObject scope;
+    std::vector<bool> held;
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (ok && held.empty()) {
+                             held.push_back(r.op()->stopForClose());
+                         }
+                     });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "canceled");
+    EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
+    FakeEnvArm pending("ECUIO_FAKE_PENDING", "1");
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (!ok || held.size() != 1) {
+                             return;
+                         }
+                         const auto erase_out = [&]() {
+                             ecuio_operation_state_t s{};
+                             s.struct_size = sizeof s;
+                             ecuio_session_get_operation(
+                                 r.op()->sessionForTesting(), &s);
+                             return (s.checks &
+                                     (ECUIO_OPERATION_CHECK_PAST_FLOOR |
+                                      ECUIO_OPERATION_CHECK_ERASED)) ==
+                                    ECUIO_OPERATION_CHECK_PAST_FLOOR;
+                         };
+                         for (int i = 0; i < 4000 && !erase_out(); ++i) {
+                             QThread::msleep(5);
+                         }
+                         ASSERT_TRUE(erase_out()) << "the first erase is out";
+                         EXPECT_FALSE(r.op()->writing()) << "no poll since";
+                         held.push_back(r.op()->stopForClose());
+                     });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "written");
+    EXPECT_EQ(held, (std::vector<bool>{false, true}));
+}
+
 TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
 {
     Running r;
@@ -545,7 +593,8 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
         if (!startSeen && r.op()->running()) {
             startSeen = true;
-            EXPECT_TRUE(r.op()->writing()) << "a flash's start asks first";
+            EXPECT_FALSE(r.op()->writing())
+                << "a flash's start holds no close before its first erase";
         }
         if (!askedWriting && r.op()->state().value("phase").toString() ==
                                  QLatin1String("writing")) {
@@ -735,6 +784,21 @@ TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
 
     CopyAnswer a = copyAnswerOf(op, [&]() { op->verifyCopy(name); });
     EXPECT_TRUE(a.ok) << a.words.toStdString();
+    {
+        const QByteArray path =
+            QDir(OperationFlow::folder()).filePath(name).toUtf8();
+        ecuio_dump_t* d = nullptr;
+        ASSERT_EQ(ecuio_dump_open(path.constData(), &d), ECUIO_OK);
+        ecuio_dump_info_t info{};
+        info.struct_size = sizeof info;
+        ASSERT_EQ(ecuio_dump_get_info(d, &info), ECUIO_OK);
+        ecuio_dump_close(d);
+        const QByteArray image(reinterpret_cast<const char*>(info.image_sha256),
+                               32);
+        EXPECT_TRUE(a.words.endsWith(QStringLiteral(". Image ") +
+                                     QString::fromLatin1(image.toHex())))
+            << a.words.toStdString();
+    }
 
     QTemporaryDir out;
     const QUrl to = QUrl::fromLocalFile(out.filePath(QStringLiteral("kept")));

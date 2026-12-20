@@ -2645,12 +2645,6 @@
    "type": "ThemedButton",
    "file": "WriteQuestion.qml",
    "objectName": "writeKeep"
-  },
-  {
-   "name": "Write leave",
-   "type": "ThemedButton",
-   "file": "WriteQuestion.qml",
-   "objectName": "writeLeave"
   }
  ]
 }

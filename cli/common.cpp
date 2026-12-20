@@ -121,8 +121,9 @@ void install_handlers(bool secondEnds)
     std::memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;
     sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, nullptr);
-    sigaction(SIGTERM, &sa, nullptr);
+    for (int n : {SIGINT, SIGTERM, SIGHUP, SIGQUIT}) {
+        sigaction(n, &sa, nullptr);
+    }
     // A closed pipe is a failed write (EPIPE), which ends the stream
     signal(SIGPIPE, SIG_IGN);
 #endif

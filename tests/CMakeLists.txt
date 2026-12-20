@@ -1020,6 +1020,8 @@ if(TARGET havne-cli)
         set(_write_modes keyoff_words,unread,refusals,raw)
         if(WIN32)
             set(_write_modes written,restore,corrupt,read_back,read_silent,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
+        else()
+            set(_write_modes ${_write_modes},hangup)
         endif()
         if(_app_j2534)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash

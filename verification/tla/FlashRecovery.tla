@@ -548,6 +548,17 @@ WrittenEndsDone ==
 
 CancelBeforeFloor == run.result = "canceled" => ~run.sent
 
+\* ECUIO_OPERATION_CHECK_PAST_FLOOR (core_operation.cpp
+\* ecuio_session_get_operation, operation_session.h refuses_cancel): the
+\* gate passed and not yet opened again, which request_flash.h flash_finish
+\* does once a whole write's journal is flushed. The app, havne-cli and
+\* Python hold a close while it is set (or cancel_clean is refused); a
+\* close while it is clear strands no module this run began to write.
+HoldBit == Live /\ run.gate = "passed"
+           /\ ~(FlashWhole /\ (~jw.busy \/ jw.failed))
+
+ClearBitCloseIsClean == (Live /\ ~HoldBit) => (FlashWhole \/ ~PastFloor)
+
 NoProtectedWrite == prot = "O"
 
 WireInMap == ~wireOut

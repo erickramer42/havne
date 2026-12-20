@@ -314,6 +314,11 @@ def test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it(kit, monkeypatch):
         assert (done.end, done.sectors_done) == ("written", 2), done.words
 
 
+def erase_out(s):
+    return (s.checks & havne.c.ECUIO_OPERATION_CHECK_PAST_FLOOR and
+            not s.checks & havne.c.ECUIO_OPERATION_CHECK_ERASED)
+
+
 def test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_end(kit):
     with fake(kit, **SLOW) as s:
         run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
@@ -322,11 +327,7 @@ def test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_e
             warnings.simplefilter("error")
             with pytest.raises(TimeoutError, match="still unlocking"):
                 run.wait(0)
-            until("the first erase is unanswered", lambda: run.state().phase == "erasing")
-            assert not run.state().checks & havne.c.ECUIO_OPERATION_CHECK_ERASED
-            with pytest.raises(TimeoutError, match="still erasing"):
-                run.wait(0)
-        until("the flash is writing", lambda: run.state().phase == "writing")
+        until("the first erase is out, unanswered", lambda: erase_out(run.state()))
         with pytest.warns(havne.WriteHeldWarning, match=HELD), \
                 pytest.raises(TimeoutError, match=r"waited for its end \(written, 2 of 2"):
             run.wait(0)
@@ -381,9 +382,16 @@ run = s.flash("flash-code", folder, own_restore=True, parked=True, battery_suppo
               may_unlock=True)
 """
 TERMINATE = STARTED + """
+def reached(s):
+    if phase != "erase_out":
+        return s.phase == phase
+    c = havne.c
+    return (s.checks & c.ECUIO_OPERATION_CHECK_PAST_FLOOR and
+            not s.checks & c.ECUIO_OPERATION_CHECK_ERASED)
 def send():
-    while run.state().phase != phase:
+    while not reached(run.state()):
         time.sleep(0.01)
+    threading.Thread(target=time.sleep, args=(4,), daemon=False).start()
     signal.raise_signal(getattr(signal, stop))
 threading.Thread(target=send, daemon=True).start()
 run.wait(60)
@@ -413,17 +421,33 @@ def spawn(kit, script, phase, stop):
                           capture_output=True, text=True, timeout=120)
 
 
-@pytest.mark.parametrize("stop", [s for s in STOPS if s != "SIGINT"])
-@pytest.mark.parametrize("phase", ["unlocking", "writing"])
-def test_a_terminate_signal_is_held_like_ctrl_c_only_past_the_first_erase(kit, stop, phase):
+def journal_state(kit):
+    from havne import _ecuio as e
+    from havne._core import lib
+
+    journal = e.ecuio_journal_entry_t()
+    journal.struct_size = ctypes.sizeof(journal)
+    if lib.ecuio_journal_get(str(kit["folder"]).encode(), 0,
+                             ctypes.byref(journal)) != e.ECUIO_OK:
+        return None
+    return journal.state
+
+
+ENDING = [s for s in ("SIGTERM", "SIGBREAK", "SIGHUP", "SIGQUIT") if hasattr(signal, s)]
+
+
+@pytest.mark.parametrize("stop", ENDING)
+@pytest.mark.parametrize("phase", ["unlocking", "erase_out"])
+def test_a_terminate_signal_stops_a_flash_before_its_first_erase_and_is_held_past_it(
+        kit, stop, phase):
     done = spawn(kit, TERMINATE, phase, stop)
     assert "not ended" not in done.stdout, done.stderr
-    if phase == "writing":
-        assert done.returncode == 128 + getattr(signal, stop), done.stderr
+    assert done.returncode == 128 + getattr(signal, stop), done.stderr
+    if phase == "erase_out":
         assert "WriteHeldWarning" in done.stderr and written_journal(kit), done.stderr
     else:
-        assert done.returncode not in (0, 1, 128 + getattr(signal, stop)), done.stderr
         assert "WriteHeldWarning" not in done.stderr
+        assert journal_state(kit) in (None, havne.c.ECUIO_JOURNAL_READY), done.stderr
 
 
 def test_a_terminate_signal_held_by_the_close_at_exit_is_not_sent_again(kit):

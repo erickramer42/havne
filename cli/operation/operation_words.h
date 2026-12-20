@@ -73,12 +73,14 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_READ_BACK, "read_back"},
     {ECUIO_OPERATION_CHECK_ERASED, "erased"},
     {ECUIO_OPERATION_CHECK_WROTE, "wrote"},
+    {ECUIO_OPERATION_CHECK_PAST_FLOOR, "past_floor"},
 };
 
 constexpr bool dump_bit_is_phase(uint32_t bit)
 {
     return bit == ECUIO_OPERATION_CHECK_ERASED ||
-           bit == ECUIO_OPERATION_CHECK_WROTE;
+           bit == ECUIO_OPERATION_CHECK_WROTE ||
+           bit == ECUIO_OPERATION_CHECK_PAST_FLOOR;
 }
 
 constexpr char kIgnitionOffWords[] =
@@ -102,11 +104,11 @@ constexpr char kPastFloorWords[] =
     "past the point of no return: the write runs to its end; recover the "
     "module if it fails";
 
-inline bool write_past_floor(uint32_t phase)
+inline bool write_past_floor(const ecuio_operation_state_t& s)
 {
-    return phase == ECUIO_OPERATION_PHASE_ERASING ||
-           phase == ECUIO_OPERATION_PHASE_WRITING ||
-           phase == ECUIO_OPERATION_PHASE_VERIFYING;
+    return (s.checks &
+            (ECUIO_OPERATION_CHECK_PAST_FLOOR | ECUIO_OPERATION_CHECK_ERASED |
+             ECUIO_OPERATION_CHECK_WROTE)) != 0;
 }
 
 inline std::string dump_volts(uint32_t mv)
@@ -184,6 +186,8 @@ inline std::string dump_warning_words(uint32_t bit,
         return "a sector was erased";
     case ECUIO_OPERATION_CHECK_WROTE:
         return "the image was written";
+    case ECUIO_OPERATION_CHECK_PAST_FLOOR:
+        return "the first erase has gone: the write runs to its end";
     case ECUIO_OPERATION_CHECK_READ_BACK:
         return "every byte written was read back and equals the image";
     default:

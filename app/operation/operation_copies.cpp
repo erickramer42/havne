@@ -50,6 +50,14 @@ CopyAnswer verifyAt(const QByteArray& path)
     a.words = a.ok ? QStringLiteral("Sound: its image, its record and its "
                                     "name all check")
                    : lastWords("The copy is damaged");
+    ecuio_dump_info_t info{};
+    info.struct_size = sizeof info;
+    if (a.ok && ecuio_dump_get_info(d, &info) == ECUIO_OK) {
+        const QByteArray image(
+            reinterpret_cast<const char*>(info.image_sha256), 32);
+        a.words += QStringLiteral(". Image %1")
+                       .arg(QString::fromLatin1(image.toHex()));
+    }
     a.name = QString::fromUtf8(given);
     ecuio_dump_close(d);
     return a;

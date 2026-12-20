@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -556,12 +557,44 @@ def cancel_case(c):
         if (at == "run") == ("don't interrupt: this takes a while" not in err):
             return f"cancel at {at}: no-interrupt line {err!r}"
     code, rows, err = c.write("flash", flash, env_extra=dict(
+        SLOW, HAVNE_CLI_DUMP_CANCEL_AT="erasing"))
+    w = ended(rows)
+    if (code, w.get("end")) not in ((4, "canceled"), (0, "written")) \
+            or w.get("recovery") != "none":
+        return f"cancel at erasing: exit {code} {w!r} {err!r}"
+    code, rows, err = c.write("flash", flash, env_extra=dict(
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
     w = ended(rows)
     if code != 0 or w.get("end") != "written" or w.get("recovery") != "none" \
             or "past the point of no return: the write runs to its end" \
             not in err:
         return f"cancel past the floor: exit {code} {w!r} {err!r}"
+    return None
+
+
+def hangup_case(c):
+    flash = ["--image", c.image, "--own-restore"]
+    for sent in (signal.SIGHUP, signal.SIGQUIT):
+        for at, end, exit_code in (("unlocking", "canceled", 4),
+                                   ("writing", "written", 0)):
+            p = subprocess.Popen([c.cli] + c.args("flash", flash),
+                                 stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE,
+                                 stdin=subprocess.DEVNULL,
+                                 env=c.env(env_extra=SLOW))
+            seen = []
+            for raw in p.stdout:
+                seen.append(raw)
+                if f'"type":"phase","phase":"{at}"'.encode() in raw:
+                    p.send_signal(sent)
+                    break
+            rest, err = p.communicate(timeout=600)
+            w = ended(rows_of((b"".join(seen) + rest).decode()))
+            held = b"past the point of no return" in err
+            if p.returncode != exit_code or w.get("end") != end \
+                    or w.get("recovery") != "none" or held != (end == "written"):
+                return (f"{sent.name} at {at}: exit {p.returncode} {w!r} "
+                        f"{err!r}")
     return None
 
 
@@ -766,6 +799,7 @@ CASES = {"written": written_case,
          "restore": restore_case, "corrupt": corrupt_case,
          "read_back": read_back_case, "read_silent": read_silent_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
+         "hangup": hangup_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,

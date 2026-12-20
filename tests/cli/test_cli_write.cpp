@@ -160,17 +160,18 @@ TEST(CliWriteLineTest, OnlyNeededAndUnreadableHoldAModule)
 TEST(CliWriteLineTest, ACtrlCIsHeldOnlyPastAWritesFloor)
 {
     const struct {
-        uint32_t phase;
+        uint32_t checks;
         bool past;
-    } rows[] = {{ECUIO_OPERATION_PHASE_CHECKING, false},
-                {ECUIO_OPERATION_PHASE_UNLOCKING, false},
-                {ECUIO_OPERATION_PHASE_ERASING, true},
-                {ECUIO_OPERATION_PHASE_WRITING, true},
-                {ECUIO_OPERATION_PHASE_VERIFYING, true},
-                {ECUIO_OPERATION_PHASE_LEAVING, false},
-                {ECUIO_OPERATION_PHASE_DONE, false}};
+    } rows[] = {{0, false},
+                {ECUIO_OPERATION_CHECK_READ_BACK, false},
+                {ECUIO_OPERATION_CHECK_PAST_FLOOR, true},
+                {ECUIO_OPERATION_CHECK_ERASED, true},
+                {ECUIO_OPERATION_CHECK_WROTE, true}};
     for (const auto& r : rows) {
-        EXPECT_EQ(cli::write_past_floor(r.phase), r.past) << r.phase;
+        ecuio_operation_state_t s{};
+        s.phase = ECUIO_OPERATION_PHASE_ERASING;
+        s.checks = r.checks;
+        EXPECT_EQ(cli::write_past_floor(s), r.past) << r.checks;
     }
 }
 
