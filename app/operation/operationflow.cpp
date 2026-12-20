@@ -133,7 +133,8 @@ QVariantMap stateMap(const ecuio_operation_state_t& s, uint32_t warned)
         {QStringLiteral("sectors"), s.sectors},
         {QStringLiteral("sectorsDone"), s.sectors_done},
         {QStringLiteral("waitingMs"), s.waiting_ms},
-        {QStringLiteral("pastFloor"), cli::write_past_floor(s)},
+        {QStringLiteral("pastFloor"),
+         (s.checks & ECUIO_OPERATION_CHECK_PAST_FLOOR) != 0},
         {QStringLiteral("name"),
          QString::fromUtf8(s.name,
                            static_cast<int>(strnlen(s.name, sizeof s.name)))},
@@ -424,7 +425,7 @@ bool OperationFlow::writing() const
     return m_running && (m_last.checks & ECUIO_OPERATION_CHECK_PAST_FLOOR) != 0;
 }
 
-bool OperationFlow::holdsClose()
+bool OperationFlow::stopForClose()
 {
     if (m_starting) {
         m_cancelAsked = true;

@@ -18,7 +18,7 @@ ApplicationWindow {
 
     property string writeAsked: ""
     onClosing: close => {
-        if (WriteGuard.holds()) {
+        if (WriteGuard.stopForClose()) {
             close.accepted = false
             writeAsked = "quit"
         }

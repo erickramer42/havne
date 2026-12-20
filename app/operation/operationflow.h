@@ -68,7 +68,8 @@ public:
     Q_INVOKABLE QVariantList confirmFor(int index, const QString& kind) const;
     Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
     Q_INVOKABLE QVariantMap cancel();
-    Q_INVOKABLE bool holdsClose();
+    // trap: acts, not a query: cancels a run before its first erase (false)
+    Q_INVOKABLE bool stopForClose();
     Q_INVOKABLE void refreshCopies();
     Q_INVOKABLE void refreshJournals();
     Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);

@@ -62,6 +62,7 @@ TestCase {
         spy.signalName = ""
         spy.clear()
         WriteGuard.writing = Qt.binding(() => Bridge.operation.writing)
+        WriteGuard.heldForTesting = false
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
     }
@@ -320,8 +321,8 @@ TestCase {
         verify(!find(p, "operationCancel").visible, "a recover past the floor hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
-        p.runState = { phase: "ignition_off" }
-        verify(find(p, "operationIgnitionCancel").visible, "the ignition-off prompt offers Cancel beside it")
+        p.runState = { phase: "ignition_off", pastFloor: true }
+        verify(find(p, "operationIgnitionCancel").visible, "the ignition-off prompt offers Cancel beside it, past the floor too")
         verify(!find(p, "operationCancel").visible, "one Cancel at a time")
         verify(find(p, "operationWriteWhole").visible)
         compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
@@ -699,7 +700,7 @@ TestCase {
         compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.connected, 5000)
         const button = find(main.contentItem, row.button)
-        WriteGuard.writing = true
+        WriteGuard.heldForTesting = true
         button.clicked()
         compare(main.writeAsked, "disconnect")
         verify(find(main.contentItem, "writeQuestion").visible)
@@ -707,10 +708,12 @@ TestCase {
         find(main.contentItem, "writeKeep").clicked()
         compare(main.writeAsked, "")
         verify(Bridge.connected)
-        WriteGuard.writing = false
+        WriteGuard.heldForTesting = false
+        WriteGuard.writing = true
         button.clicked()
-        compare(main.writeAsked, "")
+        compare(main.writeAsked, "", "core is asked, not the last poll")
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+        WriteGuard.writing = false
     }
 
     function test_aQuitAsksWhileWriting() {
@@ -718,12 +721,14 @@ TestCase {
         verify(main, "Main loads")
         compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.connected, 5000)
-        WriteGuard.writing = true
+        WriteGuard.heldForTesting = true
         main.close()
         verify(main.visible, "the window stays")
         compare(main.writeAsked, "quit")
         main.close()
         verify(main.visible, "a second close is held too")
+        WriteGuard.heldForTesting = false
+        WriteGuard.writing = true
         WriteGuard.writing = false
         compare(main.writeAsked, "", "the notice closes once the write ends")
         main.close()

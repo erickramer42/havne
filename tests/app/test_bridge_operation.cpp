@@ -355,7 +355,7 @@ TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
     QObject::connect(r.op(), &OperationFlow::started, &scope,
                      [&](bool ok, const QString&) {
                          if (ok && held.empty()) {
-                             held.push_back(r.op()->holdsClose());
+                             held.push_back(r.op()->stopForClose());
                          }
                      });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
@@ -382,7 +382,7 @@ TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
                          }
                          ASSERT_TRUE(erase_out()) << "the first erase is out";
                          EXPECT_FALSE(r.op()->writing()) << "no poll since";
-                         held.push_back(r.op()->holdsClose());
+                         held.push_back(r.op()->stopForClose());
                      });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "written");

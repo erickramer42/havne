@@ -311,7 +311,7 @@ inline std::vector<Action> sessionActions()
          }},
         {"Disconnect", "disconnectButton", connected,
          [](World& w) {
-             if (w.op()->writing() || w.op()->holdsClose()) {
+             if (w.op()->stopForClose()) {
                  return;
              }
              w.bridge.disconnectSession();
