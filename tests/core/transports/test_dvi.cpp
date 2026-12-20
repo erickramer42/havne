@@ -832,6 +832,34 @@ TEST_F(DviSessionTest, ACloseDuringAFailedReconnectsLeaveStillLeavesDvi)
            "binary frames";
 }
 
+TEST_F(DviSessionTest, ACloseAfterTheAdapterLeftDviSendsNoFramesToItsText)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
+    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    fake([](fake_dvi::adapter& a) {
+        a.k.refuse_sub = DVI_SUB_BAUD;
+        a.k.exit_echo_ms = 200;
+        a.k.dropped = false;
+    });
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return fake([](fake_dvi::adapter& a) { return a.delayed_exits; }) >=
+                   1;
+        },
+        20000))
+        << "the worker never left DVI after the refused setup";
+    const uint32_t before =
+        fake([](fake_dvi::adapter& a) { return a.text_bytes; });    ecuio_session_destroy(s.s);
+    s.s = nullptr;
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.text_bytes; }), before)
+        << "the close sent binary frames to an adapter already in text mode";
+}
+
 TEST_F(DviSessionTest, AFrameWithAWrongChecksumIsSkippedNotBelieved)
 {
     fake([](fake_dvi::adapter& a) { a.k.bad_checksum_once = true; });
