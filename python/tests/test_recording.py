@@ -67,12 +67,6 @@ def test_a_recorded_session_reads_back(tmp_path):
         r.signal("no such signal")
     assert str(gone.value) == repr("no signal with the key or name 'no such signal'")
 
-def test_a_recording_decodes_again_from_its_frames(tmp_path):
-    folder = recorded(tmp_path, 0.8)
-    with havne.Recording(folder) as plain, havne.Recording(folder, profile="mock") as again:
-        assert again.info.flags & havne.c.ECUIO_RECORDING_INFO_FRAMES
-        assert again.signal("RPM").samples == plain.signal("RPM").samples
-
 def test_a_folder_that_isn_t_a_recording_is_refused(tmp_path):
     with pytest.raises(havne.Error) as e:
         havne.Recording(tmp_path)

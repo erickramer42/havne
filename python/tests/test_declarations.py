@@ -5,7 +5,6 @@ import re
 import shutil
 import sys
 
-import pytest
 
 from conftest import ROOT
 

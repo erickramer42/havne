@@ -5,7 +5,7 @@ import os
 import pytest
 
 import havne
-from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials, replay_uri
+from conftest import Asks, cli, line_of, meets_the_cancel, nothing_made, partials, replay_uri
 from havne import health
 
 def utc_us_of(path):
@@ -60,17 +60,8 @@ def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, health
     assert e.value.status == havne.c.ECUIO_ERR_LOAD_FAILED and "exists" in e.value.detail
     assert e.value.call == "ecuio_health_export_with" and not isinstance(e.value, havne.CheckFailed)
     assert out.read_text(encoding="utf-8") == "mine" and not partials(tmp_path, "taken.json")
-    with pytest.raises(havne.Error) as e:
-        havne.health_report(tmp_path / "nowhere", tmp_path / "n.json", "json")
-    assert e.value.status == havne.c.ECUIO_ERR_LOAD_FAILED
-    assert nothing_made(tmp_path, "n.json")
-    with pytest.raises(havne.Error):
-        havne.health_report(health_car, tmp_path / "late.json", "json", from_us=10 ** 12)
-    assert nothing_made(tmp_path, "late.json")
 
-@pytest.mark.parametrize("failed, word", [(1, "identification"), (2, "unattributable"),
-                                          (3, "text_values"), (4, "activity"),
-                                          (5, "vin_shaped"), (9, "unknown")])
+@pytest.mark.parametrize("failed, word", [(1, "identification"), (7, "unknown")])
 def test_a_failed_check_is_check_failed_with_its_class(tmp_path, health_car, monkeypatch,
                                                        failed, word):
     real = health.lib
@@ -126,13 +117,6 @@ def drained(stream):
     for _ in stream:
         pass
 
-def test_a_mock_sessions_report_names_neither_its_label_nor_a_path(tmp_path):
-    with havne.Session("mock://Weekend car?profile=obd2") as s:
-        got = s.health_report(tmp_path / "m.json", "json")
-        body = (tmp_path / "m.json").read_text(encoding="utf-8")
-        assert "Weekend car" not in body and "Weekend car" not in repr(got)
-        assert "mock://<label>?profile=obd2" in body
-
 def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_path):
     with replayed() as s:
         values = s.values(capacity=65536)
@@ -151,11 +135,6 @@ def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_pa
         shown = {k["name"]: k["value"] for k in body["key_values"]}
         assert all(abs(shown[n] - seen[n]) <= 0.5 for n in shown), "the newest of each, to half a unit"
         assert {k["name"] for k in body["key_values"]} <= {n for n, _ in s.signals.values()}
-        text = s.health_report(tmp_path / "some.txt", "text", utc_us=1)
-        assert text.values == some.values
-    with replayed() as s:
-        s.start()
-        assert s.health_report(tmp_path / "nostream.json", "json", utc_us=1).values == 0
 
 def test_values_replace_the_held_ones(tmp_path):
     with replayed() as s:

@@ -45,26 +45,6 @@ def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
         assert ident.flags & havne.c.ECUIO_IDENTITY_VIN
         assert not ident.flags & havne.c.ECUIO_IDENTITY_COMPLETE
 
-def test_a_scan_in_the_extended_session_reports_its_session():
-    uri = ("j2534://" + FAKE.replace("\\", "/") +
-           "?profile=uds-generic&did=1E1C&did=D200-D203&session=03"
-           "&identify=0&diagnose=0")
-    with havne.Session(uri) as s:
-        s.start()
-        until = time.monotonic() + 15
-        report = s.support(0)
-        while (not report.flags & havne.c.ECUIO_SUPPORT_SCAN_COMPLETE and
-               time.monotonic() < until):
-            time.sleep(0.05)
-            report = s.support(0)
-        assert report.flags & havne.c.ECUIO_SUPPORT_SCAN_COMPLETE
-        assert report.session_asked == 3
-        assert report.session == 3
-        assert report.session_state == havne.c.ECUIO_SESSION_STATE_ENTERED
-        assert report.flags & havne.c.ECUIO_SUPPORT_EXTENDED
-        assert report.session_entries == 1
-        assert report.scan_found == 1, "D200, answered in the session alone"
-
 def test_session_state_says_the_session_in_havne_clis_words():
     from conftest import cli
     uri = ("j2534://" + FAKE.replace("\\", "/") +

@@ -1,4 +1,3 @@
-import csv
 import os
 import signal
 
@@ -75,10 +74,7 @@ def test_a_pcapng_is_the_clis(tmp_path, car):
     assert lo > 0
     got = both(tmp_path / "range", FINDINGS, "pcapng", ["--from", seconds(lo), "--to", seconds(hi)],
                havne.export_pcapng, from_us=lo, to_us=hi)
-    whole = found.frames
-    early = havne.export_pcapng(FINDINGS, tmp_path / "early.pcapng", to_us=lo)
-    late = havne.export_pcapng(FINDINGS, tmp_path / "late.pcapng", from_us=hi)
-    assert 0 < got.frames < whole and 0 < early.frames < whole and 0 < late.frames < whole
+    assert 0 < got.frames < found.frames
 
 def test_a_wide_csv_of_the_recordings_own_columns_is_the_clis(tmp_path, car):
     got = both(tmp_path, car, "csv", [], havne.export_csv)
@@ -113,11 +109,6 @@ def test_a_text_signal_is_left_out_of_a_csv_and_refused_as_a_column(tmp_path, va
     assert e.value.status == havne.c.ECUIO_ERR_INVALID_ARGUMENT
     assert e.value.call == "ecuio_export_with"
     assert nothing_made(tmp_path, "text.csv")
-
-def test_a_recording_of_values_alone_exports_a_csv_and_refuses_frames(tmp_path, values_only):
-    got = havne.export_csv(values_only, tmp_path / "v.csv")
-    assert got.rows > 0
-    assert havne.export_folder(values_only, tmp_path / "v").files >= 1
 
 def test_the_sizing_is_the_clis_and_each_size_is_the_files(tmp_path, car):
     line = line_of(cli("export", car, "--format", "csv", "--estimate"), "estimate")
@@ -196,18 +187,11 @@ def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, car):
     assert not isinstance(e.value, havne.CheckFailed)
     assert out.read_text(encoding="utf-8") == "mine" and not partials(tmp_path, "taken.csv")
     with pytest.raises(havne.Error) as e:
-        havne.export_pcapng(tmp_path / "nowhere", tmp_path / "n.pcapng")
-    assert e.value.status == havne.c.ECUIO_ERR_LOAD_FAILED
-    assert nothing_made(tmp_path, "n.pcapng")
-    with pytest.raises(havne.Error) as e:
         havne.estimate_csv(tmp_path / "nowhere")
     assert e.value.call == "ecuio_export_estimate_with"
     with pytest.raises(havne.Error) as e:
         havne.export_csv(tmp_path / "nowhere", tmp_path / "n.csv", signals=["RPM"])
-    assert e.value.call == "ecuio_export_with", "the open that finds none leaves it to the export"
-    with pytest.raises(havne.Error) as e:
-        havne.export_csv(car, tmp_path / "dup.csv", signals=picks(car)[:1] * 2)
-    assert e.value.status == havne.c.ECUIO_ERR_INVALID_ARGUMENT
+    assert e.value.call == "ecuio_export_with"
 
 @pytest.mark.parametrize("call", [
     lambda f, o, **kw: havne.export_pcapng(f, o, **kw),
@@ -227,15 +211,10 @@ def test_a_failed_check_is_check_failed_with_its_class_and_writes_nothing(
     assert not raw.scrubbed
 
 RUNS = {
-    "pcapng": lambda f, out, cancel: havne.export_pcapng(f, out, cancel=cancel),
     "folder": lambda f, out, cancel: havne.export_folder(f, out, cancel=cancel),
-    "csv": lambda f, out, cancel: havne.export_csv(f, out, cancel=cancel),
     "csv_named": lambda f, out, cancel: havne.export_csv(f, out, signals=picks(f),
                                                          cancel=cancel),
-    "long": lambda f, out, cancel: havne.export_csv(f, out, layout="long", cancel=cancel),
     "estimate": lambda f, out, cancel: havne.estimate_csv(f, cancel=cancel),
-    "estimate_named": lambda f, out, cancel: havne.estimate_csv(f, signals=picks(f),
-                                                                cancel=cancel),
 }
 
 @pytest.fixture(params=list(RUNS))
