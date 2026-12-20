@@ -1495,7 +1495,7 @@
   {
    "name": "Pane choice",
    "type": "PlainMenuItem",
-   "file": "RecordingsPage.qml",
+   "file": "PaneMenu.qml",
    "objectName": "paneChoice_*"
   },
   {

@@ -32,7 +32,81 @@ Page {
         property int chartWindowS: 30
         property real listShare: -1
         property bool pauseHintSeen: false
+        property string views: "{}"
     }
+
+    property alias chart: chart
+    property alias panesPart: panesPart
+    property alias paneMenu: paneMenu
+    readonly property var viewerSettings: liveSettings
+    readonly property bool phoneShape: Theme.mobile || Theme.compact
+    readonly property bool panesByKey: true
+    readonly property int paneLimit: phoneShape && !chartMaximized ? 3 : ChartLayout.paneMax
+    readonly property var recording: liveRows
+    QtObject {
+        id: liveRows
+        property var signalList: []
+    }
+    property var plotted: ({})
+    property var paneRanges: ({})
+    property var paneBoxes: []
+    property var paneMenuSignal: ({ key: "", name: "" })
+    property var paneMenuItems: []
+    property string paneNote: ""
+    readonly property string viewName: Bridge.connected ? vehicleKey() : ""
+    readonly property var viewsBook: ChartViews.viewsParse(liveSettings.views)
+    readonly property var viewEntry: viewName !== "" ? viewsBook[viewName] : undefined
+    readonly property var viewAssign: viewEntry !== undefined ? viewEntry.assign : ({})
+    readonly property var paneShares: viewEntry !== undefined ? viewEntry.shares : ({})
+    onViewNameChanged: paneRanges = ({})
+    function vehicleKey() {
+        if (Bridge.vehicleLabel !== "")
+            return Bridge.vehicleLabel
+        const found = /[?&]profile=([^&]+)/.exec(Bridge.currentUri)
+        return found ? found[1] : Bridge.currentUri
+    }
+    Instantiator {
+        id: modelRows
+        model: Bridge.signalModel
+        delegate: QtObject {
+            required property int row
+            required property string key
+            required property string name
+            required property bool isText
+            required property bool hidden
+            required property bool subscribed
+            required property bool hasValue
+            readonly property bool plotted: subscribed && !isText && !hidden && hasValue
+            onPlottedChanged: root.noteRows()
+        }
+        onObjectAdded: root.noteRows()
+        onObjectRemoved: root.noteRows()
+    }
+    function untyped(item) {
+        return item
+    }
+    function noteRows() {
+        Qt.callLater(root.readRows)
+    }
+    function readRows() {
+        const rows = [], marks = {}
+        for (let i = 0; i < modelRows.count; ++i) {
+            const r = root.untyped(modelRows.objectAt(i))
+            if (r === null)
+                continue
+            rows.push({ index: r.row, key: r.key, name: r.name, isText: r.isText })
+            if (r.plotted)
+                marks[r.row] = true
+        }
+        liveRows.signalList = rows
+        plotted = marks
+    }
+    ChartPanes {
+        id: panesPart
+        host: root
+        onMaximizeRequested: root.toggleMaximized()
+    }
+    PaneMenu { id: paneMenu; panes: panesPart }
 
     property alias listShare: liveSettings.listShare
     property bool maximizedTall: false
@@ -282,6 +356,10 @@ Page {
     }
 
     readonly property int minSpanUnits: 20
+    readonly property var paneOpts: ({ max: paneLimit, minH: ChartLayout.paneMinH,
+                                       shares: paneShares, ranges: paneRanges,
+                                       assign: panesPart.assignRows(),
+                                       mixedLabel: qsTr("mixed") })
 
     function seriesColor(row) { return Theme.seriesColor(row) }
     function seriesDash(row) { return Theme.seriesDash(row) }
@@ -391,6 +469,15 @@ Page {
                 text: qsTr("Connect…")
                 onClicked: root.connectRequested()
             }
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "paneNote"
+            visible: root.paneNote !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.danger
+            text: root.paneNote
         }
         Label {
             textFormat: Text.PlainText
@@ -554,16 +641,19 @@ Page {
                     return root.paused ? root.pausedSeries(widthPx)
                                        : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx)
                 }
+                onDrawnChanged: panesPart.notePanes(drawn)
                 layoutOpts: root.paused
                     ? ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
                          format: NumberText.valueText,
                          span: { t0: root.viewEndMs - root.chartWindowS * 1000, t1: root.viewEndMs },
                          absolute: true,
-                         caption: s => s === 0 ? qsTr("paused") : qsTr("−%1 s").arg(-s) })
+                         caption: s => s === 0 ? qsTr("paused") : qsTr("−%1 s").arg(-s),
+                         panes: root.paneOpts })
                     : ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
                          format: NumberText.valueText,
                          windowMs: root.chartWindowS * 1000,
-                         caption: s => s === 0 ? qsTr("now") : qsTr("−%1 s").arg(s) })
+                         caption: s => s === 0 ? qsTr("now") : qsTr("−%1 s").arg(s),
+                         panes: root.paneOpts })
                 decorate: root.paused && !isNaN(root.cursorMs) ? root.cursorMarks : null
 
                 Connections {
@@ -584,11 +674,19 @@ Page {
             }
             DoubleTapHandler {
                 objectName: "chartDoubleTap"
+                property point lastAt: Qt.point(0, 0)
                 onTapped: eventPoint => {
+                    lastAt = eventPoint.position
                     if (root.paused)
                         root.setCursor(root.timeAt(eventPoint.position.x))
                 }
-                onDoubleTap: root.toggleMaximized()
+                onLongPressed: {
+                    const at = point.position
+                    const labeled = panesPart.labelRowAt(at.x - chart.x, at.y - chart.y)
+                    if (labeled >= 0)
+                        panesPart.openPaneMenu(labeled, chart)
+                }
+                onDoubleTap: panesPart.doubleTapAt(lastAt.x - chart.x, lastAt.y - chart.y)
             }
             DragHandler {
                 id: pan
@@ -628,14 +726,36 @@ Page {
                 readonly property real kPinchStep: 1.35
                 property real fromScale: 1
                 property double endedAt: 0
+                property int pane: -1
+                property var startPane: null
+                property real startY: 0
                 onActiveChanged: {
                     fromScale = 1
-                    if (!active)
+                    pane = -1
+                    if (!active) {
                         endedAt = Date.now()
+                        return
+                    }
+                    const l = chart.drawn
+                    const a = fingerA.point.position, b = fingerB.point.position
+                    if (!l || !fingerA.active || !fingerB.active
+                            || Math.abs(b.y - a.y) <= Math.abs(b.x - a.x))
+                        return
+                    startY = centroid.position.y - chart.y
+                    const i = ChartLayout.paneAt(l, startY)
+                    if (i < 0 || !l.panes[i].axis)
+                        return
+                    pane = i
+                    startPane = Object.assign({}, l.panes[i])
                 }
                 onActiveScaleChanged: {
                     if (!active || activeScale <= 0)
                         return
+                    if (pane >= 0) {
+                        panesPart.setPaneRange(startPane.key,
+                                               ChartLayout.scaledRange(startPane, startY, 1 / activeScale))
+                        return
+                    }
                     if (activeScale / fromScale >= kPinchStep) {
                         root.stepWindow(-1)
                         fromScale = activeScale
@@ -645,6 +765,14 @@ Page {
                     }
                 }
             }
+            PointHandler {
+                id: fingerA
+                acceptedDevices: PointerDevice.TouchScreen
+            }
+            PointHandler {
+                id: fingerB
+                acceptedDevices: PointerDevice.TouchScreen
+            }
             WheelHandler {
                 target: null
                 property int pending: 0
@@ -652,6 +780,10 @@ Page {
                     const dy = event.angleDelta.y
                     if (dy === 0)
                         return
+                    if (event.modifiers & Qt.ControlModifier) {
+                        panesPart.scalePaneAt(event.y - chart.y, Math.pow(0.8, dy / 120))
+                        return
+                    }
                     if ((pending > 0) !== (dy > 0))
                         pending = 0
                     pending += dy
@@ -662,6 +794,7 @@ Page {
                     }
                 }
             }
+            PaneHandles { panes: panesPart; chart: chart }
         }
     }
 
