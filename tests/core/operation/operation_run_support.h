@@ -2,7 +2,7 @@
 #define ECUIO_TESTS_OPERATION_RUN_SUPPORT_H
 
 #include "operation/operation_run.h"
-#include "sim_memory_support.h"
+#include "../sim/sim_memory_support.h"
 
 #include <gtest/gtest.h>
 

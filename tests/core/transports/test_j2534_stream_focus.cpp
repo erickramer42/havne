@@ -1,7 +1,7 @@
 
 #include "goes_quiet.h"
 #include "test_j2534_stream_support.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 #if ECUIO_HAVE_J2534
 

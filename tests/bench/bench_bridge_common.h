@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <vector>
-#include "connect_now.h"
+#include "../connect_now.h"
 #include "ecuio/signals.h"
 
 namespace {

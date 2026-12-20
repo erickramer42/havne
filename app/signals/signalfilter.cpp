@@ -1,4 +1,4 @@
-// File/layer: app/signalfilter.cpp | Qt Core, app layer, C++17
+// File/layer: app/signals/signalfilter.cpp | Qt Core, app layer, C++17
 // Testing: UNIT: BridgeTest.SignalFilter*; see signalfilter.h
 
 #include "signalfilter.h"

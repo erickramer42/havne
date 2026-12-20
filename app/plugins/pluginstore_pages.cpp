@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore_pages.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore_pages.cpp | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.PluginPages* (test_bridge)
 //
 // The Dashboard pages a plugin carries (ADR-0052): the

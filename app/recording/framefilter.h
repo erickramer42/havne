@@ -1,4 +1,4 @@
-// File/layer: app/framefilter.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/framefilter.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: FrameFilterTest, BridgeTest.FrameFilter* (test_bridge)
 //
 // The Log page's filter: which of the frames the table holds it shows,

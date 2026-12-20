@@ -9,7 +9,7 @@
 // numbers and the key is the seed's bytes in reverse order, each XORed
 // with a letter of "HAVNE". It is no manufacturer's algorithm and
 // protects nothing. sim_ecu.h's engine ECU and the fakes' one ECU
-// (tests/fake_ecus.h) both answer from it; the simulated gateway's sa=
+// (tests/fakes/fake_ecus.h) both answer from it; the simulated gateway's sa=
 // can name fixed pairs or a named transform instead (ecuio_sim_keying),
 // or no key at all (never), each value its URI's and made up.
 

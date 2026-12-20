@@ -15,8 +15,8 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "recording/recording_rows.h"
-#include "temp_folder.h"
-#include "temp_name.h"
+#include "../temp_folder.h"
+#include "../../temp_name.h"
 
 namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;

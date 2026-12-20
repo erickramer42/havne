@@ -3,7 +3,7 @@
 //
 // Single source of truth for the PASSTHRU contract between
 // core/src/transports/j2534_loader.cpp, surrogate/surrogate_main.cpp, and
-// tests/fake_j2534.cpp. Because everyone compiles from THIS header,
+// tests/fakes/fake_j2534.cpp. Because everyone compiles from THIS header,
 // layout drift between them is structurally impossible.
 //
 // NOT public ABI: public consumers use ecuio/j2534.h only.

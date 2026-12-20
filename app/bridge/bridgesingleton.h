@@ -1,4 +1,4 @@
-// File/layer: app/bridgesingleton.h | Qt6 Qml, app layer, C++17
+// File/layer: app/bridge/bridgesingleton.h | Qt6 Qml, app layer, C++17
 // Testing: manual smoke (the app driven through UI Automation): every
 //          page binds Bridge.*; all_qmllint resolves Bridge's and Relay's
 //          properties through these registrations
@@ -9,11 +9,11 @@
 #include <QQmlEngine>
 #include <QtQml/qqmlregistration.h>
 
-#include "adapterrelay.h"
-#include "exprcheck.h"
-#include "recordingexport.h"
-#include "recordingframes.h"
-#include "recordingview.h"
+#include "bluetooth/adapterrelay.h"
+#include "signals/exprcheck.h"
+#include "recording/recordingexport.h"
+#include "recording/recordingframes.h"
+#include "recording/recordingview.h"
 #include "sessionbridge.h"
 
 // Exposes main()'s bridge to QML as the `Bridge` singleton of the App

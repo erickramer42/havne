@@ -14,8 +14,8 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/recording.h"
-#include "recording_hour.h"
-#include "test_paths.h"
+#include "../core/recording/recording_hour.h"
+#include "../test_paths.h"
 
 namespace fs = std::filesystem;
 using recording_hour::Hour;

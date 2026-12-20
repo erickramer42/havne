@@ -1,10 +1,10 @@
-// File/layer: app/bridge_store.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_store.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
 #include "healthreport.h"
-#include "storemigration.h"
-#include "urlwrite.h"
+#include "platform/storemigration.h"
+#include "platform/urlwrite.h"
 #include "ecuio/obdb.h"
 #include "ecuio/plugin.h"
 #include "ecuio/vin.h"

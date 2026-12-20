@@ -4,8 +4,8 @@
 
 #include <gtest/gtest.h>
 
-#include "../core/src/transports/j2534_hold.h"
-#include "../core/src/link_health.h"
+#include "../../../core/src/transports/j2534_hold.h"
+#include "../../../core/src/link_health.h"
 
 #include <atomic>
 #include <cstdint>

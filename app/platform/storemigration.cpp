@@ -1,4 +1,4 @@
-// File/layer: app/storemigration.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/platform/storemigration.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest.OneStoreMigration*, .OneStoreRemoval* (test_bridge)
 
 #include "storemigration.h"
@@ -24,8 +24,8 @@
 
 #include "ecuio/plugin.h"
 #include "ecuio/signals.h"
-#include "obdbimport.h"
-#include "pluginstore.h"
+#include "signals/obdbimport.h"
+#include "plugins/pluginstore.h"
 #include "recording_signals.h" /* cli/: an address given another profile */
 #include "signals/signal_file_lines.h" /* cli/: the profile an address selects */
 

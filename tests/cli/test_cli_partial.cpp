@@ -1,7 +1,7 @@
 
 #include "partial_file.h"
 
-#include "temp_name.h"
+#include "../temp_name.h"
 
 #include <gtest/gtest.h>
 

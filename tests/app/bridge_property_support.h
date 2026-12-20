@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 
-#include "session_flash_support.h"
+#include "../core/operation/session_flash_support.h"
 #include "test_bridge_consent_support.h"
 
 #include <QElapsedTimer>

@@ -12,7 +12,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/internal.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"

@@ -1,6 +1,6 @@
 // File/layer: core/src/transports/j2534_surrogate_pipe.cpp | C++17, Qt-free, Win32-guarded:
 //             the surrogate child's pipe, as ecuio_j2534_sur_open makes it
-// Testing: HARNESS: J2534PipeTest (test_j2534_routing, tests/test_j2534_pipe.cpp)
+// Testing: HARNESS: J2534PipeTest (test_j2534_routing, tests/core/transports/test_j2534_pipe.cpp)
 
 #include "ecuio/j2534_surrogate.h"
 

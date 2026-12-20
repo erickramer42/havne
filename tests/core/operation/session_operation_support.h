@@ -1,16 +1,16 @@
 #ifndef ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H
 #define ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H
 
-#include "conversation_session_support.h"
-#include "dump_file_support.h"
+#include "../../conversation_session_support.h"
+#include "../../dump_file_support.h"
 #include "operation_plan_support.h"
-#include "plugin_kernel_support.h"
-#include "sim_kernel_image.h"
-#include "sim_memory_support.h"
+#include "../plugin/plugin_kernel_support.h"
+#include "../sim/sim_kernel_image.h"
+#include "../sim/sim_memory_support.h"
 
-#include "../core/src/operation/operation_session.h"
-#include "../core/src/recovery_open.h"
-#include "../core/src/request/request_modules.h"
+#include "../../../core/src/operation/operation_session.h"
+#include "../../../core/src/recovery_open.h"
+#include "../../../core/src/request/request_modules.h"
 
 #include <ecuio/operation.h>
 

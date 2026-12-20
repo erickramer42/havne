@@ -19,8 +19,8 @@
 #include <vector>
 
 #include "j2534_backend_fixture.h"
-#include "new_counter.h"
-#include "open_handles.h"
+#include "../../new_counter.h"
+#include "../open_handles.h"
 #include "surrogate_log_names.h"
 
 #include <tlhelp32.h>

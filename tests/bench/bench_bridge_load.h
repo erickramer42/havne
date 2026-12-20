@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/conditions.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
@@ -21,7 +21,7 @@
 #include "bench_load_judge.h"
 #include "bench_bridge_common.h"
 #include "bench_bridge_frame.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 constexpr quint64 kFixtureFrames = 7074;

@@ -5,7 +5,7 @@
 #include <ecuio/recording.h>
 #include <ecuio/signal_sets.h>
 #include "session.h"
-#include "temp_name.h"
+#include "../../temp_name.h"
 
 #include <algorithm>
 #include <chrono>

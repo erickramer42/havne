@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore.h | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore.h | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.Plugin*, BridgeTest.OneStore* (test_bridge,
 //          under a HAVNE_SETTINGS_DIR of its own); the page's side in
 //          tst_settings.qml

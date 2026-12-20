@@ -12,9 +12,9 @@
 #include <memory>
 #include <vector>
 
-#include "adapterrelay.h"
-#include "btconnect.h"
-#include "fake_bt_socket.h"
+#include "bluetooth/adapterrelay.h"
+#include "bluetooth/btconnect.h"
+#include "../fakes/fake_bt_socket.h"
 #include "bridge_support.h"
 
 using BtAction = BtConnectRules::Action;

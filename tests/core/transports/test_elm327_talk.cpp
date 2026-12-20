@@ -2,10 +2,10 @@
 #include <gtest/gtest.h>
 
 #include "ecuio/core.h"
-#include "did_read_support.h"
+#include "../request/did_read_support.h"
 #include "ecuio/internal.h"
-#include "fake_elm327.h"
-#include "sim_key.h"
+#include "../../fakes/fake_elm327.h"
+#include "../sim/sim_key.h"
 #include "sim/sim_security.h"
 #include "talk_support.h"
 #include "test_elm327_support.h"

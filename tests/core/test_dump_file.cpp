@@ -1,5 +1,5 @@
 
-#include "dump_file_support.h"
+#include "../dump_file_support.h"
 
 #include <gtest/gtest.h>
 

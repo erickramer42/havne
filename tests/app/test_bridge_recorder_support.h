@@ -26,6 +26,6 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include "fake_control.h"
+#include "../fakes/fake_control.h"
 #endif
 #include "bridge_support.h"

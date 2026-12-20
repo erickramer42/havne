@@ -1,10 +1,10 @@
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "session_flash_support.h"
 
-#include "../core/src/error_detail.h"
-#include "../core/src/operation/operation_journal.h"
-#include "../core/src/recovery_open.h"
-#include "../core/src/sha256.h"
+#include "../../../core/src/error_detail.h"
+#include "../../../core/src/operation/operation_journal.h"
+#include "../../../core/src/recovery_open.h"
+#include "../../../core/src/sha256.h"
 
 #include <gtest/gtest.h>
 

@@ -23,7 +23,7 @@
 #include "partial_left.h"
 #include "recording/recording_rows.h"
 #include "scrub.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 namespace fs = std::filesystem;
 

@@ -1,4 +1,4 @@
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "session_operation_support.h"
 
 #include <ecuio/internal.h>

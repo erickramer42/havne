@@ -1,4 +1,4 @@
-// File/layer: app/conditionmodel.h | Qt6 Core, app layer, C++17
+// File/layer: app/conditions/conditionmodel.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
 // The conditions as the app shows them (ADR-0063): one row per

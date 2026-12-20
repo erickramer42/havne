@@ -1,5 +1,5 @@
-#include "case_rows.h"
-#include "dump_file_support.h"
+#include "../case_rows.h"
+#include "../../dump_file_support.h"
 #include "operation/operation_journal.h"
 
 #include <gtest/gtest.h>

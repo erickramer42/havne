@@ -1,7 +1,7 @@
 
 #include "case_rows.h"
 #include "test_health_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 void module_recording(const Folder& f)

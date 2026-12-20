@@ -1,4 +1,4 @@
-// File/layer: app/framefilter.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/framefilter.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: FrameFilterTest, BridgeTest.FrameFilter* (test_bridge)
 
 #include "framefilter.h"

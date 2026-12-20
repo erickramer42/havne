@@ -1,8 +1,8 @@
 #ifndef ECUIO_TESTS_SESSION_MODULES_SUPPORT_H
 #define ECUIO_TESTS_SESSION_MODULES_SUPPORT_H
 
-#include "plugin_kernel_support.h"
-#include "session_operation_support.h"
+#include "../plugin/plugin_kernel_support.h"
+#include "../operation/session_operation_support.h"
 
 #include <algorithm>
 #include <cstdint>

@@ -2,7 +2,7 @@
 #ifndef ECUIO_TESTS_VCAN_RECORDING_ECU_H
 #define ECUIO_TESTS_VCAN_RECORDING_ECU_H
 
-#include "vcan_bus.h"
+#include "../core/transports/vcan_bus.h"
 
 #include <linux/can/raw.h>
 

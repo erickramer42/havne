@@ -22,12 +22,12 @@
 #include <QUrl>
 #include <QVariantMap>
 
-#include "connect_now.h"
-#include "obdbimport.h"
-#include "packed_plugin.h"
-#include "pluginstore.h"
-#include "sessionbridge.h"
-#include "urlwrite.h"
+#include "../connect_now.h"
+#include "signals/obdbimport.h"
+#include "../core/plugin/packed_plugin.h"
+#include "plugins/pluginstore.h"
+#include "bridge/sessionbridge.h"
+#include "platform/urlwrite.h"
 #include <ecuio/obdb.h>
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>

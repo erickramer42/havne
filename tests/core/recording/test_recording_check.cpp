@@ -17,9 +17,9 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "recording/recording_check.h"
-#include "temp_folder.h"
-#include "temp_name.h"
-#include "test_paths.h"
+#include "../temp_folder.h"
+#include "../../temp_name.h"
+#include "../../test_paths.h"
 
 unsigned long news_on_this_thread();
 

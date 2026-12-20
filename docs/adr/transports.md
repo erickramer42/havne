@@ -226,7 +226,7 @@ wrong. Real sessions lose frames silently or to an overflow, flip bits, cut repl
   per fault per frame, then the bit or length: the same URI gives the same faults everywhere (a loop draws on).
 - Section 2: `ECUIO_SESSION_INFO_REPLAY_FAULTS`; `ecuio_session_get_replay_faults(session, out)` copies frames
   read and each kind's count (zeros for other sessions); `havne-cli stream` writes them as `faults` in `end`.
-- Section 4, ISO-TP level: `tests/vcan_recording_ecu.h` (Linux, test side) answers each Service 01 request of
+- Section 4, ISO-TP level: `tests/fakes/vcan_recording_ecu.h` (Linux, test side) answers each Service 01 request of
   a requesting `socketcan://` session with the recording's reply for that PID at its own time, a multi-PID
   request with J1979's packed answer, a listed PID with no recorded reply `7F 01 12`. It frames replies on a
   raw socket to break them: silent; late (130 ms, past the engine's 100 ms wait); bad sequence (the last
@@ -278,7 +278,7 @@ transport keeps the engine one format. Proven on the fake ELM327 with recorded-s
 
 ## ADR-0074: dvi:// enters OBDX's DVI from ELM327 mode on the same byte stream
 
-**Status:** Accepted for a spike: proven on `tests/fake_dvi.h`, bench checks open. **Context:** The VX's J2534
+**Status:** Accepted for a spike: proven on `tests/fakes/fake_dvi.h`, bench checks open. **Context:** The VX's J2534
 is Windows-only; its public DVI (<https://obdxpro.com/developers/>, cited, never copied) is binary frames on
 ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
 

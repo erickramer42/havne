@@ -1,4 +1,4 @@
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "sim_memory_support.h"

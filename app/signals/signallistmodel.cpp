@@ -1,8 +1,8 @@
-// File/layer: app/signallistmodel.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/signals/signallistmodel.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "signallistmodel.h"
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/profile.h"
 #include "signalmodules.h"
 

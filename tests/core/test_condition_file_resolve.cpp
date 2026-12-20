@@ -1,6 +1,6 @@
 
 #include "test_condition_file_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 ecuio_condition_binding_t resolve(const Set& s, uint32_t i,

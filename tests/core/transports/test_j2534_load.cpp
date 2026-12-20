@@ -8,12 +8,12 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include "fake_control.h"
+#include "../../fakes/fake_control.h"
 #include "non_ascii_copy.h"
 #endif
 
 #include <cstring>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 #ifdef _WIN32

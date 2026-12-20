@@ -1,4 +1,4 @@
-// File/layer: app/recording_pairs.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recording_pairs.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 //
 // RecordingView::pairsWith: Compare's pairs, by the rule havne-cli view's

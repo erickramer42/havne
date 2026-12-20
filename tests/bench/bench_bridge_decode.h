@@ -16,7 +16,7 @@
 #include "ecuio/signals.h"
 #include "bench_bridge_common.h"
 #include "bench_bridge_conditions.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 const char* const kFlatFile = R"({"havne_signals": 1, "name": "Bench flat",

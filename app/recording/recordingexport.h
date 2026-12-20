@@ -1,4 +1,4 @@
-// File/layer: app/recordingexport.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingexport.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingExportTest (test_bridge); QML: QmlTest.recordings*,
 //          QmlTest.phone
 //

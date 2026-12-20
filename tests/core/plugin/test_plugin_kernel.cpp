@@ -8,7 +8,7 @@
 
 #include "plugin_kernel_support.h"
 
-#include "../core/src/operation/operation_plan.h"
+#include "../../../core/src/operation/operation_plan.h"
 
 namespace {
 using conversation_test::base64;

@@ -1,7 +1,7 @@
 
 #include "log/summary_lines.h"
 
-#include "new_counter.h"
+#include "../new_counter.h"
 
 #include "ecuio/core.h"
 #include "ecuio/profile.h"

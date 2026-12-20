@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 
-#include "conversation_session_support.h"
+#include "../conversation_session_support.h"
 
 #include <gtest/gtest.h>
 
@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "bridge_support.h"
 
 #include <algorithm>

@@ -1,7 +1,7 @@
 
 #include "test_elm327_support.h"
 
-#include "plugin_conversation_support.h"
+#include "../plugin/plugin_conversation_support.h"
 #include "wasm_sandbox.h"
 
 #include <ecuio/plugin.h>

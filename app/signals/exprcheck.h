@@ -1,5 +1,5 @@
-// File/layer: app/exprcheck.h | Qt6 Core, app layer, C++17
-// Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/test_bridge_signalfiles.cpp)
+// File/layer: app/signals/exprcheck.h | Qt6 Core, app layer, C++17
+// Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/app/test_bridge_signalfiles.cpp)
 
 #pragma once
 

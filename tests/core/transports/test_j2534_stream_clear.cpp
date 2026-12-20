@@ -3,8 +3,8 @@
 
 #if ECUIO_HAVE_J2534
 
-#include "new_counter.h"
-#include "test_paths.h"
+#include "../../new_counter.h"
+#include "../../test_paths.h"
 
 namespace {
 TEST_F(J2534AdoptionTest, AClearAtAStoppedEngineEmptiesTheReport)

@@ -40,7 +40,7 @@ extern "C" {
 #include "ecuio/vin.h"
 }
 
-#include "fake_diagnostics.h"
+#include "../fakes/fake_diagnostics.h"
 #include "error_detail.h"
 #include "link_health.h"
 #include "transports/replay_faults.h"
@@ -53,7 +53,7 @@ extern "C" {
 #include "session.h"
 #include "uds_generic.h"
 #include "surrogate_log_names.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);

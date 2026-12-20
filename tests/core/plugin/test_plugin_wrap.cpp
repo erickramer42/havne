@@ -17,7 +17,7 @@
 #include "sha256.h"
 #include "signal/signal_file_build.h"
 #include "plugin_wrap_support.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 using namespace plugin_wrap_test;
 

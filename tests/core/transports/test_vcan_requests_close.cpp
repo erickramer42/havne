@@ -1,6 +1,6 @@
 
 #include "test_vcan_requests_support.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 struct Delivered {

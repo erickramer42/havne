@@ -1,10 +1,10 @@
-// File/layer: app/healthreport.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/healthreport.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest, RecordingViewTest (test_bridge)
 
 #include "healthreport.h"
 
 #include "countwords.h"
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 
 #include <QByteArray>
 #include <QDateTime>

@@ -1,7 +1,7 @@
 
-#include "bridgeformats.h"
+#include "bridge/bridgeformats.h"
 #include "test_bridge_fake_support.h"
-#include "worker_hold.h"
+#include "../worker_hold.h"
 
 #include <functional>
 #ifdef _WIN32

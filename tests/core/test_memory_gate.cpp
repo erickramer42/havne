@@ -1,5 +1,5 @@
 #include "memory_map_support.h"
-#include "../core/src/memory_gate.h"
+#include "../../core/src/memory_gate.h"
 
 #include <gtest/gtest.h>
 

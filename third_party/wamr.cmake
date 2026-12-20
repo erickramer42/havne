@@ -1,5 +1,5 @@
 # File/layer: third_party/wamr.cmake | WAMR's classic interpreter as objects for core
-# Testing: WamrBuildTest (tests/test_wamr_build.cpp); every tree compiles it
+# Testing: WamrBuildTest (tests/core/plugin/test_wamr_build.cpp); every tree compiles it
 #
 # WAMR (the WebAssembly Micro Runtime, third_party/wamr, pinned by
 # scripts/vendor_wamr.sh) runs a conversation plugin's module (ADR-0066).

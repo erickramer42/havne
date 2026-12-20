@@ -17,7 +17,7 @@
 #include "json.h"
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);

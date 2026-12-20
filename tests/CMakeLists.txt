@@ -46,62 +46,62 @@ foreach(_lang C CXX)
     endif()
 endforeach()
 
-add_executable(test_core test_core.cpp test_core_dispatch.cpp
-    test_core_drive_cycle.cpp test_core_clock_profile.cpp test_core_replay.cpp
-    test_core_uri_profile.cpp
-    test_core_replay_faults.cpp test_core_values.cpp test_core_chains.cpp test_core_merge.cpp
-    test_status_guard.cpp
-    test_core_demo_pids.cpp test_core_link.cpp test_core_vin_focus.cpp
-    test_core_module_codes.cpp test_core_did_read.cpp
-    test_json.cpp test_obdb_import.cpp test_bench_load_judge.cpp
-    test_recorder.cpp test_recorder_replay.cpp test_recorder_focus.cpp
-    test_recorder_attach.cpp test_recorder_file.cpp
-    test_recording.cpp test_recording_reader.cpp
-    test_recording_hour.cpp test_recording_stats.cpp
-    test_recording_stretches.cpp test_recording_check.cpp
-    test_recording_frames.cpp test_candump_import.cpp test_export.cpp
-    test_export_csv.cpp test_export_folder.cpp test_export_range.cpp
-    test_export_frames.cpp test_export_cancel.cpp test_scrub_mask.cpp
-    test_export_mask.cpp test_export_vin_messages.cpp
-    test_recording_keys.cpp
-    test_sha256.cpp test_queue.cpp test_health.cpp test_health_recording.cpp
-    test_health_baseline.cpp test_csv_import.cpp test_csv_import_recording.cpp
-    test_frames_read.cpp test_csv_guess.cpp test_csv_guess_rows.cpp
-    test_csv_guess_call.cpp test_recording_aids.cpp
-    test_condition_session.cpp test_condition_session_link.cpp
-    test_condition_recording.cpp test_condition_recording_events.cpp
-    test_recorder_modules.cpp
-    test_recorder_sessions.cpp
-    test_armed_recorder.cpp test_pick_only.cpp
-    test_key_window_setup.cpp test_security_store.cpp
-    test_security_store_file.cpp test_security_store_lock.cpp
-    test_security_store_owner.cpp test_security_store_salt.cpp
-    test_conversation_registry.cpp
-    test_consent_store.cpp test_consent_lines.cpp test_consent_session.cpp
-    test_consent_again.cpp test_mock_declared.cpp
-    test_conversation_session.cpp test_core_conversation.cpp
-    test_access_cut.cpp test_core_awake.cpp test_dump_file.cpp
-    test_dump_record.cpp test_dump_export.cpp test_plugin_operations.cpp
-    test_plugin_kernel.cpp test_plugin_flash.cpp test_plugin_memory.cpp
-    test_operation_plan.cpp test_dump_writer.cpp test_operation_journal.cpp
-    test_journal_list.cpp
-    test_session_operation.cpp
-    test_session_operation_ends.cpp
-    test_session_operation_record.cpp test_session_operation_checks.cpp
-    test_session_operation_battery.cpp test_session_operation_write.cpp
-    test_session_operation_kernel.cpp test_session_operation_session.cpp
-    test_session_operation_flash.cpp test_session_flash_kernel.cpp
-    test_session_recovery.cpp
-    test_session_recovery_image.cpp
-    test_session_recovery_close.cpp test_session_recovery_unplaced.cpp
-    test_session_recovery_points.cpp
-    test_session_restore.cpp
-    test_session_identity.cpp
-    test_session_operation_held.cpp test_session_operation_opening.cpp
-    test_session_operation_closing.cpp test_session_operation_modules.cpp
-    test_session_operation_restart.cpp
-    test_session_operation_keyoff.cpp
-    test_session_operation_codes.cpp test_session_operation_answers.cpp)
+add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
+    core/test_core_drive_cycle.cpp core/test_core_clock_profile.cpp core/test_core_replay.cpp
+    core/test_core_uri_profile.cpp
+    core/test_core_replay_faults.cpp core/test_core_values.cpp core/test_core_chains.cpp core/test_core_merge.cpp
+    core/test_status_guard.cpp
+    core/test_core_demo_pids.cpp core/test_core_link.cpp core/test_core_vin_focus.cpp
+    core/test_core_module_codes.cpp core/request/test_core_did_read.cpp
+    core/test_json.cpp core/test_obdb_import.cpp bench/test_bench_load_judge.cpp
+    core/recording/test_recorder.cpp core/recording/test_recorder_replay.cpp core/recording/test_recorder_focus.cpp
+    core/recording/test_recorder_attach.cpp core/recording/test_recorder_file.cpp
+    core/recording/test_recording.cpp core/recording/test_recording_reader.cpp
+    core/recording/test_recording_hour.cpp core/recording/test_recording_stats.cpp
+    core/recording/test_recording_stretches.cpp core/recording/test_recording_check.cpp
+    core/recording/test_recording_frames.cpp core/test_candump_import.cpp core/test_export.cpp
+    core/test_export_csv.cpp core/test_export_folder.cpp core/test_export_range.cpp
+    core/test_export_frames.cpp core/test_export_cancel.cpp core/test_scrub_mask.cpp
+    core/test_export_mask.cpp core/test_export_vin_messages.cpp
+    core/recording/test_recording_keys.cpp
+    core/test_sha256.cpp core/test_queue.cpp core/test_health.cpp core/test_health_recording.cpp
+    core/test_health_baseline.cpp core/test_csv_import.cpp core/test_csv_import_recording.cpp
+    core/signal/test_frames_read.cpp core/test_csv_guess.cpp core/test_csv_guess_rows.cpp
+    core/test_csv_guess_call.cpp core/recording/test_recording_aids.cpp
+    core/test_condition_session.cpp core/test_condition_session_link.cpp
+    core/test_condition_recording.cpp core/test_condition_recording_events.cpp
+    core/recording/test_recorder_modules.cpp
+    core/recording/test_recorder_sessions.cpp
+    core/recording/test_armed_recorder.cpp core/request/test_pick_only.cpp
+    core/test_key_window_setup.cpp core/test_security_store.cpp
+    core/test_security_store_file.cpp core/test_security_store_lock.cpp
+    core/test_security_store_owner.cpp core/test_security_store_salt.cpp
+    core/test_conversation_registry.cpp
+    core/test_consent_store.cpp core/test_consent_lines.cpp core/test_consent_session.cpp
+    core/test_consent_again.cpp core/transports/test_mock_declared.cpp
+    core/test_conversation_session.cpp core/test_core_conversation.cpp
+    core/test_access_cut.cpp core/test_core_awake.cpp core/test_dump_file.cpp
+    core/test_dump_record.cpp core/test_dump_export.cpp core/plugin/test_plugin_operations.cpp
+    core/plugin/test_plugin_kernel.cpp core/plugin/test_plugin_flash.cpp core/plugin/test_plugin_memory.cpp
+    core/operation/test_operation_plan.cpp core/test_dump_writer.cpp core/operation/test_operation_journal.cpp
+    core/test_journal_list.cpp
+    core/operation/test_session_operation.cpp
+    core/operation/test_session_operation_ends.cpp
+    core/operation/test_session_operation_record.cpp core/operation/test_session_operation_checks.cpp
+    core/operation/test_session_operation_battery.cpp core/operation/test_session_operation_write.cpp
+    core/operation/test_session_operation_kernel.cpp core/operation/test_session_operation_session.cpp
+    core/operation/test_session_operation_flash.cpp core/operation/test_session_flash_kernel.cpp
+    core/operation/test_session_recovery.cpp
+    core/operation/test_session_recovery_image.cpp
+    core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
+    core/operation/test_session_recovery_points.cpp
+    core/operation/test_session_restore.cpp
+    core/request/test_session_identity.cpp
+    core/operation/test_session_operation_held.cpp core/operation/test_session_operation_opening.cpp
+    core/operation/test_session_operation_closing.cpp core/operation/test_session_operation_modules.cpp
+    core/operation/test_session_operation_restart.cpp
+    core/operation/test_session_operation_keyoff.cpp
+    core/operation/test_session_operation_codes.cpp core/operation/test_session_operation_answers.cpp)
 
 target_include_directories(test_core PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -132,29 +132,29 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DMODE=fonts
             -P ${CMAKE_CURRENT_SOURCE_DIR}/notices_match.cmake)
 
-add_executable(bench_recording bench_recording.cpp)
+add_executable(bench_recording bench/bench_recording.cpp)
 target_include_directories(bench_recording PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_recording PRIVATE ecuio-core)
 app_enable_warnings(bench_recording)
 
-add_executable(bench_car bench_car.cpp)
+add_executable(bench_car bench/bench_car.cpp)
 target_include_directories(bench_car PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_car PRIVATE ecuio-core)
 app_enable_warnings(bench_car)
 
-add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_tables.cpp test_computed.cpp test_signal_file.cpp test_signal_file_gauge.cpp test_signal_expr.cpp test_signal_expr_checks.cpp test_signal_expr_names.cpp test_signal_set_module.cpp
-    test_signal_file_format3.cpp test_plugin_format3.cpp test_signal_needs.cpp
-    test_signal_merged_text.cpp test_signal_merge.cpp test_signal_merge_bounds.cpp test_signal_merge_base.cpp
-    test_signal_eval.cpp
-    test_signal_keys.cpp
-    test_computed_grammar.cpp
-    test_plugin.cpp test_plugin_variants.cpp
-    test_plugin_car.cpp test_plugin_wrap.cpp test_plugin_put.cpp
-    test_plugin_least_core.cpp test_plugin_conversation.cpp test_plugin_pages.cpp
-    test_plugin_conversation_rules.cpp test_plugin_conversation_gate.cpp test_base64.cpp
-    test_plugin_fingerprint.cpp test_plugin_publisher.cpp
-    test_condition_file.cpp test_condition_file_resolve.cpp
-    test_condition_eval.cpp)
+add_executable(test_signals core/signal/test_signals.cpp core/signal/test_signals_text.cpp core/signal/test_signal_tables.cpp core/signal/test_computed.cpp core/signal/test_signal_file.cpp core/signal/test_signal_file_gauge.cpp core/signal/test_signal_expr.cpp core/signal/test_signal_expr_checks.cpp core/signal/test_signal_expr_names.cpp core/signal/test_signal_set_module.cpp
+    core/signal/test_signal_file_format3.cpp core/plugin/test_plugin_format3.cpp core/signal/test_signal_needs.cpp
+    core/signal/test_signal_merged_text.cpp core/signal/test_signal_merge.cpp core/signal/test_signal_merge_bounds.cpp core/signal/test_signal_merge_base.cpp
+    core/signal/test_signal_eval.cpp
+    core/signal/test_signal_keys.cpp
+    core/signal/test_computed_grammar.cpp
+    core/plugin/test_plugin.cpp core/plugin/test_plugin_variants.cpp
+    core/plugin/test_plugin_car.cpp core/plugin/test_plugin_wrap.cpp core/plugin/test_plugin_put.cpp
+    core/plugin/test_plugin_least_core.cpp core/plugin/test_plugin_conversation.cpp core/plugin/test_plugin_pages.cpp
+    core/plugin/test_plugin_conversation_rules.cpp core/plugin/test_plugin_conversation_gate.cpp core/test_base64.cpp
+    core/plugin/test_plugin_fingerprint.cpp core/plugin/test_plugin_publisher.cpp
+    core/test_condition_file.cpp core/test_condition_file_resolve.cpp
+    core/test_condition_eval.cpp)
 
 target_include_directories(test_signals PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -168,47 +168,47 @@ target_link_libraries(test_signals PRIVATE
 app_enable_warnings(test_signals)
 gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
-add_executable(test_obd2 test_obd2.cpp
-    test_obd2_engine.cpp
-    test_obd2_walk.cpp
-    test_obd2_scan.cpp
-    test_obd2_identification.cpp
-    test_obd2_diagnostics.cpp
-    test_dtc_uds.cpp
-    test_module_codes.cpp
-    test_diagnostics_channel.cpp
-    test_sim_codes.cpp
-    test_obd2_clear.cpp
-    test_obd2_packing.cpp
-    test_obd2_pid_support.cpp
-    test_obd2_sim_ecu.cpp
-    test_obd2_sim_dids.cpp
-    test_obd2_sim_ask.cpp
-    test_obd2_focus.cpp
-    test_session_control.cpp
-    test_session_enter.cpp
-    test_session_declared.cpp test_session_declared_obd.cpp
-    test_request_table.cpp test_tier2_ceiling.cpp test_tier3_ceiling.cpp
-    test_sim_security.cpp test_sim_kernel.cpp
-    test_engine_talk.cpp test_engine_talk_write.cpp test_engine_hold.cpp
-    test_key_window.cpp
-    test_request_turns.cpp
-    test_request_turns_key.cpp test_request_turns_session.cpp
-    test_reply_segmented.cpp test_request_quiet.cpp
-    test_request_quiet_reports.cpp test_request_counts.cpp
-    test_request_slots.cpp test_request_modules.cpp test_pick_modules.cpp
-    test_diag_visit.cpp test_probe_range.cpp test_clear_request.cpp
-    test_j2534_hold.cpp test_j2534_hold_session.cpp test_j2534_hold_key.cpp
-    test_j2534_hold_order.cpp test_j2534_hold_absent.cpp test_sim_car.cpp
-    test_sim_timing.cpp test_sim_gateway.cpp test_sim_gateway_lock.cpp
-    test_sim_gateway_view.cpp test_sim_memory.cpp
-    test_sim_memory_upload.cpp test_sim_memory_faults.cpp
-    test_scan_retry.cpp test_security_access.cpp test_conversation.cpp
-    test_conversation_requests.cpp test_operation_run.cpp
-    test_operation_checks.cpp test_sim_programming.cpp
-    test_sim_kernel_session.cpp test_operation_kernel_run.cpp
-    test_sim_flash.cpp test_operation_flash.cpp test_flash_sequence.cpp
-    test_flash_verify.cpp test_memory_gate.cpp test_flash_map.cpp)
+add_executable(test_obd2 core/request/test_obd2.cpp
+    core/request/test_obd2_engine.cpp
+    core/request/test_obd2_walk.cpp
+    core/request/test_obd2_scan.cpp
+    core/request/test_obd2_identification.cpp
+    core/request/test_obd2_diagnostics.cpp
+    core/request/test_dtc_uds.cpp
+    core/request/test_module_codes.cpp
+    core/test_diagnostics_channel.cpp
+    core/sim/test_sim_codes.cpp
+    core/request/test_obd2_clear.cpp
+    core/request/test_obd2_packing.cpp
+    core/request/test_obd2_pid_support.cpp
+    core/request/test_obd2_sim_ecu.cpp
+    core/request/test_obd2_sim_dids.cpp
+    core/request/test_obd2_sim_ask.cpp
+    core/request/test_obd2_focus.cpp
+    core/request/test_session_control.cpp
+    core/request/test_session_enter.cpp
+    core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
+    core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp
+    core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp
+    core/request/test_engine_talk.cpp core/request/test_engine_talk_write.cpp core/request/test_engine_hold.cpp
+    core/test_key_window.cpp
+    core/request/test_request_turns.cpp
+    core/request/test_request_turns_key.cpp core/request/test_request_turns_session.cpp
+    core/request/test_reply_segmented.cpp core/request/test_request_quiet.cpp
+    core/request/test_request_quiet_reports.cpp core/request/test_request_counts.cpp
+    core/request/test_request_slots.cpp core/request/test_request_modules.cpp core/request/test_pick_modules.cpp
+    core/request/test_diag_visit.cpp core/request/test_probe_range.cpp core/request/test_clear_request.cpp
+    core/transports/test_j2534_hold.cpp core/transports/test_j2534_hold_session.cpp core/transports/test_j2534_hold_key.cpp
+    core/transports/test_j2534_hold_order.cpp core/transports/test_j2534_hold_absent.cpp core/sim/test_sim_car.cpp
+    core/sim/test_sim_timing.cpp core/sim/test_sim_gateway.cpp core/sim/test_sim_gateway_lock.cpp
+    core/sim/test_sim_gateway_view.cpp core/sim/test_sim_memory.cpp
+    core/sim/test_sim_memory_upload.cpp core/sim/test_sim_memory_faults.cpp
+    core/request/test_scan_retry.cpp core/test_security_access.cpp core/test_conversation.cpp
+    core/test_conversation_requests.cpp core/operation/test_operation_run.cpp
+    core/operation/test_operation_checks.cpp core/sim/test_sim_programming.cpp
+    core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
+    core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
+    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -222,18 +222,18 @@ target_link_libraries(test_obd2 PRIVATE
 app_enable_warnings(test_obd2)
 gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
-add_executable(test_elm327 test_elm327.cpp test_elm327_session.cpp
-    test_elm327_session_diag.cpp test_elm327_session_close.cpp
-    test_elm327_session_scan.cpp test_elm327_session_listen.cpp
-    test_elm327_session_uri.cpp test_elm327_session_ports.cpp
-    test_elm327_session_stream.cpp test_elm327_session_links.cpp
-    test_elm327_session_alloc.cpp
-    test_serial_ports.cpp test_elm327_talk.cpp test_elm327_turns.cpp
-    test_elm327_pack.cpp test_elm327_gate.cpp
-    test_elm327_conversation.cpp test_elm327_operation.cpp
-    test_elm327_modules.cpp
-    test_elm327_awake.cpp test_elm327_consent.cpp test_elm327_declared.cpp
-    test_elm327_legacy.cpp)
+add_executable(test_elm327 core/transports/test_elm327.cpp core/transports/test_elm327_session.cpp
+    core/transports/test_elm327_session_diag.cpp core/transports/test_elm327_session_close.cpp
+    core/transports/test_elm327_session_scan.cpp core/transports/test_elm327_session_listen.cpp
+    core/transports/test_elm327_session_uri.cpp core/transports/test_elm327_session_ports.cpp
+    core/transports/test_elm327_session_stream.cpp core/transports/test_elm327_session_links.cpp
+    core/transports/test_elm327_session_alloc.cpp
+    core/transports/test_serial_ports.cpp core/transports/test_elm327_talk.cpp core/transports/test_elm327_turns.cpp
+    core/transports/test_elm327_pack.cpp core/transports/test_elm327_gate.cpp
+    core/transports/test_elm327_conversation.cpp core/transports/test_elm327_operation.cpp
+    core/transports/test_elm327_modules.cpp
+    core/transports/test_elm327_awake.cpp core/transports/test_elm327_consent.cpp core/transports/test_elm327_declared.cpp
+    core/transports/test_elm327_legacy.cpp)
 target_include_directories(test_elm327 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -247,7 +247,7 @@ endif()
 app_enable_warnings(test_elm327)
 gtest_discover_tests(test_elm327 DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
 
-add_executable(test_dvi test_dvi.cpp)
+add_executable(test_dvi core/transports/test_dvi.cpp)
 target_include_directories(test_dvi PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -261,8 +261,8 @@ endif()
 app_enable_warnings(test_dvi)
 gtest_discover_tests(test_dvi DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
 
-add_executable(test_sandbox test_wamr_build.cpp test_wasm_check.cpp
-    test_sandbox.cpp test_sandbox_budget.cpp)
+add_executable(test_sandbox core/plugin/test_wamr_build.cpp core/plugin/test_wasm_check.cpp
+    core/plugin/test_sandbox.cpp core/plugin/test_sandbox_budget.cpp)
 target_include_directories(test_sandbox PRIVATE ${WAMR_INCLUDE_DIR}
     ${CMAKE_SOURCE_DIR}/core/src)
 target_compile_definitions(test_sandbox PRIVATE ${WAMR_EMBED_DEFINITIONS})
@@ -270,21 +270,21 @@ target_link_libraries(test_sandbox PRIVATE ecuio-core GTest::gtest_main)
 app_enable_warnings(test_sandbox)
 gtest_discover_tests(test_sandbox DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 60)
 
-add_executable(test_socketcan test_socketcan.cpp test_socketcan_clock.cpp
-    test_isotp.cpp test_socketcan_send.cpp)
+add_executable(test_socketcan core/transports/test_socketcan.cpp core/transports/test_socketcan_clock.cpp
+    core/test_isotp.cpp core/transports/test_socketcan_send.cpp)
 target_include_directories(test_socketcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(test_socketcan PRIVATE ecuio-core GTest::gtest_main)
 app_enable_warnings(test_socketcan)
 gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_executable(test_vcan test_vcan_socketcan.cpp
-                   test_vcan_requests.cpp test_vcan_requests_focus.cpp
-                   test_vcan_requests_close.cpp
-                   test_vcan_requests_simbus.cpp test_vcan_isotp.cpp
-                   test_vcan_talk.cpp test_vcan_turns.cpp test_vcan_car.cpp
-                   test_vcan_conversation.cpp test_vcan_gateway.cpp
-                   test_vcan_memory.cpp test_vcan_operation.cpp)
+    add_executable(test_vcan core/transports/test_vcan_socketcan.cpp
+                   core/transports/test_vcan_requests.cpp core/transports/test_vcan_requests_focus.cpp
+                   core/transports/test_vcan_requests_close.cpp
+                   core/transports/test_vcan_requests_simbus.cpp core/transports/test_vcan_isotp.cpp
+                   core/transports/test_vcan_talk.cpp core/transports/test_vcan_turns.cpp core/transports/test_vcan_car.cpp
+                   core/transports/test_vcan_conversation.cpp core/transports/test_vcan_gateway.cpp
+                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
@@ -391,14 +391,14 @@ if(Python3_Interpreter_FOUND)
 endif()
 
 if(TARGET havne-cli)
-    add_executable(test_cli test_cli.cpp test_cli_view.cpp test_cli_files.cpp
-        test_cli_signals.cpp test_cli_elm327.cpp test_cli_transfer.cpp
-        test_cli_health.cpp test_cli_partial.cpp test_cli_frames.cpp
-        test_cli_log.cpp test_cli_together.cpp test_cli_layout.cpp test_cli_conditions.cpp
-        test_cli_expr.cpp test_cli_pages.cpp
-        test_cli_summary.cpp test_cli_sim.cpp
-        test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp
-        test_cli_write.cpp)
+    add_executable(test_cli cli/test_cli.cpp cli/test_cli_view.cpp cli/test_cli_files.cpp
+        cli/test_cli_signals.cpp cli/test_cli_elm327.cpp cli/test_cli_transfer.cpp
+        cli/test_cli_health.cpp cli/test_cli_partial.cpp cli/test_cli_frames.cpp
+        cli/test_cli_log.cpp cli/test_cli_together.cpp cli/test_cli_layout.cpp cli/test_cli_conditions.cpp
+        cli/test_cli_expr.cpp cli/test_cli_pages.cpp
+        cli/test_cli_summary.cpp cli/test_cli_sim.cpp
+        cli/test_cli_unlock.cpp cli/test_cli_dump.cpp cli/test_cli_enhanced_codes.cpp
+        cli/test_cli_write.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
@@ -887,11 +887,11 @@ if(TARGET havne-cli)
         app_cli_golden(SignalsCheckReadsAFile signals-check-chain.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/chain.json)
         app_cli_golden(SignalsCheckReadsAFile signals-check-example.jsonl
-            -- $<TARGET_FILE:havne-cli> signals check ${CMAKE_SOURCE_DIR}/examples/boost-ratio.json)
+            -- $<TARGET_FILE:havne-cli> signals check ${CMAKE_SOURCE_DIR}/docs/examples/boost-ratio.json)
         app_cli_golden(SignalsCheckReadsAFile stream-example.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/boost-ratio?speed=max"
-               --signals ${CMAKE_SOURCE_DIR}/examples/boost-ratio.json --values)
+               --signals ${CMAKE_SOURCE_DIR}/docs/examples/boost-ratio.json --values)
         set(_cli_example ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set(_cli_plugins ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins)
         app_cli_golden(PluginsCheckReadsTheExample plugins-list.jsonl --exit 3
@@ -972,7 +972,7 @@ if(TARGET havne-cli)
             set_tests_properties(CliConsentRunTest.SocketCanAsksOnlyACarsLink PROPERTIES
                 TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        add_executable(cli_unlock_fixture cli_unlock_fixture.cpp)
+        add_executable(cli_unlock_fixture cli/cli_unlock_fixture.cpp)
         target_include_directories(cli_unlock_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
         target_link_libraries(cli_unlock_fixture PRIVATE ecuio-core GTest::gtest)
@@ -982,7 +982,7 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_unlock_fixture>)
         set_tests_properties(CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
             PROPERTIES TIMEOUT 180)
-        add_executable(cli_dump_fixture cli_dump_fixture.cpp)
+        add_executable(cli_dump_fixture cli/cli_dump_fixture.cpp)
         target_include_directories(cli_dump_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
@@ -1011,7 +1011,7 @@ if(TARGET havne-cli)
             message(STATUS "HAVNE_CLI_TEST_SEAMS is off: the dump test's "
                            "clear case skips")
         endif()
-        add_executable(cli_write_fixture cli_write_fixture.cpp)
+        add_executable(cli_write_fixture cli/cli_write_fixture.cpp)
         target_include_directories(cli_write_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
@@ -1608,10 +1608,10 @@ if(TARGET havne-cli)
     endif()
 endif()
 
-set(C_ABI_SOURCES test_c_abi.c test_c_abi_layout.c test_c_abi_conditions.c
-    test_c_abi_core.c test_c_abi_signalfile.c test_c_abi_plugin.c
-    test_c_abi_diag.c test_c_abi_recording.c test_c_abi_exchange.c
-    test_c_abi_frames.c test_c_abi_dump.c test_c_abi_operation.c)
+set(C_ABI_SOURCES core/abi/test_c_abi.c core/abi/test_c_abi_layout.c core/abi/test_c_abi_conditions.c
+    core/abi/test_c_abi_core.c core/abi/test_c_abi_signalfile.c core/abi/test_c_abi_plugin.c
+    core/abi/test_c_abi_diag.c core/abi/test_c_abi_recording.c core/abi/test_c_abi_exchange.c
+    core/abi/test_c_abi_frames.c core/abi/test_c_abi_dump.c core/abi/test_c_abi_operation.c)
 add_executable(test_c_abi ${C_ABI_SOURCES})
 set_target_properties(test_c_abi PROPERTIES C_EXTENSIONS OFF)
 app_enable_warnings(test_c_abi)
@@ -1630,7 +1630,7 @@ target_link_libraries(test_c_abi PRIVATE
 add_test(NAME c_abi COMMAND test_c_abi)
 set_tests_properties(c_abi PROPERTIES LABELS "abi")
 
-add_executable(test_c_abi_merge test_c_abi_merge.c)
+add_executable(test_c_abi_merge core/abi/test_c_abi_merge.c)
 set_target_properties(test_c_abi_merge PROPERTIES C_EXTENSIONS OFF)
 app_enable_warnings(test_c_abi_merge)
 if(NOT MSVC)
@@ -1657,7 +1657,7 @@ if(HAVNE_SHARED_CORE)
     add_test(NAME c_abi_shared COMMAND test_c_abi_shared)
     set_tests_properties(c_abi_shared PROPERTIES LABELS "abi")
 
-    add_executable(test_c_abi_merge_shared test_c_abi_merge.c)
+    add_executable(test_c_abi_merge_shared core/abi/test_c_abi_merge.c)
     set_target_properties(test_c_abi_merge_shared PROPERTIES C_EXTENSIONS OFF)
     app_enable_warnings(test_c_abi_merge_shared)
     if(NOT MSVC)
@@ -1821,83 +1821,83 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)
 
     add_executable(test_bridge
-        test_bridge.cpp
-        test_bridge_session.cpp
-        test_bridge_bluetooth.cpp
-        test_bridge_frames.cpp
-        test_bridge_frames_filter.cpp
-        test_bridge_readonce.cpp
-        test_bridge_obdb.cpp
-        test_bridge_health.cpp
-        test_bridge_replay.cpp
-        test_bridge_replay_carryover.cpp
-        test_bridge_replay_end.cpp
-        test_bridge_room.cpp
-        test_bridge_diagnostics.cpp
-        test_bridge_module_codes.cpp
-        test_bridge_signalfiles.cpp
-        test_bridge_signalfiles_plugin.cpp
-        test_bridge_signalfiles_picks.cpp
-        test_bridge_live.cpp
-        test_bridge_modules.cpp
-        test_bridge_fake.cpp
-        test_bridge_fake_pick.cpp
-        test_bridge_fake_awake.cpp
-        test_bridge_consent.cpp test_bridge_operation.cpp test_bridge_property.cpp
-        test_bridge_property_driver.cpp
-        test_bridge_declared.cpp
-        test_bridge_signals.cpp
-        test_bridge_signals_trace.cpp
-        test_bridge_ticks.cpp
-        test_bridge_together.cpp
-        test_bridge_recorder.cpp
-        test_bridge_recorder_armed.cpp
-        test_bridge_conditions.cpp
-        test_bridge_conditions_firing.cpp
-        test_bridge_conditions_stale.cpp
-        test_bridge_conditions_tones.cpp
-        test_bridge_conditions_alloc.cpp
-        test_recording_view.cpp
-        test_recording_view_stretches.cpp
-        test_recording_view_stats.cpp
-        test_recording_view_open.cpp
-        test_recording_view_passes.cpp
-        test_recording_view_conditions.cpp
-        test_recording_view_keys.cpp
-        test_viewer_frames.cpp
-        test_recording_import.cpp
-        test_recording_import_map.cpp
-        test_recording_export.cpp
-        test_recording_export_estimate.cpp
-        test_one_store.cpp
-        test_one_store_update.cpp
-        test_one_store_index.cpp
-        test_one_store_wrap.cpp
-        test_bridge_variantshape.cpp
-        test_bridge_pluginpages.cpp
-        test_bridge_gate.cpp
-        test_store_migration.cpp
-        test_store_migration_marks.cpp
-        test_store_removal.cpp
-        ../app/recordingview.cpp
-        ../app/recordingview_asks.cpp
-        ../app/recordingview_queries.cpp
-        ../app/recordingview_stretches.cpp
-        ../app/recordingview_conditions.cpp
-        ../app/recordingview_internal.h
-        ../app/recording_frameset.cpp
-        ../app/recording_pairs.cpp
-        ../app/recordingexport.cpp
-        ../app/recordingframes.cpp
-        ../app/exprcheck.cpp
-        ../app/blepicker.cpp
-        ../app/btconnect.cpp
-        ../app/adapterrelay.cpp
-        ../app/windowtheme.cpp
-        bridge_support.h
-        old_state.h
-        fake_bt_socket.h
-        fake_theme.h
+        app/test_bridge.cpp
+        app/test_bridge_session.cpp
+        app/test_bridge_bluetooth.cpp
+        app/test_bridge_frames.cpp
+        app/test_bridge_frames_filter.cpp
+        app/test_bridge_readonce.cpp
+        app/test_bridge_obdb.cpp
+        app/test_bridge_health.cpp
+        app/test_bridge_replay.cpp
+        app/test_bridge_replay_carryover.cpp
+        app/test_bridge_replay_end.cpp
+        app/test_bridge_room.cpp
+        app/test_bridge_diagnostics.cpp
+        app/test_bridge_module_codes.cpp
+        app/test_bridge_signalfiles.cpp
+        app/test_bridge_signalfiles_plugin.cpp
+        app/test_bridge_signalfiles_picks.cpp
+        app/test_bridge_live.cpp
+        app/test_bridge_modules.cpp
+        app/test_bridge_fake.cpp
+        app/test_bridge_fake_pick.cpp
+        app/test_bridge_fake_awake.cpp
+        app/test_bridge_consent.cpp app/test_bridge_operation.cpp app/test_bridge_property.cpp
+        app/test_bridge_property_driver.cpp
+        app/test_bridge_declared.cpp
+        app/test_bridge_signals.cpp
+        app/test_bridge_signals_trace.cpp
+        app/test_bridge_ticks.cpp
+        app/test_bridge_together.cpp
+        app/test_bridge_recorder.cpp
+        app/test_bridge_recorder_armed.cpp
+        app/test_bridge_conditions.cpp
+        app/test_bridge_conditions_firing.cpp
+        app/test_bridge_conditions_stale.cpp
+        app/test_bridge_conditions_tones.cpp
+        app/test_bridge_conditions_alloc.cpp
+        app/test_recording_view.cpp
+        app/test_recording_view_stretches.cpp
+        app/test_recording_view_stats.cpp
+        app/test_recording_view_open.cpp
+        app/test_recording_view_passes.cpp
+        app/test_recording_view_conditions.cpp
+        app/test_recording_view_keys.cpp
+        app/test_viewer_frames.cpp
+        app/test_recording_import.cpp
+        app/test_recording_import_map.cpp
+        app/test_recording_export.cpp
+        app/test_recording_export_estimate.cpp
+        app/test_one_store.cpp
+        app/test_one_store_update.cpp
+        app/test_one_store_index.cpp
+        app/test_one_store_wrap.cpp
+        app/test_bridge_variantshape.cpp
+        app/test_bridge_pluginpages.cpp
+        app/test_bridge_gate.cpp
+        app/test_store_migration.cpp
+        app/test_store_migration_marks.cpp
+        app/test_store_removal.cpp
+        ../app/recording/recordingview.cpp
+        ../app/recording/recordingview_asks.cpp
+        ../app/recording/recordingview_queries.cpp
+        ../app/recording/recordingview_stretches.cpp
+        ../app/recording/recordingview_conditions.cpp
+        ../app/recording/recordingview_internal.h
+        ../app/recording/recording_frameset.cpp
+        ../app/recording/recording_pairs.cpp
+        ../app/recording/recordingexport.cpp
+        ../app/recording/recordingframes.cpp
+        ../app/signals/exprcheck.cpp
+        ../app/bluetooth/blepicker.cpp
+        ../app/bluetooth/btconnect.cpp
+        ../app/bluetooth/adapterrelay.cpp
+        ../app/platform/windowtheme.cpp
+        app/bridge_support.h
+        app/old_state.h
+        fakes/fake_bt_socket.h
+        fakes/fake_theme.h
     )
 
     set_target_properties(test_bridge PROPERTIES AUTOMOC ON)
@@ -1937,7 +1937,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
                  ${CMAKE_CURRENT_SOURCE_DIR}/bridge_processors.cmake)
 
     add_executable(bench_bridge
-        bench_bridge.cpp
+        bench/bench_bridge.cpp
     )
     set_target_properties(bench_bridge PROPERTIES AUTOMOC ON)
     app_enable_warnings(bench_bridge)
@@ -1956,7 +1956,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
 
     find_package(Qt6 6.12 COMPONENTS QuickTest GuiPrivate REQUIRED)
 
-    add_executable(test_qml test_qml.cpp)
+    add_executable(test_qml app/test_qml.cpp)
     set_target_properties(test_qml PROPERTIES AUTOMOC ON
         QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
     app_enable_warnings(test_qml)
@@ -2090,7 +2090,7 @@ endfunction()
 
 if(WIN32)
     add_executable(test_j2534_discovery
-        ../tests/test_j2534_discovery.cpp
+        core/transports/test_j2534_discovery.cpp
     )
     target_link_libraries(test_j2534_discovery PRIVATE
         ecuio-core
@@ -2108,11 +2108,11 @@ endif()
 
 if(_app_j2534)
     add_library(fake_j2534 SHARED
-        fake_j2534.cpp
-        fake_j2534_read.cpp
-        fake_j2534_write.cpp
-        fake_j2534_ioctl.cpp
-        $<$<BOOL:${WIN32}>:fake_j2534.def>
+        fakes/fake_j2534.cpp
+        fakes/fake_j2534_read.cpp
+        fakes/fake_j2534_write.cpp
+        fakes/fake_j2534_ioctl.cpp
+        $<$<BOOL:${WIN32}>:fakes/fake_j2534.def>
     )
 
     target_compile_definitions(fake_j2534 PRIVATE
@@ -2138,11 +2138,11 @@ endif()
 
 if(WIN32)
     add_library(fake_j2534_legacy SHARED
-        fake_j2534.cpp
-        fake_j2534_read.cpp
-        fake_j2534_write.cpp
-        fake_j2534_ioctl.cpp
-        fake_j2534_legacy.def
+        fakes/fake_j2534.cpp
+        fakes/fake_j2534_read.cpp
+        fakes/fake_j2534_write.cpp
+        fakes/fake_j2534_ioctl.cpp
+        fakes/fake_j2534_legacy.def
     )
 
     target_compile_definitions(fake_j2534_legacy PRIVATE
@@ -2171,7 +2171,7 @@ endif()
 
 if(WIN32)
     add_executable(test_j2534_load
-        ../tests/test_j2534_load.cpp
+        core/transports/test_j2534_load.cpp
     )
     target_link_libraries(test_j2534_load PRIVATE
         ecuio-core
@@ -2187,19 +2187,19 @@ endif()
 
 if(_app_j2534)
     add_executable(test_j2534_stream
-        ../tests/test_j2534_stream.cpp
-        ../tests/test_j2534_stream_requests.cpp
-        ../tests/test_j2534_stream_rotation.cpp
-        ../tests/test_j2534_stream_probe.cpp
-        ../tests/test_j2534_start_probe.cpp
-        ../tests/test_j2534_stream_session.cpp
-        ../tests/test_j2534_module_codes.cpp
-        ../tests/test_j2534_stream_clear.cpp
-        ../tests/test_j2534_stream_stamps.cpp
-        ../tests/test_j2534_stream_focus.cpp
-        ../tests/test_j2534_stream_condition.cpp
-        ../tests/test_j2534_clock.cpp
-        ../tests/test_j2534_pack.cpp
+        core/transports/test_j2534_stream.cpp
+        core/transports/test_j2534_stream_requests.cpp
+        core/transports/test_j2534_stream_rotation.cpp
+        core/transports/test_j2534_stream_probe.cpp
+        core/transports/test_j2534_start_probe.cpp
+        core/transports/test_j2534_stream_session.cpp
+        core/transports/test_j2534_module_codes.cpp
+        core/transports/test_j2534_stream_clear.cpp
+        core/transports/test_j2534_stream_stamps.cpp
+        core/transports/test_j2534_stream_focus.cpp
+        core/transports/test_j2534_stream_condition.cpp
+        core/transports/test_j2534_clock.cpp
+        core/transports/test_j2534_pack.cpp
     )
     target_include_directories(test_j2534_stream PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
@@ -2218,10 +2218,10 @@ endif()
 
 if(_app_j2534)
     add_executable(test_j2534_surrogate
-        test_j2534_surrogate.cpp
-        test_j2534_surrogate_open.cpp
-        test_j2534_surrogate_wedged.cpp
-        test_j2534_surrogate_reads.cpp
+        core/transports/test_j2534_surrogate.cpp
+        core/transports/test_j2534_surrogate_open.cpp
+        core/transports/test_j2534_surrogate_wedged.cpp
+        core/transports/test_j2534_surrogate_reads.cpp
     )
     target_link_libraries(test_j2534_surrogate PRIVATE
         ecuio-core
@@ -2238,16 +2238,16 @@ endif()
 
 if(_app_j2534)
     add_executable(test_j2534_health
-        test_j2534_health.cpp
-        test_j2534_health_vx.cpp
-        test_j2534_health_replies.cpp
-        test_j2534_health_overflow.cpp
-        test_j2534_hold_bus.cpp
-        test_j2534_talk.cpp
-        test_j2534_car.cpp
-        test_j2534_conversation.cpp
-        test_j2534_operation.cpp
-        test_j2534_modules.cpp
+        core/transports/test_j2534_health.cpp
+        core/transports/test_j2534_health_vx.cpp
+        core/transports/test_j2534_health_replies.cpp
+        core/transports/test_j2534_health_overflow.cpp
+        core/transports/test_j2534_hold_bus.cpp
+        core/transports/test_j2534_talk.cpp
+        core/transports/test_j2534_car.cpp
+        core/transports/test_j2534_conversation.cpp
+        core/transports/test_j2534_operation.cpp
+        core/transports/test_j2534_modules.cpp
     )
     target_link_libraries(test_j2534_health PRIVATE
         ecuio-core
@@ -2266,7 +2266,7 @@ endif()
 
 if(WIN32)
     add_executable(test_j2534_connect
-        test_j2534_connect.cpp
+        core/transports/test_j2534_connect.cpp
     )
     target_link_libraries(test_j2534_connect PRIVATE
         ecuio-core
@@ -2288,8 +2288,8 @@ endif()
 
 if(WIN32)
     add_executable(test_j2534_routing
-        test_j2534_routing.cpp
-        test_j2534_pipe.cpp
+        core/transports/test_j2534_routing.cpp
+        core/transports/test_j2534_pipe.cpp
     )
     target_include_directories(test_j2534_routing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     target_link_libraries(test_j2534_routing PRIVATE
@@ -2305,21 +2305,21 @@ if(WIN32)
 endif()
 
 find_package(Threads REQUIRED)
-add_executable(test_pacing test_pacing.cpp test_pacing_quiet.cpp
-                           test_pacing_session.cpp test_pacing_stall.cpp
-                           test_pacing_t6.cpp)
+add_executable(test_pacing core/test_pacing.cpp core/test_pacing_quiet.cpp
+                           core/test_pacing_session.cpp core/test_pacing_stall.cpp
+                           core/test_pacing_t6.cpp)
 target_include_directories(test_pacing PRIVATE ${CMAKE_SOURCE_DIR}/core/src
     ${CMAKE_SOURCE_DIR}/cli)
 target_link_libraries(test_pacing PRIVATE ecuio-core GTest::gtest_main)
 app_enable_warnings(test_pacing)
 gtest_discover_tests(test_pacing DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 60)
-add_executable(bench_pacing bench_pacing.cpp)
+add_executable(bench_pacing bench/bench_pacing.cpp)
 target_include_directories(bench_pacing PRIVATE ${CMAKE_SOURCE_DIR}/core/src
     ${CMAKE_SOURCE_DIR}/cli)
 target_link_libraries(bench_pacing PRIVATE ecuio-core)
 app_enable_warnings(bench_pacing)
 
-add_executable(bench_timing bench_timing.cpp)
+add_executable(bench_timing bench/bench_timing.cpp)
 target_link_libraries(bench_timing PRIVATE ecuio-core Threads::Threads)
 target_include_directories(bench_timing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 app_enable_warnings(bench_timing)

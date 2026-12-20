@@ -1,9 +1,9 @@
-#include "case_rows.h"
-#include "dump_file_support.h"
-#include "session_flash_support.h"
+#include "../case_rows.h"
+#include "../../dump_file_support.h"
+#include "../operation/session_flash_support.h"
 
-#include "../core/src/consent_gate.h"
-#include "../core/src/operation/operation_journal.h"
+#include "../../../core/src/consent_gate.h"
+#include "../../../core/src/operation/operation_journal.h"
 
 #include <ecuio/internal.h>
 

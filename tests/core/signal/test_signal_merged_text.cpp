@@ -6,7 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <vector>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 std::string fixture()

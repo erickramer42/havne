@@ -1,4 +1,4 @@
-// File/layer: app/framelistmodel.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/framelistmodel.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "framelistmodel.h"

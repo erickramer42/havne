@@ -14,7 +14,7 @@
 
 namespace cli {
 
-// app/signalmodules.cpp's nameOf: the two front ends name a module alike
+// app/signals/signalmodules.cpp's nameOf: the two front ends name a module alike
 inline std::string module_name(const ecuio_signal_set_t* set,
                                const ecuio_signal_file_t* file, uint32_t index)
 {

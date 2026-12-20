@@ -1,6 +1,6 @@
 #include "test_j2534_stream_support.h"
-#include "start_probe_seam.h"
-#include "test_paths.h"
+#include "../../start_probe_seam.h"
+#include "../../test_paths.h"
 
 #if ECUIO_HAVE_J2534
 

@@ -1,10 +1,10 @@
-#include "case_rows.h"
-#include "dump_file_support.h"
+#include "../case_rows.h"
+#include "../../dump_file_support.h"
 #include "session_flash_support.h"
 
-#include "../core/src/operation/operation_checks.h"
-#include "../core/src/operation/operation_journal.h"
-#include "../core/src/sha256.h"
+#include "../../../core/src/operation/operation_checks.h"
+#include "../../../core/src/operation/operation_journal.h"
+#include "../../../core/src/sha256.h"
 
 #include <ecuio/internal.h>
 

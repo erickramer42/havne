@@ -1,4 +1,4 @@
-// File/layer: app/recordingview.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingview.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #pragma once
@@ -224,7 +224,7 @@ public:
     // recording not open.
     Q_INVOKABLE double findEngineStart();
     // For each signal, the index of other's it compares with by havne-cli
-    // view's rule (cli/view/signal_pairs.h, app/recording_pairs.cpp), -1 for none
+    // view's rule (cli/view/signal_pairs.h, app/recording/recording_pairs.cpp), -1 for none
     Q_INVOKABLE QVariantList pairsWith(RecordingView* other) const;
     // Each signal's value in force at tMs, as the cursor shows it: one map
     // each, { index, text (a number in display units, its decimals; a text

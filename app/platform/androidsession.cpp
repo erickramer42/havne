@@ -1,12 +1,12 @@
-// File/layer: app/androidsession.cpp | Qt6 Core, app layer, C++17; built on
+// File/layer: app/platform/androidsession.cpp | Qt6 Core, app layer, C++17; built on
 //             Android only
 // Testing: CI's android-build compiles it; BENCH and Vehicle on the phone
 //          (ADR-0029)
 
 #include "androidsession.h"
-#include "adapterrelay.h"
-#include "bridgeformats.h"
-#include "sessionbridge.h"
+#include "bluetooth/adapterrelay.h"
+#include "bridge/bridgeformats.h"
+#include "bridge/sessionbridge.h"
 
 #include <QJniObject>
 #include <QtCore/qcoreapplication_platform.h>

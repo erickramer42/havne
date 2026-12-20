@@ -1,6 +1,6 @@
 #include "case_rows.h"
-#include "operation_plan_support.h"
-#include "plugin_flash_support.h"
+#include "operation/operation_plan_support.h"
+#include "plugin/plugin_flash_support.h"
 #include "sha256.h"
 
 #include <gtest/gtest.h>

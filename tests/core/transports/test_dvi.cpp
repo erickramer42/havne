@@ -4,8 +4,8 @@
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "transports/dvi_wire.h"
-#include "fake_dvi.h"
-#include "temp_name.h"
+#include "../../fakes/fake_dvi.h"
+#include "../../temp_name.h"
 
 #include <algorithm>
 #include <chrono>

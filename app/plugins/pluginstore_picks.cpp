@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore_picks.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore_picks.cpp | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.Plugin*, BridgeTest.OneStore* (test_bridge)
 //
 // What a vehicle is offered and picks: the variants a VIN proposes, the

@@ -1,7 +1,7 @@
 #include "operationflow.h"
 
 #include "ecuio/dump.h"
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 
 #include <QCoreApplication>
 #include <QDir>

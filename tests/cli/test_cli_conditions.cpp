@@ -2,7 +2,7 @@
 #include "test_cli_support.h"
 #include "condition_lines.h"
 #include "stream/line_ring.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 #include <gtest/gtest.h>
 

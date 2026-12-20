@@ -1,10 +1,10 @@
-// File/layer: app/bluetoothdevices.cpp | Qt6 Core/Qml (+ Bluetooth on
+// File/layer: app/bluetooth/bluetoothdevices.cpp | Qt6 Core/Qml (+ Bluetooth on
 //             Android), app layer, C++17
 // Testing: QML: QmlTest.settings, QmlTest.phone (test_qml); BENCH
 
 #include "bluetoothdevices.h"
-#include "bridgeformats.h"
-#include "sessionbridge.h"
+#include "bridge/bridgeformats.h"
+#include "bridge/sessionbridge.h"
 
 #include <QJSEngine>
 #include <QQmlEngine>

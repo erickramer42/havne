@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore_parts.h | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore_parts.h | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.Plugin*, BridgeTest.OneStore* (test_bridge)
 //
 // What the plugin store's source files share: the index's keys more

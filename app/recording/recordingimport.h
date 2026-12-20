@@ -1,4 +1,4 @@
-// File/layer: app/recordingimport.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingimport.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest.Import* (test_bridge); QML: QmlTest.recordings*
 //
 // Another logger's file made a recording (ADR-0054): a

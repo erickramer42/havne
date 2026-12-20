@@ -1,4 +1,4 @@
-// File/layer: app/btconnect.cpp | C++17, app layer, no Qt
+// File/layer: app/bluetooth/btconnect.cpp | C++17, app layer, no Qt
 // Testing: UNIT: BridgeTest.BtConnect* (test_bridge)
 
 #include "btconnect.h"

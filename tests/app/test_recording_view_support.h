@@ -27,14 +27,14 @@
 #include <utility>
 #include <vector>
 
-#include "recordingview.h"
-#include "urlwrite.h"
+#include "recording/recordingview.h"
+#include "platform/urlwrite.h"
 
 #include "ecuio/conditions.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 inline QString fixtures()

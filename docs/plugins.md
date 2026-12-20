@@ -189,8 +189,8 @@ plugin of one variant, `plugins put` adds a signal file as a variant (or replace
 `plugins drop` removes one. Each writes a new file to `--out`, and none touches its input.
 
 ```sh
-havne-cli plugins wrap examples/boost-ratio.json --out boost.havne-plugin.json --id boost-ratio
-havne-cli plugins put boost.havne-plugin.json examples/boost-ratio.json --variant my2022 --out boost2.havne-plugin.json
+havne-cli plugins wrap docs/examples/boost-ratio.json --out boost.havne-plugin.json --id boost-ratio
+havne-cli plugins put boost.havne-plugin.json docs/examples/boost-ratio.json --variant my2022 --out boost2.havne-plugin.json
 havne-cli plugins drop boost2.havne-plugin.json --variant my2022 --out boost3.havne-plugin.json
 ```
 

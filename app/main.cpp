@@ -19,19 +19,19 @@
 #include <utility>
 
 #ifdef Q_OS_ANDROID
-#include "androidsession.h"
-#include "btrelay.h"
+#include "platform/androidsession.h"
+#include "bluetooth/btrelay.h"
 #endif
-#include "adapterrelay.h"
-#include "bluetoothdevices.h"
-#include "bridgesingleton.h"
-#include "carryover.h"
-#include "recording_frameset.h"
-#include "recordingexport.h"
-#include "refusing_network.h"
-#include "sessionbridge.h"
+#include "bluetooth/adapterrelay.h"
+#include "bluetooth/bluetoothdevices.h"
+#include "bridge/bridgesingleton.h"
+#include "bridge/carryover.h"
+#include "recording/recording_frameset.h"
+#include "recording/recordingexport.h"
+#include "bluetooth/refusing_network.h"
+#include "bridge/sessionbridge.h"
 #if defined(Q_OS_ANDROID) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
-#include "windowtheme.h"
+#include "platform/windowtheme.h"
 #endif
 #include "ecuio/version.h"
 

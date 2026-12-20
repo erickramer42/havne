@@ -1,4 +1,4 @@
-// File/layer: app/phonewindow.cpp | Qt6 Qml, app layer, C++17
+// File/layer: app/platform/phonewindow.cpp | Qt6 Qml, app layer, C++17
 // Testing: QML: QmlTest.driveplatform (test_qml); BENCH for the Android calls
 
 #include "phonewindow.h"

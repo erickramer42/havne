@@ -1,6 +1,6 @@
 
 #include "test_health_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 const char* const kBaseline = "20261101-090000 Daily driver";

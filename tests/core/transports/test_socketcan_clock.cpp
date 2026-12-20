@@ -1,6 +1,6 @@
 
 #include "test_socketcan_support.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 ecuio_frame_t converted(uint32_t can_id, std::vector<uint8_t> data,

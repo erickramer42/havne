@@ -1,4 +1,4 @@
-// File/layer: app/btrelay.cpp | Qt6 Core/Bluetooth, app layer, C++17;
+// File/layer: app/bluetooth/btrelay.cpp | Qt6 Core/Bluetooth, app layer, C++17;
 //             built on Android only (APP_BLUETOOTH)
 // Testing: CI's android-build compiles it; BENCH and Vehicle on the phone
 //          (ADR-0047); its rules and the socket's retirement are

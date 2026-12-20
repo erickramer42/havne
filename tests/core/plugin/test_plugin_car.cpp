@@ -14,7 +14,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 constexpr uint32_t kModules = 18;

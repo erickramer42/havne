@@ -9,7 +9,7 @@
 #include <ecuio/signal_sets.h>
 #include "session.h"
 #include "sha256.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 #include <algorithm>
 #include <atomic>

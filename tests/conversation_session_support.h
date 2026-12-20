@@ -2,8 +2,8 @@
 #ifndef ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H
 #define ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H
 
-#include "engine_talk_support.h"
-#include "plugin_conversation_support.h"
+#include "core/request/engine_talk_support.h"
+#include "core/plugin/plugin_conversation_support.h"
 
 #include "../core/src/request/request_conversation.h"
 

@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore.cpp | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.Plugin*, BridgeTest.OneStore* (test_bridge)
 
 #include "pluginstore.h"
@@ -17,9 +17,9 @@
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
-#include "obdbimport.h"
+#include "signals/obdbimport.h"
 #include "pluginstore_parts.h"
-#include "variantshape.h"
+#include "bridge/variantshape.h"
 
 using namespace plugin_store;
 

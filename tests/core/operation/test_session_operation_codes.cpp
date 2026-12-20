@@ -1,8 +1,8 @@
-#include "case_rows.h"
-#include "session_modules_support.h"
+#include "../case_rows.h"
+#include "../request/session_modules_support.h"
 #include "session_operation_support.h"
 
-#include "../core/src/request/request_operation_codes.h"
+#include "../../../core/src/request/request_operation_codes.h"
 
 #include <gtest/gtest.h>
 

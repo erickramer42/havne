@@ -1,10 +1,10 @@
 
-#include "case_rows.h"
-#include "conversation_session_support.h"
+#include "../case_rows.h"
+#include "../../conversation_session_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
-#include "fake_ecus.h"
+#include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 

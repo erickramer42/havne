@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "bridge_support.h"
-#include "recording_frameset.h"
-#include "recordingview.h"
+#include "recording/recording_frameset.h"
+#include "recording/recordingview.h"
 
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"

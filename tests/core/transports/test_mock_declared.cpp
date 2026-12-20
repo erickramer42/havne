@@ -1,7 +1,7 @@
-#include "case_rows.h"
-#include "core_test_support.h"
+#include "../case_rows.h"
+#include "../core_test_support.h"
 
-#include "../core/src/session.h"
+#include "../../../core/src/session.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/plugin.h>

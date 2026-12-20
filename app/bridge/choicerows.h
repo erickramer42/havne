@@ -1,4 +1,4 @@
-// File/layer: app/choicerows.h | Qt6 Core, app layer, C++17, header-only
+// File/layer: app/bridge/choicerows.h | Qt6 Core, app layer, C++17, header-only
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
 // Which row a kept tick names. Core's rule, transcribed: the signal with

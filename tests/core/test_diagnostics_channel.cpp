@@ -1,4 +1,4 @@
-#include "test_obd2_support.h"
+#include "request/test_obd2_support.h"
 
 namespace {
 class DiagnosticsChannelTest : public DiagnosticsTest

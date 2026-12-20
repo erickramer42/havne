@@ -1,4 +1,4 @@
-// File/layer: app/windowtheme.h | Qt6 Gui, app layer, C++17
+// File/layer: app/platform/windowtheme.h | Qt6 Gui, app layer, C++17
 // Testing: BRIDGE: BridgeTest.WindowTheme* (test_bridge, the wiring, the
 //          count of applies and the light rule); manual smoke and BENCH for
 //          the platform step

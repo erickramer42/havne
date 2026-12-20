@@ -1,7 +1,7 @@
 
 #include "case_rows.h"
 #include "core_test_support.h"
-#include "property_rounds.h"
+#include "../property_rounds.h"
 
 using namespace core_test;
 

@@ -1,4 +1,4 @@
-// File/layer: app/bridge_diagnostics_text.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_diagnostics_text.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"

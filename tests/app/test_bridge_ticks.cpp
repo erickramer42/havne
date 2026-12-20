@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "bridge_support.h"
-#include "choicerows.h"
+#include "bridge/choicerows.h"
 
 TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
 {

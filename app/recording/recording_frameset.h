@@ -1,4 +1,4 @@
-// File/layer: app/recording_frameset.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recording_frameset.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 //
 // What the viewer's frames open decodes with (RecordingView::openFrames):

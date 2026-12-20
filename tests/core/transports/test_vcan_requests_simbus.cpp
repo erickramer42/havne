@@ -1,5 +1,5 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "test_vcan_requests_support.h"
 
 class Sim

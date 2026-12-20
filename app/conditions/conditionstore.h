@@ -1,4 +1,4 @@
-// File/layer: app/conditionstore.h | Qt6 Core, app layer, C++17
+// File/layer: app/conditions/conditionstore.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
 // The app's one set of conditions (ADR-0063): a condition file

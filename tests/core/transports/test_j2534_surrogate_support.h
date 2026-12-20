@@ -21,11 +21,11 @@
 #include <thread>
 #include <vector>
 #include <cstdlib>
-#include "win32_shim.h"
+#include "../../win32_shim.h"
 
-#include "fake_control.h"
+#include "../../fakes/fake_control.h"
 #include "non_ascii_copy.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 inline const char* fake_dll_path()
 {

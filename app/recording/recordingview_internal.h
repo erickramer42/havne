@@ -1,4 +1,4 @@
-// File/layer: app/recordingview_internal.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingview_internal.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #pragma once
@@ -6,9 +6,9 @@
 #include "recordingview.h"
 
 #include "recording_frameset.h"
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 
-#include "healthreport.h"
+#include "bridge/healthreport.h"
 
 #include <QByteArray>
 #include <QCoreApplication>

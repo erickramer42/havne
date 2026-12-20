@@ -7,12 +7,12 @@
 #include "ecuio/profile.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/sim.h"
-#include "car_sized_set.h"
-#include "fake_diagnostics.h"
-#include "fake_ecus.h"
+#include "../../car_sized_set.h"
+#include "../../fakes/fake_diagnostics.h"
+#include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_sim.h"
-#include "vcan_recording_ecu.h"
+#include "../../fakes/vcan_recording_ecu.h"
 
 #include <gtest/gtest.h>
 

@@ -2,9 +2,9 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
-#include "fake_elm327.h"
+#include "../fakes/fake_elm327.h"
 #if defined(__linux__) && !defined(__ANDROID__)
-#include "vcan_bus.h"
+#include "../core/transports/vcan_bus.h"
 #endif
 #ifdef _WIN32
 #define NOMINMAX
@@ -23,7 +23,7 @@
 #include <system_error>
 #include <thread>
 #include <vector>
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 const char* clock_name(uint32_t clock)

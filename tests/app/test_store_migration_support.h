@@ -21,11 +21,11 @@
 #include <iostream>
 #include <utility>
 
-#include "obdbimport.h"
-#include "packed_plugin.h"
-#include "pluginstore.h"
-#include "sessionbridge.h"
-#include "storemigration.h"
+#include "signals/obdbimport.h"
+#include "../core/plugin/packed_plugin.h"
+#include "plugins/pluginstore.h"
+#include "bridge/sessionbridge.h"
+#include "platform/storemigration.h"
 #include <ecuio/core.h>
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>

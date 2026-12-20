@@ -17,7 +17,7 @@
 
 #include <utility>
 
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "bridge_support.h"
 
 #ifdef _WIN32

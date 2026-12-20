@@ -1,4 +1,4 @@
-// File/layer: app/conditionstore.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/conditions/conditionstore.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "conditionstore.h"

@@ -1,4 +1,4 @@
-// File/layer: app/readonce.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/readonce.cpp | Qt6 Core, app layer, C++17
 // Testing: UNIT: ReadOnceTest.* (test_bridge); HARNESS:
 //          BridgeTest.ReadOnce* against the fake J2534 DLL's ECU
 

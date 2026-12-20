@@ -1,4 +1,4 @@
-// File/layer: app/bridge_connect.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_connect.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); Manual smoke
 
 // Connect and disconnect: the core-only half, the GUI-thread start and apply,

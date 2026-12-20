@@ -1,18 +1,18 @@
-// File/layer: app/sessionbridge.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/sessionbridge.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); Manual smoke
 
 #include "sessionbridge.h"
 #include "bridgetext.h"
 #include "carryover.h"
 #include "healthreport.h"
-#include "obdbimport.h"
-#include "storemigration.h"
+#include "signals/obdbimport.h"
+#include "platform/storemigration.h"
 #include "diagnostics_line.h" /* cli/: havne-cli's diagnostics line */
 #include "recording_signals.h" /* cli/: a replay's own signal file */
 #include "signals/signal_file_lines.h" /* cli/: the profile a URI selects */
 #include "default_pick.h" /* cli/: the default pick, as havne-cli's --pick ranked */
 #include "scan_line.h"       /* cli/: when a module's session earns a line */
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 #include "ecuio/version.h"
 #include "ecuio/signals.h"
 #include "ecuio/j2534.h"

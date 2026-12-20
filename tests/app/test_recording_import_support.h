@@ -21,9 +21,9 @@
 #include <memory>
 #include <utility>
 
-#include "recordingimport.h"
-#include "sessionbridge.h"
-#include "test_paths.h"
+#include "recording/recordingimport.h"
+#include "bridge/sessionbridge.h"
+#include "../test_paths.h"
 
 namespace {
 inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)

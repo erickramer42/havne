@@ -1,12 +1,12 @@
-// File/layer: app/recordingexport.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingexport.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingExportTest (test_bridge); QML: QmlTest.recordings*,
 //          QmlTest.phone; MANUAL SMOKE: the test phone (a provider's folder)
 
 #include "recordingexport.h"
-#include "countwords.h"
-#include "urlwrite.h"
+#include "bridge/countwords.h"
+#include "platform/urlwrite.h"
 
-#include "healthreport.h"
+#include "bridge/healthreport.h"
 
 #include <QDateTime>
 #include <QDir>

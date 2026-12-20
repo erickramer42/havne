@@ -1,11 +1,11 @@
-// File/layer: app/bridge_conditions.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_conditions.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
 #include "countwords.h"
 #include "bridgetext.h"
 #include "healthreport.h"
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 
 #include <QByteArray>
 #include <QFile>

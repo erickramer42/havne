@@ -2,7 +2,7 @@
 //             text (ADR-0055); public headers only
 // Testing: UNIT: CliElm327Test (test_cli); HARNESS: CliElm327RunTest
 //
-// An ELM327 v1.4b as its datasheet describes it and tests/fake_elm327.h
+// An ELM327 v1.4b as its datasheet describes it and tests/fakes/fake_elm327.h
 // models it, bytes in and bytes out, in front of an unbound simulated
 // ECU (ecuio_sim_ask): the AT settings it keeps (echo, linefeeds,
 // spaces, headers, the DLC digit, responses, the protocol, the header,

@@ -13,9 +13,9 @@
 #include <cstring>
 #include <vector>
 
-#include "healthreport.h"
-#include "fake_theme.h"
-#include "windowtheme.h"
+#include "bridge/healthreport.h"
+#include "../fakes/fake_theme.h"
+#include "platform/windowtheme.h"
 #include "bridge_support.h"
 
 struct TempDirScope {

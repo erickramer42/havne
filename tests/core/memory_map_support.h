@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_MEMORY_MAP_SUPPORT_H
 #define ECUIO_TESTS_MEMORY_MAP_SUPPORT_H
 
-#include "../core/src/memory_map.h"
+#include "../../core/src/memory_map.h"
 
 #include <cstdint>
 

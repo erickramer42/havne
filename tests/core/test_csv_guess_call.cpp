@@ -1,7 +1,7 @@
 
 #include "temp_folder.h"
 #include "test_csv_guess_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 struct Folder : TempFolder {

@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "signal/signal_file_build.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace plugin_test {
 struct Folder {

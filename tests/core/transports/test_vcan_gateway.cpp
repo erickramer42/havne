@@ -1,5 +1,5 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"

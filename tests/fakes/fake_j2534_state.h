@@ -1,7 +1,7 @@
 
 #pragma once
 
-#include "win32_shim.h"
+#include "../win32_shim.h"
 
 #include "ecuio/j2534_ptypes.h"
 #include "fake_control.h"

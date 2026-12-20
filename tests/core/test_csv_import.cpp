@@ -1,6 +1,6 @@
 
 #include "test_csv_import_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 std::string refused_map(const std::string& map_json)

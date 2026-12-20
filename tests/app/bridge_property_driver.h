@@ -3,7 +3,7 @@
 #ifdef _WIN32
 
 #include "bridge_property_support.h"
-#include "property_rounds.h"
+#include "../property_rounds.h"
 
 #include <QElapsedTimer>
 

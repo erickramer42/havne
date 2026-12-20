@@ -18,7 +18,7 @@ GUI on every shipped compiler.
   Transports encode and never decode.
 - The C ABI is the FFI boundary: opaque handles, flat `extern "C"` functions, POD structs. Enum values are
   append-only; structs carry `flags`/`reserved` so they can grow. Public headers compile as strict C
-  (`tests/test_c_abi.c` checks).
+  (`tests/core/abi/test_c_abi.c` checks).
 - Every public identifier carries the core's prefix: `ecuio_` functions and `_t` types, `ECUIO_` macros and enum
   values. The prefix names the domain (ECU I/O), not the product. The `ecuio/` include directory, `ecuio-core`,
   `ecuio-j2534-surrogate` and the `ECUIO_*` environment variables follow it.
@@ -26,7 +26,7 @@ GUI on every shipped compiler.
   settings organization, recordings folder, Android package id). Internal app names are neutral (QML module
   `App`, `SessionBridge`, `app_ui`, `app_*` CMake functions, `APP_*` definitions), so a later rename touches only
   the user-visible places. The core keeps `ecuio`.
-- The bridge is exposed to QML as a singleton registered from C++ (`app/bridgesingleton.h`), so qmllint and the
+- The bridge is exposed to QML as a singleton registered from C++ (`app/bridge/bridgesingleton.h`), so qmllint and the
   QML compiler see its properties.
 - User data survives a rename: preferences are copied once on the desktop (old store left intact, copy only when
   the new store is empty); recordings stay where they are and the recent list and replay read both folders,

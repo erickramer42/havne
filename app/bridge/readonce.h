@@ -1,4 +1,4 @@
-// File/layer: app/readonce.h | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/readonce.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: ReadOnceTest, BridgeTest (test_bridge)
 //
 // Read once (ADR-0051's form): one request for a signal still being

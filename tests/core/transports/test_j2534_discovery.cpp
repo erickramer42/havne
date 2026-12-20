@@ -11,9 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "../core/src/transports/j2534_pick.h"
-#include "new_counter.h"
-#include "open_handles.h"
+#include "../../../core/src/transports/j2534_pick.h"
+#include "../../new_counter.h"
+#include "../open_handles.h"
 
 namespace {
 uint32_t expected_devices() {

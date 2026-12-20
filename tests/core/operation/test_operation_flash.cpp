@@ -1,6 +1,6 @@
-#include "memory_map_support.h"
-#include "../core/src/operation/operation_flash.h"
-#include "case_rows.h"
+#include "../memory_map_support.h"
+#include "../../../core/src/operation/operation_flash.h"
+#include "../case_rows.h"
 
 #include <gtest/gtest.h>
 

@@ -2,9 +2,9 @@
 #ifndef ECUIO_TESTS_CONVERSATION_SUPPORT_H
 #define ECUIO_TESTS_CONVERSATION_SUPPORT_H
 
-#include "engine_talk_support.h"
+#include "request/engine_talk_support.h"
 
-#include "../core/src/conversation.h"
+#include "../../core/src/conversation.h"
 
 #include <deque>
 #include <functional>

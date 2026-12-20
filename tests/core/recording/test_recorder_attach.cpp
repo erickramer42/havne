@@ -1,7 +1,7 @@
 
 #include "test_recorder_support.h"
 
-#include "open_handles.h"
+#include "../open_handles.h"
 
 #ifndef _WIN32
 #include <fcntl.h>

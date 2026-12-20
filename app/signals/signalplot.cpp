@@ -1,4 +1,4 @@
-// File/layer: app/signalplot.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/signals/signalplot.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
 // SignalListModel's plot choices: a row's tick, the lists a vehicle keeps
@@ -6,7 +6,7 @@
 
 #include "signallistmodel.h"
 
-#include "choicerows.h"
+#include "bridge/choicerows.h"
 
 #include <QSet>
 

@@ -15,7 +15,7 @@
 #include "request/request_engine.h"
 
 #if ECUIO_HAVE_J2534
-#include "win32_shim.h"
+#include "../../win32_shim.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -32,11 +32,11 @@
 #include <string>
 #include <thread>
 
-#include "car_sized_set.h"
-#include "fake_control.h"
-#include "fake_diagnostics.h"
+#include "../../car_sized_set.h"
+#include "../../fakes/fake_control.h"
+#include "../../fakes/fake_diagnostics.h"
 
-#include "temp_name.h"
+#include "../../temp_name.h"
 #endif
 
 #if ECUIO_HAVE_J2534

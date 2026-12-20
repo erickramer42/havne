@@ -1,4 +1,4 @@
-// File/layer: app/bridge_awake.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_awake.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest's keep-awake cases (test_bridge)
 
 // Keep-awake (ADR-0033 "the host kept awake while a session

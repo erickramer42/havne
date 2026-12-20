@@ -1,6 +1,6 @@
 
 #include "test_bridge_fake_support.h"
-#include "awake_seam.h"
+#include "../awake_seam.h"
 
 #include <chrono>
 #include <thread>

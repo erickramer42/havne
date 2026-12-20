@@ -1,7 +1,7 @@
 
 #include "test_bridge_signalfiles_support.h"
 
-#include "exprcheck.h"
+#include "signals/exprcheck.h"
 
 TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 {

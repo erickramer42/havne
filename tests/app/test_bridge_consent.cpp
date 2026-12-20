@@ -1,7 +1,7 @@
 #if defined(_WIN32) || defined(__linux__)
-#include "conversation_session_support.h"
-#include "operation_plan_support.h"
-#include "plugin_flash_support.h"
+#include "../conversation_session_support.h"
+#include "../core/operation/operation_plan_support.h"
+#include "../core/plugin/plugin_flash_support.h"
 #endif
 
 #include <gtest/gtest.h>
@@ -21,14 +21,14 @@
 #include <future>
 #include <thread>
 
-#include "consent_words.h"
-#include "sessionbridge.h"
+#include "operation/consent_words.h"
+#include "bridge/sessionbridge.h"
 #include "settings_home.h"
 #include "bridge_support.h"
 #include "test_bridge_consent_support.h"
 
 #ifdef _WIN32
-#include "fake_control.h"
+#include "../fakes/fake_control.h"
 #endif
 
 namespace {

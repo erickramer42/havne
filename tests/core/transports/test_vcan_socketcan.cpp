@@ -3,7 +3,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/socketcan.h"
-#include "new_counter.h"
+#include "../../new_counter.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 

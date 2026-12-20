@@ -1,6 +1,6 @@
 #include "operationflow.h"
 
-#include "bridgetext.h"
+#include "bridge/bridgetext.h"
 #include "consentflow.h"
 #include "operation/confirm_lines.h"   /* cli/ */
 #include "operation/dump_lines.h"      /* cli/ */

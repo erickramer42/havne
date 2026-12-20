@@ -1,13 +1,13 @@
-// File/layer: app/consentflow.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/operation/consentflow.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest consent and unlock cases
-//          (tests/test_bridge_consent.cpp, over the fake J2534 DLL)
+//          (tests/app/test_bridge_consent.cpp, over the fake J2534 DLL)
 
 #include "consentflow.h"
 
-#include "bridgeformats.h"
-#include "bridgetext.h"
+#include "bridge/bridgeformats.h"
+#include "bridge/bridgetext.h"
 #include "consent_words.h"
-#include "pluginstore.h"
+#include "plugins/pluginstore.h"
 
 #include <QDateTime>
 #include <QFile>

@@ -4,12 +4,12 @@
 
 #include <gtest/gtest.h>
 
-#include "../core/src/request/request_engine.h"
-#include "../core/src/request/request_talk.h"
-#include "../core/src/sim/sim_security.h"
-#include "../core/src/tier2_ceiling.h"
+#include "../../../core/src/request/request_engine.h"
+#include "../../../core/src/request/request_talk.h"
+#include "../../../core/src/sim/sim_security.h"
+#include "../../../core/src/tier2_ceiling.h"
 #include "ecuio/signal_sets.h"
-#include "sim_key.h"
+#include "../sim/sim_key.h"
 
 #include <cstring>
 #include <functional>

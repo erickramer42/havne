@@ -2,7 +2,7 @@
 
 #include <ctime>
 #include <string>
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 struct UriRow {

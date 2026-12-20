@@ -1,6 +1,6 @@
-#include "test_condition_recording_support.h"
+#include "../test_condition_recording_support.h"
 
-#include "car_sized_set.h"
+#include "../../car_sized_set.h"
 
 #include <ecuio/operation.h>
 

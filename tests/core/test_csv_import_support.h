@@ -18,7 +18,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/recording.h"
 #include "partial_left.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 void fail_new_on_this_thread(unsigned long n);
 

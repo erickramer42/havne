@@ -1,5 +1,5 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "test_elm327_support.h"
 
 CASE_ROWS(clear_sends04, fake_elm327::installed);

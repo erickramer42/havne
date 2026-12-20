@@ -7,7 +7,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 
-#include "win32_shim.h"
+#include "../../win32_shim.h"
 
 #include <chrono>
 #include <cstdio>
@@ -16,8 +16,8 @@
 #include <string>
 #include <thread>
 
-#include "fake_control.h"
-#include "test_paths.h"
+#include "../../fakes/fake_control.h"
+#include "../../test_paths.h"
 
 namespace j2534_backends {
 template <typename Done> bool wait_for(Done done, int ms, int step_ms = 5)

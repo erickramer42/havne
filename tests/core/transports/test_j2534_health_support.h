@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-#include "fake_diagnostics.h"
+#include "../../fakes/fake_diagnostics.h"
 #include "j2534_health_fixture.h"
 
 namespace {

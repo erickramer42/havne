@@ -1,7 +1,7 @@
 
 #include "case_rows.h"
 #include "core_test_support.h"
-#include "plugin_conversation_support.h"
+#include "plugin/plugin_conversation_support.h"
 
 #include "conversation_registry.h"
 #include "session.h"

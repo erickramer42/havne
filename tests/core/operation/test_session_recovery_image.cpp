@@ -1,11 +1,11 @@
-#include "dump_file_support.h"
+#include "../../dump_file_support.h"
 #include "session_flash_support.h"
 
-#include "../core/src/consent_gate.h"
-#include "../core/src/error_detail.h"
-#include "../core/src/operation/operation_flash_start.h"
-#include "../core/src/operation/operation_journal.h"
-#include "../core/src/sha256.h"
+#include "../../../core/src/consent_gate.h"
+#include "../../../core/src/error_detail.h"
+#include "../../../core/src/operation/operation_flash_start.h"
+#include "../../../core/src/operation/operation_journal.h"
+#include "../../../core/src/sha256.h"
 
 #include <gtest/gtest.h>
 

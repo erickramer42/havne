@@ -22,7 +22,7 @@
 #include "ecuio/recording.h"
 #include "partial_left.h"
 #include "temp_folder.h"
-#include "temp_name.h"
+#include "../temp_name.h"
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);

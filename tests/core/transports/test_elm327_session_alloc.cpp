@@ -1,7 +1,7 @@
 
 #include "test_elm327_support.h"
 
-#include "new_counter.h"
+#include "../../new_counter.h"
 
 TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {

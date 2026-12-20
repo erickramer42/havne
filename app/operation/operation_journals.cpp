@@ -1,7 +1,7 @@
 #include "operationflow.h"
-#include "bridgetext.h"
+#include "bridge/bridgetext.h"
 
-#include "urlwrite.h"
+#include "platform/urlwrite.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>

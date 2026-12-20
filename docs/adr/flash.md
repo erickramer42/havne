@@ -146,7 +146,7 @@ either ALFID width, a counter ahead or a claim reaching boot, so the gate is the
 `RecoveryEnds`, each broken by a mutant (`NoBootWrite` by two: the boot test, and the plan's address in place of the
 wire's). Assumptions: a module's hardware id never changes (the journal path takes the first run's match for the same
 reply ID), and a session entry ends any transfer. Each spec's header holds its action-to-code table (the README was
-cut); `tests/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
+cut); `tests/core/operation/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
 checks each `X.cfg` and `XLive.cfg` against `X.tla`.
 
 **Note (2026-12-13):** ADR-0072 moves `"boot"` and the identifier's `"values"` into the manifest's memory map;

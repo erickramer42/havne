@@ -2,7 +2,7 @@
 #ifndef ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H
 #define ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H
 
-#include "conversation_session_support.h"
+#include "../../conversation_session_support.h"
 #include "sim/sim_memory.h"
 
 #include <ecuio/core.h>

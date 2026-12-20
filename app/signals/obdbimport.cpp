@@ -1,4 +1,4 @@
-// File/layer: app/obdbimport.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/signals/obdbimport.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: ObdbImportTest, BridgeTest.Obdb*, BridgeTest.OneStore*
 //          (test_bridge)
 

@@ -11,7 +11,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "test_paths.h"
+#include "../test_paths.h"
 
 extern "C" {
 #include "ecuio/core.h"

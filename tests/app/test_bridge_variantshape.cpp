@@ -9,7 +9,7 @@
 #include <functional>
 #include <vector>
 
-#include "variantshape.h"
+#include "bridge/variantshape.h"
 #include "bridge_support.h"
 
 TEST(BridgeTest, VariantShapeSameDefComparesEachFieldProgramAndEntry)

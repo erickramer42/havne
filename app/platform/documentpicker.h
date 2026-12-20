@@ -1,4 +1,4 @@
-// File/layer: app/documentpicker.h | Qt6 Core/Qml, app layer, C++17
+// File/layer: app/platform/documentpicker.h | Qt6 Core/Qml, app layer, C++17
 // Testing: QML: QmlTest.documentpicker (test_qml); MANUAL SMOKE: the Android
 //          run sheet's picker checks
 //

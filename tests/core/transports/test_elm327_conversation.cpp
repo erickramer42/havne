@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include "conversation_session_support.h"
+#include "../../conversation_session_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
-#include "fake_elm327.h"
+#include "../../fakes/fake_elm327.h"
 #include "sim/sim_security.h"
 #include "test_elm327_support.h"
 

@@ -1,4 +1,4 @@
-// File/layer: app/btstream.cpp | Qt6 Core/Bluetooth, app layer, C++17;
+// File/layer: app/bluetooth/btstream.cpp | Qt6 Core/Bluetooth, app layer, C++17;
 // Testing: CI android-build (compiles it); BENCH, Vehicle (the test phone)
 
 #include "btstream.h"

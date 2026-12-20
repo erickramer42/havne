@@ -1,8 +1,8 @@
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "session_flash_support.h"
 
-#include "../core/src/folder_files.h"
-#include "../core/src/operation/operation_journal.h"
+#include "../../../core/src/folder_files.h"
+#include "../../../core/src/operation/operation_journal.h"
 
 #include <gtest/gtest.h>
 

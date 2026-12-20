@@ -1,5 +1,5 @@
-#include "dump_file_support.h"
-#include "session_flash_support.h"
+#include "../dump_file_support.h"
+#include "../core/operation/session_flash_support.h"
 
 #include <cstdio>
 #include <fstream>

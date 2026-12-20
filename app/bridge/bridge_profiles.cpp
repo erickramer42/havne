@@ -1,4 +1,4 @@
-// File/layer: app/bridge_profiles.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridge_profiles.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
@@ -6,7 +6,7 @@
 #include "ecuio/serial.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/socketcan.h"
-#include "signalmodules.h"
+#include "signals/signalmodules.h"
 
 #include <QMetaObject>
 #include <QByteArray>

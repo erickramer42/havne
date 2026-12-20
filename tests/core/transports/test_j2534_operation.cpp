@@ -1,16 +1,16 @@
 
 #include <gtest/gtest.h>
 
-#include "dump_file_support.h"
+#include "../../dump_file_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
-#include "fake_ecu.h"
+#include "../../fakes/fake_ecu.h"
 #include "j2534_backend_fixture.h"
-#include "operation_plan_support.h"
-#include "plugin_kernel_support.h"
-#include "session_flash_support.h"
+#include "../operation/operation_plan_support.h"
+#include "../plugin/plugin_kernel_support.h"
+#include "../operation/session_flash_support.h"
 #include "session_log_dir.h"
-#include "sim_kernel_image.h"
+#include "../sim/sim_kernel_image.h"
 #include "sha256.h"
 
 #include <cstdio>

@@ -1,8 +1,8 @@
 #include "sim_memory_support.h"
 #include "sim_kernel_image.h"
 
-#include "../core/src/sim/sim_session.h"
-#include "../core/src/sim/sim_uri.h"
+#include "../../../core/src/sim/sim_session.h"
+#include "../../../core/src/sim/sim_uri.h"
 
 #include <gtest/gtest.h>
 

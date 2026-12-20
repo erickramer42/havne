@@ -14,7 +14,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 using conversation_test::Folder;

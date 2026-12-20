@@ -20,7 +20,7 @@
 #include <cstring>
 #include <vector>
 
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 #include <ecuio/version.h>
@@ -28,10 +28,10 @@
 #include <ecuio/signal_sets.h>
 #include "ecuio/internal.h"
 #include <ecuio/obdb.h>
-#include "connect_now.h"
+#include "../connect_now.h"
 #include "pid_support.h"
 
-#include "test_paths.h"
+#include "../test_paths.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -41,7 +41,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include "fake_control.h"
+#include "../fakes/fake_control.h"
 #endif
 
 inline std::vector<uint16_t> unsupportedIds(const ecuio_channel_support_t* reports,

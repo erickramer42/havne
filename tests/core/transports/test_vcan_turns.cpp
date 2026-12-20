@@ -1,6 +1,6 @@
 
 #include "ecuio/core.h"
-#include "fake_ecus.h"
+#include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 

@@ -1,12 +1,12 @@
 // File/layer: core/src/sim/sim_canned.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
 // Testing: UNIT: SimEcuTest.CannedValuesAreTheFakesOwn (test_obd2: every
-//          row against tests/fake_ecu.h's answer, byte for byte, and
+//          row against tests/fakes/fake_ecu.h's answer, byte for byte, and
 //          the fake's Service 01 PIDs all here)
 //
 // The simulated ECU's canned readings (ADR-0046, ?values=canned): every
 // linear J1979 PID with one plausible reading, the fakes' own
-// (tests/fake_ecu.h), so a session against the simulated ECU reads what
+// (tests/fakes/fake_ecu.h), so a session against the simulated ECU reads what
 // the J2534 and ELM327 fakes answer. Change them together. The
 // readiness PIDs (01, 41) and the ones a clear resets (21, 30, 31, 4D,
 // 4E) are the diagnostics' (sim_ecu.h), not here.

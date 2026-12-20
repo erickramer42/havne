@@ -1,9 +1,9 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "operation_run_support.h"
 #include "session_operation_support.h"
 
-#include "../core/src/request/request_operation_steps.h"
+#include "../../../core/src/request/request_operation_steps.h"
 
 #include <ecuio/dump.h>
 

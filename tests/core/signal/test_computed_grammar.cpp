@@ -3,7 +3,7 @@
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "signal/computed.h"
-#include "property_rounds.h"
+#include "../../property_rounds.h"
 #include "test_signal_expr_support.h"
 
 #include <cmath>

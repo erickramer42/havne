@@ -1,4 +1,4 @@
-// File/layer: app/pluginstore_import.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/plugins/pluginstore_import.cpp | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.Plugin*, BridgeTest.OneStore* (test_bridge)
 //
 // A plugin coming into the store or changed in it: a package imported,
@@ -15,7 +15,7 @@
 #include <algorithm>
 
 #include "ecuio/core.h"
-#include "obdbimport.h"
+#include "signals/obdbimport.h"
 #include "pluginstore_parts.h"
 
 using namespace plugin_store;

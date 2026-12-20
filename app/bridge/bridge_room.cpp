@@ -11,7 +11,7 @@
 
 #include "bridgetext.h"
 #include "default_pick.h"
-#include "signalmodules.h"
+#include "signals/signalmodules.h"
 
 namespace {
 

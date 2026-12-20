@@ -1,4 +1,4 @@
-// File/layer: app/storemigration.h | Qt6 Core, app layer, C++17
+// File/layer: app/platform/storemigration.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest.OneStoreMigration*, .OneStoreRemoval*
 //          (test_bridge, a scratch ini and a HAVNE_SETTINGS_DIR of its own)
 //

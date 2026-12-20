@@ -1,6 +1,6 @@
 
 #include "test_csv_guess_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace {
 bool imports_map(const std::string& map_text, std::string* why)

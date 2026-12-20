@@ -5,9 +5,9 @@
 #include <QString>
 #include <QTemporaryDir>
 
-#include "plugin_conversation_support.h"
+#include "../core/plugin/plugin_conversation_support.h"
 #include "bridge_support.h"
-#include "operationflow.h"
+#include "operation/operationflow.h"
 #include "wasm_sandbox.h"
 
 TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)

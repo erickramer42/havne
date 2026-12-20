@@ -1,4 +1,4 @@
-// File/layer: app/urlwrite.h | Qt6 Core, app layer, C++17, header-only
+// File/layer: app/platform/urlwrite.h | Qt6 Core, app layer, C++17, header-only
 // Testing: BRIDGE: BridgeTest, RecordingExportTest (test_bridge); MANUAL SMOKE:
 //          the Android run sheet (a provider's document written and closed,
 //          a save pick's verdict)

@@ -14,7 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 

@@ -12,8 +12,8 @@
 #include <ecuio/signals.h>
 #include "link_health.h"
 #include "session.h"
-#include "temp_name.h"
-#include "worker_hold.h"
+#include "../temp_name.h"
+#include "../worker_hold.h"
 
 #include <atomic>
 #include <chrono>

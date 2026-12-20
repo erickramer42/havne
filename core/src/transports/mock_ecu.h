@@ -4,7 +4,7 @@
 // The simulated car's engine ECU (mock://, ADR-0037) for the diagnostics
 // list: the request engine asks it as it asks a real ECU, and it answers
 // from the tables below, the same codes, monitors and freeze frame as
-// the tests' fake ECU (tests/fake_ecu.h) before a clear and after one,
+// the tests' fake ECU (tests/fakes/fake_ecu.h) before a clear and after one,
 // so the app and havne-cli show what the fakes do with no adapter. A
 // clear (ADR-0038) reads its engine speed from the drive cycle, which
 // starts each loop with the engine stopped. Its rx and tx IDs are the
@@ -65,7 +65,7 @@ constexpr ecuio_mock_answer ECUIO_MOCK_CLEARED_ANSWERS[] = {
     {{0x02, 0x02, 0x00}, 3, {0x42, 0x02, 0x00, 0x00, 0x00}, 5},
 };
 
-/* The engine ECU's own codes (19 02), as the fakes' (tests/fake_ecu.h):
+/* The engine ECU's own codes (19 02), as the fakes' (tests/fakes/fake_ecu.h):
  * P0301-00 is also a J1979 stored code */
 struct ecuio_mock_code {
     uint32_t code;

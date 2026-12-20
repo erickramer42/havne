@@ -33,16 +33,16 @@
 
 #include <ecuio/plugin.h>
 
-#include "conditionstore.h"
-#include "property_rounds.h"
-#include "packed_plugin.h"
-#include "pluginstore.h"
-#include "recordingexport.h"
-#include "recording_frameset.h"
-#include "recordingimport.h"
-#include "refusing_network.h"
-#include "recordingview.h"
-#include "storemigration.h"
+#include "conditions/conditionstore.h"
+#include "../property_rounds.h"
+#include "../core/plugin/packed_plugin.h"
+#include "plugins/pluginstore.h"
+#include "recording/recordingexport.h"
+#include "recording/recording_frameset.h"
+#include "recording/recordingimport.h"
+#include "bluetooth/refusing_network.h"
+#include "recording/recordingview.h"
+#include "platform/storemigration.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -51,11 +51,11 @@
 #include <utility>
 #include <vector>
 
-#include "adapterrelay.h"
-#include "bluetoothdevices.h"
-#include "bridgesingleton.h"
-#include "connect_now.h"
-#include "sessionbridge.h"
+#include "bluetooth/adapterrelay.h"
+#include "bluetooth/bluetoothdevices.h"
+#include "bridge/bridgesingleton.h"
+#include "../connect_now.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"

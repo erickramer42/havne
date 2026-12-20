@@ -1,10 +1,10 @@
-// File/layer: app/adapterrelay.cpp | Qt6 Core/Network, app layer, C++17;
+// File/layer: app/bluetooth/adapterrelay.cpp | Qt6 Core/Network, app layer, C++17;
 //             every platform
 // Testing: UNIT: BridgeTest.Relay* (test_bridge); BENCH and Vehicle: the
 //          phone with the MX+ (ADR-0047)
 
 #include "adapterrelay.h"
-#include "bridgeformats.h"
+#include "bridge/bridgeformats.h"
 
 #include <QHostAddress>
 #include <QTcpServer>

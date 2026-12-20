@@ -1,6 +1,6 @@
-#include "core_test_support.h"
+#include "../core_test_support.h"
 
-#include "../core/src/did_split.h"
+#include "../../../core/src/did_split.h"
 #include "ecuio/core.h"
 
 #include <gtest/gtest.h>

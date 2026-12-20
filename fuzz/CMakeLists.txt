@@ -106,7 +106,7 @@ endif()
 
 add_custom_target(fuzzers DEPENDS ${_ecuio_fuzzers})
 
-# fuzz_request_bus answers as the fakes' ECU (tests/fake_ecu.h, header-only)
+# fuzz_request_bus answers as the fakes' ECU (tests/fakes/fake_ecu.h, header-only)
 if(TARGET fuzz_request_bus)
     target_include_directories(fuzz_request_bus PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 endif()

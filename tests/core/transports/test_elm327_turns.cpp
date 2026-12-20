@@ -4,7 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
-#include "fake_elm327.h"
+#include "../../fakes/fake_elm327.h"
 #include "test_elm327_support.h"
 
 #include <chrono>

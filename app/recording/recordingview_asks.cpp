@@ -1,4 +1,4 @@
-// File/layer: app/recordingview_asks.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingview_asks.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "recordingview.h"

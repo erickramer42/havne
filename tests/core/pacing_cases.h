@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_PACING_CASES_H
 #define ECUIO_TESTS_PACING_CASES_H
 
-#include "pacing_bench.h"
+#include "../bench/pacing_bench.h"
 #include "uds_generic.h"
 
 #include <gtest/gtest.h>

@@ -1,8 +1,8 @@
-// File/layer: app/conditionmodel.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/conditions/conditionmodel.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "conditionmodel.h"
-#include "bridgetext.h"
+#include "bridge/bridgetext.h"
 
 #include <QStringList>
 #include <QVariantList>

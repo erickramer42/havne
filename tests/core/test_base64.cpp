@@ -8,7 +8,7 @@
 
 #include "base64.h"
 
-#include "plugin_conversation_support.h"
+#include "plugin/plugin_conversation_support.h"
 
 using conversation_test::base64;
 using wasm_builder::bytes;

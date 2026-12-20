@@ -1,4 +1,4 @@
-// File/layer: app/adapterrelay.h | Qt6 Core/Network, app layer, C++17;
+// File/layer: app/bluetooth/adapterrelay.h | Qt6 Core/Network, app layer, C++17;
 //             every platform (its Bluetooth adapter, btrelay.cpp, is
 //             Android's)
 // Testing: BRIDGE: BridgeTest (test_bridge); BENCH, Vehicle

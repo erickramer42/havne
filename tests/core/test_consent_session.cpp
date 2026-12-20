@@ -1,9 +1,9 @@
 
 #include "case_rows.h"
-#include "conversation_session_support.h"
+#include "../conversation_session_support.h"
 #include "core_test_support.h"
 
-#include "../core/src/sha256.h"
+#include "../../core/src/sha256.h"
 #include "ecuio/recording.h"
 
 #include <gtest/gtest.h>

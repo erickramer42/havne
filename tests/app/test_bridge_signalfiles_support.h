@@ -16,10 +16,10 @@
 #include <algorithm>
 #include <vector>
 
-#include "healthreport.h"
-#include "packed_plugin.h"
-#include "pluginstore.h"
-#include "urlwrite.h"
+#include "bridge/healthreport.h"
+#include "../core/plugin/packed_plugin.h"
+#include "plugins/pluginstore.h"
+#include "platform/urlwrite.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -29,6 +29,6 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include "fake_control.h"
+#include "../fakes/fake_control.h"
 #endif
 #include "bridge_support.h"

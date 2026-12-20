@@ -1273,7 +1273,7 @@ jobs:
           "Compiler cache tier: $env:SCCACHE_TIER" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           sccache --show-stats | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
-      # The replay fixture through the bridge (tests/bench_bridge.cpp): its
+      # The replay fixture through the bridge (tests/bench/bench_bridge.cpp): its
       # table goes to the run's summary, and the step fails only on a
       # broken invariant or a bound far below the dev machine's figures
       - name: Load test
@@ -1839,7 +1839,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      # The simulated CAN bus (tests/vcan_bus.h): vcan and can-isotp load
+      # The simulated CAN bus (tests/core/transports/vcan_bus.h): vcan and can-isotp load
       # as installed on the hosted Ubuntu runners. MTU 72 takes CAN FD
       # frames (the mock's 16-byte telemetry), whatever the kernel's
       # default; it's set before the link goes up, as vcan requires

@@ -1,6 +1,6 @@
-// File/layer: app/consentflow.h | Qt6 Core, app layer, C++17
+// File/layer: app/operation/consentflow.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest.AConnectWaitsForConsent* and the other
-//          consent and unlock cases (tests/test_bridge_consent.cpp)
+//          consent and unlock cases (tests/app/test_bridge_consent.cpp)
 //
 // The conversation tier's front in the app (ADR-0066 of
 // 2026-11-23), QML's Bridge.consent. At a connect whose plugin's code

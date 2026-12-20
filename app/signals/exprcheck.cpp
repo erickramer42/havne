@@ -1,5 +1,5 @@
-// File/layer: app/exprcheck.cpp | Qt6 Core, app layer, C++17
-// Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/test_bridge_signalfiles.cpp)
+// File/layer: app/signals/exprcheck.cpp | Qt6 Core, app layer, C++17
+// Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/app/test_bridge_signalfiles.cpp)
 
 #include "exprcheck.h"
 

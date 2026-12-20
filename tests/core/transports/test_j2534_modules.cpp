@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "j2534_backend_fixture.h"
-#include "start_probe_seam.h"
+#include "../../start_probe_seam.h"
 
 namespace {
 const char kSmallDids[] =

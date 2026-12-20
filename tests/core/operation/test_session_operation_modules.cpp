@@ -1,10 +1,10 @@
-#include "case_rows.h"
-#include "plugin_kernel_support.h"
+#include "../case_rows.h"
+#include "../plugin/plugin_kernel_support.h"
 #include "session_operation_support.h"
 #include "session_flash_support.h"
-#include "session_modules_support.h"
+#include "../request/session_modules_support.h"
 
-#include "../core/src/request/request_setup.h"
+#include "../../../core/src/request/request_setup.h"
 
 #include <gtest/gtest.h>
 

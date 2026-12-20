@@ -1,4 +1,4 @@
-// File/layer: app/phonewindow_ios.mm | Qt6 Qml and UIKit, app layer, Objective-C++
+// File/layer: app/platform/phonewindow_ios.mm | Qt6 Qml and UIKit, app layer, Objective-C++
 // Testing: BENCH, not run (no iOS device)
 //
 // PhoneWindow's iOS half. The orientation lock isn't offered (ADR-0059),

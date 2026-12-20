@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "conversation_session_support.h"
+#include "../../conversation_session_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "j2534_backend_fixture.h"

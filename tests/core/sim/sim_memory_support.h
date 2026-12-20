@@ -4,7 +4,7 @@
 
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
-#include "fake_ecus.h"
+#include "../../fakes/fake_ecus.h"
 #include "sim/sim_ecu.h"
 #include "sim/sim_memory.h"
 #include "sim_key.h"

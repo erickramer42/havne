@@ -1,4 +1,4 @@
-// File/layer: app/bridgetext.h | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridgetext.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #pragma once

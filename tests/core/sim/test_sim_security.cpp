@@ -1,8 +1,8 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
-#include "fake_ecus.h"
+#include "../../fakes/fake_ecus.h"
 #include "sim/sim_ecu.h"
 #include "sim_key.h"
 #include "sim/sim_security.h"

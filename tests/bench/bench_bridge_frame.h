@@ -7,7 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <vector>
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"

@@ -1,6 +1,6 @@
 
 #include "test_elm327_support.h"
-#include "awake_seam.h"
+#include "../../awake_seam.h"
 #include "host_awake.h"
 
 #include <atomic>

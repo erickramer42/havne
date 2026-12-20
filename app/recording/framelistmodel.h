@@ -1,4 +1,4 @@
-// File/layer: app/framelistmodel.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/framelistmodel.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.log
 
 #pragma once

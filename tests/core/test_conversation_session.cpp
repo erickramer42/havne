@@ -1,9 +1,9 @@
 #include "case_rows.h"
-#include "conversation_session_support.h"
+#include "../conversation_session_support.h"
 #include "core_test_support.h"
-#include "sim_gateway_support.h"
+#include "sim/sim_gateway_support.h"
 
-#include "../core/src/security_store_owner.h"
+#include "../../core/src/security_store_owner.h"
 
 #include <gtest/gtest.h>
 

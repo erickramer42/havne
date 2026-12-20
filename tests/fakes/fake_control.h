@@ -1,7 +1,7 @@
 #ifndef ECUIO_TESTS_FAKE_CONTROL_H
 #define ECUIO_TESTS_FAKE_CONTROL_H
 
-#include "win32_shim.h"
+#include "../win32_shim.h"
 
 #ifndef _WIN32
 #include <fcntl.h>

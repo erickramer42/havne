@@ -1,4 +1,4 @@
-// File/layer: app/signallistmodel.h | Qt6 Core, app layer, C++17
+// File/layer: app/signals/signallistmodel.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.liveview{,_pause}
 
 #pragma once
@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "signalfilter.h"
-#include "hostclock.h"
+#include "platform/hostclock.h"
 #include "ecuio/signals.h"
 #include "ecuio/recording.h"
 

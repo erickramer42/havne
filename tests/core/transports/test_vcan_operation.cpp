@@ -1,12 +1,12 @@
 
-#include "case_rows.h"
-#include "dump_file_support.h"
+#include "../case_rows.h"
+#include "../../dump_file_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
-#include "operation_plan_support.h"
-#include "plugin_kernel_support.h"
-#include "sim_kernel_image.h"
+#include "../operation/operation_plan_support.h"
+#include "../plugin/plugin_kernel_support.h"
+#include "../sim/sim_kernel_image.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 

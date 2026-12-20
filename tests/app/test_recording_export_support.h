@@ -19,9 +19,9 @@
 
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
-#include "recordingexport.h"
-#include "urlwrite.h"
-#include "test_paths.h"
+#include "recording/recordingexport.h"
+#include "platform/urlwrite.h"
+#include "../test_paths.h"
 
 namespace {
 inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)

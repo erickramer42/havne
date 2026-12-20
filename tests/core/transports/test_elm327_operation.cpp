@@ -1,11 +1,11 @@
 
 #include <gtest/gtest.h>
 
-#include "dump_file_support.h"
+#include "../../dump_file_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
-#include "fake_elm327.h"
-#include "operation_plan_support.h"
+#include "../../fakes/fake_elm327.h"
+#include "../operation/operation_plan_support.h"
 #include "test_elm327_support.h"
 
 #include <atomic>

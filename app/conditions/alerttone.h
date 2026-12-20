@@ -1,4 +1,4 @@
-// File/layer: app/alerttone.h | Qt6 Core, app layer, C++17
+// File/layer: app/conditions/alerttone.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge), the player through a fake
 //          backend; Android's ToneGenerator on the phone (BENCH)
 //

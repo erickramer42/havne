@@ -1,4 +1,4 @@
-// File/layer: app/androidsession.h | Qt6 Core, app layer, C++17; built on
+// File/layer: app/platform/androidsession.h | Qt6 Core, app layer, C++17; built on
 //             Android only
 // Testing: CI's android-build compiles it; BENCH and Vehicle on the phone
 //          (ADR-0029): the notification while an adapter session is up,

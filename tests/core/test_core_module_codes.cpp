@@ -1,5 +1,5 @@
 #include "core_test_support.h"
-#include "fake_diagnostics.h"
+#include "../fakes/fake_diagnostics.h"
 
 #include "ecuio/core.h"
 

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "plugin_conversation_support.h"
 
 void fail_new_on_this_thread(unsigned long n);

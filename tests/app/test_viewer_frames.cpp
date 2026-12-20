@@ -12,7 +12,7 @@
 #include <memory>
 #include <thread>
 
-#include "recordingframes.h"
+#include "recording/recordingframes.h"
 
 #include "ecuio/recording.h"
 

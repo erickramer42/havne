@@ -1,4 +1,4 @@
-// File/layer: app/btrelay.h | Qt6 Core/Bluetooth, app layer, C++17;
+// File/layer: app/bluetooth/btrelay.h | Qt6 Core/Bluetooth, app layer, C++17;
 //             built on Android only (APP_BLUETOOTH)
 // Testing: CI android-build (compiles it); BENCH, Vehicle (the test phone)
 

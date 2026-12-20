@@ -1,6 +1,6 @@
 
 #include "test_recorder_support.h"
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
 {

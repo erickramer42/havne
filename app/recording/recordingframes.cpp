@@ -1,4 +1,4 @@
-// File/layer: app/recordingframes.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingframes.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: ViewerFramesTest (test_bridge)
 
 #include "recordingframes.h"

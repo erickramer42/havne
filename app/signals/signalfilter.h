@@ -1,4 +1,4 @@
-// File/layer: app/signalfilter.h | Qt Core, app layer, C++17
+// File/layer: app/signals/signalfilter.h | Qt Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest (test_qml)
 
 #pragma once

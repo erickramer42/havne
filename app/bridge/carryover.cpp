@@ -1,4 +1,4 @@
-// File/layer: app/carryover.cpp | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/carryover.cpp | Qt6 Core, app layer, C++17
 // Testing: UNIT: BridgeTest.CarryOver* (test_bridge)
 
 #include "carryover.h"

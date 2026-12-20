@@ -15,7 +15,7 @@
 #include <thread>
 #include <vector>
 
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 #include "ecuio/conditions.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"

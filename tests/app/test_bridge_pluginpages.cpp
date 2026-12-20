@@ -10,8 +10,8 @@
 #include <ecuio/core.h>
 #include <ecuio/plugin.h>
 
-#include "packed_plugin.h"
-#include "pluginstore.h"
+#include "../core/plugin/packed_plugin.h"
+#include "plugins/pluginstore.h"
 #include "bridge_support.h"
 
 namespace {

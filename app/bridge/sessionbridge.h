@@ -1,4 +1,4 @@
-// File/layer: app/sessionbridge.h | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/sessionbridge.h | Qt6 Core, app layer, C++17
 // Testing: UNIT: CoreTest (test_core); BRIDGE: BridgeTest (test_bridge);
 //          QML: QmlTest.dashboardbook{,_writes,_files}
 
@@ -13,18 +13,18 @@
 #include <QVariantMap>
 
 #include "readonce.h"
-#include "pluginstore.h"
-#include "framefilter.h"
-#include "recordingimport.h"
-#include "signalfilter.h"
-#include "alerttone.h"
-#include "conditionmodel.h"
-#include "conditionstore.h"
-#include "consentflow.h"
-#include "operationflow.h"
-#include "framelistmodel.h"
-#include "hostclock.h"
-#include "signallistmodel.h"
+#include "plugins/pluginstore.h"
+#include "recording/framefilter.h"
+#include "recording/recordingimport.h"
+#include "signals/signalfilter.h"
+#include "conditions/alerttone.h"
+#include "conditions/conditionmodel.h"
+#include "conditions/conditionstore.h"
+#include "operation/consentflow.h"
+#include "operation/operationflow.h"
+#include "recording/framelistmodel.h"
+#include "platform/hostclock.h"
+#include "signals/signallistmodel.h"
 #include <QTimer>
 #include <QHash>
 #include <QUrl>

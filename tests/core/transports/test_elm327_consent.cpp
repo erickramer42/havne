@@ -1,8 +1,8 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "test_elm327_support.h"
 
-#include "conversation_session_support.h"
+#include "../../conversation_session_support.h"
 
 #include <ecuio/plugin.h>
 

@@ -1,4 +1,4 @@
-// File/layer: app/healthreport.h | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/healthreport.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest, RecordingViewTest (test_bridge)
 //
 // The health report (ADR-0054)

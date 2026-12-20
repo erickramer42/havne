@@ -1,5 +1,5 @@
 #include "case_rows.h"
-#include "new_counter.h"
+#include "../new_counter.h"
 
 #include "core_test_support.h"
 

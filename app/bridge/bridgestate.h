@@ -1,4 +1,4 @@
-// File/layer: app/bridgestate.h | Qt6 Core, app layer, C++17
+// File/layer: app/bridge/bridgestate.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #pragma once
@@ -20,15 +20,15 @@
 #include <utility>
 #include <vector>
 
-#include "alerttone.h"
-#include "conditionmodel.h"
-#include "conditionstore.h"
-#include "consentflow.h"
-#include "hostclock.h"
+#include "conditions/alerttone.h"
+#include "conditions/conditionmodel.h"
+#include "conditions/conditionstore.h"
+#include "operation/consentflow.h"
+#include "platform/hostclock.h"
 #include "latencystats.h"
-#include "pluginstore.h"
+#include "plugins/pluginstore.h"
 #include "readonce.h"
-#include "signallistmodel.h"
+#include "signals/signallistmodel.h"
 
 #include "ecuio/conditions.h"
 #include "ecuio/core.h"

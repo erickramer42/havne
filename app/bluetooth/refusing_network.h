@@ -1,4 +1,4 @@
-// File/layer: app/refusing_network.h | Qt6 Network + Qml, app layer, C++17
+// File/layer: app/bluetooth/refusing_network.h | Qt6 Network + Qml, app layer, C++17
 // Testing: QML: QmlTest.plaintext (the rule and both gates),
 //          QmlTest.dashedit (a listener the case owns sees no
 //          connection from an Image or an XMLHttpRequest on the engine)

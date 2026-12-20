@@ -1,4 +1,4 @@
-// File/layer: app/blepicker.h | Qt6 Core, app layer, C++17
+// File/layer: app/bluetooth/blepicker.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge); BENCH
 
 #pragma once

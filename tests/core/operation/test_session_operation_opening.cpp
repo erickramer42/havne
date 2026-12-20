@@ -1,5 +1,5 @@
-#include "case_rows.h"
-#include "plugin_kernel_support.h"
+#include "../case_rows.h"
+#include "../plugin/plugin_kernel_support.h"
 #include "session_operation_support.h"
 
 #include <gtest/gtest.h>

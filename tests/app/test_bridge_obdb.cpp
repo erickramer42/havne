@@ -7,7 +7,7 @@
 
 #include <cstdio>
 
-#include "obdbimport.h"
+#include "signals/obdbimport.h"
 #include "bridge_support.h"
 
 namespace {

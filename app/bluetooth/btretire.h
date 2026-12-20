@@ -1,4 +1,4 @@
-// File/layer: app/btretire.h | Qt6 Core, app layer, C++17, header-only;
+// File/layer: app/bluetooth/btretire.h | Qt6 Core, app layer, C++17, header-only;
 //             every platform (the link that uses it, btstream.cpp, is
 //             Android's)
 // Testing: BRIDGE: BridgeTest (test_bridge); Vehicle

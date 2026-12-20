@@ -15,13 +15,13 @@
 #include "transports/elm327_tcp.h"
 #include "transports/elm327_stream.h"
 #include "ecuio/stream.h"
-#include "car_sized_set.h"
-#include "fake_diagnostics.h"
-#include "fake_elm327.h"
+#include "../../car_sized_set.h"
+#include "../../fakes/fake_diagnostics.h"
+#include "../../fakes/fake_elm327.h"
 
-#include "open_handles.h"
-#include "temp_name.h"
-#include "worker_hold.h"
+#include "../open_handles.h"
+#include "../../temp_name.h"
+#include "../../worker_hold.h"
 
 #include <algorithm>
 #include <atomic>

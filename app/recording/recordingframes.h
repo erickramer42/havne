@@ -1,4 +1,4 @@
-// File/layer: app/recordingframes.h | Qt6 Core, app layer, C++17
+// File/layer: app/recording/recordingframes.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: ViewerFramesTest (test_bridge)
 
 #pragma once
@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "ecuio/recording.h"
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 
 // The recording viewer's Frames table (ADR-0049 "frames read
 // back"): the frames.csv rows whose host_us lies in the part of the

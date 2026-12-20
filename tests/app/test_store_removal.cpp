@@ -14,9 +14,9 @@
 #include <string>
 
 #include "old_state.h"
-#include "pluginstore.h"
-#include "sessionbridge.h"
-#include "storemigration.h"
+#include "plugins/pluginstore.h"
+#include "bridge/sessionbridge.h"
+#include "platform/storemigration.h"
 #include <ecuio/plugin.h>
 
 using namespace old_state;

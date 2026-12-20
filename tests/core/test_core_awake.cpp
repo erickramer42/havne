@@ -1,6 +1,6 @@
 
 #include "core_test_support.h"
-#include "awake_seam.h"
+#include "../awake_seam.h"
 #include "host_awake_platform.h"
 
 using namespace core_test;

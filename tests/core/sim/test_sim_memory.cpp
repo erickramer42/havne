@@ -1,5 +1,5 @@
 
-#include "case_rows.h"
+#include "../case_rows.h"
 #include "sim_memory_support.h"
 
 #include <gtest/gtest.h>
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace {
 using namespace sim_memory_test;

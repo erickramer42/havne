@@ -1,4 +1,4 @@
-// File/layer: app/btconnect.h | C++17, app layer, no Qt
+// File/layer: app/bluetooth/btconnect.h | C++17, app layer, no Qt
 // Testing: BRIDGE: BridgeTest (test_bridge); BENCH
 
 #pragma once

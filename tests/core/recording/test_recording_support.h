@@ -33,8 +33,8 @@
 #include "recording/recording_rows.h"
 #include "sha256.h"
 #include "recording_hour.h"
-#include "temp_name.h"
-#include "test_paths.h"
+#include "../../temp_name.h"
+#include "../../test_paths.h"
 
 namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;

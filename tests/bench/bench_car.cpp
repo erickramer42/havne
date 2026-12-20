@@ -25,7 +25,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "test_paths.h"
+#include "../test_paths.h"
 
 namespace mem {
 constexpr size_t kHead = 16;

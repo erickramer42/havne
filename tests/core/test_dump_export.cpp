@@ -1,6 +1,6 @@
 
 #include "case_rows.h"
-#include "dump_file_support.h"
+#include "../dump_file_support.h"
 #include "dump_handle.h"
 #include "partial_left.h"
 

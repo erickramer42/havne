@@ -4,7 +4,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QString>
-#include "test_paths.h"
+#include "../../test_paths.h"
 
 namespace packed_plugin {
 inline QByteArray readText(const QString& relative)

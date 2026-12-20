@@ -1,6 +1,6 @@
 
 #include "core_test_support.h"
-#include "test_paths.h"
+#include "../test_paths.h"
 
 using namespace core_test;
 

@@ -57,7 +57,7 @@ def scan_unlisted(files, cmake_text):
 def scan_context(name, src):
     src = strip(src)
     return ["%s:%d: a context property is invisible to qmllint; register a singleton "
-            "(app/bridgesingleton.h)" % (name, line(src, m.start())) for m in CONTEXT.finditer(src)]
+            "(app/bridge/bridgesingleton.h)" % (name, line(src, m.start())) for m in CONTEXT.finditer(src)]
 
 
 def rel(root, f):
