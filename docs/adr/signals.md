@@ -37,7 +37,7 @@ so a set written against an older struct could not be told apart.
 - The def is 120 bytes, no padding, in three blocks: match (`message_id`, `mux_*`), decode (`kind`, `byte_order`,
   `start_byte`, `bit_offset`, `bit_length`, `scale`, `offset`), display (`name[32]`, `unit[16]`,
   `decimal_places`, `plot_rank` at 89, `group` at 90), then `flags` and `reserved[6]`. Static asserts in
-  `signals.h` and `tests/test_c_abi.c` pin the size and key offsets (`kind` 16, `start_byte` 18, `scale` 24,
+  `signals.h` and `tests/core/abi/test_c_abi.c` pin the size and key offsets (`kind` 16, `start_byte` 18, `scale` 24,
   `name` 40, `flags` 92, `reserved` 96). `kind` and `byte_order` are fixed-width; their values are append-only.
 - Width lives in `bit_length` (1 to 32) alone. Kinds: UINT; INT (sign-extended from `bit_length`); FLOAT
   (binary32, 32 bits at bit 0); TEXT and HEX (a byte field, `byte_length` at offset 22, 0 = to the payload's end,
@@ -162,7 +162,7 @@ not what part of the car it belongs to, so neither page offers more than scrolli
 - An `events.log` `signal` line ends with the group's code as a sixth field after the rank; the reader takes five
   or six (five opens with every signal under Other) and fills `group` in `ecuio_recording_signal_t` (offset 54).
 - One filter for Live and the viewer (`SignalFilterBar.qml`; rule and state in `SignalFilter`,
-  `app/signalfilter.h`, one instance per page): a text field and a Filter popup with Plotted only, a box per
+  `app/signals/signalfilter.h`, one instance per page): a text field and a Filter popup with Plotted only, a box per
   group the list holds (code order) and Clear. A row shows when every typed word is found, ignoring case, in its
   name or unit as shown, when plotted if Plotted only is on, and when its group is chosen or none is. It hides
   rows and changes nothing plotted.

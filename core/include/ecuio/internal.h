@@ -192,7 +192,7 @@ typedef int (*ecuio_test_host_power_t)(int* percent);
 #ifdef ECUIO_TEST_SEAMS
 /* TEST-ONLY: the opener ELM327 sessions created after this call use;
  * NULL restores the OS's serial ports. HARNESS use (the session tests'
- * fake ELM327, tests/fake_elm327.h): it replaces only the port, so the
+ * fake ELM327, tests/fakes/fake_elm327.h): it replaces only the port, so the
  * protocol layer, the worker and link health run as they do on an
  * adapter. */
 void ecuio_elm327_set_port_opener(ecuio_elm327_port_open_t open);

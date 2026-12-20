@@ -18,36 +18,36 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/bridge_sources.cmake)
 
 qt_add_library(app_bridge OBJECT
     ${APP_BRIDGE_SOURCES}
-    alerttone.cpp
-    alerttone.h
-    carryover.cpp
-    carryover.h
-    conditionmodel.cpp
-    conditionmodel.h
-    conditionstore.cpp
-    conditionstore.h
-    framefilter.cpp
-    framefilter.h
-    healthreport.cpp
-    healthreport.h
-    obdbimport.cpp
-    obdbimport.h
-    pluginstore.cpp
-    pluginstore_pages.cpp
-    pluginstore_import.cpp
-    pluginstore_picks.cpp
-    pluginstore.h
-    pluginstore_parts.h
-    readonce.cpp
-    readonce.h
-    recordingimport.cpp
-    recordingimport.h
-    signalfilter.cpp
-    signalfilter.h
-    storemigration.cpp
-    storemigration.h
-    variantshape.cpp
-    variantshape.h
+    conditions/alerttone.cpp
+    conditions/alerttone.h
+    bridge/carryover.cpp
+    bridge/carryover.h
+    conditions/conditionmodel.cpp
+    conditions/conditionmodel.h
+    conditions/conditionstore.cpp
+    conditions/conditionstore.h
+    recording/framefilter.cpp
+    recording/framefilter.h
+    bridge/healthreport.cpp
+    bridge/healthreport.h
+    signals/obdbimport.cpp
+    signals/obdbimport.h
+    plugins/pluginstore.cpp
+    plugins/pluginstore_pages.cpp
+    plugins/pluginstore_import.cpp
+    plugins/pluginstore_picks.cpp
+    plugins/pluginstore.h
+    plugins/pluginstore_parts.h
+    bridge/readonce.cpp
+    bridge/readonce.h
+    recording/recordingimport.cpp
+    recording/recordingimport.h
+    signals/signalfilter.cpp
+    signals/signalfilter.h
+    platform/storemigration.cpp
+    platform/storemigration.h
+    bridge/variantshape.cpp
+    bridge/variantshape.h
 )
 target_include_directories(app_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(app_bridge PRIVATE ${CMAKE_SOURCE_DIR}/cli)
@@ -60,41 +60,41 @@ app_enable_warnings(app_bridge)
 # the plugin with Q_IMPORT_QML_PLUGIN(AppPlugin), or the module's
 # types are never registered.
 qt_add_library(app_ui STATIC
-    adapterrelay.cpp
-    adapterrelay.h
-    blepicker.cpp
-    blepicker.h
-    btconnect.cpp
-    btconnect.h
-    btretire.h
-    bluetoothdevices.cpp
-    bluetoothdevices.h
-    bridgesingleton.h
-    documentpicker.cpp
-    documentpicker.h
-    exprcheck.cpp
-    exprcheck.h
-    recordingexport.cpp
-    recordingexport.h
-    recording_frameset.cpp
-    recording_frameset.h
-    refusing_network.h
-    recording_pairs.cpp
-    recordingframes.cpp
-    recordingframes.h
-    recordingview.cpp
-    recordingview_asks.cpp
-    recordingview_queries.cpp
-    recordingview_stretches.cpp
-    recordingview_conditions.cpp
-    recordingview_internal.h
-    recordingview.h
-    latencystats.h
-    urlwrite.h
-    phonewindow.cpp
-    phonewindow.h
-    windowtheme.cpp
-    windowtheme.h
+    bluetooth/adapterrelay.cpp
+    bluetooth/adapterrelay.h
+    bluetooth/blepicker.cpp
+    bluetooth/blepicker.h
+    bluetooth/btconnect.cpp
+    bluetooth/btconnect.h
+    bluetooth/btretire.h
+    bluetooth/bluetoothdevices.cpp
+    bluetooth/bluetoothdevices.h
+    bridge/bridgesingleton.h
+    platform/documentpicker.cpp
+    platform/documentpicker.h
+    signals/exprcheck.cpp
+    signals/exprcheck.h
+    recording/recordingexport.cpp
+    recording/recordingexport.h
+    recording/recording_frameset.cpp
+    recording/recording_frameset.h
+    bluetooth/refusing_network.h
+    recording/recording_pairs.cpp
+    recording/recordingframes.cpp
+    recording/recordingframes.h
+    recording/recordingview.cpp
+    recording/recordingview_asks.cpp
+    recording/recordingview_queries.cpp
+    recording/recordingview_stretches.cpp
+    recording/recordingview_conditions.cpp
+    recording/recordingview_internal.h
+    recording/recordingview.h
+    bridge/latencystats.h
+    platform/urlwrite.h
+    platform/phonewindow.cpp
+    platform/phonewindow.h
+    platform/windowtheme.cpp
+    platform/windowtheme.h
 )
 
 set_source_files_properties(qml/Theme.qml qml/ChartLayout.qml qml/ChartViews.qml qml/ChartBands.qml qml/ComparePairs.qml qml/VehicleBook.qml
@@ -288,6 +288,10 @@ qt_add_qml_module(app_ui
 )
 
 target_include_directories(app_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# trap: qmltyperegistrar includes each QML type's header by its file name alone
+target_include_directories(app_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bluetooth
+                                          ${CMAKE_CURRENT_SOURCE_DIR}/bridge
+                                          ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 # havne-cli's diagnostics line (cli/diagnostics_line.h, public headers
 # only), which a clear's saved report is written in, and its one clear
 # request over the ECUs (cli/clear/clear_request.h; ADR-0038)
@@ -302,40 +306,40 @@ target_link_libraries(app_ui PRIVATE app_bridge)
 app_enable_warnings(app_ui)
 # PhoneWindow's iOS half (UIKit), the one Objective-C++ source
 if(IOS)
-    target_sources(app_ui PRIVATE phonewindow_ios.mm)
+    target_sources(app_ui PRIVATE platform/phonewindow_ios.mm)
     target_link_libraries(app_ui PRIVATE "-framework UIKit")
 endif()
 
 if(ANDROID OR WIN32 OR (APPLE AND NOT IOS) OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.12 REQUIRED COMPONENTS Bluetooth)
-    target_sources(app_ui PRIVATE btstream.cpp btstream.h pairedclassic.h)
+    target_sources(app_ui PRIVATE bluetooth/btstream.cpp bluetooth/btstream.h bluetooth/pairedclassic.h)
     target_link_libraries(app_ui PUBLIC Qt6::Bluetooth)
     target_compile_definitions(app_ui PUBLIC APP_BLUETOOTH)
 endif()
 if(WIN32)
-    target_sources(app_ui PRIVATE pairedclassic_win.cpp)
+    target_sources(app_ui PRIVATE bluetooth/pairedclassic_win.cpp)
     target_link_libraries(app_ui PRIVATE bthprops)
 elseif(APPLE AND NOT IOS)
     enable_language(OBJCXX)
-    target_sources(app_ui PRIVATE pairedclassic_mac.mm)
-    set_source_files_properties(pairedclassic_mac.mm PROPERTIES
+    target_sources(app_ui PRIVATE bluetooth/pairedclassic_mac.mm)
+    set_source_files_properties(bluetooth/pairedclassic_mac.mm PROPERTIES
         COMPILE_OPTIONS -Wno-deprecated-declarations)
     target_link_libraries(app_ui PRIVATE "-framework IOBluetooth")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.12 REQUIRED COMPONENTS DBus)
-    target_sources(app_ui PRIVATE pairedclassic_linux.cpp)
+    target_sources(app_ui PRIVATE bluetooth/pairedclassic_linux.cpp)
     target_link_libraries(app_ui PRIVATE Qt6::DBus)
 endif()
 if(ANDROID)
-    target_sources(app_ui PRIVATE btrelay.cpp btrelay.h)
+    target_sources(app_ui PRIVATE bluetooth/btrelay.cpp bluetooth/btrelay.h)
     # The foreground service held while an adapter session is up
     # (ADR-0029; its Java half is in android/src)
-    target_sources(app_ui PRIVATE androidsession.cpp androidsession.h)
-    # documentpicker.cpp's activity results (QtAndroidPrivate's listener)
+    target_sources(app_ui PRIVATE platform/androidsession.cpp platform/androidsession.h)
+    # platform/documentpicker.cpp's activity results (QtAndroidPrivate's listener)
     find_package(Qt6 6.12 REQUIRED COMPONENTS CorePrivate)
     target_link_libraries(app_ui PRIVATE Qt6::CorePrivate)
 endif()
-# The title bar's color (windowtheme.cpp, DwmSetWindowAttribute)
+# The title bar's color (platform/windowtheme.cpp, DwmSetWindowAttribute)
 if(WIN32)
     target_link_libraries(app_ui PUBLIC dwmapi)
 endif()

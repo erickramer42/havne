@@ -257,7 +257,7 @@ Keep commits terse: the subject line says what, a short body says why, and
    never edit CHANGELOG.md's "Unreleased" in a PR), and an ADR for a new decision (a changed one is rewritten in
    place). Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
-   defs and the fakes' canned replies in `tests/fake_ecu.h`).
+   defs and the fakes' canned replies in `tests/fakes/fake_ecu.h`).
 5. Rebase onto `main` before requesting review. PRs are squash-merged, so
    the PR's title and description become the commit.
 

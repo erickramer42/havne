@@ -1,5 +1,5 @@
 // File/layer: cli/timing_line.h | havne-cli, a request's reply timing as a line (ADR-0042)
-// Testing: UNIT (tests/test_cli.cpp, CliTimingTest: the keys are
+// Testing: UNIT (tests/cli/test_cli.cpp, CliTimingTest: the keys are
 //          ECUIO_TIMING_COLUMNS in order, a quantile with too few samples
 //          is null, a snapshot carries the rows that changed)
 //

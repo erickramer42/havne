@@ -1,0 +1,616 @@
+
+#include "bridge/bridgeformats.h"
+#include "test_bridge_fake_support.h"
+#include "../worker_hold.h"
+
+#include <functional>
+#ifdef _WIN32
+
+TEST(BridgeTest, AsyncConnectOpensOffGuiThread)
+{
+    FakeHooks hooks;
+    FakeEnvArm delay("ECUIO_FAKE_OPEN_DELAY_MS", "600");
+
+    SessionBridge bridge;
+    std::atomic<bool> done{false};
+    QString gotErr = "unset";
+    QObject::connect(&bridge, &SessionBridge::connectResult,
+                     [&](const QString&, const QString& error) {
+                         gotErr = error;
+                         done.store(true);
+                     });
+
+    QElapsedTimer clock;
+    clock.start();
+    bridge.connectSessionAsync(fakeUri());
+    EXPECT_LT(clock.elapsed(), 300) << "connectSessionAsync blocked on the open";
+    EXPECT_TRUE(bridge.connecting());
+
+    ASSERT_TRUE(spinUntil([&done]() { return done.load(); }, 10000, 10));
+    EXPECT_EQ(gotErr.toStdString(), "");
+    ASSERT_TRUE(bridge.connected());
+
+    ASSERT_TRUE(disconnectAndWait(bridge));
+}
+
+TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
+{
+    {
+        FakeHooks hooks;
+
+        SessionBridge bridge;
+        LogTap log(bridge);
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
+        const unsigned long disconnects_before = hooks.disconnect_count();
+
+        FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "800");
+        QElapsedTimer clock;
+        clock.start();
+        bridge.disconnectSession();
+        EXPECT_LT(clock.elapsed(), 300)
+            << "disconnectSession blocked on the teardown";
+        EXPECT_FALSE(bridge.connected());
+        EXPECT_TRUE(bridge.disconnecting());
+        EXPECT_EQ(bridge.linkState(), QStringLiteral("disconnected"));
+        EXPECT_TRUE(bridge.currentUri().isEmpty());
+
+        EXPECT_FALSE(connectNow(bridge, fakeUri()).isEmpty());
+        bridge.connectSessionAsync(fakeUri());
+        EXPECT_FALSE(bridge.connecting());
+
+        ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); },
+                              10000, 10));
+        EXPECT_GE(clock.elapsed(), 700)
+            << "the stall never reached the teardown";
+        EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
+
+        ASSERT_GE(log.size(), 3);
+        EXPECT_TRUE(log.at(log.size() - 3)
+                        .startsWith(QStringLiteral("Disconnecting: ")));
+        EXPECT_TRUE(
+            log.at(log.size() - 2).startsWith(QStringLiteral("Delivery: ")));
+        EXPECT_TRUE(log.last().startsWith(QStringLiteral("Disconnected: ")));
+
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        FakeHooks hooks;
+
+        auto bridge = std::make_unique<SessionBridge>();
+        ASSERT_TRUE(connectNow(*bridge, fakeUri()).isEmpty());
+        const unsigned long disconnects_before = hooks.disconnect_count();
+
+        FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "500");
+        bridge->disconnectSession();
+        ASSERT_TRUE(bridge->disconnecting());
+
+        QElapsedTimer clock;
+        clock.start();
+        bridge.reset();
+        EXPECT_GE(clock.elapsed(), 300)
+            << "the destructor didn't wait for the teardown";
+        EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
+        spinLoop(50);
+    }
+    {
+        SessionBridge bridge;
+        const QString uri = QStringLiteral("j2534://%1")
+                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        {
+            FakeEnvArm refuse("ECUIO_FAKE_FILTER_STATUS", "7");
+            EXPECT_EQ(
+                connectNow(bridge, uri).toStdString(),
+                "the adapter's driver refused: PassThruStartMsgFilter "
+                "returned status 7 (0x7, ERR_FAILED): fake_j2534: "
+                "PassThruStartMsgFilter refused (ECUIO_FAKE_FILTER_STATUS)");
+            EXPECT_FALSE(bridge.connected());
+        }
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+        EXPECT_TRUE(bridge.connected());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+}
+
+TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
+{
+    {
+        SessionBridge bridge;
+        LogTap log(bridge);
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
+        ASSERT_GE(log.size(), 2);
+        EXPECT_TRUE(
+            log.at(log.size() - 2).startsWith(QStringLiteral("Connected: ")));
+        EXPECT_EQ(log.last().toStdString(),
+                  "Session: x64 DLL, through the surrogate; ISO 15765 at "
+                  "500000 baud; "
+                  "profile raw, channel 0x7E8/0x7E0 (rx/tx); battery 13.8 V; "
+                  "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
+        EXPECT_EQ(bridge.adapterVersions().toStdString(),
+                  "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(bridge.adapterVersions().isEmpty());
+    }
+    {
+        SessionBridge bridge;
+        LogTap log(bridge);
+        const QString uri = QStringLiteral("j2534://%1")
+                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+        const auto ecu_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8:"));
+        };
+        ASSERT_TRUE(spinUntil([&]() { return ecu_lines().size() >= 2; }, 5000))
+            << ecu_lines().join('\n').toStdString();
+        spinLoop(300);
+        ASSERT_EQ(ecu_lines().size(), 2)
+            << ecu_lines().join('\n').toStdString();
+        EXPECT_EQ(ecu_lines().at(0).toStdString(),
+                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped");
+        EXPECT_EQ(ecu_lines().at(1).toStdString(),
+                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped; "
+                  "several PIDs per request");
+
+        const auto identity_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 identity:"));
+        };
+        ASSERT_TRUE(
+            spinUntil([&]() { return !identity_lines().isEmpty(); }, 5000))
+            << "no identity line in the log";
+        spinLoop(300);
+        ASSERT_EQ(identity_lines().size(), 1)
+            << identity_lines().join('\n').toStdString();
+        EXPECT_EQ(
+            identity_lines().first().toStdString(),
+            "ECU 0x7E8 identity: VIN ZZZFAKE11M0000001; CALID FAKECAL-01; "
+            "CVN DE AD BE EF; ECU name FAKE-ECM; part number FAKE-PART-0001; "
+            "software number FAKE-SW-0001; software version FAKE 1.0; "
+            "supplier FAKE SUPPLIER; ECU serial FAKE-SERIAL-000001; "
+            "VIN (F190) ZZZFAKE11M0000001; hardware number FAKE-HW-01; "
+            "2 refused: 22 F1 94 (7F 22 31), 22 F1 95 (7F 22 31)");
+
+        const auto diagnostics_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 diagnostics:"));
+        };
+        ASSERT_TRUE(
+            spinUntil([&]() { return !diagnostics_lines().isEmpty(); }, 5000))
+            << "no diagnostics line in the log";
+        spinLoop(300);
+        ASSERT_EQ(diagnostics_lines().size(), 1)
+            << diagnostics_lines().join('\n').toStdString();
+        EXPECT_EQ(diagnostics_lines().first().toStdString(),
+                  kFakeEcuDiagnosticsLine);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
+        FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
+        ScratchDir root;
+        RootedBridge bridge(root);
+        bridge.setRecording(true);
+        LogTap log(bridge);
+        const QString uri =
+            QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,D800-D803,"
+                           "7E9:D801&session=03&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+        const QString entered = QStringLiteral(
+            "ECU 0x7E8: reading in the extended session (50 03)");
+        const QString refused = QStringLiteral(
+            "ECU 0x7E9: refused the extended session (sub function not "
+            "supported, 7F 10 12): reading in the default session");
+        ASSERT_TRUE(spinUntil(
+            [&]() { return log.contains(entered) && log.contains(refused); },
+            5000))
+            << log.join('\n').toStdString();
+        spinLoop(300);
+        EXPECT_EQ(log.count(entered), 1) << log.join('\n').toStdString();
+        EXPECT_EQ(log.count(refused), 1) << log.join('\n').toStdString();
+        const auto support = [&log](const QString& ecu) {
+            QStringList out;
+            for (const QString& l : log.filter(ecu)) {
+                if (l.contains(QStringLiteral(" requests")) ||
+                    l.contains(QStringLiteral(" request,"))) {
+                    out << l;
+                }
+            }
+            return out;
+        };
+        ASSERT_FALSE(support(QStringLiteral("ECU 0x7E8: ")).isEmpty());
+        ASSERT_FALSE(support(QStringLiteral("ECU 0x7E9: ")).isEmpty());
+        EXPECT_GE(log.mid(log.indexOf(entered))
+                      .filter(QStringLiteral("ECU 0x7E8: "))
+                      .size(),
+                  3)
+            << log.join('\n').toStdString();
+        EXPECT_TRUE(support(QStringLiteral("ECU 0x7E8: "))
+                        .last()
+                        .endsWith(QStringLiteral("; extended session")))
+            << support(QStringLiteral("ECU 0x7E8: ")).last().toStdString();
+        for (const QString& l : support(QStringLiteral("ECU 0x7E9: "))) {
+            EXPECT_TRUE(l.endsWith(QStringLiteral("; default session")))
+                << l.toStdString();
+        }
+        const QString folder = bridge.recordingFolder();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        const QString returned = QStringLiteral(
+            "ECU 0x7E8: returning to the default session (10 01)");
+        EXPECT_EQ(log.count(returned), 1) << log.join('\n').toStdString();
+        EXPECT_FALSE(
+            log.join('\n').contains(QStringLiteral("ECU 0x7E9: returning")));
+        const QByteArray events =
+            readFile(folder + QStringLiteral("/events.log"))
+                .replace("\r\n", "\n");
+        for (const QString& line : {entered, refused, returned}) {
+            EXPECT_TRUE(events.contains(("  note  " + line + "\n").toUtf8()))
+                << line.toStdString() << "\n"
+                << events.toStdString();
+        }
+    }
+    {
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
+        SessionBridge bridge;
+        LogTap log(bridge);
+        const QString uri =
+            QStringLiteral(
+                "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801"
+                "&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7E9: ")).isEmpty();
+            },
+            5000))
+            << log.join('\n').toStdString();
+        spinLoop(300);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        const QString all = log.join('\n');
+        EXPECT_FALSE(all.contains(QStringLiteral("session (")));
+        EXPECT_FALSE(all.contains(QStringLiteral("; extended session")));
+        EXPECT_FALSE(all.contains(QStringLiteral("; default session")));
+        EXPECT_FALSE(all.contains(QStringLiteral("returning to the default")));
+    }
+    {
+        SessionBridge bridge;
+        LogTap log(bridge);
+        const QString uri =
+            QStringLiteral(
+                "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801,"
+                "7EA:D800-D801,7EB:D800-D801,7EC:D800-D801,"
+                "7ED:D800-D801&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+        const QStringList session = log.filter(QStringLiteral("Session: "));
+        ASSERT_EQ(session.size(), 1) << log.join('\n').toStdString();
+        EXPECT_TRUE(session.first().contains(QStringLiteral(
+            "channels 0x7E8/0x7E0, 0x7E9/0x7E1, 0x7EA/0x7E2, 0x7EB/0x7E3 "
+            "and 2 more (rx/tx)")))
+            << session.first().toStdString();
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7EC: ")).isEmpty() &&
+                       !log.filter(QStringLiteral("ECU 0x7ED: ")).isEmpty();
+            },
+            10000))
+            << log.join('\n').toStdString();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        SessionBridge bridge;
+        LogTap log(bridge);
+        const QString uri =
+            QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C"
+                           "&session=03&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        const QString entered = QStringLiteral(
+            "ECU 0x7E8: reading in the extended session (50 03)");
+        for (int n = 1; n <= 2; ++n) {
+            ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+            ASSERT_TRUE(
+                spinUntil([&]() { return log.count(entered) == n; }, 5000))
+                << "connect " << n << "\n"
+                << log.join('\n').toStdString();
+            ASSERT_TRUE(disconnectAndWait(bridge));
+        }
+    }
+}
+
+TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
+{
+    SessionBridge bridge;
+    int identified = 0;
+    QObject::connect(&bridge, &SessionBridge::vehicleIdentified,
+                     [&identified]() { ++identified; });
+    LogTap log(bridge);
+    EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty())
+        << "no session, no key";
+    const QString uri = QStringLiteral("j2534://%1")
+                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+    ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+    ASSERT_TRUE(spinUntil([&identified]() { return identified > 0; }, 5000))
+        << "vehicleIdentified never came";
+    const QString expected = QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("saltZZZFAKE11M0000001"),
+                                 QCryptographicHash::Sha256)
+            .toHex());
+    EXPECT_EQ(bridge.vinKey(QStringLiteral("salt")), expected);
+    EXPECT_NE(bridge.vinKey(QStringLiteral("pepper")), expected)
+        << "the salt is in the key";
+    spinLoop(300);
+    EXPECT_EQ(identified, 1) << "once a session";
+    EXPECT_EQ(log.filter(QRegularExpression(QStringLiteral("^VIN: "))),
+              QStringList{QStringLiteral(
+                  "VIN: model year 2021; manufacturer code ZZZ isn't in "
+                  "NHTSA's list; check digit matches")});
+    EXPECT_EQ(
+        BridgeFormats::vinSummary(QStringLiteral("FAKEJ2534VIN00001"), 2027),
+        QStringLiteral("not a VIN: 49 CFR 565 takes 17 digits and "
+                       "capital letters, never I, O or Q"));
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
+}
+
+TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
+{
+    FakeEnvArm hold("ECUIO_FAKE_HELD_SERVICE", "22");
+    SessionBridge bridge;
+    int identified = 0;
+    QObject::connect(&bridge, &SessionBridge::vehicleIdentified,
+                     [&identified]() { ++identified; });
+    LogTap log(bridge);
+    ASSERT_TRUE(
+        connectNow(bridge, QStringLiteral("j2534://%1")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+            .isEmpty());
+    ASSERT_TRUE(spinUntil([&identified]() { return identified > 0; }, 4000))
+        << "vehicleIdentified waited for the whole list:\n"
+        << log.join('\n').toStdString();
+    EXPECT_EQ(
+        bridge.vinKey(QStringLiteral("salt")),
+        QString::fromLatin1(
+            QCryptographicHash::hash(QByteArrayLiteral("saltZZZFAKE11M0000001"),
+                                     QCryptographicHash::Sha256)
+                .toHex()));
+    EXPECT_EQ(log.filter(QRegularExpression(QStringLiteral("^VIN: "))).size(),
+              1);
+    EXPECT_TRUE(
+        log.filter(QRegularExpression(QStringLiteral("^ECU 0x7E8 identity: ")))
+            .isEmpty())
+        << "the list isn't complete, so no identity line yet";
+    spinLoop(300);
+    EXPECT_EQ(identified, 1) << "once a session";
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
+}
+
+TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
+{
+    FakeHooks hooks;
+    FakeEnvArm refuses("ECUIO_FAKE_CLEAR_NRC", "0x22");
+    ScratchDir root;
+    RootedBridge bridge(root);
+    LogTap log(bridge);
+    const auto diagnostics_lines = [&log]() {
+        return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
+    };
+    const auto clear_lines = [&log]() {
+        return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
+    };
+    ASSERT_TRUE(
+        connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+            .isEmpty());
+    ASSERT_TRUE(
+        spinUntil([&]() { return diagnostics_lines().size() == 1; }, 5000));
+    EXPECT_FALSE(bridge.clearDiagnostics().isEmpty());
+    ASSERT_TRUE(spinUntil([&]() { return !clear_lines().isEmpty(); }, 5000));
+    spinLoop(500);
+    ASSERT_EQ(clear_lines().size(), 1) << log.join('\n').toStdString();
+    EXPECT_EQ(clear_lines().first().toStdString(),
+              "ECU 0x7E8 clear: refused (7F 04 22): this ECU won't clear with "
+              "the engine running: stop and turn it off, then try again");
+    EXPECT_EQ(diagnostics_lines().size(), 1) << log.join('\n').toStdString();
+
+    bridge.readDiagnostics();
+    ASSERT_TRUE(
+        spinUntil([&]() { return diagnostics_lines().size() == 2; }, 5000))
+        << "a read after the clear logs";
+    EXPECT_EQ(diagnostics_lines().at(1).toStdString(), kFakeEcuDiagnosticsLine);
+    spinLoop(300);
+    EXPECT_EQ(clear_lines().size(), 1) << "one line per clear asked";
+    ASSERT_TRUE(disconnectAndWait(bridge));
+}
+
+TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
+{
+    FakeHooks hooks;
+    ScratchDir root;
+    RootedBridge bridge(root);
+    LogTap log(bridge);
+    const auto diagnostics_lines = [&log]() {
+        return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
+    };
+    ASSERT_TRUE(
+        connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+            .isEmpty());
+    ASSERT_TRUE(
+        spinUntil([&]() { return diagnostics_lines().size() == 1; }, 5000));
+    EXPECT_FALSE(bridge.clearDiagnostics().isEmpty());
+    ASSERT_TRUE(
+        spinUntil([&]() { return diagnostics_lines().size() == 2; }, 5000))
+        << log.join('\n').toStdString();
+    EXPECT_EQ(log.filter(QStringLiteral("ECU 0x7E8 clear: ")),
+              QStringList{QStringLiteral(
+                  "ECU 0x7E8 clear: cleared (2000 rpm, 0 km/h)")});
+    EXPECT_TRUE(bridge.clearMoving().isEmpty()) << "nothing waits";
+    ASSERT_TRUE(disconnectAndWait(bridge));
+}
+
+TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
+{
+    FakeHooks hooks;
+    FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
+    for (const bool word : {true, false}) {
+        SCOPED_TRACE(word ? "cleared moving" : "canceled");
+        ScratchDir root;
+        RootedBridge bridge(root);
+        LogTap log(bridge);
+        const auto clear_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
+        };
+        int moving_signals = 0;
+        QObject::connect(&bridge, &SessionBridge::clearMovingChanged,
+                         [&moving_signals]() { ++moving_signals; });
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                                   .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "))
+                            .isEmpty();
+            },
+            5000));
+        EXPECT_FALSE(bridge.clearDiagnostics().isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.clearMoving().isEmpty(); }, 5000))
+            << log.join('\n').toStdString();
+        EXPECT_EQ(clear_lines(),
+                  QStringList{QStringLiteral(
+                      "ECU 0x7E8 clear: not sent: moving (48 km/h)")});
+        EXPECT_EQ(bridge.clearMoving(), QStringList{QStringLiteral("0x7E8")});
+        EXPECT_EQ(bridge.clearMovingSpeed(), QStringLiteral("48 km/h"));
+        bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);
+        EXPECT_EQ(bridge.clearMovingSpeed(), QStringLiteral("30 mph"));
+        EXPECT_GT(moving_signals, 0);
+
+        if (word) {
+            bridge.clearDiagnosticsMoving();
+            EXPECT_TRUE(bridge.clearMoving().isEmpty());
+            ASSERT_TRUE(
+                spinUntil([&]() { return clear_lines().size() == 2; }, 5000))
+                << log.join('\n').toStdString();
+            EXPECT_EQ(clear_lines().at(1).toStdString(),
+                      "ECU 0x7E8 clear: cleared (2000 rpm, 30 mph)")
+                << "the log in the unit system the clear ended in";
+            EXPECT_EQ(
+                log.filter(QStringLiteral("Clearing while moving")).size(), 1);
+        } else {
+            bridge.cancelClearMoving();
+            EXPECT_TRUE(bridge.clearMoving().isEmpty());
+            EXPECT_EQ(log.filter(QStringLiteral("Clear while moving not sent: "
+                                                "0x7E8"))
+                          .size(),
+                      1);
+            spinLoop(500);
+            EXPECT_EQ(clear_lines().size(), 1) << "nothing more sent";
+            bridge.clearDiagnosticsMoving();
+            spinLoop(300);
+            EXPECT_EQ(clear_lines().size(), 1) << "nothing waits to send";
+        }
+        EXPECT_EQ(QDir(root.path())
+                      .entryList({QStringLiteral("*.jsonl")}, QDir::Files)
+                      .size(),
+                  1)
+            << "one saved file";
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+}
+
+TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
+{
+    {
+        FakeHooks hooks;
+        FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
+        ScratchDir root;
+        WorkerHold hold;
+        RootedBridge bridge(root);
+        LogTap log(bridge);
+        const auto clear_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
+        };
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                                   .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
+        ASSERT_EQ(hold.attach(bridge.sessionForTesting()), ECUIO_OK);
+        WorkerHold::Release release{hold};
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "))
+                            .isEmpty();
+            },
+            5000));
+        EXPECT_FALSE(bridge.clearDiagnostics().isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.clearMoving().isEmpty(); }, 5000))
+            << log.join('\n').toStdString();
+
+        const auto parked = [&](const std::function<void()>& ask) {
+            const qsizetype before = clear_lines().size();
+            ASSERT_TRUE(hold.hold(5000)) << "the worker parks in a frame";
+            ask();
+            spinLoop(400);
+            EXPECT_EQ(clear_lines().size(), before)
+                << log.join('\n').toStdString();
+            EXPECT_TRUE(bridge.clearMoving().isEmpty())
+                << "no outcome before the worker takes the clear";
+            hold.release();
+        };
+        parked([&]() { EXPECT_FALSE(bridge.clearDiagnostics().isEmpty()); });
+        ASSERT_TRUE(
+            spinUntil([&]() { return clear_lines().size() == 2; }, 5000))
+            << log.join('\n').toStdString();
+        EXPECT_EQ(clear_lines().at(1).toStdString(),
+                  "ECU 0x7E8 clear: not sent: moving (48 km/h)");
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.clearMoving().isEmpty(); }, 5000));
+        parked([&]() { bridge.clearDiagnosticsMoving(); });
+        ASSERT_TRUE(
+            spinUntil([&]() { return clear_lines().size() == 3; }, 5000))
+            << log.join('\n').toStdString();
+        EXPECT_EQ(clear_lines().at(2).toStdString(),
+                  "ECU 0x7E8 clear: cleared (2000 rpm, 48 km/h)")
+            << log.join('\n').toStdString();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        FakeHooks hooks;
+        FakeEnvArm modules("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
+        ScratchDir root;
+        RootedBridge bridge(root);
+        LogTap log(bridge);
+        ASSERT_TRUE(
+            connectNow(bridge,
+                       QStringLiteral("j2534://%1?profile=uds-generic&"
+                                      "identify=0&did=7E8:1E1C,7E9:1000")
+                           .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
+        ASSERT_TRUE(spinUntil(
+            [&]() { return bridge.clearTargets().size() == 2; }, 8000))
+            << log.join('\n').toStdString();
+        EXPECT_FALSE(bridge.clearDiagnostics().isEmpty());
+        const auto clear_of = [&log](const char* rx) {
+            return log.filter(QStringLiteral("ECU %1 clear: ").arg(rx));
+        };
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !clear_of("0x7E8").isEmpty() &&
+                       !clear_of("0x7E9").isEmpty();
+            },
+            8000))
+            << log.join('\n').toStdString();
+        EXPECT_TRUE(clear_of("0x7E8").first().startsWith(
+            QStringLiteral("ECU 0x7E8 clear: cleared")))
+            << log.join('\n').toStdString();
+        EXPECT_EQ(clear_of("0x7E9"),
+                  QStringList{QStringLiteral(
+                      "ECU 0x7E9 clear: not sent: not an emissions module")})
+            << log.join('\n').toStdString();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+}
+
+#endif

@@ -114,7 +114,7 @@ typedef struct ecuio_signal_def {
 } ecuio_signal_def_t;
 
 /* Compile-time ABI pinning, as for ecuio_frame_t in core.h; C99 falls
- * back to tests/test_c_abi.c. A layout change bumps
+ * back to tests/core/abi/test_c_abi.c. A layout change bumps
  * ECUIO_SIGNAL_SET_LAYOUT. */
 #if defined(__cplusplus)
 static_assert(sizeof(ecuio_signal_def_t) == 120, "ecuio_signal_def_t size is ABI");

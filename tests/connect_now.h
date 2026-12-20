@@ -5,7 +5,7 @@
 #include <QString>
 #include <QTimer>
 
-#include "sessionbridge.h"
+#include "bridge/sessionbridge.h"
 
 inline QString connectNow(SessionBridge& bridge, const QString& uri,
                           int timeout_ms = 10000)

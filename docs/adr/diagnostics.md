@@ -79,7 +79,7 @@ code), and `02 PID 00` the freeze frame. The engine already has the one-shot slo
 - The bridge logs one line per ECU once complete, and again after Read again (MIL, the lists, readiness with
   incomplete monitors by short name, the freeze frame's code); the recorder routes it into `events.log`.
 - `mock://` has one channel, `0x7E8`, whose report (`core/src/transports/mock_ecu.h`, mirroring the fake ECU in
-  `tests/fake_ecu.h` byte for byte) is published complete at attach; `?diagnose=0` gives none. The fake's
+  `tests/fakes/fake_ecu.h` byte for byte) is published complete at attach; `?diagnose=0` gives none. The fake's
   freeze frame (3000 rpm) differs from its live values so a test cannot pass by reading the wrong service.
 - ELM327's response count (section 7): for OBD requests a digit counts frames, not messages, so a too-small
   digit cuts a reply mid-message. `elm327_response_count` gives a digit only to a two-byte Service 01 request

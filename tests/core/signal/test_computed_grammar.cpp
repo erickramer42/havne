@@ -1,0 +1,525 @@
+
+#include <gtest/gtest.h>
+#include <ecuio/signals.h>
+#include <ecuio/signal_sets.h>
+#include "signal/computed.h"
+#include "../../property_rounds.h"
+#include "test_signal_expr_support.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+const double kNone = std::numeric_limits<double>::quiet_NaN();
+
+std::string exprs_file(int format, const std::vector<std::string>& exprs,
+                       const std::string& extra = "")
+{
+    std::string s = "{\"havne_signals\":" + std::to_string(format) +
+                    ",\"name\":\"T\",\"source\":{\"name\":\"t\"},"
+                    "\"ecus\":[{\"id\":\"pcm\",\"rx\":\"7E8\"}],\"signals\":[";
+    const char* leaves = "abcd";
+    for (int i = 0; i < 4; ++i) {
+        char one[160];
+        std::snprintf(
+            one, sizeof one,
+            "{\"key\":\"%c\",\"name\":\"%c\",\"read\":{\"service\":\"22\","
+            "\"number\":\"D10%d\"},\"field\":{\"byte\":0}},",
+            leaves[i], leaves[i] - 'a' + 'A', i);
+        s += one;
+    }
+    s += extra;
+    for (size_t i = 0; i < exprs.size(); ++i) {
+        const std::string key = i == 0 ? "e" : "e" + std::to_string(i);
+        s += "{\"key\":\"" + key + "\",\"name\":\"" + key +
+             "\",\"kind\":\"computed\",\"expr\":\"" + exprs[i] + "\"}";
+        s += i + 1 < exprs.size() ? "," : "";
+    }
+    return s + "]}";
+}
+
+std::string words_of(int format, const std::string& expr)
+{
+    File f = load(exprs_file(format, {expr}));
+    return f ? std::string() : std::string(ecuio_last_error_detail());
+}
+
+std::string bits(double v)
+{
+    uint64_t b = 0;
+    std::memcpy(&b, &v, sizeof b);
+    char text[24];
+    std::snprintf(text, sizeof text, "%016llx",
+                  static_cast<unsigned long long>(b));
+    return text;
+}
+} // namespace
+
+TEST(SignalFileTest, AFormat1FileRefusesEachFormat2Form)
+{
+    struct Case {
+        const char* expr;
+        const char* words;
+    };
+    const Case cases[] = {
+        {"max(a, b)",
+         "uses max(), which needs \"havne_signals\": 2 (at character 1)"},
+        {"a + min(a, b)",
+         "uses min(), which needs \"havne_signals\": 2 (at character 5)"},
+        {"abs(a)", "uses abs()"},
+        {"if(a > 0, 1, 0)", "uses if()"},
+        {"all(a > 0, b > 0)", "uses all()"},
+        {"not(a > 0)", "uses not()"},
+        {"a < b",
+         "uses '<', which needs \"havne_signals\": 2 (at character 3)"},
+        {"a > b", "uses '>'"},
+        {"a != b", "uses '!='"},
+    };
+    for (const Case& c : cases) {
+        const std::string got = words_of(1, c.expr);
+        EXPECT_NE(got.find(c.words), std::string::npos)
+            << c.expr << "\n  got: " << got << "\n  want: " << c.words;
+        EXPECT_EQ(words_of(2, c.expr).find("havne_signals"), std::string::npos)
+            << c.expr << " in format 2: " << words_of(2, c.expr);
+    }
+    EXPECT_NE(words_of(1, "(a < b) + 1").find("uses '<'"), std::string::npos)
+        << "inside parentheses too";
+    EXPECT_NE(
+        words_of(1, "pow(a, 2)").find("calls pow(), which isn't a function"),
+        std::string::npos)
+        << "a name that is no function says so in either format";
+    EXPECT_NE(words_of(1, "pow(a, 2)")
+                  .find("and a format 1 file calls none (functions need "
+                        "\"havne_signals\": 2) (at character 1)"),
+              std::string::npos)
+        << "format 1 names the format, not format 2's list: "
+        << words_of(1, "pow(a, 2)");
+    EXPECT_EQ(words_of(1, "pow(a, 2)").find("min, max"), std::string::npos);
+    EXPECT_EQ(words_of(2, "pow(a, 2)").find("format 1"), std::string::npos)
+        << "format 2 lists its functions: " << words_of(2, "pow(a, 2)");
+    EXPECT_NE(words_of(1, "a = b")
+                  .find("has '=' where an operator or the end should be"),
+              std::string::npos)
+        << "format 1's own words for what it always refused";
+    EXPECT_NE(words_of(1, "a, b").find("has ',' where an operator"),
+              std::string::npos);
+    EXPECT_NE(words_of(1, "a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a")
+                  .find("has more than 16 operations"),
+              std::string::npos);
+}
+
+TEST(SignalFileTest, TheFormatAndEachExpressionReadBack)
+{
+    for (const int format : {1, 2}) {
+        File f = load(exprs_file(format, {"a  +  b", "(a - b)*2"}));
+        ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+        EXPECT_EQ(ecuio_signal_file_format(f.get()),
+                  static_cast<uint32_t>(format));
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         f.get(), ecuio_signal_file_find(f.get(), "e")),
+                     "a  +  b")
+            << "as written";
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         f.get(), ecuio_signal_file_find(f.get(), "e1")),
+                     "(a - b)*2");
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         f.get(), ecuio_signal_file_find(f.get(), "a")),
+                     "")
+            << "a number";
+        ecuio_signal_def_t copy = *ecuio_signal_file_find(f.get(), "e");
+        EXPECT_STREQ(ecuio_signal_file_expr(f.get(), &copy), "")
+            << "a copy is no def of the file";
+        EXPECT_STREQ(ecuio_signal_file_expr(f.get(), nullptr), "");
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         nullptr, ecuio_signal_file_find(f.get(), "e")),
+                     "");
+    }
+    EXPECT_EQ(ecuio_signal_file_format(nullptr), 0u);
+
+    File base = load(
+        R"({"havne_signals":2,"name":"T","source":{"name":"t"},"extends":"obd2",)"
+        R"("signals":[{"key":"b","name":"Boost2","kind":"computed","expr":"obd2.map - obd2.baro"}]})");
+    ASSERT_NE(base, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_set_t* set = ecuio_signal_file_set(base.get());
+    EXPECT_STREQ(ecuio_signal_file_expr(base.get(), &set->defs[0]), "")
+        << "a base def";
+    EXPECT_STREQ(ecuio_signal_file_expr(
+                     base.get(), ecuio_signal_file_find(base.get(), "b")),
+                 "obd2.map - obd2.baro");
+}
+
+namespace {
+struct Node {
+    enum Kind { leaf, constant, binary, negate, call, compare } kind = leaf;
+    int index = 0;
+    double value = 0;
+    char op = '+';
+    std::string name;
+    std::vector<Node> parts;
+    bool truth = false;
+};
+
+struct Value {
+    bool has = false;
+    double v = 0;
+};
+
+class Trees
+{
+public:
+    explicit Trees(uint32_t seed) : rng_(seed) {}
+
+    Node number(int depth)
+    {
+        if (depth <= 0 || pick(4) == 0) {
+            Node n;
+            if (pick(10) < 7) {
+                n.kind = Node::leaf;
+                n.index = static_cast<int>(pick(4));
+            } else {
+                n.kind = Node::constant;
+                n.value =
+                    static_cast<double>(pick(21)) + (pick(2) == 0 ? 0.0 : 0.5);
+            }
+            return n;
+        }
+        Node n;
+        switch (pick(7)) {
+        case 0:
+        case 1: {
+            n.kind = Node::binary;
+            n.op = "+-*/"[pick(4)];
+            n.parts = {number(depth - 1), number(depth - 1)};
+            return n;
+        }
+        case 2:
+            n.kind = Node::negate;
+            n.parts = {number(depth - 1)};
+            return n;
+        case 3: {
+            n.kind = Node::call;
+            n.name = pick(2) == 0 ? "min" : "max";
+            const uint32_t count = 2 + pick(2);
+            for (uint32_t i = 0; i < count; ++i) {
+                n.parts.push_back(number(depth - 1));
+            }
+            return n;
+        }
+        case 4: {
+            static const char* const kOne[] = {"abs", "sqrt", "round", "floor",
+                                               "ceil"};
+            n.kind = Node::call;
+            n.name = kOne[pick(5)];
+            n.parts = {number(depth - 1)};
+            return n;
+        }
+        case 5:
+            n.kind = Node::call;
+            n.name = "clamp";
+            n.parts = {number(depth - 1), number(depth - 1), number(depth - 1)};
+            return n;
+        default:
+            n.kind = Node::call;
+            n.name = "if";
+            n.parts = {truth(depth - 1), number(depth - 1), number(depth - 1)};
+            return n;
+        }
+    }
+
+    Node truth(int depth)
+    {
+        Node n;
+        n.truth = true;
+        const uint32_t k = depth <= 0 ? 0 : pick(6);
+        if (k <= 2) {
+            static const char* const kOps[] = {"<",  "<=", ">",
+                                               ">=", "==", "!="};
+            n.kind = Node::compare;
+            n.name = kOps[pick(6)];
+            n.parts = {number(depth - 1), number(depth - 1)};
+        } else if (k <= 4) {
+            n.kind = Node::call;
+            n.name = pick(2) == 0 ? "all" : "any";
+            const uint32_t count = 2 + pick(2);
+            for (uint32_t i = 0; i < count; ++i) {
+                n.parts.push_back(truth(depth - 1));
+            }
+        } else {
+            n.kind = Node::call;
+            n.name = "not";
+            n.parts = {truth(depth - 1)};
+        }
+        return n;
+    }
+
+    uint32_t pick(uint32_t n) { return static_cast<uint32_t>(rng_() % n); }
+
+private:
+    std::mt19937 rng_;
+};
+
+std::string text_of(const Node& n)
+{
+    switch (n.kind) {
+    case Node::leaf:
+        return std::string(1, static_cast<char>('a' + n.index));
+    case Node::constant: {
+        char t[32];
+        std::snprintf(t, sizeof t,
+                      n.value == std::floor(n.value) ? "%.0f" : "%.1f",
+                      n.value);
+        return t;
+    }
+    case Node::binary:
+        return "(" + text_of(n.parts[0]) + " " + n.op + " " +
+               text_of(n.parts[1]) + ")";
+    case Node::negate:
+        return "-" + text_of(n.parts[0]);
+    case Node::compare:
+        return "(" + text_of(n.parts[0]) + " " + n.name + " " +
+               text_of(n.parts[1]) + ")";
+    default: {
+        std::string s = n.name + "(";
+        for (size_t i = 0; i < n.parts.size(); ++i) {
+            s += (i == 0 ? "" : ", ") + text_of(n.parts[i]);
+        }
+        return s + ")";
+    }
+    }
+}
+
+Value number_value(double v)
+{
+    return {std::isfinite(v), v};
+}
+
+Value walk(const Node& n, const double leaves[4])
+{
+    switch (n.kind) {
+    case Node::leaf:
+        return {!std::isnan(leaves[n.index]), leaves[n.index]};
+    case Node::constant:
+        return {true, n.value};
+    case Node::binary: {
+        const Value a = walk(n.parts[0], leaves);
+        const Value b = walk(n.parts[1], leaves);
+        if (!a.has || !b.has) {
+            return {};
+        }
+        return number_value(n.op == '+'   ? a.v + b.v
+                            : n.op == '-' ? a.v - b.v
+                            : n.op == '*' ? a.v * b.v
+                                          : a.v / b.v);
+    }
+    case Node::negate: {
+        const Value x = walk(n.parts[0], leaves);
+        return x.has ? number_value(0.0 - x.v) : Value{};
+    }
+    case Node::compare: {
+        const Value a = walk(n.parts[0], leaves);
+        const Value b = walk(n.parts[1], leaves);
+        if (!a.has || !b.has) {
+            return {};
+        }
+        const std::string& op = n.name;
+        const bool r = op == "<"    ? a.v < b.v
+                       : op == "<=" ? a.v <= b.v
+                       : op == ">"  ? a.v > b.v
+                       : op == ">=" ? a.v >= b.v
+                       : op == "==" ? a.v == b.v
+                                    : a.v != b.v;
+        return {true, r ? 1.0 : 0.0};
+    }
+    default:
+        break;
+    }
+    const std::string& f = n.name;
+    if (f == "if") {
+        const Value p = walk(n.parts[0], leaves);
+        if (!p.has) {
+            return {};
+        }
+        return walk(n.parts[p.v != 0.0 ? 1 : 2], leaves);
+    }
+    if (f == "all" || f == "any") {
+        const double settles = f == "all" ? 0.0 : 1.0;
+        Value r = walk(n.parts[0], leaves);
+        for (size_t i = 1; i < n.parts.size(); ++i) {
+            const Value q = walk(n.parts[i], leaves);
+            if ((r.has && r.v == settles) || (q.has && q.v == settles)) {
+                r = {true, settles};
+            } else if (r.has && q.has) {
+                r = {true, 1.0 - settles};
+            } else {
+                r = {};
+            }
+        }
+        return r;
+    }
+    if (f == "not") {
+        const Value p = walk(n.parts[0], leaves);
+        return p.has ? Value{true, p.v == 0.0 ? 1.0 : 0.0} : Value{};
+    }
+    if (f == "min" || f == "max" || f == "clamp") {
+        std::vector<Value> v;
+        for (const Node& p : n.parts) {
+            v.push_back(walk(p, leaves));
+        }
+        const auto pick = [](const Value& a, const Value& b, bool smaller) {
+            if (!a.has || !b.has) {
+                return Value{};
+            }
+            return number_value(smaller ? (b.v < a.v ? b.v : a.v)
+                                        : (b.v > a.v ? b.v : a.v));
+        };
+        if (f == "clamp") {
+            return pick(pick(v[0], v[1], false), v[2], true);
+        }
+        Value r = v[0];
+        for (size_t i = 1; i < v.size(); ++i) {
+            r = pick(r, v[i], f == "min");
+        }
+        return r;
+    }
+    const Value x = walk(n.parts[0], leaves);
+    if (!x.has) {
+        return {};
+    }
+    if (f == "abs") {
+        return number_value(std::fabs(x.v));
+    }
+    if (f == "sqrt") {
+        return x.v < 0 ? Value{} : number_value(std::sqrt(x.v));
+    }
+    if (f == "round") {
+        return number_value(std::round(x.v));
+    }
+    if (f == "floor") {
+        return number_value(std::floor(x.v));
+    }
+    return number_value(std::ceil(x.v));
+}
+} // namespace
+
+TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
+{
+    const double inf = std::numeric_limits<double>::infinity();
+    const double inputs[][4] = {
+        {1, 2, 3, 4},           {0, -0.0, 7.5, -3},
+        {kNone, 2, kNone, 0.5}, {1e300, 1e300, -1e300, 2},
+        {-1, -2.5, 2.5, 0},     {kNone, kNone, kNone, kNone},
+        {inf, 1, -inf, 3},
+    };
+    uint32_t compiled = 0;
+    uint32_t compared = 0;
+    for (uint32_t seed = 1; seed <= property_rounds(2000); ++seed) {
+        Trees t(seed);
+        const Node tree = t.number(1 + static_cast<int>(t.pick(4)));
+        const std::string expr = text_of(tree);
+        File f = load(exprs_file(2, {expr}));
+        if (!f) {
+            const std::string why = ecuio_last_error_detail();
+            const bool bound =
+                why.find("33 steps") != std::string::npos ||
+                why.find("16 constants") != std::string::npos ||
+                why.find("nests deeper") != std::string::npos ||
+                why.find("256 characters") != std::string::npos ||
+                why.find("reads no signal") != std::string::npos ||
+                why.find("above its high") != std::string::npos;
+            EXPECT_TRUE(bound) << expr << ": " << why;
+            continue;
+        }
+        ++compiled;
+        const ecuio_computed_t& p = ecuio_signal_file_set(f.get())->computed[0];
+        ASSERT_TRUE(ecuio_computed_check(p)) << expr;
+        for (const auto& leaves : inputs) {
+            double in[4] = {};
+            for (uint32_t k = 0; k < p.input_count; ++k) {
+                in[k] = leaves[p.input_ids[k] - ECUIO_USER_SIG_ID_BASE];
+            }
+            double out = 0.0;
+            const bool ran = ecuio_computed_run(p, in, &out);
+            const Value want = walk(tree, leaves);
+            const bool want_has = want.has && std::isfinite(want.v);
+            ASSERT_EQ(ran, want_has)
+                << expr << " at " << leaves[0] << ", " << leaves[1] << ", "
+                << leaves[2] << ", " << leaves[3];
+            if (ran) {
+                ASSERT_EQ(bits(out), bits(want.v)) << expr;
+            }
+            ++compared;
+        }
+    }
+    EXPECT_GE(compiled, 1000u) << "most trees fit a program";
+    EXPECT_GE(compared, 7000u);
+}
+
+namespace {
+std::string at_expr(const std::string& text, const std::string& expr)
+{
+    const size_t at = text.find("\"expr\":\"" + expr + "\"");
+    return "line 1, column " + std::to_string(at + 8) + ": ";
+}
+} // namespace
+
+TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
+{
+    const std::string chain = exprs_file(2, {"a + 1", "e * 2", "e1 + b"});
+    File f = load(chain);
+    ASSERT_TRUE(f) << ecuio_last_error_detail();
+    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+    const ecuio_signal_def_t* e2 = ecuio_signal_file_find(f.get(), "e2");
+    EXPECT_EQ(set->computed[e2->table_first].input_ids[0],
+              ecuio_signal_file_find(f.get(), "e1")->id);
+    EXPECT_EQ(set->computed[e2->table_first].max_age_us[0], 0u);
+
+    const auto refused = [](const std::string& text) {
+        File g = load(text);
+        EXPECT_FALSE(g) << text;
+        return std::string(ecuio_last_error_detail());
+    };
+    std::string text = exprs_file(2, {"e1 + 1", "e * 2"});
+    EXPECT_EQ(refused(text),
+              at_expr(text, "e1 + 1") +
+                  "signal 'e' reads 'e1', which reads 'e': computed signals "
+                  "can't read in a circle");
+    text = exprs_file(2, {"e + 1"});
+    EXPECT_EQ(refused(text),
+              at_expr(text, "e + 1") +
+                  "signal 'e' reads 'e': computed signals can't read in a "
+                  "circle");
+    text = exprs_file(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
+    EXPECT_EQ(refused(text),
+              at_expr(text, "e2 + 1") +
+                  "signal 'e1' reads 'e2', which reads 'e3', which reads "
+                  "'e1': computed signals can't read in a circle");
+
+    std::vector<std::string> deep = {"a + 1"};
+    for (int k = 1; k < 8; ++k) {
+        deep.push_back(
+            (k == 1 ? std::string("e") : "e" + std::to_string(k - 1)) + " + 1");
+    }
+    EXPECT_TRUE(load(exprs_file(2, deep))) << ecuio_last_error_detail();
+    deep.push_back("e7 + 1");
+    text = exprs_file(2, deep);
+    EXPECT_EQ(refused(text),
+              at_expr(text, "e7 + 1") +
+                  "signal 'e8' sits 9 computed signals deep: a chain goes 8 "
+                  "deep at most");
+
+    text =
+        exprs_file(2, {"a + 1"},
+                   R"({"key":"p","name":"P","kind":"computed","expr":"e + a",)"
+                   R"("max_age":{"a":1,"e":1}},)");
+    const std::string got = refused(text);
+    EXPECT_NE(got.find("signal 'p''s max_age names 'e', a computed signal: its "
+                       "own inputs carry their ages"),
+              std::string::npos)
+        << got;
+}

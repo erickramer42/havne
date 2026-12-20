@@ -1,0 +1,355 @@
+
+#include "case_rows.h"
+#include "core_test_support.h"
+#include "../property_rounds.h"
+
+using namespace core_test;
+
+TEST(CoreTest, LinkBackoffStepDoublesToCapWithoutOvershoot)
+{
+    uint32_t ms = LINK_BACKOFF_BASE_MS;
+    uint32_t steps = 0;
+    while (ms < LINK_BACKOFF_CAP_MS) {
+        const uint32_t next = link_backoff_next(ms);
+        EXPECT_GT(next, ms);
+        EXPECT_LE(next, LINK_BACKOFF_CAP_MS) << "overshoot after " << ms;
+        ms = next;
+        ASSERT_LT(++steps, 32u) << "never reached the cap";
+    }
+    EXPECT_EQ(ms, LINK_BACKOFF_CAP_MS);
+    EXPECT_EQ(link_backoff_next(LINK_BACKOFF_CAP_MS), LINK_BACKOFF_CAP_MS);
+    EXPECT_EQ(link_backoff_next(LINK_BACKOFF_CAP_MS - 1), LINK_BACKOFF_CAP_MS);
+    EXPECT_EQ(link_backoff_next(UINT32_MAX), LINK_BACKOFF_CAP_MS)
+        << "doubling must not wrap";
+}
+
+TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
+{
+    std::atomic<int32_t> published{ECUIO_OK};
+    std::atomic<uint32_t> episodes{0};
+    link_health h(published, episodes);
+
+    link_on_read(h, true, false, false);
+    ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    EXPECT_EQ(h.backoff_ms, LINK_BACKOFF_BASE_MS);
+    link_on_unpicked(h);
+    EXPECT_EQ(h.backoff_ms, 0u) << "the adapter read";
+    for (uint32_t i = 1; i + 1 < LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_unpicked(h);
+        ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE)
+            << "pass " << i + 1;
+    }
+    link_on_read(h, true, false, false);
+    for (uint32_t i = 0; i + 1 < LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_unpicked(h);
+        ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE)
+            << "pass " << i + 1 << " after the hard read";
+    }
+    h.recovered = false;
+    link_on_unpicked(h);
+    EXPECT_EQ(published.load(), ECUIO_OK) << "nothing had gone unanswered";
+    EXPECT_TRUE(h.recovered) << "the walk and the rescan follow";
+    EXPECT_EQ(episodes.load(), 1u);
+
+    link_on_request_timeout(h);
+    link_on_read(h, true, false, false);
+    ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    h.recovered = false;
+    for (uint32_t i = 0; i < LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_unpicked(h);
+    }
+    EXPECT_EQ(published.load(), ECUIO_ERR_VEHICLE_TIMEOUT);
+    EXPECT_FALSE(h.recovered);
+    EXPECT_EQ(episodes.load(), 2u);
+    for (uint32_t i = 0; i < 3 * LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_unpicked(h);
+    }
+    EXPECT_EQ(published.load(), ECUIO_ERR_VEHICLE_TIMEOUT) << "until a reply";
+    link_on_read(h, false, true, false);
+    EXPECT_EQ(published.load(), ECUIO_OK);
+
+    link_on_read(h, true, false, false);
+    link_on_write(h, false);
+    ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    link_on_unpicked(h);
+    EXPECT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED);
+    EXPECT_EQ(episodes.load(), 3u) << "no new episode for the step down";
+    link_on_write(h, true);
+    EXPECT_EQ(published.load(), ECUIO_OK);
+}
+
+CASE_ROWS(link_failed, case_rows::None);
+
+CASE_ROW(link_failed, link_a_reply_under_the_write_latch_still_answers,
+         no_fixture)
+{
+    std::atomic<int32_t> published{ECUIO_OK};
+    std::atomic<uint32_t> episodes{0};
+    link_health h(published, episodes);
+
+    link_on_request_timeout(h);
+    ASSERT_TRUE(h.unanswered);
+    link_on_write(h, false);
+    ASSERT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED);
+    link_on_read(h, false, true, false);
+    EXPECT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED)
+        << "the latch is the writes'";
+    EXPECT_FALSE(h.unanswered);
+    link_on_write(h, true);
+    ASSERT_EQ(published.load(), ECUIO_OK);
+
+    for (uint32_t i = 0; i < LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_read(h, false, false, true);
+    }
+    ASSERT_EQ(published.load(), ECUIO_ERR_VEHICLE_TIMEOUT);
+    link_on_unpicked(h);
+    EXPECT_EQ(published.load(), ECUIO_OK);
+}
+
+CASE_ROW(link_failed, link_failed_write_latches_until_a_write_goes_through,
+         no_fixture)
+{
+    std::atomic<int32_t> published{ECUIO_OK};
+    std::atomic<uint32_t> episodes{0};
+    link_health h(published, episodes);
+
+    link_on_write(h, false);
+    EXPECT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED);
+    EXPECT_EQ(episodes.load(), 1u);
+    EXPECT_EQ(h.backoff_ms, LINK_BACKOFF_BASE_MS);
+
+    link_on_write(h, false);
+    EXPECT_EQ(episodes.load(), 1u);
+    for (uint32_t i = 0; i < 2 * LINK_HEALTH_QUIET_RUN; ++i) {
+        link_on_request_timeout(h);
+    }
+    EXPECT_EQ(h.quiet_runs, 0u) << "the state is the writes'";
+    link_on_read(h, false, true, true);
+    EXPECT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED)
+        << "a reply doesn't clear the latch";
+
+    h.recovered = false;
+    link_on_write(h, true);
+    EXPECT_EQ(published.load(), ECUIO_OK);
+    EXPECT_EQ(h.backoff_ms, 0u);
+    EXPECT_TRUE(h.recovered);
+    EXPECT_EQ(episodes.load(), 1u);
+}
+
+TEST(CoreTest, LinkFailedWriteLatchesUntilAWriteGoesThrough)
+{
+    CASE_ROWS_RUN(link_failed);
+}
+
+TEST(DefIndexTest, FindsExactlyTheDefsThatApplyInTheSetsOrder)
+{
+    std::mt19937 rng(20261031u);
+    const auto pick = [&rng](uint32_t n) {
+        return static_cast<uint32_t>(rng() % n);
+    };
+    const uint32_t ids[] = {0x100u, 0x7E8u, 0x7E9u};
+    const uint8_t alphabet[] = {0x00u, 0x01u, 0x41u, 0x0Cu};
+    uint64_t found_total = 0;
+    for (int round = 0; round < static_cast<int>(property_rounds(200));
+         ++round) {
+        std::vector<ecuio_signal_def_t> defs(1 + pick(40));
+        for (ecuio_signal_def_t& d : defs) {
+            d = ecuio_signal_def_t{};
+            d.message_id = ids[pick(3)];
+            d.mux_length = static_cast<uint8_t>(pick(4));
+            if (d.mux_length > 0) {
+                d.mux_offset = static_cast<uint8_t>(pick(3));
+                for (uint8_t b = 0; b < d.mux_length; ++b) {
+                    d.mux_key = (d.mux_key << 8) | alphabet[pick(4)];
+                }
+            }
+        }
+        ecuio_def_index index;
+        ecuio_def_index_build(index, defs.data(),
+                              static_cast<uint32_t>(defs.size()));
+        std::vector<uint32_t> found(defs.size());
+        for (int f = 0; f < 50; ++f) {
+            ecuio_frame_t frame{};
+            frame.arbitration_id = pick(8) == 0 ? 0x123u : ids[pick(3)];
+            frame.flags = pick(10) == 0 ? ECUIO_FRAME_FLAG_ERROR : 0u;
+            frame.data_length = static_cast<uint16_t>(pick(7));
+            for (uint16_t b = 0; b < frame.data_length; ++b) {
+                frame.data[b] = alphabet[pick(4)];
+            }
+            std::vector<uint32_t> want;
+            for (uint32_t i = 0; i < defs.size(); ++i) {
+                if (ecuio_def_applies_to_frame(&defs[i], &frame)) {
+                    want.push_back(i);
+                }
+            }
+            const uint32_t n = ecuio_def_index_find(index, frame, found.data());
+            ASSERT_EQ(std::vector<uint32_t>(found.begin(), found.begin() + n),
+                      want)
+                << "round " << round << ", frame " << f;
+            found_total += n;
+        }
+    }
+    EXPECT_GT(found_total, 2000u) << "the frames must match defs often";
+}
+
+TEST(CoreTest, SurrogateLogNamesAreMatchedExactly)
+{
+    EXPECT_TRUE(
+        sur_log_is_kept_name(L"ecuio-surrogate.20261101-001100-842.log"));
+    EXPECT_FALSE(sur_log_is_kept_name(L"ecuio-surrogate.log"));
+    EXPECT_FALSE(
+        sur_log_is_kept_name(L"ecuio-surrogate.20261101-001100-842.log.bak"));
+    EXPECT_FALSE(
+        sur_log_is_kept_name(L"ecuio-surrogate.2026110-001100-842.log"));
+
+    EXPECT_TRUE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-1.log"));
+    EXPECT_TRUE(sur_log_is_per_spawn_name(
+        L"ecuio-surrogate-4294967295-2147483647.log"));
+    EXPECT_FALSE(
+        sur_log_is_per_spawn_name(L"ecuio-surrogate-42949672951-1.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate--1.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-1.log.txt"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-1-2.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-x-1.log"));
+    EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate.log"));
+    EXPECT_FALSE(
+        sur_log_is_per_spawn_name(L"ecuio-surrogate.20261101-001100-842.log"));
+    EXPECT_FALSE(
+        sur_log_is_per_spawn_name(L"ecuio-elm327.20261101-001100-842.log"));
+}
+
+TEST(CoreTest, SurrogateLogExcessIsTheOldestByLastWrite)
+{
+    std::vector<SurLogFile> files;
+    for (uint64_t i = 0; i < SUR_LOG_KEEP + 3; ++i) {
+        files.push_back(SurLogFile{L"ecuio-surrogate-" +
+                                       std::to_wstring(900 - i) + L"-1.log",
+                                   1000 + i});
+    }
+    const std::vector<std::wstring> gone = sur_log_excess(files, SUR_LOG_KEEP);
+    ASSERT_EQ(gone.size(), 3u);
+    EXPECT_EQ(gone[0], L"ecuio-surrogate-900-1.log");
+    EXPECT_EQ(gone[1], L"ecuio-surrogate-899-1.log");
+    EXPECT_EQ(gone[2], L"ecuio-surrogate-898-1.log");
+
+    EXPECT_TRUE(sur_log_excess(std::vector<SurLogFile>(
+                                   files.begin(), files.begin() + SUR_LOG_KEEP),
+                               SUR_LOG_KEEP)
+                    .empty());
+    const std::vector<std::wstring> tie =
+        sur_log_excess({{L"b", 5}, {L"a", 5}, {L"c", 9}}, 2);
+    ASSERT_EQ(tie.size(), 1u);
+    EXPECT_EQ(tie[0], L"a");
+}
+
+namespace {
+ecuio_vin_info_t vin_decoded(const char* vin, uint32_t latest = 0)
+{
+    ecuio_vin_info_t info;
+    std::memset(&info, 0xA5, sizeof info);
+    EXPECT_EQ(ecuio_vin_decode(vin, latest, &info), ECUIO_OK) << vin;
+    return info;
+}
+
+CASE_ROWS(regulations_sample, case_rows::None);
+
+CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
+         no_fixture)
+{
+    EXPECT_EQ(vin_decoded("1FAFAKE10M0000001").model_year, 2021);
+    EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001").model_year, 1985);
+    const char* codes = "56789ABCDEFGHJKLMNPRSTVWXY123456789";
+    for (int i = 0; codes[i] != '\0'; ++i) {
+        char vin[] = "1FAFAKE1?M0000001";
+        vin[9] = codes[i];
+        const int year = 2005 + i;
+        vin[6] = year < 2010 ? '1' : 'E';
+        vin[8] = '0';
+        EXPECT_EQ(vin_decoded(vin).model_year, year) << vin;
+    }
+    for (char c : {'0', 'U', 'Z'}) {
+        char vin[] = "1FAFAKE10M0000001";
+        vin[9] = c;
+        EXPECT_EQ(vin_decoded(vin).model_year, 0) << c;
+    }
+}
+
+CASE_ROW(regulations_sample, the_check_digit_is_computed_and_compared,
+         no_fixture)
+{
+    ecuio_vin_info_t v = vin_decoded("1FAFAKE1XM0000006");
+    EXPECT_EQ(v.check_digit, 'X');
+    EXPECT_EQ(v.flags & ECUIO_VIN_CHECK_MATCHES, ECUIO_VIN_CHECK_MATCHES);
+    v = vin_decoded("1FAFAKE18M0000001");
+    EXPECT_EQ(v.check_digit, '0');
+    EXPECT_EQ(v.flags & ECUIO_VIN_CHECK_MATCHES, 0u);
+    EXPECT_EQ(v.model_year, 2021);
+    EXPECT_STREQ(v.wmi, "1FA");
+}
+
+CASE_ROW(regulations_sample, a_nine_in_position_three_is_a_six_character_code,
+         no_fixture)
+{
+    const ecuio_vin_info_t v = vin_decoded("1A9FAKE18MA596001");
+    EXPECT_STREQ(v.wmi, "1A9596");
+    EXPECT_EQ(v.wmi_length, 6);
+    EXPECT_STREQ(ecuio_vin_make(v.wmi), "ACG");
+    EXPECT_STREQ(ecuio_vin_make("1A9"), "");
+}
+
+CASE_ROW(regulations_sample, only_a_vin_is_decoded, no_fixture)
+{
+    ecuio_vin_info_t v;
+    for (const char* bad :
+         {"1FAFAKE10M000000", "1FAFAKE10M00000011", "1faFAKE10M0000001",
+          "1FAFAKE10M000000I", "1FAFAKE10M000000O", "1FAFAKE10M000000Q",
+          "1FAFAKE10M00000-1", "", "FAKEJ2534VIN00001"}) {
+        std::memset(&v, 0xA5, sizeof v);
+        EXPECT_EQ(ecuio_vin_decode(bad, 0, &v), ECUIO_ERR_INVALID_ARGUMENT)
+            << bad;
+        EXPECT_EQ(v.flags, 0u) << bad;
+        EXPECT_EQ(v.wmi[0], '\0') << bad;
+    }
+    EXPECT_EQ(ecuio_vin_decode(nullptr, 0, &v), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_vin_decode("1FAFAKE10M0000001", 0, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(VinTest, TheRegulationsSampleDecodes)
+{
+    CASE_ROWS_RUN(regulations_sample);
+}
+} // namespace
+
+TEST(CoreTest, SetFocusTakesTheSetsIdsAndRefusesTheRest)
+{
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://focus", &s), ECUIO_OK);
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
+    ASSERT_NE(set, nullptr);
+    ASSERT_GE(set->count, 2u);
+    const uint16_t ids[2] = {set->defs[0].id, set->defs[1].id};
+    EXPECT_EQ(ecuio_session_set_focus(nullptr, ids, 2),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 1), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_session_set_focus(s, ids, 2), ECUIO_OK);
+    const uint16_t stranger[2] = {ids[0], 65000};
+    EXPECT_EQ(ecuio_session_set_focus(s, stranger, 2),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "no signal with id 65000 in profile mock");
+    EXPECT_EQ(ecuio_session_start(s), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_set_focus(s, ids, 1), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_set_focus(s, ids, 1), ECUIO_ERR_SESSION_CLOSED);
+    ecuio_session_destroy(s);
+
+    ecuio_session_t* raw = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://focus?profile=raw", &raw), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_set_focus(raw, ids, 1), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_session_set_focus(raw, nullptr, 0), ECUIO_OK);
+    ecuio_session_destroy(raw);
+}

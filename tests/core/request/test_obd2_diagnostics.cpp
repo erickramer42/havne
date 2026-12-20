@@ -1,0 +1,321 @@
+
+#include "test_obd2_support.h"
+#include "../../test_paths.h"
+
+namespace {
+struct MonitorRow {
+    int line = 0;
+    std::string engine;
+    std::string available;
+    std::string complete;
+    unsigned id = 0;
+    std::string name;
+    std::string short_name;
+};
+
+constexpr const char* kMonitorHeader =
+    "engine,available,complete,id,name,short,note";
+
+std::vector<MonitorRow> load_monitors(std::string* why)
+{
+    std::vector<MonitorRow> rows;
+    for (const CsvRow& c :
+         csv_rows(ECUIO_OBD2_MONITORS, kMonitorHeader, 7, why)) {
+        const std::vector<std::string>& f = c.fields;
+        MonitorRow r;
+        r.line = c.line;
+        r.engine = f[0];
+        r.available = f[1];
+        r.complete = f[2];
+        r.id = static_cast<unsigned>(std::strtoul(f[3].c_str(), nullptr, 10));
+        r.name = f[4];
+        r.short_name = f[5];
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+uint32_t flags_for(const MonitorRow& r)
+{
+    return r.engine == "compression" ? ECUIO_DIAG_COMPRESSION : 0u;
+}
+} // namespace
+
+TEST_F(DiagnosticsTest, ACodeIsItsLetterAndFourDigits)
+{
+    char out[6];
+    const std::pair<uint16_t, const char*> kKnown[] = {
+        {0x0301, "P0301"}, {0x4035, "C0035"}, {0x9001, "B1001"},
+        {0xC100, "U0100"}, {0x0000, "P0000"}, {0xFFFF, "U3FFF"},
+        {0x3ABC, "P3ABC"},
+    };
+    for (const auto& k : kKnown) {
+        ASSERT_EQ(ecuio_dtc_format(k.first, out, sizeof out), ECUIO_OK);
+        EXPECT_STREQ(out, k.second);
+    }
+    for (uint32_t code = 0; code <= 0xFFFF; ++code) {
+        ASSERT_EQ(
+            ecuio_dtc_format(static_cast<uint16_t>(code), out, sizeof out),
+            ECUIO_OK);
+        ASSERT_EQ(std::string(out), dtc(static_cast<uint8_t>(code >> 8),
+                                        static_cast<uint8_t>(code)))
+            << std::hex << code;
+    }
+    EXPECT_EQ(ecuio_dtc_format(0x0301, nullptr, 6), ECUIO_ERR_NULL_ARGUMENT);
+    std::memset(out, 'x', sizeof out);
+    EXPECT_EQ(ecuio_dtc_format(0x0301, out, 5), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(out[0], 'x') << "out untouched";
+}
+
+TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
+{
+    std::string why;
+    const std::vector<MonitorRow> rows = load_monitors(&why);
+    ASSERT_FALSE(rows.empty()) << why;
+    EXPECT_EQ(rows.size(), sizeof(ECUIO_MONITORS) / sizeof(ECUIO_MONITORS[0]));
+    for (const MonitorRow& r : rows) {
+        SCOPED_TRACE("monitors.csv line " + std::to_string(r.line));
+        ASSERT_LT(r.id, 16u);
+        const bool in_b = r.id < 8;
+        const unsigned bit = in_b ? r.id : r.id - 8;
+        EXPECT_EQ(r.available, (in_b ? "B" : "C") + std::to_string(bit))
+            << "id is the availability bit's place";
+        EXPECT_EQ(r.complete, in_b ? "B" + std::to_string(bit + 4)
+                                   : "D" + std::to_string(bit));
+        const std::vector<uint32_t> engines =
+            (r.engine == "any")
+                ? std::vector<uint32_t>{0u, ECUIO_DIAG_COMPRESSION}
+                : std::vector<uint32_t>{flags_for(r)};
+        for (uint32_t f : engines) {
+            EXPECT_STREQ(ecuio_monitor_name(static_cast<uint8_t>(r.id), f),
+                         r.name.c_str());
+            EXPECT_STREQ(
+                ecuio_monitor_short_name(static_cast<uint8_t>(r.id), f),
+                r.short_name.c_str());
+        }
+    }
+    for (uint32_t f : {0u, ECUIO_DIAG_COMPRESSION}) {
+        for (unsigned id = 0; id < 256; ++id) {
+            bool listed = false;
+            for (const MonitorRow& r : rows) {
+                listed = listed || (r.id == id &&
+                                    (r.engine == "any" || flags_for(r) == f));
+            }
+            if (!listed) {
+                EXPECT_STREQ(ecuio_monitor_name(static_cast<uint8_t>(id), f),
+                             "")
+                    << id << " flags " << f;
+                EXPECT_STREQ(
+                    ecuio_monitor_short_name(static_cast<uint8_t>(id), f), "");
+            }
+        }
+    }
+}
+
+namespace {
+void full_engine(ecuio_request_engine* e)
+{
+    ecuio_engine_init(e, 1);
+    const uint8_t rpm[2] = {0x01, 0x0C};
+    ASSERT_EQ(ecuio_engine_add(e, 0, rpm, 2), ecuio_engine_add_result::added);
+    ASSERT_TRUE(ecuio_engine_scan_add(e, 0, 0x1E20));
+    ecuio_engine_probe(e);
+    ecuio_engine_identify(e);
+    ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
+}
+} // namespace
+
+TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
+{
+    struct Withhold41 {
+        Withhold41()
+        {
+            fake_ecu::withheld_pids()[0x41 / 32] |= 1u << (0x41 % 32);
+        }
+        ~Withhold41() { fake_ecu::withheld_pids()[0x41 / 32] = 0; }
+    } withhold;
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(full_engine(&e));
+    int64_t now = 0;
+    for (const SentRequest& r : drive(&e, &now, fake_reply)) {
+        EXPECT_NE(r.bytes, (Bytes{0x01, 0x41})) << "asked though unsupported";
+    }
+    ecuio_channel_diagnostics_t d;
+    ecuio_engine_diagnostics(&e, 0, &d);
+    EXPECT_EQ(d.cycle, ECUIO_DIAG_UNSUPPORTED);
+    EXPECT_FALSE(d.flags & ECUIO_DIAG_CYCLE);
+    EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
+    EXPECT_EQ(d.generation, fake_diagnostics::kItems) << "settled once";
+    ASSERT_EQ(d.monitor_count, 8u);
+    for (uint32_t i = 0; i < d.monitor_count; ++i) {
+        EXPECT_EQ(d.monitors[i].flags, ECUIO_MONITOR_COMPLETE);
+    }
+}
+
+TEST(DtcTitleTest, ParseIsFormatsInverse)
+{
+    for (uint32_t c = 0; c <= 0xFFFF; ++c) {
+        char text[8] = {};
+        ASSERT_EQ(ecuio_dtc_format(static_cast<uint16_t>(c), text, sizeof text),
+                  ECUIO_OK);
+        uint16_t back = 0;
+        ASSERT_EQ(ecuio_dtc_parse(text, &back), ECUIO_OK) << text;
+        EXPECT_EQ(back, c) << text;
+    }
+}
+
+TEST(DtcTitleTest, ParseRefusesWhatIsntACode)
+{
+    for (const char* bad : {"p0301", "P4301", "P030", "P03011", "X0301",
+                            "P03G1", "P03a1", "", " P0301", "P0301 "}) {
+        uint16_t out = 0xABCD;
+        EXPECT_EQ(ecuio_dtc_parse(bad, &out), ECUIO_ERR_INVALID_ARGUMENT)
+            << bad;
+        EXPECT_EQ(out, 0xABCD) << bad;
+    }
+    uint16_t out = 0;
+    EXPECT_EQ(ecuio_dtc_parse(nullptr, &out), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_dtc_parse("P0301", nullptr), ECUIO_ERR_NULL_ARGUMENT);
+}
+
+namespace {
+ecuio_channel_diagnostics_t inspected_report(std::initializer_list<uint8_t> ids,
+                                             uint32_t incomplete,
+                                             bool mil = false)
+{
+    ecuio_channel_diagnostics_t d{};
+    d.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS |
+              (mil ? ECUIO_DIAG_MIL_ON : 0u);
+    d.readiness = ECUIO_DIAG_ANSWERED;
+    for (uint8_t id : ids) {
+        ecuio_monitor_t& m = d.monitors[d.monitor_count];
+        m.id = id;
+        m.flags = d.monitor_count < incomplete ? 0 : ECUIO_MONITOR_COMPLETE;
+        ++d.monitor_count;
+    }
+    return d;
+}
+
+ecuio_inspection_t inspect(const std::vector<ecuio_channel_diagnostics_t>& r,
+                           uint32_t model_year)
+{
+    ecuio_inspection_t out{};
+    EXPECT_EQ(ecuio_diag_inspect(r.data(), static_cast<uint32_t>(r.size()),
+                                 model_year, &out),
+              ECUIO_OK);
+    return out;
+}
+} // namespace
+
+TEST(InspectionTest, TheModelYearSetsHowManyMayBeIncomplete)
+{
+    const std::vector<ecuio_channel_diagnostics_t> two = {
+        inspected_report({8, 10, 13, 0}, 2)};
+    const std::vector<ecuio_channel_diagnostics_t> one = {
+        inspected_report({8, 10, 13, 0}, 1)};
+    EXPECT_EQ(inspect(two, 1996).verdict, ECUIO_INSPECTION_READY);
+    EXPECT_EQ(inspect(two, 2000).verdict, ECUIO_INSPECTION_READY);
+    EXPECT_EQ(inspect(two, 2000).allowed, 2);
+    EXPECT_EQ(inspect(two, 2001).verdict, ECUIO_INSPECTION_NOT_READY);
+    EXPECT_EQ(inspect(two, 2001).allowed, 1);
+    EXPECT_EQ(inspect(one, 2001).verdict, ECUIO_INSPECTION_READY);
+    EXPECT_EQ(inspect(one, 2026).verdict, ECUIO_INSPECTION_READY);
+    const std::vector<ecuio_channel_diagnostics_t> three = {
+        inspected_report({8, 10, 13, 0}, 3)};
+    EXPECT_EQ(inspect(three, 1998).verdict, ECUIO_INSPECTION_NOT_READY);
+    const ecuio_inspection_t i = inspect(two, 2001);
+    EXPECT_EQ(i.incomplete, 2);
+    EXPECT_EQ(i.incomplete_ids, (1u << 8) | (1u << 10));
+    EXPECT_EQ(i.reports, 1);
+    EXPECT_EQ(i.diag_flags, 0u);
+}
+
+TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
+{
+    for (uint32_t n = 0; n <= 4; ++n) {
+        const ecuio_inspection_t i =
+            inspect({inspected_report({8, 10, 13, 15}, n)}, 0);
+        EXPECT_EQ(i.verdict, n <= 1   ? ECUIO_INSPECTION_READY
+                             : n == 2 ? ECUIO_INSPECTION_YEAR_NEEDED
+                                      : ECUIO_INSPECTION_NOT_READY)
+            << n;
+        EXPECT_EQ(i.incomplete, n);
+        EXPECT_EQ(i.allowed, 0);
+    }
+}
+
+TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)
+{
+    ecuio_channel_diagnostics_t reading = inspected_report({8}, 0);
+    reading.flags &= ~ECUIO_DIAG_COMPLETE;
+    EXPECT_EQ(inspect({inspected_report({8}, 0), reading}, 2015).verdict,
+              ECUIO_INSPECTION_READING);
+    ecuio_channel_diagnostics_t unasked{};
+    EXPECT_EQ(inspect({inspected_report({8}, 0), unasked}, 2015).verdict,
+              ECUIO_INSPECTION_READY);
+    ecuio_channel_diagnostics_t refused{};
+    refused.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
+    refused.readiness = ECUIO_DIAG_REFUSED;
+    EXPECT_EQ(inspect({refused}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
+    EXPECT_EQ(inspect({}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
+    EXPECT_EQ(inspect({inspected_report({8}, 0, true)}, 1995).verdict,
+              ECUIO_INSPECTION_NOT_COVERED);
+    ecuio_inspection_t out{};
+    EXPECT_EQ(ecuio_diag_inspect(nullptr, 1, 2015, &out),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_diag_inspect(nullptr, 0, 2015, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_diag_inspect(nullptr, 0, 2015, &out), ECUIO_OK);
+    EXPECT_EQ(out.verdict, ECUIO_INSPECTION_UNKNOWN);
+}
+
+TEST_F(DiagnosticsTest, TheListTakesItsTurnAfterIdentificationAndFillsTheReport)
+{
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(full_engine(&e));
+    int64_t now = 0;
+    const std::vector<SentRequest> sent = drive(&e, &now, fake_reply);
+
+    std::vector<Bytes> once;
+    for (size_t i = 0; i < sent.size(); ++i) {
+        if (!sent[i].once) {
+            continue;
+        }
+        once.push_back(sent[i].bytes);
+        const bool walking =
+            sent[i].bytes[0] == 0x01 && sent[i].bytes[1] % 0x20 == 0;
+        if (!walking && i + 1 < sent.size()) {
+            EXPECT_FALSE(sent[i + 1].once)
+                << "the rotation's turn follows each one-shot";
+        }
+    }
+    const std::vector<Bytes> kDiag = {
+        {0x01, 0x01},
+        {0x01, 0x41},
+        {0x03},
+        {0x07},
+        {0x0A},
+        {0x02, 0x00, 0x00},
+        {0x02, 0x02, 0x00},
+        {0x02, 0x04, 0x00},
+        {0x02, 0x05, 0x00},
+        {0x02, 0x0C, 0x00},
+        {0x02, 0x0D, 0x00},
+    };
+    const size_t walk = 6;
+    ASSERT_EQ(once.size(), walk + ECUIO_IDENT_COUNT + kDiag.size() + 1);
+    for (size_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
+        EXPECT_EQ(once[walk + i][0], ECUIO_IDENT_REQUESTS[i].bytes[0]);
+    }
+    for (size_t i = 0; i < kDiag.size(); ++i) {
+        EXPECT_EQ(once[walk + ECUIO_IDENT_COUNT + i], kDiag[i]) << i;
+    }
+    EXPECT_EQ(once.back(), (Bytes{0x22, 0x1E, 0x20})) << "the scan last";
+    EXPECT_EQ(e.count, 1u) << "nothing joins the rotation";
+
+    ecuio_channel_diagnostics_t d;
+    ecuio_engine_diagnostics(&e, 0, &d);
+    EXPECT_EQ(kDiag.size(), fake_diagnostics::kItems);
+    EXPECT_EQ(d.generation, kDiag.size()) << "one per item settled";
+    fake_diagnostics::expect_report(d);
+}

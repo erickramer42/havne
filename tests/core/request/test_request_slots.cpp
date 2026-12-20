@@ -1,0 +1,57 @@
+
+#include <gtest/gtest.h>
+
+#include "../../../core/src/request/request_turns.h"
+#include "../transports/j2534_hold_support.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+namespace {
+using Bytes = std::vector<uint8_t>;
+constexpr int64_t kMs = 1000;
+
+void six_single_frames(j2534_hold_test::Bus& b)
+{
+    ASSERT_TRUE(ecuio_engine_init(&b.e, 6));
+    b.e.gap_us = 5 * kMs;
+    for (uint32_t c = 0; c < 6; ++c) {
+        const uint8_t did[3] = {0x22, 0x1E, static_cast<uint8_t>(c)};
+        ASSERT_EQ(ecuio_engine_add(&b.e, c, did, 3),
+                  ecuio_engine_add_result::added);
+    }
+    b.first_us = 20 * kMs;
+    b.reply_of = [](uint32_t, const ecuio_request& q) {
+        return Bytes{0x62, q.bytes[1], q.bytes[2], 0x2A};
+    };
+}
+
+uint32_t peak_out(const j2534_hold_test::Bus& b)
+{
+    uint32_t peak = 0;
+    for (const j2534_hold_test::Exchange& x : b.exchanges) {
+        uint32_t out = 0;
+        for (const j2534_hold_test::Exchange& y : b.exchanges) {
+            out += (y.sent_us <= x.sent_us && x.sent_us < y.ended_us) ? 1u : 0u;
+        }
+        peak = std::max(peak, out);
+    }
+    return peak;
+}
+
+TEST(J2534HoldTest, TheHoldAndThePlainPassWriteNoMoreThanTheCap)
+{
+    for (const bool plain : {false, true}) {
+        SCOPED_TRACE(plain ? "plain" : "hold");
+        j2534_hold_test::Bus b;
+        ASSERT_NO_FATAL_FAILURE(six_single_frames(b));
+        b.plain = plain;
+        b.until(2000 * kMs);
+        EXPECT_EQ(peak_out(b), ECUIO_ENGINE_INFLIGHT_DEFAULT);
+        for (uint32_t c = 0; c < 6; ++c) {
+            EXPECT_GT(b.written(c).size(), 10u) << "module " << c;
+        }
+    }
+}
+} // namespace

@@ -1,0 +1,566 @@
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "ecuio/core.h"
+#include "ecuio/profile.h"
+#include "ecuio/recording.h"
+#include "ecuio/signals.h"
+#include "recording/recording_rows.h"
+#include "../temp_folder.h"
+#include "../../temp_name.h"
+
+namespace fs = std::filesystem;
+namespace rows = ecuio_recording_rows;
+
+namespace {
+const char kBom[] = "\xEF\xBB\xBF";
+const char kRpm1[] = "7E8:410C:2.0:16";
+const char kRpm2[] = "7E9:410C:2.0:16";
+const char kFuel[] = "7E8:4103:2.0:8";
+
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-recording-keys") {}
+};
+
+std::string events_of(const char* first_line,
+                      const std::vector<std::string>& header_lines,
+                      const char* profile = "test")
+{
+    std::string s = std::string(first_line) +
+                    "\nstarted  2026-11-05 12:00:00.000 (local time)\n"
+                    "utc  2026-11-05T18:00:00.000Z\ncore  0.9.0\n"
+                    "uri  mock://x\nprofile  " +
+                    profile + "\nframe flags  complete\n";
+    for (const std::string& l : header_lines) {
+        s += l + "\n";
+    }
+    return s + "columns  local time, seconds since the recording started\n\n"
+               "\n12:00:10.000  +10.000  end  the test ended: 0 frames, 0 "
+               "values, 0 records dropped, 0 notes dropped\n";
+}
+
+std::string signals_csv(const std::string& rows_text)
+{
+    return std::string(kBom) + rows::kSignalsHeader + "\n" + rows_text;
+}
+
+struct Reader {
+    ecuio_recording_t* r = nullptr;
+    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
+    explicit Reader(const std::string& folder)
+    {
+        rc = ecuio_recording_open(folder.c_str(), nullptr, nullptr, &r);
+    }
+    ~Reader() { ecuio_recording_close(r); }
+    Reader(const Reader&) = delete;
+    Reader& operator=(const Reader&) = delete;
+
+    ecuio_recording_info_t info() const
+    {
+        ecuio_recording_info_t i{};
+        EXPECT_EQ(ecuio_recording_get_info(r, &i), ECUIO_OK);
+        return i;
+    }
+    ecuio_recording_signal_t signal(uint32_t k) const
+    {
+        ecuio_recording_signal_t s{};
+        EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
+        const size_t n = strnlen(s.key, sizeof s.key);
+        EXPECT_LT(n, sizeof s.key);
+        for (size_t i = n; i < sizeof s.key; ++i) {
+            EXPECT_EQ(s.key[i], '\0') << s.key << ", byte " << i;
+        }
+        return s;
+    }
+    uint32_t find(const char* text) const
+    {
+        uint32_t index = 77;
+        const ecuio_status_t st = ecuio_recording_find_signal(r, text, &index);
+        if (st != ECUIO_OK) {
+            EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << text;
+            EXPECT_EQ(index, 77u) << "untouched on a refusal";
+            return UINT32_MAX;
+        }
+        return index;
+    }
+};
+
+std::string open_detail(const std::string& folder)
+{
+    ecuio_recording_t* r = nullptr;
+    EXPECT_EQ(ecuio_recording_open(folder.c_str(), nullptr, nullptr, &r),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(r, nullptr);
+    ecuio_recording_close(r);
+    return ecuio_last_error_detail();
+}
+
+void write_keyed(const Folder& f)
+{
+    f.write(
+        "events.log",
+        events_of(
+            rows::kFormat4,
+            {std::string("signal  ") + kRpm1 + ",RPM,number,rpm,0,2,1",
+             std::string("signal  ") + kRpm2 + ",RPM,number,rpm,0,2,1",
+             std::string("signal  ") + kFuel + ",\"Fuel, System\",enum,,0,1,3",
+             std::string("label  ") + kFuel + ",2,Closed loop",
+             "signal  boost,Boost,number,kPa,0,0,2"}));
+    f.write("signals.csv",
+            signals_csv(std::string("1000000,") + kRpm1 + ",800,rpm\n" +
+                        "1000000," + kRpm2 + ",900,rpm\n" +
+                        "1000000,boost,12,kPa\n" + "1500000," + kFuel +
+                        ",2,\n" + "2000000," + kRpm1 + ",810,rpm\n" +
+                        "2000000," + kRpm2 + ",910,rpm\n" +
+                        "2000000,boost,13,kPa\n" + "2500000,id:7,1.5,V\n"));
+}
+
+struct Exported {
+    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
+    ecuio_export_report_t report{};
+    std::string detail;
+    std::vector<std::string> lines;
+
+    Exported(const Folder& f, uint32_t layout,
+             const std::vector<const char*>& columns = {},
+             const char* recording = "")
+    {
+        const std::string folder = f.utf8(recording);
+        const std::string out = f.utf8("out.csv");
+        std::error_code ec;
+        fs::remove(f.path / "out.csv", ec);
+        ecuio_export_options_t o{};
+        o.format = ECUIO_EXPORT_CSV;
+        o.layout = layout;
+        o.folder_utf8 = folder.c_str();
+        o.out_path_utf8 = out.c_str();
+        o.column_count = static_cast<uint32_t>(columns.size());
+        o.columns_utf8 = columns.empty() ? nullptr : columns.data();
+        rc = ecuio_export(&o, &report);
+        detail = ecuio_last_error_detail();
+        std::istringstream in(f.read("out.csv"));
+        for (std::string line; std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            lines.push_back(line);
+        }
+        if (rc == ECUIO_OK && !lines.empty()) {
+            EXPECT_EQ(lines[0].substr(0, 3), "\xEF\xBB\xBF");
+            lines[0].erase(0, 3);
+        }
+    }
+};
+
+struct Reported {
+    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
+    ecuio_health_report_t report{};
+    std::string detail;
+    std::string text;
+
+    Reported(const Folder& f, const char* recording,
+             const char* baseline = nullptr)
+    {
+        const std::string folder = f.utf8(recording);
+        const std::string base = baseline != nullptr ? f.utf8(baseline) : "";
+        const std::string out = f.utf8("report.txt");
+        std::error_code ec;
+        fs::remove(f.path / "report.txt", ec);
+        ecuio_health_options_t o{};
+        o.format = ECUIO_HEALTH_TEXT;
+        o.folder_utf8 = folder.c_str();
+        o.out_path_utf8 = out.c_str();
+        o.baseline_folder_utf8 = baseline != nullptr ? base.c_str() : nullptr;
+        rc = ecuio_health_export(&o, &report);
+        detail = ecuio_last_error_detail();
+        text = f.read("report.txt");
+    }
+};
+
+struct Loaded {
+    ecuio_signal_file_t* file = nullptr;
+    std::vector<ecuio_signal_key_t> keys;
+
+    explicit Loaded(const std::string& json)
+    {
+        EXPECT_EQ(ecuio_signal_file_load(json.data(), json.size(), &file),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+        if (set != nullptr) {
+            keys.resize(set->count);
+            uint32_t count = 0;
+            EXPECT_EQ(ecuio_signal_set_keys(set, file, keys.data(), set->count,
+                                            &count),
+                      ECUIO_OK);
+        }
+    }
+    ~Loaded() { ecuio_signal_file_free(file); }
+    Loaded(const Loaded&) = delete;
+    Loaded& operator=(const Loaded&) = delete;
+
+    std::string key(const char* authors) const
+    {
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+        const ecuio_signal_def_t* d = ecuio_signal_file_find(file, authors);
+        EXPECT_NE(d, nullptr) << authors;
+        return d != nullptr ? keys[static_cast<size_t>(d - set->defs)].text
+                            : std::string();
+    }
+};
+} // namespace
+
+TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
+{
+    Folder f;
+    write_keyed(f);
+    Reader r(f.utf8());
+    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(r.find(kRpm1), 0u);
+    EXPECT_EQ(r.find(kRpm2), 1u);
+    EXPECT_EQ(r.find("Fuel, System"), 2u);
+    EXPECT_EQ(r.find("Boost"), 3u);
+    EXPECT_EQ(r.find("boost"), 3u);
+    EXPECT_EQ(r.find("id:7"), 4u);
+
+    EXPECT_EQ(r.find("RPM"), UINT32_MAX);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "2 signals are named 'RPM': name one by its key "
+                 "(7E8:410C:2.0:16, 7E9:410C:2.0:16)");
+    EXPECT_EQ(r.find("rpm"), UINT32_MAX) << "a name as it is written";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "no signal with the key or name 'rpm'");
+    EXPECT_EQ(r.find(""), UINT32_MAX);
+
+    uint32_t index = 77;
+    EXPECT_EQ(ecuio_recording_find_signal(nullptr, "RPM", &index),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_recording_find_signal(r.r, nullptr, &index),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_recording_find_signal(r.r, "RPM", nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(index, 77u);
+}
+
+TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
+{
+    const auto refused = [](const std::vector<std::string>& lines) {
+        Folder f;
+        f.write("events.log", events_of(rows::kFormat4, lines));
+        f.write("signals.csv", signals_csv(""));
+        return open_detail(f.utf8());
+    };
+    EXPECT_EQ(refused({"signal  ,RPM,number,rpm,0,2,1"}),
+              "events.log line 8: the signal's key is empty or longer than "
+              "31 bytes");
+    EXPECT_EQ(
+        refused({"signal  " + std::string(32, 'k') + ",RPM,number,rpm,0,2,1"}),
+        "events.log line 8: the signal's key is empty or longer than "
+        "31 bytes");
+    EXPECT_EQ(refused({"signal  RPM"}),
+              "events.log line 8: the signal line isn't "
+              "key,name,kind,unit,decimals,rank,group");
+    EXPECT_EQ(refused({"signal  RPM,number,rpm,0,2,1"}),
+              "events.log line 8: the signal's kind isn't number, text or "
+              "enum")
+        << "format 3's line: its name read as the key";
+    EXPECT_EQ(refused({std::string("signal  ") + kFuel + ",Fuel,enum,,0,1,3",
+                       "label  Fuel,2,Closed loop"}),
+              "events.log line 9: the label names no enum signal above it")
+        << "a label by its signal's name";
+
+    Folder f;
+    const std::string longest(31, 'k');
+    f.write("events.log", events_of(rows::kFormat4, {"signal  " + longest +
+                                                     ",RPM,number,rpm,0,2,1"}));
+    f.write("signals.csv", signals_csv("1000000," + longest + ",800,rpm\n"));
+    Reader r(f.utf8());
+    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(r.signal(0).key, longest);
+}
+
+TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
+{
+    const auto load = [](const char* name) {
+        const std::string json =
+            std::string(R"({"havne_signals":1,"name":")") + name +
+            R"(","source":{"name":"t"},)"
+            R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
+            R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
+            R"({"key":"twice","name":"Twice","kind":"computed","expr":"gear * 2"}]})";
+        ecuio_signal_file_t* file = nullptr;
+        EXPECT_EQ(ecuio_signal_file_load(json.data(), json.size(), &file),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        return file;
+    };
+    ecuio_signal_file_t* file = load("Keys");
+    ecuio_signal_file_t* other = load("Other");
+    ASSERT_NE(file, nullptr);
+    ASSERT_NE(other, nullptr);
+    const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+
+    Folder f;
+    f.write("events.log", events_of(rows::kFormat4, {}));
+    f.write("frames.csv", "host_us,timestamp_us,id,flags,data\n"
+                          "1000000,1000000,0x7E8,0x100,62 D1 00 05\n");
+    const auto keys_with = [&](const ecuio_signal_file_t* given) {
+        std::vector<std::string> keys;
+        ecuio_recording_t* r = nullptr;
+        EXPECT_EQ(ecuio_recording_open_frames_with(f.utf8().c_str(), set, given,
+                                                   nullptr, nullptr, &r),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_recording_info_t info{};
+        EXPECT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
+        EXPECT_NE(info.flags & ECUIO_RECORDING_INFO_FRAMES, 0u);
+        for (uint32_t k = 0; k < info.signal_count; ++k) {
+            ecuio_recording_signal_t s{};
+            EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
+            keys.emplace_back(s.key);
+            uint32_t found = 77;
+            EXPECT_EQ(ecuio_recording_find_signal(r, s.key, &found), ECUIO_OK);
+            EXPECT_EQ(found, k);
+        }
+        ecuio_recording_close(r);
+        return keys;
+    };
+    EXPECT_EQ(keys_with(file),
+              (std::vector<std::string>{"7E8:62D100:3.0:8", "twice"}));
+    const std::vector<std::string> alone = keys_with(nullptr);
+    ASSERT_EQ(alone.size(), 2u);
+    EXPECT_EQ(alone[0], "7E8:62D100:3.0:8");
+    EXPECT_EQ(alone[1].rfind("id:", 0), 0u) << alone[1];
+
+    ecuio_recording_t* plain = nullptr;
+    ASSERT_EQ(ecuio_recording_open_frames(f.utf8().c_str(), set, nullptr,
+                                          nullptr, &plain),
+              ECUIO_OK);
+    ecuio_recording_signal_t s{};
+    ASSERT_EQ(ecuio_recording_get_signal(plain, 1, &s), ECUIO_OK);
+    EXPECT_EQ(std::string(s.key), alone[1]) << "the plain open: no file";
+    ecuio_recording_close(plain);
+
+    ecuio_recording_t* r = reinterpret_cast<ecuio_recording_t*>(&f);
+    EXPECT_EQ(ecuio_recording_open_frames_with(f.utf8().c_str(), set, other,
+                                               nullptr, nullptr, &r),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a file of another set";
+    EXPECT_EQ(r, nullptr);
+    ecuio_signal_file_free(file);
+    ecuio_signal_file_free(other);
+}
+
+TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
+{
+    Folder f;
+    write_keyed(f);
+    const Exported e(f, ECUIO_CSV_LONG);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    ASSERT_GE(e.lines.size(), 10u);
+    EXPECT_EQ(e.lines[1], "time_s,signal,unit,value,key");
+    EXPECT_EQ(e.lines[2], "1.000000,RPM,rpm,800,7E8:410C:2.0:16");
+    EXPECT_EQ(e.lines[3], "1.000000,RPM,rpm,900,7E9:410C:2.0:16");
+    EXPECT_EQ(e.lines[4], "1.000000,Boost,kPa,12,boost");
+    EXPECT_EQ(e.lines[5], "1.500000,\"Fuel, System\",,2,7E8:4103:2.0:8");
+    EXPECT_EQ(e.lines[9], "2.500000,id:7,V,1.5,id:7");
+
+    f.write("old/events.log",
+            events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1"}));
+    f.write("old/signals.csv", signals_csv("1000000,RPM,800,rpm\n"));
+    const Exported o(f, ECUIO_CSV_LONG, {}, "old");
+    ASSERT_EQ(o.rc, ECUIO_OK) << o.detail;
+    ASSERT_GE(o.lines.size(), 3u);
+    EXPECT_EQ(o.lines[1], "time_s,signal,unit,value");
+    EXPECT_EQ(o.lines[2], "1.000000,RPM,rpm,800");
+}
+
+TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
+{
+    {
+        Folder f;
+        f.write("events.log",
+                events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1",
+                                           "signal  RPM,number,r/min,0,0,1"}));
+        f.write("signals.csv",
+                signals_csv("1000000,RPM,800,rpm\n2000000,RPM,810,rpm\n"));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(r.info().signal_count, 1u);
+        EXPECT_STREQ(r.signal(0).unit, "rpm");
+        const Exported e(f, ECUIO_CSV_WIDE, {"RPM"});
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        ASSERT_GE(e.lines.size(), 3u);
+        EXPECT_EQ(e.lines[0], "Time (ms),RPM (rpm)");
+        EXPECT_EQ(e.lines[1], "1000,800");
+    }
+    {
+        Folder f;
+        const std::string first(rows::kRowMax + 10, 'x');
+        f.write("events.log",
+                first + "\n" +
+                    events_of(rows::kFormat4, {std::string("signal  ") + kRpm1 +
+                                               ",RPM,number,rpm,0,2,1"}));
+        f.write("signals.csv",
+                signals_csv(std::string("1000000,") + kRpm1 + ",800,rpm\n"));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_UNKNOWN);
+        const Exported e(f, ECUIO_CSV_LONG);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        ASSERT_GE(e.lines.size(), 3u);
+        EXPECT_EQ(e.lines[1], "time_s,signal,unit,value") << "no key column";
+    }
+}
+
+TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
+{
+    Folder f;
+    write_keyed(f);
+    const Exported all(f, ECUIO_CSV_WIDE);
+    ASSERT_EQ(all.rc, ECUIO_OK) << all.detail;
+    ASSERT_GE(all.lines.size(), 2u);
+    EXPECT_EQ(all.lines[0],
+              "Time (ms),RPM (rpm) [7E8:410C:2.0:16],"
+              "RPM (rpm) [7E9:410C:2.0:16],\"Fuel, System\",Boost (kPa),"
+              "id:7 (V)");
+
+    const Exported picked(f, ECUIO_CSV_WIDE, {kRpm2, "Boost"});
+    ASSERT_EQ(picked.rc, ECUIO_OK) << picked.detail;
+    ASSERT_GE(picked.lines.size(), 3u);
+    EXPECT_EQ(picked.lines[0], "Time (ms),RPM (rpm),Boost (kPa)")
+        << "a head cell of its own stays bare";
+    EXPECT_EQ(picked.lines[1], "1000,900,12");
+    EXPECT_EQ(picked.lines[2], "2000,910,13");
+
+    const Exported both(f, ECUIO_CSV_WIDE, {kRpm2, kRpm1});
+    ASSERT_EQ(both.rc, ECUIO_OK) << both.detail;
+    ASSERT_GE(both.lines.size(), 2u);
+    EXPECT_EQ(both.lines[0], "Time (ms),RPM (rpm) [7E9:410C:2.0:16],"
+                             "RPM (rpm) [7E8:410C:2.0:16]");
+    EXPECT_EQ(both.lines[1], "1000,900,800");
+
+    const Exported named(f, ECUIO_CSV_WIDE, {"RPM"});
+    EXPECT_EQ(named.rc, ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(named.detail, "2 signals are named 'RPM': name one by its key "
+                            "(7E8:410C:2.0:16, 7E9:410C:2.0:16)");
+    EXPECT_TRUE(named.lines.empty()) << "nothing written";
+
+    const Exported twice(f, ECUIO_CSV_WIDE, {"Boost", "boost"});
+    EXPECT_EQ(twice.rc, ECUIO_ERR_INVALID_ARGUMENT)
+        << "one signal by its name and by its key";
+    EXPECT_EQ(twice.detail, "the column 'Boost' is named twice");
+
+    f.write(
+        "text/events.log",
+        events_of(rows::kFormat4, {"signal  7E8:62D101:3:t4,Mode,text,,0,0,2",
+                                   "signal  boost,Boost,number,kPa,0,0,2"}));
+    f.write("text/signals.csv", signals_csv("1000000,7E8:62D101:3:t4,Sport,\n"
+                                            "1000000,boost,12,kPa\n"));
+    for (const char* column : {"Mode", "7E8:62D101:3:t4"}) {
+        const Exported mode(f, ECUIO_CSV_WIDE, {column}, "text");
+        EXPECT_EQ(mode.rc, ECUIO_ERR_INVALID_ARGUMENT) << column;
+        EXPECT_EQ(mode.detail,
+                  "the signal 'Mode' is a text signal, never a column")
+            << column;
+    }
+    const Exported rest(f, ECUIO_CSV_WIDE, {}, "text");
+    ASSERT_EQ(rest.rc, ECUIO_OK) << rest.detail;
+    ASSERT_GE(rest.lines.size(), 1u);
+    EXPECT_EQ(rest.lines[0], "Time (ms),Boost (kPa)")
+        << "a text signal left out";
+
+    const Exported lacking(f, ECUIO_CSV_WIDE, {"Boost", "Nothing"});
+    ASSERT_EQ(lacking.rc, ECUIO_OK) << lacking.detail;
+    ASSERT_GE(lacking.lines.size(), 1u);
+    EXPECT_EQ(lacking.lines[0], "Time (ms),Boost (kPa),Nothing")
+        << "a column the recording lacks, headed as given";
+    EXPECT_EQ(lacking.detail, "") << "the lookup's words don't outlive it";
+
+    {
+        const std::string json =
+            R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
+            R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
+            R"({"key":"part","name":"Part","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"part_again","name":"Part again","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"cal","name":"Cal","ecu":"pcm","read":{"service":"22","number":"F18C"},"field":{"byte":0,"bits":16}},)"
+            R"({"key":"speed","name":"Speed","ecu":"pcm","read":{"service":"22","number":"D803"},"field":{"byte":0,"bits":16}}]})";
+        const Loaded file(json);
+        ASSERT_NE(file.file, nullptr);
+        const std::string part = file.key("part");
+        const std::string again = file.key("part_again");
+        const std::string cal = file.key("cal");
+        const std::string speed = file.key("speed");
+        EXPECT_EQ(again, "part_again") << "the later of two at one address";
+        ASSERT_NE(part, again);
+
+        Folder g;
+        g.write("rec/signals.json", json);
+        g.write("rec/events.log", events_of(rows::kFormat4, {}));
+        g.write("rec/signals.csv",
+                signals_csv("1000000," + part + ",123456,\n" + "2000000," +
+                            again + ",654321,\n" + "3000000," + cal +
+                            ",4242,\n" + "4000000," + speed + ",10,\n" +
+                            "5000000," + speed + ",11,\n"));
+        const Exported scrubbed(g, ECUIO_CSV_WIDE, {}, "rec");
+        ASSERT_EQ(scrubbed.rc, ECUIO_OK) << scrubbed.detail;
+        ASSERT_GE(scrubbed.lines.size(), 1u);
+        EXPECT_EQ(scrubbed.lines[0], "Time (ms)," + speed);
+        EXPECT_EQ(scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES],
+                  2u);
+        EXPECT_EQ(
+            scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
+
+        for (const std::string& text : {part, again}) {
+            const Exported column(g, ECUIO_CSV_WIDE, {text.c_str()}, "rec");
+            EXPECT_EQ(column.rc, ECUIO_ERR_INVALID_ARGUMENT) << text;
+            EXPECT_NE(column.detail.find("is a text signal, never a column"),
+                      std::string::npos)
+                << column.detail;
+        }
+        const Exported ident(g, ECUIO_CSV_WIDE, {cal.c_str()}, "rec");
+        EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(
+            ident.detail.find("is an identification signal, never a column"),
+            std::string::npos)
+            << ident.detail;
+    }
+}
+
+TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
+{
+    Folder f;
+    f.write("named/events.log",
+            events_of(rows::kFormat4, {"signal  boost,=1+1,number,kPa,0,0,2"}));
+    f.write("named/signals.csv", signals_csv("1000000,boost,12,kPa\n"));
+    f.write("keyed/events.log",
+            events_of(rows::kFormat4, {"signal  =k,Boost,number,kPa,0,0,2"}));
+    f.write("keyed/signals.csv", signals_csv("1000000,=k,12,kPa\n"));
+    for (const uint32_t layout : {ECUIO_CSV_LONG, ECUIO_CSV_WIDE}) {
+        const Exported name(f, layout, {}, "named");
+        EXPECT_EQ(name.rc, ECUIO_ERR_LOAD_FAILED) << layout;
+        EXPECT_EQ(name.detail.rfind("the signal '=1+1''s name starts as a "
+                                    "spreadsheet formula does",
+                                    0),
+                  0u)
+            << name.detail;
+        EXPECT_TRUE(name.lines.empty()) << layout;
+        const Exported key(f, layout, {}, "keyed");
+        EXPECT_EQ(key.rc, ECUIO_ERR_LOAD_FAILED) << layout;
+        EXPECT_EQ(key.detail.rfind("the signal 'Boost''s key starts as a "
+                                   "spreadsheet formula does",
+                                   0),
+                  0u)
+            << key.detail;
+        EXPECT_TRUE(key.lines.empty()) << layout;
+    }
+}

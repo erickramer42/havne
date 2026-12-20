@@ -1,0 +1,337 @@
+
+#include "../case_rows.h"
+#include "../request/did_read_support.h"
+#include "ecuio/core.h"
+#include "ecuio/internal.h"
+#include "ecuio/sim.h"
+#include "../../fakes/fake_ecus.h"
+#include "sim/sim_security.h"
+#include "talk_support.h"
+#include "test_vcan_fixture_support.h"
+#include "vcan_bus.h"
+
+#include <gtest/gtest.h>
+
+#include <linux/can/error.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+using namespace std::chrono_literals;
+using namespace talk_test;
+using vcan_bus::wait_for;
+
+constexpr int kRefused = 2;
+
+class Session
+{
+public:
+    explicit Session(const std::string& query =
+                         "?profile=uds-generic&did=D200:u16&session=03",
+                     bool started = true)
+    {
+        const std::string uri =
+            std::string("socketcan://") + vcan_bus::interface_name() + query;
+        status_ = ecuio_session_create(uri.c_str(), &s_);
+        detail_ = ecuio_last_error_detail();
+        if (status_ == ECUIO_OK) {
+            status_ =
+                ecuio_register_frame_callback(s_, Replies::on_frame, &replies);
+        }
+        if (status_ == ECUIO_OK && started) {
+            status_ = ecuio_session_start(s_);
+        }
+    }
+    ecuio_status_t start() { return ecuio_session_start(s_); }
+    ~Session()
+    {
+        if (s_ != nullptr) {
+            ecuio_session_close(s_);
+            ecuio_session_destroy(s_);
+        }
+    }
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    ecuio_status_t status() const { return status_; }
+    const std::string& detail() const { return detail_; }
+    ecuio_session_t* get() const { return s_; }
+    Replies replies{vcan_bus::kReply, true};
+
+private:
+    ecuio_session_t* s_ = nullptr;
+    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
+    std::string detail_;
+};
+
+bool hand(const Session& s, const Bytes& pdu, uint8_t echo, int kind = kPlain,
+          uint32_t window_ms = 1000)
+{
+    return ecuio_session_test_talk(s.get(), 0, pdu.data(),
+                                   static_cast<uint32_t>(pdu.size()), echo,
+                                   kind, window_ms) == ECUIO_OK;
+}
+
+bool ended(const Session& s, Ended* out,
+           std::chrono::milliseconds limit = 5000ms)
+{
+    *out = Ended{};
+    return wait_for([&] { return talk_result(s.get(), out); }, limit);
+}
+
+int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
+{
+    int32_t state = 0;
+    uint32_t count = 0;
+    (void)ecuio_session_get_error_state(s.get(), &state, &count);
+    if (episodes != nullptr) {
+        *episodes = count;
+    }
+    return state;
+}
+
+Bytes long_request()
+{
+    Bytes req = {0x2C, 0x01};
+    for (uint8_t i = 0; i < 16; ++i) {
+        req.push_back(static_cast<uint8_t>(0xA0 + i));
+    }
+    return req;
+}
+
+struct BusFrame {
+    uint32_t id = 0;
+    uint8_t data[8] = {};
+    uint8_t len = 0;
+};
+
+std::vector<BusFrame> drain(const vcan_bus::Fd& bus)
+{
+    std::vector<BusFrame> out;
+    can_frame f{};
+    while (vcan_bus::read_for(bus.get(), &f, sizeof f, 0) ==
+           static_cast<long>(sizeof f)) {
+        BusFrame b;
+        b.id = f.can_id & CAN_EFF_MASK;
+        b.len = f.len;
+        std::memcpy(b.data, f.data, sizeof b.data);
+        out.push_back(b);
+    }
+    return out;
+}
+
+int index_of(const std::vector<BusFrame>& frames, uint32_t id, uint8_t pci,
+             size_t from = 0)
+{
+    for (size_t i = from; i < frames.size(); ++i) {
+        if (frames[i].id == id && frames[i].data[0] == pci) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+void put(const vcan_bus::Fd& bus, uint32_t id, const Bytes& data)
+{
+    can_frame f{};
+    f.can_id = vcan_bus::can_id(id);
+    f.len = 8;
+    std::memcpy(f.data, data.data(), data.size() < 8 ? data.size() : 8);
+    ASSERT_EQ(::write(bus.get(), &f, sizeof f), static_cast<ssize_t>(sizeof f));
+}
+
+class Unproven
+{
+public:
+    explicit Unproven(int64_t quiet_us)
+    {
+        ecuio_socketcan_set_vcan_unproven(quiet_us);
+    }
+    ~Unproven() { ecuio_socketcan_set_vcan_unproven(0); }
+    Unproven(const Unproven&) = delete;
+    Unproven& operator=(const Unproven&) = delete;
+};
+
+const Bytes kRead = {0x22, 0x1E, 0x1C};
+
+const char* const kOneModule =
+    "?profile=uds-generic&did=D200:u16&identify=0&diagnose=0";
+const char* const kScanOnly =
+    "?profile=uds-generic&did=D200-D201&identify=0&diagnose=0";
+
+struct Clean {
+    Clean()
+    {
+        reset();
+        fake_ecu::security_strict() = true;
+    }
+    ~Clean() { reset(); }
+    Clean(const Clean&) = delete;
+    Clean& operator=(const Clean&) = delete;
+    static void reset()
+    {
+        fake_ecu::reset_sessions();
+        fake_ecu::reset_security();
+        fake_ecu::security_strict() = false;
+    }
+};
+
+class SocketCanTalkTest : public vcan_bus::RequireBus
+{};
+
+CASE_ROWS(flow_control, Clean);
+
+CASE_ROW(flow_control, no_flow_control_from_one_module_leaves_the_link_ok,
+         fixture)
+{
+    vcan_bus::Ecu ecu;
+    Session s("?profile=uds-generic&did=1E1C:u16,7E9:D201:u16"
+              "&identify=0&diagnose=0");
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    const Bytes request = long_request();
+    for (int i = 0; i < 3; ++i) {
+        const unsigned before = ecu.answered();
+        Ended e;
+        ASSERT_EQ(ecuio_session_test_talk(s.get(), 1, request.data(), 18, 2,
+                                          kPlain, 0),
+                  ECUIO_OK);
+        ASSERT_TRUE(ended(s, &e));
+        ASSERT_EQ(e.offer, kTaken);
+        EXPECT_EQ(e.end, kUnsent) << i;
+        uint32_t episodes = 0;
+        EXPECT_EQ(state_of(s, &episodes), ECUIO_OK) << i;
+        EXPECT_EQ(episodes, 0u) << i;
+        EXPECT_TRUE(wait_for([&] { return ecu.answered() > before; }, 2000ms))
+            << "the engine ECU is asked on";
+    }
+}
+
+CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
+{
+    const Bytes request = long_request();
+    for (int run = 0; run < 3; ++run) {
+        vcan_bus::Fd bus = vcan_bus::open_raw();
+        ASSERT_TRUE(bus.ok());
+        Session s(kOneModule);
+        ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+        ASSERT_TRUE(hand(s, request, 2));
+        std::vector<BusFrame> seen;
+        const auto see = [&](const std::function<bool()>& done) {
+            return wait_for(
+                [&] {
+                    for (const BusFrame& f : drain(bus)) {
+                        seen.push_back(f);
+                    }
+                    return done();
+                },
+                3000ms);
+        };
+        ASSERT_TRUE(
+            see([&] { return index_of(seen, vcan_bus::kRequest, 0x10) >= 0; }));
+        put(bus, vcan_bus::kReply, {0x03, 0x7F, 0x2C, 0x22});
+        put(bus, vcan_bus::kReply, {0x30, 0x00, 0x00});
+        Ended e;
+        ASSERT_TRUE(ended(s, &e, 3000ms));
+        if (e.end == kUnsent && run < 2) {
+            continue;
+        }
+        EXPECT_EQ(e.offer, kTaken);
+        ASSERT_EQ(e.end, kRefused);
+        EXPECT_EQ(e.nrc, 0x22);
+        const auto rotation = [&] {
+            size_t n = 0;
+            for (const BusFrame& f : seen) {
+                n += f.id == vcan_bus::kRequest && f.data[0] == 0x03 &&
+                             f.data[1] == 0x22
+                         ? 1
+                         : 0;
+            }
+            return n;
+        };
+        const size_t before = rotation();
+        ASSERT_TRUE(see([&] { return rotation() >= before + 2; }))
+            << "the next requests go";
+        for (const BusFrame& f : seen) {
+            if (f.id == vcan_bus::kRequest) {
+                EXPECT_NE(f.data[0] & 0xF0, 0x20)
+                    << "a Consecutive Frame of a request already answered";
+            }
+        }
+        seen.clear();
+        ASSERT_TRUE(hand(s, request, 2));
+        EXPECT_TRUE(
+            see([&] { return index_of(seen, vcan_bus::kRequest, 0x10) >= 0; }));
+        ASSERT_TRUE(ended(s, &e, 3000ms));
+        EXPECT_EQ(e.offer, kTaken);
+        EXPECT_EQ(e.end, kUnsent) << "no Flow Control this time";
+        return;
+    }
+}
+
+CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
+         fixture)
+{
+    Unproven unproven(2000000);
+    for (int run = 0; run < 3; ++run) {
+        vcan_bus::Fd bus = vcan_bus::open_raw();
+        ASSERT_TRUE(bus.ok());
+        Session s(kScanOnly, false);
+        ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+        ASSERT_TRUE(hand(s, long_request(), 2));
+        ASSERT_EQ(s.start(), ECUIO_OK);
+        std::vector<BusFrame> seen;
+        const auto see = [&](uint8_t pci, std::chrono::milliseconds limit) {
+            return wait_for(
+                [&] {
+                    for (const BusFrame& f : drain(bus)) {
+                        if (f.id != 0x7DF) {
+                            seen.push_back(f);
+                        }
+                    }
+                    return index_of(seen, vcan_bus::kRequest, pci) >= 0;
+                },
+                limit);
+        };
+        ASSERT_TRUE(see(0x10, 3000ms));
+        ASSERT_EQ(seen.size(), 1u) << "nothing went before the First Frame";
+        put(bus, vcan_bus::kReply, {0x30, 0x00, 0x00});
+        const bool whole = see(0x22, 1000ms);
+        if (whole) {
+            put(bus, vcan_bus::kReply, {0x02, 0x6C, 0x01});
+        }
+        Ended e;
+        ASSERT_TRUE(ended(s, &e, 4000ms));
+        if (e.end == kUnsent && run < 2) {
+            continue;
+        }
+        ASSERT_TRUE(whole) << "the send waited for the quiet time: end "
+                           << e.end;
+        EXPECT_EQ(e.end, kAnswered);
+        return;
+    }
+}
+
+TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
+{
+    CASE_ROWS_RUN(flow_control);
+}
+
+TEST_F(SocketCanTalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
+{
+    const Clean clean;
+    vcan_bus::Ecu ecu;
+    Session s(kOneModule);
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    ASSERT_NO_FATAL_FAILURE(did_read_test::expect_three_dids_split(s.get()));
+    ASSERT_NO_FATAL_FAILURE(
+        did_read_test::expect_unknown_dids_refused(s.get()));
+}
+} // namespace

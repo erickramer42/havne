@@ -1,0 +1,377 @@
+
+#include "test_csv_import_support.h"
+#include "../test_paths.h"
+
+namespace {
+std::string refused_map(const std::string& map_json)
+{
+    csv::column_map m;
+    std::string why;
+    EXPECT_FALSE(csv::parse_map(map_json.data(), map_json.size(), m, &why))
+        << map_json;
+    EXPECT_EQ(why.rfind("the column map: ", 0), 0u) << why;
+    return why;
+}
+
+TEST(CsvImportTest, AMapReadsEachKey)
+{
+    const std::string json = R"json({
+  "havne_column_map": 1,
+  "header_row": 3,
+  "delimiter": ";",
+  "decimal": ",",
+  "time": {"column": "Time (s)", "unit": "s"},
+  "start": "2026-11-05T22:03:22.125+09:00",
+  "missing": ["---", "NaN"],
+  "signals": [
+    {"column": "Engine Speed", "name": "RPM", "unit": "rpm", "kind": "number",
+     "decimals": 0, "rank": 4, "group": 1},
+    {"column": "Gear", "name": "Gear", "kind": "text"},
+    {"column": "Load", "name": "Load", "unit": "%"}
+  ]
+})json";
+    csv::column_map m;
+    std::string why;
+    ASSERT_TRUE(csv::parse_map(json.data(), json.size(), m, &why)) << why;
+    EXPECT_EQ(m.header_row, 3u);
+    EXPECT_EQ(m.delimiter, ';');
+    EXPECT_EQ(m.decimal, ',');
+    EXPECT_EQ(m.time_column, "Time (s)");
+    EXPECT_EQ(m.unit, csv::time_unit::s);
+    ASSERT_TRUE(m.has_start);
+    EXPECT_EQ(m.start_us, int64_t{1793883802125000});
+    EXPECT_EQ(m.missing, (std::vector<std::string>{"---", "NaN"}));
+    ASSERT_EQ(m.signals.size(), 3u);
+    EXPECT_EQ(m.signals[0].name, "RPM");
+    EXPECT_EQ(m.signals[0].decimals, 0u);
+    EXPECT_EQ(m.signals[0].rank, 4u);
+    EXPECT_EQ(m.signals[0].group, 1u);
+    EXPECT_TRUE(m.signals[1].text);
+    EXPECT_EQ(m.signals[1].rank, 0u);
+    EXPECT_EQ(m.signals[1].decimals, 0u);
+    EXPECT_EQ(m.signals[2].decimals, 2u);
+    EXPECT_EQ(m.signals[2].rank, 3u);
+}
+
+TEST(CsvImportTest, EveryMapRefusalSaysWhy)
+{
+    const struct {
+        std::string json;
+        const char* words;
+    } cases[] = {
+        {"[]", "isn't a JSON object"},
+        {"{\"havne_column_map\": 1, \"time\": {}, // a comment\n}", "line 1"},
+        {map_of("t", "s", kRpm, "\"shade\": 1"), "unknown key 'shade'"},
+        {R"({"time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
+         "\"havne_column_map\": 1"},
+        {map_of("t", "s", kRpm, "\"havne_column_map\": 2"), "line 1"},
+        {R"({"havne_column_map": 2, "time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
+         "reads version 1 only"},
+        {map_of("t", "minutes", kRpm), "\"unit\" in time"},
+        {map_of("t", "s", kRpm, "\"delimiter\": \"|\""), "\"delimiter\""},
+        {map_of("t", "s", kRpm, "\"decimal\": \",\""),
+         "a decimal comma needs another delimiter"},
+        {map_of("t", "s", kRpm, "\"header_row\": 0"),
+         "\"header_row\" is 1 to 1000"},
+        {map_of("t", "s", kRpm, "\"header_row\": 1001"),
+         "\"header_row\" is 1 to 1000"},
+        {map_of("t", "iso8601", kRpm, "\"start\": \"2026-11-05T14:03:22Z\""),
+         "\"start\" is for a relative time only"},
+        {map_of("t", "s", kRpm, "\"start\": \"2026-11-05 14:03\""),
+         "\"start\" is an ISO 8601 time"},
+        {map_of("t", "s", kRpm, "\"start\": \"2026-11-05T14:03:22\""),
+         "\"start\" is an ISO 8601 time"},
+        {R"({"havne_column_map": 1, "time": {"column": "t", "unit": "time-of-day"}, "signals": [{"column": "a", "name": "A"}]})",
+         "\"date\" and \"utc_offset\""},
+        {R"({"havne_column_map": 1, "time": {"column": "t", "unit": "s", "date": "2026-11-05"}, "signals": [{"column": "a", "name": "A"}]})",
+         "\"date\" and \"utc_offset\""},
+        {R"({"havne_column_map": 1, "time": {"column": "t", "unit": "time-of-day", "date": "2026-02-30", "utc_offset": "Z"}, "signals": [{"column": "a", "name": "A"}]})",
+         "\"date\" in time is YYYY-MM-DD"},
+        {R"({"havne_column_map": 1, "time": {"column": "t", "unit": "time-of-day", "date": "2026-11-05", "utc_offset": "+1"}, "signals": [{"column": "a", "name": "A"}]})",
+         "\"utc_offset\""},
+        {map_of("t", "s", ""), "\"signals\" is a list of 1 to 256"},
+        {map_of("t", "s", R"({"column": "a"})"), "\"name\" is 1 to 31 bytes"},
+        {map_of(
+             "t", "s",
+             R"({"column": "a", "name": "0123456789012345678901234567890X"})"),
+         "\"name\" is 1 to 31 bytes"},
+        {map_of("t", "s",
+                R"({"column": "a", "name": "A", "unit": "0123456789abcdefX"})"),
+         "\"unit\" is up to 15 bytes"},
+        {map_of("t", "s", R"({"column": "a", "name": "A", "kind": "enum"})"),
+         "\"kind\" is \"number\" or \"text\""},
+        {map_of(
+             "t", "s",
+             R"({"column": "a", "name": "A", "kind": "text", "decimals": 1})"),
+         "\"decimals\" is 0 to 3, for a number"},
+        {map_of("t", "s", R"({"column": "a", "name": "A", "decimals": 4})"),
+         "\"decimals\" is 0 to 3"},
+        {map_of("t", "s", R"({"column": "a", "name": "A", "rank": 256})"),
+         "\"rank\" is 0 to 255"},
+        {map_of("t", "s", R"({"column": "a", "name": "=1+1"})"),
+         "runs as a formula"},
+        {map_of("t", "s", R"({"column": "a", "name": "A", "unit": "-x"})"),
+         "runs as a formula"},
+        {map_of("t", "s", R"({"column": "a", "name": "A\u0007"})"),
+         "\"name\" is 1 to 31 bytes"},
+        {map_of("t", "s", R"({"column": "a", "name": "A", "x": 1})"),
+         "unknown key 'x' in signal 1"},
+        {map_of("t", "s", kRpm + "," + R"({"column": "b", "name": "RPM"})"),
+         "two signals are named 'RPM'"},
+        {map_of("t", "s",
+                kRpm + "," + R"({"column": "Engine Speed", "name": "B"})"),
+         "two signals read the column 'Engine Speed'"},
+        {map_of("t", "s", R"({"column": "t", "name": "T"})"),
+         "the time column is a signal's too"},
+        {map_of("t", "s", kRpm, "\"missing\": [\"\"]"), "each of \"missing\""},
+        {map_of("t", "s", kRpm,
+                "\"missing\": [\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\","
+                "\"i\",\"j\",\"k\",\"l\",\"m\",\"n\",\"o\",\"p\",\"q\"]"),
+         "\"missing\" is a list of up to 16"},
+    };
+    for (const auto& c : cases) {
+        const std::string why = refused_map(c.json);
+        EXPECT_NE(why.find(c.words), std::string::npos)
+            << "map: " << c.json << "\nwhy: " << why;
+    }
+}
+
+TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
+{
+    const std::string text = "Time,Engine Speed,Gear\r\n"
+                             "0.0,800,\"N, idle\"\r\n"
+                             "0.5,\"1200\",\"say \"\"2\"\"\"\r\n"
+                             "1.0,1500,\"two\nlines\"\r\n";
+    Pass p(map_of("Time", "s", kRpm + "," + kGear), text);
+    ASSERT_TRUE(p.ok) << p.why;
+    ASSERT_EQ(p.got.size(), 6u);
+    EXPECT_EQ(p.got[1].value, "N, idle");
+    EXPECT_EQ(p.got[2].number, 1200.0);
+    EXPECT_EQ(p.got[3].value, "say \"2\"");
+    EXPECT_EQ(p.got[5].value, "two\nlines");
+    EXPECT_EQ(p.got[4].us, 1000000u);
+    EXPECT_EQ(p.out.lines, 5u);
+    EXPECT_EQ(p.out.rows, 3u);
+    EXPECT_EQ(p.out.values, 6u);
+}
+
+TEST(CsvImportTest, EveryReaderRefusalNamesItsLine)
+{
+    const std::string m = map_of("Time", "s", kRpm);
+    const struct {
+        std::string text;
+        const char* words;
+    } cases[] = {
+        {"Time,Engine Speed\n0,800\n1,900,3\n",
+         "line 3: the row has 3 fields where the header has 2"},
+        {"Time,Engine Speed,Load\n0,800,10\n1,900\n",
+         "line 3: the row has 2 fields where the header has 3"},
+        {"Time,Engine Speed\n0,80\"0\n", "line 2: a quote inside a field"},
+        {"Time,Engine Speed\n0,\"800\"x\n",
+         "line 2: text after a quoted field's closing quote"},
+        {"Time,Engine Speed\n0,\"800\n1,2\n",
+         "line 2: a quoted field is never closed"},
+        {"Time,Engine Speed\n0,800\r1,2\n",
+         "line 2: a carriage return without a line feed"},
+        {std::string("Time,Engine Speed\n0,8\0"
+                     "00\n",
+                     25),
+         "line 2: the row holds a NUL byte"},
+        {"Time,Engine Speed\n0,\xC3\x28\n",
+         "line 2: the row isn't valid UTF-8"},
+        {"Time,Engine Speed\n0,\xE0\x80\xAF\n",
+         "line 2: the row isn't valid UTF-8"},
+        {"Time,Engine Speed\n0,\xED\xA0\x80\n",
+         "line 2: the row isn't valid UTF-8"},
+        {"Time,Speed\n0,800\n",
+         "line 1: the header has no column 'Engine Speed'"},
+        {"Time,Engine Speed,Engine Speed\n0,1,2\n",
+         "line 1: the header names a column twice: 'Engine Speed'"},
+        {"Time,Engine Speed\n", "the file holds no rows after its header"},
+        {"", "the file ends before its header row"},
+        {"Time,Engine Speed\n,800\n", "no row below the header has a time"},
+        {"Time,Engine Speed\n,800\n , \n",
+         "no row below the header has a time"},
+        {"Time,Engine Speed\nzero,800\n",
+         "line 2: its time isn't a number of seconds"},
+        {"Time,Engine Speed\n0,eight\n",
+         "line 2: column 'Engine Speed' isn't a number"},
+        {"Time,Engine Speed\n0,nan\n",
+         "line 2: column 'Engine Speed' isn't a number"},
+        {"Time,Engine Speed\n0,1e999\n",
+         "line 2: column 'Engine Speed' isn't a number"},
+        {"Time,Engine Speed\n2,800\n1.8,800\n",
+         "line 3: its time is more than 0.1 s before the row before it"},
+        {"Time,Engine Speed\n1e10,800\n", "line 2: its time isn't"},
+    };
+    for (const auto& c : cases) {
+        const std::string why = refused(m, c.text);
+        EXPECT_NE(why.find(c.words), std::string::npos)
+            << "text: " << c.text << "\nwhy: " << why;
+    }
+}
+
+TEST(CsvImportTest, ATimeALittleBackTakesTheRowBeforesTime)
+{
+    Pass p(map_of("Time", "ms", kRpm),
+           "Time,Engine Speed\n1000,1\n950,2\n900.5,3\n1200,4\n");
+    ASSERT_TRUE(p.ok) << p.why;
+    ASSERT_EQ(p.got.size(), 4u);
+    EXPECT_EQ(p.got[1].us, 0u);
+    EXPECT_EQ(p.got[2].us, 0u);
+    EXPECT_EQ(p.got[3].us, 200000u);
+    EXPECT_TRUE(
+        Pass(map_of("Time", "us", kRpm), "Time,Engine Speed\n100000,1\n0,2\n")
+            .ok);
+    EXPECT_FALSE(
+        Pass(map_of("Time", "us", kRpm), "Time,Engine Speed\n100001,1\n0,2\n")
+            .ok);
+}
+
+TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
+{
+    Pass s(map_of("t", "s", kRpm), "t,Engine Speed\n-1.5,1\n0.000001,2\n");
+    ASSERT_TRUE(s.ok) << s.why;
+    EXPECT_EQ(s.got[1].us, 1500001u);
+    EXPECT_FALSE(s.out.has_utc);
+
+    Pass start(
+        map_of("t", "s", kRpm, "\"start\": \"2026-11-05T22:03:22.125+09:00\""),
+        "t,Engine Speed\n12.5,1\n13.5,2\n");
+    ASSERT_TRUE(start.ok) << start.why;
+    EXPECT_TRUE(start.out.has_utc);
+    EXPECT_EQ(start.out.utc_start_us, 1793883802125000u);
+    EXPECT_EQ(start.out.duration_us, 1000000u);
+
+    Pass iso(map_of("t", "iso8601", kRpm),
+             "t,Engine Speed\n2026-11-05T13:03:22.125Z,1\n"
+             "2026-11-05 23:03:22.6+10:00,2\n2026-11-05T08:03:23-05:00,3\n");
+    ASSERT_TRUE(iso.ok) << iso.why;
+    EXPECT_EQ(iso.out.utc_start_us, 1793883802125000u);
+    EXPECT_EQ(iso.got[1].us, 475000u);
+    EXPECT_EQ(iso.got[2].us, 875000u);
+
+    const std::string tod_map =
+        R"({"havne_column_map": 1, "decimal": ",", "delimiter": ";",
+        "time": {"column": "t", "unit": "time-of-day", "date": "2026-11-05", "utc_offset": "-05:00"},
+        "signals": [{"column": "Engine Speed", "name": "RPM"}]})";
+    Pass tod(tod_map, "t;Engine Speed\n23:59:59,5;1\n00:00:00,25;2\n");
+    ASSERT_TRUE(tod.ok) << tod.why;
+    EXPECT_EQ(tod.out.utc_start_us, 1793941199500000u);
+    EXPECT_EQ(tod.got[1].us, 750000u);
+
+    for (const char* bad :
+         {"2026-11-05T13:03:22", "2026-11-05T13:03:22.1234567Z",
+          "2026-13-05T13:03:22Z", "1969-12-31T23:59:59Z",
+          "2026-11-05T24:00:00Z", "2026-11-05T13:03:22+15:00"}) {
+        EXPECT_FALSE(Pass(map_of("t", "iso8601", kRpm),
+                          std::string("t,Engine Speed\n") + bad + ",1\n")
+                         .ok)
+            << bad;
+    }
+}
+
+TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
+{
+    const std::string m = map_of("t", "ms", kRpm + "," + kGear);
+    Pass p(m, "t,Engine Speed,Gear\n0,800,N\n,850,1\n250,900,1\n"
+              ",eight,2\n500,950,2\n , , \n");
+    ASSERT_TRUE(p.ok) << p.why;
+    EXPECT_EQ(p.out.rows_no_time, 3u);
+    EXPECT_EQ(p.out.first_no_time, 3u);
+    EXPECT_EQ(p.out.rows, 6u);
+    EXPECT_EQ(p.out.values, 6u);
+    EXPECT_EQ(p.out.lines, 7u);
+    EXPECT_EQ(p.out.duration_us, 500000u);
+    ASSERT_EQ(p.got.size(), 6u);
+    EXPECT_EQ(p.got[0].number, 800.0);
+    EXPECT_EQ(p.got[2].number, 900.0);
+    EXPECT_EQ(p.got[2].us, 250000u);
+    EXPECT_EQ(p.got[4].number, 950.0);
+    EXPECT_EQ(p.got[4].us, 500000u);
+
+    Pass full(m, "t,Engine Speed,Gear\n0,800,N\n250,900,1\n");
+    ASSERT_TRUE(full.ok) << full.why;
+    EXPECT_EQ(full.out.rows_no_time, 0u);
+    EXPECT_EQ(full.out.first_no_time, 0u);
+
+    Pass first(m, "t,Engine Speed,Gear\n,800,N\n250,900,1\n750,950,2\n");
+    ASSERT_TRUE(first.ok) << first.why;
+    EXPECT_EQ(first.out.first_no_time, 2u);
+    ASSERT_EQ(first.got.size(), 4u);
+    EXPECT_EQ(first.got[0].us, 0u);
+    EXPECT_EQ(first.got[2].us, 500000u);
+
+    const std::string tod =
+        R"({"havne_column_map": 1,
+        "time": {"column": "t", "unit": "time-of-day", "date": "2026-11-05", "utc_offset": "+00:00"},
+        "signals": [{"column": "Engine Speed", "name": "RPM"}]})";
+    Pass roll(tod, "t,Engine Speed\n23:59:59,1\n,2\n00:00:01,3\n");
+    ASSERT_TRUE(roll.ok) << roll.why;
+    ASSERT_EQ(roll.got.size(), 2u);
+    EXPECT_EQ(roll.got[1].us, 2000000u);
+    EXPECT_EQ(
+        refused(map_of("t", "ms", kRpm), "t,Engine Speed\n1000,1\n,2\n800,3\n"),
+        "line 4: its time is more than 0.1 s before the row before it");
+
+    EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n,850\n"),
+              "line 3: the row has 2 fields where the header has 3");
+    EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n-,850,1\n"),
+              "line 3: its time isn't a number of milliseconds");
+    Pass quoted(m, "t,Engine Speed,Gear\n0,800,N\n\"\",850,1\n");
+    ASSERT_TRUE(quoted.ok) << quoted.why;
+    EXPECT_EQ(quoted.out.rows_no_time, 1u);
+}
+
+TEST(CsvImportTest, ADecimalCommaReadsAndAPointIsRefused)
+{
+    const std::string m =
+        map_of("t", "s", kRpm, "\"delimiter\": \"\\t\", \"decimal\": \",\"");
+    Pass p(m, "t\tEngine Speed\n0,25\t 1234,5 \n");
+    ASSERT_TRUE(p.ok) << p.why;
+    EXPECT_EQ(p.got[0].number, 1234.5);
+    EXPECT_NE(
+        refused(m, "t\tEngine Speed\n0\t1.234,5\n").find("isn't a number"),
+        std::string::npos);
+}
+
+TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
+{
+    auto wide = [](size_t n) {
+        std::string head = "t";
+        std::string row = "0";
+        for (size_t i = 1; i < n; ++i) {
+            head += ",c" + std::to_string(i);
+            row += ",1";
+        }
+        return head + "\n" + row + "\n";
+    };
+    const std::string m = map_of("t", "s", R"({"column": "c1", "name": "C"})");
+    EXPECT_TRUE(Pass(m, wide(1024)).ok);
+    EXPECT_NE(refused(m, wide(1025))
+                  .find("line 1: the row has more than 1024 columns"),
+              std::string::npos);
+
+    const std::string head = "t,c1\n";
+    const std::string row_at =
+        "0,\"" + std::string(csv::kRowBytesMax - 5, 'a') + "\"\n";
+    const std::string mt =
+        map_of("t", "s", R"({"column": "c1", "name": "C", "kind": "text"})");
+    EXPECT_NE(refused(mt, head + row_at)
+                  .find("holds more text than a recording keeps"),
+              std::string::npos);
+    const std::string ignored_wide =
+        "t,c1,pad\n0,x,\"" + std::string(csv::kRowBytesMax - 7, 'b') + "\"\n";
+    EXPECT_TRUE(Pass(mt, ignored_wide).ok) << Pass(mt, ignored_wide).why;
+    const std::string too_wide =
+        "t,c1,pad\n0,x,\"" + std::string(csv::kRowBytesMax - 6, 'b') + "\"\n";
+    EXPECT_NE(
+        refused(mt, too_wide).find("line 2: the row is longer than 64 KiB"),
+        std::string::npos);
+
+    EXPECT_TRUE(
+        Pass(mt, head + "0," + std::string(csv::kTextMax, 'c') + "\n").ok);
+    EXPECT_FALSE(
+        Pass(mt, head + "0," + std::string(csv::kTextMax + 1, 'c') + "\n").ok);
+}
+} // namespace

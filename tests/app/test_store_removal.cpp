@@ -1,0 +1,402 @@
+#include <gtest/gtest.h>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QUrl>
+
+#include <string>
+
+#include "old_state.h"
+#include "plugins/pluginstore.h"
+#include "bridge/sessionbridge.h"
+#include "platform/storemigration.h"
+#include <ecuio/plugin.h>
+
+using namespace old_state;
+
+namespace {
+
+using Removal = StoreMigration::Removal;
+
+const QString kListRemoved =
+    QStringLiteral("The earlier version's vehicle list removed");
+
+QJsonObject record(const QString& sha, bool kept)
+{
+    QJsonObject r{{QStringLiteral("sha256"), sha},
+                  {QStringLiteral("name"), QStringLiteral("File")},
+                  {QStringLiteral("words"), QStringLiteral("why")}};
+    if (!kept) {
+        r.insert(QStringLiteral("kept"), false);
+    }
+    return r;
+}
+
+QString book2(const QJsonArray& entryRecords, const QJsonArray& ownRecords)
+{
+    QJsonObject entry{{QStringLiteral("id"), QStringLiteral("v1")},
+                      {QStringLiteral("name"), QStringLiteral("Car")},
+                      {QStringLiteral("uri"), QString()},
+                      {QStringLiteral("picks"), QJsonArray()}};
+    if (!entryRecords.isEmpty()) {
+        entry.insert(QStringLiteral("unmigrated"), entryRecords);
+    }
+    QJsonObject doc{{QStringLiteral("format"), 2},
+                    {QStringLiteral("list"), QJsonArray{entry}}};
+    if (!ownRecords.isEmpty()) {
+        doc.insert(QStringLiteral("unmigrated"), ownRecords);
+    }
+    return QString::fromUtf8(QJsonDocument(doc).toJson(QJsonDocument::Compact));
+}
+
+void markDone()
+{
+    PluginStore store;
+    ASSERT_TRUE(store.setMigrated());
+}
+
+Removal removal(const OldState& old, bool recorded = true)
+{
+    PluginStore store;
+    QSettings prefs(old.prefsPath(), QSettings::IniFormat);
+    if (recorded) {
+        prefs.setValue(QStringLiteral("vehicles/unnamedRecorded"), true);
+    }
+    return StoreMigration::removeOld(prefs, store);
+}
+
+QString keptPath(const QString& sha)
+{
+    return StoreMigration::unmigratedRoot() + QLatin1Char('/') + sha +
+           QStringLiteral(".json");
+}
+
+QStringList namesIn(const QString& folder)
+{
+    return QDir(folder).entryList(QDir::Files, QDir::Name);
+}
+
+QString keepMoved(const OldState& old, const QString& name)
+{
+    const QByteArray bytes = signalFile(name);
+    PluginStore store;
+    const QVariantMap made = store.wrap(bytes, {});
+    EXPECT_TRUE(made.value(QStringLiteral("ok")).toBool())
+        << made.value(QStringLiteral("words")).toString().toStdString();
+    return old.keep(bytes);
+}
+
+struct Five {
+    QString a, b, c, d, e;
+};
+
+Five stageFive(const OldState& old)
+{
+    Five f;
+    f.a = old.keep("a's bytes");
+    f.b = old.keep("b's bytes");
+    f.c = old.keep("c's bytes");
+    f.d = old.keep("d's bytes");
+    f.e = keepMoved(old, QStringLiteral("E"));
+    writeBytes(keptPath(f.c), "c's bytes");
+    old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+    old.set(kBook, book2({record(f.a, false), record(f.c, true)},
+                         {record(f.b, false)}));
+    return f;
+}
+
+const QString kLeftOther1 =
+    QStringLiteral("Other signal files left in the earlier version's "
+                   "folder: 1");
+
+} // namespace
+
+TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
+{
+    {
+        OldState old;
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString edited = keepMoved(old, QStringLiteral("Edited"));
+        const QString kept = old.keep("kept's bytes");
+        writeBytes(keptPath(kept), "kept's bytes");
+        writeBytes(old.copyOf(edited), "edited by hand since the wrap");
+        old.set(kBook, book2({record(kept, true)}, {}));
+        markDone();
+
+        const Removal r = removal(old);
+        EXPECT_EQ(r.removed, 2);
+        EXPECT_EQ(r.left, 1);
+        EXPECT_EQ(namesIn(old.signalsRoot()),
+                  QStringList{edited + QStringLiteral(".json")});
+        EXPECT_EQ(readBytes(old.copyOf(edited)),
+                  "edited by hand since the wrap");
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+    }
+    {
+        OldState old;
+        const QString cut = old.keep("cut's whole bytes");
+        const QString edited = old.keep("edited's whole bytes");
+        const QString whole = old.keep("whole's bytes");
+        const QString same = old.keep("same size bytes!");
+        writeBytes(keptPath(same), "SAME SIZE BYTES!");
+        writeBytes(keptPath(cut), "cut's who");
+        writeBytes(keptPath(edited), "edited's whole bytes");
+        writeBytes(old.copyOf(edited), "edited since the keep");
+        writeBytes(keptPath(whole), "whole's bytes");
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({record(cut, true), record(edited, true),
+                              record(whole, true), record(same, true)},
+                             {}));
+        markDone();
+
+        QString words;
+        EXPECT_TRUE(StoreMigration::unmigratedBytes(cut, &words).isEmpty());
+        EXPECT_FALSE(words.isEmpty());
+        EXPECT_EQ(StoreMigration::unmigratedBytes(whole, &words),
+                  QByteArray("whole's bytes"));
+
+        const Removal r = removal(old);
+        EXPECT_EQ(r.removed, 1);
+        EXPECT_EQ(r.left, 3);
+        QStringList left{cut + QStringLiteral(".json"),
+                         edited + QStringLiteral(".json"),
+                         same + QStringLiteral(".json")};
+        left.sort();
+        EXPECT_EQ(namesIn(old.signalsRoot()), left);
+        EXPECT_EQ(readBytes(old.copyOf(cut)), "cut's whole bytes");
+        EXPECT_EQ(readBytes(old.copyOf(edited)), "edited since the keep");
+        EXPECT_EQ(readBytes(old.copyOf(same)), "same size bytes!");
+    }
+    {
+        OldState old;
+        const QString stray = old.keep("stray's bytes");
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString named = old.keep("named's bytes");
+        const QString keptOnly = old.keep("kept only's bytes");
+        writeBytes(keptPath(keptOnly), "kept only's bytes");
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({record(named, false)}, {}));
+        markDone();
+
+        const Removal first = removal(old, false);
+        EXPECT_EQ(first.removed, 2);
+        EXPECT_EQ(first.spared, 2);
+        EXPECT_EQ(first.left, 0);
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(keptOnly)));
+        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+        const QJsonArray listed =
+            old.book().value(QStringLiteral("unmigrated")).toArray();
+        ASSERT_EQ(listed.size(), 1)
+            << "one record only: not named's, not kept's";
+        EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("sha256")),
+                  QJsonValue(stray));
+        EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("kept")),
+                  QJsonValue(false));
+
+        old.set(kBook, book2({record(named, false)}, {}));
+        const Removal later = removal(old, false);
+        EXPECT_EQ(later.left, 1);
+        EXPECT_TRUE(
+            old.book().value(QStringLiteral("unmigrated")).toArray().isEmpty());
+        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+    }
+    {
+        OldState old;
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString text = QStringLiteral("{\"list\": [broken");
+        old.set(kOldBook, text);
+        old.set(kBook, book2({}, {}));
+        markDone();
+
+        const Removal r = removal(old);
+        EXPECT_FALSE(r.oldBook);
+        EXPECT_TRUE(r.oldBookLeft);
+        EXPECT_EQ(old.text(kOldBook), text);
+        EXPECT_EQ(r.removed, 1);
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+        EXPECT_EQ(r.lines,
+                  (QStringList{QStringLiteral("The earlier version's signal "
+                                              "files removed: 1"),
+                               QStringLiteral("The earlier version's vehicle "
+                                              "list couldn't be read and stays "
+                                              "where it is")}));
+        EXPECT_EQ(old.text(kOldBook), text) << "and at every start after";
+        const Removal again = removal(old);
+        EXPECT_TRUE(again.oldBookLeft);
+        EXPECT_TRUE(again.lines.isEmpty())
+            << "nothing was done, so nothing said";
+    }
+}
+
+TEST(BridgeTest,
+     OneStoreRemovalTakesTheFolderOnlyWithAMarkAndEndsTheSameWhenStopped)
+{
+    {
+        const struct {
+            const char* why;
+            bool mark;
+            const char* book;
+        } cases[] = {
+            {"no mark", false, "-"},
+            {"no book", true, nullptr},
+            {"a later format", true, R"({"format":3,"list":[]})"},
+            {"a format that isn't a number", true,
+             R"({"format":"2","list":[]})"},
+            {"not JSON", true, "{\"format\":2,"},
+            {"a list", true, R"([{"format":2}])"},
+        };
+        for (const auto& c : cases) {
+            SCOPED_TRACE(c.why);
+            OldState old;
+            old.keep("a copy");
+            old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+            if (c.book != nullptr) {
+                old.set(kBook, std::string(c.book) == "-"
+                                   ? book2({}, {})
+                                   : QString::fromUtf8(c.book));
+            }
+            if (c.mark) {
+                markDone();
+            }
+            const auto before = filesUnder(old.signalsRoot());
+            const Removal r = removal(old);
+            EXPECT_FALSE(r.oldBook);
+            EXPECT_TRUE(r.lines.isEmpty());
+            EXPECT_TRUE(old.has(kOldBook));
+            EXPECT_EQ(filesUnder(old.signalsRoot()), before);
+        }
+    }
+    {
+        const auto run = [](Step stop, int n, QMap<QString, QString>* files,
+                            bool* bookLeft) {
+            OldState old;
+            stageFive(old);
+            markDone();
+            if (stop != Step::None) {
+                StoreMigration::stopAfterForTesting(stop, n);
+                const Removal stopped = removal(old);
+                EXPECT_TRUE(stopped.stopped);
+                EXPECT_FALSE(old.has(kOldBook)) << "the old book goes first";
+            }
+            const Removal r = removal(old);
+            EXPECT_FALSE(r.stopped);
+            *files = filesUnder(old.path());
+            files->remove(QStringLiteral("Havne/Havne.ini"));
+            *bookLeft = old.has(kOldBook);
+        };
+        QMap<QString, QString> whole;
+        bool wholeBook = true;
+        run(Step::None, 0, &whole, &wholeBook);
+        ASSERT_FALSE(whole.isEmpty());
+        EXPECT_FALSE(wholeBook);
+        const struct {
+            Step step;
+            int n;
+        } stops[] = {
+            {Step::OldBook, 0}, {Step::OldCopy, 1}, {Step::OldCopy, 2}};
+        for (const auto& s : stops) {
+            SCOPED_TRACE(s.n);
+            QMap<QString, QString> files;
+            bool book = true;
+            run(s.step, s.n, &files, &book);
+            EXPECT_EQ(files, whole) << said(files) << "\nwhole:\n"
+                                    << said(whole);
+            EXPECT_FALSE(book);
+        }
+    }
+}
+
+TEST(BridgeTest,
+     OneStoreRemovalWithPreferencesThatCantBeWrittenDeletesAndRecordsNothing)
+{
+    {
+        OldState old;
+        stageFive(old);
+        markDone();
+        const auto before = filesUnder(old.signalsRoot());
+        const QFile::Permissions was = QFile::permissions(old.prefsPath());
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(),
+                                          QFile::ReadOwner | QFile::ReadUser));
+        if (QFileInfo(old.prefsPath()).isWritable()) {
+            QFile::setPermissions(old.prefsPath(), was);
+            GTEST_SKIP() << "this account writes a read-only file";
+        }
+
+        const Removal r = removal(old);
+        EXPECT_FALSE(r.oldBook);
+        EXPECT_EQ(r.removed, 0);
+        EXPECT_EQ(r.lines,
+                  QStringList{QStringLiteral(
+                      "The earlier version's vehicle list couldn't be "
+                      "removed: it is tried again at the next start")});
+        EXPECT_EQ(filesUnder(old.signalsRoot()), before);
+        EXPECT_TRUE(readBytes(old.prefsPath()).contains("document"))
+            << "the old book is still in the file";
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
+
+        const Removal later = removal(old);
+        EXPECT_EQ(later.removed, 2);
+    }
+    {
+        OldState old;
+        const QString stray = old.keep("stray's bytes");
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({}, {}));
+        markDone();
+        const QFile::Permissions was = QFile::permissions(old.prefsPath());
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(),
+                                          QFile::ReadOwner | QFile::ReadUser));
+        if (QFileInfo(old.prefsPath()).isWritable()) {
+            QFile::setPermissions(old.prefsPath(), was);
+            GTEST_SKIP() << "this account writes a read-only file";
+        }
+
+        const Removal r = removal(old, false);
+        EXPECT_FALSE(r.oldBook);
+        EXPECT_EQ(r.removed, 0);
+        EXPECT_EQ(r.lines, QStringList{QStringLiteral(
+                               "The vehicle list couldn't be "
+                               "saved: the removal is tried again "
+                               "at the next start")});
+        EXPECT_TRUE(QFileInfo::exists(old.copyOf(stray)));
+        EXPECT_TRUE(QFileInfo::exists(old.copyOf(moved)));
+        const QByteArray onDisk = readBytes(old.prefsPath());
+        EXPECT_TRUE(onDisk.contains("document"));
+        EXPECT_FALSE(onDisk.contains("unnamedRecorded"));
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
+    }
+    {
+        OldState old;
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({}, {}));
+        markDone();
+        const QFile::Permissions was = QFile::permissions(old.prefsPath());
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(),
+                                          QFile::ReadOwner | QFile::ReadUser));
+        if (QFileInfo(old.prefsPath()).isWritable()) {
+            QFile::setPermissions(old.prefsPath(), was);
+            GTEST_SKIP() << "this account writes a read-only file";
+        }
+
+        const Removal r = removal(old, false);
+        EXPECT_EQ(r.removed, 0);
+        EXPECT_FALSE(r.oldBook);
+        EXPECT_EQ(r.lines, QStringList{QStringLiteral(
+                               "The vehicle list couldn't be "
+                               "saved: the removal is tried again "
+                               "at the next start")});
+        EXPECT_TRUE(QFileInfo::exists(old.copyOf(moved)));
+        EXPECT_FALSE(readBytes(old.prefsPath()).contains("unnamedRecorded"));
+        ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
+    }
+}
