@@ -6,7 +6,8 @@ pragma ComponentBehavior: Bound
 
 Item {
     id: part
-    required property RecordingsPage host
+    required property var host
+    signal maximizeRequested()
     visible: false
 
     function viewNameOf(folder) {
@@ -168,8 +169,15 @@ Item {
                 return "axis"
             }
         }
-        part.host.refreshPart.toggleMaximized()
+        part.maximizeRequested()
         return "maximize"
+    }
+
+    function scalePaneAt(y, factor) {
+        const l = part.host.chart.drawn
+        const i = l ? ChartLayout.paneAt(l, y) : -1
+        if (i >= 0 && l.panes[i].axis)
+            part.setPaneRange(l.panes[i].key, ChartLayout.scaledRange(l.panes[i], y, factor))
     }
 
     function reconcileSlots() {

@@ -309,7 +309,7 @@ Page {
 
     RecordingReport { id: reportPart; host: root }
 
-    RecordingPanes { id: panesPart; host: root }
+    ChartPanes { id: panesPart; host: root; onMaximizeRequested: refreshPart.toggleMaximized() }
 
     RecordingOpen { id: openPart; host: root }
 
@@ -614,23 +614,7 @@ Page {
             host: root
         }
 
-        Menu {
-            id: paneMenu
-            objectName: "paneMenu"
-            Instantiator {
-                model: root.paneMenuItems
-                delegate: PlainMenuItem {
-                    required property var modelData
-                    objectName: "paneChoice_" + (modelData.key === "" ? "unit" : modelData.key === "new" ? "new" : modelData.key)
-                    text: modelData.text
-                    checkable: true
-                    checked: modelData.checked
-                    onTriggered: panesPart.choosePane(modelData.key)
-                }
-                onObjectAdded: (index, object) => paneMenu.insertItem(index, object)
-                onObjectRemoved: (index, object) => paneMenu.removeItem(object)
-            }
-        }
+        PaneMenu { id: paneMenu; panes: panesPart }
 
         RecordingSplitter { id: recordingSplitter; host: root }
         ColumnLayout {

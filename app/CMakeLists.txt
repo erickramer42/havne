@@ -153,7 +153,9 @@ qt_add_qml_module(app_ui
         qml/RecordingSeries.qml
         qml/RecordingCursors.qml
         qml/RecordingOpen.qml
-        qml/RecordingPanes.qml
+        qml/ChartPanes.qml
+        qml/PaneHandles.qml
+        qml/PaneMenu.qml
         qml/RecordingReport.qml
         qml/RecordingFrameTest.qml
         qml/RecordingAbout.qml
