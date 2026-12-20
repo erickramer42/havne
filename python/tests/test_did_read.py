@@ -19,11 +19,6 @@ def test_the_mock_echoes_in_request_order_and_drops_what_it_lacks():
         answer = read(s, [0x1234, 0xF186, 0xF18A])
         assert havne.Session.did_records(answer) == [(0x1234, None), (0xF186, b""),
                                                      (0xF18A, b"HV")]
-
-
-def test_a_refusal_comes_with_its_code():
-    with havne.Session("mock://demo") as s:
-        s.start()
         answer = read(s, [0x1234])
         assert answer.state == c.ECUIO_DID_READ_REFUSED
         assert answer.nrc == 0x31
