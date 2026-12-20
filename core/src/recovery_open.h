@@ -24,7 +24,8 @@ ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t channel,
 void ecuio_recovery_began(ecuio_session* s, uint32_t channel,
                           const std::string& key, const char* folder);
 void ecuio_recovery_ran(ecuio_session* s, uint32_t channel,
-                        const std::string& key, int64_t utc) noexcept;
+                        const std::string& key,
+                        const ecuio_operation::journal_began& began) noexcept;
 void ecuio_recovery_place(ecuio_session* s) noexcept;
 ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s,
                                              uint32_t channel,

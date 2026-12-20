@@ -81,7 +81,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     }
     if (past_floor && o->channel < ECUIO_MAX_CHANNELS) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
-        ecuio_recovery_ran(s, o->channel, o->journal_key, o->journal_utc);
+        ecuio_recovery_ran(s, o->channel, o->journal_key, o->began);
     }
     const bool saved =
         o->sink != nullptr && o->sink->state() == sink_state::saved;

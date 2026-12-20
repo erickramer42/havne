@@ -384,6 +384,31 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
 }
 
+CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
+         no_fixture)
+{
+    Flash f = sim_flash();
+    f.flash_extra = R"(, "overwrite_safe": true)";
+    ecuio_operation::journal_record own = record_after(silent(), f, kCarA);
+    own.mark.written = 1;
+    own.mark.erased = 2;
+    const ecuio_operation::journal_record unnamed = record_after(silent(), f);
+    for (const bool beside : {false, true}) {
+        SCOPED_TRACE(beside ? "beside the unread VIN's" : "alone");
+        Bench b;
+        b.journals = true;
+        if (beside) {
+            put_journal(b, unnamed.head, unnamed.mark);
+        }
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, own, 1, {}, f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        const CarLink car(b);
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(b.state().sectors, beside ? 2u : 1u);
+        EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    }
+}
+
 TEST(SessionRecoveryTest, AJournalTheVinCantPlaceIsPickedAndPinned)
 {
     CASE_ROWS_RUN(unplaced);

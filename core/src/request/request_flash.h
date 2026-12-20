@@ -162,7 +162,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     }
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     if (flash_past_floor(o)) {
-        ecuio_recovery_ran(s, o.channel, o.journal_key, o.journal_utc);
+        ecuio_recovery_ran(s, o.channel, o.journal_key, o.began);
     }
     ecuio_module_recovery_t* slot =
         ecuio_recovery_of(s, o.channel, o.journal_key);

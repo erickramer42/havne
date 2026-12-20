@@ -97,8 +97,14 @@ bool journal_read_any(const std::string& bytes, uint32_t rx,
 
 enum class journal_placed : uint8_t { none, moved, kept };
 
+struct journal_began {
+    int64_t utc = 0;
+    uint32_t recoveries = 0;
+};
+
 journal_placed journal_place(const std::string& folder, uint32_t rx,
-                             const std::string& vin, int64_t utc);
+                             const std::string& vin,
+                             const journal_began& began);
 
 struct journal_view {
     journal_found found = journal_found::none;
@@ -156,7 +162,11 @@ public:
     void close(bool remove);
     void close_as(const journal_record& r);
     bool is_open() const { return thread_.joinable(); }
-    int64_t began_utc() const { return wrote_ ? head_.utc : 0; }
+    journal_began began() const
+    {
+        return wrote_ ? journal_began{head_.utc, head_.recoveries}
+                      : journal_began{};
+    }
 
 private:
     void loop();

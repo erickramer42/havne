@@ -122,7 +122,7 @@ struct session_run {
     std::vector<sector> recover_sectors;
     std::string recovery_image;
     std::string journal_key;
-    int64_t journal_utc = 0;
+    journal_began began;
     ident_expect current_expect;
     journal_record recover_before; /* put back when the start fails */
     restore_source src;
