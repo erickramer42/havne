@@ -142,6 +142,35 @@ CASE_ROW(several_held, only_the_extended_session_is_entered, no_fixture)
     EXPECT_EQ(e.chans[0].session_asked, 0x03);
 }
 
+CASE_ROW(several_held, a_gap_past_s3_keeps_the_session_and_its_pace,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    uds_engine(&e);
+    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
+    e.gap_us = 6000 * kMs;
+    Ecu ecu;
+    const Responder respond = [&](const Bytes& q) { return ecu(q); };
+    int64_t now = 0;
+    std::vector<Bytes> sent;
+    int64_t last = 0, longest = 0;
+    while (now < 30000 * kMs) {
+        const int64_t at = now;
+        const Bytes b = step(&e, 0, &now, respond);
+        if (!b.empty()) {
+            longest = (std::max)(longest, at - last);
+            last = at;
+            sent.push_back(b);
+        }
+    }
+    EXPECT_EQ(e.chans[0].session_lost, 0u);
+    EXPECT_EQ(ecu.entries, 1);
+    EXPECT_LT(longest, ECUIO_ENGINE_S3_LATE_US) << "S3 ran out between sends";
+    EXPECT_GE(count_of(sent, {0x3E, 0x00}), 8u);
+    EXPECT_LE(count_of(sent, {0x22, kDid >> 8, kDid & 0xFF}), 6u)
+        << "the 6 s gap still paces the reads";
+}
+
 CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
          no_fixture)
 {

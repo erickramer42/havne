@@ -142,6 +142,23 @@ TEST(DidReadTest, TheMockEchoesInRequestOrderAndDropsWhatItLacks)
     EXPECT_EQ(record_of(b, 2), "HV");
 }
 
+TEST(DidReadTest, AHeldModuleIsRefusedAndLeavesTheSlotFree)
+{
+    Started m;
+    m.s->part_written.fetch_or(1u);
+    const ecuio_did_read_t held = dids_read({0xF186});
+    uint32_t id = 0;
+    EXPECT_EQ(ecuio_session_read_dids(m.s, &held, &id), ECUIO_ERR_IN_USE);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("part-written"),
+              std::string::npos);
+    auto a = std::make_unique<ecuio_did_answer_t>();
+    ASSERT_EQ(ecuio_session_get_did_answer(m.s, a.get()), ECUIO_OK);
+    EXPECT_EQ(a->state, ECUIO_DID_READ_NONE) << "the slot was never taken";
+    m.s->part_written.fetch_and(~1u);
+    EXPECT_EQ(answer_to(m.s, {0xF186}).state, ECUIO_DID_READ_ANSWERED)
+        << "the next read is served";
+}
+
 TEST(DidReadTest, TheMocksRefusalsComeWithTheirCode)
 {
     Started m;

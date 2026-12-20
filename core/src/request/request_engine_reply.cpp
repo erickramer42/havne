@@ -35,6 +35,10 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
             e->asked_us[ch.pack_rows[k]] = now_us;
         }
     }
+    if (r == ECUIO_ENGINE_ONCE && ch.keepalive_under_floor) {
+        ch.keepalive_under_floor = false;
+        return;
+    }
     const int64_t from =
         (start_us < 0 || start_us > now_us) ? now_us : start_us;
     ch.next_send_us = from + e->gap_us;

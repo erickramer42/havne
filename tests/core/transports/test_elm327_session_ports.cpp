@@ -230,17 +230,40 @@ TEST(Elm327PortTest, ALinkStillConnectingIsAwaitedBeforeTheResetsClock)
 {
     char why[96] = "";
     LinkScript cold{3, elm327_link::up};
-    EXPECT_TRUE(elm327_await_link(scripted_link, &cold, 5000, why, sizeof why));
+    EXPECT_TRUE(elm327_await_link(scripted_link, &cold, 5000, nullptr, why,
+                                  sizeof why));
     EXPECT_EQ(cold.asked, 4);
     LinkScript refused{1, elm327_link::failed};
-    EXPECT_FALSE(
-        elm327_await_link(scripted_link, &refused, 5000, why, sizeof why));
+    EXPECT_FALSE(elm327_await_link(scripted_link, &refused, 5000, nullptr, why,
+                                   sizeof why));
     EXPECT_STREQ(why, "the Bluetooth link didn't connect: is the adapter on "
                       "and in range?");
     LinkScript stuck{1000, elm327_link::up};
-    EXPECT_FALSE(
-        elm327_await_link(scripted_link, &stuck, 120, why, sizeof why));
+    EXPECT_FALSE(elm327_await_link(scripted_link, &stuck, 120, nullptr, why,
+                                   sizeof why));
     EXPECT_STREQ(why, "the Bluetooth link didn't connect within 1 s");
+}
+
+TEST(Elm327PortTest, AClosesStopEndsAStuckLinksWaitWithinOneStep)
+{
+    char why[96] = "";
+    struct Closing {
+        LinkScript link{1000000, elm327_link::up};
+        std::atomic<bool> stop{false};
+    } c;
+    const auto stopped_at_third = [](void* ctx) {
+        auto* k = static_cast<Closing*>(ctx);
+        const elm327_link s = scripted_link(&k->link);
+        if (k->link.asked == 3) {
+            k->stop.store(true);
+        }
+        return s;
+    };
+    EXPECT_FALSE(elm327_await_link(stopped_at_third, &c,
+                                   ELM327_LINK_CONNECT_MS, &c.stop, why,
+                                   sizeof why));
+    EXPECT_EQ(c.link.asked, 3) << "no step past the stop";
+    EXPECT_STREQ(why, "the session closed while the Bluetooth link connected");
 }
 
 namespace {

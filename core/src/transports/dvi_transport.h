@@ -51,6 +51,7 @@ struct ecuio_dvi_transport {
     bool port_open = false;
 
     bool configured = false;
+    bool binary = false;
 
     bool listen_only = false;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
@@ -79,6 +80,8 @@ struct ecuio_dvi_transport {
     bool acked = false;
     bool write_failed = false;
     uint32_t matched = 0;
+    uint32_t leave_c = UINT32_MAX;
+    bool left = false;
     bool extended_noted = false;
 
     std::unique_ptr<uint8_t[]> out;

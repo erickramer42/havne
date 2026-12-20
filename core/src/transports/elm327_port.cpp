@@ -29,7 +29,8 @@ void set_why(char* why, uint32_t cap, const char* text)
 } // namespace
 
 bool elm327_await_link(elm327_link (*state)(void*), void* ctx,
-                       uint32_t budget_ms, char* why, uint32_t why_cap)
+                       uint32_t budget_ms, const std::atomic<bool>* stop,
+                       char* why, uint32_t why_cap)
 {
     const auto by =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
@@ -42,6 +43,11 @@ bool elm327_await_link(elm327_link (*state)(void*), void* ctx,
             set_why(why, why_cap,
                     "the Bluetooth link didn't connect: is the adapter on "
                     "and in range?");
+            return false;
+        }
+        if (stop != nullptr && stop->load()) {
+            set_why(why, why_cap,
+                    "the session closed while the Bluetooth link connected");
             return false;
         }
         if (std::chrono::steady_clock::now() >= by) {
@@ -178,6 +184,7 @@ const char* elm327_port_name_example()
 namespace {
 
 ecuio_status_t serial_open(const char* name, uint32_t serial_baud,
+                           const std::atomic<bool>*,
                            ecuio_elm327_port_t* out, char* why,
                            uint32_t why_cap)
 {
@@ -317,7 +324,8 @@ elm327_link rfcomm_state(void* ctx)
 }
 
 // trap: open() of a bound /dev/rfcommN starts the RFCOMM connect and returns before it is up
-bool await_rfcomm(int fd, char* why, uint32_t why_cap)
+bool await_rfcomm(int fd, const std::atomic<bool>* stop, char* why,
+                  uint32_t why_cap)
 {
     struct stat st{};
     if (fstat(fd, &st) != 0 || !S_ISCHR(st.st_mode) ||
@@ -332,7 +340,7 @@ bool await_rfcomm(int fd, char* why, uint32_t why_cap)
     }
     w.id = static_cast<int16_t>(minor(st.st_rdev));
     const bool up = elm327_await_link(rfcomm_state, &w, ELM327_LINK_CONNECT_MS,
-                                      why, why_cap);
+                                      stop, why, why_cap);
     close(w.sock);
     return up;
 }
@@ -465,6 +473,7 @@ const char* elm327_port_name_example()
 namespace {
 
 ecuio_status_t serial_open(const char* name, uint32_t serial_baud,
+                           const std::atomic<bool>* stop,
                            ecuio_elm327_port_t* out, char* why,
                            uint32_t why_cap)
 {
@@ -523,10 +532,12 @@ ecuio_status_t serial_open(const char* name, uint32_t serial_baud,
         return ECUIO_ERR_LOAD_FAILED;
     }
 #ifdef __linux__
-    if (!await_rfcomm(fd, why, why_cap)) {
+    if (!await_rfcomm(fd, stop, why, why_cap)) {
         close(fd);
         return ECUIO_ERR_LOAD_FAILED;
     }
+#else
+    (void)stop;
 #endif
     (void)tcflush(fd, TCIOFLUSH);
 
@@ -549,6 +560,16 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
                                    ecuio_elm327_port_t* out, char* why,
                                    uint32_t why_cap)
 {
+    return elm327_port_open_os_until(name, serial_baud, nullptr, out, why,
+                                     why_cap);
+}
+
+ecuio_status_t elm327_port_open_os_until(const char* name,
+                                         uint32_t serial_baud,
+                                         const std::atomic<bool>* stop,
+                                         ecuio_elm327_port_t* out, char* why,
+                                         uint32_t why_cap)
+{
     /* A WiFi adapter's address (ADR-0026) */
     if (elm327_tcp_address(name, strlen(name), nullptr, nullptr)) {
         return elm327_tcp_open(name, out, why, why_cap);
@@ -557,5 +578,5 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
         set_why(why, why_cap, "not a serial port name");
         return ECUIO_ERR_LOAD_FAILED;
     }
-    return serial_open(name, serial_baud, out, why, why_cap);
+    return serial_open(name, serial_baud, stop, out, why, why_cap);
 }

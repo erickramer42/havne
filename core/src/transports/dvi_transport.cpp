@@ -35,6 +35,11 @@ ecuio_status_t open_port(transport* t, char* why, uint32_t why_cap)
         return elm327_stream_open(t->port_name, &t->stop.flag(), &t->port, why,
                                   why_cap);
     }
+    if (t->opener == elm327_port_open_os) {
+        return elm327_port_open_os_until(t->port_name, t->serial_baud,
+                                         &t->stop.flag(), &t->port, why,
+                                         why_cap);
+    }
     return t->opener(t->port_name, t->serial_baud, &t->port, why, why_cap);
 }
 
@@ -84,6 +89,13 @@ bool asks_nothing(const transport* t)
 
 namespace {
 
+// trap: an adapter left in binary frames fails ELM327's ATZ until power-cycled
+void leave_and_close(transport* t)
+{
+    leave_dvi(t);
+    close_port(t);
+}
+
 ecuio_status_t dvi_start(ecuio_session_t* session, void* impl)
 {
     auto* t = static_cast<transport*>(impl);
@@ -114,8 +126,7 @@ void dvi_detach(ecuio_session_t* session, void* impl)
         t->worker.join();
     }
     elm327_log_write(t->log, "the session closes");
-    leave_dvi(t);
-    close_port(t);
+    leave_and_close(t);
     delete t;
 }
 
@@ -272,7 +283,7 @@ ecuio_status_t open_adapter(transport* t, const char* uri)
     log_heading(t, uri);
     st = run_setup(t);
     if (st != ECUIO_OK) {
-        close_port(t);
+        leave_and_close(t);
     }
     return st;
 }
@@ -312,7 +323,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
 {
     auto* wrap = new (std::nothrow) ecuio_transport_t();
     if (wrap == nullptr) {
-        close_port(t.get());
+        leave_and_close(t.get());
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
     wrap->ops = &kDviOps;
@@ -323,7 +334,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
                                                  t->tx_ids, t->chan_count);
     if (st != ECUIO_OK) {
         delete wrap;
-        close_port(t.get());
+        leave_and_close(t.get());
         return st;
     }
     t->epoch = host_clock::now();
@@ -364,7 +375,7 @@ ecuio_status_t dvi_attach(ecuio_session_t* session, const char* uri,
     }
     st = probe_modules(session, req, t.get());
     if (st != ECUIO_OK) {
-        close_port(t.get());
+        leave_and_close(t.get());
         return st;
     }
     return hand_over(session, t);

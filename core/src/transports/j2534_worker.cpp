@@ -300,18 +300,6 @@ bool close_read(ecuio_j2534_transport* t, int64_t left_us, read_outcome* o)
     return false;
 }
 
-/* Whether payload ends a 10 01: 50 01, or 7F 10 with any code but 78
- * (still working). */
-bool ends_leave(const uint8_t* p, uint16_t len)
-{
-    if (len >= 2 && p[0] == ECUIO_SESSION_CONTROL + 0x40 &&
-        p[1] == ECUIO_SESSION_DEFAULT) {
-        return true;
-    }
-    return len >= 3 && p[0] == ECUIO_NEGATIVE_RESPONSE &&
-           p[1] == ECUIO_SESSION_CONTROL && p[2] != ECUIO_NRC_RESPONSE_PENDING;
-}
-
 /* ADR-0060's close: 10 01 to each channel in the extended session, its
  * answer read before the filter stops. */
 void leave_sessions(ecuio_j2534_transport* t, link_health& h)
@@ -357,7 +345,7 @@ void leave_sessions(ecuio_j2534_transport* t, link_health& h)
         if (!waiting || now >= until || close_read(t, until - now, &o)) {
             return;
         }
-        if (o.matched && ends_leave(o.payload, o.len)) {
+        if (o.matched && ecuio_engine_ends_leave(o.payload, o.len)) {
             awaiting[o.chan] = false;
         }
     }

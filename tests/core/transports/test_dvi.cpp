@@ -681,6 +681,9 @@ TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)
     EXPECT_NE(why.find("34 02 15"), std::string::npos) << why;
     EXPECT_NE(why.find("07"), std::string::npos) << why;
     EXPECT_FALSE(fake_dvi::state().open);
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_FALSE(a.in_dvi) << "left in binary frames, ELM327's ATZ fails";
+    });
 }
 
 TEST_F(DviSessionTest, ASilentAdapterIsRefusedWithinTheReplyWait)
@@ -714,6 +717,32 @@ TEST_F(DviSessionTest, TheCloseTurnsTheNetworkOffAndLeavesDvi)
     EXPECT_EQ(all[all.size() - 2], "31 02 02 00");
     EXPECT_EQ(all[all.size() - 1], "31 02 06 00");
     EXPECT_FALSE(fake_dvi::state().open);
+}
+
+TEST_F(DviSessionTest, TheCloseReadsAPendingRequestsAnswerBeforeIts1001)
+{
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&session=03&"
+                               "identify=0&diagnose=0")),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        fake([](fake_dvi::adapter& a) {
+            a.k.pending_sid = 0x22;
+            a.k.pending_ms = 400;
+        });
+        s.start();
+        ASSERT_TRUE(wait_for(
+            [&] { return fake([](fake_dvi::adapter& a) { return a.held; }); },
+            10000))
+            << "the read never went out";
+    }
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_TRUE(a.held_answered);
+        EXPECT_EQ(a.leaves, 1u);
+        EXPECT_FALSE(a.left_while_held)
+            << "10 01 went out before the answer to the request answered 78";
+    });
 }
 
 TEST_F(DviSessionTest, AWriteTheAdapterRefusesFailsTheLinkUntilOneIsTaken)
