@@ -361,11 +361,29 @@ TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "canceled");
     EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
-    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
-        if (held.size() == 1 && r.op()->writing()) {
-            held.push_back(r.op()->holdsClose());
-        }
-    });
+    FakeEnvArm pending("ECUIO_FAKE_PENDING", "1");
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (!ok || held.size() != 1) {
+                             return;
+                         }
+                         const auto erase_out = [&]() {
+                             ecuio_operation_state_t s{};
+                             s.struct_size = sizeof s;
+                             ecuio_session_get_operation(
+                                 r.op()->sessionForTesting(), &s);
+                             return (s.checks &
+                                     (ECUIO_OPERATION_CHECK_PAST_FLOOR |
+                                      ECUIO_OPERATION_CHECK_ERASED)) ==
+                                    ECUIO_OPERATION_CHECK_PAST_FLOOR;
+                         };
+                         for (int i = 0; i < 4000 && !erase_out(); ++i) {
+                             QThread::msleep(5);
+                         }
+                         ASSERT_TRUE(erase_out()) << "the first erase is out";
+                         EXPECT_FALSE(r.op()->writing()) << "no poll since";
+                         held.push_back(r.op()->holdsClose());
+                     });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "written");
     EXPECT_EQ(held, (std::vector<bool>{false, true}));

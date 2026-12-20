@@ -30,6 +30,10 @@ ApplicationWindow {
             if (!WriteGuard.writing)
                 root.writeAsked = ""
         }
+        function onRunningChanged() {
+            if (!WriteGuard.running)
+                root.writeAsked = ""
+        }
     }
     Binding {
         target: Bridge.operation

@@ -79,6 +79,7 @@ public:
     Q_INVOKABLE QString localPathOf(const QUrl& url) const;
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
+    const ecuio_session_t* sessionForTesting() const { return m_session; }
     uint32_t startFlagsForTesting() const { return m_startFlags.load(); }
     int startCandidateForTesting() const
     {
@@ -115,6 +116,8 @@ private:
     uint32_t m_sessions = 0;
     std::shared_ptr<std::atomic<uint32_t>> m_live =
         std::make_shared<std::atomic<uint32_t>>(0);
+    std::shared_ptr<std::atomic<bool>> m_startStop =
+        std::make_shared<std::atomic<bool>>(false);
     uint32_t m_copiesAsked = 0;
     uint32_t m_warned = 0;
     Post m_post;

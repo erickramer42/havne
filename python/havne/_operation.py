@@ -132,19 +132,23 @@ class _Ended(SystemExit):
         self.signum = signum
 
 
-def _any_running():
+def _stop_running():
+    """Asks each live session's run to stop (past a flash's first erase core
+    refuses); True when a run was going"""
+    going = False
     for h in list(_live.values()):
         try:
             s = _run_state(h)
         except Error:
             continue
         if s.generation != 0 and s.end == e.ECUIO_OPERATION_END_NONE:
-            return True
-    return False
+            going = True
+            _past_floor(h)
+    return going
 
 
 def _on_ending(signum, frame):
-    if _any_running():
+    if _stop_running():
         raise _Ended(signum)
     _ending_to_default()
     signal.raise_signal(signum)

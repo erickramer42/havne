@@ -1,10 +1,11 @@
 ### Fixed
-- Python: `SIGTERM` or Ctrl+Break during a flash's first erase no longer ends the process with the erase out; with a run going the signal raises `SystemExit`, and the session's close stops the run before the first erase or waits for the write past it. `SIGHUP` and `SIGQUIT` are held the same way.
-- `havne-cli`: a hang-up (a closed terminal, a dropped ssh session) or `SIGQUIT` during a write is held past the first erase as Ctrl+C is, and stops the run cleanly before it; a Ctrl+C in the moment before the first erase is sent now stops the run instead of holding it.
-- The app's Disconnect and window close ask core whether the first erase has gone, not the last poll, so one sent just after it is held.
+- Python: `SIGTERM` or Ctrl+Break during a flash's first erase no longer ends the process with the erase out; with a run going the signal asks it to stop and raises `SystemExit`, so a flash stops before its first erase and past it the session's close waits for the write. `SIGHUP` and `SIGQUIT` are held the same way.
+- `havne-cli`: a hang-up (a closed terminal, a dropped ssh session) or `SIGQUIT` during a write is held past the first erase as Ctrl+C is, and stops the run cleanly before it; a Ctrl+C after the phase turns to erasing but before the first erase is offered now stops the run instead of holding it.
+- The app's Disconnect and window close ask core whether the first erase has gone, not the last poll, so one sent just after it is held; one sent while a run is starting stops it.
 
 ### Changed
 - The app no longer offers "Disconnect anyway" or "Quit anyway" during a write past its first erase: the notice says the write runs to its end. Before the first erase, Disconnect and quitting cancel the run cleanly.
+- `havne-cli` takes a hang-up or `SIGQUIT` as it takes Ctrl+C in every command (a log, a stream or a sim ends as at Ctrl+C).
 
 ### Added
-- `ECUIO_OPERATION_CHECK_PAST_FLOOR`: set while a flash's first erase has been sent and its write isn't whole, read live.
+- `ECUIO_OPERATION_CHECK_PAST_FLOOR`: set, read live, while `ecuio_session_operation_cancel_clean` would refuse: from a flash's first erase until its write is whole.

@@ -428,6 +428,7 @@ bool OperationFlow::holdsClose()
 {
     if (m_starting) {
         m_cancelAsked = true;
+        m_startStop->store(true);
     }
     return m_session != nullptr && ecuio_session_operation_cancel_clean(
                                        m_session) == ECUIO_ERR_IN_USE;
@@ -496,6 +497,7 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
         QString::fromUtf8(o.id, static_cast<int>(strnlen(o.id, sizeof o.id)));
     m_starting = true;
     m_cancelAsked = false;
+    m_startStop->store(false);
     m_since.start();
     emit stateChanged();
     launch(ask, m_sessions);
@@ -521,10 +523,15 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
     ecuio_session_t* s = m_session;
     const QByteArray folder = OperationFlow::folder().toUtf8();
     const std::shared_ptr<std::atomic<uint32_t>> live = m_live;
+    const std::shared_ptr<std::atomic<bool>> stop = m_startStop;
     m_post(
-        [this, s, ask, flags, folder, live, session]() {
+        [this, s, ask, flags, folder, live, stop, session]() {
             if (live->load() != session) {
                 return QVariantMap{};
+            }
+            if (stop->load()) {
+                return QVariantMap{
+                    {QStringLiteral("rc"), static_cast<int>(ECUIO_ERR_CANCELED)}};
             }
             m_startThread.store(QThread::currentThreadId());
             QDir().mkpath(QString::fromUtf8(folder));
@@ -535,6 +542,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
                     ? ask.value(QStringLiteral("candidate")).toInt()
                     : -1);
             const ecuio_status_t rc = startOn(s, ask, sent, folder);
+            if (rc == ECUIO_OK && stop->load()) {
+                ecuio_session_operation_cancel_clean(s);
+            }
             return QVariantMap{
                 {QStringLiteral("rc"), static_cast<int>(rc)},
                 {QStringLiteral("words"),

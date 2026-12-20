@@ -78,11 +78,9 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_EQ(v.checks & kRan, kRan)
         << "a poll past the phases still learns each ran";
     EXPECT_EQ(ran, (std::vector<uint32_t>{0u, kRan})) << "sticky";
-    ASSERT_GE(floor.size(), 4u);
-    EXPECT_EQ(floor.front(), 0u) << "the key: no erase out yet";
-    EXPECT_EQ(floor.back(), 0u) << "the leave: the write is whole";
-    EXPECT_EQ(std::count(floor.begin(), floor.end(), kFloor), 3)
-        << "set from the first erase's sending: both erases and the check";
+    EXPECT_EQ(floor, (std::vector<uint32_t>{0u, kFloor, kFloor, 0u}))
+        << "the key, each erase from the first one's sending, the leave once "
+           "the write is whole";
     EXPECT_EQ(v.checks & kFloor, 0u) << "ended";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(count_routine(b, 0xFF00), 2u);
