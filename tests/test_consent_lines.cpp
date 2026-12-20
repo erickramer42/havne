@@ -607,10 +607,10 @@ TEST(ConsentLinesTest, EachUnlockStateHasItsOneSentence)
          "ECU 0x7E8: The module refused the seed for level 0x01: conditions "
          "not correct (0x22)"},
         {ECUIO_UNLOCK_ENDED, 0, 0,
-         "The unlock of level 0x01 ended before a key went",
-         "ECU 0x7E8: The unlock of level 0x01 ended before a key went"},
-        {ECUIO_UNLOCK_LOST, 0, 0, "Locked again, the session was lost",
-         "ECU 0x7E8: Locked again, the session was lost"},
+         "Canceled before the key was sent; level 0x01 was not unlocked",
+         "ECU 0x7E8: Canceled before the key was sent; level 0x01 was not unlocked"},
+        {ECUIO_UNLOCK_LOST, 0, 0, "Locked again; the module locks when a session ends",
+         "ECU 0x7E8: Locked again; the module locks when a session ends"},
         {ECUIO_UNLOCK_NO_LEVEL, 0, 0, "", ""},
         {ECUIO_UNLOCK_KEY_TOO_LONG, 0, 0, "", ""},
         {ECUIO_UNLOCK_BUSY, 0, 0, "", ""},
@@ -637,7 +637,7 @@ TEST(ConsentLinesTest, EachUnlockStateHasItsOneSentence)
 
     ecuio_channel_conversation_t r{};
     r.unlock = ECUIO_UNLOCK_LOST;
-    const std::string want = "Locked again, the session was lost";
+    const std::string want = "Locked again; the module locks when a session ends";
     size_t n = 0;
     EXPECT_EQ(ecuio_unlock_line(&r, ECUIO_UNLOCK_LINE_STATE, nullptr, 0, &n),
               ECUIO_OK);

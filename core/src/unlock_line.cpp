@@ -51,10 +51,10 @@ std::string ending(const ecuio_channel_conversation_t& r)
     case ECUIO_UNLOCK_ENDED:
         return r.nrc != 0 ? "The module refused the seed for level " + level +
                                 ": " + phrase(r.nrc)
-                          : "The unlock of level " + level +
-                                " ended before a key went";
+                          : "Canceled before the key was sent; level " +
+                                level + " was not unlocked";
     case ECUIO_UNLOCK_LOST:
-        return "Locked again, the session was lost";
+        return "Locked again; the module locks when a session ends";
     default:
         return {};
     }

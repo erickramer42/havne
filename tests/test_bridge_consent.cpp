@@ -85,7 +85,7 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
     EXPECT_EQ(said(ECUIO_UNLOCK_UNLOCKED, 3, 0),
               "ECU 0x7E8: Unlocked, level 0x01");
     EXPECT_EQ(said(ECUIO_UNLOCK_LOST, 3, 0),
-              "ECU 0x7E8: Locked again, the session was lost");
+              "ECU 0x7E8: Locked again; the module locks when a session ends");
 #if defined(_WIN32) || defined(__linux__)
     {
         const auto keys = [](const std::string& json, QStringList* classes) {

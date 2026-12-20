@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -668,6 +669,9 @@ TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
 
     CopyAnswer a = copyAnswerOf(op, [&]() { op->verifyCopy(name); });
     EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_TRUE(a.words.contains(
+        QRegularExpression(QStringLiteral("^Sound: .*\\. Image [0-9a-f]{8}$"))))
+        << a.words.toStdString();
 
     QTemporaryDir out;
     const QUrl to = QUrl::fromLocalFile(out.filePath(QStringLiteral("kept")));
