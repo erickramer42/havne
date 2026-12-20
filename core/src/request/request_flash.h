@@ -311,7 +311,7 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
 inline bool module_answered(const plan& p, const run& r)
 {
     for (size_t i = 0; i < p.idents.size(); ++i) {
-        if (r.ident_size[i] > 0) {
+        if (!p.idents[i].values.empty() && r.ident_size[i] > 0) {
             return true;
         }
     }

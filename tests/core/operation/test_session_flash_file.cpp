@@ -156,12 +156,18 @@ CASE_ROW(flash_file, a_plan_with_no_image_flashes_a_file, b)
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
 }
 
-ecuio_operation_state_t held_file_flashed_again(Bench& b, bool boot_answers)
+Flash boot_bound()
 {
     Flash f = sim_flash();
     bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D220", "role": "hardware", "boot": true}])";
+    return f;
+}
+
+ecuio_operation_state_t held_file_flashed_again(Bench& b, bool boot_answers,
+                                                const Flash& f = boot_bound())
+{
     arm(b, silent());
     EXPECT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     const Bytes tune = a_tune();
@@ -197,6 +203,19 @@ CASE_ROW(flash_file, a_held_file_flash_with_its_boot_id_unread_is_unchecked,
     const ecuio_operation_state_t v = held_file_flashed_again(b, false);
     EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
         << "no id compared on the module: the file is written unchecked";
+}
+
+CASE_ROW(flash_file, a_boot_id_with_no_listed_value_compares_nothing, b)
+{
+    Flash f = sim_flash();
+    bound(f, "D221", "4841564E4553494D2D53572D30303031");
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D221", "role": "software"}, )"
+                 R"({"did": "D220", "role": "software", "boot": true}])";
+    const ecuio_operation_state_t v = held_file_flashed_again(b, true, f);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "the bootloader answered an id no list holds: placed by the "
+           "journal alone, the file is written unchecked";
 }
 
 CASE_ROW(flash_file, a_file_and_your_own_restore_go_together_each_by_its_hash,
