@@ -182,8 +182,6 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
 
 
 def press_ctrl_c(monkeypatch, phase=None, fresh=None):
-    """A Ctrl+C raised from wait()'s state read at phase, a real one while
-    the stop or close is held, and with fresh a real one at that phase"""
     from havne import _operation
 
     state, floor, short = (_operation.Operation.state, _operation._past_floor,
@@ -224,8 +222,6 @@ QUESTION = {"flash": "helper,bare", "plugin": "closing", "ECUIO_FAKE_KERNEL": "1
 
 @contextlib.contextmanager
 def asking(kit, key_off_ms=None):
-    """A session on the plan whose close asks for the ignition off; the
-    fake's key goes off key_off_ms after the first ask, never with None"""
     if key_off_ms is None:
         kit["env"].delenv("ECUIO_FAKE_KEY_OFF_MS", raising=False)
     with fake(kit, **QUESTION, **({} if key_off_ms is None
