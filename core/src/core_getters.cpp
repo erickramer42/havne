@@ -273,6 +273,26 @@ ecuio_status_t ecuio_session_get_module_codes(const ecuio_session_t* session,
     return ECUIO_OK;
 }
 
+static ecuio_status_t readable_channel(ecuio_session_t* session,
+                                       uint32_t channel)
+{
+    uint32_t count = 0;
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        count = session->support_count;
+    }
+    if (channel >= count || channel >= ECUIO_MAX_CHANNELS) {
+        ecuio_detail_set("channel %u: the session has %u modules",
+                         static_cast<unsigned>(channel),
+                         static_cast<unsigned>(count));
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (ecuio_module_part_written(session, channel)) {
+        return ecuio_refuse_part_written(session, channel);
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t ecuio_session_read_module_codes(ecuio_session_t* session,
                                                uint32_t channel,
                                                uint8_t status_mask,
@@ -289,19 +309,9 @@ ecuio_status_t ecuio_session_read_module_codes(ecuio_session_t* session,
                          "module's codes");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    uint32_t count = 0;
-    {
-        std::lock_guard<std::mutex> lock(session->support_mutex);
-        count = session->support_count;
-    }
-    if (channel >= count || channel >= ECUIO_MAX_CHANNELS) {
-        ecuio_detail_set("channel %u: the session has %u modules",
-                         static_cast<unsigned>(channel),
-                         static_cast<unsigned>(count));
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (ecuio_module_part_written(session, channel)) {
-        return ecuio_refuse_part_written(session, channel);
+    if (const ecuio_status_t st = readable_channel(session, channel);
+        st != ECUIO_OK) {
+        return st;
     }
     std::lock_guard<std::mutex> lock(session->codes.mutex);
     const uint32_t id = ++session->codes.asked[channel];
@@ -321,19 +331,9 @@ ecuio_status_t ecuio_session_read_diagnostics_channel(ecuio_session_t* session,
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
-    uint32_t count = 0;
-    {
-        std::lock_guard<std::mutex> lock(session->support_mutex);
-        count = session->support_count;
-    }
-    if (channel >= count || channel >= ECUIO_MAX_CHANNELS) {
-        ecuio_detail_set("channel %u: the session has %u modules",
-                         static_cast<unsigned>(channel),
-                         static_cast<unsigned>(count));
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (ecuio_module_part_written(session, channel)) {
-        return ecuio_refuse_part_written(session, channel);
+    if (const ecuio_status_t st = readable_channel(session, channel);
+        st != ECUIO_OK) {
+        return st;
     }
     session->codes.diag_channels.fetch_or(1u << channel);
     return ECUIO_OK;

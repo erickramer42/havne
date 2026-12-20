@@ -677,14 +677,8 @@ ecuio_pass worker_state::pass()
 
 bool worker_state::rest()
 {
-    if (h.backoff_ms == 0) {
-        return false;
-    }
-    if (backoff_sleep(t, h.backoff_ms)) {
-        return true;
-    }
-    h.backoff_ms = link_backoff_next(h.backoff_ms);
-    return false;
+    return ecuio_backoff_rest(
+        h, [this](uint32_t ms) { return backoff_sleep(t, ms); });
 }
 
 } // namespace

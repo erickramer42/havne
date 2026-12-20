@@ -33,6 +33,18 @@ struct ecuio_worker_turn {
     {}
 };
 
+template <class Sleep> bool ecuio_backoff_rest(link_health& h, Sleep sleep)
+{
+    if (h.backoff_ms == 0) {
+        return false;
+    }
+    if (sleep(h.backoff_ms)) {
+        return true;
+    }
+    h.backoff_ms = link_backoff_next(h.backoff_ms);
+    return false;
+}
+
 template <class W> void ecuio_turn_begin(W& w)
 {
     if (!w.requests) {
