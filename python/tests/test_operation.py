@@ -371,6 +371,7 @@ def reached(s):
 def send():
     while not reached(run.state()):
         time.sleep(0.01)
+    threading.Thread(target=time.sleep, args=(4,), daemon=False).start()
     signal.raise_signal(getattr(signal, stop))
 threading.Thread(target=send, daemon=True).start()
 run.wait(60)
