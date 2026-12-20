@@ -12,13 +12,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
-#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QThread>
 
 #include <utility>
 
 #include "bridge/sessionbridge.h"
+#include "ecuio/dump.h"
 #include "bridge_support.h"
 
 #ifdef _WIN32
@@ -669,9 +669,21 @@ TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
 
     CopyAnswer a = copyAnswerOf(op, [&]() { op->verifyCopy(name); });
     EXPECT_TRUE(a.ok) << a.words.toStdString();
-    EXPECT_TRUE(a.words.contains(
-        QRegularExpression(QStringLiteral("^Sound: .*\\. Image [0-9a-f]{8}$"))))
-        << a.words.toStdString();
+    {
+        const QByteArray path =
+            QDir(OperationFlow::folder()).filePath(name).toUtf8();
+        ecuio_dump_t* d = nullptr;
+        ASSERT_EQ(ecuio_dump_open(path.constData(), &d), ECUIO_OK);
+        ecuio_dump_info_t info{};
+        info.struct_size = sizeof info;
+        ASSERT_EQ(ecuio_dump_get_info(d, &info), ECUIO_OK);
+        ecuio_dump_close(d);
+        const QByteArray image(reinterpret_cast<const char*>(info.image_sha256),
+                               32);
+        EXPECT_TRUE(a.words.endsWith(QStringLiteral(". Image ") +
+                                     QString::fromLatin1(image.toHex())))
+            << a.words.toStdString();
+    }
 
     QTemporaryDir out;
     const QUrl to = QUrl::fromLocalFile(out.filePath(QStringLiteral("kept")));

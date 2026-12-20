@@ -607,8 +607,8 @@ TEST(ConsentLinesTest, EachUnlockStateHasItsOneSentence)
          "ECU 0x7E8: The module refused the seed for level 0x01: conditions "
          "not correct (0x22)"},
         {ECUIO_UNLOCK_ENDED, 0, 0,
-         "Canceled before the key was sent; level 0x01 was not unlocked",
-         "ECU 0x7E8: Canceled before the key was sent; level 0x01 was not unlocked"},
+         "Stopped before the key was sent; level 0x01 was not unlocked",
+         "ECU 0x7E8: Stopped before the key was sent; level 0x01 was not unlocked"},
         {ECUIO_UNLOCK_LOST, 0, 0, "Locked again; the module locks when a session ends",
          "ECU 0x7E8: Locked again; the module locks when a session ends"},
         {ECUIO_UNLOCK_NO_LEVEL, 0, 0, "", ""},

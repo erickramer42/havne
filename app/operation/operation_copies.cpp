@@ -52,10 +52,10 @@ CopyAnswer verifyAt(const QByteArray& path)
     ecuio_dump_info_t info{};
     info.struct_size = sizeof info;
     if (a.ok && ecuio_dump_get_info(d, &info) == ECUIO_OK) {
-        const QByteArray head(reinterpret_cast<const char*>(info.image_sha256),
-                              4);
+        const QByteArray image(
+            reinterpret_cast<const char*>(info.image_sha256), 32);
         a.words += QStringLiteral(". Image %1")
-                       .arg(QString::fromLatin1(head.toHex()));
+                       .arg(QString::fromLatin1(image.toHex()));
     }
     a.name = QString::fromUtf8(given);
     ecuio_dump_close(d);
