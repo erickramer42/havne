@@ -470,11 +470,13 @@ def ci_build(paths):
 
 SAFETY = re.compile(
     r"^(core/src/(.*(flash|recovery)|operation/|plugin/plugin_operation|request/request_operation"
-    r"|core_operation|dump_)|verification/tla/|cli/operation/(operation_run|cmd_dump)|cli/[^/]+/write_)")
+    r"|core_operation|dump_|consent_|core_consent\.|security_|unlock_line|journal_list)"
+    r"|core/include/ecuio/(operation|dump)\.h$|verification/tla/|cli/operation/(operation_run|cmd_dump)"
+    r"|cli/[^/]+/write_)")
 
 
 def ci_safety(paths):
-    """yes|no: whether a change touches dump or flash code"""
+    """yes|no: whether a change touches dump, flash, consent, security-store or unlock code"""
     return "yes" if any(SAFETY.match(p) for p in paths) else "no"
 
 
@@ -577,6 +579,14 @@ def selftest():
         (["verification/tla/FlashSequence.tla"], "yes"),
         (["cli/operation/operation_run.cpp"], "yes"),
         (["cli/operation/cmd_dump.cpp"], "yes"),
+        (["core/src/consent_store.cpp"], "yes"),
+        (["core/src/core_consent.cpp"], "yes"),
+        (["core/src/security_store_owner.h"], "yes"),
+        (["core/src/unlock_line.cpp"], "yes"),
+        (["core/src/journal_list.cpp"], "yes"),
+        (["core/include/ecuio/operation.h"], "yes"),
+        (["core/include/ecuio/dump.h"], "yes"),
+        (["core/include/ecuio/dump_stream.h", "core/src/consented.cpp"], "no"),
         (["docs/ci.md", "cli/x/write_y.cpp"], "yes"),
         (["core/src/candump.h", "core/src/sim/sim.cpp", "docs/adr/0072-flash.md"], "no"),
         ([".github/workflows/ci.yml"], "no"),

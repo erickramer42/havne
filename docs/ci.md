@@ -19,7 +19,7 @@ jobs (`ci-fast` and `ci-result` skip on it); marking it ready runs the rest. Lab
 
 - `safety` or `abi` add `core-sanitizers` (and `diff-coverage` on its line
   counts), `core-tsan`, `fuzz`, `macos-build` (when `own_mac` is yes) and `android-build`;
-  `safety` alone adds `tla` and `mutation-gate`, as does a diff in dump or flash code (`verify_scope.py ci`'s
+  `safety` alone adds `tla` and `mutation-gate`, as does a diff in dump, flash, consent, security-store or unlock code (`verify_scope.py ci`'s
   `safety`) with the sanitizers and tsan; `perf` or `safety` add `win-load`.
 - `build-vs`, `win-coverage`, `ios-simulator-smoke`, `win-cross`, `linux-appimage`,
   `linux-packages`, `macos-app` and `ios-build` never run on a PR: main's push,

@@ -3,7 +3,7 @@ name: CI
 # A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
 # fuzz, macos-build (when the diff reaches platform code) and Android. A label
 # added after the push starts no run; the next push or ready_for_review reads it.
-# A diff that touches dump or flash code (verify_scope.py's SAFETY) runs tla,
+# A diff that touches dump, flash, consent, security-store or unlock code (verify_scope.py's SAFETY) runs tla,
 # mutation-gate, the sanitizers, tsan and diff-coverage with no label.
 # build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
 # app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
@@ -244,7 +244,7 @@ jobs:
           echo "tidy=$tidy" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "safety=$safety" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, dump or flash code: $safety" >> "$GITHUB_STEP_SUMMARY"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash

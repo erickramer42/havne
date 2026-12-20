@@ -1,5 +1,5 @@
 ### Changed
-- CI runs `tla`, `mutation-gate`, the sanitizers, tsan and `diff-coverage` on a pull request whose diff touches dump or flash code, label or not, and `tla` in a merge-queue group.
+- CI runs `tla`, `mutation-gate`, the sanitizers, tsan and `diff-coverage` on a pull request whose diff touches dump, flash, consent, security-store or unlock code, label or not, and `tla` in a merge-queue group.
 - A train carrying a safety pull request runs the mutation gate over the train's lines, and `train.sh land` requires `mutation-gate`, `mutation-judge`, `abi`, `core-tsan` and `diff-coverage` to pass.
 - `mutation-judge` fails when none of the planned lines was judged; `mut_suite_map.py check` fails on a mapped file the tree lacks.
 - A change to `README.md`, `docs/user-guide.md`, `docs/plugins.md` or `docs/reference/` runs `core-and-tests`, so the how-to blocks and the generated reference pages are checked against the code.
