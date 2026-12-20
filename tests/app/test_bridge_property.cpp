@@ -105,8 +105,7 @@ QString connectAndDisconnectEnd(const World& w)
 {
     static const QStringList bounded = {
         QStringLiteral("Connect"), QStringLiteral("Consent allow"),
-        QStringLiteral("Consent decline"), QStringLiteral("Disconnect"),
-        QStringLiteral("Write leave")};
+        QStringLiteral("Consent decline"), QStringLiteral("Disconnect")};
     if (w.overran.isEmpty() || !bounded.contains(w.overran)) {
         return {};
     }

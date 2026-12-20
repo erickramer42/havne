@@ -16,6 +16,7 @@
 #include <QThread>
 
 #include <utility>
+#include <vector>
 
 #include "bridge/sessionbridge.h"
 #include "bridge_support.h"
@@ -342,6 +343,34 @@ TEST(BridgeTest, AFlashCanceledBeforeItsFirstEraseEndsCleanAndHoldsNothing)
     EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
 }
 
+TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "100");
+    QObject scope;
+    std::vector<bool> held;
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (ok && held.empty()) {
+                             held.push_back(r.op()->holdsClose());
+                         }
+                     });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "canceled");
+    EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (held.size() == 1 && r.op()->writing()) {
+            held.push_back(r.op()->holdsClose());
+        }
+    });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "written");
+    EXPECT_EQ(held, (std::vector<bool>{false, true}));
+}
+
 TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
 {
     Running r;
@@ -478,7 +507,8 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
         if (!startSeen && r.op()->running()) {
             startSeen = true;
-            EXPECT_TRUE(r.op()->writing()) << "a flash's start asks first";
+            EXPECT_FALSE(r.op()->writing())
+                << "a flash's start holds no close before its first erase";
         }
         if (!askedWriting && r.op()->state().value("phase").toString() ==
                                  QLatin1String("writing")) {

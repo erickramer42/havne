@@ -674,18 +674,17 @@ TestCase {
         verify(!band.shown)
     }
 
-    function test_theWriteQuestionKeepsWritingByDefault() {
+    function test_theWriteNoticeOffersNoWayToLeave() {
         const q = createTemporaryObject(questionMaker, testCase.parent, { quitting: false })
         verify(find(q, "writeKeep").focus)
-        compare(find(q, "writeLeave").text, "Disconnect anyway")
+        verify(find(q, "writeQuestionText").text.indexOf("Disconnect once it has ended") >= 0)
         q.quitting = true
-        compare(find(q, "writeLeave").text, "Quit anyway")
+        verify(find(q, "writeQuestionText").text.indexOf("Quit once it has ended") >= 0)
+        compare(findChild(q, "writeLeave"), null, "no way to leave past the first erase")
         spy.target = q
         spy.signalName = "keepChosen"
         find(q, "writeKeep").clicked()
         compare(spy.count, 1)
-        waitForPolish(q)
-        verify(within(find(q, "writeLeave"), q), "both fit 320 px")
     }
 
     function test_eachDisconnectAsksWhileWriting_data() {
@@ -723,9 +722,10 @@ TestCase {
         main.close()
         verify(main.visible, "the window stays")
         compare(main.writeAsked, "quit")
-        compare(find(main.contentItem, "writeLeave").text, "Quit anyway")
+        main.close()
+        verify(main.visible, "a second close is held too")
         WriteGuard.writing = false
-        compare(main.writeAsked, "", "the question closes once the write ends")
+        compare(main.writeAsked, "", "the notice closes once the write ends")
         main.close()
         verify(!main.visible, "no write: the window closes")
     }

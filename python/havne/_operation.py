@@ -92,16 +92,9 @@ def _running(handle):
     return _run_state(handle).end == e.ECUIO_OPERATION_END_NONE
 
 
-_WRITE_PHASES = (e.ECUIO_OPERATION_PHASE_ERASING, e.ECUIO_OPERATION_PHASE_WRITING,
-                 e.ECUIO_OPERATION_PHASE_VERIFYING)
-
-
 def _seen_past_floor(handle):
-    """A flash past its first erase, read without asking the run to stop:
-    erasing starts before the first erase goes out, so the erase's answer
-    says it"""
-    s = _run_state(handle)
-    return s.phase in _WRITE_PHASES and bool(s.checks & e.ECUIO_OPERATION_CHECK_ERASED)
+    """A flash past its first erase, read without asking the run to stop"""
+    return bool(_run_state(handle).checks & e.ECUIO_OPERATION_CHECK_PAST_FLOOR)
 
 
 def _short_of_question(handle):
@@ -122,33 +115,36 @@ def _say_held(before, stacklevel):
                            registry={})
 
 
-_ENDING = tuple(getattr(signal, n) for n in ("SIGTERM", "SIGBREAK") if hasattr(signal, n))
+_ENDING = tuple(getattr(signal, n) for n in ("SIGTERM", "SIGBREAK", "SIGHUP", "SIGQUIT")
+                if hasattr(signal, n))
 _live = {}
 
 
 class _Ended(SystemExit):
-    """A terminate signal (SIGTERM, Windows' Ctrl+Break) taken while a
-    flash is past its first erase, raised so that the session's close
-    holds the write; the exit code 128 and the signal's number, as a shell
-    gives a signal's end"""
+    """A terminate signal (SIGTERM, SIGHUP, SIGQUIT, Windows' Ctrl+Break)
+    taken while a run goes, raised so that the session's close stops the
+    run before a flash's first erase and holds the write to its end past
+    it; the exit code 128 and the signal's number, as a shell gives a
+    signal's end"""
 
     def __init__(self, signum):
         super().__init__(128 + signum)
         self.signum = signum
 
 
-def _any_past_floor():
+def _any_running():
     for h in list(_live.values()):
         try:
-            if _seen_past_floor(h):
-                return True
+            s = _run_state(h)
         except Error:
-            pass
+            continue
+        if s.generation != 0 and s.end == e.ECUIO_OPERATION_END_NONE:
+            return True
     return False
 
 
 def _on_ending(signum, frame):
-    if _any_past_floor():
+    if _any_running():
         raise _Ended(signum)
     _ending_to_default()
     signal.raise_signal(signum)
@@ -163,8 +159,8 @@ def _ending_to_default():
 
 def own_session(handle):
     """A live session: the terminate signals' default, where it stands,
-    becomes a handler that ends the process as before unless a flash is
-    past its first erase, then raises _Ended for the hold Ctrl+C gets"""
+    becomes a handler that ends the process as before unless a run goes,
+    then raises _Ended for the session's close"""
     _live[id(handle)] = handle
     if threading.current_thread() is threading.main_thread():
         for n in _ENDING:
@@ -330,10 +326,10 @@ class Operation:
         it: a WriteHeldWarning says so, the run goes on through its
         ignition-off question and close (a fresh Ctrl+C at the question
         stops it, as in havne-cli), and the raise comes at the run's end.
-        A terminate signal (SIGTERM, Windows' Ctrl+Break) ends the process
-        as before; past the first erase it raises SystemExit (128 and the
-        signal's number) instead, and the session's close holds the write
-        to its end"""
+        A terminate signal (SIGTERM, SIGHUP, SIGQUIT, Windows' Ctrl+Break)
+        raises SystemExit (128 and the signal's number) while the run goes:
+        the session's close stops the run before the first erase, and
+        holds the write to its end past it"""
         try:
             return self._until_end(timeout_s, poll_s)
         except (KeyboardInterrupt, TimeoutError) as why:

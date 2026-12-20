@@ -36,7 +36,6 @@ inline int weightOf(const char* feature, const World& w)
                                                    {"Consent decline", 1},
                                                    {"Close", 1},
                                                    {"Consent review", 1},
-                                                   {"Write leave", 1},
                                                    {"Cancel", 1},
                                                    {"fake: time passes", 1},
                                                    {"Read", 2}};

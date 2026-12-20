@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE QVariantList confirmFor(int index, const QString& kind) const;
     Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
     Q_INVOKABLE QVariantMap cancel();
+    Q_INVOKABLE bool holdsClose();
     Q_INVOKABLE void refreshCopies();
     Q_INVOKABLE void refreshJournals();
     Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);
@@ -133,7 +134,6 @@ private:
     QElapsedTimer m_since;
     bool m_running = false;
     bool m_starting = false;
-    bool m_startWrites = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
     std::atomic<uint32_t> m_startFlags{0};

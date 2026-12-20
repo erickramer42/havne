@@ -5,8 +5,12 @@ QtObject {
     property bool writing: Bridge.operation.writing
     signal asked(bool quitting)
 
+    function holds() {
+        return writing || Bridge.operation.holdsClose()
+    }
+
     function disconnect() {
-        if (writing)
+        if (holds())
             asked(false)
         else
             Bridge.disconnectSession()

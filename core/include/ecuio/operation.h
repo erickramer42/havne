@@ -162,6 +162,8 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_READ_BACK          0x400000u
 #define ECUIO_OPERATION_CHECK_ERASED 0x800000u
 #define ECUIO_OPERATION_CHECK_WROTE  0x1000000u
+/* trap: live, not the last step's: set while _cancel_clean would refuse */
+#define ECUIO_OPERATION_CHECK_PAST_FLOOR 0x2000000u
 
 #define ECUIO_OPERATION_CODE_CLEARED      1u
 #define ECUIO_OPERATION_CODE_LEFT         2u

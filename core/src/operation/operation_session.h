@@ -267,6 +267,13 @@ inline bool flash_past_floor(const session_run& o)
            (flash_erase_out(o.f) || (o.f.asked && flash_moves_floor(o.f)));
 }
 
+inline bool refuses_cancel(const session_run& o)
+{
+    const uint8_t stage = o.stage.load(std::memory_order_acquire);
+    return (stage == kStageArmed || stage == kStageRunning) &&
+           o.gate.load(std::memory_order_acquire) == kGatePassed;
+}
+
 inline bool flash_journal_goes_back(const session_run& o)
 {
     return o.recover && o.p != nullptr && o.p->has_flash &&

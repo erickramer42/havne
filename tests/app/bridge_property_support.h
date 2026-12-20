@@ -309,20 +309,14 @@ inline std::vector<Action> sessionActions()
              w.wait([&]() { return !asking(w) && !w.bridge.connecting(); },
                     kConnectMs);
          }},
-        {"Disconnect", "disconnectButton",
-         [](const World& w) { return connected(w) && !w.op()->writing(); },
+        {"Disconnect", "disconnectButton", connected,
          [](World& w) {
+             if (w.op()->writing() || w.op()->holdsClose()) {
+                 return;
+             }
              w.bridge.disconnectSession();
              w.wait([&]() { return idle(w) && !w.bridge.disconnecting(); },
                     kConnectMs);
-             w.kind.clear();
-         }},
-        {"Write leave", "writeLeave",
-         [](const World& w) { return w.op()->writing(); },
-         [](World& w) {
-             w.bridge.disconnectSession();
-             w.wait([&]() { return idle(w) && !w.bridge.disconnecting(); },
-                    kRunMs);
              w.kind.clear();
          }},
         {"Read", "readAgain",

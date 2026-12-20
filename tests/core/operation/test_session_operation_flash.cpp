@@ -49,12 +49,19 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     std::vector<ecuio_operation::journal_found> at_erase;
     std::vector<uint32_t> ran;
+    std::vector<uint32_t> floor;
     constexpr uint32_t kRan =
         ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE;
+    constexpr uint32_t kFloor = ECUIO_OPERATION_CHECK_PAST_FLOOR;
     b.script = [&](const Bytes& q, size_t, Answer*) {
         if (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00) {
             at_erase.push_back(journal_of(b));
             ran.push_back(b.state().checks & kRan);
+        }
+        if ((q.size() > 2 && q[0] == 0x27) ||
+            (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF) ||
+            (q.size() == 2 && q[0] == 0x11)) {
+            floor.push_back(b.state().checks & kFloor);
         }
         return false;
     };
@@ -71,6 +78,12 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_EQ(v.checks & kRan, kRan)
         << "a poll past the phases still learns each ran";
     EXPECT_EQ(ran, (std::vector<uint32_t>{0u, kRan})) << "sticky";
+    ASSERT_GE(floor.size(), 4u);
+    EXPECT_EQ(floor.front(), 0u) << "the key: no erase out yet";
+    EXPECT_EQ(floor.back(), 0u) << "the leave: the write is whole";
+    EXPECT_EQ(std::count(floor.begin(), floor.end(), kFloor), 3)
+        << "set from the first erase's sending: both erases and the check";
+    EXPECT_EQ(v.checks & kFloor, 0u) << "ended";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(count_routine(b, 0xFF00), 2u);
     EXPECT_EQ(count_routine(b, 0xFF01), 1u);
