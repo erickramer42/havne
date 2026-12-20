@@ -209,14 +209,15 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     case cli::WriteKind::flash_file:
         r.flags |= a.own ? ECUIO_OPERATION_OWN_RESTORE : 0u;
         return ecuio_session_operation_flash_file(
-            session, &r, folder, a.file, cli::lower_hex(a.images[0]).c_str());
+            session, &r, folder, a.file, cli::lower_hex(a.images[0]).c_str(),
+            a.own_file, a.own_file != nullptr ? a.own_sha.c_str() : nullptr);
     case cli::WriteKind::recover:
         r.flags |= ECUIO_OPERATION_RECOVER;
         return ecuio_session_operation_start_from(session, &r, folder, nullptr);
     case cli::WriteKind::restore_raw:
-        r.flags |= ECUIO_OPERATION_RAW_IMAGE;
-        return ecuio_session_operation_restore(session, &r, folder, a.raw,
-                                               nullptr);
+        return ecuio_session_operation_flash_file(
+            session, &r, folder, a.raw, cli::lower_hex(a.images[0]).c_str(),
+            nullptr, nullptr);
     default:
         return ecuio_session_operation_restore(session, &r, folder, a.copy,
                                                nullptr);

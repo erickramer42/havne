@@ -22,6 +22,7 @@ Rectangle {
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
+    property string pickedSha: ""
     property string pickedLabel: ""
     property var candidates: []
     property var vehicles: ({})
@@ -95,7 +96,7 @@ Rectangle {
     readonly property bool planImageShown: picksImage && plan.restoreOnly !== true && (source === null || source.key === "plan")
     readonly property bool sourceReady: !needsSource || planImageShown
                                         || (pickedLabel !== "" && source !== null && source.label === pickedLabel
-                                            && (source.key !== "file" || pickedFile !== ""))
+                                            && (source.key !== "file" || (pickedFile !== "" && pickedSha !== "")))
     readonly property bool asking: !running && !done && refusal === ""
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
@@ -135,11 +136,13 @@ Rectangle {
         if (ownFile) {
             a.kind = "flash_file"
             a.image = pickedFile
+            a.sha256 = pickedSha
         } else if (needsSource && source !== null && source.key !== "plan") {
             if (source.key === "file") {
                 a.kind = recovering ? "recover" : "restore_file"
                 a.raw = recovering
                 a.image = pickedFile
+                a.sha256 = pickedSha
             } else {
                 a.image = source.name
             }
@@ -276,7 +279,9 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 elide: Text.ElideMiddle
-                text: root.pickedFile !== "" ? root.pickedFile : qsTr("No file chosen")
+                text: root.pickedFile === "" ? qsTr("No file chosen")
+                      : root.pickedSha === "" ? qsTr("%1 · reading its SHA-256").arg(root.pickedFile)
+                      : qsTr("%1 · SHA-256 %2").arg(root.pickedFile).arg(root.pickedSha)
                 color: Theme.textDim
             }
         }

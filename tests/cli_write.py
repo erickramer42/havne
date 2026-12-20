@@ -303,7 +303,7 @@ def changed_file(c, command, extra):
 def raw_case(c):
     for command, extra, kind in (
             ("restore", ["--raw", c.raw], "restore_raw"),
-            ("flash", ["--file", c.raw], "flash_file")):
+            ("flash", ["--file", c.raw, "--own-restore", c.raw], "flash_file")):
         code, rows, err = c.write(command, extra + ["--image", sha_of(c.raw)])
         w = ended(rows)
         lines = [r.get("line") for r in of_type(rows, "confirm")]
@@ -645,8 +645,6 @@ def refusals_case(c):
     sha = ["--image", sha_of(c.raw)]
     for command, extra, words in (
             ("flash", ["--file", c.raw], "flash --file needs the file's SHA-256"),
-            ("flash", ["--file", c.raw] + sha + ["--own-restore", c.raw],
-             "--own-restore takes no file"),
             ("flash", ["--raw", c.raw] + sha, "flash names your file with --file"),
             ("restore", ["--file", c.raw] + sha, "--file is flash's")):
         code, rows, err = c.write(command, extra)

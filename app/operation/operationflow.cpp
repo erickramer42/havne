@@ -12,7 +12,6 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
-#include <QFile>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
@@ -227,12 +226,12 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
     return flags;
 }
 
-QByteArray sha256Of(const QString& path)
+bool fileAsk(const QString& kind, const QVariantMap& ask)
 {
-    QFile f(path);
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    return f.open(QIODevice::ReadOnly) && h.addData(&f) ? h.result().toHex()
-                                                        : QByteArray();
+    return kind == QLatin1String("flash_file") ||
+           kind == QLatin1String("restore_file") ||
+           (kind == QLatin1String("recover") &&
+            ask.value(QStringLiteral("raw")).toBool());
 }
 
 ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
@@ -251,19 +250,19 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
     if (kind == QLatin1String("dump")) {
         return ecuio_session_operation_start(s, &r, folder.constData());
     }
+    if (fileAsk(kind, ask)) {
+        const QByteArray sha =
+            ask.value(QStringLiteral("sha256")).toString().toLatin1();
+        return ecuio_session_operation_flash_file(
+            s, &r, folder.constData(), image.constData(), sha.constData(),
+            nullptr, nullptr);
+    }
     if (kind == QLatin1String("recover")) {
         return image.isEmpty()
                    ? ecuio_session_operation_start_from(
                          s, &r, folder.constData(), nullptr)
                    : ecuio_session_operation_restore(
                          s, &r, folder.constData(), image.constData(), nullptr);
-    }
-    if (kind == QLatin1String("flash_file")) {
-        const QByteArray sha =
-            sha256Of(ask.value(QStringLiteral("image")).toString());
-        return ecuio_session_operation_flash_file(s, &r, folder.constData(),
-                                                  image.constData(),
-                                                  sha.constData());
     }
     if (kind == QLatin1String("flash")) {
         return ecuio_session_operation_start_from(

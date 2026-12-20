@@ -30,6 +30,12 @@ struct restore_source {
     ident_expect expect;
     bool car = false; /* unmatched, the run ends before the floor */
     bool flash = false;
+    std::string own_sha;
+};
+
+struct file_names {
+    const char* sha256 = nullptr;
+    const char* own_sha256 = nullptr;
 };
 
 /* noun opens the words: "the image", "your restore file" */
@@ -47,7 +53,8 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
                                 bool recover, restore_source* src);
 
-ecuio_status_t file_named(const char* sha256, restore_source* src);
+std::string lower_hex(const char* hex);
+ecuio_status_t file_named(const file_names* named, restore_source* src);
 
 bool car_link(const ecuio_session* s);
 

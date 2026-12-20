@@ -151,17 +151,23 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
     return ECUIO_OK;
 }
 
-ecuio_status_t file_named(const char* sha256, restore_source* src)
+std::string lower_hex(const char* hex)
 {
-    if (sha256 == nullptr) {
+    std::string out = hex != nullptr ? hex : "";
+    for (char& c : out) {
+        c = c >= 'A' && c <= 'F' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    return out;
+}
+
+ecuio_status_t file_named(const file_names* named, restore_source* src)
+{
+    if (named == nullptr) {
         return ECUIO_OK;
     }
     src->flash = true;
-    std::string named = sha256;
-    for (char& c : named) {
-        c = c >= 'A' && c <= 'F' ? static_cast<char>(c - 'A' + 'a') : c;
-    }
-    if (named != src->name) {
+    src->own_sha = lower_hex(named->own_sha256);
+    if (lower_hex(named->sha256) != src->name) {
         *src = restore_source{};
         return refuse("the file's SHA-256 isn't the one named: it changed "
                       "after it was picked, and nothing was sent");
@@ -178,11 +184,13 @@ bool car_link(const ecuio_session* s)
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
                                 bool recover, restore_source* src)
 {
-    if (recover) {
-        return ECUIO_OK;
+    if (src->raw && !src->flash && !src->journal_file && car_link(s)) {
+        ecuio_detail_set("a raw image reaches a car's bus only held to the "
+                         "SHA-256 its person gave: flash the file by its "
+                         "path and SHA-256");
+        return ECUIO_ERR_NOT_IMPLEMENTED;
     }
-    if (src->raw) {
-        src->checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;
+    if (recover || src->raw) {
         return ECUIO_OK;
     }
     src->car = car_link(s);

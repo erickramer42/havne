@@ -1,9 +1,9 @@
 ### Added
-- Flash writes a file of your own that holds the plan's ranges end to end, to any flash plan: `havne-cli flash --file <path> --image <sha256>`, Python's `flash(file=, sha256=)`, and the app's Flash with "A file of your own..." on the desktop. Core refuses a file of another size, or whose SHA-256 isn't the one given, before anything is sent; the module's hardware id must be one the plan's memory map lists, read before the first erase, as for the plan's images. A plan's images are an optional stock pick, and a flash plan may ship none.
+- Flash writes a file of your own that holds the plan's ranges end to end, to any flash plan: `havne-cli flash --file <path> --image <sha256>`, Python's `flash(file=, sha256=)`, and the app's Flash with "A file of your own..." on the desktop (its SHA-256 is read when you pick it and shown beside it). Core refuses a file of another size, or whose SHA-256 isn't the one given, before anything is sent; the module's hardware id must be one the plan's memory map lists, read before the first erase, as for the plan's images. Your own restore file may go beside it, held to its own SHA-256. A plan's images are an optional stock pick, and a flash plan may ship none.
 - The C ABI gains `ecuio_session_operation_flash_file` and the confirmation line `ECUIO_CONSENT_LINE_OWN_FILE`.
 
 ### Changed
-- A raw file goes on a car's bus for a restore too (`restore --raw`), bound to the module by the plan's map and hardware id; the own-restore file's warning that it went back only where no car is on is gone.
+- A raw file reaches a car's bus only held to the SHA-256 its person gave: `restore --raw`, the app's file pick and Python's `restore(raw=True, sha256=)` all go through it, and a raw restore through `ecuio_session_operation_restore` with no hash stays off a car's bus. The own-restore file's warning that it went back only where no car is on is gone.
 - A part-written module's recovery hint names `havne-cli flash --file` for a file's journal.
 
 ### Fixed

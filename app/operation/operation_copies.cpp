@@ -4,6 +4,7 @@
 #include "platform/urlwrite.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QPointer>
@@ -163,6 +164,20 @@ void OperationFlow::importCopy(const QUrl& from)
 {
     copyJob(QStringLiteral("import"),
             [from]() { return mapOf(importFrom(from)); });
+}
+
+void OperationFlow::hashFile(const QString& path)
+{
+    copyJob(QStringLiteral("hash"), [path]() {
+        CopyAnswer a;
+        a.name = path;
+        QFile f(path);
+        QCryptographicHash h(QCryptographicHash::Sha256);
+        a.ok = f.open(QIODevice::ReadOnly) && h.addData(&f);
+        a.words = a.ok ? QString::fromLatin1(h.result().toHex())
+                       : QStringLiteral("The file can't be read");
+        return mapOf(a);
+    });
 }
 
 void OperationFlow::removeCopy(const QString& name)

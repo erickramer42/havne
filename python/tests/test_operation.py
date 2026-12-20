@@ -118,9 +118,16 @@ def test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal(kit):
 def test_your_file_is_flashed_on_a_car_link_and_recovered_by_it(kit):
     sha = hashlib.sha256(kit["raw"].read_bytes()).hexdigest()
     with fake(kit) as s:
-        written = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha, **WORDS).wait(60)
+        written = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha,
+                          own_restore=kit["raw"], own_sha256=sha, **WORDS).wait(60)
         assert (written.end, written.sectors) == ("written", 2), written.words
-        assert written.checks & havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+        assert written.checks & havne.c.ECUIO_OPERATION_CHECK_OWN_RESTORE
+        assert not written.checks & havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+        with pytest.raises(havne.Error) as unpinned:
+            s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
+        assert unpinned.value.name == "NOT_IMPLEMENTED", unpinned.value.detail
+        pinned = s.restore(FLASH, kit["folder"], kit["raw"], raw=True, sha256=sha, **WORDS)
+        assert pinned.wait(60).end == "written"
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], file=kit["raw"], sha256=sha, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words

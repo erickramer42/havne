@@ -187,10 +187,6 @@ int take_file(WriteArgs* a)
         return dump_usage("--file is flash's: a restore names its file with "
                           "--raw");
     }
-    if (a->own_file != nullptr) {
-        return dump_usage("with --file, --own-restore takes no file: the "
-                          "journal names the one file flashed");
-    }
     a->kind = cli::WriteKind::flash_file;
     return -1;
 }
@@ -488,6 +484,10 @@ int bind_image(WriteArgs* a)
     switch (a->kind) {
     case cli::WriteKind::flash: {
         const int rc = bind_flash(a);
+        return rc >= 0 ? rc : bind_own(a);
+    }
+    case cli::WriteKind::flash_file: {
+        const int rc = bind_file(a);
         return rc >= 0 ? rc : bind_own(a);
     }
     case cli::WriteKind::recover:

@@ -22,11 +22,6 @@ using namespace session_operation;
 using namespace session_flash;
 namespace fs = std::filesystem;
 
-std::string sha_of(const Bytes& bytes)
-{
-    return ecuio_sha256::hex_of(bytes.data(), bytes.size());
-}
-
 constexpr uint32_t kRaw = ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER;
 
 constexpr uint32_t kSources = ECUIO_RECOVERY_RESTORE |

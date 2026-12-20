@@ -485,7 +485,8 @@ ecuio_status_t ecuio_session_operation_restore(
 /* trap: a file of another size or SHA-256 is refused before anything goes */
 ecuio_status_t ecuio_session_operation_flash_file(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
-    const char* folder_utf8, const char* path_utf8, const char* sha256_hex);
+    const char* folder_utf8, const char* path_utf8, const char* sha256_hex,
+    const char* own_path_utf8, const char* own_sha256_hex);
 
 /*
  * Asks the run under way to stop. It ends CANCELED once the request that

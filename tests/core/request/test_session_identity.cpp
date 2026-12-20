@@ -363,10 +363,12 @@ CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_carries_unchecked, b)
     Bytes bytes = image_two_sectors();
     bytes[9] ^= 0x01;
     const CarLink car(b);
-    ASSERT_EQ(
-        restore(b, raw_of(b, bytes), nullptr,
-                kFlags | ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
-        ECUIO_OK)
+    const std::string raw = raw_of(b, bytes);
+    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
+    EXPECT_EQ(restore(b, raw, nullptr, flags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_NOT_IMPLEMENTED)
+        << "a raw file with no SHA-256 named never reaches a car";
+    ASSERT_EQ(flash_file(b, raw, sha_of(bytes), flags), ECUIO_OK)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;

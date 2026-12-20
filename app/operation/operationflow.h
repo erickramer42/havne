@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE void refreshJournals();
     Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);
     Q_INVOKABLE void verifyCopy(const QString& name);
+    Q_INVOKABLE void hashFile(const QString& path);
     Q_INVOKABLE void exportCopy(const QString& name, const QUrl& to);
     Q_INVOKABLE void importCopy(const QUrl& from);
     Q_INVOKABLE void removeCopy(const QString& name);

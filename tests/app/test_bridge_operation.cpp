@@ -401,13 +401,42 @@ TEST(BridgeTest, AFlashOfAFileOfYourOwnIsWrittenAndJournaledByItsHash)
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         ASSERT_EQ(f.write(bytes), bytes.size());
     }
-    QVariantMap missing = r.ask(QStringLiteral("flash_file"), 0);
-    missing.insert(QStringLiteral("image"), dir.filePath("none.bin"));
-    EXPECT_TRUE(r.endOf(missing).startsWith(QStringLiteral("not started")));
-
-    const Stamps before = journalStamps();
+    const QString sha = QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    QString picked;
+    const QMetaObject::Connection hashed = QObject::connect(
+        r.op(), &OperationFlow::copyAnswered,
+        [&](const QString& what, const QString& name, bool ok,
+            const QString& words) {
+            if (what == QLatin1String("hash") && name == path && ok) {
+                picked = words;
+            }
+        });
+    r.op()->hashFile(path);
+    ASSERT_TRUE(spinUntil([&]() { return !picked.isEmpty(); }, 10000, 20));
+    QObject::disconnect(hashed);
+    EXPECT_EQ(picked, sha) << "the pick's hash, read off the GUI thread";
     QVariantMap ask = r.ask(QStringLiteral("flash_file"), 0);
     ask.insert(QStringLiteral("image"), path);
+    ask.insert(QStringLiteral("sha256"), picked);
+    {
+        QFile f(path);
+        QByteArray other = bytes;
+        other[0] = static_cast<char>(other[0] ^ 0x01);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(other), other.size());
+    }
+    const QString swapped = r.endOf(ask);
+    EXPECT_TRUE(swapped.startsWith(QStringLiteral("not started")) &&
+                swapped.contains(QStringLiteral("changed")))
+        << "a file changed after its pick: " << swapped.toStdString();
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(bytes), bytes.size());
+    }
+
+    const Stamps before = journalStamps();
     EXPECT_EQ(r.endOf(ask).toStdString(), "written");
     const QList<QJsonObject> journals = journalsChanged(before);
     ASSERT_EQ(journals.size(), 1);
@@ -416,9 +445,7 @@ TEST(BridgeTest, AFlashOfAFileOfYourOwnIsWrittenAndJournaledByItsHash)
                   .toObject()
                   .value(QStringLiteral("raw"))
                   .toString(),
-              QString::fromLatin1(
-                  QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
-                      .toHex()));
+              sha);
     EXPECT_TRUE(r.op()->held().isEmpty());
 }
 

@@ -244,8 +244,8 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
     }
     ecuio_status_t st = restore_open(*s->conversation, p, folder,
                                      h.path.c_str(), true, true, src);
-    st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
     src->journal_file = true;
+    st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
     if (st == ECUIO_OK &&
         src->name != (h.restore.empty() ? h.own : h.restore)) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,

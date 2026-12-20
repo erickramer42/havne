@@ -15,11 +15,6 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
-std::string sha_of(const Bytes& bytes)
-{
-    return ecuio_sha256::hex_of(bytes.data(), bytes.size());
-}
-
 Bytes a_tune()
 {
     Bytes bytes = image_two_sectors();
@@ -64,8 +59,8 @@ CASE_ROW(flash_file, a_file_on_a_car_is_bound_by_the_plans_hardware_ids, b)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
-        << "the file holds no ids: the plan's map binds the module";
+    EXPECT_EQ(ident_of(v), 0u)
+        << "the plan's map bound the module: no warning that nothing did";
     const std::string text = journal_file(b);
     EXPECT_NE(text.find("\"restore\": {\"raw\": \"" + sha_of(tune) + "\"}"),
               std::string::npos)
@@ -162,6 +157,62 @@ CASE_ROW(flash_file, a_held_file_flash_runs_again_as_its_recovery, b)
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
     EXPECT_NE(journal_file(b).find(sha_of(tune)), std::string::npos)
         << "the journal still names the file by its SHA-256";
+}
+
+CASE_ROW(flash_file, a_file_and_your_own_restore_go_together_each_by_its_hash,
+         b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    const Bytes tune = a_tune();
+    const Bytes stock = image_two_sectors();
+    const std::string path = raw_of(b, tune);
+    const std::string own = raw_of(b, stock, "stock.bin");
+    const CarLink car(b);
+    const size_t sent = b.sent.size();
+    raw_of(b, stock, "image.bin");
+    EXPECT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_ERR_INVALID_ARGUMENT)
+        << "the file swapped after its pick";
+    raw_of(b, tune);
+    raw_of(b, tune, "stock.bin");
+    EXPECT_EQ(flash_file(b, path, sha_of(tune), kFlags, own.c_str(),
+                         sha_of(stock).c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "your restore file swapped after its pick";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "your restore file's SHA-256 isn't the one named: it changed "
+                 "after it was picked, and nothing was sent");
+    EXPECT_EQ(b.sent.size(), sent);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    raw_of(b, stock, "stock.bin");
+    ASSERT_EQ(flash_file(b, path, sha_of(tune), kFlags, own.c_str(),
+                         sha_of(stock).c_str()),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
+    const std::string text = journal_file(b);
+    EXPECT_NE(text.find(sha_of(tune)), std::string::npos) << text;
+    EXPECT_NE(text.find(sha_of(stock)), std::string::npos)
+        << "the journal names your restore by its SHA-256: " << text;
+}
+
+CASE_ROW(flash_file, a_raw_restore_with_no_hash_never_reaches_a_car, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const CarLink car(b);
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(restore(b, raw_of(b, a_tune()), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a raw image reaches a car's bus only held to the SHA-256 "
+                 "its person gave: flash the file by its path and SHA-256");
+    EXPECT_EQ(b.sent.size(), sent);
 }
 
 CASE_ROW(flash_file, a_held_file_flash_is_recovered_from_its_journals_path, b)

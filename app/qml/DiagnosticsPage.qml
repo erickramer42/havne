@@ -137,9 +137,17 @@ Page {
     property var operating: null
     property string operationNote: ""
     property string pickedImage: ""
+    property string pickedSha: ""
     function operationAsksAgain() {
         operationPanel.clearAnswers()
         pickedImage = ""
+        pickedSha = ""
+    }
+    function imagePicked(path) {
+        pickedImage = path
+        pickedSha = ""
+        if (path !== "")
+            Bridge.operation.hashFile(path)
     }
     function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
     function candidatesOf(ecu) { return candidates.filter(c => sameEcu(c.ecu, ecu)) }
@@ -323,6 +331,8 @@ Page {
         function onCopyAnswered(what, name, ok, words) {
             if (what === "journal")
                 root.operationNote = words
+            if (what === "hash" && name === root.pickedImage)
+                root.pickedSha = ok ? words : ""
         }
         function onEnded(end, words) {
             if (root.operating !== null && root.operating.kind === "recover")
@@ -799,6 +809,7 @@ Page {
                     fileOffered: !Theme.mobile
                     note: root.operationNote
                     pickedFile: root.pickedImage
+                    pickedSha: root.pickedSha
                     onStartChosen: ask => root.operationStart(ask)
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
@@ -930,6 +941,6 @@ Page {
         id: imageDialog
         title: root.operating !== null && root.operating.kind === "flash" ? qsTr("Choose the file to flash")
                                                                            : qsTr("Choose the image to write back")
-        onAccepted: root.pickedImage = Bridge.operation.localPathOf(selectedFile)
+        onAccepted: root.imagePicked(Bridge.operation.localPathOf(selectedFile))
     }
 }

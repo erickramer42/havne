@@ -140,9 +140,13 @@ TestCase {
         box.activated(1)
         verify(!find(p, "operationStart").enabled, "no file picked yet")
         p.pickedFile = "C:/x/tune.bin"
+        verify(!find(p, "operationStart").enabled, "not before the pick's SHA-256 is read")
+        p.pickedSha = "ab".repeat(32)
         verify(find(p, "operationStart").enabled)
+        verify(find(p, "operationFile").text.endsWith("SHA-256 " + "ab".repeat(32)))
         compare(p.ask().kind, "flash_file")
         compare(p.ask().image, "C:/x/tune.bin")
+        compare(p.ask().sha256, "ab".repeat(32), "the hash read at the pick goes to core")
         verify(find(p, "operationLine_own-file").visible, "core's own-file line shows")
         verify(!find(p, "operationOwnRestore").visible, "the journal names the one file")
 
@@ -181,8 +185,10 @@ TestCase {
         box.activated(1)
         verify(!find(p, "operationStart").enabled, "no file picked yet")
         p.pickedFile = "C:/x/own.bin"
+        p.pickedSha = "cd".repeat(32)
         verify(find(p, "operationStart").enabled)
         compare(p.ask().kind, "restore_file")
+        compare(p.ask().sha256, "cd".repeat(32))
         compare(p.ask().image, "C:/x/own.bin")
     }
 
