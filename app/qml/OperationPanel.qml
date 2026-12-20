@@ -135,7 +135,7 @@ Rectangle {
         if (ownFile) {
             a.kind = "flash_file"
             a.image = pickedFile
-        } else if (needsSource && source.key !== "plan") {
+        } else if (needsSource && source !== null && source.key !== "plan") {
             if (source.key === "file") {
                 a.kind = recovering ? "recover" : "restore_file"
                 a.raw = recovering

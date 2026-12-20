@@ -37,8 +37,7 @@ Flash bound_to(const char* value)
 
 conversation_test::Made imageless_made()
 {
-    Flash f = sim_flash();
-    bound(f);
+    Flash f = identified_flash();
     f.images[0].bin = false;
     conversation_test::Made m = made();
     m.operations = f.json();

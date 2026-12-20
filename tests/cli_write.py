@@ -311,13 +311,12 @@ def raw_case(c):
                 or "own-file" not in lines or "blurb-write" not in lines:
             return f"{kind}: exit {code} {w!r} {lines!r} {err!r}"
     for command, extra, words in (
-            ("restore", ["--raw", c.raw, "--image", sha_of(c.raw)],
-             "changed after its --image"),
-            ("flash", ["--file", c.raw, "--image", sha_of(c.raw)],
-             "the file --file names changed"),
+            ("restore", ["--raw", c.raw], "changed after its --image"),
+            ("flash", ["--file", c.raw], "the file --file names changed"),
             ("flash", ["--image", c.image, "--own-restore", c.raw],
              "your restore file changed")):
-        code, rows, err = changed_file(c, command, extra)
+        named = [] if "--own-restore" in extra else ["--image", sha_of(c.raw)]
+        code, rows, err = changed_file(c, command, extra + named)
         errors = of_type(rows, "error")
         if code != 3 or len(errors) != 1 or words not in \
                 errors[0].get("detail", "") or of_type(rows, "write") \

@@ -346,7 +346,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 - `pass`: string (pattern `^(?:[0-9A-F]{2}){1,4}$`), required. The bytes a passing check answers after 71 01 and its routine, 1 to 4 in hex pairs.
 - `sectors`: array of [operationSector](#operationsector) (1 to 64 items), required. The module's sectors under the images, 1 to 64.
 - `overwrite_safe`: boolean. Whether a sector may be written again without its erase (false when left out).
-- `restore`: boolean. Whether the flash's steps also write back a copy the person names in place of its images (false when left out). With it, the downloads may name no file, each giving its bytes instead, and the plan then only restores.
+- `restore`: boolean. Whether the flash's steps also write back a copy Havne read in place of its images (false when left out). A file of the person's own that holds the plan's ranges goes to any flash, with it or without.
 
 - `notes`: free text for people, never read by Havne.
 - A key starting `x-` is kept for tools and ignored by Havne.
@@ -379,7 +379,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 
 ## operationImage
 
-**Image.** A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or, in a flash that only restores, no file and its length as bytes. The steps of one plan all name a file or none does.
+**Image.** A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or no file and its length as bytes, the flash then writing a file the person names or a copy. The steps of one plan all name a file or none does.
 
 - `step`: always `"download"`, required. The step's kind.
 - `name`: string (pattern `^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$`), required. The step's name, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the steps.

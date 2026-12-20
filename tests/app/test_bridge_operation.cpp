@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -379,6 +380,45 @@ TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
     QVariantMap picked = r.ask(QStringLiteral("recover"), 1);
     picked.insert(QStringLiteral("image"), copy);
     EXPECT_EQ(r.endOf(picked).toStdString(), "recovered");
+    EXPECT_TRUE(r.op()->held().isEmpty());
+}
+
+TEST(BridgeTest, AFlashOfAFileOfYourOwnIsWrittenAndJournaledByItsHash)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    QByteArray bytes;
+    for (const uint8_t b : session_flash::image_two_sectors()) {
+        bytes.append(static_cast<char>(b ^ 0x5A));
+    }
+    const QDir dir(OperationFlow::folder());
+    ASSERT_TRUE(QDir().mkpath(dir.path()));
+    const QString path = dir.filePath(QStringLiteral("tune.bin"));
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        ASSERT_EQ(f.write(bytes), bytes.size());
+    }
+    QVariantMap missing = r.ask(QStringLiteral("flash_file"), 0);
+    missing.insert(QStringLiteral("image"), dir.filePath("none.bin"));
+    EXPECT_TRUE(r.endOf(missing).startsWith(QStringLiteral("not started")));
+
+    const Stamps before = journalStamps();
+    QVariantMap ask = r.ask(QStringLiteral("flash_file"), 0);
+    ask.insert(QStringLiteral("image"), path);
+    EXPECT_EQ(r.endOf(ask).toStdString(), "written");
+    const QList<QJsonObject> journals = journalsChanged(before);
+    ASSERT_EQ(journals.size(), 1);
+    EXPECT_EQ(journals[0]
+                  .value(QStringLiteral("restore"))
+                  .toObject()
+                  .value(QStringLiteral("raw"))
+                  .toString(),
+              QString::fromLatin1(
+                  QCryptographicHash::hash(bytes, QCryptographicHash::Sha256)
+                      .toHex()));
     EXPECT_TRUE(r.op()->held().isEmpty());
 }
 
