@@ -514,6 +514,23 @@ void describe_session(transport* t, ecuio_session_info_t* info)
     }
 }
 
+namespace {
+// trap: the read a stop cut short may already hold the adapter's answer
+bool answer_already_read(transport* t, uint8_t kind)
+{
+    dvi_message m;
+    while (t->reader.take(&m)) {
+        uint8_t code = 0;
+        if (dvi_answers(m, kind, &code) != dvi_answer::none) {
+            log_hex(t, "<", m.body - 2, m.len + 3);
+            return true;
+        }
+        take_message(t, m);
+    }
+    return false;
+}
+}
+
 void leave_dvi(transport* t)
 {
     if (!t->port_open || !t->binary) {
@@ -532,8 +549,9 @@ void leave_dvi_keeping_stop(transport* t)
     size_t n = dvi_set(DVI_NETWORK, DVI_SUB_MODE, DVI_MODE_OFF, f, sizeof f);
     (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
     n = dvi_set(DVI_NETWORK, DVI_SUB_API, 0, f, sizeof f);
-    (void)exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS);
-    if (t->stop.requested()) {
+    if (exchange(t, f, n, nullptr, 0, nullptr, DVI_LEAVE_MS).io ==
+            dvi_io::stopped &&
+        !answer_already_read(t, f[0])) {
         return;
     }
     t->configured = false;

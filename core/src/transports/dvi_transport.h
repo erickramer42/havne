@@ -115,7 +115,7 @@ ecuio_status_t set_channel_filters(transport* t);
 void describe_session(transport* t, ecuio_session_info_t* info);
 bool read_battery(transport* t, uint32_t* mv);
 void leave_dvi(transport* t);
-// trap: keeps the detach's stop, and binary when that stop cut the leave short
+// trap: keeps the detach's stop, and binary when that stop cut the exit frame's exchange short
 void leave_dvi_keeping_stop(transport* t);
 
 dvi_io read_into_reader(transport* t, uint32_t ms);
