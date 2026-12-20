@@ -68,6 +68,8 @@ public:
     Q_INVOKABLE QVariantList confirmFor(int index, const QString& kind) const;
     Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
     Q_INVOKABLE QVariantMap cancel();
+    // trap: acts, not a query: cancels a run before its first erase (false)
+    Q_INVOKABLE bool stopForClose();
     Q_INVOKABLE void refreshCopies();
     Q_INVOKABLE void refreshJournals();
     Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);
@@ -78,6 +80,7 @@ public:
     Q_INVOKABLE QString localPathOf(const QUrl& url) const;
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
+    const ecuio_session_t* sessionForTesting() const { return m_session; }
     uint32_t startFlagsForTesting() const { return m_startFlags.load(); }
     int startCandidateForTesting() const
     {
@@ -114,6 +117,8 @@ private:
     uint32_t m_sessions = 0;
     std::shared_ptr<std::atomic<uint32_t>> m_live =
         std::make_shared<std::atomic<uint32_t>>(0);
+    std::shared_ptr<std::atomic<bool>> m_startStop =
+        std::make_shared<std::atomic<bool>>(false);
     uint32_t m_copiesAsked = 0;
     uint32_t m_warned = 0;
     Post m_post;
@@ -133,7 +138,6 @@ private:
     QElapsedTimer m_since;
     bool m_running = false;
     bool m_starting = false;
-    bool m_startWrites = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
     std::atomic<uint32_t> m_startFlags{0};

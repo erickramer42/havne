@@ -930,6 +930,10 @@ ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
         const std::lock_guard<std::mutex> lock(session->support_mutex);
         *out = o->view;
     }
+    out->checks &= ~ECUIO_OPERATION_CHECK_PAST_FLOOR;
+    if (o != nullptr && ecuio_operation::refuses_cancel(*o)) {
+        out->checks |= ECUIO_OPERATION_CHECK_PAST_FLOOR;
+    }
     out->struct_size = sizeof *out;
     return ECUIO_OK;
 }

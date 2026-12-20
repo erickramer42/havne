@@ -215,7 +215,7 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
 {
     w->past_floor =
         w->past_floor ||
-        (w->write && (cli::write_past_floor(s.phase) ||
+        (w->write && (cli::write_past_floor(s) ||
                       s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF));
     if (!g_interrupted.load() || w->canceled || w->said_whole) {
         return;

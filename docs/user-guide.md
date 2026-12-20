@@ -265,10 +265,10 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
-   take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while" and hides
-   **Cancel** until the ignition-off prompt, where the write is whole and closing is safe; `havne-cli` asks you to keep its
-   window and the link open until it ends. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
-   after its ignition-off question; leaving `with Session`, or `SIGTERM` or Ctrl+Break, waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
+   take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while", Disconnect and closing the window say the write runs to its end and close nothing, and it hides
+   **Cancel** until the ignition-off prompt, where the write is whole and closing is safe. `havne-cli` asks you to keep its
+   window and the link open until it ends; Ctrl+C, `SIGTERM`, a hang-up or `SIGQUIT` stops the run before the first erase and is held past it. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
+   after its ignition-off question; leaving `with Session`, or `SIGTERM`, `SIGHUP`, `SIGQUIT` or Ctrl+Break (a session made on the main thread), stops the run before the first erase and past it waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
    the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the

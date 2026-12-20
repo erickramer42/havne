@@ -17,9 +17,8 @@ ApplicationWindow {
     color: Theme.bg
 
     property string writeAsked: ""
-    property bool quitAnyway: false
     onClosing: close => {
-        if (WriteGuard.writing && !quitAnyway) {
+        if (WriteGuard.stopForClose()) {
             close.accepted = false
             writeAsked = "quit"
         }
@@ -29,6 +28,10 @@ ApplicationWindow {
         function onAsked(quitting) { root.writeAsked = quitting ? "quit" : "disconnect" }
         function onWritingChanged() {
             if (!WriteGuard.writing)
+                root.writeAsked = ""
+        }
+        function onRunningChanged() {
+            if (!WriteGuard.running)
                 root.writeAsked = ""
         }
     }
@@ -426,16 +429,6 @@ ApplicationWindow {
                 visible: root.writeAsked !== ""
                 quitting: root.writeAsked === "quit"
                 onKeepChosen: root.writeAsked = ""
-                onLeaveChosen: {
-                    const quit = root.writeAsked === "quit"
-                    root.writeAsked = ""
-                    if (quit) {
-                        root.quitAnyway = true
-                        root.close()
-                    } else {
-                        Bridge.disconnectSession()
-                    }
-                }
             }
 
             RowLayout {
