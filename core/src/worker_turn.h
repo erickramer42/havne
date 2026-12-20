@@ -33,6 +33,39 @@ struct ecuio_worker_turn {
     {}
 };
 
+template <class Read>
+void ecuio_serve_battery(ecuio_battery_slot& b, bool ready, Read read)
+{
+    if (b.want == b.served) {
+        return;
+    }
+    uint32_t mv = 0;
+    b.got = ready && read(&mv);
+    b.mv = b.got ? mv : 0;
+    b.served = b.want;
+}
+
+template <class Write>
+void ecuio_drain_run_lines(ecuio_run_lines& l, Write write)
+{
+    for (uint32_t i = 0; i < l.count; ++i) {
+        write(l.text[i]);
+    }
+    l.count = 0;
+}
+
+template <class Sleep> bool ecuio_backoff_rest(link_health& h, Sleep sleep)
+{
+    if (h.backoff_ms == 0) {
+        return false;
+    }
+    if (sleep(h.backoff_ms)) {
+        return true;
+    }
+    h.backoff_ms = link_backoff_next(h.backoff_ms);
+    return false;
+}
+
 template <class W> void ecuio_turn_begin(W& w)
 {
     if (!w.requests) {

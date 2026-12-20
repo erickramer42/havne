@@ -624,41 +624,23 @@ void follow_modules(transport* t, const worker_state& w)
     }
 }
 
-/* Typed between commands, as AT SH is; anything but a reading is none */
-void serve_battery(transport* t)
-{
-    ecuio_battery_slot& b = t->session->battery;
-    if (b.want == b.served) {
-        return;
-    }
-    uint32_t mv = 0;
-    b.got = t->configured && read_battery(t, &mv);
-    b.mv = b.got ? mv : 0;
-    b.served = b.want;
-}
-
-void serve_run_lines(transport* t)
-{
-    ecuio_run_lines& l = t->session->run_lines;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        elm327_log_write(t->log, "%s", l.text[i]);
-    }
-    l.count = 0;
-}
-
 void worker_state::follow_modules()
 {
     ecuio_elm327::follow_modules(t, *this);
 }
 
+/* Typed between commands, as AT SH is; anything but a reading is none */
 void worker_state::serve_battery()
 {
-    ecuio_elm327::serve_battery(t);
+    ecuio_serve_battery(t->session->battery, t->configured,
+                        [this](uint32_t* mv) { return read_battery(t, mv); });
 }
 
 void worker_state::serve_run_lines()
 {
-    ecuio_elm327::serve_run_lines(t);
+    ecuio_drain_run_lines(t->session->run_lines, [this](const char* line) {
+        elm327_log_write(t->log, "%s", line);
+    });
 }
 
 ecuio_pass worker_state::pass()
@@ -677,14 +659,8 @@ ecuio_pass worker_state::pass()
 
 bool worker_state::rest()
 {
-    if (h.backoff_ms == 0) {
-        return false;
-    }
-    if (backoff_sleep(t, h.backoff_ms)) {
-        return true;
-    }
-    h.backoff_ms = link_backoff_next(h.backoff_ms);
-    return false;
+    return ecuio_backoff_rest(
+        h, [this](uint32_t ms) { return backoff_sleep(t, ms); });
 }
 
 } // namespace
