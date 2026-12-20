@@ -109,6 +109,9 @@ CASE_ROW(flash_file, a_file_outside_the_ranges_or_its_hash_sends_nothing, b)
                  "was picked, and nothing was sent");
     EXPECT_EQ(flash_file(b, path, sha_of(tune).substr(1)),
               ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a flash of a file names it by its path and its SHA-256: 64 "
+                 "hex digits, and your restore file alike");
     EXPECT_EQ(flash_file(b, "", sha_of(tune)), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(b.sent.size(), sent);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
@@ -123,6 +126,19 @@ CASE_ROW(flash_file, a_file_outside_the_ranges_or_its_hash_sends_nothing, b)
     EXPECT_STREQ(ecuio_last_error_detail(), "")
         << "the refusal before leaves no words on a start that was taken";
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+}
+
+CASE_ROW(flash_file, a_plan_that_is_no_flash_takes_no_file, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(made()));
+    const Bytes tune = a_tune();
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(flash_file(b, raw_of(b, tune), sha_of(tune)),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "this plan writes no image: it isn't a flash");
+    EXPECT_EQ(b.sent.size(), sent);
 }
 
 CASE_ROW(flash_file, a_plan_with_no_image_flashes_a_file, b)
