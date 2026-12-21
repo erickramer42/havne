@@ -42,6 +42,7 @@ struct knobs {
     uint32_t also_answers = 0;
     uint8_t pending_sid = 0;
     uint32_t pending_ms = 0;
+    uint32_t mute_exits = 0;
 };
 
 struct filter {
@@ -62,6 +63,7 @@ public:
     bool held_answered = false;
     uint32_t leaves = 0;
     uint32_t closed_in_dvi = 0;
+    uint32_t muted_exits = 0;
     bool left_while_held = false;
     bool in_dvi = false;
     uint8_t protocol = 0xFF;
@@ -75,7 +77,8 @@ public:
     {
         k = knobs{};
         sent.clear();
-        resets = entries = writes = flow_controls = leaves = closed_in_dvi = 0;
+        resets = entries = writes = flow_controls = leaves = closed_in_dvi =
+            muted_exits = 0;
         held = held_answered = left_while_held = false;
         in_dvi = false;
         protocol = baud_index = 0xFF;
@@ -358,6 +361,11 @@ private:
         } else if (sub == DVI_SUB_MODE) {
             net_mode = m.body[1];
         } else if (sub == DVI_SUB_API && m.body[1] == 0) {
+            if (k.mute_exits > 0) {
+                --k.mute_exits;
+                ++muted_exits;
+                return;
+            }
             echo(m);
             in_dvi = false;
             return;
