@@ -30,7 +30,8 @@ ConsentRecord.__doc__ = ("One consent: the plugin's id and version, its fingerpr
 ConsentLine = namedtuple("ConsentLine", "id key text heading action behind", defaults=(False,))
 ConsentLine.__doc__ = ("One line a consent shows: ECUIO_CONSENT_LINE_*, its name in records, "
                        "its text and one-line heading (\"\" for none), whether it is an "
-                       "action line; behind is always False: every line shows in full")
+                       "action line; behind mirrors ECUIO_CONSENT_LINE_BEHIND, which core no "
+                       "longer sets, so it reads False")
 
 _SETS = {"conversation": e.ECUIO_CONSENT_SET_CONVERSATION,
          "read": e.ECUIO_CONSENT_SET_READ, "write": e.ECUIO_CONSENT_SET_WRITE}
@@ -279,9 +280,8 @@ def consent_title(classes="conversation", name="", version="", allow=False):
 def confirm_lines(confirm, attempts, failed, repeat=False, clear=None, routine=False,
                   modules=False):
     """The lines a write's confirmation shows, in order and filled: an action
-    line in full, any other by its heading. The run's own lines come first,
-    then "what-risks" and the lines behind it (consent's, and the terms the
-    run goes on under). confirm is one of "unlock", "dump",
+    line in full, any other by its heading. Every line shows in full and
+    none waits behind another. confirm is one of "unlock", "dump",
     "flash", "restore-copy" (the module's own copy), "restore-file" and
     "recovery"; attempts the run's unlock attempts and failed the module's
     failed ones on record; repeat (a flash only) is the same image again in

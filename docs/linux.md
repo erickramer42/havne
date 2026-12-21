@@ -105,7 +105,7 @@ same bytes.
 | ELM327 over WiFi | `elm327://192.168.0.10:35000` once the computer has joined the adapter's network |
 | ELM327 over Bluetooth Classic | pair it in the system's Bluetooth settings; the app lists it (Connection, Home) and connects over its own RFCOMM socket. `havne-cli`: bind it, `sudo rfcomm bind 0 <address>`, then `elm327:///dev/rfcomm0` |
 | A CAN interface (candleLight, CANable, PEAK, Kvaser) | `socketcan://can0`, listen-only, or `socketcan://can0?profile=obd2&baud=500000` to ask the car (below) |
-| J2534 | Windows only: J2534 drivers are Windows DLLs |
+| J2534 | a vendor Pass-Thru library named by path (see [j2534.md](j2534.md)) |
 
 **Serial ports need a group.** A serial device belongs to the `dialout`
 group on Debian, Ubuntu and Fedora, and `uucp` on Arch. Without it a
