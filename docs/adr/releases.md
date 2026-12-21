@@ -289,3 +289,5 @@ and the evictions left the compiler caches 0 to 60% warm on PRs.
 signal, not the gate: the merge waits for the full run, which the shards bring near 20 minutes, and the name the
 ruleset and `train.sh` require keeps its meaning. Refused: running the full matrix after the fast
 lane (it would add the fast lane's ten minutes to every run) and a merge queue (one PR at a time lands anyway).
+
+*Note, 2026-12-21:* `scripts/train.sh` is gone; the train and the board moved to LLMOrc's `agent_tools`.

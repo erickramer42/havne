@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -9,6 +10,17 @@ from tidy_ratchet_selftest import find_bash  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
+
+FAKE = """import json, os, sys
+with open(os.environ["FAKE_LOG"] + ".env", "a") as f:
+    f.write(json.dumps([os.environ.get(k) for k in ("_CL_", "MSBUILDDISABLENODEREUSE", "HAVNE_VERIFY_JOBS")]) + chr(10))
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + chr(10))
+if "--result" in sys.argv:
+    with open(sys.argv[sys.argv.index("--result") + 1], "w") as f:
+        f.write("sha=x" + chr(10) + "mode=split" + chr(10) + "status=ok" + chr(10))
+sys.exit(int(os.environ.get("FAKE_RC", "0")))
+"""
 
 
 def run(bash, cwd, env, *args):
@@ -33,33 +45,57 @@ def read_result(cwd):
         return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
 
 
+def fake_tools(tmp):
+    root = os.path.join(tmp, "llmorc")
+    os.makedirs(os.path.join(root, "agent_tools"))
+    with open(os.path.join(root, "agent_tools", "__main__.py"), "w") as f:
+        f.write(FAKE)
+    return root
+
+
+def calls(log):
+    if not os.path.exists(log):
+        return []
+    with open(log, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
 def turn_checks(bash, tmp):
     repo = os.path.join(tmp, "repo")
     git_repo(repo)
-    turn_dir = os.path.join(tmp, "turn")
-    env = {"VERIFY_TURN_DIR": turn_dir, "VERIFY_TURN_CLASS": "none", "VERIFY_TURN_NOERRDLG": "off",
-           "VERIFY_TURN_PRIORITY": "0"}
+    log = os.path.join(tmp, "calls.log")
+    env = {"AGENT_TOOLS_DIR": fake_tools(tmp), "FAKE_LOG": log}
     turn = os.path.join(SCRIPTS, "verify-turn.sh")
     out = []
-    rc, _, _ = run(bash, repo, env, turn, "--run", "bash", "-c", "exit 3")
-    res = read_result(repo)
+    rc, _, _ = run(bash, repo, dict(env, FAKE_RC="3"), turn, "--run", "bash", "-c", "exit 3")
+    got = calls(log)[-1]
     out.append(("--run passes the exit code on", rc, 3))
-    out.append(("--run's result", (res.get("mode"), res.get("status"), res.get("rc")), ("run", "fail", "3")))
-    out.append(("the lock is dropped", os.path.exists(os.path.join(turn_dir, "verify.lock")), False))
-    out.append(("the queue is empty", os.listdir(os.path.join(turn_dir, "verify.queue")), []))
-    lock = os.path.join(turn_dir, "verify.lock")
-    os.makedirs(lock, exist_ok=True)
-    with open(os.path.join(lock, "pid"), "w") as f:
-        f.write("999999\n")
-    rc, _, _ = run(bash, repo, env, turn, "--run", "true")
-    out.append(("a dead holder's lock is taken over", (rc, read_result(repo).get("status")), (0, "ok")))
+    out.append(("--run hands the command over", got[got.index("--run"):], ["--run", "--", "bash", "-c", "exit 3"]))
+    out.append(("the result path is passed", "--result" in got, True))
+    run(bash, repo, env, turn)
+    out.append(("a full run is unscoped", (read_result(repo).get("mode"), read_result(repo).get("scoped")),
+                ("split", "0")))
+    out.append(("no flag is the split turn", calls(log)[-1][-1], "--"))
     run(bash, repo, env, turn, "--build-only", "--dry-run")
-    res = read_result(repo)
-    out.append(("--dry-run is no verify", (res.get("mode"), res.get("scoped")), ("dry-run", "1")))
-    run(bash, repo, env, turn, "--build-only", "--no-devices")
-    out.append(("--no-devices is scoped", read_result(repo).get("scoped"), "1"))
-    rc, _, err = run(bash, repo, env, turn, "--run")
-    out.append(("--run without a command", (rc, "needs a command" in err), (2, True)))
+    out.append(("--dry-run is scoped", read_result(repo).get("scoped"), "1"))
+    run(bash, repo, env, turn, "--changed")
+    got = calls(log)[-1]
+    out.append(("--changed is scoped", (read_result(repo).get("scoped"), got[-2:]), ("1", ["--", "--changed"])))
+    run(bash, repo, env, turn, "--whole", "-R", "x")
+    got = calls(log)[-1]
+    out.append(("--whole is a turn mode", ("--whole" in got, got[-3:], read_result(repo).get("scoped")),
+                (True, ["--", "-R", "x"], "1")))
+    rc, _, _ = run(bash, repo, dict(env, VERIFY_TURN_STALE_OK="1"), turn, "--tests-only", "--suite", "a")
+    got = calls(log)[-1]
+    out.append(("--tests-only is a turn mode", (rc, "--tests-only" in got, got[-3:]), (0, True, ["--", "--suite", "a"])))
+    quiet = dict(env, VERIFY_TURN_NOERRDLG="off", VERIFY_TURN_CLASS="none")
+    with open(log + ".env", "w"):
+        pass
+    run(bash, repo, dict(quiet, _CL_="", HAVNE_VERIFY_JOBS=""), turn)
+    run(bash, repo, dict(quiet, _CL_="", VERIFY_TURN_CL_JOBS="2", HAVNE_VERIFY_JOBS="3"), turn)
+    with open(log + ".env", encoding="utf-8") as f:
+        envs = [json.loads(line) for line in f if line.strip()]
+    out.append(("the run setup is exported", envs, [["-MP4", "1", "6"], ["-MP2", "1", "3"]]))
     rc, text, _ = run(bash, repo, env, turn, "--help")
     out.append(("--help", (rc, "verify-turn.sh" in text), (0, True)))
     return out
@@ -92,13 +128,15 @@ def out_dirs_checks(bash, tmp):
 def linux_turn_checks(bash, tmp):
     repo = os.path.join(tmp, "repo")
     script = os.path.join(SCRIPTS, "linux-turn.sh")
-    env = {"HAVNE_LINUX_HOST": "", "HAVNE_LINUX_SYNC": ""}
-    rc, text, _ = run(bash, repo, env, script, "--print", "--core", "--target", "a,b", "-R", "^X\\.")
-    out = [("--print runs nothing", rc, 0),
-           ("--print builds the targets", "cmake --build build-core -j 6 --target a --target b" in text, True),
-           ("--print passes the ctest args", "-R \\^X\\\\." in text, True)]
-    rc, _, err = run(bash, repo, env, script, "-R", "x")
-    out.append(("no host is refused", (rc != 0, "HAVNE_LINUX_HOST" in err), (True, True)))
+    log = os.path.join(tmp, "linux.log")
+    env = {"AGENT_TOOLS_DIR": os.path.join(tmp, "llmorc"), "FAKE_LOG": log}
+    rc, _, _ = run(bash, repo, env, script, "-R", "^X\\.")
+    got = calls(log)[-1]
+    out = [("linux-turn uses the linux queue", (rc, got[got.index("--queue") + 1]), (0, "linux")),
+           ("linux-turn passes the ctest args", got[-3:], ["--", "-R", "^X\\."])]
+    run(bash, repo, env, script, "--build-only")
+    got = calls(log)[-1]
+    out.append(("linux-turn --build-only is a turn mode", ("--build-only" in got, got[-1]), (True, "--")))
     return out
 
 
