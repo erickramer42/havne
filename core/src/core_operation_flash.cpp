@@ -393,6 +393,25 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
+bool journal_unfinished_under(const session_run& o, const plan& p,
+                              const std::string& folder, const std::string& key)
+{
+    return key != o.journal_key &&
+           journal_judge(folder, p.rx_id, key).found ==
+               journal_found::unfinished;
+}
+
+bool other_journal_open(const session_run& o, const plan& p,
+                        const std::string& folder)
+{
+    for (const std::string& k : journal_keys(folder, p.rx_id)) {
+        if (journal_unfinished_under(o, p, folder, k)) {
+            return true;
+        }
+    }
+    return journal_unfinished_under(o, p, folder, std::string());
+}
+
 } // namespace
 
 static void reflash_names(const ecuio_session* s, const plan& p,
@@ -456,7 +475,9 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     ++j.head.recoveries;
     uint32_t from = 0;
     if (by == recovery_by::same) {
-        from = p.writes.overwrite_safe ? j.mark.written : 0;
+        from = p.writes.overwrite_safe && !other_journal_open(o, p, folder)
+                   ? j.mark.written
+                   : 0;
         if (o.restore) {
             journal_names_source(o, j.head);
         }

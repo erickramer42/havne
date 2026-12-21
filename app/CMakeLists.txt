@@ -362,6 +362,10 @@ target_link_libraries(havne PRIVATE
     app_uiplugin
 )
 app_enable_warnings(havne)
+if(HAVNE_APP_GRAB)
+    target_sources(havne PRIVATE platform/screengrab.cpp)
+    target_link_libraries(havne PRIVATE Qt6::Quick)
+endif()
 app_add_version_resource(havne havne "Havne ECU reader and logger"
     "${CMAKE_CURRENT_SOURCE_DIR}/windows/app.ico")
 

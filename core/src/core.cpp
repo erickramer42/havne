@@ -282,6 +282,7 @@ ecuio_status_t ecuio_session_close(ecuio_session_t* session)
         session->transport = nullptr;
     }
     ecuio_operation_closed(session); /* the worker has joined */
+    ecuio_recovery_place(session);
     ecuio_conversation_unbind(session);
     /* After the detach, so the hold covers the close's 10 01 */
     ecuio_awake_release_all(session);

@@ -175,6 +175,23 @@ CASE_ROW(close_after, a_flash_closed_under_way_before_its_floor_wrote_nothing,
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
+CASE_ROW(close_after, a_flash_closed_mid_write_places_its_journal_by_the_vin, b)
+{
+    constexpr char kCar[] = "ZZZFAKE11M0000001";
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return !q.empty() && q[0] == 0x36; }, true));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCar));
+    ecuio_conversations_end(b.s, b.e.get());
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    EXPECT_EQ(journal_file(b), "");
+    EXPECT_NE(journal_file(b, kCar).find("\"state\": \"writing\""),
+              std::string::npos);
+}
+
 CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
 {
     const auto written = [](const Bench& b) {
