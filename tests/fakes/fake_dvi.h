@@ -43,6 +43,7 @@ struct knobs {
     uint8_t pending_sid = 0;
     uint32_t pending_ms = 0;
     uint32_t mute_exits = 0;
+    uint32_t exit_echo_ms = 0;
 };
 
 struct filter {
@@ -64,6 +65,9 @@ public:
     uint32_t leaves = 0;
     uint32_t closed_in_dvi = 0;
     uint32_t muted_exits = 0;
+    uint32_t delayed_exits = 0;
+    uint32_t text_bytes = 0;
+    std::chrono::steady_clock::time_point exit_echo_until{};
     bool left_while_held = false;
     bool in_dvi = false;
     uint8_t protocol = 0xFF;
@@ -78,7 +82,8 @@ public:
         k = knobs{};
         sent.clear();
         resets = entries = writes = flow_controls = leaves = closed_in_dvi =
-            muted_exits = 0;
+            muted_exits = delayed_exits = text_bytes = 0;
+        exit_echo_.clear();
         held = held_answered = left_while_held = false;
         in_dvi = false;
         protocol = baud_index = 0xFF;
@@ -101,6 +106,7 @@ public:
     void from_host(const uint8_t* data, size_t n)
     {
         if (!in_dvi) {
+            text_bytes += static_cast<uint32_t>(n);
             for (size_t i = 0; i < n; ++i) {
                 text_byte(data[i]);
             }
@@ -140,6 +146,11 @@ public:
 
     size_t to_host(uint8_t* buf, size_t cap)
     {
+        if (!exit_echo_.empty() &&
+            std::chrono::steady_clock::now() >= exit_echo_until) {
+            out_.insert(out_.end(), exit_echo_.begin(), exit_echo_.end());
+            exit_echo_.clear();
+        }
         if (held && !held_answered &&
             std::chrono::steady_clock::now() >= held_until_) {
             held_answered = true;
@@ -176,6 +187,7 @@ private:
     std::vector<uint8_t> out_;
     std::string text_;
     std::vector<uint8_t> host_;
+    std::vector<uint8_t> exit_echo_;
     bool corrupted_ = false;
     bool busy_ = false;
     uint8_t answer_[4096] = {};
@@ -366,8 +378,19 @@ private:
                 ++muted_exits;
                 return;
             }
+            const size_t before = out_.size();
             echo(m);
             in_dvi = false;
+            if (k.exit_echo_ms > 0) {
+                exit_echo_.assign(out_.begin() +
+                                      static_cast<std::ptrdiff_t>(before),
+                                  out_.end());
+                out_.resize(before);
+                exit_echo_until = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(k.exit_echo_ms);
+                k.exit_echo_ms = 0;
+                ++delayed_exits;
+            }
             return;
         }
         echo(m);
@@ -542,8 +565,8 @@ inline int32_t port_read(void*, uint8_t* buf, uint32_t cap, uint32_t timeout_ms)
 {
     port_state& s = state();
     std::unique_lock<std::mutex> g(s.lock);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(timeout_ms);
+    auto deadline = std::chrono::steady_clock::now() +
+                    std::chrono::milliseconds(timeout_ms);
     for (;;) {
         if (s.a.k.dropped || !s.open) {
             return -1;
@@ -552,8 +575,12 @@ inline int32_t port_read(void*, uint8_t* buf, uint32_t cap, uint32_t timeout_ms)
         if (n > 0) {
             return static_cast<int32_t>(n);
         }
+        // trap: a delayed exit echo holds the read, so a stop meanwhile lands in the read that returns it
+        if (s.a.delayed_exits > 0 && s.a.exit_echo_until > deadline) {
+            deadline = s.a.exit_echo_until;
+        }
         if (s.changed.wait_until(g, deadline) == std::cv_status::timeout) {
-            return 0;
+            return static_cast<int32_t>(s.a.to_host(buf, cap));
         }
     }
 }
