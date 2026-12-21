@@ -801,6 +801,37 @@ TEST_F(DviSessionTest, AReopenedPortWhoseSetupFailsLeavesDviBeforeItCloses)
         << "a failed reconnect closed the port in binary frames";
 }
 
+TEST_F(DviSessionTest, ACloseDuringAFailedReconnectsLeaveStillLeavesDvi)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
+    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    const uint32_t before =
+        fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; });
+    fake([](fake_dvi::adapter& a) {
+        a.k.refuse_sub = DVI_SUB_BAUD;
+        a.k.mute_exits = 1;
+        a.k.dropped = false;
+    });
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return fake([](fake_dvi::adapter& a) { return a.muted_exits; }) >=
+                   1;
+        },
+        20000))
+        << "the worker never left DVI after the refused setup";
+    ecuio_session_destroy(s.s);
+    s.s = nullptr;
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; }),
+              before)
+        << "a close that cut the worker's leave short left the adapter in "
+           "binary frames";
+}
+
 TEST_F(DviSessionTest, AFrameWithAWrongChecksumIsSkippedNotBelieved)
 {
     fake([](fake_dvi::adapter& a) { a.k.bad_checksum_once = true; });

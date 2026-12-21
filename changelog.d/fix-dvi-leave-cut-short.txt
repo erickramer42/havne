@@ -1,0 +1,2 @@
+### Fixed
+- A `dvi://` close that arrives while a failed reconnect is taking the adapter out of DVI still takes it back to text, so `elm327://` on the same adapter works without a power cycle.
