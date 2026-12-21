@@ -2926,6 +2926,7 @@ FUNCTIONS = {
     'ecuio_session_operation_restore': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p, c_char_p]),  # operation.h
     'ecuio_session_operation_start': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p]),  # operation.h
     'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h
+    'ecuio_session_probe_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_read_diagnostics': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_read_diagnostics_channel': (c_int, [POINTER(ecuio_session_t), c_uint32]),  # core.h
     'ecuio_session_read_dids': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_read_t), POINTER(c_uint32)]),  # core.h
