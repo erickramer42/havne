@@ -393,18 +393,23 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
+bool journal_unfinished_under(const session_run& o, const plan& p,
+                              const std::string& folder, const std::string& key)
+{
+    return key != o.journal_key &&
+           journal_judge(folder, p.rx_id, key).found ==
+               journal_found::unfinished;
+}
+
 bool other_journal_open(const session_run& o, const plan& p,
                         const std::string& folder)
 {
-    std::vector<std::string> keys = journal_keys(folder, p.rx_id);
-    keys.emplace_back();
-    for (const std::string& k : keys) {
-        if (k != o.journal_key && journal_judge(folder, p.rx_id, k).found ==
-                                      journal_found::unfinished) {
+    for (const std::string& k : journal_keys(folder, p.rx_id)) {
+        if (journal_unfinished_under(o, p, folder, k)) {
             return true;
         }
     }
-    return false;
+    return journal_unfinished_under(o, p, folder, std::string());
 }
 
 } // namespace
