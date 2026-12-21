@@ -1,0 +1,3 @@
+### Fixed
+- Settings shows the address Connect will use, and a test-DLL address (the fake J2534 DLL by its file name) is no longer kept as the saved connection.
+- With no vehicle picked, Settings says a plain adapter connects on obd2 without a plugin profile, so Restore and Flash are not offered.

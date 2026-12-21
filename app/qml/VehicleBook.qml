@@ -23,6 +23,11 @@ QtObject {
         return !u.startsWith("replay://") && !u.startsWith("mock://")
     }
 
+    function isTestUri(uri) {
+        const u = String(uri).trim().toLowerCase()
+        return /^j2534:\/\/([^?]*[\/\\:])?fake_j2534(_legacy)?\.dll(\?|$)/.test(u)
+    }
+
     function isAdapterUri(uri) {
         const u = String(uri).toLowerCase()
         return u.startsWith("j2534://") || u.startsWith("elm327://")

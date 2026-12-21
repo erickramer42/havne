@@ -134,7 +134,13 @@ SettingsKit {
         compare(find(page, "uriField").text, "", "the stored replay isn't the field's")
         sameList(page.connectFromPart.recentUris, [kept], "nor in the list")
         sameList(page.connectFromPart.parseRecentUris("[]", "mock://demo"), [], "the mock seeds nothing")
-        verify(page.connectFromPart.keptUri("socketcan://can0") && page.connectFromPart.keptUri("j2534://Fake"), "an adapter is kept")
+        verify(page.connectFromPart.keptUri("socketcan://can0") && page.connectFromPart.keptUri("j2534://Vendor"), "an adapter is kept")
+        verify(!page.connectFromPart.keptUri("j2534://C:/t/Fake_J2534_legacy.dll")
+               && !page.connectFromPart.keptUri("j2534://C:/t/fake_j2534.dll?profile=raw"), "a test rig is not kept")
+        verify(page.connectFromPart.keptUri("fake://x") && page.connectFromPart.keptUri("j2534://Fake"), "only the fake DLL's file name marks a test rig")
+        verify(page.connectFromPart.keptUri("j2534://C:/Fakeware/vendor.dll?profile=obd2"), "a directory named fake is a real adapter")
+        verify(page.connectFromPart.profileMissingNote("j2534://Vendor") !== "", "no vehicle: the note says why")
+        compare(page.connectFromPart.profileMissingNote("j2534://Vendor?profile=obd2"), "", "a named profile needs none")
 
         const field = find(page, "uriField")
         for (const uri of ["mock://demo", replay]) {

@@ -266,6 +266,8 @@ SettingsKit {
         compare(page.connectPart.errorLabel.text, words)
         verify(page.connectPart.errorLabel.visible)
         compare(from.setRefusal("elm327://COM5?profile=raw"), "", "a profile named reads as named")
+        compare(from.setRefusal("j2534://C:/t/fake_j2534.dll?profile=merged.x"), words, "a test address with a merged profile is refused")
+        compare(from.setRefusal("mock://demo?profile=merged.x"), "", "a mock address is not")
     }
 
     function partOf(page, i) {
