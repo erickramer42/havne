@@ -1,4 +1,4 @@
-"""havne-cli triage against the simulated ECU over an ELM327 (ADR-0079): an
+"""havne-cli triage against the simulated ECU over an ELM327 (ADR-0080): an
 engine ECU left part-written (flash=boot) answers only its tester present
 and is called likely in its bootloader; the whole car answers its reads;
 the shared text holds no VIN."""

@@ -189,7 +189,7 @@ To clear the codes:
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
 some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
-request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0079](adr/exports.md)).
+request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](adr/exports.md)).
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](images/desktop-diagnostics.png)
 

@@ -87,7 +87,7 @@ file should not need to know what to look for.
 method. Three front ends scrubbing means three drifting copies. libpcap cannot carry the made-up and scrub
 comments. A raw default would be the path that leaks. An escaped CSV hands the apostrophe to the user's script.
 
-## ADR-0079: Triage after another tool's failed flash, read only
+## ADR-0080: Triage after another tool's failed flash, read only
 
 **Status:** Accepted.
 
@@ -103,12 +103,15 @@ its own journaled flash (ADR-0072), so the first help is a scan that says which 
 - The judgment (`cli/triage_lines.h`, shared by both front ends): `answering` on any positive read;
   `bootloader` ("answers, likely in its bootloader: recoverable over OBD by a flash tool") when it answers the
   tester present or a session request, refuses a read with 7E or 7F (not in the active session), or refuses
-  its reads while a peer holds U0100 naming it; `refusing` when it only refuses; `not_answering` otherwise.
+  its reads while a peer holds U0100 naming it; `refusing` when it only refuses; `unprobed` when the tester
+  present was never sent (the DID read's one slot was busy past the wait); `not_answering` otherwise. One
+  probe at a time: the next waits for the earlier answer to settle.
   Generic UDS cues only: U0100 names the engine ECU at 0x7E8 (ISO 15765-4); any other U0100 to U02FF is listed
   for the car, not tied to a module. A plugin may add a make's own cues.
 - The output: one `triage` line a module (state, verdict, reasons, ids, codes) and, with `--text` or the
-  app's button, a text for a support thread. Both leave out the VIN (09 02, F190), the serial (F18C) and any
-  item the shape of a VIN.
+  app's button, a text for a support thread (with `--text` standard output holds the text alone). Both leave out
+  the VIN (09 02, F190), the serial (F18C) and any item `ecuio_text_has_vin_shaped` takes, core's own scrub
+  test, inside a longer token too. The app's button runs the scan without blocking the window.
 
 **Why:** The cue that separates a module in its bootloader from a dead one is an answer to something no
 default session refuses; 3E 00 is the least such request and changes nothing. Costs: a module whose

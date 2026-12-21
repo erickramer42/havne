@@ -46,7 +46,9 @@ cli::TriageState state_of(const cli::TriageModule& m,
 TEST(TriageTest, SilentReadsAndATesterPresentAnsweredIsTheBootloader)
 {
     cli::TriageModule m = module_at(0x7E8);
-    EXPECT_EQ(state_of(m), cli::TriageState::silent);
+    EXPECT_EQ(state_of(m), cli::TriageState::unprobed);
+    EXPECT_STREQ(cli::triage_state_word(cli::TriageState::unprobed),
+                 "unprobed");
     m.probe = ECUIO_DID_READ_ANSWERED;
     const cli::TriageWord w = cli::triage_judge(m, {});
     EXPECT_EQ(w.state, cli::TriageState::bootloader);
@@ -70,7 +72,7 @@ TEST(TriageTest, ARefusalForItsSessionOrUnderAPeersLostCodeIsTheBootloader)
 
     cli::TriageModule peer = module_at(0x7E9);
     answer(peer.identity.list[1], "PART-2");
-    peer.codes.format = ECUIO_DTC_FORMAT_J2012;
+    peer.codes.format = ECUIO_DTC_FORMAT_ISO14229;
     peer.codes.held = 1;
     peer.codes.codes[0].code = 0xC10000;
     const std::vector<cli::TriageModule> car = {m, peer};
