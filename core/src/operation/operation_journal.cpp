@@ -68,6 +68,39 @@ std::string idents_text(const journal_mark& m)
     return t + "\n  ]";
 }
 
+bool holds_all(const journal_head& a, const journal_head& b)
+{
+    for (const sector& t : b.sectors) {
+        bool in = false;
+        for (const sector& s : a.sectors) {
+            in = in || (s.address <= t.address && t.bytes <= s.bytes &&
+                        t.address - s.address <= s.bytes - t.bytes);
+        }
+        if (!in) {
+            return false;
+        }
+    }
+    return true;
+}
+
+enum class record_got { absent, unread, read };
+
+record_got read_record(const std::string& folder, uint32_t rx,
+                       const std::string& key, journal_record* j)
+{
+    std::string bytes;
+    std::string why;
+    const ecuio_store_file::file_read r = ecuio_store_file::read_file(
+        journal_path(folder, rx, key), kJournalMax, 0, &bytes, &why);
+    if (r == ecuio_store_file::file_read::none) {
+        return record_got::absent;
+    }
+    return r == ecuio_store_file::file_read::read &&
+                   journal_read_any(bytes, rx, key, j)
+               ? record_got::read
+               : record_got::unread;
+}
+
 } // namespace
 
 std::string journal_key(const std::string& vin)
@@ -818,6 +851,52 @@ void journal_writer::close_as(const journal_record& r)
         throw;
     }
     release();
+}
+
+journal_placed journal_place(const std::string& folder, uint32_t rx,
+                             const std::string& vin, const journal_began& began,
+                             uint32_t latest)
+{
+    const std::string key = journal_key(vin);
+    ecuio_files::file_lock from;
+    ecuio_files::file_lock to;
+    std::string why;
+    if (key.empty() ||
+        ecuio_files::lock_file(journal_path(folder, rx) + ".lock", 0, &from,
+                               &why) != ecuio_files::lock_got::locked ||
+        ecuio_files::lock_file(journal_path(folder, rx, key) + ".lock", 0, &to,
+                               &why) != ecuio_files::lock_got::locked) {
+        return journal_placed::kept;
+    }
+    journal_record moving;
+    const record_got got = read_record(folder, rx, {}, &moving);
+    if (got != record_got::read) {
+        return got == record_got::absent ? journal_placed::none
+                                         : journal_placed::kept;
+    }
+    journal_record own;
+    const record_got mine = read_record(folder, rx, key, &own);
+    const bool own_read = mine == record_got::read;
+    const bool own_open = own_read && own.mark.state == journal_state::writing;
+    if (moving.head.utc != began.utc ||
+        moving.head.recoveries < began.recoveries ||
+        moving.head.recoveries > latest || !moving.head.vin.empty() ||
+        mine == record_got::unread ||
+        (own_read && own.head.utc > moving.head.utc) ||
+        (own_open && (moving.mark.state != journal_state::done ||
+                      !holds_all(moving.head, own.head)))) {
+        return journal_placed::kept;
+    }
+    moving.head.vin = vin;
+    bool renamed = false;
+    if (!ecuio_store_file::replace_whole(journal_path(folder, rx, key),
+                                         journal_text(moving.head, moving.mark),
+                                         0, nullptr, &renamed, &why) &&
+        !renamed) {
+        return journal_placed::kept;
+    }
+    ecuio_files::remove_file(journal_path(folder, rx));
+    return journal_placed::moved;
 }
 
 } // namespace ecuio_operation

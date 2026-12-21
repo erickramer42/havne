@@ -15,6 +15,7 @@
 #include "security_store_owner.h"
 #include "signal/frame_decoder.h"
 #include "host_awake.h"
+#include "operation/operation_journal.h"
 #include "profile_hold.h"
 #include "pull_queue.h"
 #include "recording/recorder.h"
@@ -108,6 +109,9 @@ struct ecuio_recovery_slot {
     std::string vin;
     std::string fingerprint;
     uint32_t pins = 0;
+    ecuio_operation::journal_began past_floor;
+    ecuio_operation::journal_began claimed;
+    std::string run_folder;
 };
 
 struct ecuio_session {

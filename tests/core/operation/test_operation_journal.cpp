@@ -1,5 +1,6 @@
 #include "../case_rows.h"
 #include "../../dump_file_support.h"
+#include "folder_files.h"
 #include "operation/operation_journal.h"
 
 #include <gtest/gtest.h>
@@ -615,4 +616,161 @@ CASE_ROW(own_restore, a_writer_that_never_claimed_removes_nothing, f)
 TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
 {
     CASE_ROWS_RUN(own_restore);
+}
+
+TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
+{
+    using ecuio_operation::journal_began;
+    using ecuio_operation::journal_placed;
+    constexpr char kVin[] = "ZZZFAKE11M0000001";
+    journal_mark done;
+    done.state = journal_state::done;
+    done.ended = 1795000100;
+    const journal_head two = head_of();
+    journal_head one = head_of();
+    one.sectors.resize(1);
+    journal_head wide = head_of();
+    wide.sectors = {{0x00080000, 8192}};
+    journal_head named = head_of();
+    named.vin = "ZZZFAKE11M0000002";
+    journal_head newer = head_of();
+    newer.utc += 60;
+    journal_head again = head_of();
+    again.recoveries = 1;
+    journal_head twice = head_of();
+    twice.recoveries = 2;
+    const journal_began began{two.utc, 0};
+    const struct {
+        const char* what;
+        journal_head moving;
+        journal_mark mark;
+        const journal_head* own;
+        journal_mark own_mark;
+        journal_began began;
+        journal_placed got;
+    } rows[] = {
+        {"none of its own",
+         two,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::moved},
+        {"another run's",
+         two,
+         writing(),
+         nullptr,
+         {},
+         {two.utc + 1, 0},
+         journal_placed::kept},
+        {"this session's later run, stopped before its floor",
+         again,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::moved},
+        {"another session's recovery of it",
+         twice,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::kept},
+        {"a recovery before this session's",
+         two,
+         writing(),
+         nullptr,
+         {},
+         {two.utc, 1},
+         journal_placed::kept},
+        {"a VIN in it",
+         named,
+         writing(),
+         nullptr,
+         {},
+         began,
+         journal_placed::kept},
+        {"its own done", two, writing(), &two, done, began,
+         journal_placed::moved},
+        {"its own newer", two, done, &newer, done, began, journal_placed::kept},
+        {"its own unfinished, written whole over", two, done, &two, writing(),
+         began, journal_placed::moved},
+        {"its own unfinished, this one unfinished", two, writing(), &two,
+         writing(), began, journal_placed::kept},
+        {"its own unfinished over more sectors", one, done, &two, writing(),
+         began, journal_placed::kept},
+        {"its own unfinished over a longer sector", two, done, &wide, writing(),
+         began, journal_placed::kept},
+    };
+    const std::string key = ecuio_operation::journal_key(kVin);
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.what);
+        const Folder f;
+        const std::string folder = f.path.u8string();
+        const std::string unread = journal_path(folder, 0x7E8);
+        const std::string mine = journal_path(folder, 0x7E8, key);
+        put(unread, ecuio_operation::journal_text(row.moving, row.mark));
+        std::string before;
+        if (row.own != nullptr) {
+            journal_head h = *row.own;
+            h.vin = kVin;
+            before = ecuio_operation::journal_text(h, row.own_mark);
+            put(mine, before);
+        }
+        EXPECT_EQ(
+            ecuio_operation::journal_place(folder, 0x7E8, kVin, row.began, 1),
+            row.got);
+        if (row.got == journal_placed::kept) {
+            EXPECT_EQ(read_all(unread),
+                      ecuio_operation::journal_text(row.moving, row.mark));
+            EXPECT_EQ(read_all(mine), before);
+            continue;
+        }
+        EXPECT_FALSE(std::ifstream(unread).good());
+        ecuio_operation::journal_record j;
+        ASSERT_TRUE(
+            ecuio_operation::journal_read_any(read_all(mine), 0x7E8, key, &j));
+        EXPECT_EQ(j.head.vin, kVin);
+        EXPECT_EQ(j.mark.state, row.mark.state);
+        EXPECT_EQ(j.head.sectors.size(), row.moving.sectors.size());
+    }
+    const Folder f;
+    const std::string folder = f.path.u8string();
+    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began, 0),
+              journal_placed::none);
+    put(journal_path(folder, 0x7E8), ecuio_operation::journal_text(two, done));
+    put(journal_path(folder, 0x7E8, key), "{\"havne_journal\": 1}");
+    EXPECT_EQ(ecuio_operation::journal_place(folder, 0x7E8, kVin, began, 0),
+              journal_placed::kept)
+        << "its own unreadable";
+    EXPECT_EQ(read_all(journal_path(folder, 0x7E8, key)),
+              "{\"havne_journal\": 1}");
+}
+
+TEST(OperationJournalTest, AJournalEitherOfWhoseLocksIsHeldStaysWhereItIs)
+{
+    constexpr char kVin[] = "ZZZFAKE11M0000001";
+    const journal_head h = head_of();
+    const std::string key = ecuio_operation::journal_key(kVin);
+    for (const bool unread : {true, false}) {
+        SCOPED_TRACE(unread ? "the unread VIN's lock" : "the car's lock");
+        const Folder f;
+        const std::string folder = f.path.u8string();
+        put(journal_path(folder, 0x7E8),
+            ecuio_operation::journal_text(h, writing()));
+        ecuio_files::file_lock other;
+        std::string why;
+        ASSERT_EQ(ecuio_files::lock_file(
+                      journal_path(folder, 0x7E8, unread ? "" : key) + ".lock",
+                      0, &other, &why),
+                  ecuio_files::lock_got::locked)
+            << why;
+        EXPECT_EQ(
+            ecuio_operation::journal_place(folder, 0x7E8, kVin, {h.utc, 0}, 0),
+            ecuio_operation::journal_placed::kept);
+        EXPECT_EQ(read_all(journal_path(folder, 0x7E8)),
+                  ecuio_operation::journal_text(h, writing()));
+        EXPECT_FALSE(std::ifstream(journal_path(folder, 0x7E8, key)).good());
+    }
 }

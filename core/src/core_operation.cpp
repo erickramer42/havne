@@ -628,11 +628,13 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
                         bool open, std::unique_ptr<dump_sink>* sink)
 {
     ecuio_status_t st = ECUIO_OK;
+    o.began = ecuio_operation::journal_began{};
     try {
         st = open_files(s, o, p, b, folder, copy, flags, channel, sink);
         if (st == ECUIO_OK && p.has_flash && channel < ECUIO_MAX_CHANNELS) {
             const std::lock_guard<std::mutex> lock(s->support_mutex);
-            (void)ecuio_recovery_made(s, channel, o.journal_key);
+            o.began = o.journal.began();
+            ecuio_recovery_began(s, channel, o.journal_key, folder, o.began);
         }
         st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
     } catch (...) {
