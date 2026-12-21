@@ -71,6 +71,27 @@ ColumnLayout {
         }
     }
 
+    Label {
+        textFormat: Text.PlainText
+        objectName: "connectUses"
+        visible: !Bridge.connected && uriField.text.trim() !== ""
+        text: qsTr("Connect will use %1").arg(uriField.text.trim())
+        color: Theme.textDim
+        wrapMode: Text.WrapAnywhere
+        Layout.fillWidth: true
+    }
+
+    Label {
+        textFormat: Text.PlainText
+        objectName: "connectProfileNote"
+        readonly property string note: root.host.connectFromPart.profileMissingNote(uriField.text.trim())
+        visible: !Bridge.connected && note !== ""
+        text: note
+        color: Theme.textDim
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+    }
+
     RowLayout {
         visible: errorLabel.text !== ""
         Layout.fillWidth: true

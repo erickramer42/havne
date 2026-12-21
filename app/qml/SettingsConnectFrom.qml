@@ -34,7 +34,7 @@ Item {
     readonly property int maxRecentUris: 5
     property var recentUris: []
     function keptUri(uri) {
-        return VehicleBook.isLiveUri(uri)
+        return VehicleBook.isLiveUri(uri) && !VehicleBook.isTestUri(uri)
     }
     function parseRecentUris(text, lastUri) {
         let list = []
@@ -84,7 +84,7 @@ Item {
         if (together === null || together.reads !== "refused")
             return ""
         const named = host.uriPart.queryValue(host.uriPart.splitUri(uri).pairs, "profile")
-        const merged = typeof named === "string" && named.startsWith("merged.") && keptUri(uri)
+        const merged = typeof named === "string" && named.startsWith("merged.") && VehicleBook.isLiveUri(uri)
         return merged || (named === undefined && takesVehicleSet(uri)) ? together.words : ""
     }
 
@@ -117,6 +117,15 @@ Item {
                 words[uri] = word
         }
         return words
+    }
+
+    readonly property int loadedPlugins: host.picksPart.pluginList.filter(p => p.ok).length
+    function profileMissingNote(uri) {
+        if (!VehicleBook.isAdapterUri(uri) || VehicleBook.namesProfile(uri) || host.pickedVehicle !== null)
+            return ""
+        return loadedPlugins > 0
+            ? qsTr("No vehicle is picked, so this connects on obd2 with no plugin profile and Restore and Flash are not offered. Pick a vehicle that uses a loaded plugin first")
+            : qsTr("No vehicle is picked and no plugin is loaded, so this connects on obd2 and Restore and Flash are not offered")
     }
 
     function connectFromList(uri) {
