@@ -1,6 +1,6 @@
 # Testing
 
-What is tested, how, and what isn't. The table below has a row for each area of the product and a column for each verification tier; the sections after it say what each tier is, list the suites and keep the coverage. The tests are the rows of what is verified, and the performance measurements in [performance.md](performance.md). For build and run commands, see [development.md](development.md#running-tests); for the current test count, [README.md](../README.md).
+What is tested, how, and what isn't. The table below has a row for each area of the product and a column for each verification tier; the sections after it say what each tier is, list the suites and keep the coverage. The tests are the rows of what is verified, and the performance measurements in [performance.md](performance.md). For build and run commands, see [development.md](development.md#running-tests); `ctest -N` gives the current test count.
 
 ## Areas against tiers
 
@@ -31,7 +31,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 
 **Hardware and vehicles**
 - Real hardware has met the adapters on hand and one car: no other vendor's J2534 driver, no second car, no 29-bit addressing, no BLE adapter. They aren't on hand.
-- The x64 surrogate has run only against the x64 fake: the one J2534 adapter on hand ships an x86 DLL.
+- The x64 surrogate has run against the x64 fake and, on the desk bench, the adapter's 64-bit DLL (j2534.md, bench.md); in a car only x86 has run.
 - Each diagnostic feature has met one ECU, or two in one session: identification, trouble codes (none stored), clearing (none stored), the probe, `uds-generic` (default session), the extended session, listening beside another tester (Known Issue #41). The car is one.
 - "Response pending" and other refusal codes are tested against the fakes only: the car never sent them.
 - A plugin hasn't met a car, and the analysis log has run on a car over ELM327 only, not J2534 or SocketCAN.
@@ -79,8 +79,7 @@ The smoke tiers earn their place: they have caught bugs no C++ test could see, s
 
 ## Suites
 
-`ctest -N` lists every case, and each test file names its suite and what it needs. The current total is in [README.md](../README.md).
-
+`ctest -N` lists every case, and each test file names its suite and what it needs.
 ## Coverage
 
 The README's badge is line coverage measured by OpenCppCoverage over the whole ctest suite, in CI's `win-coverage` job (four legs, on pushes to `main` and on manual runs, never pull requests), published to [Codecov](https://codecov.io/gh/erickramer42/havne) with a per-file view once all four legs have uploaded. Codecov's statuses are informational: a weekly workflow opens or updates one issue while the project's coverage is under the 90% target ([ci.md](ci.md)). `scripts/coverage.sh` runs the same measurement locally ([development.md](development.md#running-tests)). A `safety` or `abi` PR's changed lines are held to 90% by `diff-coverage`, and ThreadSanitizer runs in `core-tsan` ([ci.md](ci.md), ADR-0073).
@@ -146,7 +145,7 @@ What the list above leaves to say:
 - **The scrub's limits.** A scrubbed export, the Activity page's Export CSV and the health report find the car's identity by the values its identification replies and text signals held, and by a VIN's shape. A VIN run together with other letters or digits is found only when its check digit holds or vPIC lists its maker code; a VIN sent raw in frames that aren't ISO-TP isn't found unless one frame holds it whole; text of the VIN alphabet that holds a window is masked, and a message holding one is left out ([ADR-0054](adr/exports.md)).
 - **The security store.** No test shows the flush reached the disk (a power cut is BENCH-only), none has two processes write one store at once, and `open_existing` reads an unreachable share by Windows' code with no share in a test.
 - **The fake J2534 DLL.** By default `ReadMsgs` returns one message per call and `STATUS_NOERROR` with zero messages on an empty queue; the exact-count stream tests rest on that. Opt-in modes (`ECUIO_FAKE_SPEC_READ_SEMANTICS`, `ECUIO_FAKE_VX`) hold a read until its batch fills or times out, and neither models filter gating or segments a reply. Conformance to J2534-1 v04.04 is known for one vendor ([ADR-0010](adr/j2534.md)). `ECUIO_FAKE_KEY_OFF_MS` ends its `10 01` answers, the desk's ignition-off close (`CliDumpTest`, case `dll-keyoff`), and `ECUIO_FAKE_RESET_SILENT_MS` leaves every request unanswered for that long after an `11`, a flash's reset (`CliWriteTest`, case `keyoff`); `ECUIO_FAKE_CLEAR_DELAY_MS` and `ECUIO_FAKE_CLEAR_PENDING` answer its clears late, after a `78` or plainly inside the 100 ms wait (case `dll-keyoff-slow`). `scripts/closing_capture.py check <candump log>` judges a car's close: the restart close by default, `--close ignition_off` for an ignition-off one.
-- **Listening beside another tester.** The fake ELM327 models the MX+'s monitor, which prints a First Frame and none of its Consecutive Frames (`monitor_eats_cfs`, Known Issue #41).
+- **Listening beside another tester.** The fake ELM327 models the MX+'s monitor, which prints a First Frame and none of its Consecutive Frames (Known Issue #41; no automated case holds it since #294).
 - **Discovery's registry.** Only CI's coverage job seeds one: `win-coverage` registers the fake DLL in both registry views beside three entries discovery must skip. Elsewhere `scripts/verify.sh` sets `ECUIO_EXPECT_J2534_DEVICES=1` on Windows so the dev machine's installed driver has to be found.
 - **Long requests.** The SocketCAN worker's unechoed-frame, halt and reopen ends of a send have no case on a bus; while a long request goes out and another channel has a request due, it polls with no wait until the send ends; it times STmin from a Consecutive Frame's write, not its echo. J2534's wait for a talk's reply must cover the adapter's whole segmented send, and the fake DLL never segments (BENCH prep #37).
 - **Android's documents.** The picker and a provider's descriptor route run only on a phone; the run sheet's documents phase in [bench.md](bench.md) is the check for any change to the picker, `urlwrite.h` or the folder export.
@@ -177,7 +176,7 @@ A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `
 
 ## Model check: the flash journal in TLA+
 
-`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery, and `FlashSequence.tla` the UDS sequence with the boot ranges, the wire gate and the hardware match ([ADR-0068](adr/flash.md#adr-0068-a-model-checked-spec-of-the-flash-journal-and-its-recovery)); each `X.cfg` checks the safety properties and `XLive.cfg` the liveness. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
+`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery, and `FlashSequence.tla` the UDS sequence with the boot ranges, the wire gate and the hardware match ([ADR-0068](adr/flash.md#adr-0068-a-model-checked-spec-of-the-flash-journal-and-its-recovery)); each `X.cfg` checks the safety properties and `XLive.cfg` the liveness. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation/operation_flash.h`, `request/request_flash.h`, `operation/operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
 
 Each `verification/tla/mutants/*.patch` changes one line of the spec; its first line names the property TLC must then report broken and the configuration it runs under.
 

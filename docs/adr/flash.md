@@ -31,7 +31,7 @@ How a flash runs, what its journal holds and how an interrupted flash is recover
 - **The first erase.** Once the adapter has taken an erase the module may have erased and still refused, so the
   flash ends RECOVERY_NEEDED, the module is held, no leave is sent and the journal stays `writing`. An erase the
   adapter never took ends with nothing written and the journal `ready`. `ecuio_session_operation_cancel_clean` is
-  refused `IN_USE` once the first floor-moving request was offered.
+  refused `IN_USE` once the first floor-moving request was offered (**note 2026-12-21**: until the write is whole and checked; then the gate reopens, see 2026-12-16).
 
 **Note (2026-12-05):** a flash and a restore write every sector of the plan; the delta path is cut, since no check could
 know a copy still equals the module after a dealer update, another tool or another device. Gone with it: `"flashed"` in
@@ -115,8 +115,8 @@ someone thought of; a model checker walks every interleaving of a bounded model.
 - `scripts/tla_check.sh` fetches a pinned tla2tools.jar, checks its SHA-256, runs both configurations, then each
   mutant under `verification/tla/mutants/` (a one-change spec that must break the property its first line
   names). CI's `tla` job runs it for a pull request labeled `safety`, on pushes to main and on deep runs.
-- A change to the flash machine, journal, recovery or close verdicts (`operation_flash.h`, `request_flash.h`,
-  `core_operation_flash.cpp`, `operation_journal.*`, `core_recovery.cpp`, `ecuio_operation_closed`) updates the
+- A change to the flash machine, journal, recovery or close verdicts (`operation/operation_flash.h`, `request/request_flash.h`,
+  `core_operation_flash.cpp`, `operation/operation_journal.*`, `core_recovery.cpp`, `ecuio_operation_closed`) updates the
   spec and the README table in the same pull request, or the description says why the model is unchanged.
 
 **Why:** Two reviews of this code went through several rounds of hand-traced interleavings. The spec writes the

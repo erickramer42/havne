@@ -33,7 +33,7 @@ codes with UDS Service 0x14 from that module's **Clear codes...**, each
 after a confirmation ([ADR-0038](docs/adr/diagnostics.md)). A plugin's
 dump or write can also clear codes at its end, on the module or on every
 module (a functional `04` or `14 FF FF FF`), or the codes the run itself
-caused, only when you confirm it for that run. Before a clear,
+caused. A flash, restore or recovery that ends whole clears the codes it caused by default (`havne-cli --keep-codes` or Python `clear_caused=False` turns that off); a dump clears at its end; no confirmation line names a clear. Before a clear,
 Havne saves the report to a file of its own in the recordings folder
 and sends nothing if it can't. The confirmation says a clear works best
 with the engine off and the ignition on; Havne then asks each ECU its
@@ -64,7 +64,7 @@ behave differently while a tester holds them in it, so run it parked.
 
 It reaches a vehicle through:
 
-- a **J2534 Pass-Thru** adapter, on Windows only;
+- a **J2534 Pass-Thru** adapter, through the vendor's library (a DLL on Windows, a shared library on Linux);
 - an **ELM327-compatible** adapter over USB, Bluetooth or WiFi, on
   Windows, Linux and macOS;
 - an **Android phone** (Android 12 or later) and a Bluetooth adapter.
