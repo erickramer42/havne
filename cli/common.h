@@ -107,16 +107,18 @@ struct Output {
         if (failed || n == 0) {
             return;
         }
-        if (std::fwrite(p, 1, n, stdout) != n) {
+        if (std::fwrite(p, 1, n, dest) != n) {
             fail();
         }
     }
     void flush()
     {
-        if (!failed && std::fflush(stdout) != 0) {
+        if (!failed && std::fflush(dest) != 0) {
             fail();
         }
     }
+
+    FILE* dest = stdout;
 
 private:
     void fail()

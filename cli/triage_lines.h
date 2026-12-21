@@ -5,8 +5,8 @@
 #include "jsonl.h"
 
 #include "ecuio/core.h"
+#include "ecuio/recording.h"
 
-#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -27,7 +27,7 @@ struct TriageModule {
     uint8_t probe_nrc = 0;
 };
 
-enum class TriageState { answering, bootloader, refusing, silent };
+enum class TriageState { answering, bootloader, refusing, silent, unprobed };
 
 struct TriageLost {
     uint32_t code = 0;
@@ -81,6 +81,7 @@ triage_lost(const std::vector<TriageModule>& modules)
             }
         }
         const bool j2012 = m.codes.format == ECUIO_DTC_FORMAT_J2012 ||
+                           m.codes.format == ECUIO_DTC_FORMAT_ISO14229 ||
                            m.codes.format == ECUIO_DTC_FORMAT_J2012_WWH;
         const uint32_t n = m.codes.held < ECUIO_MODULE_CODES_MAX
                                ? m.codes.held
@@ -123,10 +124,10 @@ inline TriageWord triage_judge(const TriageModule& m,
     bool session_nrc = false;
     std::string first_nrc;
     const auto outcome = [&](uint8_t answered_if, uint8_t refused_if,
-                             uint8_t outcome, uint8_t sid, uint8_t nrc) {
-        if (outcome == answered_if) {
+                             uint8_t got, uint8_t sid, uint8_t nrc) {
+        if (got == answered_if) {
             positive = true;
-        } else if (outcome == refused_if) {
+        } else if (got == refused_if) {
             refused = true;
             session_nrc = session_nrc || triage_session_nrc(nrc);
             if (first_nrc.empty()) {
@@ -198,6 +199,9 @@ inline TriageWord triage_judge(const TriageModule& m,
         w.state = TriageState::bootloader;
     } else if (refused) {
         w.state = TriageState::refusing;
+    } else if (m.probe == ECUIO_DID_READ_NONE) {
+        w.state = TriageState::unprobed;
+        w.reasons.push_back("tester present not sent");
     } else {
         w.state = TriageState::silent;
     }
@@ -213,6 +217,8 @@ inline const char* triage_state_word(TriageState s)
         return "bootloader";
     case TriageState::refusing:
         return "refusing";
+    case TriageState::unprobed:
+        return "unprobed";
     default:
         return "not_answering";
     }
@@ -228,6 +234,8 @@ inline const char* triage_verdict(TriageState s)
                "flash tool";
     case TriageState::refusing:
         return "answers, refuses every read";
+    case TriageState::unprobed:
+        return "no read answered, not probed";
     default:
         return "not answering";
     }
@@ -246,23 +254,10 @@ inline bool triage_item_shared(const ecuio_identity_item_t& it)
     if (it.request[0] == 0x22 && (key == 0xF190 || key == 0xF18C)) {
         return false;
     }
-    uint32_t run = 0;
     const uint32_t n = it.text_length < ECUIO_IDENTITY_TEXT_LEN
                            ? it.text_length
                            : ECUIO_IDENTITY_TEXT_LEN - 1;
-    for (uint32_t i = 0; i <= n; ++i) {
-        const unsigned char c = i < n ? static_cast<unsigned char>(it.text[i])
-                                      : 0;
-        if (std::isalnum(c) != 0) {
-            ++run;
-        } else {
-            if (run == 17) {
-                return false;
-            }
-            run = 0;
-        }
-    }
-    return true;
+    return ecuio_text_has_vin_shaped(it.text, n) == 0;
 }
 
 inline std::string triage_item_name(const ecuio_identity_item_t& it)

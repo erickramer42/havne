@@ -104,6 +104,10 @@ TEST(TriageTest, TheSharedTextHoldsNoVinAndNoSerial)
     m.identity.list[3] = m.identity.list[1];
     m.identity.list[3].request[2] = 0x87;
     answer(m.identity.list[3], vin.c_str());
+    m.identity.items = 5;
+    m.identity.list[4] = m.identity.list[1];
+    m.identity.list[4].request[2] = 0x88;
+    answer(m.identity.list[4], ("PN" + vin + "-REV").c_str());
     m.diagnostics.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
     m.diagnostics.lists[ECUIO_DIAG_STORED].held = 1;
     m.diagnostics.lists[ECUIO_DIAG_STORED].codes[0] = 0xC115;

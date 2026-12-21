@@ -41,7 +41,7 @@ void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
         return ecuio_session_get_channel_identity(s, c, &m.identity) !=
                    ECUIO_OK ||
                (m.identity.flags & ECUIO_IDENTITY_COMPLETE) != 0 ||
-               m.identity.items == 0;
+               m.identity.items > 0;
     });
     wait_until(by, [&] {
         return ecuio_session_get_channel_diagnostics(s, c, &m.diagnostics) !=
@@ -64,12 +64,19 @@ void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
 void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
                   cli::TriageModule& m)
 {
+    const auto by = clock::now() + std::chrono::seconds(timeout_s);
+    auto a = std::make_unique<ecuio_did_answer_t>();
+    if (!wait_until(by, [&] {
+            return ecuio_session_get_did_answer(s, a.get()) != ECUIO_OK ||
+                   a->state != ECUIO_DID_READ_WAITING;
+        })) {
+        return;
+    }
     uint32_t id = 0;
     if (ecuio_session_probe_module(s, c, &id) != ECUIO_OK) {
         return;
     }
-    auto a = std::make_unique<ecuio_did_answer_t>();
-    wait_until(clock::now() + std::chrono::seconds(timeout_s), [&] {
+    wait_until(by, [&] {
         return ecuio_session_get_did_answer(s, a.get()) == ECUIO_OK &&
                a->read_id == id && a->state != ECUIO_DID_READ_WAITING;
     });
@@ -84,7 +91,9 @@ void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
 int run_triage(const TriageArgs& args)
 {
     Output out;
-    if (!args.text) {
+    if (args.text) {
+        out.dest = stderr;
+    } else {
         write_start(out);
     }
     ecuio_session_t* session = nullptr;
@@ -95,13 +104,12 @@ int run_triage(const TriageArgs& args)
     const uint32_t count = module_count(info);
     std::vector<cli::TriageModule> modules(count);
     for (uint32_t c = 0; c < count && !g_interrupted.load(); ++c) {
-        modules[c].rx_id = info.rx_ids[c < ECUIO_SESSION_INFO_MAX_CHANNELS
-                                           ? c
-                                           : 0];
         read_module(session, c, args.timeout_s, modules[c]);
-        modules[c].rx_id = modules[c].identity.rx_id != 0
-                               ? modules[c].identity.rx_id
-                               : modules[c].rx_id;
+        cli::TriageModule& m = modules[c];
+        m.rx_id = m.identity.rx_id != 0   ? m.identity.rx_id
+                  : m.support.rx_id != 0  ? m.support.rx_id
+                  : c < ECUIO_SESSION_INFO_MAX_CHANNELS ? info.rx_ids[c]
+                                                        : 0;
     }
     for (uint32_t c = 0; c < count && !g_interrupted.load(); ++c) {
         if (cli::triage_judge(modules[c], {}).state !=
@@ -115,6 +123,7 @@ int run_triage(const TriageArgs& args)
     }
     if (args.text) {
         const std::string t = cli::triage_text(modules);
+        out.dest = stdout;
         out.write(t.data(), t.size());
         return ended(out, kExitOk);
     }

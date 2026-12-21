@@ -7,14 +7,27 @@
 TEST(BridgeTest, TriageWordsTheMocksEngineAsHavneCliDoesWithoutItsVin)
 {
     SessionBridge bridge;
-    EXPECT_TRUE(bridge.triageText().isEmpty()) << "not connected";
+    std::string t;
+    int ready = 0;
+    bool inflight = false;
+    QObject::connect(&bridge, &SessionBridge::triageTextReady,
+                     [&](const QString& text) {
+                         t = text.toStdString();
+                         ++ready;
+                         inflight = false;
+                     });
+    bridge.requestTriage();
+    EXPECT_EQ(ready, 1) << "not connected";
+    EXPECT_TRUE(t.empty());
     ASSERT_TRUE(
         connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
     const std::string want = "Module 0x7E8: answers its reads\n";
-    std::string t;
     EXPECT_TRUE(spinUntil(
         [&]() {
-            t = bridge.triageText().toStdString();
+            if (!inflight && t.find(want) == std::string::npos) {
+                inflight = true;
+                bridge.requestTriage();
+            }
             return t.find(want) != std::string::npos;
         },
         20000))

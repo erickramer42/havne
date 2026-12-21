@@ -205,6 +205,20 @@ CASE_ROW(shifted_hit, an_identity_value_still_fails, no_fixture)
               ident);
 }
 
+TEST(ScrubMaskTest, TheTextTestTakesAVinAloneAndInsideALongerToken)
+{
+    const auto has = [](const std::string& s) {
+        return ecuio_text_has_vin_shaped(s.data(), s.size());
+    };
+    EXPECT_EQ(has(kVin), 1);
+    EXPECT_EQ(has(std::string("ID ") + kVin + ";"), 1);
+    EXPECT_EQ(has(std::string("PN") + kVin + "-REV"), 1);
+    EXPECT_EQ(has(std::string("a") + kVin + "b"), 1);
+    EXPECT_EQ(has("SW-1234"), 0);
+    EXPECT_EQ(has(""), 0);
+    EXPECT_EQ(ecuio_text_has_vin_shaped(nullptr, 5), 0);
+}
+
 TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
 {
     CASE_ROWS_RUN(shifted_hit);

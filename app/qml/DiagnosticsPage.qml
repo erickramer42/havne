@@ -592,8 +592,12 @@ Page {
                     Layout.column: actions.twoRows ? 0 : 3
                     Layout.columnSpan: actions.twoRows ? 2 : 1
                     Layout.fillWidth: actions.twoRows
-                    onClicked: {
-                        triageBuffer.text = Bridge.triageText()
+                    onClicked: Bridge.requestTriage()
+                }
+                Connections {
+                    target: Bridge
+                    function onTriageTextReady(text) {
+                        triageBuffer.text = text
                         triageBuffer.selectAll()
                         triageBuffer.copy()
                         triageBuffer.text = ""
@@ -602,6 +606,7 @@ Page {
                 TextEdit {
                     id: triageBuffer
                     visible: false
+                    textFormat: TextEdit.PlainText
                     Layout.preferredWidth: 0
                     Layout.preferredHeight: 0
                 }

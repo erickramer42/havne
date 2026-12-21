@@ -12,6 +12,7 @@
                              uint32_t count, void* user_data);
     // GUI thread: no slots for any attach, every event passed by
     void clearConditionStaging();
+    void triageStep();
     // GUI thread: set (nullptr: none) attached to session, judged with its
     // signal file, and the model's rows; false with *why core's words,
     // nothing changed. Core copies the set. The set before keeps its slots
