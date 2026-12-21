@@ -50,12 +50,6 @@ Trouble codes, vehicle identification, readiness and what is decoded on the devi
 - Trouble-code titles on the device (0044)
 - Inspection readiness (0045)
 
-## [triage](triage.md)
-
-What a scan says of a module another tool's flash left behind.
-
-- Triage after another tool's failed flash (0079)
-
 ## [elm327](elm327.md)
 
 The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter emulator.
@@ -70,6 +64,7 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 What leaves the program and what comes in: scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
+- Triage after another tool's failed flash, its shared text (0079)
 
 ## [j2534](j2534.md)
 
