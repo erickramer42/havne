@@ -29,6 +29,14 @@ TEST(ScreenGrabTest, AnUnknownNameAsksForNoFile)
     EXPECT_TRUE(QDir(dir.path()).isEmpty());
 }
 
+TEST(ScreenGrabTest, EachPageScreenNamesTheObjectThatMustBeShown)
+{
+    EXPECT_STREQ(screengrab::pageObjectName(Screen::Dashboard), "dashboardPage");
+    EXPECT_STREQ(screengrab::pageObjectName(Screen::Diagnostics), "diagnosticsPage");
+    EXPECT_STREQ(screengrab::pageObjectName(Screen::Connect), "settingsPage");
+    EXPECT_STREQ(screengrab::pageObjectName(Screen::Consent), "");
+}
+
 TEST(ScreenGrabTest, NeitherVariableAloneAsksForAnything)
 {
     const auto noDir = screengrab::requestFrom("", "dashboard");

@@ -27,6 +27,20 @@ inline Screen screenNamed(const QString& name)
     return Screen::None;
 }
 
+inline const char* pageObjectName(Screen screen)
+{
+    switch (screen) {
+    case Screen::Dashboard:
+        return "dashboardPage";
+    case Screen::Diagnostics:
+        return "diagnosticsPage";
+    case Screen::Connect:
+        return "settingsPage";
+    default:
+        return "";
+    }
+}
+
 inline Request requestFrom(const QString& dir, const QString& name)
 {
     Request r;

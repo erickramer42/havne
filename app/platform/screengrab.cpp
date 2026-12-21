@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMetaObject>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QVariantMap>
@@ -37,7 +38,10 @@ public:
             }
         });
         if (m_request.screen == Screen::Connect) {
-            QMetaObject::invokeMethod(m_root, "openConnect");
+            if (!QMetaObject::invokeMethod(m_root, "openConnect")) {
+                qWarning("screen grab: no openConnect on the root");
+                return;
+            }
             settle();
             return;
         }
@@ -48,18 +52,18 @@ public:
                                  qPrintable(error));
                         return;
                     }
-                    open();
-                    settle();
+                    if (open()) {
+                        settle();
+                    }
                 });
         m_bridge->connectSessionAsync(QStringLiteral("mock://demo"));
     }
 
 private:
-    void open()
+    bool open()
     {
         if (m_request.screen == screengrab::Screen::Consent) {
-            m_root->setProperty("reviewScreen", demoConsent());
-            return;
+            return m_root->setProperty("reviewScreen", demoConsent());
         }
         const int page = m_request.screen == screengrab::Screen::Dashboard
                              ? DashboardPage
@@ -67,7 +71,19 @@ private:
         if (!QMetaObject::invokeMethod(m_root, "gotoPage",
                                        Q_ARG(QVariant, QVariant(page)))) {
             qWarning("screen grab: no gotoPage on the root");
+            return false;
         }
+        return true;
+    }
+
+    bool shown() const
+    {
+        const char* name = screengrab::pageObjectName(m_request.screen);
+        if (*name == '\0') {
+            return m_root->property("consentOpen").toBool();
+        }
+        const auto* page = m_root->findChild<QQuickItem*>(name);
+        return page != nullptr && page->isVisible();
     }
 
     static QVariantMap demoConsent()
@@ -110,6 +126,11 @@ private:
     {
         auto* window = qobject_cast<QQuickWindow*>(m_root);
         if (window == nullptr) {
+            return;
+        }
+        if (!shown()) {
+            qWarning("screen grab: %s is not the screen shown, nothing saved",
+                     qPrintable(QFileInfo(m_request.file).baseName()));
             return;
         }
         QImage image = window->grabWindow();
