@@ -69,6 +69,7 @@ done
 
 turn() { ${NOERR[@]+"${NOERR[@]}"} python "$TOOLS" turn --project havne --result "$RESULT" "$@"; }
 
+rm -f "$RESULT"
 rc=0
 case "$mode" in
     --run)
