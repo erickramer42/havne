@@ -246,55 +246,55 @@ car outgrows all three (a test car has 18 answering modules), and asking everyth
 a sweep at 1024 requests). A vehicle that picked several plugins read exactly one.
 
 **Decision:**
-- Section 1: a set may define far more than a session asks; nothing is asked until picked. A car is one
-  merged set with limits counted per module.
-- Section 2, the pick is the union of: plot-ranked signals, the dashboard's gauge signals, the user's ticks
-  (kept per vehicle by key) and the signals an attached condition reads (core's rule). A set that ranks nothing
-  is asked whole, except one deriving more requests than a session may ask, which is asked for nothing until
-  picked, with the Log saying so. It is the focus, set before the session starts and on each change; the walk,
-  DID scan, identification and diagnostics run outside it. "Not asked" differs from "not sent" and "Refused".
-- Section 3: tables are sized at create from the set; nothing is allocated on the worker later.
-  `ECUIO_PROFILE_MAX_REQUESTS` (1024) is the most requests a session has in rotation (reply timing's row pool);
-  a pick past it is refused in words. Ceilings guard bad files: 1024 requests per module
+- Section 1: a set may define far more than a session asks; nothing is asked until picked. A car is one merged set with limits counted per module.
+- Section 2, the pick is the union of: plot-ranked signals, the dashboard's gauge signals, the user's ticks (kept per vehicle by key) and the signals
+  an attached condition reads (core's rule). A set that ranks nothing is asked whole, except one deriving more requests than a session may ask, which
+  is asked for nothing until picked, with the Log saying so. It is the focus, set before the session starts and on each change; the walk, DID scan,
+  identification and diagnostics run outside it. "Not asked" differs from "not sent" and "Refused".
+- Section 3: tables are sized at create from the set; nothing is allocated on the worker later. `ECUIO_PROFILE_MAX_REQUESTS` (1024) is the most
+  requests a session has in rotation (reply timing's row pool); a pick past it is refused in words. Ceilings guard bad files: 1024 requests per module
   (`ECUIO_MODULE_MAX_REQUESTS`), 1024 signals and 1 MiB per data file, 16,384 signals and 4 MiB for a merged set.
-- Section 4: each module rotates its own picks, one request outstanding per module, in one rate class; the
-  minimum time between sweeps applies to the pick.
-- Section 5 and step 5: `ECUIO_MAX_CHANNELS` is 32 and the pick decides which modules are open: opened when a
-  signal on it is picked, closed when none is, and an unpicked module is sent nothing. Modules are never swapped
-  through slots (a swap loses an extended session). J2534 has one flow-control filter per module on its exact
-  reply ID, ELM327 one receive filter (`AT CRA`, else `AT CF` and `AT CM`), SocketCAN kernel filters. Requests
-  in flight are capped at 4 (`?inflight=<n>`). All modules share one ID width.
-- Section 6 (`feat!`): set layout 5, `ecuio_channel_decl_t` 16 bytes. `ecuio_session_info_t` keeps 432 bytes;
-  `channel_count`, `rx_ids` and `tx_ids` cover the first 4 modules, `module_count` and
-  `ecuio_session_get_module` give all, the reports are read by index with open, closed or no-filter flags.
-  A repeated name is valid in a set (`ECUIO_VALIDATE_ERR_DUPLICATE_NAME` is retired, value never reused);
-  formats 1 and 2 still refuse it. Recording format 4 writes values under the signal's key (`signals.csv`, the
-  `signal`, `focus` and `pick` header lines), `plugin` lines in merge order and timed `module` lines; formats 1
-  to 3 read by name; queries and `--signal` take a key or a name one signal has.
-- Sections 7 and 8: a plugin variant holds every module and identifier its plugin knows, the author ranks a
-  few; format 3 gives an ECU an optional `name`. A condition's input is rule 4 and opens its module. Section
-  10: the simulated ECU answers every module up to the ceiling, with per-module faults (`faults=late:3@7EA`).
-- Section 9: a vehicle's picks (at most 16, `obd2` a pick word) merge in core with `ecuio_signal_file_merge`
-  (`ECUIO_MERGE_BASE_OBD2`, or `ECUIO_MERGE_BASE_MODULES` for the base's modules alone) into an ordinary format
-  3 signal file (`parts`, `needs`, `base_modules`), deterministic, each part keeping its `source` and license
-  (share-alike stays with its own part). Parts are layers in pick order; the vehicle's own variant merges last
-  and wins. Modules with equal reply and request IDs are one; a clashing module, another ID width or one past
-  the ceiling is left out with a note.
-- A signal is its address (module reply ID, request, field), not its name: the same key replaces, then the same
-  address replaces, else it is added; a name alone never replaces and names may repeat (screens add module or
-  part to tell them apart). `obd2` is never replaced: a part's signal at a base address is kept beside it. The
-  address key is core's text for module, request and field, the same on every device; computed signals use their
-  author's key or `id:<n>`. A replaced key stays a second key of the winner, so gauges and conditions still
-  read. Vehicle ticks are kept by address key. `needs` lets an expression read keys another part provides, left
-  out with a note when absent. The profile is `merged.<16 hex>` (SHA-256 of the parts' profile names). The merge
-  fails only when nothing is left or the set's bounds are passed. `havne-cli --together` and Python
+- Section 4: each module rotates its own picks, one request outstanding per module, in one rate class; the minimum time between sweeps applies to the
+  pick.
+- Section 5 and step 5: `ECUIO_MAX_CHANNELS` is 32 and the pick decides which modules are open: opened when a signal on it is picked, closed when none
+  is, and an unpicked module is sent nothing. Modules are never swapped through slots (a swap loses an extended session). J2534 has one flow-control
+  filter per module on its exact reply ID, ELM327 one receive filter (`AT CRA`, else `AT CF` and `AT CM`), SocketCAN kernel filters. Requests in
+  flight are capped at 4 (`?inflight=<n>`). All modules share one ID width.
+- Section 6 (`feat!`): set layout 5, `ecuio_channel_decl_t` 16 bytes. `ecuio_session_info_t` keeps 432 bytes; `channel_count`, `rx_ids` and `tx_ids`
+  cover the first 4 modules, `module_count` and `ecuio_session_get_module` give all, the reports are read by index with open, closed or no-filter
+  flags. A repeated name is valid in a set (`ECUIO_VALIDATE_ERR_DUPLICATE_NAME` is retired, value never reused); formats 1 and 2 still refuse it.
+  Recording format 4 writes values under the signal's key (`signals.csv`, the `signal`, `focus` and `pick` header lines), `plugin` lines in merge
+  order and timed `module` lines; formats 1 to 3 read by name; queries and `--signal` take a key or a name one signal has.
+- Sections 7 and 8: a plugin variant holds every module and identifier its plugin knows, the author ranks a few; format 3 gives an ECU an optional
+  `name`. A condition's input is rule 4 and opens its module. Section 10: the simulated ECU answers every module up to the ceiling, with per-module
+  faults (`faults=late:3@7EA`).
+- Section 9: a vehicle's picks (at most 16, `obd2` a pick word) merge in core with `ecuio_signal_file_merge` (`ECUIO_MERGE_BASE_OBD2`, or
+  `ECUIO_MERGE_BASE_MODULES` for the base's modules alone) into an ordinary format 3 signal file (`parts`, `needs`, `base_modules`), deterministic,
+  each part keeping its `source` and license (share-alike stays with its own part). Parts are layers in pick order; the vehicle's own variant merges
+  last and wins. Modules with equal reply and request IDs are one; a clashing module, another ID width or one past the ceiling is left out with a
+  note.
+- A signal is its address (module reply ID, request, field), not its name: the same key replaces, then the same address replaces, else it is added; a
+  name alone never replaces and names may repeat (screens add module or part to tell them apart). `obd2` is never replaced: a part's signal at a base
+  address is kept beside it. The address key is core's text for module, request and field, the same on every device; computed signals use their
+  author's key or `id:<n>`. A replaced key stays a second key of the winner, so gauges and conditions still read. Vehicle ticks are kept by address
+  key. `needs` lets an expression read keys another part provides, left out with a note when absent. The profile is `merged.<16 hex>` (SHA-256 of the
+  parts' profile names). The merge fails only when nothing is left or the set's bounds are passed. `havne-cli --together` and Python
   `SignalFile.merge` do the same.
-- Section 11: the engine holds the cap and a slot per module; the module whose due request waited longest
-  takes a free slot. The cap starts at 4 (or the open modules if fewer), rises one slot after a clean stretch
-  counted in sweeps of the slowest module, and backs off to the last clean step on overflow, a lost reply with
-  several out, a busy answer or replies past P2. ELM327 keeps one command on the line. Through the VX a
-  segmented reply loses another module's single-frame reply, so no other channel is asked while one is on the
-  bus (`?hold=0` turns it off). A silent channel is quiet: its rotation backs off until any frame from it.
+- Section 11: the engine holds the cap and a slot per module; the module whose due request waited longest takes a free slot. The cap starts at 4 (or
+  the open modules if fewer), rises one slot after a clean stretch counted in sweeps of the slowest module, and backs off to the last clean step on
+  overflow, a lost reply with several out, a busy answer or replies past P2. ELM327 keeps one command on the line. Through the VX a segmented reply
+  loses another module's single-frame reply, so no other channel is asked while one is on the bus (`?hold=0` turns it off). A silent channel is quiet:
+  its rotation backs off until any frame from it.
 
 **Why:** Raising the constants makes every sweep pay for what is defined. Slicing variants to a budget,
-rotating module slots, and merging by name (names repeat across modules) were refused. Dated note 2026-12-21: A scripted run can ask the app for a screenshot: built with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build), the app reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`, opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened. Core is untouched.
+rotating module slots, and merging by name (names repeat across modules) were refused.
+
+## ADR-0079: A screen-grab hook for scripted runs, compiled in only on request
+
+**Status:** Accepted.
+
+**Context:** A scripted run, a reviewer's or an agent's, has no way to see a screen without a person launching the app and taking a screenshot.
+
+**Decision:** A build with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build) reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`. With both set it connects `mock://demo`, opens the named screen (`consent`, `dashboard`, `diagnostics` or `connect`), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened; core is untouched.
+
+**Why:** Compiling the hook out leaves a release app with no file written on an environment variable's word. The consent screen is a fixed demo screen: `mock://demo` has no conversation plugin that asks.

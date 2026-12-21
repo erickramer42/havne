@@ -16,6 +16,7 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 - The drive view (0059)
 - The viewer's chart in panes (0061)
 - A car-sized profile (0065)
+- A screen-grab hook for scripted runs (0079)
 
 ## [clients](clients.md)
 
