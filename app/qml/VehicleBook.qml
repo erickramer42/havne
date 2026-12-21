@@ -20,7 +20,7 @@ QtObject {
 
     function isLiveUri(uri) {
         const u = String(uri).trim().toLowerCase()
-        return !u.startsWith("replay://") && !u.startsWith("mock://") && !isTestUri(u)
+        return !u.startsWith("replay://") && !u.startsWith("mock://")
     }
 
     function isTestUri(uri) {
@@ -431,7 +431,7 @@ QtObject {
     }
 
     function rememberUri(doc, uri) {
-        if (!isAdapterUri(uri) || isTestUri(uri))
+        if (!isAdapterUri(uri))
             return doc
         return change(doc, v => v.uri = uri)
     }
@@ -459,7 +459,7 @@ QtObject {
         const d = add(doc, label)
         const v = picked(d)
         v.vinKey = key
-        if (isAdapterUri(uri) && !isTestUri(uri))
+        if (isAdapterUri(uri))
             v.uri = withoutFileProfile(uri)
         d.picked = before === null ? "" : before.id
         return { doc: d, outcome: "new", label: label, previous: previous }

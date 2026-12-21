@@ -34,7 +34,7 @@ Item {
     readonly property int maxRecentUris: 5
     property var recentUris: []
     function keptUri(uri) {
-        return VehicleBook.isLiveUri(uri)
+        return VehicleBook.isLiveUri(uri) && !VehicleBook.isTestUri(uri)
     }
     function parseRecentUris(text, lastUri) {
         let list = []
