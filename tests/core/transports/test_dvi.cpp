@@ -854,7 +854,8 @@ TEST_F(DviSessionTest, ACloseAfterTheAdapterLeftDviSendsNoFramesToItsText)
         20000))
         << "the worker never left DVI after the refused setup";
     const uint32_t before =
-        fake([](fake_dvi::adapter& a) { return a.text_bytes; });    ecuio_session_destroy(s.s);
+        fake([](fake_dvi::adapter& a) { return a.text_bytes; });
+    ecuio_session_destroy(s.s);
     s.s = nullptr;
     EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.text_bytes; }), before)
         << "the close sent binary frames to an adapter already in text mode";

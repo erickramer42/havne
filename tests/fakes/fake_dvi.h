@@ -106,7 +106,8 @@ public:
     void from_host(const uint8_t* data, size_t n)
     {
         if (!in_dvi) {
-            text_bytes += static_cast<uint32_t>(n);            for (size_t i = 0; i < n; ++i) {
+            text_bytes += static_cast<uint32_t>(n);
+            for (size_t i = 0; i < n; ++i) {
                 text_byte(data[i]);
             }
             return;
@@ -381,13 +382,14 @@ private:
             echo(m);
             in_dvi = false;
             if (k.exit_echo_ms > 0) {
-                exit_echo_.assign(out_.begin() + static_cast<long>(before),
+                exit_echo_.assign(out_.begin() +
+                                      static_cast<std::ptrdiff_t>(before),
                                   out_.end());
                 out_.resize(before);
-                exit_echo_until =
-                    std::chrono::steady_clock::now() +
-                    std::chrono::milliseconds(k.exit_echo_ms);
-                k.exit_echo_ms = 0;                ++delayed_exits;
+                exit_echo_until = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(k.exit_echo_ms);
+                k.exit_echo_ms = 0;
+                ++delayed_exits;
             }
             return;
         }
