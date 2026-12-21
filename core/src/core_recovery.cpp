@@ -193,10 +193,11 @@ void ecuio_recovery_place(ecuio_session* s) noexcept
             return;
         }
     }
-    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS && c < s->module_rx.size();
-         ++c) {
+    size_t next = 0;
+    for (const std::vector<ecuio_recovery_slot>& slots : s->recovery) {
+        const size_t c = next++;
         try {
-            for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+            for (const ecuio_recovery_slot& slot : slots) {
                 if (slot.key.empty() && slot.past_floor.utc != 0 &&
                     !slot.run_folder.empty()) {
                     const uint32_t latest =
@@ -204,8 +205,8 @@ void ecuio_recovery_place(ecuio_session* s) noexcept
                             ? slot.claimed.recoveries
                             : slot.past_floor.recoveries;
                     (void)ecuio_operation::journal_place(
-                        slot.run_folder, s->module_rx[c], car, slot.past_floor,
-                        latest);
+                        slot.run_folder, s->module_rx.at(c), car,
+                        slot.past_floor, latest);
                 }
             }
             // NOLINTNEXTLINE(bugprone-empty-catch): it stays the unread VIN's

@@ -83,16 +83,22 @@ bool holds_all(const journal_head& a, const journal_head& b)
     return true;
 }
 
-bool read_record(const std::string& folder, uint32_t rx, const std::string& key,
-                 journal_record* j, bool* there)
+enum class record_got { absent, unread, read };
+
+record_got read_record(const std::string& folder, uint32_t rx,
+                       const std::string& key, journal_record* j)
 {
     std::string bytes;
     std::string why;
     const ecuio_store_file::file_read r = ecuio_store_file::read_file(
         journal_path(folder, rx, key), kJournalMax, 0, &bytes, &why);
-    *there = r != ecuio_store_file::file_read::none;
+    if (r == ecuio_store_file::file_read::none) {
+        return record_got::absent;
+    }
     return r == ecuio_store_file::file_read::read &&
-           journal_read_any(bytes, rx, key, j);
+                   journal_read_any(bytes, rx, key, j)
+               ? record_got::read
+               : record_got::unread;
 }
 
 } // namespace
@@ -863,18 +869,20 @@ journal_placed journal_place(const std::string& folder, uint32_t rx,
         return journal_placed::kept;
     }
     journal_record moving;
-    bool there = false;
-    if (!read_record(folder, rx, {}, &moving, &there)) {
-        return there ? journal_placed::kept : journal_placed::none;
+    const record_got got = read_record(folder, rx, {}, &moving);
+    if (got != record_got::read) {
+        return got == record_got::absent ? journal_placed::none
+                                         : journal_placed::kept;
     }
     journal_record own;
-    bool held = false;
-    const bool own_read = read_record(folder, rx, key, &own, &held);
+    const record_got mine = read_record(folder, rx, key, &own);
+    const bool own_read = mine == record_got::read;
     const bool own_open = own_read && own.mark.state == journal_state::writing;
     if (moving.head.utc != began.utc ||
         moving.head.recoveries < began.recoveries ||
         moving.head.recoveries > latest || !moving.head.vin.empty() ||
-        (held && !own_read) || (own_read && own.head.utc > moving.head.utc) ||
+        mine == record_got::unread ||
+        (own_read && own.head.utc > moving.head.utc) ||
         (own_open && (moving.mark.state != journal_state::done ||
                       !holds_all(moving.head, own.head)))) {
         return journal_placed::kept;
