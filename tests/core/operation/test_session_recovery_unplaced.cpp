@@ -423,6 +423,42 @@ CASE_ROW(unplaced, a_keyed_run_past_its_floor_never_places_the_unread_vins,
               std::string::npos);
 }
 
+CASE_ROW(unplaced, a_car_journal_written_past_its_floor_keeps_over_a_done_one,
+         no_fixture)
+{
+    ecuio_operation::journal_record older =
+        record_after(silent(), sim_flash(), kCarA);
+    older.head.utc -= 60;
+    for (const bool failed : {false, true}) {
+        SCOPED_TRACE(failed ? "its recovery failed past its floor" : "alone");
+        Bench b;
+        b.journals = true;
+        put_journal(b, older.head, older.mark);
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+        ASSERT_NE(journal_file(b).find("\"state\": \"done\""),
+                  std::string::npos);
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        const CarLink car(b);
+        if (failed) {
+            b.node.s.flash.faults.silent = true;
+            const size_t from = b.sent.size();
+            ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+            ASSERT_EQ(b.until_ended(20000).end,
+                      ECUIO_OPERATION_END_RECOVERY_NEEDED);
+            ASSERT_TRUE(erased_after(b, from));
+        }
+        ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+        EXPECT_EQ(journal_file(b) == "", !failed);
+        EXPECT_NE(journal_file(b, kCarA).find(failed ? "\"state\": \"writing\""
+                                                     : "\"state\": \"done\""),
+                  std::string::npos)
+            << "a whole flash after it is done; a failed one after that isn't";
+    }
+}
+
 CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
          no_fixture)
 {
@@ -449,6 +485,10 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_EQ(journal_file(b), "") << "the later write, placed after the car's";
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"done\""),
+              std::string::npos);
 }
 
 CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
