@@ -297,4 +297,4 @@ a sweep at 1024 requests). A vehicle that picked several plugins read exactly on
   bus (`?hold=0` turns it off). A silent channel is quiet: its rotation backs off until any frame from it.
 
 **Why:** Raising the constants makes every sweep pay for what is defined. Slicing variants to a budget,
-rotating module slots, and merging by name (names repeat across modules) were refused.
+rotating module slots, and merging by name (names repeat across modules) were refused. Dated note 2026-12-21: A scripted run can ask the app for a screenshot: built with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build), the app reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`, opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened. Core is untouched.

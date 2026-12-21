@@ -50,6 +50,8 @@ file(CONFIGURE
 
 option(HAVNE_BUILD_CORE_ONLY "Build core library and tests; skip Qt app" OFF)
 
+option(HAVNE_APP_GRAB "Compile in the app's screen-grab hook" OFF)
+
 # libFuzzer harnesses (fuzz/): Clang or MSVC, off by default, in a tree
 # of their own, never in ctest. The CI 'fuzz' job builds and runs them;
 # docs/testing.md "Fuzzing" has the local recipe.

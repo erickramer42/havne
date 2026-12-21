@@ -1,0 +1,152 @@
+
+#include "screengrab.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QMetaObject>
+#include <QQuickWindow>
+#include <QTimer>
+#include <QVariantMap>
+
+#include "bridge/sessionbridge.h"
+#include "screengrab_gate.h"
+
+namespace {
+
+constexpr int SettleMs = 1500;
+constexpr int GiveUpMs = 30000;
+constexpr int DashboardPage = 1;
+constexpr int DiagnosticsPage = 3;
+
+class ScreenGrab : public QObject
+{
+public:
+    ScreenGrab(QObject* root, SessionBridge* bridge,
+               const screengrab::Request& request)
+        : QObject(root), m_root(root), m_bridge(bridge), m_request(request)
+    {}
+
+    void start()
+    {
+        using screengrab::Screen;
+        QTimer::singleShot(GiveUpMs, this, [this] {
+            if (!m_done) {
+                qWarning("screen grab: %s never showed",
+                         qPrintable(QFileInfo(m_request.file).baseName()));
+            }
+        });
+        if (m_request.screen == Screen::Connect) {
+            QMetaObject::invokeMethod(m_root, "openConnect");
+            settle();
+            return;
+        }
+        connect(m_bridge, &SessionBridge::connectResult, this,
+                [this](const QString&, const QString& error) {
+                    if (!error.isEmpty()) {
+                        qWarning("screen grab: connect failed: %s",
+                                 qPrintable(error));
+                        return;
+                    }
+                    open();
+                    settle();
+                });
+        m_bridge->connectSessionAsync(QStringLiteral("mock://demo"));
+    }
+
+private:
+    void open()
+    {
+        if (m_request.screen == screengrab::Screen::Consent) {
+            m_root->setProperty("reviewScreen", demoConsent());
+            return;
+        }
+        const int page = m_request.screen == screengrab::Screen::Dashboard
+                             ? DashboardPage
+                             : DiagnosticsPage;
+        if (!QMetaObject::invokeMethod(m_root, "gotoPage",
+                                       Q_ARG(QVariant, QVariant(page)))) {
+            qWarning("screen grab: no gotoPage on the root");
+        }
+    }
+
+    static QVariantMap demoConsent()
+    {
+        const QVariantList lines{QVariantMap{
+            {QStringLiteral("heading"), QStringLiteral("What it does")},
+            {QStringLiteral("text"),
+             QStringLiteral("Talks to your car's modules on your behalf.")},
+            {QStringLiteral("action"), false}}};
+        return {
+            {QStringLiteral("id"), QStringLiteral("demo.plugin")},
+            {QStringLiteral("name"), QStringLiteral("Demo plugin")},
+            {QStringLiteral("version"), QStringLiteral("1.0")},
+            {QStringLiteral("title"),
+             QStringLiteral("Allow Demo plugin 1.0 to talk to your car?")},
+            {QStringLiteral("allow"), QStringLiteral("Allow")},
+            {QStringLiteral("lines"), lines},
+            {QStringLiteral("publisher"),
+             QVariantMap{{QStringLiteral("name"), QStringLiteral("Demo")},
+                         {QStringLiteral("contact"),
+                          QStringLiteral("demo@example.invalid")},
+                         {QStringLiteral("license"), QStringLiteral("MIT")}}},
+            {QStringLiteral("terms"), QStringLiteral("Demo terms.")},
+            {QStringLiteral("fingerprint"), QStringLiteral("00")},
+            {QStringLiteral("fingerprintShort"), QStringLiteral("0000")},
+            {QStringLiteral("review"), true},
+            {QStringLiteral("reading"), false}};
+    }
+
+    void settle()
+    {
+        if (m_settling) {
+            return;
+        }
+        m_settling = true;
+        QTimer::singleShot(SettleMs, this, [this] { grab(); });
+    }
+
+    void grab()
+    {
+        auto* window = qobject_cast<QQuickWindow*>(m_root);
+        if (window == nullptr) {
+            return;
+        }
+        QImage image = window->grabWindow();
+        if (image.size() != window->size()) {
+            image = image.scaled(window->size(), Qt::IgnoreAspectRatio,
+                                 Qt::SmoothTransformation);
+        }
+        const QString part = m_request.file + QStringLiteral(".part");
+        if (!image.save(part, "PNG")) {
+            qWarning("screen grab: cannot write %s", qPrintable(part));
+            return;
+        }
+        QFile::remove(m_request.file);
+        m_done = QFile::rename(part, m_request.file);
+    }
+
+    QObject* m_root;
+    SessionBridge* m_bridge;
+    screengrab::Request m_request;
+    bool m_settling = false;
+    bool m_done = false;
+};
+
+}
+
+void installScreenGrab(QObject* root, SessionBridge* bridge)
+{
+    const auto request =
+        screengrab::requestFrom(qEnvironmentVariable("HAVNE_GRAB_DIR"),
+                                qEnvironmentVariable("HAVNE_GRAB_SCREEN"));
+    if (request.unknown) {
+        qWarning("screen grab: unknown screen '%s'",
+                 qPrintable(qEnvironmentVariable("HAVNE_GRAB_SCREEN")));
+        return;
+    }
+    if (request.screen == screengrab::Screen::None || root == nullptr) {
+        return;
+    }
+    (new ScreenGrab(root, bridge, request))->start();
+}

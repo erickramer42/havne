@@ -126,6 +126,10 @@ What each area pins; the tests are the rows.
 | Disconnect reset | after any of the above | Disconnect | Home dot and Settings label show plain disconnected, not the last session's fault or quiet |
 | Slow teardown | `ECUIO_FAKE_DISCONNECT_DELAY_MS=6000` | `j2534://<fake.dll>`, then Disconnect | For the 6 s: "Disconnecting..." on the header pill, the Settings label and button and LiveView; Connect and the presets disabled; `Disconnecting:` in the activity log. Then "No session", Connect enabled, `Disconnected:` in the log, and a reconnect works. Through the x86 surrogate the session log marks the child unresponsive and the window keeps answering |
 
+## Screen grabs
+
+A tree configured with `-DHAVNE_APP_GRAB=ON` (default OFF; no release or packaging build sets it) compiles in the app's grab hook: with `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN` both set, the app opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at its logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing. `agent_tools ui-run --screen <name>` sets both variables and collects the file. `ScreenGrabTest` pins the names and the gate; `ScreenGrabOffTest` pins the default.
+
 ## Conventions
 
 - **A test earns its place.** CI does not gate or report the suite's size; a prune pass (the `prune-tests` skill) holds the test-to-product line ratio at 0.75. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.

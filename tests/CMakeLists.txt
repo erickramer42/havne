@@ -132,6 +132,10 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DMODE=fonts
             -P ${CMAKE_CURRENT_SOURCE_DIR}/notices_match.cmake)
 
+add_test(NAME ScreenGrabOffTest.TheOptionDefaultsToOff
+    COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/screengrab_off.cmake)
+
 add_executable(bench_recording bench/bench_recording.cpp)
 target_include_directories(bench_recording PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_recording PRIVATE ecuio-core)
@@ -1879,6 +1883,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_store_migration.cpp
         app/test_store_migration_marks.cpp
         app/test_store_removal.cpp
+        app/test_screengrab.cpp
         ../app/recording/recordingview.cpp
         ../app/recording/recordingview_asks.cpp
         ../app/recording/recordingview_queries.cpp
