@@ -84,7 +84,7 @@ Item {
         if (together === null || together.reads !== "refused")
             return ""
         const named = host.uriPart.queryValue(host.uriPart.splitUri(uri).pairs, "profile")
-        const merged = typeof named === "string" && named.startsWith("merged.") && keptUri(uri)
+        const merged = typeof named === "string" && named.startsWith("merged.") && VehicleBook.isLiveUri(uri)
         return merged || (named === undefined && takesVehicleSet(uri)) ? together.words : ""
     }
 

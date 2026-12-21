@@ -25,7 +25,7 @@ QtObject {
 
     function isTestUri(uri) {
         const u = String(uri).trim().toLowerCase()
-        return u.startsWith("fake://") || /^j2534:\/\/[^?]*fake/.test(u)
+        return /^j2534:\/\/([^?]*[\/\\:])?fake_j2534(_legacy)?\.dll(\?|$)/.test(u)
     }
 
     function isAdapterUri(uri) {
