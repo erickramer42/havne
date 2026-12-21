@@ -221,7 +221,7 @@ jobs:
               exit 1
             fi
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
-            if git diff --name-only --no-renames "${range[@]}" | grep -q '^core/'; then core_changed=yes; else core_changed=no; fi
+            if [ -n "$(git diff --name-only --no-renames "${range[@]}" -- core/)" ]; then core_changed=yes; else core_changed=no; fi
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
