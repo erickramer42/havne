@@ -7,6 +7,7 @@
 #include "operation/operation_identity.h"
 #include "session.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -167,11 +168,10 @@ void ecuio_recovery_began(ecuio_session* s, uint32_t c, const std::string& key,
         return;
     }
     slot.run_folder = folder;
-    if (slot.claimed.utc != began.utc) {
-        slot.claimed = began;
-    } else if (began.recoveries > slot.claimed.recoveries) {
-        slot.claimed.recoveries = began.recoveries;
-    }
+    const uint32_t before =
+        slot.claimed.utc == began.utc ? slot.claimed.recoveries : 0u;
+    slot.claimed = began;
+    slot.claimed.recoveries = std::max(before, began.recoveries);
 }
 
 void ecuio_recovery_ran(ecuio_session* s, uint32_t c, const std::string& key,
@@ -204,10 +204,9 @@ void ecuio_recovery_place(ecuio_session* s) noexcept
                 if (slot.key.empty() && slot.past_floor.utc != 0 &&
                     !slot.run_folder.empty()) {
                     const uint32_t latest =
-                        slot.claimed.utc == slot.past_floor.utc &&
-                                slot.claimed.recoveries >
-                                    slot.past_floor.recoveries
-                            ? slot.claimed.recoveries
+                        slot.claimed.utc == slot.past_floor.utc
+                            ? std::max(slot.claimed.recoveries,
+                                       slot.past_floor.recoveries)
                             : slot.past_floor.recoveries;
                     (void)ecuio_operation::journal_place(
                         slot.run_folder, s->module_rx[c], car, slot.past_floor,
