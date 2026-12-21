@@ -363,8 +363,7 @@ target_link_libraries(havne PRIVATE
 )
 app_enable_warnings(havne)
 if(HAVNE_APP_GRAB)
-    target_sources(havne PRIVATE platform/screengrab.cpp platform/screengrab.h)
-    target_compile_definitions(havne PRIVATE HAVNE_APP_GRAB)
+    target_sources(havne PRIVATE platform/screengrab.cpp)
     target_link_libraries(havne PRIVATE Qt6::Quick)
 endif()
 app_add_version_resource(havne havne "Havne ECU reader and logger"

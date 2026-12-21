@@ -34,9 +34,6 @@
 #include "platform/windowtheme.h"
 #endif
 #include "ecuio/version.h"
-#ifdef HAVNE_APP_GRAB
-#include "platform/screengrab.h"
-#endif
 
 // The App module is a static library (app/CMakeLists.txt); this pulls
 // in its plugin, which registers the module's types
@@ -178,9 +175,6 @@ int main(int argc, char *argv[])
         qCritical("=== QML FAILED TO LOAD ===");
         return -1;
     }
-#ifdef HAVNE_APP_GRAB
-    installScreenGrab(engine.rootObjects().constFirst(), &bridge);
-#endif
     if (carriedOver > 0) {
         bridge.logEvent(
             QStringLiteral("Preferences carried over from %1: %2 settings")

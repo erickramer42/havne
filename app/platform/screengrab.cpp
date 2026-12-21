@@ -1,14 +1,14 @@
-
-#include "screengrab.h"
-
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QMetaObject>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QVariantMap>
 
+#include "bridge/bridgesingleton.h"
 #include "bridge/sessionbridge.h"
 #include "screengrab_gate.h"
 
@@ -133,9 +133,17 @@ private:
     bool m_done = false;
 };
 
+QObject* shownWindow()
+{
+    for (QWindow* w : QGuiApplication::topLevelWindows()) {
+        if (qobject_cast<QQuickWindow*>(w) != nullptr) {
+            return w;
+        }
+    }
+    return nullptr;
 }
 
-void installScreenGrab(QObject* root, SessionBridge* bridge)
+void arm()
 {
     const auto request =
         screengrab::requestFrom(qEnvironmentVariable("HAVNE_GRAB_DIR"),
@@ -145,8 +153,22 @@ void installScreenGrab(QObject* root, SessionBridge* bridge)
                  qPrintable(qEnvironmentVariable("HAVNE_GRAB_SCREEN")));
         return;
     }
-    if (request.screen == screengrab::Screen::None || root == nullptr) {
+    if (request.screen == screengrab::Screen::None) {
         return;
     }
-    (new ScreenGrab(root, bridge, request))->start();
+    auto* poll = new QTimer(qApp);
+    poll->setInterval(100);
+    QObject::connect(poll, &QTimer::timeout, poll, [poll, request] {
+        QObject* root = shownWindow();
+        if (root == nullptr || BridgeSingleton::instance == nullptr) {
+            return;
+        }
+        poll->stop();
+        (new ScreenGrab(root, BridgeSingleton::instance, request))->start();
+    });
+    poll->start();
 }
+
+}
+
+Q_COREAPP_STARTUP_FUNCTION(arm)
