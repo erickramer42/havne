@@ -119,6 +119,15 @@ Item {
         return words
     }
 
+    readonly property int loadedPlugins: host.picksPart.pluginList.filter(p => p.ok).length
+    function profileMissingNote(uri) {
+        if (!VehicleBook.isAdapterUri(uri) || VehicleBook.namesProfile(uri) || host.pickedVehicle !== null)
+            return ""
+        return loadedPlugins > 0
+            ? qsTr("No vehicle is picked, so this connects on obd2 with no plugin profile and Restore and Flash are not offered. Pick a vehicle that uses a loaded plugin first")
+            : qsTr("No vehicle is picked and no plugin is loaded, so this connects on obd2 and Restore and Flash are not offered")
+    }
+
     function connectFromList(uri) {
         const composed = listConnectUri(uri)
         host.connectPart.uriField.text = composed
