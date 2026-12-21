@@ -171,6 +171,7 @@ jobs:
       tidy: ${{ steps.scope.outputs.tidy }}
       build: ${{ steps.scope.outputs.build }}
       safety: ${{ steps.scope.outputs.safety }}
+      core_changed: ${{ steps.scope.outputs.core_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,6 +197,7 @@ jobs:
           tidy=yes
           build=yes
           safety=no
+          core_changed=yes
           own=$'own_fuzz=no\nown_load=no\nown_mac=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
@@ -219,6 +221,7 @@ jobs:
               exit 1
             fi
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
+            if git diff --name-only --no-renames "${range[@]}" | grep -q '^core/'; then core_changed=yes; else core_changed=no; fi
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
@@ -244,6 +247,7 @@ jobs:
           echo "tidy=$tidy" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "safety=$safety" >> "$GITHUB_OUTPUT"
+          echo "core_changed=$core_changed" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cap the committed Markdown at 42 files of 300 lines
@@ -1903,14 +1907,14 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || needs.scope.outputs.core_changed == 'yes') }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
+      # A pull request runs the aarch64 leg alone (GCC 13 there); main's
+      # pushes, the merge queue and deep runs add x86_64
       matrix:
-        include:
-          - { arch: x86_64, runner: ubuntu-22.04, glibc: '2.35', qt_host: linux, qt_arch: linux_gcc_64 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm, glibc: '2.39', qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]' || '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
