@@ -462,8 +462,9 @@ CASE_ROW(unplaced, a_car_journal_written_past_its_floor_keeps_over_a_done_one,
 CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
          no_fixture)
 {
-    const ecuio_operation::journal_record own =
+    ecuio_operation::journal_record own =
         record_after(silent(), sim_flash(), kCarA);
+    own.head.utc -= 60;
     const ecuio_operation::journal_record unnamed = record_after(silent());
     Bench b;
     b.journals = true;
@@ -499,19 +500,35 @@ CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
     ecuio_operation::journal_record own = record_after(silent(), f, kCarA);
     own.mark.written = 1;
     own.mark.erased = 2;
-    const ecuio_operation::journal_record unnamed = record_after(silent(), f);
-    for (const bool beside : {false, true}) {
-        SCOPED_TRACE(beside ? "beside the unread VIN's" : "alone");
+    ecuio_operation::journal_record unnamed = record_after(silent(), f);
+    unnamed.mark.written = 1;
+    unnamed.mark.erased = 2;
+    const struct {
+        const char* what;
+        bool beside;
+        const char* vin;
+    } rows[] = {
+        {"alone", false, kCarA},
+        {"beside the unread VIN's", true, kCarA},
+        {"the unread VIN's beside a candidate's", true, nullptr},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.what);
         Bench b;
         b.journals = true;
-        if (beside) {
-            put_journal(b, unnamed.head, unnamed.mark);
+        const ecuio_operation::journal_record& recovered =
+            row.vin != nullptr ? own : unnamed;
+        const ecuio_operation::journal_record& other =
+            row.vin != nullptr ? unnamed : own;
+        if (row.beside) {
+            put_journal(b, other.head, other.mark);
         }
-        ASSERT_NO_FATAL_FAILURE(reconnect(b, own, 1, {}, f));
-        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, recovered, 1, {}, f));
+        ASSERT_NO_FATAL_FAILURE(
+            identified(b, row.vin, ECUIO_IDENTITY_UNANSWERED));
         const CarLink car(b);
         ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(b.state().sectors, beside ? 2u : 1u);
+        EXPECT_EQ(b.state().sectors, row.beside ? 2u : 1u);
         EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     }
 }

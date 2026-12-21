@@ -393,10 +393,12 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
-bool other_journal_open(const ecuio_session* s, const session_run& o,
-                        const plan& p, const std::string& folder)
+bool other_journal_open(const session_run& o, const plan& p,
+                        const std::string& folder)
 {
-    for (const std::string& k : {car_key(s), std::string()}) {
+    std::vector<std::string> keys = journal_keys(folder, p.rx_id);
+    keys.emplace_back();
+    for (const std::string& k : keys) {
         if (k != o.journal_key && journal_judge(folder, p.rx_id, k).found ==
                                       journal_found::unfinished) {
             return true;
@@ -468,7 +470,7 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     ++j.head.recoveries;
     uint32_t from = 0;
     if (by == recovery_by::same) {
-        from = p.writes.overwrite_safe && !other_journal_open(s, o, p, folder)
+        from = p.writes.overwrite_safe && !other_journal_open(o, p, folder)
                    ? j.mark.written
                    : 0;
         if (o.restore) {
