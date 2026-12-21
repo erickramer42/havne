@@ -16,6 +16,11 @@ verify. It takes verify.sh's flags.
   verify-turn.sh --build-only    the build lock alone
   verify-turn.sh --run <cmd..>   one command under the test lock
 
+VERIFY_TURN_DIR (default $TMPDIR/verify-turn) holds noerrdlg.exe. On Windows the
+run takes VERIFY_TURN_CLASS as its priority class (default Idle, none leaves it)
+and runs under noerrdlg.exe (VERIFY_TURN_NOERRDLG=off skips it). It exports _CL_
+(-MP, VERIFY_TURN_CL_JOBS jobs, default 4), MSBUILDDISABLENODEREUSE=1 and
+HAVNE_VERIFY_JOBS (default 6).
 AGENT_TOOLS_DIR names the LLMOrc checkout (default: LLMOrchestrator beside the main checkout).
 VERIFY_TURN_PRIORITY=1/0 forces the priority rule (AGENT_TOOLS_TURN_PRIORITY).
 The last run's result goes to `scripts/out_dirs.sh state verify-result`, which
@@ -29,6 +34,29 @@ main=$(git rev-parse --path-format=absolute --git-common-dir)/..
 TOOLS=${AGENT_TOOLS_DIR:-$main/../LLMOrchestrator}/agent_tools
 RESULT=$(bash "$HERE/out_dirs.sh" state verify-result)
 [ -z "${VERIFY_TURN_PRIORITY:-}" ] || export AGENT_TOOLS_TURN_PRIORITY=$VERIFY_TURN_PRIORITY
+ROOT=${VERIFY_TURN_DIR:-${TMPDIR:-/tmp}/verify-turn}
+export _CL_="${_CL_:--MP${VERIFY_TURN_CL_JOBS:-4}}"
+export MSBUILDDISABLENODEREUSE=1
+export HAVNE_VERIFY_JOBS=${HAVNE_VERIFY_JOBS:-6}
+mkdir -p "$ROOT"
+
+windows=0
+command -v cmd.exe > /dev/null 2>&1 && windows=1
+class=${VERIFY_TURN_CLASS:-Idle}
+if [ "$windows" = 1 ] && [ "$class" != none ]; then
+    powershell.exe -NoProfile -Command \
+        "(Get-Process -Id $(cat /proc/$$/winpid 2> /dev/null || echo $$)).PriorityClass='$class'" > /dev/null 2>&1 || true
+fi
+NOERR=()
+if [ "$windows" = 1 ] && [ "${VERIFY_TURN_NOERRDLG:-}" != off ]; then
+    exe=$ROOT/noerrdlg.exe
+    [ -x "$exe" ] || bash "$HERE/noerrdlg.sh" "$exe" > /dev/null 2>&1
+    if [ -x "$exe" ]; then
+        NOERR=("$exe")
+    else
+        echo "verify-turn: noerrdlg.exe could not be built (scripts/noerrdlg.sh), tests may show error dialogs" >&2
+    fi
+fi
 
 mode=""
 scoped=0
@@ -39,7 +67,7 @@ for a in "$@"; do
     esac
 done
 
-turn() { python "$TOOLS" turn --project havne --result "$RESULT" "$@"; }
+turn() { ${NOERR[@]+"${NOERR[@]}"} python "$TOOLS" turn --project havne --result "$RESULT" "$@"; }
 
 rc=0
 case "$mode" in

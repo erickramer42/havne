@@ -12,6 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
 
 FAKE = """import json, os, sys
+with open(os.environ["FAKE_LOG"] + ".env", "a") as f:
+    f.write(json.dumps([os.environ.get(k) for k in ("_CL_", "MSBUILDDISABLENODEREUSE", "HAVNE_VERIFY_JOBS")]) + chr(10))
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps(sys.argv[1:]) + chr(10))
 if "--result" in sys.argv:
@@ -86,6 +88,14 @@ def turn_checks(bash, tmp):
     rc, _, _ = run(bash, repo, dict(env, VERIFY_TURN_STALE_OK="1"), turn, "--tests-only", "--suite", "a")
     got = calls(log)[-1]
     out.append(("--tests-only is a turn mode", (rc, "--tests-only" in got, got[-3:]), (0, True, ["--", "--suite", "a"])))
+    quiet = dict(env, VERIFY_TURN_NOERRDLG="off", VERIFY_TURN_CLASS="none")
+    with open(log + ".env", "w"):
+        pass
+    run(bash, repo, dict(quiet, _CL_="", HAVNE_VERIFY_JOBS=""), turn)
+    run(bash, repo, dict(quiet, _CL_="", VERIFY_TURN_CL_JOBS="2", HAVNE_VERIFY_JOBS="3"), turn)
+    with open(log + ".env", encoding="utf-8") as f:
+        envs = [json.loads(line) for line in f if line.strip()]
+    out.append(("the run setup is exported", envs, [["-MP4", "1", "6"], ["-MP2", "1", "3"]]))
     rc, text, _ = run(bash, repo, env, turn, "--help")
     out.append(("--help", (rc, "verify-turn.sh" in text), (0, True)))
     return out

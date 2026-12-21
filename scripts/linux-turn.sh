@@ -11,6 +11,7 @@ command.
       e.g. linux-turn.sh -R '^QmlTest\.'
 
 AGENT_TOOLS_DIR names the LLMOrc checkout (default: LLMOrchestrator beside the main checkout).
+The old --core and --target flags are gone: the linux queue builds the app.
 Not a verify: no MSVC, J2534, surrogate or cross-arch.
 EOF
 }
