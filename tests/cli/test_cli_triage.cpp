@@ -1,0 +1,127 @@
+#include "test_cli_support.h"
+
+#include "triage_lines.h"
+
+#include <cstring>
+
+namespace {
+
+cli::TriageModule module_at(uint32_t rx)
+{
+    cli::TriageModule m;
+    m.rx_id = rx;
+    m.identity.rx_id = rx;
+    m.identity.items = 2;
+    m.identity.list[0].request[0] = 0x09;
+    m.identity.list[0].request[1] = 0x02;
+    m.identity.list[0].length = 2;
+    m.identity.list[1].request[0] = 0x22;
+    m.identity.list[1].request[1] = 0xF1;
+    m.identity.list[1].request[2] = 0x88;
+    m.identity.list[1].length = 3;
+    for (uint32_t i = 0; i < 2; ++i) {
+        m.identity.list[i].outcome = ECUIO_IDENTITY_UNANSWERED;
+    }
+    m.diagnostics.readiness = ECUIO_DIAG_UNANSWERED;
+    m.codes.count_outcome = ECUIO_DIAG_UNANSWERED;
+    m.codes.list_outcome = ECUIO_DIAG_UNANSWERED;
+    return m;
+}
+
+void answer(ecuio_identity_item_t& it, const char* text)
+{
+    it.outcome = ECUIO_IDENTITY_ANSWERED;
+    std::strncpy(it.text, text, sizeof it.text - 1);
+    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
+}
+
+cli::TriageState state_of(const cli::TriageModule& m,
+                          const std::vector<cli::TriageModule>& all = {})
+{
+    return cli::triage_judge(m, cli::triage_lost(all)).state;
+}
+
+}
+
+TEST(TriageTest, SilentReadsAndATesterPresentAnsweredIsTheBootloader)
+{
+    cli::TriageModule m = module_at(0x7E8);
+    EXPECT_EQ(state_of(m), cli::TriageState::silent);
+    m.probe = ECUIO_DID_READ_ANSWERED;
+    const cli::TriageWord w = cli::triage_judge(m, {});
+    EXPECT_EQ(w.state, cli::TriageState::bootloader);
+    EXPECT_STREQ(cli::triage_verdict(w.state),
+                 "answers, likely in its bootloader: recoverable over OBD by "
+                 "a flash tool");
+    m.probe = ECUIO_DID_READ_UNANSWERED;
+    EXPECT_EQ(state_of(m), cli::TriageState::silent);
+    EXPECT_STREQ(cli::triage_verdict(cli::TriageState::silent),
+                 "not answering");
+    m.support.session_state = ECUIO_SESSION_STATE_REFUSED;
+    EXPECT_EQ(state_of(m), cli::TriageState::bootloader);
+}
+
+TEST(TriageTest, ARefusalForItsSessionOrUnderAPeersLostCodeIsTheBootloader)
+{
+    cli::TriageModule m = module_at(0x7E8);
+    m.identity.list[1].outcome = ECUIO_IDENTITY_REFUSED;
+    m.identity.list[1].nrc = 0x31;
+    EXPECT_EQ(state_of(m), cli::TriageState::refusing);
+
+    cli::TriageModule peer = module_at(0x7E9);
+    answer(peer.identity.list[1], "PART-2");
+    peer.codes.format = ECUIO_DTC_FORMAT_J2012;
+    peer.codes.held = 1;
+    peer.codes.codes[0].code = 0xC10000;
+    const std::vector<cli::TriageModule> car = {m, peer};
+    const cli::TriageWord w = cli::triage_judge(m, cli::triage_lost(car));
+    EXPECT_EQ(w.state, cli::TriageState::bootloader);
+    EXPECT_EQ(w.reasons.back(), "peers report it lost: U0100 from 0x7E9");
+    EXPECT_EQ(state_of(peer, car), cli::TriageState::answering);
+
+    m.identity.list[1].nrc = 0x7F;
+    EXPECT_EQ(state_of(m), cli::TriageState::bootloader);
+}
+
+TEST(TriageTest, OnePositiveReadIsAnsweringWhateverPeersHold)
+{
+    cli::TriageModule m = module_at(0x7E8);
+    m.diagnostics.readiness = ECUIO_DIAG_ANSWERED;
+    m.probe = ECUIO_DID_READ_ANSWERED;
+    EXPECT_EQ(state_of(m), cli::TriageState::answering);
+}
+
+TEST(TriageTest, TheSharedTextHoldsNoVinAndNoSerial)
+{
+    cli::TriageModule m = module_at(0x7E8);
+    const std::string vin = std::string("1HGCM8") + "2633A004352";
+    answer(m.identity.list[0], vin.c_str());
+    answer(m.identity.list[1], "SW-1234");
+    m.identity.items = 4;
+    m.identity.list[2] = m.identity.list[1];
+    m.identity.list[2].request[2] = 0x8C;
+    answer(m.identity.list[2], "SN99887766");
+    m.identity.list[3] = m.identity.list[1];
+    m.identity.list[3].request[2] = 0x87;
+    answer(m.identity.list[3], vin.c_str());
+    m.diagnostics.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
+    m.diagnostics.lists[ECUIO_DIAG_STORED].held = 1;
+    m.diagnostics.lists[ECUIO_DIAG_STORED].codes[0] = 0xC115;
+    const std::string t = cli::triage_text({m});
+    EXPECT_EQ(t.find("1HGCM"), std::string::npos) << t;
+    EXPECT_EQ(t.find("SN998"), std::string::npos) << t;
+    EXPECT_NE(t.find("SW-1234"), std::string::npos) << t;
+    EXPECT_NE(t.find("Module 0x7E8: answers its reads"), std::string::npos)
+        << t;
+    EXPECT_NE(t.find("Lost communication reported: U0115 from 0x7E8\n"),
+              std::string::npos)
+        << t;
+
+    std::vector<char> buf(cli::kTriageLineBytes);
+    cli::Line l(buf.data(), buf.size());
+    cli::triage_line(l, m, cli::triage_judge(m, {}));
+    const std::string line(l.data(), l.size());
+    EXPECT_EQ(line.find("1HGCM"), std::string::npos) << line;
+    EXPECT_NE(line.find("\"state\":\"answering\""), std::string::npos) << line;
+    EXPECT_NE(line.find("\"codes\":[\"U0115\"]"), std::string::npos) << line;
+}

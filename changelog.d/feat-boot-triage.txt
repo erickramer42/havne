@@ -1,0 +1,4 @@
+### Added
+- `havne-cli triage <uri>` tells whether each module is alive after another tool's failed flash: one line a module saying it answers, is likely in its bootloader (recoverable over OBD by a flash tool), only refuses or doesn't answer, with its reasons, ids and codes; `--text` writes a text to share with no VIN and no serial (ADR-0079).
+- The app's Diagnostics page has **Copy triage**, the same text on the clipboard.
+- The C ABI's `ecuio_session_probe_module` sends one tester present (3E 00) to a module, its answer by `ecuio_session_get_did_answer`.

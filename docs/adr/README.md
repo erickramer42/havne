@@ -49,6 +49,7 @@ Trouble codes, vehicle identification, readiness and what is decoded on the devi
 - VIN decode on the device (0043)
 - Trouble-code titles on the device (0044)
 - Inspection readiness (0045)
+- Triage after another tool's failed flash (0079)
 
 ## [elm327](elm327.md)
 

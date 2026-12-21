@@ -10,6 +10,17 @@
 
 namespace {
 
+ecuio_status_t refuse_channel(const ecuio_did_read_t& r, uint32_t modules)
+{
+    if (r.channel >= modules || r.channel >= ECUIO_MAX_CHANNELS) {
+        ecuio_detail_set("channel %u: the session has %u modules",
+                         static_cast<unsigned>(r.channel),
+                         static_cast<unsigned>(modules));
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t refuse_read(const ecuio_did_read_t& r, uint32_t modules)
 {
     if (r.request[0] != 0x22) {
@@ -29,26 +40,12 @@ ecuio_status_t refuse_read(const ecuio_did_read_t& r, uint32_t modules)
         ecuio_detail_set("a DID read's flags and reserved are zero");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    if (r.channel >= modules || r.channel >= ECUIO_MAX_CHANNELS) {
-        ecuio_detail_set("channel %u: the session has %u modules",
-                         static_cast<unsigned>(r.channel),
-                         static_cast<unsigned>(modules));
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    return ECUIO_OK;
+    return refuse_channel(r, modules);
 }
 
-}
-
-extern "C" {
-
-ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
-                                       const ecuio_did_read_t* read,
-                                       uint32_t* out_read_id)
+ecuio_status_t offer_read(ecuio_session_t* session, const ecuio_did_read_t* read,
+                          bool probe, uint32_t* out_read_id)
 {
-    if (session == nullptr || read == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
@@ -62,7 +59,8 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
         std::lock_guard<std::mutex> lock(session->support_mutex);
         modules = session->support_count;
     }
-    const ecuio_status_t refused = refuse_read(*read, modules);
+    const ecuio_status_t refused = probe ? refuse_channel(*read, modules)
+                                         : refuse_read(*read, modules);
     if (refused != ECUIO_OK) {
         return refused;
     }
@@ -80,7 +78,7 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
     d.answer.read_id = ++d.asked;
     d.answer.state = ECUIO_DID_READ_WAITING;
     d.answer.channel = read->channel;
-    d.answer.asked_count = (read->length - 1) / 2;
+    d.answer.asked_count = probe ? 0u : (read->length - 1) / 2;
     for (uint32_t k = 0; k < d.answer.asked_count; ++k) {
         d.answer.asked[k] =
             static_cast<uint16_t>((uint32_t{read->request[1 + 2 * k]} << 8u) |
@@ -90,6 +88,34 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
         *out_read_id = d.answer.read_id;
     }
     return ECUIO_OK;
+}
+
+}
+
+extern "C" {
+
+ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
+                                       const ecuio_did_read_t* read,
+                                       uint32_t* out_read_id)
+{
+    if (session == nullptr || read == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    return offer_read(session, read, false, out_read_id);
+}
+
+ecuio_status_t ecuio_session_probe_module(ecuio_session_t* session,
+                                          uint32_t channel,
+                                          uint32_t* out_read_id)
+{
+    if (session == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    ecuio_did_read_t probe{};
+    probe.channel = channel;
+    probe.length = 2;
+    probe.request[0] = 0x3E;
+    return offer_read(session, &probe, true, out_read_id);
 }
 
 ecuio_status_t ecuio_session_get_did_answer(const ecuio_session_t* session,
@@ -103,7 +129,8 @@ ecuio_status_t ecuio_session_get_did_answer(const ecuio_session_t* session,
         std::lock_guard<std::mutex> lock(d.mutex);
         *out_answer = d.answer;
     }
-    if (out_answer->state == ECUIO_DID_READ_ANSWERED) {
+    if (out_answer->state == ECUIO_DID_READ_ANSWERED &&
+        out_answer->asked_count > 0) {
         ecuio_did::table t;
         ecuio_did::split(out_answer, t);
     }

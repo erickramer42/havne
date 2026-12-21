@@ -396,7 +396,7 @@ if(TARGET havne-cli)
         cli/test_cli_expr.cpp cli/test_cli_pages.cpp
         cli/test_cli_summary.cpp cli/test_cli_sim.cpp
         cli/test_cli_unlock.cpp cli/test_cli_dump.cpp cli/test_cli_enhanced_codes.cpp
-        cli/test_cli_write.cpp)
+        cli/test_cli_write.cpp cli/test_cli_triage.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
@@ -515,6 +515,11 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliSignalTest.EnhancedCodesEndsAtAnInterrupt PROPERTIES
             TIMEOUT 60 SKIP_RETURN_CODE 77)
+        add_test(NAME CliTriageTest.BootLikeEngineOnTheSim
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_triage.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliTriageTest.BootLikeEngineOnTheSim PROPERTIES
+            TIMEOUT 300)
         foreach(_mode csv-import csv-guess)
             string(REPLACE "-" "_" _case "${_mode}")
             add_test(NAME CliTransferRunTest.${_case}
@@ -1835,6 +1840,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_bridge_room.cpp
         app/test_bridge_diagnostics.cpp
         app/test_bridge_module_codes.cpp
+        app/test_bridge_triage.cpp
         app/test_bridge_signalfiles.cpp
         app/test_bridge_signalfiles_plugin.cpp
         app/test_bridge_signalfiles_picks.cpp

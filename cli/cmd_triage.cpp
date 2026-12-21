@@ -1,0 +1,165 @@
+
+#include "triage_lines.h"
+
+#include "commands.h"
+#include "common.h"
+#include "session_lines.h"
+
+#include "ecuio/core.h"
+
+#include <chrono>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <thread>
+#include <vector>
+
+namespace cmd {
+
+namespace {
+
+using clock = std::chrono::steady_clock;
+
+constexpr uint64_t kMaxTimeoutS = 3600;
+
+bool wait_until(clock::time_point deadline, const std::function<bool()>& done)
+{
+    while (!done()) {
+        if (g_interrupted.load() || clock::now() >= deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return true;
+}
+
+void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
+                 cli::TriageModule& m)
+{
+    const auto by = clock::now() + std::chrono::seconds(timeout_s);
+    wait_until(by, [&] {
+        return ecuio_session_get_channel_identity(s, c, &m.identity) !=
+                   ECUIO_OK ||
+               (m.identity.flags & ECUIO_IDENTITY_COMPLETE) != 0 ||
+               m.identity.items == 0;
+    });
+    wait_until(by, [&] {
+        return ecuio_session_get_channel_diagnostics(s, c, &m.diagnostics) !=
+                   ECUIO_OK ||
+               (m.diagnostics.flags & ECUIO_DIAG_ASKED) == 0 ||
+               (m.diagnostics.flags & ECUIO_DIAG_COMPLETE) != 0;
+    });
+    uint32_t read_id = 0;
+    if (ecuio_session_read_module_codes(s, c, 0, &read_id) == ECUIO_OK) {
+        wait_until(clock::now() + std::chrono::seconds(timeout_s), [&] {
+            return ecuio_session_get_module_codes(s, c, &m.codes) ==
+                       ECUIO_OK &&
+                   (m.codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+                   m.codes.read_id >= read_id;
+        });
+    }
+    (void)ecuio_session_get_channel_support(s, c, &m.support);
+}
+
+void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
+                  cli::TriageModule& m)
+{
+    uint32_t id = 0;
+    if (ecuio_session_probe_module(s, c, &id) != ECUIO_OK) {
+        return;
+    }
+    auto a = std::make_unique<ecuio_did_answer_t>();
+    wait_until(clock::now() + std::chrono::seconds(timeout_s), [&] {
+        return ecuio_session_get_did_answer(s, a.get()) == ECUIO_OK &&
+               a->read_id == id && a->state != ECUIO_DID_READ_WAITING;
+    });
+    if (a->read_id == id && a->state != ECUIO_DID_READ_WAITING) {
+        m.probe = a->state;
+        m.probe_nrc = static_cast<uint8_t>(a->nrc);
+    }
+}
+
+}
+
+int run_triage(const TriageArgs& args)
+{
+    Output out;
+    if (!args.text) {
+        write_start(out);
+    }
+    ecuio_session_t* session = nullptr;
+    ecuio_session_info_t info;
+    if (!open_started(out, args.uri, &session, &info)) {
+        return ended(out, kExitConnect);
+    }
+    const uint32_t count = module_count(info);
+    std::vector<cli::TriageModule> modules(count);
+    for (uint32_t c = 0; c < count && !g_interrupted.load(); ++c) {
+        modules[c].rx_id = info.rx_ids[c < ECUIO_SESSION_INFO_MAX_CHANNELS
+                                           ? c
+                                           : 0];
+        read_module(session, c, args.timeout_s, modules[c]);
+        modules[c].rx_id = modules[c].identity.rx_id != 0
+                               ? modules[c].identity.rx_id
+                               : modules[c].rx_id;
+    }
+    for (uint32_t c = 0; c < count && !g_interrupted.load(); ++c) {
+        if (cli::triage_judge(modules[c], {}).state !=
+            cli::TriageState::answering) {
+            probe_module(session, c, args.timeout_s, modules[c]);
+        }
+    }
+    ecuio_session_destroy(session);
+    if (g_interrupted.load()) {
+        return ended_interrupted(out);
+    }
+    if (args.text) {
+        const std::string t = cli::triage_text(modules);
+        out.write(t.data(), t.size());
+        return ended(out, kExitOk);
+    }
+    const std::vector<cli::TriageLost> lost = cli::triage_lost(modules);
+    std::vector<char> text(cli::kTriageLineBytes);
+    for (const cli::TriageModule& m : modules) {
+        cli::Line l(text.data(), text.size());
+        cli::triage_line(l, m, cli::triage_judge(m, lost));
+        write_line(out, l);
+    }
+    return ended(out, kExitOk);
+}
+
+int cmd_triage(int argc, char** argv)
+{
+    TriageArgs a;
+    for (int i = 2; i < argc; ++i) {
+        const std::string o = argv[i];
+        uint64_t s = 0;
+        if (o == "--timeout" && i + 1 < argc) {
+            const char* v = argv[++i];
+            if (!parse_count(v, s) || s == 0 || s > kMaxTimeoutS) {
+                std::fprintf(stderr,
+                             "havne-cli: --timeout takes seconds (1 to %llu), "
+                             "not '%s'\n",
+                             static_cast<unsigned long long>(kMaxTimeoutS), v);
+                return kExitUsage;
+            }
+            a.timeout_s = s;
+        } else if (o == "--text") {
+            a.text = true;
+        } else if (o.rfind("--", 0) == 0 || a.uri != nullptr) {
+            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
+            usage(stderr);
+            return kExitUsage;
+        } else {
+            a.uri = argv[i];
+        }
+    }
+    if (a.uri == nullptr) {
+        std::fprintf(stderr, "havne-cli: triage needs a URI\n");
+        usage(stderr);
+        return kExitUsage;
+    }
+    return run_triage(a);
+}
+
+}

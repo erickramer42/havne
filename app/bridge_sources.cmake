@@ -14,6 +14,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_files.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_members.inc
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_module_codes.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_triage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_profiles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_recorder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_recordings.cpp

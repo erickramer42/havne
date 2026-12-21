@@ -438,7 +438,8 @@ void usage(FILE* to)
         "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
         "                      [--yes] [--engine-running [--moving]]\n"
         "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
-        "                      [--timeout <s>]\n");
+        "                      [--timeout <s>]\n"
+        "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
     usage_operations_synopsis(to);
     std::fprintf(
         to,
@@ -560,7 +561,19 @@ void usage(FILE* to)
         "         lamp and the emissions lists that hold the same code. A\n"
         "         module that answered nothing says no_response. --ecu\n"
         "         names one module by its reply ID; --timeout is seconds a\n"
-        "         module. Exit 1 when a module was not reached.\n");
+        "         module. Exit 1 when a module was not reached.\n"
+        "triage   tells whether each module is alive, as after another\n"
+        "         tool's failed flash: reads only (identification, the\n"
+        "         emissions reads, UDS 19, and one tester present 3E 00 to\n"
+        "         a module none of them answered; no session change, no\n"
+        "         clear, no write). One triage line a module: its state\n"
+        "         (answering; bootloader, when it answers no default read\n"
+        "         but the tester present or the session request, refuses\n"
+        "         for its session, or refuses while peers hold U0100;\n"
+        "         refusing; not_answering), the reasons, its ids and its\n"
+        "         codes. --text writes the same as a text to share in a\n"
+        "         support thread, never the VIN or a serial. --timeout is\n"
+        "         seconds a wait (10).\n");
     usage_dids(to);
     usage_operations(to);
     std::fprintf(
