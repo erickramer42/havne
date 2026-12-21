@@ -344,8 +344,6 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
-    add_test(NAME BoardTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/board.py selftest)
-    add_test(NAME CoordCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/coord_check.py selftest)
     add_test(NAME StaleCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/stale_check.py selftest)
     add_test(NAME FeatureMapTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py selftest)
     add_test(NAME FeatureMapTest.Map COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py check)

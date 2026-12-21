@@ -322,8 +322,6 @@ SHELL_SELFTESTS = {
     "scripts/out_dirs.sh": "TurnScriptsTest.SelfTest",
     "scripts/msvc_env.sh": "MsvcEnvTest.SelfTest",
     "scripts/tidy-size-ratchet.sh": "ShellScriptsTest.SelfTest",
-    "scripts/train.sh": "ShellScriptsTest.SelfTest",
-    "scripts/train_selftest.py": "ShellScriptsTest.SelfTest",
 }
 
 
@@ -830,7 +828,7 @@ def selftest():
     check("a workflow beside a script", own(".github/workflows/ci.yml", "scripts/tidy_cache.py")[0], SCRIPTS)
     check("a workflow's other files are full", own(".github/workflows/notes.txt")[0], FULL)
     check("a script with no self-test is full", own("scripts/verify.sh")[0], FULL)
-    check("a shell script with a registered self-test is scripts", own("scripts/train.sh")[0], SCRIPTS)
+    check("a shell script with a registered self-test is scripts", own("scripts/tidy-size-ratchet.sh")[0], SCRIPTS)
     check("a script nobody registers is full", own("scripts/not_registered.py")[0], FULL)
     check("one script without a self-test makes it full", own("scripts/docs_only.py", "scripts/not_registered.py")[0], FULL)
     check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim/sim.cpp")[0], FULL)
@@ -855,10 +853,10 @@ def selftest():
         check("a regex names each test once", scripts_regex(tmp, ["scripts/c.py", "scripts/c.py", "scripts/a.py"]),
               r"^(ATest\.SelfTest|CTest\.Three|CTest\.Two)$")
         check("a path with none has no regex", scripts_regex(tmp, ["scripts/a.py", "scripts/z.py"]), None)
-        check("a shell script's test must be registered", scripts_regex(tmp, ["scripts/train.sh"]), None)
+        check("a shell script's test must be registered", scripts_regex(tmp, ["scripts/tidy-size-ratchet.sh"]), None)
         with open(os.path.join(tmp, "tests", "CMakeLists.txt"), "a", encoding="utf-8") as f:
             f.write("add_test(NAME ShellScriptsTest.SelfTest\n    COMMAND ${P} ${S}/t.py)\n")
-        check("a registered shell script's test", scripts_regex(tmp, ["scripts/train.sh"]),
+        check("a registered shell script's test", scripts_regex(tmp, ["scripts/tidy-size-ratchet.sh"]),
               r"^(ShellScriptsTest\.SelfTest)$")
 
     for paths, want in [
