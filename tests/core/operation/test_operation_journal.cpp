@@ -1,5 +1,6 @@
 #include "../case_rows.h"
 #include "../../dump_file_support.h"
+#include "folder_files.h"
 #include "operation/operation_journal.h"
 
 #include <gtest/gtest.h>
@@ -745,4 +746,31 @@ TEST(OperationJournalTest, TheUnreadVinsJournalMovesUnderTheVinReadAfter)
         << "its own unreadable";
     EXPECT_EQ(read_all(journal_path(folder, 0x7E8, key)),
               "{\"havne_journal\": 1}");
+}
+
+TEST(OperationJournalTest, AJournalEitherOfWhoseLocksIsHeldStaysWhereItIs)
+{
+    constexpr char kVin[] = "ZZZFAKE11M0000001";
+    const journal_head h = head_of();
+    const std::string key = ecuio_operation::journal_key(kVin);
+    for (const bool unread : {true, false}) {
+        SCOPED_TRACE(unread ? "the unread VIN's lock" : "the car's lock");
+        const Folder f;
+        const std::string folder = f.path.u8string();
+        put(journal_path(folder, 0x7E8),
+            ecuio_operation::journal_text(h, writing()));
+        ecuio_files::file_lock other;
+        std::string why;
+        ASSERT_EQ(ecuio_files::lock_file(
+                      journal_path(folder, 0x7E8, unread ? "" : key) + ".lock",
+                      0, &other, &why),
+                  ecuio_files::lock_got::locked)
+            << why;
+        EXPECT_EQ(
+            ecuio_operation::journal_place(folder, 0x7E8, kVin, {h.utc, 0}, 0),
+            ecuio_operation::journal_placed::kept);
+        EXPECT_EQ(read_all(journal_path(folder, 0x7E8)),
+                  ecuio_operation::journal_text(h, writing()));
+        EXPECT_FALSE(std::ifstream(journal_path(folder, 0x7E8, key)).good());
+    }
 }
