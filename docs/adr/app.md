@@ -295,6 +295,6 @@ rotating module slots, and merging by name (names repeat across modules) were re
 
 **Context:** A scripted run, a reviewer's or an agent's, has no way to see a screen without a person launching the app and taking a screenshot.
 
-**Decision:** A build with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build) reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`. With both set it connects `mock://demo`, opens the named screen (`consent`, `dashboard`, `diagnostics` or `connect`), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened; core is untouched.
+**Decision:** A build with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build) reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`. With both set it opens the named screen (`consent`, `dashboard` or `diagnostics` on `mock://demo`, or `connect` with no session), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened; core is untouched.
 
 **Why:** Compiling the hook out leaves a release app with no file written on an environment variable's word. The consent screen is a fixed demo screen: `mock://demo` has no conversation plugin that asks.
