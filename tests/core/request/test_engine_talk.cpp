@@ -168,3 +168,17 @@ TEST(EngineTalkTest, AClearWaitsP2StarAndTheReadAfterItItsOwnWait)
     ecuio_engine_sent(&e, 0, r, true, now);
     EXPECT_EQ(e.chans[0].deadline_us - now, ECUIO_ENGINE_WAIT_US);
 }
+
+TEST(EngineTalkTest, ATalkWaitsExactlyTheTimeItAsksFor)
+{
+    static ecuio_request_engine e;
+    engine(&e, 0);
+    const int64_t now = 5 * ECUIO_ENGINE_GAP_US;
+    ecuio_talk_request q = request(kRow, 3, ecuio_talk_kind::plain, 0);
+    q.wait_us = 300 * kMs;
+    ASSERT_EQ(ecuio_engine_offer_talk(&e, 0, q, now), ecuio_talk_offer::taken);
+    const int32_t r = ecuio_engine_due(&e, 0, now);
+    ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(&e, 0, r, true, now);
+    EXPECT_EQ(e.chans[0].deadline_us - now, 300 * kMs);
+}

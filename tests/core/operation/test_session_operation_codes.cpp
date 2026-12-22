@@ -312,6 +312,19 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         a->frames = {Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
         return true;
     };
+    EXPECT_FALSE(
+        std::make_unique<ecuio_operation::session_run>()->clear_by_codes);
+    uint32_t clears = 0;
+    uint32_t mislabeled = 0;
+    const auto base = m.answer;
+    m.answer = [&](const Bytes& q, Answer* a) {
+        if (q == kClear || q == kRead) {
+            clears += q == kClear ? 1u : 0u;
+            mislabeled +=
+                (q == kClear) != b.s->operation->clear_by_codes ? 1u : 0u;
+        }
+        return base(q, a);
+    };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
     for (int run = 0; run < 2; ++run) {
         SCOPED_TRACE(run);
@@ -323,6 +336,8 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         heard.erase(std::remove(heard.begin(), heard.end(), 'W'), heard.end());
         EXPECT_EQ(heard, "RRCRR");
     }
+    EXPECT_EQ(clears, 2u);
+    EXPECT_EQ(mislabeled, 0u) << "only the codes stage's clear is its own";
 }
 
 TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
