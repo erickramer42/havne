@@ -428,31 +428,10 @@ bool usage_for(const std::string& command, FILE* to)
     return true;
 }
 
-void usage(FILE* to)
+static void usage_recordings_synopsis(FILE* to)
 {
-    usage_stream_log_synopsis(to);
     std::fprintf(
         to,
-        "       havne-cli play <uri> --to <vcan> [--count N] [--seconds S]\n"
-        "       havne-cli clear <uri> --yes [--engine-running [--moving]]\n"
-        "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
-        "                      [--yes] [--engine-running [--moving]]\n"
-        "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
-        "                      [--timeout <s>]\n"
-        "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
-    usage_operations_synopsis(to);
-    std::fprintf(
-        to,
-        "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
-        "[--seconds S]\n"
-        "                      [--signals <file> | --plugin <pkg>]\n"
-        "                      [--together <profiles> [--plugin <pkg>]...\n"
-        "                      [--signals <file>]...]\n"
-        "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
-        "[--seconds S]\n"
-        "                      [--signals <file> | --plugin <pkg>]\n"
-        "                      [--together <profiles> [--plugin <pkg>]...\n"
-        "                      [--signals <file>]...]\n"
         "       havne-cli view <recording>... [--signal <name>]... [--from S]\n"
         "                      [--to S] [--columns N] [--at S]\n"
         "                      [--span A:B]... [--align-on <what>]\n"
@@ -479,7 +458,37 @@ void usage(FILE* to)
         "       havne-cli import candump <log> <folder> [--interface <name>]\n"
         "       havne-cli import csv <file> <folder> [--map <map.json> |\n"
         "                      --time-unit s|ms|us]\n"
-        "       havne-cli import csv <file> --print-map [--time-unit s|ms|us]\n"
+        "       havne-cli import csv <file> --print-map [--time-unit s|ms|us]\n");
+}
+
+void usage(FILE* to)
+{
+    usage_stream_log_synopsis(to);
+    std::fprintf(
+        to,
+        "       havne-cli play <uri> --to <vcan> [--count N] [--seconds S]\n"
+        "       havne-cli clear <uri> --yes [--engine-running [--moving]]\n"
+        "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
+        "                      [--yes] [--engine-running [--moving]]\n"
+        "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
+        "                      [--timeout <s>]\n"
+        "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
+    usage_operations_synopsis(to);
+    std::fprintf(
+        to,
+        "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
+        "[--seconds S]\n"
+        "                      [--signals <file> | --plugin <pkg>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]\n"
+        "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
+        "[--seconds S]\n"
+        "                      [--signals <file> | --plugin <pkg>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]\n");
+    usage_recordings_synopsis(to);
+    std::fprintf(
+        to,
         "       havne-cli health <uri> <out> --format json|text "
         "[--units metric|imperial]\n"
         "                      [--seconds S] [--signals <file> | --plugin "

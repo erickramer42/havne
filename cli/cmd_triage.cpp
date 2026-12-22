@@ -122,9 +122,10 @@ int run_triage(const TriageArgs& args)
     }
     if (args.text) {
         const std::string t = cli::triage_text(modules);
-        out.dest = stdout;
-        out.write(t.data(), t.size());
-        return ended(out, kExitOk);
+        Output text_out;
+        text_out.write(t.data(), t.size());
+        const int rc = ended(text_out, kExitOk);
+        return rc == kExitOk ? ended(out, kExitOk) : rc;
     }
     const std::vector<cli::TriageLost> lost = cli::triage_lost(modules);
     std::vector<char> text(cli::kTriageLineBytes);

@@ -50,7 +50,7 @@ def main():
 
     code, out, err = run(cli, "mock://sim", "--timeout", "5", "--text")
     if code != 0 or "Module 0x7E8: answers its reads" not in out or \
-            "VIN" in out:
+            "VIN" in out or '{"type"' in out:
         print(f"FAIL  text: exit {code}, {out!r}, {err}")
         failed += 1
     else:
