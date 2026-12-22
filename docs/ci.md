@@ -71,7 +71,7 @@ anyway. `ci-fast` and `ci-result` count a skipped job as ok.
 suites are dealt over runners, each with a build of its own: `win-build` runs
 an equal share of ctest's cases (dealt by cost, every case once), `macos-build`
 alternates halves (`-I k,,2`), `linux-build` the same over the Qt tests (`-L
-qt`), `win-coverage` four legs, `tla` every third model or mutant, `mutation-gate` four
+qt`), `win-coverage` four legs, `tla` a share of the models and mutants by their CI times (each one once), `mutation-gate` four
 shares of the plan's files. A PR and a topic branch use fewer shards than `main` (`win-build` two against four, `linux-build` one against two); job
 names carry the count and cost data is cached per count. Builds and ctest run
 four jobs at once, the runners' core count (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`); `win-build` and `linux-build` run ctest eight wide, CPU-bound cases (every
