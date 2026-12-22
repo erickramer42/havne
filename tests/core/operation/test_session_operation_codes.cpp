@@ -44,7 +44,9 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         busy,
         after_all,
         set_again,
-        untouched
+        untouched,
+        pended,
+        pended_edge
     };
     struct Row {
         kind k;
@@ -128,6 +130,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "codes the run caused: set again after its clear, so not cleared "
          "again: 608 U0121-87",
          1, 0, "run codes  608  19 02 AF  set again after its clear: U0121-87"},
+        {kind::pended, "RRCRR", cleared, whole, caused, false, one, 1, 0,
+         "run codes  608  14 FF FF FF  answered"},
+        {kind::pended_edge, "RRCRR", cleared, whole, caused, false, one, 1, 0,
+         "run codes  608  14 FF FF FF  answered"},
         {kind::untouched, "RRCRR", 0, 0, 0, false, "", 0, 0,
          "run codes  608  19 02 AF  read back: no codes"},
     };
@@ -199,6 +205,13 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             if ((row.k == kind::silent || row.k == kind::torn) && after &&
                 q == kRead) {
                 a->frames.assign(row.k == kind::torn, Bytes{0x59, 2, 0xFF, 1});
+                return true;
+            }
+            if ((row.k == kind::pended || row.k == kind::pended_edge) &&
+                q == kClear) {
+                m.lost = false;
+                a->frames = {Bytes{0x7F, 0x14, 0x78}, Bytes{0x54}};
+                a->pending_us = (row.k == kind::pended ? 150 : 5049) * kMs;
                 return true;
             }
             if (row.k == kind::gone && q == kClear) {
@@ -299,10 +312,28 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         a->frames = {Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
         return true;
     };
+    EXPECT_FALSE(
+        std::make_unique<ecuio_operation::session_run>()->clear_by_codes);
+    uint32_t clears = 0;
+    uint32_t mislabeled = 0;
+    bool cleared = false;
+    bool read = false;
+    const auto base = m.answer;
+    m.answer = [&](const Bytes& q, Answer* a) {
+        const bool own = b.s->operation->clear_by_codes;
+        mislabeled += (q == kRead && !read && own) ? 1u : 0u;
+        mislabeled += (q == kClear && !own) ? 1u : 0u;
+        mislabeled += (q == kRead && cleared && !own) ? 1u : 0u;
+        clears += q == kClear ? 1u : 0u;
+        cleared = cleared || q == kClear;
+        read = read || q == kRead;
+        return base(q, a);
+    };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
     for (int run = 0; run < 2; ++run) {
         SCOPED_TRACE(run);
         const size_t from = m.heard.size();
+        cleared = read = false;
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
@@ -310,6 +341,40 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         heard.erase(std::remove(heard.begin(), heard.end(), 'W'), heard.end());
         EXPECT_EQ(heard, "RRCRR");
     }
+    EXPECT_EQ(clears, 2u);
+    EXPECT_EQ(mislabeled, 0u)
+        << "a re-read keeps the label of the clear it follows";
+}
+
+TEST(SessionOperationTest, ALateClearAnswerDuringTheReReadIsTheCodes)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    Beside& m = b.beside[0];
+    m.answer = [&](const Bytes& q, Answer* a) {
+        const bool cleared = count_of(m, kClear) > 0;
+        if (q == kClear) {
+            return true;
+        }
+        if (q != kRead) {
+            return false;
+        }
+        a->frames =
+            cleared ? std::vector<Bytes>{Bytes{0x54}, Bytes{0x59, 2, 0xFF}}
+                    : std::vector<Bytes>{Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_ended(20000);
+    std::string lines;
+    for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
+        lines += std::string(b.s->run_lines.text[i]) + "|";
+    }
+    EXPECT_NE(lines.find("run codes  608  54  late: no request open|"),
+              std::string::npos)
+        << lines;
 }
 
 TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
@@ -360,6 +425,61 @@ TEST(SessionOperationTest, ACodeListIsNeverRecordedPastTheCausedCeiling)
         EXPECT_EQ(d.count, fits ? 6u : 5u);
         EXPECT_EQ(o->codes_unkept, !fits);
         EXPECT_EQ(d.at, codes_next::clear);
+    }
+}
+
+TEST(SessionOperationTest, AClearsAnswerNoRequestTakesIsLogged)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x7E8, 0x7E9};
+    static ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 2));
+    const auto o = std::make_unique<session_run>();
+    o->out = true;
+    o->talk_at = 0;
+    o->sid = 0x14;
+    const int64_t sent = 1000 * kMs;
+    const char* const late = "run closing  7E9  44  late: no request open";
+    const struct {
+        uint32_t c;
+        Bytes b;
+        const char* line;
+        uint8_t functional = 0;
+        int64_t after_ms = 0;
+        bool codes = false;
+    } rows[] = {
+        {1, {0x44}, late},
+        {0, {0x44}, "run closing  7E8  44  late: no request open"},
+        {1,
+         {0x7F, 0x14, 0x78},
+         "run closing  7E9  7F 14 78  late: no request open"},
+        {1, {0x44, 0xA5}, "run closing  7E9  44 A5  late: no request open"},
+        {1,
+         {0x54, 0x01, 0x02, 0x03},
+         "run closing  7E9  54 01 02  late: no request open"},
+        {0, {0x54}, nullptr},
+        {0, {0x7F, 0x14, 0x78}, nullptr},
+        {1, {0x62, 0xF1, 0x90}, nullptr},
+        {1, {0x7F, 0x04}, nullptr},
+        {1, {0x44}, nullptr, 0x04, 10},
+        {1, {0x44}, late, 0x04, 200},
+        {1, {0x44}, late, 0x14, 10},
+        {1, {0x54}, "run codes  7E9  54  late: no request open", 0, 0, true},
+    };
+    for (const auto& row : rows) {
+        s->run_lines.count = 0;
+        o->functional_sent_us = row.functional != 0 ? sent : 0;
+        o->clear_by_codes = row.codes;
+        e.functional_sid = row.functional;
+        e.chans[row.c].heard_us = sent + row.after_ms * kMs;
+        late_clear_line(s.get(), *o, &e, row.c, row.b.data(),
+                        static_cast<uint32_t>(row.b.size()));
+        ASSERT_EQ(s->run_lines.count, row.line != nullptr ? 1u : 0u)
+            << row.c << " " << row.b.size() << " " << row.after_ms;
+        if (row.line != nullptr) {
+            EXPECT_STREQ(s->run_lines.text[0], row.line);
+        }
     }
 }
 

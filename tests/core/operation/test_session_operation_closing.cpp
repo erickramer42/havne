@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
@@ -65,6 +66,13 @@ CASE_ROWS(closing_step, Bench);
 CASE_ROW(closing_step,
          a_closing_routine_goes_before_the_leave_and_its_clears_after, b)
 {
+    std::vector<bool> by_codes;
+    b.script = [&](const Bytes&, size_t, session_operation::Answer*) {
+        if (b.s->operation != nullptr) {
+            by_codes.push_back(b.s->operation->clear_by_codes);
+        }
+        return false;
+    };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
@@ -89,6 +97,31 @@ CASE_ROW(closing_step,
     EXPECT_EQ(lines[1], "run closing  7E8  04  sent to every module");
     EXPECT_EQ(lines[2].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
         << lines[2];
+    EXPECT_FALSE(by_codes.empty());
+    EXPECT_EQ(std::count(by_codes.begin(), by_codes.end(), true), 0)
+        << "a closing step's clear is not the codes stage's";
+}
+
+CASE_ROW(closing_step, a_clear_answer_with_nothing_open_is_logged_as_closing, b)
+{
+    bool stray = false;
+    b.each_pass = [&](Bench& x) {
+        const ecuio_operation::session_run* o = x.s->operation.get();
+        if (!stray && o != nullptr && !o->out &&
+            o->stage.load() == ecuio_operation::kStageRunning) {
+            stray = true;
+            x.frame(Bytes{0x54});
+        }
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_FALSE(b.s->operation->clear_by_codes) << "armed for no stage yet";
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    ASSERT_TRUE(stray);
+    const std::vector<std::string> lines = closing_lines(b.s);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0], "run closing  7E8  54  late: no request open");
 }
 
 CASE_ROW(closing_step,

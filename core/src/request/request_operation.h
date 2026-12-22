@@ -206,6 +206,49 @@ inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
     }
 }
 
+inline void late_clear_line(ecuio_session_t* s, const session_run& o,
+                            const ecuio_request_engine* e, uint32_t c,
+                            const uint8_t* bytes, uint32_t len)
+{
+    const bool negative = bytes[0] == ECUIO_NEGATIVE_RESPONSE;
+    if (negative && len < 3) {
+        return;
+    }
+    const uint8_t sid =
+        negative ? bytes[1] : static_cast<uint8_t>(bytes[0] - 0x40);
+    const bool open = (o.out && c == o.talk_at && o.sid == sid) ||
+                      (e->functional_sid == sid &&
+                       functional_answer_owed(o, e, c, e->chans[c].heard_us));
+    if ((sid != ECUIO_CLEAR_SERVICE && sid != ECUIO_CLEAR_UDS_SERVICE) ||
+        open) {
+        return;
+    }
+    char* line = log_slot(s);
+    if (line == nullptr) {
+        return;
+    }
+    const size_t size = sizeof *s->run_lines.text;
+    const char* const stage = o.clear_by_codes ? "codes" : "closing";
+    const unsigned rx = module_rx_of(s, c);
+    switch (len) {
+    case 1:
+        std::snprintf(line, size, "run %s  %X  %02X  late: no request open",
+                      stage, rx, unsigned{bytes[0]});
+        break;
+    case 2:
+        std::snprintf(line, size,
+                      "run %s  %X  %02X %02X  late: no request open", stage, rx,
+                      unsigned{bytes[0]}, unsigned{bytes[1]});
+        break;
+    default:
+        std::snprintf(line, size,
+                      "run %s  %X  %02X %02X %02X  late: no request open",
+                      stage, rx, unsigned{bytes[0]}, unsigned{bytes[1]},
+                      unsigned{bytes[2]});
+        break;
+    }
+}
+
 /* After the engine took a frame on channel c */
 inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
                      uint32_t c, const uint8_t* bytes, uint32_t len)
@@ -213,8 +256,11 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     session_run* o = s->operation_live.load(std::memory_order_acquire);
     // trap: the stage first: outside kStageRunning the caller may be arming o
     if (o == nullptr ||
-        o->stage.load(std::memory_order_acquire) != kStageRunning ||
-        c != o->talk_at || len == 0 || !o->out || o->fed || o->orphan) {
+        o->stage.load(std::memory_order_acquire) != kStageRunning || len == 0) {
+        return;
+    }
+    late_clear_line(s, *o, e, c, bytes, len);
+    if (c != o->talk_at || !o->out || o->fed || o->orphan) {
         return;
     }
     if (o->own_out) {

@@ -426,11 +426,12 @@ def dll_keyoff_case(cli, writer, dll, d):
 
 def dll_keyoff_slow_case(cli, writer, dll, d):
     """The key-off clears on a VX whose module answers late: each clear
-    answered 78 and then 600 ms on, or plainly 60 ms on, is heard and
+    answered 78 and then 600 ms on, or plainly 60 or 150 ms on, is heard and
     asked once, the 14 only after the 04's answer"""
     for name, knobs in (("pending", {"ECUIO_FAKE_CLEAR_PENDING": "1",
                                      "ECUIO_FAKE_CLEAR_DELAY_MS": "600"}),
-                        ("late", {"ECUIO_FAKE_CLEAR_DELAY_MS": "60"})):
+                        ("late", {"ECUIO_FAKE_CLEAR_DELAY_MS": "60"}),
+                        ("later", {"ECUIO_FAKE_CLEAR_DELAY_MS": "150"})):
         at = os.path.join(d, name)
         os.makedirs(at)
         got = dll_keyoff_run(cli, writer, dll, at,

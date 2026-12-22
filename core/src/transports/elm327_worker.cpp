@@ -433,7 +433,8 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
     }
     if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
         ch.talk.out &&
-        (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
+        (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check ||
+         ecuio_engine_clear_out(ch, ch.outstanding))) {
         ch.deadline_us = (std::min)(ch.deadline_us, now_us(t));
     }
 }

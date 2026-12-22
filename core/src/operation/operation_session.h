@@ -159,6 +159,7 @@ struct session_run {
     int64_t closing_due_us = 0;
     int64_t closing_restarted_us = 0;
     int64_t functional_sent_us = 0;
+    bool clear_by_codes = false;
     int64_t codes_from_us = 0;
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;

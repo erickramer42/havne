@@ -1,5 +1,7 @@
 #include "request_engine.h"
 
+#include <algorithm>
+
 int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
                                      int32_t out)
 {
@@ -7,6 +9,13 @@ int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
                    ch.talk.pending_us > ECUIO_ENGINE_PENDING_WAIT_US
                ? ch.talk.pending_us
                : ECUIO_ENGINE_PENDING_WAIT_US;
+}
+
+bool ecuio_engine_clear_out(const ecuio_engine_channel& ch, int32_t out)
+{
+    const uint8_t sid = ch.talk.pdu[0];
+    return out == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.len > 0 &&
+           (sid == ECUIO_CLEAR_SERVICE || sid == ECUIO_CLEAR_UDS_SERVICE);
 }
 
 void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
@@ -20,10 +29,14 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
     ch.out_before_rescan = false;
     ch.pending_capped = false;
     ch.pending_heard = false;
+    const int64_t wait_us =
+        r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_ms > 0
+            ? int64_t{ch.talk.wait_ms} * 1000
+            : ECUIO_ENGINE_WAIT_US;
     ch.deadline_us =
-        now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_ms > 0
-                      ? int64_t{ch.talk.wait_ms} * 1000
-                      : ECUIO_ENGINE_WAIT_US);
+        now_us + (ecuio_engine_clear_out(ch, r)
+                      ? (std::max)(wait_us, ecuio_engine_pending_wait_us(ch, r))
+                      : wait_us);
     if (sent) {
         ch.sent_us = now_us;
         ch.last_sent_us = now_us;
