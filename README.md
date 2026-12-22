@@ -144,7 +144,7 @@ These numbers are stable IDs that code and docs cite.
 | Document | What's in it |
 |---|---|
 | [user-guide.md](docs/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
-| [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md) | How the parts fit and why; the decision records |
+| [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md), [roadmap.md](docs/roadmap.md) | How the parts fit and why; the decision records; where Havne is going |
 | [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
 | [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/plugins.md) | Writing your own signals, conditions and plugins |
 | [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
