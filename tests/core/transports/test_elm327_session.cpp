@@ -244,17 +244,9 @@ TEST_F(Elm327SessionTest, AFocusLineCarriesItsMinimumAndComesOnlyOnAChange)
     }
     ASSERT_EQ(key, "7E8:410C:2.0:16");
     ASSERT_EQ(ecuio_session_set_focus_with(s.s, &rpm, 1, 250, 0), ECUIO_OK);
-    const std::string root8 = root.generic_u8string();
-    ecuio_record_options_t o{};
-    o.root_utf8 = root8.c_str();
     ecuio_recorder_t* rec = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK)
-        << ecuio_last_error_detail();
-    char buf[1024];
-    uint32_t len = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(rec, buf, sizeof buf, &len), ECUIO_OK);
-    const fs::path folder = fs::u8path(buf);
-    ASSERT_EQ(ecuio_session_record(s.s, rec), ECUIO_OK);
+    fs::path folder;
+    ASSERT_NO_FATAL_FAILURE(record_into(s, root, &rec, &folder));
     ASSERT_EQ(ecuio_session_set_focus_with(s.s, &rpm, 1, 250, 0), ECUIO_OK);
     ASSERT_EQ(ecuio_session_set_focus_with(s.s, &rpm, 1, 500, 0), ECUIO_OK);
     ASSERT_EQ(ecuio_session_set_focus_with(s.s, &rpm, 1, 0, 0), ECUIO_OK);
@@ -293,17 +285,9 @@ TEST_F(Elm327SessionTest, ARecordingsReplyTimingNamesAModulePastTheFourth)
     Session s;
     ASSERT_EQ(s.create(uri(kSixModulesQuery)), ECUIO_OK)
         << ecuio_last_error_detail();
-    const std::string root8 = root.generic_u8string();
-    ecuio_record_options_t o{};
-    o.root_utf8 = root8.c_str();
     ecuio_recorder_t* rec = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK)
-        << ecuio_last_error_detail();
-    char buf[1024];
-    uint32_t len = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(rec, buf, sizeof buf, &len), ECUIO_OK);
-    const fs::path folder = fs::u8path(buf);
-    ASSERT_EQ(ecuio_session_record(s.s, rec), ECUIO_OK);
+    fs::path folder;
+    ASSERT_NO_FATAL_FAILURE(record_into(s, root, &rec, &folder));
     s.start();
     ASSERT_TRUE(wait_for(
         [&] {

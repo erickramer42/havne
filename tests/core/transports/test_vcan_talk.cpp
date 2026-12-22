@@ -9,6 +9,7 @@
 #include "talk_support.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
+#include "vcan_session_support.h"
 
 #include <gtest/gtest.h>
 
@@ -32,17 +33,14 @@ using vcan_bus::wait_for;
 
 constexpr int kRefused = 2;
 
-class Session
+class Session : public vcan_bus::SocketSession
 {
 public:
     explicit Session(const std::string& query =
                          "?profile=uds-generic&did=D200:u16&session=03",
                      bool started = true)
+        : SocketSession(query)
     {
-        const std::string uri =
-            std::string("socketcan://") + vcan_bus::interface_name() + query;
-        status_ = ecuio_session_create(uri.c_str(), &s_);
-        detail_ = ecuio_last_error_detail();
         if (status_ == ECUIO_OK) {
             status_ =
                 ecuio_register_frame_callback(s_, Replies::on_frame, &replies);
@@ -52,24 +50,7 @@ public:
         }
     }
     ecuio_status_t start() { return ecuio_session_start(s_); }
-    ~Session()
-    {
-        if (s_ != nullptr) {
-            ecuio_session_close(s_);
-            ecuio_session_destroy(s_);
-        }
-    }
-    Session(const Session&) = delete;
-    Session& operator=(const Session&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_session_t* get() const { return s_; }
     Replies replies{vcan_bus::kReply, true};
-
-private:
-    ecuio_session_t* s_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
 };
 
 bool hand(const Session& s, const Bytes& pdu, uint8_t echo, int kind = kPlain,

@@ -318,17 +318,9 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
-    const std::string root8 = root.generic_u8string();
-    ecuio_record_options_t o{};
-    o.root_utf8 = root8.c_str();
     ecuio_recorder_t* rec = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK)
-        << ecuio_last_error_detail();
-    char buf[1024];
-    uint32_t len = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(rec, buf, sizeof buf, &len), ECUIO_OK);
-    const fs::path folder = fs::u8path(buf);
-    ASSERT_EQ(ecuio_session_record(s.s, rec), ECUIO_OK);
+    fs::path folder;
+    ASSERT_NO_FATAL_FAILURE(record_into(s, root, &rec, &folder));
     s.start();
     ASSERT_TRUE(
         wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 10000))

@@ -7,6 +7,20 @@ int64_t monitor_started()
     return on_fake<int64_t>(
         [](fake_elm327::adapter& a) { return a.monitor_us; });
 }
+void relistens_after_one_episode(Session& s)
+{
+    ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 8000));
+    EXPECT_GE(fake_count("ATZ"), 2u) << "the setup ran again";
+    ASSERT_TRUE(wait_for(
+        [&] {
+            on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
+            return s.state() == ECUIO_OK;
+        },
+        3000));
+    uint32_t episodes = 0;
+    (void)s.state(&episodes);
+    EXPECT_EQ(episodes, 1u);
+}
 } // namespace
 
 TEST_F(Elm327SessionTest, ListeningHearsTheFiltersId)
@@ -77,17 +91,7 @@ TEST_F(Elm327SessionTest, AHungMonitorIsAHardFailureAndRecovers)
         EXPECT_GE(fake_elm327::steady_us() - from, 800000)
             << "the interval with no line, then the interval with no prompt";
         set_knobs([](fake_elm327::knobs& k) { k.hung = false; });
-        ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 8000));
-        EXPECT_GE(fake_count("ATZ"), 2u) << "the setup ran again";
-        ASSERT_TRUE(wait_for(
-            [&] {
-                on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-                return s.state() == ECUIO_OK;
-            },
-            3000));
-        uint32_t episodes = 0;
-        (void)s.state(&episodes);
-        EXPECT_EQ(episodes, 1u);
+        ASSERT_NO_FATAL_FAILURE(relistens_after_one_episode(s));
     }
     const std::string log = logs.only_log();
     EXPECT_TRUE(in_order(log, {"] no line for 500 ms: the monitor stops",
@@ -133,17 +137,7 @@ TEST_F(Elm327SessionTest, ADroppedLinkWhileListeningRecovers)
     ASSERT_TRUE(wait_for(
         [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 2000));
     set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
-    ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 8000));
-    EXPECT_GE(fake_count("ATZ"), 2u) << "the setup ran again";
-    ASSERT_TRUE(wait_for(
-        [&] {
-            on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-            return s.state() == ECUIO_OK;
-        },
-        3000));
-    uint32_t episodes = 0;
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 1u);
+    ASSERT_NO_FATAL_FAILURE(relistens_after_one_episode(s));
 }
 
 TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
