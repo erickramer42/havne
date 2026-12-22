@@ -458,6 +458,7 @@ inline reach codes_offer(session_run& o, ecuio_request_engine* e, uint32_t m,
     const reach got = closing_reach(o, e, m, t, now_us);
     if (got == reach::offered) {
         o.ask = a;
+        o.clear_by_codes = a == closing_ask::caused;
     }
     return got;
 }

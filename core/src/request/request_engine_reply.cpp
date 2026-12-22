@@ -13,8 +13,8 @@ int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
 
 bool ecuio_engine_clear_out(const ecuio_engine_channel& ch, int32_t out)
 {
-    const uint8_t sid = ch.once.bytes[0];
-    return out == ECUIO_ENGINE_ONCE && ch.talk.out &&
+    const uint8_t sid = ch.talk.pdu[0];
+    return out == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.len > 0 &&
            (sid == ECUIO_CLEAR_SERVICE || sid == ECUIO_CLEAR_UDS_SERVICE);
 }
 

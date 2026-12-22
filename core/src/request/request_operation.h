@@ -207,7 +207,7 @@ inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
 }
 
 inline void late_clear_line(ecuio_session_t* s, const session_run& o,
-                            uint8_t functional_sid, uint32_t c,
+                            const ecuio_request_engine* e, uint32_t c,
                             const uint8_t* bytes, uint32_t len)
 {
     const bool negative = bytes[0] == ECUIO_NEGATIVE_RESPONSE;
@@ -217,7 +217,8 @@ inline void late_clear_line(ecuio_session_t* s, const session_run& o,
     const uint8_t sid =
         negative ? bytes[1] : static_cast<uint8_t>(bytes[0] - 0x40);
     const bool open = (o.out && c == o.talk_at && o.sid == sid) ||
-                      (o.functional_sent_us != 0 && functional_sid == sid);
+                      (e->functional_sid == sid &&
+                       functional_answer_owed(o, e, c, e->chans[c].heard_us));
     if ((sid != ECUIO_CLEAR_SERVICE && sid != ECUIO_CLEAR_UDS_SERVICE) ||
         open) {
         return;
@@ -233,7 +234,8 @@ inline void late_clear_line(ecuio_session_t* s, const session_run& o,
                       static_cast<unsigned>(bytes[i]));
     }
     std::snprintf(line, sizeof s->run_lines.text[0],
-                  "run closing  %X  %s  late: no request open",
+                  "run %s  %X  %s  late: no request open",
+                  o.clear_by_codes ? "codes" : "closing",
                   static_cast<unsigned>(module_rx_of(s, c)), hex);
 }
 
@@ -247,7 +249,7 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
         o->stage.load(std::memory_order_acquire) != kStageRunning || len == 0) {
         return;
     }
-    late_clear_line(s, *o, e->functional_sid, c, bytes, len);
+    late_clear_line(s, *o, e, c, bytes, len);
     if (c != o->talk_at || !o->out || o->fed || o->orphan) {
         return;
     }

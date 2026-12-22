@@ -140,3 +140,31 @@ TEST(EngineTalkTest, AnOfferedTalkIsSomethingToSend)
     EXPECT_EQ(ecuio_engine_next_event_us(&e, now), ECUIO_ENGINE_WAIT_US)
         << "then its wait";
 }
+
+TEST(EngineTalkTest, AClearWaitsP2StarAndTheReadAfterItItsOwnWait)
+{
+    static ecuio_request_engine e;
+    engine(&e, 0);
+    int64_t now = 5 * ECUIO_ENGINE_GAP_US;
+    const Bytes clear = {0x14, 0xFF, 0xFF, 0xFF};
+    ASSERT_EQ(ecuio_engine_offer_talk(
+                  &e, 0, request(clear, 1, ecuio_talk_kind::closing, 0), now),
+              ecuio_talk_offer::taken);
+    int32_t r = ecuio_engine_due(&e, 0, now);
+    ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(&e, 0, r, true, now);
+    EXPECT_EQ(e.chans[0].deadline_us - now, ECUIO_ENGINE_PENDING_WAIT_US);
+    now += 368 * kMs;
+    const Bytes yes = {0x54};
+    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, yes.data(), 1, now, nullptr),
+              ecuio_reply::positive);
+    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+    now += 5 * ECUIO_ENGINE_GAP_US;
+    ASSERT_EQ(ecuio_engine_offer_talk(
+                  &e, 0, request(kRow, 3, ecuio_talk_kind::plain, 0), now),
+              ecuio_talk_offer::taken);
+    r = ecuio_engine_due(&e, 0, now);
+    ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(&e, 0, r, true, now);
+    EXPECT_EQ(e.chans[0].deadline_us - now, ECUIO_ENGINE_WAIT_US);
+}
