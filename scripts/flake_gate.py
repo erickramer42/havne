@@ -56,7 +56,7 @@ def listed(build, config):
     cmd = ["ctest", "--test-dir", build, "-N", "--show-only=json-v1"]
     if config != "-":
         cmd += ["-C", config]
-    return json.loads(subprocess.run(cmd, check=True, capture_output=True).stdout)["tests"]
+    return json.loads(subprocess.run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL).stdout)["tests"]
 
 
 def modify(env, item):
@@ -120,7 +120,7 @@ def run(groups, repeat):
     for (exe, cwd, env), names in sorted(groups.items(), key=repr):
         cmd = [exe, "--gtest_filter=" + ":".join(names), "--gtest_repeat=%d" % repeat, "--gtest_shuffle"]
         print("flake gate: %s x%d: %s" % (os.path.basename(exe), repeat, " ".join(names)), flush=True)
-        r = subprocess.run(cmd, cwd=cwd, env=environment(env), capture_output=True, text=True)
+        r = subprocess.run(cmd, cwd=cwd, env=environment(env), capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if r.returncode != 0:
             failed = sorted(set(re.findall(FAILED, r.stdout, re.M)))
             print(r.stdout[-6000:])
@@ -131,14 +131,14 @@ def run(groups, repeat):
 
 def git_read(rev):
     def read(path):
-        r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["git", "show", "%s:%s" % (rev, path)], capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
         return r.stdout if r.returncode == 0 else None
     return read
 
 
 def gate(base, head, build, config, repeat):
     diff = subprocess.run(["git", "diff", "-U0", "--no-color", base, head, "--", "tests"],
-                          check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+                          check=True, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
     patterns = changed_cases(diff, git_read(head))
     if not patterns:
         print("flake gate: no gtest case added or changed")

@@ -109,7 +109,7 @@ def library_exports(library, fmt, tool):
     else:
         raise ValueError(f"unknown format {fmt} (dumpbin, elf or macho)")
     run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         universal_newlines=True)
+                         universal_newlines=True, stdin=subprocess.DEVNULL)
     if run.returncode != 0:
         raise OSError(f"{' '.join(cmd)} failed ({run.returncode}): {run.stderr.strip()}")
     return dumpbin_names(run.stdout) if fmt == "dumpbin" else nm_names(run.stdout, fmt == "macho")

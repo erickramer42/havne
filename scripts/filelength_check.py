@@ -53,7 +53,7 @@ def count_lines(full):
 
 def ls_files(root, *flags):
     out = subprocess.run(["git", "-C", root, "ls-files", "-z"] + list(flags),
-                         capture_output=True)
+                         capture_output=True, stdin=subprocess.DEVNULL)
     if out.returncode != 0:
         raise SystemExit("filelength: git ls-files failed: "
                          + out.stderr.decode("utf-8", "replace").strip())
@@ -163,13 +163,13 @@ def selftest():
 
     def tree(files, base_lines):
         d = tempfile.mkdtemp()
-        subprocess.run(["git", "init", "-q", d], check=True)
+        subprocess.run(["git", "init", "-q", d], check=True, stdin=subprocess.DEVNULL)
         for p, n in files.items():
             full = os.path.join(d, p)
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", newline="\n") as fh:
                 fh.write("x\n" * n)
-        subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", d, "add", "-A"], check=True, stdin=subprocess.DEVNULL)
         os.makedirs(os.path.join(d, "scripts"), exist_ok=True)
         with open(os.path.join(d, BASELINE), "w", newline="\n") as fh:
             fh.write("# header\n" + "".join("%s\t%d\n" % kv for kv in base_lines.items()))

@@ -87,7 +87,7 @@ def run_block(cli, line, commands, expected, cwd):
             return [f"line {line}: `{command}` is no havne-cli command: mark the block doc-run: skip (<why>)"]
         words = from_repo(words, cwd)
         done = subprocess.run([cli] + words[1:], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=120)
+                              timeout=120, stdin=subprocess.DEVNULL)
         output += done.stdout.decode("utf-8", "replace")
         if done.returncode:
             err = done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
@@ -136,14 +136,14 @@ def span_fails(span, usage):
 
 
 def user_docs():
-    out = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout
     paths = out.decode("utf-8", "surrogateescape").split("\0")
     return sorted(p for p in paths if p and not p.startswith(NOT_USER_DOCS))
 
 
 def run(cli):
     cli = os.path.abspath(cli)
-    usage = subprocess.run([cli, "--help"], stdout=subprocess.PIPE, check=True).stdout.decode("utf-8", "replace")
+    usage = subprocess.run([cli, "--help"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
     fails, ran = [], 0
     for doc in user_docs():
         with open(doc, encoding="utf-8") as handle:

@@ -20,7 +20,7 @@ def read(path):
 
 
 def md_files():
-    out = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout
     return sorted(p for p in out.decode("utf-8", "surrogateescape").split("\0") if p)
 
 

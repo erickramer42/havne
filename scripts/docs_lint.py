@@ -27,7 +27,7 @@ ELIDED_RE = re.compile(r"^\.((?:[A-Z]|test_)\w*)(\*?)$")
 
 def tracked():
     out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
-                         encoding="utf-8", errors="replace").stdout
+                         encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
     return out.splitlines()
 
 
