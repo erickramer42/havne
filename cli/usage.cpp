@@ -570,10 +570,10 @@ void usage(FILE* to)
         "         (answering; bootloader, when it answers no default read\n"
         "         but the tester present or the session request, refuses\n"
         "         for its session, or refuses while peers hold U0100;\n"
-        "         refusing; not_answering), the reasons, its ids and its\n"
-        "         codes. --text writes the same as a text to share in a\n"
-        "         support thread, never the VIN or a serial. --timeout is\n"
-        "         seconds a wait (10).\n");
+        "         refusing; unprobed; not_answering), the reasons, its ids\n"
+        "         and its codes. --text writes the same as a text to share\n"
+        "         in a support thread, alone on standard output, never the\n"
+        "         VIN or a serial. --timeout is seconds a wait (10).\n");
     usage_dids(to);
     usage_operations(to);
     std::fprintf(
