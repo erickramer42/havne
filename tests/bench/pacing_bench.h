@@ -375,6 +375,10 @@ inline bool bench::open(std::string* why)
         m_cfg.model.kind == adapter::j2534) {
         m_engine->gap_us = 5000;
     }
+    if (m_engine->pack && m_engine->pack_frames == 0 &&
+        m_cfg.model.kind == adapter::j2534) {
+        m_engine->pack_frames = 2;
+    }
     if (probe) {
         ecuio_engine_probe(m_engine.get());
     }
@@ -598,6 +602,10 @@ inline void bench::on_reply_frame(const event& ev)
         const int64_t start = end - kFrameUs;
         at(std::max(start + m_cfg.timing.cf_us, end), reply_frame, ev.slot);
     } else if (k == 0 && f.frames > 1) {
+        if (lost_under_segments(f.can_id)) {
+            ++m_result.lost;
+            return;
+        }
         if (m_cfg.model.kind == adapter::j2534) {
             m_segments.push_back(f.can_id);
         }

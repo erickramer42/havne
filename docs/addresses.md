@@ -231,7 +231,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `identify` | `0` or `1` | 1 | Read the VIN, calibration IDs and other identification at the start. Off with `poll`; only in a session that asks. |
 | `diagnose` | `0` or `1` | 1 | Read trouble codes, readiness and freeze frame at the start. Off with `poll`; only in a session that asks. |
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |
-| `packframes` | 1 to 15 | no limit | The most CAN frames a packed reply may take (`1` packs only what fits one frame). Refused with `pack=0`, `probe=0` or `poll=`. |
+| `packframes` | 1 to 15 | 2 on `j2534://`, no limit elsewhere | The most CAN frames a packed reply may take (`1` packs only what fits one frame, `15` sets no limit). Refused with `pack=0`, `probe=0` or `poll=`. |
 | `scan` | `turns` or `first` | `turns` | With `uds-generic` ranges: `turns` alternates the scan with the polled DIDs, `first` scans fully before polling. `first` is refused with any other profile. |
 | `gap` | `0` to `60000`, decimal ms | the transport's floor (5 ms on `j2534://`, 20 ms on `elm327://`, `dvi://` and `socketcan://`) | The least time between the starts of two requests on a channel. |
 | `hold` | `0` or `1` | 1 | `j2534://` only, two or more modules: no other module is asked while one's reply comes in segments. A reading a module has never answered stops holding the others after two unanswered waits, but for every eighth ask. `0` turns it off. |

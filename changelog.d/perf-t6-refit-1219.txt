@@ -1,0 +1,2 @@
+### Changed
+- On `j2534://`, a Service 01 pack's reply takes two CAN frames at most unless `?packframes=` says otherwise (`15` for no limit): through the VX on the test car it gave 4.6% to 6.1% more values a second with a steadier refresh.

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -38,7 +39,8 @@ pacing::sim_timing replies_at(int64_t p50_us, int64_t p99_us)
 }
 
 double answered_per_s(const Registered& car, pacing::adapter_model model,
-                      int64_t gap_ms, size_t summed)
+                      int64_t gap_ms, size_t summed,
+                      uint64_t* timeouts = nullptr)
 {
     pacing::bench_config cfg;
     cfg.profile = car.name();
@@ -49,7 +51,11 @@ double answered_per_s(const Registered& car, pacing::adapter_model model,
                          {0x768, replies_at(19500, 26000)}};
     cfg.seconds = 60;
     const pacing::bench_result r = run(cfg);
-    EXPECT_EQ(r.timeouts, 0u);
+    if (timeouts != nullptr) {
+        *timeouts = r.timeouts;
+    } else {
+        EXPECT_EQ(r.timeouts, 0u);
+    }
     double sum = 0.0;
     for (size_t c = 0; c < summed && c < r.answered.size(); ++c) {
         sum += static_cast<double>(r.answered[c]) / 60.0;
@@ -75,6 +81,52 @@ TEST(PacingTest, TheCarsT6RowsThroughTheVx)
     const Registered s1 =
         car_of("pacing-t6-s1", {{0x7E8, 9, 7}, {0x7E9, 3, 7}});
     near_the_car(answered_per_s(s1, vx, -1, 2), 87.7, "S1 with the hold");
+    pacing::adapter_model unheld = vx;
+    unheld.hold = false;
+    unheld.lost_under_segments = true;
+    uint64_t timeouts = 0;
+    near_the_car(answered_per_s(s1, unheld, -1, 2, &timeouts), 86.6,
+                 "S1 with ?hold=0");
+    EXPECT_NEAR(static_cast<double>(timeouts) / 60.0, 628.0 / 70.0, 1.5)
+        << "a segmented reply under another module's gets no flow control";
+}
+
+TEST(PacingTest, TheVxsDefaultPackOfTwoFramesOnTheCar)
+{
+    pacing::bench_config cfg;
+    cfg.timing = pacing::car_1118();
+    cfg.supported = pacing::test_car_pids();
+    cfg.seconds = 60;
+    const pacing::bench_result two = run(cfg);
+    cfg.params.pack_frames = ECUIO_REQUEST_PACK_FRAMES_MAX;
+    const pacing::bench_result whole = run(cfg);
+    near_the_car(two.requests_per_s(), 85.5, "P1-VX-pf2, requests");
+    near_the_car(two.values_per_s(), 410.3, "P1-VX-pf2, values");
+    near_the_car(whole.values_per_s(), 392.2, "P1-VX, values");
+    EXPECT_GT(two.values_per_s(), whole.values_per_s());
+    EXPECT_EQ(two.timeouts + whole.timeouts, 0u);
+}
+
+TEST(PacingTest, AReadSlowerThanTheIdentitySweepGetsEveryOtherTurn)
+{
+    const Registered car("pacing-t6-k1-period",
+                         {did_word(1, 0x7E8, 0xF190, nullptr, 17)}, {0x7E8});
+    const std::pair<int64_t, double> rows[] = {
+        {2000, 4106.9}, {3000, 6207.5}, {4000, 8226.4}, {4500, 9235.0}};
+    for (const auto& [period_ms, car_p50_ms] : rows) {
+        pacing::bench_config cfg;
+        cfg.profile = "uds-generic&did=7E8:F190";
+        cfg.sim_keys = "profile=" + car.name() + "&sessions=1";
+        cfg.model = pacing::elm327_bluetooth();
+        cfg.timing = pacing::car_1118();
+        cfg.params.session = ECUIO_SESSION_EXTENDED;
+        cfg.params.gap_us = period_ms * 1000;
+        cfg.seconds = 60;
+        const pacing::bench_result r = run(cfg);
+        const seen s = seen_of(r, uds_ids(1));
+        EXPECT_EQ(r.timeouts, 0u);
+        near_the_car(s.high_p50, car_p50_ms, "K1's F190 interval");
+    }
 }
 
 TEST(PacingTest, TheCarsT6RowsThroughTheMxPlus)
