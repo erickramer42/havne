@@ -108,7 +108,7 @@ def gcov_cmd(a):
     hits = {}
     for k in range(0, len(notes), 200):
         out = subprocess.run(["gcov", "--json-format", "--stdout", *notes[k:k + 200]],
-                             capture_output=True, text=True, check=True, cwd=a.build)
+                             capture_output=True, text=True, check=True, cwd=a.build, stdin=subprocess.DEVNULL)
         merge(hits, from_gcov(out.stdout, root))
     Path(a.out).write_text(json.dumps(hits), encoding="utf-8")
     print(f"{len(notes)} objects, {len(hits)} product files measured")

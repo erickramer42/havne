@@ -29,7 +29,7 @@ RAW_OPEN = re.compile(r'R"([^()\\ ]{0,16})\(')
 
 
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True).stdout
+    return subprocess.run(["git", *args], check=True, capture_output=True, stdin=subprocess.DEVNULL).stdout
 
 
 def kind(path):
@@ -270,7 +270,7 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         def run(*a):
             subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                           check=True, capture_output=True)
+                           check=True, capture_output=True, stdin=subprocess.DEVNULL)
 
         run("init", "-q")
         with open(d + "/a.cpp", "w") as f:

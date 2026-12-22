@@ -40,7 +40,7 @@ def load_map(path=MAP):
 
 
 def tracked():
-    out = subprocess.run(["git", "ls-files", "-z"], stdout=subprocess.PIPE, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-z"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout
     return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
 
 
@@ -127,7 +127,7 @@ def waiver(body):
 
 def changed_paths(base, head):
     out = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...{head}"],
-                         stdout=subprocess.PIPE, check=True).stdout
+                         stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout
     return [p for p in out.decode("utf-8", "surrogateescape").split("\0") if p]
 
 

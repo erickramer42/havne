@@ -261,7 +261,7 @@ def scan_tool_name(name, data):
 
 def tracked_files():
     import subprocess
-    run = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True)
+    run = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, stdin=subprocess.DEVNULL)
     if run.returncode != 0:
         return None
     return [n for n in run.stdout.decode("utf-8").split(chr(0)) if n]

@@ -63,7 +63,7 @@ def gone_files(map_, root):
 
 
 def suite_names(build):
-    out = subprocess.run(["ctest", "-N"], cwd=build, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["ctest", "-N"], cwd=build, capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout
     names = re.findall(r"^\s*Test\s+#\d+:\s+(\S+)", out, re.M)
     return sorted({n.split(".")[0] for n in names})
 
@@ -73,7 +73,7 @@ def covered(build, root):
     lines = {}
     for i in range(0, len(gcda), 200):
         text = subprocess.run(["gcov", "--json-format", "--stdout", *gcda[i:i + 200]], cwd=build,
-                              capture_output=True, text=True, check=True).stdout
+                              capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout
         for path, found in diff_cover.from_gcov(text, root).items():
             if CORE.match(path):
                 lines.setdefault(path, set()).update(n for n, c in found.items() if c > 0)
@@ -87,7 +87,7 @@ def gen(a):
     for suite in suite_names(build):
         for p in build.rglob("*.gcda"):
             p.unlink()
-        subprocess.run(["ctest", "-R", f"^{suite}(\\.|$)", "-j4"], cwd=build, capture_output=True)
+        subprocess.run(["ctest", "-R", f"^{suite}(\\.|$)", "-j4"], cwd=build, capture_output=True, stdin=subprocess.DEVNULL)
         per[suite] = covered(build, root)
     Path(a.out).write_text(json.dumps(rank(per, a.top), indent=1) + "\n")
     return 0

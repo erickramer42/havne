@@ -93,7 +93,7 @@ def key_of(entry, salt):
     args = pp if os.name == "nt" else shlex.split(pp)
     try:
         r = subprocess.run(args, cwd=entry["directory"], stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, check=False)
+                           stderr=subprocess.DEVNULL, check=False, stdin=subprocess.DEVNULL)
     except OSError:
         return None
     if r.returncode != 0 or not r.stdout:
@@ -136,7 +136,7 @@ def run(tidy, tree, path, log, cache, salt):
     # CreateProcess can't start a relative path written with slashes
     exe = os.path.abspath(tidy) if os.path.isfile(tidy) else (shutil.which(tidy) or tidy)
     r = subprocess.run([exe, "-p", tree, "--quiet", path], stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, check=False)
+                       stderr=subprocess.STDOUT, check=False, stdin=subprocess.DEVNULL)
     with open(log, "wb") as f:
         f.write(r.stdout)
     if r.returncode == 0 and key:

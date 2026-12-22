@@ -102,7 +102,7 @@ def classify_raw(data):
 def git_diff(args):
     cmd = ["git", "diff", "--raw", "-z", "--no-renames", "--no-ext-diff",
            "--no-textconv", "--no-abbrev"] + args + ["--"]
-    done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
     if done.returncode != 0:
         return None, "git diff failed: " + done.stderr.decode("utf-8", "replace").strip()
     return done.stdout.decode("utf-8", "surrogateescape"), ""
@@ -175,7 +175,7 @@ def link_fails(rel, text, root, cache):
 
 def lint(root="."):
     """Every docs file is UTF-8 and every relative link in it names a file that exists, at a heading it has"""
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, stdout=subprocess.PIPE, check=True)
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL)
     fails = []
     cache = {}
     for rel in listed.stdout.decode("utf-8", "surrogateescape").split("\0"):

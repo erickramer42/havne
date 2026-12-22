@@ -29,7 +29,7 @@ def gh_argv(path):
 
 
 def run_gh(path):
-    return subprocess.run(gh_argv(path), capture_output=True, text=True)
+    return subprocess.run(gh_argv(path), capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
 def gh_api(path):
@@ -104,7 +104,7 @@ def rerun(run_id, attempt):
     if not should_rerun(jobs, attempt):
         print(f"ci_result: run {run_id} attempt {attempt} is not rerun")
         return 0
-    done = subprocess.run(rerun_argv(run_id), capture_output=True, text=True)
+    done = subprocess.run(rerun_argv(run_id), capture_output=True, text=True, stdin=subprocess.DEVNULL)
     err = " ".join(done.stderr.split())
     print(f"ci_result: rerun of run {run_id} {'requested' if done.returncode == 0 else 'refused: ' + err}")
     return 0 if done.returncode == 0 else 1

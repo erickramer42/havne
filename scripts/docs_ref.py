@@ -210,7 +210,7 @@ def load(path):
 
 
 def pages(cli):
-    help_text = subprocess.run([cli, "--help"], stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+    help_text = subprocess.run([cli, "--help"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL).stdout.decode("utf-8")
     manifest = load("schema/plugin-manifest.schema.json")
     fixtures = load("schema/plugin-fixtures.schema.json")
     return {CLI_PAGE: render_cli(help_text.replace("\r\n", "\n")),

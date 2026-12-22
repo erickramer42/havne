@@ -18,7 +18,7 @@ def is_source(rel):
 
 def sources(tree):
     out = subprocess.run(["git", "-C", str(tree), "ls-files", "-z", "-co", "--exclude-standard"],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout
     return [r for r in out.split("\0") if r and is_source(r) and (tree / r).is_file()]
 
 
@@ -45,7 +45,7 @@ def stale(tree, files=None):
 def selftest():
     with tempfile.TemporaryDirectory() as d:
         t = Path(d)
-        subprocess.run(["git", "-C", d, "init", "-q"], check=True)
+        subprocess.run(["git", "-C", d, "init", "-q"], check=True, stdin=subprocess.DEVNULL)
         (t / BIN_DIR).mkdir(parents=True)
         (t / "tests").mkdir()
         (t / "core").mkdir()

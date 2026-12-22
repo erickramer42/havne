@@ -18,7 +18,7 @@ GTEST = re.compile(r"^\s*(?:TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\s*\(\s*\
 
 
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True).stdout
+    return subprocess.run(["git", *args], check=True, capture_output=True, stdin=subprocess.DEVNULL).stdout
 
 
 def is_code(path):
@@ -156,7 +156,7 @@ def measure(ref):
 
 def ctest_count(build):
     out = subprocess.run(["ctest", "--test-dir", build, "-C", "Release", "-N"],
-                         check=True, capture_output=True, text=True).stdout
+                         check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
     names = re.findall(r"^\s*Test\s+#\d+: (\S+)", out, re.M)
     if any(n.endswith("_NOT_BUILT") for n in names):
         sys.exit(f"test_size: {build} has unbuilt test targets; build it first")

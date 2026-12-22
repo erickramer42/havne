@@ -30,7 +30,7 @@ def listed(build, config):
     cmd = ["ctest", "--test-dir", build, "-N", "--show-only=json-v1"]
     if config != "-":
         cmd += ["-C", config]
-    out = subprocess.run(cmd, check=True, capture_output=True).stdout
+    out = subprocess.run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL).stdout
     return [t["name"] for t in json.loads(out)["tests"]]
 
 
