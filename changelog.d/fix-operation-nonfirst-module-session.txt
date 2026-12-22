@@ -1,2 +1,0 @@
-### Fixed
-- A run started while the engine still had OBD diagnostics listed for its module (a freeze frame, say) no longer waits ten seconds for a session entry it never sends and ends "the module left its session": the run's 10 03 goes out under its hold, and the listed items follow once the run ends.

@@ -1,2 +1,0 @@
-### Added
-- The C API names a negative response code (`ecuio_nrc_name`) and lists the signals their modules refused and the refusals past a report's list (`ecuio_refused_signals`, `ecuio_refused_unlisted`), so Python and other front ends say what the app and `havne-cli` say.

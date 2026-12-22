@@ -1,2 +1,0 @@
-### Fixed
-- The recorder's sync test no longer waits for the real two-second interval.

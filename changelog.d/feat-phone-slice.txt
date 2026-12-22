@@ -1,6 +1,0 @@
-### Changed
-- On a phone, the Live and Dashboard pages draw captions, min and max holds, notes and the Night switch at 13 to 14 px, the Live rows' color swatches at 16 px, the shift lights closer together and larger, and the link dot in the drive view at 12 px.
-- Drive view: an Exit button, 48 dp, sits at the top right while the bars are hidden, so leaving no longer takes a tap to bring the bars back first.
-- A gauge's number fields in the edit panel (range, zones, major step, curve) get a minus and a plus, 48 dp each, on a phone, so a value can change without the keyboard.
-- Drive view: the Exit button is a raised button and the page scrollbar starts below it, so the two never overlap.
-- A digital gauge's min and max holds shorten with an ellipsis to fit a narrow tile instead of running past its edge.

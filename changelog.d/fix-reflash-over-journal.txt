@@ -1,2 +1,0 @@
-### Changed
-- A flash over a module whose flash didn't finish runs as that flash's recovery with the image chosen, where it was refused: `havne-cli flash` says so once and goes on, the app's card offers Flash beside Recover, and Python's `flash()` runs it too. Any plugin's plan goes if it writes every sector the journal names; the journal names the new image before the first erase.

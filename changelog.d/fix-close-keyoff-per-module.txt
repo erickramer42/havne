@@ -1,3 +1,0 @@
-### Fixed
-- A plan's functional `14 FF FF FF` in the closing counts as the one clear of each module that answers the functional address (`7E0`-`7E7`, or `18DA xx F1`), so the closing's codes sweep sends those modules no second `14` and still clears every other module.
-- After an ignition-off close judged the key off, the session sends no module a session change: no `10 03` while the session runs, from a conversation's step or otherwise, and no `10 01` at its close.

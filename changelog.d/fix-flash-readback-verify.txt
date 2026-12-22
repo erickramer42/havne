@@ -1,5 +1,0 @@
-### Fixed
-- A flash of a plain (`dfi` 00) image is read back after the module's check and compared byte for byte with the image, through a read the plugin declares for the module. A differing byte or an unreadable block ends the run needing recovery, naming the first such address, where it ended written before whenever the module's own check passed.
-
-### Added
-- `ECUIO_OPERATION_CHECK_READ_BACK` (`read_back` in `havne-cli`) marks a write whose every written byte was read back equal to the image.

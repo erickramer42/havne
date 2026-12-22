@@ -1,3 +1,0 @@
-### Fixed
-- A flash waits for each request's first answer as long as a dump's read does (the module's P2*, else 2.5 s) instead of 100 ms, so a helper that answers a block late no longer leaves the module needing recovery.
-- A flash sends its functional keep-alive only between a block's answer and the next block, never while a request is out (through the erase or the last transfer exit), as the reference tool does.

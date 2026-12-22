@@ -1,5 +1,0 @@
-### Added
-- `ecuio_unlock_line` words a module's unlock state for any caller, and `havne-cli`'s `conversation` line carries those words as `words`.
-
-### Changed
-- The unlock card and the log say an unlock's outcome in the same words, both naming the level (`Unlocked, level 0x01`, `The module refused the key for level 0x01: invalid key (0x35). Try again in 8 s`); the card now also says when an unlock ended before a key went and when the session was lost.

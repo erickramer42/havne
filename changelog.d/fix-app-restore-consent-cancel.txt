@@ -1,4 +1,0 @@
-### Fixed
-- A restore asks for a copy only after the person picks one in that question; a picked copy that goes away is dropped, not swapped for the first row.
-- A held module's card and the held band repeat core's words: keep the ignition on, don't disconnect, don't start the engine.
-- The ignition-off prompt of a flash, restore or recover shows Cancel again, with the words that the write is whole and closing is safe.

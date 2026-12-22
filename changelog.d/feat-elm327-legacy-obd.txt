@@ -1,2 +1,0 @@
-### Added
-- `elm327://` reads cars older than CAN OBD-II: `?protocol=j1850pwm`, `j1850vpw`, `iso9141`, `kwp5baud` or `kwpfast` (ELM327 protocols 1 to 5), or `?protocol=auto` to search once. The adapter does the bus init and keep-alive; live values, trouble codes and the VIN read as on CAN, at about 10 values a second, and nothing but OBD-II's read services is sent.

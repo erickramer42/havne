@@ -1,2 +1,0 @@
-### Fixed
-- An answer a module sent while a read, flash or restore was being started is no longer looked at against the run still being set up (a data race ThreadSanitizer found on ELM327).

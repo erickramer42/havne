@@ -1,5 +1,0 @@
-### Changed
-- `ecuio_session_operation_cancel` follows `ecuio_session_operation_cancel_clean`'s rule: from a flash's or a restore's first erase until the write is whole and checked it does nothing and returns `ECUIO_ERR_IN_USE`, so no cancel through the C ABI leaves a module part-written. Before the first erase and after a whole write it cancels as before.
-
-### Fixed
-- A cancel after a whole, checked write ends the ignition-off question again (`ecuio_session_operation_cancel_clean` refused it from the first erase to the run's end).

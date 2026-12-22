@@ -1,2 +1,0 @@
-### Added
-- `dvi://<port>` reads an OBDX Pro through its DVI frames on the link an `elm327://` session uses (a serial port, a Wi-Fi address or the app's stream), entered from ELM327 mode: no vendor DLL, so the VX has a path off Windows. Proven against a fake adapter; the car and bench checks are still to run.

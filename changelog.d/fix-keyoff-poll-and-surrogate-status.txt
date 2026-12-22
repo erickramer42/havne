@@ -1,3 +1,0 @@
-### Fixed
-- An ignition-off close sends the module no 10 01 at the disconnect once the key is judged off: its clears are the last requests it is sent.
-- J2534 on Linux: a child surrogate that ends without its status (a vendor library calling `exit`) is a load failure while opening and a failed close after, never a clean one; the surrogate reports bad arguments in its status too.

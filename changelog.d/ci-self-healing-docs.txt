@@ -1,5 +1,0 @@
-### Added
-- CI refuses a pull request that changes a user-visible path (an address scheme's transport, a `havne-cli` command, a public header, an app page or a schema) without changing the doc `scripts/docs_map.json` maps it to, unless its body says `Docs: none (<why>)`.
-- README.md's and the user guide's shell blocks run against the built `havne-cli` in CI with their output checked, and every `havne-cli` command a user doc names must be a real command with options its usage lists (`scripts/doc_blocks.py`).
-- `scripts/docs_map.py gaps` lists ADRs, address schemes, commands, C ABI functions and changelog fragments that no doc covers; CI fails a new one.
-- The user guide covers copying, flashing and recovering a module, the memory map's refusals, `dvi://` and `havne-cli dids`; addresses.md and elm327.md describe `dvi://`.

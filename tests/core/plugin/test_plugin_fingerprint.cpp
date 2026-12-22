@@ -102,8 +102,8 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
              "4fadb2f0b6d792ca09131d0f9933bd4a631e080ae7b734a61b01a127374cd47"
              "c"},
             {ECUIO_PLUGINS_DIR + "/example-car",
-             "e47bfad237177b78d3fb37f0f3c511d7b5db7b4424093e0e70fd4efebdfb6c8"
-             "0"},
+             "f1aacfc078e5a60a4fa33540ce9aa401400fd55a016c77a2b01dcaf0e0a6457"
+             "1"},
             {ECUIO_TEST_FIXTURES + "/plugins/pages",
              "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88b"
              "f"},

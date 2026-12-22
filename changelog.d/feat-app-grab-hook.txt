@@ -1,2 +1,0 @@
-### Added
-- A build option `HAVNE_APP_GRAB` (off by default) compiles in a screen-grab hook for scripted runs: with `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN` set, the app opens the `consent`, `dashboard`, `diagnostics` or `connect` screen on `mock://demo` and saves it as a PNG.

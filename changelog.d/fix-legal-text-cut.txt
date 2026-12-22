@@ -1,4 +1,0 @@
-### Changed
-- A confirmation shows every one of its lines in full, with no "What this risks" line or tap: a dump about 70 words (engine state, unlock count, steady power, at your own risk and the copy's private data), a flash, restore or recovery about 135 (unlock count, power, Cancel safe to the first erase, the own restore or the unfinished write, at your own risk), and the closing routine or no-way-back lines only where the plan has them. The app, `havne-cli` and Python show the same lines, and a test pins each flow's word budget.
-- Consent shows the plugin's ask, one line on what Havne checks and who answers for the plugin, this version only and not a confirmation, above the publisher and the terms. The consent text version is 4, so a plugin allowed on the old words asks once more.
-- `ECUIO_CONSENT_LINE_BLURB_READ`, `_BLURB_WRITE` and `_BLURB_PLUGIN` are new; the lines no flow shows keep their IDs but `ecuio_consent_line_of` refuses them.
