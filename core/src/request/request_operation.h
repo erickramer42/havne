@@ -230,18 +230,22 @@ inline void late_clear_line(ecuio_session_t* s, const session_run& o,
     const size_t size = sizeof *s->run_lines.text;
     const char* const stage = o.clear_by_codes ? "codes" : "closing";
     const unsigned rx = module_rx_of(s, c);
-    if (len == 1) {
+    switch (len) {
+    case 1:
         std::snprintf(line, size, "run %s  %X  %02X  late: no request open",
                       stage, rx, unsigned{bytes[0]});
-    } else if (len == 2) {
+        break;
+    case 2:
         std::snprintf(line, size,
                       "run %s  %X  %02X %02X  late: no request open", stage, rx,
                       unsigned{bytes[0]}, unsigned{bytes[1]});
-    } else {
+        break;
+    default:
         std::snprintf(line, size,
                       "run %s  %X  %02X %02X %02X  late: no request open",
                       stage, rx, unsigned{bytes[0]}, unsigned{bytes[1]},
                       unsigned{bytes[2]});
+        break;
     }
 }
 
