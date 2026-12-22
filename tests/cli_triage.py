@@ -55,6 +55,19 @@ def main():
         failed += 1
     else:
         print("ok    text: no VIN")
+    for label, args, want in (
+            ("bad timeout", ["mock://demo", "--timeout", "0"], 2),
+            ("unknown option", ["mock://demo", "--nope"], 2),
+            ("second uri", ["mock://demo", "mock://demo"], 2),
+            ("no uri", ["--text"], 2),
+            ("no adapter", ["elm327://127.0.0.1:1", "--timeout", "2"], 3)):
+        p = subprocess.run([cli, "triage", *args], capture_output=True,
+                           timeout=TIMEOUT_S)
+        if p.returncode != want:
+            print(f"FAIL  {label}: exit {p.returncode}, want {want}")
+            failed += 1
+        else:
+            print(f"ok    {label}: exit {want}")
     return 1 if failed else 0
 
 
