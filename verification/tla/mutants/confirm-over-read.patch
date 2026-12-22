@@ -1,0 +1,13 @@
+expect: ProtectedButForLabel FlashRecoveryForeignLabel
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -417,7 +417,7 @@
+     IF r.canceled /\ r.at # "done" THEN Stop(r, "canceled") ELSE r
+ 
+ IdSettles(t) ==
+-    IF ecu.answers THEN ecu.truth = "listed"
++    IF ecu.answers /\ ecu.truth = "listed" THEN TRUE
+     ELSE ecu.source = "label" /\ t = "listed"
+ 
+ Positive ==

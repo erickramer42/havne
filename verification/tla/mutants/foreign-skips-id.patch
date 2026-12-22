@@ -1,0 +1,13 @@
+expect: IdSettledBeforeWrite FlashRecoveryForeign
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -259,7 +259,7 @@
+        IN /\ disk' = j
+           /\ run' = [Fresh(FALSE, file.img, 0, N,
+                            [j EXCEPT !.st = "writing"]) EXCEPT
+-                     !.at = "id", !.foreign = TRUE]
++                     !.foreign = TRUE]
+     /\ jw' = IdleWriter
+     /\ runs' = runs + 1
+     /\ touched' = FALSE

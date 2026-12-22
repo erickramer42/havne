@@ -1,0 +1,13 @@
+expect: NeverLockedOut FlashRecoveryForeign
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -245,7 +245,7 @@
+ Typed == IF LabelHonest THEN {None, ecu.truth}
+          ELSE {None, "listed", "unlisted"}
+ 
+-ForeignOffered == Foreign /\ disk.st # "writing"
++ForeignOffered == Foreign /\ disk.st = "none"
+ 
+ StartForeign ==
+     /\ sess = "open"
