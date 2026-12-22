@@ -1,5 +1,23 @@
 #include "fake_j2534_state.h"
 
+namespace {
+
+bool request_starts_with(const unsigned char* req, unsigned long n,
+                         const char* hex)
+{
+    unsigned long at = 4;
+    for (const char* s = hex; s[0] != '\0' && s[1] != '\0'; s += 2) {
+        const char pair[3] = {s[0], s[1], '\0'};
+        if (at >= n || req[at] != strtoul(pair, nullptr, 16)) {
+            return false;
+        }
+        ++at;
+    }
+    return at > 4;
+}
+
+}
+
 extern "C" __declspec(dllexport)
 long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
                                  PASSTHRU_MSG* pMsg,
@@ -46,11 +64,19 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
 
     const bool vx = fake_j2534::knob_on("ECUIO_FAKE_VX");
     const bool no_ack = vx && fake_j2534::knob_on("ECUIO_FAKE_NO_ACK");
-    const unsigned long reply_delay_ms = fake_j2534::knob_ms(
+    unsigned long reply_delay_ms = fake_j2534::knob_ms(
         "ECUIO_FAKE_REPLY_DELAY_MS", vx ? fake_j2534::kVxReplyDelayMs : 0);
     const unsigned long long_delay_ms =
         fake_j2534::knob_ms("ECUIO_FAKE_LONG_REPLY_DELAY_MS", 0);
-    const bool pending_first = fake_j2534::knob_on("ECUIO_FAKE_PENDING");
+    bool pending_first = fake_j2534::knob_on("ECUIO_FAKE_PENDING");
+    char slow_until[32] = {};
+    const bool slow_gated = fake_j2534::read_knob(
+        "ECUIO_FAKE_SLOW_UNTIL", slow_until, sizeof(slow_until));
+    unsigned long slow_nth = 1;
+    if (char* nth = strchr(slow_until, ':')) {
+        *nth++ = '\0';
+        slow_nth = strtoul(nth, nullptr, 10);
+    }
     const bool clear_asked =
         (n == 5 && pMsg->Data[4] == 0x04) || (n == 8 && pMsg->Data[4] == 0x14);
     const unsigned long clear_delay_ms =
@@ -170,6 +196,14 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
     }
 
     std::unique_lock<std::mutex> lk(fake_j2534::g_lock);
+
+    if (slow_gated && fake_j2534::g_slow_over) {
+        reply_delay_ms = vx ? fake_j2534::kVxReplyDelayMs : 0;
+        pending_first = false;
+    } else if (slow_gated && request_starts_with(pMsg->Data, n, slow_until) &&
+               ++fake_j2534::g_slow_ends_seen >= slow_nth) {
+        fake_j2534::g_slow_over = true;
+    }
 
     if (no_ack && fake_j2534::g_unacked >= fake_j2534::kVxUnackedDepth) {
         lk.unlock();

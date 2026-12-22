@@ -180,7 +180,8 @@ CANCELS = [
     ("past the floor", "writing", "past the point of no return: the write runs to its end",
      "written", 2),
 ]
-SLOW = {"ECUIO_FAKE_PENDING": "1", "ECUIO_FAKE_REPLY_DELAY_MS": "300"}
+PACED = {"ECUIO_FAKE_PENDING": "1", "ECUIO_FAKE_REPLY_DELAY_MS": "300"}
+SLOW = dict(PACED, ECUIO_FAKE_SLOW_UNTIL="3602")
 
 
 @pytest.mark.parametrize("what, phase, refusal, end, sectors", CANCELS,
@@ -237,7 +238,7 @@ def press_ctrl_c(monkeypatch, phase=None, fresh=None):
 
 HELD = "waits for the run's end: past the point of no return"
 QUESTION = {"flash": "helper,bare", "plugin": "closing", "ECUIO_FAKE_KERNEL": "1",
-            "ECUIO_FAKE_RESET_SILENT_MS": "150", **SLOW}
+            "ECUIO_FAKE_RESET_SILENT_MS": "150", **PACED, "ECUIO_FAKE_SLOW_UNTIL": "3602:2"}
 
 
 @contextlib.contextmanager
@@ -409,7 +410,8 @@ sys.exit(7)
 
 def spawn(kit, script, phase, stop):
     package = os.path.dirname(os.path.dirname(havne.__file__))
-    for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package, **SLOW}.items():
+    for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package,
+                        **(PACED if phase == "erase_out" else SLOW)}.items():
         kit["env"].setenv(knob, value)
     uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
     return subprocess.run([sys.executable, "-c", script, str(kit["file"]),

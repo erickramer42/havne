@@ -535,7 +535,7 @@ if(TARGET havne-cli)
         add_test(NAME CliHealthRunTest.session
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
                     session $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliHealthRunTest.session PROPERTIES TIMEOUT 180 COST 39)
+        set_tests_properties(CliHealthRunTest.session PROPERTIES TIMEOUT 180 COST 28)
         add_test(NAME CliHealthRunTest.recording
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
                     recording $<TARGET_FILE:havne-cli>
@@ -671,7 +671,7 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_drop.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
-            PROPERTIES TIMEOUT 200 COST 70)
+            PROPERTIES TIMEOUT 200 COST 15)
         add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}"

@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <thread>
 
@@ -29,6 +30,28 @@ namespace {
  * ecuio_mock::kTickS. */
 constexpr uint32_t DEFAULT_FRAME_INTERVAL_MS = 50;
 constexpr uint32_t kMockDiagId = 0x18FF0C00u;
+
+uint32_t frame_interval_ms()
+{
+#ifdef ECUIO_TEST_SEAMS
+    unsigned long ms = 0;
+#ifdef _WIN32
+    char* v = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&v, &len, "ECUIO_MOCK_INTERVAL_MS") == 0 && v != nullptr) {
+        ms = std::strtoul(v, nullptr, 10);
+    }
+    std::free(v);
+#else
+    const char* v = std::getenv("ECUIO_MOCK_INTERVAL_MS");
+    ms = v != nullptr ? std::strtoul(v, nullptr, 10) : 0;
+#endif
+    if (ms >= 1 && ms < DEFAULT_FRAME_INTERVAL_MS) {
+        return static_cast<uint32_t>(ms);
+    }
+#endif
+    return DEFAULT_FRAME_INTERVAL_MS;
+}
 
 } // namespace
 
@@ -564,6 +587,7 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     std::unique_ptr<ecuio_request_engine> probe; /* attach's alone */
     const ecuio_status_t made = ecuio_guard([&] {
         impl = new ecuio_mock_transport();
+        impl->interval_ms = frame_interval_ms();
         impl->diag.reset(new ecuio_request_engine());
         impl->diagnose = params.diagnose;
         impl->session_off = params.session == ECUIO_SESSION_DEFAULT;

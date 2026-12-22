@@ -223,7 +223,7 @@ def late_case(cli, plain, d):
 def late_out_case(cli, plain, d):
     code, rows, err = sim_run(
         cli, plain, d, "mock://sim?values=parked&faults=pending:1@7E8"
-        "&pending_ms=1500:22", {"HAVNE_CLI_CONNECT_MS": "6000"}, identify=True)
+        "&pending_ms=500:22", {"HAVNE_CLI_CONNECT_MS": "2000"}, identify=True)
     errors = of_type(rows, "error")
     if code != 3 or len(errors) != 1 or errors[0].get("code") != 22 \
             or "identity" not in errors[0].get("detail", "") \
