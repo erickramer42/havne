@@ -47,6 +47,13 @@ ecuio_status_t elm327_port_open_os_until(const char* name,
                                          ecuio_elm327_port_t* out, char* why,
                                          uint32_t why_cap);
 
+ecuio_status_t elm327_port_open_named(const char* name, bool stream,
+                                      ecuio_elm327_port_open_t opener,
+                                      uint32_t serial_baud,
+                                      const std::atomic<bool>* stop,
+                                      ecuio_elm327_port_t* out, char* why,
+                                      uint32_t why_cap);
+
 ecuio_elm327_port_open_t elm327_port_opener();
 
 enum class elm327_link : uint8_t { up, connecting, failed };
