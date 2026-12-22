@@ -663,7 +663,9 @@ GaugeCard {
         readonly property real stepBy: {
             if (isFinite(field.stepSize))
                 return field.stepSize
-            const span = Math.abs(panelCard.range.to - panelCard.range.from)
+            const u = cell ? cell.unit ?? "" : ""
+            const span = converted ? Math.abs(panelCard.host.shown(u, panelCard.range.to) - panelCard.host.shown(u, panelCard.range.from))
+                                   : Math.abs(panelCard.range.to - panelCard.range.from)
             const raw = Math.max(span, 1) / 20
             return Math.max(Math.pow(10, -field.places), Math.pow(10, Math.floor(Math.log10(raw))))
         }
@@ -681,9 +683,10 @@ GaugeCard {
         }
         function nudge(direction) {
             const now = Number(text.trim())
+            const unset = value === null || value === undefined || isNaN(value)
             const from = isFinite(now) && text.trim() !== "" ? now
-                       : converted ? panelCard.host.shown(cell.unit ?? "", isNaN(value) ? 0 : value)
-                                   : (isNaN(value) ? 0 : value)
+                       : converted ? panelCard.host.shown(cell.unit ?? "", unset ? panelCard.range.from : value)
+                                   : (unset ? 0 : value)
             const next = Math.round((from + direction * stepBy) / stepBy * 1e6) / 1e6 * stepBy
             text = panelCard.host.fieldText(next, places)
             commit()
@@ -696,7 +699,7 @@ GaugeCard {
                 model: [-1, 1]
                 delegate: ThemedButton {
                     required property int modelData
-                    objectName: (modelData < 0 ? "stepLess_" : "stepMore_") + field.objectName
+                    objectName: "step" + (modelData < 0 ? "Less_" : "More_") + field.objectName
                     flat: true
                     width: Theme.touchTarget
                     height: parent.height

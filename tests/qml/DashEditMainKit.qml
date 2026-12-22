@@ -386,6 +386,11 @@ DashEditKit {
             mouseClick(less)
             compare(at().options.from, 500 - step)
             compare(from.text, page.fieldText(500 - step, from.places))
+            const warn = find(page, "panelWarnBelow")
+            compare(at().options.warnBelow, undefined)
+            warn.nudge(1)
+            const base = page.range ? page.range.from : DashboardEdit.defaultRange("").from
+            compare(at().options.warnBelow, base + warn.stepBy, "an unset zone starts from the range's low end")
         } finally {
             Theme.compact = false
         }

@@ -445,7 +445,8 @@
   {
    "name": "Lower or raise a value",
    "type": "ThemedButton",
-   "file": "DashCellPanel.qml"
+   "file": "DashCellPanel.qml",
+   "objectName": "step*"
   },
   {
    "name": "Start log",
