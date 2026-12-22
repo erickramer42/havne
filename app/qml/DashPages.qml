@@ -88,6 +88,7 @@ SwipeView {
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
             ScrollBar.vertical: ScrollBar {
+                topPadding: swipe.host.driveStatusItem.chipOverhang
                 policy: pageView.contentHeight > pageView.height ? ScrollBar.AlwaysOn
                                                                  : ScrollBar.AsNeeded
             }

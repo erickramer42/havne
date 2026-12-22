@@ -14,11 +14,11 @@ Item {
     y: driveStatus.host.driveInsetTop
     width: driveStatus.host.width
     height: 28
+    readonly property real chipOverhang: exitChip.visible ? Math.max(0, exitChip.height - height) : 0
     ThemedButton {
         id: exitChip
         objectName: "driveExitChip"
         z: 1
-        flat: true
         anchors { right: parent.right; rightMargin: driveStatus.host.margin; top: parent.top }
         height: Theme.touchTarget
         width: Math.max(Theme.touchTarget, implicitWidth)

@@ -162,6 +162,8 @@ GaugeBase {
             required property string tag
             required property real held
             text: "%1  %2".arg(tag).arg(isNaN(held) ? qsTr("—") : gauge.format(held))
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, Math.max(0, (footer.parent.width - footer.spacing) / 2))
             font.pixelSize: Theme.fontGlanceSmall
             font.features: Theme.valueFeatures
             color: Theme.textDim
