@@ -55,7 +55,8 @@ Rectangle {
             readonly property color trace: signalDelegate.index >= 0
                                            ? signalDelegate.host.seriesColor(signalDelegate.row)
                                            : "transparent"
-            implicitWidth: 10; implicitHeight: 10   // layout-managed
+            implicitWidth: Theme.compact ? 16 : 10
+            implicitHeight: implicitWidth
             radius: 2
             readonly property bool drawn: signalDelegate.subscribed && !signalDelegate.isText
             color: swatch.drawn ? swatch.trace : "transparent"
@@ -83,7 +84,7 @@ Rectangle {
             visible: signalDelegate.tag !== ""
             text: signalDelegate.tag
             color: Theme.textDim
-            font.pixelSize: Theme.fontCaption
+            font.pixelSize: Theme.fontGlance
             Layout.maximumWidth: Math.round(signalDelegate.width / 5)
             elide: Text.ElideRight
         }

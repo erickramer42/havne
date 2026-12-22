@@ -210,6 +210,29 @@ DriveViewKit {
         verify(dashSaved(s), "the session's end doesn't clear it")
     }
 
+    function test_theExitChipLeavesWhileTheBarsAreDown() {
+        const s = driven()
+        enterOn(s)
+        const chip = find(s.dash, "driveExitChip")
+        verify(chip.visible, "the way out shows with the bars down")
+        verify(chip.width * Theme.zoom >= 47.5 && chip.height * Theme.zoom >= 47.5,
+               "48 dp: " + chip.width + " x " + chip.height)
+        const chipBottom = chip.mapToItem(s.main.contentItem, 0, chip.height).y
+        const cell = find(s.dash, "dashCell_0_0")
+        tryVerify(() => cell.mapToItem(s.main.contentItem, 0, 0).y >= chipBottom, 2000, "no cell sits under the chip")
+        for (let i = 0; i < s.dash.pages.length; ++i)
+            verify(find(s.dash, "dashPage_" + i).topMargin >= chip.height - find(s.dash, "driveStatusLine").height,
+                   "page " + i + " starts below the chip")
+        revealedOn(s)
+        verify(!chip.visible, "the sheet's own button takes over")
+        s.dash.drivePart.barsUp = false
+        tryCompare(s.dash.drivePart, "barsShown", 0, 2000)
+        verify(chip.visible)
+        mouseClick(chip)
+        compare(s.dash.drivePart.driving, false, "one tap leaves")
+        verify(!dashSaved(s), "and clears the setting")
+    }
+
     function test_aTabLeavesTheViewForGood_data() {
         return [{ tag: "another page", index: 1, page: 2 }, { tag: "Dash's own tab", index: 0, page: 1 }]
     }

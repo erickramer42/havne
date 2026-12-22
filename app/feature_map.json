@@ -443,6 +443,12 @@
    "objectName": "panelRemove"
   },
   {
+   "name": "Lower or raise a value",
+   "type": "ThemedButton",
+   "file": "DashCellPanel.qml",
+   "objectName": "step*"
+  },
+  {
    "name": "Start log",
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
@@ -484,6 +490,13 @@
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
    "objectName": "driveResetPeaks"
+  },
+  {
+   "name": "Exit",
+   "type": "ThemedButton",
+   "file": "DashDriveStatus.qml",
+   "objectName": "driveExitChip",
+   "id": "exitChip"
   },
   {
    "name": "+",
