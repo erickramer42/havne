@@ -1,0 +1,2 @@
+### Fixed
+- Read again while a request was out to a module no longer judges that module quiet when the old request's wait runs out; its identification and diagnostics are asked again instead of being reported unanswered without a question.
