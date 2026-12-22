@@ -115,6 +115,7 @@ CASE_ROW(closing_step, a_clear_answer_with_nothing_open_is_logged_as_closing, b)
     };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_FALSE(b.s->operation->clear_by_codes) << "armed for no stage yet";
     const ecuio_operation_state_t v = b.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     ASSERT_TRUE(stray);
