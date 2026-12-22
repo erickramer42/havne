@@ -1,5 +1,8 @@
 
 #include "core_test_support.h"
+#include "../test_paths.h"
+
+#include <fstream>
 
 using namespace core_test;
 
@@ -628,4 +631,51 @@ TEST(CoreTest, ReplayStopsAtARowThatTurnedBadAfterAttach)
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "couldn't open the recording's frames.csv");
     }
+}
+
+TEST(CoreTest, NoCommittedFixtureRecordingCarriesAnIdentificationRow)
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> found;
+    size_t files = 0;
+    for (const fs::directory_entry& entry :
+         fs::recursive_directory_iterator(ECUIO_TEST_FIXTURES)) {
+        if (entry.path().filename() != "frames.csv")
+            continue;
+        ++files;
+        std::ifstream in(entry.path());
+        std::string line;
+        size_t lineno = 0;
+        size_t data_col = std::string::npos;
+        while (std::getline(in, line)) {
+            ++lineno;
+            std::vector<std::string> cols;
+            size_t from = 0;
+            for (size_t comma;
+                 (comma = line.find(',', from)) != std::string::npos;
+                 from = comma + 1)
+                cols.push_back(line.substr(from, comma - from));
+            cols.push_back(line.substr(from));
+            if (lineno == 1) {
+                for (size_t i = 0; i < cols.size(); ++i)
+                    if (cols[i] == "data")
+                        data_col = i;
+                continue;
+            }
+            if (data_col >= cols.size())
+                continue;
+            std::string data = cols[data_col];
+            while (!data.empty() && (data.back() == '\r' || data.back() == ' '))
+                data.pop_back();
+            for (char& c : data)
+                c = static_cast<char>(
+                    std::toupper(static_cast<unsigned char>(c)));
+            if (data.rfind("49 ", 0) == 0 || data.rfind("62 F1", 0) == 0)
+                found.push_back(entry.path().generic_string() + ":" +
+                                std::to_string(lineno));
+        }
+    }
+    EXPECT_GT(files, 0u);
+    for (const std::string& where : found)
+        ADD_FAILURE() << "identification row (49 .. or 62 F1 ..): " << where;
 }
