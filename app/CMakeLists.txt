@@ -229,6 +229,9 @@ qt_add_qml_module(app_ui
         qml/SettingsVehiclePicker.qml
         qml/SettingsVinLookup.qml
         qml/NavButton.qml
+        qml/NavIcon.qml
+        qml/NavRail.qml
+        qml/NavDrawer.qml
         qml/Theme.qml
         qml/LiveSignalRow.qml
         qml/LiveViewPage.qml

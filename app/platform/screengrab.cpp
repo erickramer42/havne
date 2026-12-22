@@ -47,6 +47,14 @@ public:
             m_root->setProperty("width", size.width());
             m_root->setProperty("height", size.height());
         }
+        const QSize window =
+            screengrab::sizeFrom(qEnvironmentVariable("HAVNE_GRAB_WINDOW"));
+        if (window.isValid()) {
+            m_root->setProperty("width", window.width());
+            m_root->setProperty("height", window.height());
+        }
+        m_root->setProperty("menuMock",
+                            qEnvironmentVariable("HAVNE_GRAB_MENU"));
         if (m_request.screen == Screen::Connect) {
             if (!QMetaObject::invokeMethod(m_root, "openConnect")) {
                 qWarning("screen grab: no openConnect on the root");

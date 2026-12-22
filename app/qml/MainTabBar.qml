@@ -18,7 +18,8 @@ Item {
         }
     }
 
-    visible: tabSlot.host.isCompact
+    readonly property bool iconTabs: tabSlot.host.menuStyle === "rail"
+    visible: tabSlot.host.isCompact && tabSlot.host.menuStyle !== "drawer"
     Layout.fillWidth: true
     Layout.preferredHeight: tabSlot.host.driving ? 0 : tabBar.height
     z: 1
@@ -27,7 +28,7 @@ Item {
         objectName: "tabBar"
         visible: !tabSlot.host.driving || tabSlot.host.barsShown > 0
         width: parent.width
-        height: Theme.touchTarget + Theme.barGap + tabSlot.host.insetBottom
+        height: (tabSlot.iconTabs ? 56 : Theme.touchTarget) + Theme.barGap + tabSlot.host.insetBottom
         y: tabSlot.host.driving ? -height * tabSlot.host.barsShown : 0
         spacing: 0
         topPadding: 0
@@ -53,7 +54,7 @@ Item {
                 required property var modelData
                 objectName: "tab_" + modelData.page
                 text: modelData.label
-                implicitHeight: Theme.touchTarget
+                implicitHeight: tabSlot.iconTabs ? 56 : Theme.touchTarget
                 checked: tabSlot.host.currentPage === modelData.page
                 onClicked: {
                     if (tabSlot.host.driving)
@@ -62,16 +63,30 @@ Item {
                 }
                 leftPadding: 4
                 rightPadding: 4
-                contentItem: Label {
-                    textFormat: Text.PlainText
-                    objectName: "tabLabel_" + btn.modelData.page
-                    text: btn.text
-                    font.pixelSize: btn.width < 64 ? Theme.fontCaption : Theme.fontBody
-                    font.weight: btn.checked ? Font.DemiBold : Font.Normal
-                    color: btn.checked ? Theme.text : Theme.textDim
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Column {
+                    spacing: 2
+                    topPadding: tabSlot.iconTabs ? 6 : 0
+                    NavIcon {
+                        visible: tabSlot.iconTabs
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 24
+                        height: 24
+                        name: btn.modelData.icon
+                        color: btn.checked ? (Theme.nightActive ? Theme.text : Theme.primary) : Theme.textDim
+                    }
+                    Label {
+                        textFormat: Text.PlainText
+                        objectName: "tabLabel_" + btn.modelData.page
+                        width: parent.width
+                        height: tabSlot.iconTabs ? implicitHeight : btn.availableHeight
+                        text: btn.text
+                        font.pixelSize: tabSlot.iconTabs || btn.width < 64 ? Theme.fontCaption : Theme.fontBody
+                        font.weight: btn.checked ? Font.DemiBold : Font.Normal
+                        color: btn.checked ? Theme.text : Theme.textDim
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
                 background: Rectangle {
                     color: "transparent"

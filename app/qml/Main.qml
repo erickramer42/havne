@@ -115,12 +115,26 @@ ApplicationWindow {
     readonly property int settingsPage: 6
 
     readonly property var tabs: [
-        { label: qsTr("Dash"), page: dashboardPage },
-        { label: qsTr("Live"), page: livePage },
-        { label: qsTr("Codes"), page: 3 },
-        { label: qsTr("Recs"), page: recordingsPage },
-        { label: qsTr("Settings"), page: settingsPage }
+        { label: qsTr("Dash"), page: dashboardPage, icon: "dashboard" },
+        { label: qsTr("Live"), page: livePage, icon: "live" },
+        { label: qsTr("Codes"), page: 3, icon: "diagnostics" },
+        { label: qsTr("Recs"), page: recordingsPage, icon: "recordings" },
+        { label: qsTr("Settings"), page: settingsPage, icon: "settings" }
     ]
+    readonly property var navPages: [
+        { label: qsTr("Home"), page: homePage, icon: "home" },
+        { label: qsTr("Dashboard"), page: dashboardPage, icon: "dashboard" },
+        { label: qsTr("Live"), page: livePage, icon: "live" },
+        { label: qsTr("Diagnostics"), page: diagnosticsPage, icon: "diagnostics" },
+        { label: qsTr("Activity"), page: logPage, icon: "activity" },
+        { label: qsTr("Recordings"), page: recordingsPage, icon: "recordings" },
+        { label: qsTr("Settings"), page: settingsPage, icon: "settings" }
+    ]
+    property string menuMock: ""
+    readonly property string menuStyle: menuMock.startsWith("rail") ? "rail"
+                                      : menuMock.startsWith("drawer") ? "drawer" : ""
+    property bool menuWide: menuMock === "rail-wide"
+    property bool menuOpen: menuMock === "drawer-open"
 
     function gotoPage(index) { stack.currentIndex = index }
     function leaveHomeForTheTabs() {
@@ -185,6 +199,10 @@ ApplicationWindow {
     }
 
     function goBack() {
+        if (menuOpen) {
+            menuOpen = false
+            return true
+        }
         if (consentOpen) {
             consentAnswer(false)
             return true
@@ -436,8 +454,16 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 spacing: 0
 
+                NavRail {
+                    visible: root.menuStyle === "rail" && !root.isCompact && !root.driving
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: implicitWidth
+                    host: root
+                    pages: root.navPages
+                }
+
                 Rectangle {
-                    visible: !root.isCompact && !root.driving
+                    visible: root.menuStyle === "" && !root.isCompact && !root.driving
                     Layout.fillHeight: true
                     Layout.preferredWidth: Theme.sidebarWidth
                     color: Theme.surface
@@ -594,6 +620,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: zoomRoot.insetBottom
             }
+        }
+
+        NavDrawer {
+            anchors.fill: parent
+            z: 15
+            host: root
+            pages: root.navPages
         }
 
         ConsentDialog {
