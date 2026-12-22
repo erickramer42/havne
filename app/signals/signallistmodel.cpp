@@ -467,12 +467,6 @@ qint64 SignalListModel::wallOffsetMs() const
     return QDateTime::currentMSecsSinceEpoch() - m_clock.elapsed();
 }
 
-qint64 SignalListModel::lastReadMs(uint32_t id) const
-{
-    const qint64 at = readAtMs(id);
-    return at < 0 ? -1 : at + wallOffsetMs();
-}
-
 QString SignalListModel::labelOf(const Entry& e)
 {
     // An enum's value is its raw number: a whole number from 0 up

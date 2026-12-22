@@ -16,7 +16,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             SettingsDirScope dir;
             QTemporaryDir from;
             SessionBridge bridge;
-            const QVariantMap r = bridge.importPlugin(writeScratch(
+            const QVariantMap r = bridge.readImport(writeScratch(
                 from.path(), "broken.havne-plugin.json",
                 packed_plugin::example().replace("\"havne_plugin\": 1",
                                                  "\"havne_plugin\": 4")));
@@ -37,12 +37,12 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             const QByteArray newer = packed_plugin::example("1.1.0");
             {
                 SessionBridge bridge;
-                ASSERT_TRUE(isOk(bridge.importPlugin(
+                ASSERT_TRUE(isOk(bridge.readImport(
                     writeScratch(from.path(), "a.json", bytes))));
                 ASSERT_TRUE(QDir().mkpath(
                     PluginStore::root() + QLatin1Char('/') + sha256Of(newer) +
                     QStringLiteral(".havne-plugin.json")));
-                const QVariantMap r = bridge.importPlugin(
+                const QVariantMap r = bridge.readImport(
                     writeScratch(from.path(), "b.json", newer));
                 EXPECT_FALSE(isOk(r));
                 EXPECT_EQ(
@@ -86,10 +86,10 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             };
             {
                 SessionBridge bridge;
-                ASSERT_TRUE(isOk(bridge.importPlugin(
+                ASSERT_TRUE(isOk(bridge.readImport(
                     writeScratch(from.path(), "a.json", bytes))));
                 bridge.failPluginLoadForTesting(sha256Of(newer));
-                const QVariantMap r = bridge.importPlugin(
+                const QVariantMap r = bridge.readImport(
                     writeScratch(from.path(), "b.json", newer));
                 EXPECT_FALSE(isOk(r));
                 EXPECT_EQ(
@@ -110,8 +110,8 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             QTemporaryDir from;
             SessionBridge bridge;
             const QByteArray bytes = packed_plugin::example();
-            ASSERT_TRUE(isOk(bridge.importPlugin(
-                writeScratch(from.path(), "a.json", bytes))));
+            ASSERT_TRUE(isOk(
+                bridge.readImport(writeScratch(from.path(), "a.json", bytes))));
             ASSERT_TRUE(
                 connectNow(bridge,
                            QStringLiteral(
@@ -145,7 +145,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
                 [&]() { return oilValue().toDouble() != first; }, 5000, 10))
                 << first;
 
-            QVariantMap r = bridge.importPlugin(writeScratch(
+            QVariantMap r = bridge.readImport(writeScratch(
                 from.path(), "b.json", packed_plugin::example("1.1.0")));
             EXPECT_FALSE(isOk(r));
             EXPECT_EQ(
@@ -183,7 +183,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
                 const QVariantList all = bridge.plugins();
                 ASSERT_EQ(all.size(), 1);
                 EXPECT_FALSE(isOk(all.at(0).toMap()));
-                const QVariantMap r = bridge.importPlugin(
+                const QVariantMap r = bridge.readImport(
                     writeScratch(from.path(), "a.json", bytes));
                 EXPECT_TRUE(isOk(r));
                 EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
@@ -204,7 +204,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         SettingsDirScope dir;
         QTemporaryDir from;
         SessionBridge bridge;
-        ASSERT_TRUE(isOk(bridge.importPlugin(
+        ASSERT_TRUE(isOk(bridge.readImport(
             writeScratch(from.path(), "a.json", packed_plugin::example()))));
         const auto variants = [&bridge](const QString& vin) {
             QStringList out;

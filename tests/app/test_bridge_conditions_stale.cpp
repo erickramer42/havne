@@ -187,8 +187,7 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                     .arg(ECUIO_OBD2_SIG_SPEED_ID)
                     .arg(ECUIO_OBD2_SIG_RPM_ID);
             ASSERT_TRUE(isOk(bridge.saveConditions(conditions)));
-            EXPECT_EQ(bridge.signalModel()->lastReadMs(ECUIO_OBD2_SIG_RPM_ID),
-                      -1)
+            EXPECT_EQ(bridge.signalModel()->readAtMs(ECUIO_OBD2_SIG_RPM_ID), -1)
                 << "no row before a session";
             const qint64 before = QDateTime::currentMSecsSinceEpoch();
             ASSERT_TRUE(
@@ -215,7 +214,8 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                                      .value(QStringLiteral("staleSinceMs"))
                                      .toLongLong();
             const qint64 rpmRead =
-                bridge.signalModel()->lastReadMs(ECUIO_OBD2_SIG_RPM_ID);
+                bridge.signalModel()->readAtMs(ECUIO_OBD2_SIG_RPM_ID) +
+                bridge.signalModel()->wallOffsetMs();
             EXPECT_LE(std::abs(since - rpmRead), 20)
                 << "the RPM row's last value, not the speed's";
             EXPECT_GE(since, before + 800) << "the RPM ran for a second";

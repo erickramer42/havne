@@ -98,7 +98,7 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
         SessionBridge bridge;
-        QVariantMap r = bridge.importPlugin(
+        QVariantMap r = bridge.readImport(
             writeScratch(from.path(), QStringLiteral("p.json"), paged()));
         ASSERT_TRUE(ok(r)) << words(r);
         const QString sha =
@@ -134,7 +134,7 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
         QTemporaryDir from;
         SessionBridge bridge;
         EXPECT_EQ(bridge.pluginPageText(kId, 0), QString()) << "an empty store";
-        const QVariantMap r = bridge.importPlugin(
+        const QVariantMap r = bridge.readImport(
             writeScratch(from.path(), QStringLiteral("p.json"), paged()));
         ASSERT_TRUE(ok(r)) << words(r);
         ASSERT_FALSE(bridge.pluginPageText(kId, 1).isEmpty());

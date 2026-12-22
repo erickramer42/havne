@@ -45,8 +45,7 @@ struct ConsentCase {
             return false;
         }
         f.close();
-        const QVariantMap entry =
-            bridge.importPlugin(QUrl::fromLocalFile(path));
+        const QVariantMap entry = bridge.readImport(QUrl::fromLocalFile(path));
         const QStringList profiles =
             entry.value(QStringLiteral("profiles")).toStringList();
         if (!entry.value(QStringLiteral("ok")).toBool() || profiles.isEmpty()) {

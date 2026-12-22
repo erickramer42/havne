@@ -31,7 +31,7 @@ DashEditKit {
             } })
     }
     function importPlugin(id, name, pages) {
-        const r = Bridge.importPlugin(Harness.writeScratchFile(id + ".havne-plugin.json", packedText(id, name, pages)))
+        const r = Bridge.readImport(Harness.writeScratchFile(id + ".havne-plugin.json", packedText(id, name, pages)))
         verify(r.ok, r.words)
         const p = Bridge.plugins().find(e => e.id === id)
         compare(p.profiles.length, 2, "the cases read profiles[0] as base and [1] as turbo")

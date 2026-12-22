@@ -25,7 +25,7 @@ TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
     }
     {
         SessionBridge bridge;
-        const QVariantMap r = bridge.importPlugin(
+        const QVariantMap r = bridge.readImport(
             writeScratch(from.path(), QStringLiteral("t.json"), text));
         ASSERT_TRUE(isOk(r))
             << r.value(QStringLiteral("words")).toString().toStdString();
@@ -55,7 +55,7 @@ TEST(BridgeTest, AVehicleSetRunsItsTalkingPluginAndAsksWhichOfTwo)
     QByteArray two = one;
     two.replace(R"("id": "talker", "name": "Talker")",
                 R"("id": "other", "name": "Other")");
-    ASSERT_TRUE(isOk(bridge.importPlugin(
+    ASSERT_TRUE(isOk(bridge.readImport(
         writeScratch(from.path(), QStringLiteral("one.json"), one))));
     const QStringList picks{QStringLiteral("obd2"),
                             QStringLiteral("plugin.talker.base")};
@@ -70,7 +70,7 @@ TEST(BridgeTest, AVehicleSetRunsItsTalkingPluginAndAsksWhichOfTwo)
         << "the merged set runs the plugin's code";
     EXPECT_TRUE(disconnectAndWait(bridge));
 
-    ASSERT_TRUE(isOk(bridge.importPlugin(
+    ASSERT_TRUE(isOk(bridge.readImport(
         writeScratch(from.path(), QStringLiteral("two.json"), two))));
     const QStringList both = picks + QStringList{"plugin.other.base"};
     const QVariantMap unchosen = bridge.vehicleSet(both, {});
