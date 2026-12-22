@@ -9,36 +9,15 @@
 #include <cstdio>
 
 namespace {
-struct SessionsRecorded {
-    struct Profile {
-        Profile()
-        {
-            EXPECT_EQ(ecuio_profile_register("recorder-sessions-car",
-                                             car_sized::set(), nullptr),
-                      ECUIO_OK);
-        }
-        ~Profile()
-        {
-            EXPECT_EQ(ecuio_profile_unregister("recorder-sessions-car"),
-                      ECUIO_OK);
-        }
-    } profile;
-    Root root;
-    Session session{"mock://x?profile=recorder-sessions-car"};
-    ecuio_recorder_t* recorder = nullptr;
-    fs::path folder;
+struct SessionsRecorded : CarRecorded {
     ecuio_request_engine e;
     uint32_t published[2] = {};
 
     explicit SessionsRecorded(uint32_t ring_bytes = 0)
+        : CarRecorded("recorder-sessions-car")
     {
         EXPECT_TRUE(ecuio_engine_init(&e, 2));
-        recorder = open_recorder(root, ring_bytes);
-        if (recorder != nullptr) {
-            folder = folder_of(recorder);
-            EXPECT_EQ(ecuio_session_record(session.s, recorder), ECUIO_OK)
-                << ecuio_last_error_detail();
-        }
+        record(ring_bytes);
     }
     void at(uint32_t c, uint8_t state, uint8_t nrc = 0, uint16_t lost = 0)
     {
@@ -54,40 +33,12 @@ struct SessionsRecorded {
         ecuio_publish_support(session.s, e, c, session.s->module_rx[c],
                               published[c]);
     }
-    void drained() const
-    {
-        const uint64_t from = ecuio_recorder_test_wakes(recorder);
-        const auto give_up =
-            std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (ecuio_recorder_test_wakes(recorder) < from + 2) {
-            if (std::chrono::steady_clock::now() >= give_up) {
-                ADD_FAILURE() << "the writer never woke twice";
-                return;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-    }
-    void close()
-    {
-        if (recorder != nullptr) {
-            EXPECT_EQ(ecuio_recorder_close(recorder, "done"), ECUIO_OK);
-            recorder = nullptr;
-        }
-    }
     ~SessionsRecorded() { close(); }
-    SessionsRecorded(const SessionsRecorded&) = delete;
-    SessionsRecorded& operator=(const SessionsRecorded&) = delete;
 };
 
 std::vector<std::string> header_sessions(const fs::path& folder)
 {
-    std::vector<std::string> out;
-    for (const std::string& l : lines_of(folder / "events.log")) {
-        if (l.rfind("session  ", 0) == 0) {
-            out.push_back(l);
-        }
-    }
-    return out;
+    return header_lines(folder, "session");
 }
 } // namespace
 

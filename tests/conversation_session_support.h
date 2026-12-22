@@ -12,9 +12,11 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace conversation_session {
 using engine_talk_test::Bytes;
@@ -164,6 +166,74 @@ struct DoorOpen {
     DoorOpen(const DoorOpen&) = delete;
     DoorOpen& operator=(const DoorOpen&) = delete;
 };
+
+struct Registered {
+    conversation_test::Plugin plugin;
+    char name[64] = {};
+};
+
+inline void register_made(Registered* out, const conversation_test::Made& m)
+{
+    out->plugin = conversation_test::load_packed(m.json());
+    ASSERT_NE(out->plugin, nullptr) << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_plugin_register(out->plugin.get(), 0, out->name,
+                                    sizeof out->name),
+              ECUIO_OK);
+}
+
+inline void create_session(Session* out, const std::string& uri)
+{
+    ecuio_session_t* raw = nullptr;
+    ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
+        << uri << ": " << ecuio_last_error_detail();
+    out->reset(raw);
+}
+
+template <typename Pred>
+ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
+{
+    ecuio_channel_conversation_t c{};
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    do {
+        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
+        if (pred(c)) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return c;
+}
+
+inline ecuio_channel_conversation_t report_talking(ecuio_session_t* s)
+{
+    return report_when(s, [](const ecuio_channel_conversation_t& r) {
+        return r.state == ECUIO_CONVERSATION_TALKING;
+    });
+}
+
+inline ecuio_channel_conversation_t report_unlock_settled(ecuio_session_t* s)
+{
+    return report_when(s, [](const ecuio_channel_conversation_t& r) {
+        return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
+               r.unlock == ECUIO_UNLOCK_FAILED ||
+               r.unlock == ECUIO_UNLOCK_ENDED;
+    });
+}
+
+inline void ask_unlock(ecuio_session_t* s, ecuio_channel_conversation_t* c,
+                       uint32_t* wait = nullptr)
+{
+    ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (rc == ECUIO_ERR_REPORT_CHANGED &&
+           std::chrono::steady_clock::now() < deadline) {
+        ASSERT_EQ(ecuio_session_get_channel_conversation(s, 0, c), ECUIO_OK);
+        rc = ecuio_session_security_unlock(s, 0, 0x01, c->generation, wait);
+    }
+    ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
+}
 
 struct Bound {
     conversation_test::Plugin plugin;

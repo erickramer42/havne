@@ -6,34 +6,12 @@
 
 namespace {
 
-struct ModulesRecorded {
-    struct Profile {
-        Profile()
-        {
-            EXPECT_EQ(ecuio_profile_register("recorder-modules-car",
-                                             car_sized::set(), nullptr),
-                      ECUIO_OK);
-        }
-        ~Profile()
-        {
-            EXPECT_EQ(ecuio_profile_unregister("recorder-modules-car"),
-                      ECUIO_OK);
-        }
-    } profile;
-    Root root;
-    Session session{"mock://x?profile=recorder-modules-car"};
-    ecuio_recorder_t* recorder = nullptr;
-    fs::path folder;
-
+struct ModulesRecorded : CarRecorded {
     explicit ModulesRecorded(uint32_t closed = 0, uint32_t ring_bytes = 0)
+        : CarRecorded("recorder-modules-car")
     {
         session.s->modules_closed.store(closed);
-        recorder = open_recorder(root, ring_bytes);
-        if (recorder != nullptr) {
-            folder = folder_of(recorder);
-            EXPECT_EQ(ecuio_session_record(session.s, recorder), ECUIO_OK)
-                << ecuio_last_error_detail();
-        }
+        record(ring_bytes);
     }
     void put(uint32_t closed, uint32_t no_room, uint8_t first, uint8_t second)
     {
@@ -41,40 +19,11 @@ struct ModulesRecorded {
         ecuio_record_modules(session.s->record_link.get(), closed, no_room,
                              reasons, 2);
     }
-    void drained() const
-    {
-        const uint64_t from = ecuio_recorder_test_wakes(recorder);
-        const auto give_up =
-            std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (ecuio_recorder_test_wakes(recorder) < from + 2) {
-            if (std::chrono::steady_clock::now() >= give_up) {
-                ADD_FAILURE() << "the writer never woke twice";
-                return;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-    }
-    void close()
-    {
-        if (recorder != nullptr) {
-            EXPECT_EQ(ecuio_recorder_close(recorder, "done"), ECUIO_OK);
-            recorder = nullptr;
-        }
-    }
-    ~ModulesRecorded() { close(); }
-    ModulesRecorded(const ModulesRecorded&) = delete;
-    ModulesRecorded& operator=(const ModulesRecorded&) = delete;
 };
 
 std::vector<std::string> header_modules(const fs::path& folder)
 {
-    std::vector<std::string> out;
-    for (const std::string& l : lines_of(folder / "events.log")) {
-        if (l.rfind("module  ", 0) == 0) {
-            out.push_back(l);
-        }
-    }
-    return out;
+    return header_lines(folder, "module");
 }
 
 constexpr uint8_t kRange = ECUIO_MODULE_REASON_RANGE;

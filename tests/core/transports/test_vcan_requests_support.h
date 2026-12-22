@@ -11,6 +11,7 @@
 #include "../../fakes/fake_diagnostics.h"
 #include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
+#include "vcan_session_support.h"
 #include "vcan_sim.h"
 #include "../../fakes/vcan_recording_ecu.h"
 
@@ -42,17 +43,14 @@ namespace {
 using namespace std::chrono_literals;
 } // namespace
 
-class Session
+class Session : public vcan_bus::SocketSession
 {
 public:
     explicit Session(const std::string& query,
                      ecuio_frame_callback_t callback = nullptr,
                      void* user_data = nullptr)
+        : SocketSession(query)
     {
-        const std::string uri =
-            std::string("socketcan://") + vcan_bus::interface_name() + query;
-        status_ = ecuio_session_create(uri.c_str(), &s_);
-        detail_ = ecuio_last_error_detail();
         if (status_ == ECUIO_OK && callback != nullptr) {
             status_ = ecuio_register_frame_callback(s_, callback, user_data);
         }
@@ -60,23 +58,6 @@ public:
             status_ = ecuio_session_start(s_);
         }
     }
-    ~Session()
-    {
-        if (s_ != nullptr) {
-            ecuio_session_close(s_);
-            ecuio_session_destroy(s_);
-        }
-    }
-    Session(const Session&) = delete;
-    Session& operator=(const Session&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_session_t* get() const { return s_; }
-
-private:
-    ecuio_session_t* s_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
 };
 
 namespace {

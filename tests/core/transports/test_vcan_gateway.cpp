@@ -5,6 +5,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
 #include "test_vcan_fixture_support.h"
+#include "vcan_session_support.h"
 #include "vcan_sim.h"
 
 #include <gtest/gtest.h>
@@ -23,6 +24,7 @@ namespace {
 using namespace std::chrono_literals;
 using vcan_bus::ask_on;
 using vcan_bus::Fd;
+using vcan_bus::put;
 using vcan_bus::Sim;
 using vcan_bus::wait_for;
 using Bytes = std::vector<uint8_t>;
@@ -35,17 +37,6 @@ constexpr uint32_t kModuleReply = 0x7E9;
 const std::string kBase = "mock://sim?modules=2&gateway=6F0:6F8&behind=7E9";
 const Bytes kD100 = {0x22, 0xD1, 0x00};
 const Bytes kD100Answer = {0x62, 0xD1, 0x00, 0x82};
-
-bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
-{
-    can_frame f{};
-    f.can_id = id;
-    f.len = 8;
-    std::memset(f.data, vcan_bus::kPad, sizeof f.data);
-    std::copy_n(data.begin(), std::min<size_t>(data.size(), sizeof f.data),
-                f.data);
-    return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-}
 
 std::vector<can_frame> frames_on(int fd, uint32_t id, int ms)
 {

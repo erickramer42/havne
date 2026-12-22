@@ -5,6 +5,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
 #include "test_vcan_fixture_support.h"
+#include "vcan_session_support.h"
 #include "vcan_sim.h"
 
 #include <gtest/gtest.h>
@@ -32,74 +33,9 @@ using vcan_bus::Fd;
 using vcan_bus::Sim;
 using vcan_bus::wait_for;
 
-class Session
-{
-public:
-    explicit Session(const std::string& query)
-    {
-        const std::string uri =
-            std::string("socketcan://") + vcan_bus::interface_name() + query;
-        status_ = ecuio_session_create(uri.c_str(), &s_);
-        detail_ = ecuio_last_error_detail();
-    }
-    ~Session()
-    {
-        if (s_ != nullptr) {
-            ecuio_session_close(s_);
-            ecuio_session_destroy(s_);
-        }
-    }
-    Session(const Session&) = delete;
-    Session& operator=(const Session&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_session_t* get() const { return s_; }
-
-private:
-    ecuio_session_t* s_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
-};
-
-struct Values {
-    std::mutex mutex;
-    std::map<uint16_t, double> number;
-    std::map<uint16_t, std::string> text;
-    static void on_values(const ecuio_value_batch_t* b, void* user)
-    {
-        auto* self = static_cast<Values*>(user);
-        std::lock_guard<std::mutex> lock(self->mutex);
-        for (uint32_t i = 0; i < b->count; ++i) {
-            const ecuio_value_t& v = b->values[i];
-            if (v.text != nullptr) {
-                self->text[v.signal_id] = std::string(v.text, v.text_len);
-            } else {
-                self->number[v.signal_id] = v.value;
-            }
-        }
-    }
-    bool has_all(const std::vector<uint16_t>& ids)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        for (uint16_t id : ids) {
-            if (number.count(id) == 0 && text.count(id) == 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-};
-
-bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
-{
-    can_frame f{};
-    f.can_id = id;
-    f.len = 8;
-    std::memset(f.data, vcan_bus::kPad, sizeof f.data);
-    std::copy_n(data.begin(), std::min<size_t>(data.size(), sizeof f.data),
-                f.data);
-    return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-}
+using Session = vcan_bus::SocketSession;
+using vcan_bus::put;
+using vcan_bus::Values;
 
 ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, bool text,
                            const char* name)

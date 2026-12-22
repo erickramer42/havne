@@ -10,28 +10,10 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstdlib>
 #include <string>
-#include <thread>
 
 namespace {
-template <typename Pred>
-ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
-{
-    ecuio_channel_conversation_t c{};
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    do {
-        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
-        if (pred(c)) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    } while (std::chrono::steady_clock::now() < deadline);
-    return c;
-}
-
 class SocketCanConversationTest : public vcan_bus::RequireBus
 {};
 
@@ -46,44 +28,22 @@ CASE_ROW(modules_key, the_modules_key_unlocks_the_simulated_ecu, no_fixture)
         << ecuio_last_error_detail();
     ecuio_sim_test_set_strict(sim, 1);
     conversation_session::DoorOpen open;
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made()));
     {
-        ecuio_session_t* raw = nullptr;
-        const std::string uri = std::string("socketcan://") +
-                                vcan_bus::interface_name() + "?profile=" +
-                                name + "&identify=0&diagnose=0";
-        ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
-            << ecuio_last_error_detail();
-        conversation_session::Session s(raw);
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(conversation_session::create_session(
+            &s, std::string("socketcan://") + vcan_bus::interface_name() +
+                    "?profile=" + reg.name + "&identify=0&diagnose=0"));
         ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
             << ecuio_last_error_detail();
         ecuio_channel_conversation_t c =
-            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-                return r.state == ECUIO_CONVERSATION_TALKING;
-            });
+            conversation_session::report_talking(s.get());
         ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
         EXPECT_EQ(c.session, 3);
-        ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (rc == ECUIO_ERR_REPORT_CHANGED &&
-               std::chrono::steady_clock::now() < deadline) {
-            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
-                      ECUIO_OK);
-            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
-                                               nullptr);
-        }
-        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
-        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
-                   r.unlock == ECUIO_UNLOCK_FAILED ||
-                   r.unlock == ECUIO_UNLOCK_ENDED;
-        });
+        ASSERT_NO_FATAL_FAILURE(conversation_session::ask_unlock(s.get(), &c));
+        c = conversation_session::report_unlock_settled(s.get());
         EXPECT_EQ(c.unlock, ECUIO_UNLOCK_UNLOCKED) << "nrc " << int{c.nrc};
         ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
         EXPECT_TRUE(s->talk->bound[0].ended_in_session)
@@ -102,13 +62,10 @@ struct VcanAsCan {
 bool binds(const char* profile, uint32_t* wanted,
            const ecuio_plugin_t* consent_to = nullptr)
 {
-    ecuio_session_t* raw = nullptr;
-    const std::string uri = std::string("socketcan://") +
-                            vcan_bus::interface_name() + "?profile=" + profile +
-                            "&identify=0&diagnose=0";
-    EXPECT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
-        << ecuio_last_error_detail();
-    conversation_session::Session s(raw);
+    conversation_session::Session s;
+    EXPECT_NO_FATAL_FAILURE(conversation_session::create_session(
+        &s, std::string("socketcan://") + vcan_bus::interface_name() +
+                "?profile=" + profile + "&identify=0&diagnose=0"));
     *wanted = conversation_session::wants_consent(s.get());
     if (consent_to != nullptr) {
         conversation_session::give_and_apply("vcan-consent.json", consent_to,
@@ -130,25 +87,22 @@ CASE_ROW(modules_key, vcan_binds_without_consent_and_a_cars_link_doesnt,
                                     vcan_bus::interface_name(), 0, &sim),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made3().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made3()));
     uint32_t wanted = 7;
-    EXPECT_TRUE(binds(name, &wanted))
+    EXPECT_TRUE(binds(reg.name, &wanted))
         << "no car is on vcan: no consent is asked";
     EXPECT_EQ(wanted, 0u);
     {
         const VcanAsCan as_can;
-        EXPECT_FALSE(binds(name, &wanted))
+        EXPECT_FALSE(binds(reg.name, &wanted))
             << "a car's link binds only with consent";
         EXPECT_EQ(wanted, 1u);
-        EXPECT_TRUE(binds(name, &wanted, plugin.get()));
+        EXPECT_TRUE(binds(reg.name, &wanted, reg.plugin.get()));
         EXPECT_EQ(wanted, 10u) << "wanted at create, not once applied";
     }
-    EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+    EXPECT_EQ(ecuio_profile_unregister(reg.name), ECUIO_OK);
     ecuio_sim_destroy(sim);
 }
 
