@@ -18,8 +18,8 @@ Item {
         }
     }
 
-    readonly property bool iconTabs: tabSlot.host.menuStyle === "rail"
-    visible: tabSlot.host.isCompact && tabSlot.host.menuStyle !== "drawer"
+    readonly property real tabHeight: Math.max(56, Theme.touchTarget)
+    visible: tabSlot.host.navForm === "bar"
     Layout.fillWidth: true
     Layout.preferredHeight: tabSlot.host.driving ? 0 : tabBar.height
     z: 1
@@ -28,7 +28,7 @@ Item {
         objectName: "tabBar"
         visible: !tabSlot.host.driving || tabSlot.host.barsShown > 0
         width: parent.width
-        height: (tabSlot.iconTabs ? 56 : Theme.touchTarget) + Theme.barGap + tabSlot.host.insetBottom
+        height: tabSlot.tabHeight + Theme.barGap + tabSlot.host.insetBottom
         y: tabSlot.host.driving ? -height * tabSlot.host.barsShown : 0
         spacing: 0
         topPadding: 0
@@ -54,7 +54,7 @@ Item {
                 required property var modelData
                 objectName: "tab_" + modelData.page
                 text: modelData.label
-                implicitHeight: tabSlot.iconTabs ? 56 : Theme.touchTarget
+                implicitHeight: tabSlot.tabHeight
                 checked: tabSlot.host.currentPage === modelData.page
                 onClicked: {
                     if (tabSlot.host.driving)
@@ -65,9 +65,8 @@ Item {
                 rightPadding: 4
                 contentItem: Column {
                     spacing: 2
-                    topPadding: tabSlot.iconTabs ? 6 : 0
+                    topPadding: Math.max(0, (btn.availableHeight - 26 - label.implicitHeight) / 2)
                     NavIcon {
-                        visible: tabSlot.iconTabs
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 24
                         height: 24
@@ -75,12 +74,12 @@ Item {
                         color: btn.checked ? (Theme.nightActive ? Theme.text : Theme.primary) : Theme.textDim
                     }
                     Label {
+                        id: label
                         textFormat: Text.PlainText
                         objectName: "tabLabel_" + btn.modelData.page
                         width: parent.width
-                        height: tabSlot.iconTabs ? implicitHeight : btn.availableHeight
                         text: btn.text
-                        font.pixelSize: tabSlot.iconTabs || btn.width < 64 ? Theme.fontCaption : Theme.fontBody
+                        font.pixelSize: Theme.fontCaption
                         font.weight: btn.checked ? Font.DemiBold : Font.Normal
                         color: btn.checked ? Theme.text : Theme.textDim
                         elide: Text.ElideRight

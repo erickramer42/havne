@@ -298,3 +298,13 @@ rotating module slots, and merging by name (names repeat across modules) were re
 **Decision:** A build with `-DHAVNE_APP_GRAB=ON` (default OFF, never in a release or packaging build) reads `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN`. With both set it opens the named screen (`consent`, `dashboard` or `diagnostics` on `mock://demo`, or `connect` with no session), saves the window at logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing; no transport but `mock://` is ever opened; core is untouched.
 
 **Why:** Compiling the hook out leaves a release app with no file written on an environment variable's word. The consent screen is a fixed demo screen: `mock://demo` has no conversation plugin that asks.
+
+## ADR-0082: One navigation whose form follows the window's height
+
+**Status:** Accepted.
+
+**Context:** A phone on its side gave a fixed bottom tab bar a seventh of its height, the height Dash and the drive view need most, and the desktop's text sidebar took 220 px of every page's width. A choice by platform would give a tablet a phone's tab bar and a short desktop window a sidebar it has no room for.
+
+**Decision:** The pages have one list and one rule for the form that shows it. A window under 480 dp of usable height (`Main.isShort`) gets a drawer opened from a menu button in the header, with no bar at the bottom; else a narrow window (`Main.isCompact`) gets a bottom bar of five tabs, each an icon over its label; else an icon rail 56 px wide, with a tooltip for each name and a toggle at its foot that widens it to 184 px (remembered). Every target is at least 48 dp on a phone. Back and Escape close an open drawer first.
+
+**Why:** Height is what the bars take; a rule on it gives the landscape phone its height back without a platform test, and a desktop window made short gets the same drawer. The tab bar stays for an upright phone, where a thumb reaches the bottom edge.

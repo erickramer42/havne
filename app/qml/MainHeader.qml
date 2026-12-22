@@ -35,12 +35,12 @@ ToolBar {
         AbstractButton {
             id: menuButton
             objectName: "menuButton"
-            visible: headerBar.host.menuStyle === "drawer"
-            Layout.preferredWidth: Math.max(40, headerRow.touchMin)
+            visible: headerBar.host.navForm === "drawer"
+            Layout.preferredWidth: Math.max(48, headerRow.touchMin)
             Layout.fillHeight: true
-            Layout.leftMargin: -8
-            Accessible.name: qsTr("Menu")
-            onClicked: headerBar.host.menuOpen = !headerBar.host.menuOpen
+            Layout.leftMargin: -12
+            Accessible.name: qsTr("Open the menu")
+            onClicked: headerBar.host.menuOpen = true
             background: Rectangle {
                 radius: Theme.radius
                 color: menuButton.down ? Theme.elevated : "transparent"

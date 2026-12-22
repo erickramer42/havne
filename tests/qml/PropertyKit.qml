@@ -36,7 +36,7 @@ TestCase {
         const found = []
         const visit = node => {
             for (const c of node.children) {
-                if (c.active !== undefined && c.label !== undefined && c.modelData !== undefined)
+                if (c.objectName.startsWith("rail_"))
                     found.push(c)
                 else
                     visit(c)
@@ -75,9 +75,9 @@ TestCase {
               item("homeDisconnect").clicked()
               settle(idle)
           } },
-        { feature: "Nav btn", control: "navBtn", pre: () => !main.isCompact,
+        { feature: "Menu rail page", control: "navBtn", pre: () => main.navForm === "rail",
           act: page => navButtons()[page].clicked() },
-        { feature: "Tab bar page", control: "tab_*", pre: () => main.isCompact,
+        { feature: "Tab bar page", control: "tab_*", pre: () => main.navForm === "bar",
           act: page => item("tab_" + page).clicked() },
         { feature: "Back key", control: "", pre: () => true, act: () => main.goBack() },
         { feature: "Keep awake", control: "keepAwakeBox", pre: () => true,
@@ -95,7 +95,7 @@ TestCase {
         if (shown.length !== 1 || shown[0] !== pageNames[main.currentPage])
             return "shown " + shown + " on page " + main.currentPage
         const ways = navButtons()
-        if (!main.isCompact && (ways.length !== pageNames.length || ways.some(b => !b.visible || !b.enabled)))
+        if (main.navForm === "rail" && (ways.length !== pageNames.length || ways.some(b => !b.visible || !b.enabled)))
             return "a page has no way in"
         if (action !== "Back key")
             return ""

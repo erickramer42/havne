@@ -1062,10 +1062,11 @@
    "objectName": "filterToggle"
   },
   {
-   "name": "Nav btn",
-   "type": "NavButton",
-   "file": "Main.qml",
-   "id": "navBtn"
+   "name": "Open the menu",
+   "type": "AbstractButton",
+   "file": "MainHeader.qml",
+   "objectName": "menuButton",
+   "id": "menuButton"
   },
   {
    "name": "Link status",
@@ -1113,6 +1114,24 @@
    "file": "MainTabBar.qml",
    "objectName": "tab_*",
    "id": "btn"
+  },
+  {
+   "name": "Menu page",
+   "type": "NavButton",
+   "file": "NavDrawer.qml",
+   "objectName": "drawer_*"
+  },
+  {
+   "name": "Rail page",
+   "type": "NavButton",
+   "file": "NavRail.qml",
+   "objectName": "rail_*"
+  },
+  {
+   "name": "Expand the menu",
+   "type": "NavButton",
+   "file": "NavRail.qml",
+   "objectName": "railToggle"
   },
   {
    "name": "Cancel",

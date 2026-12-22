@@ -128,7 +128,7 @@ What each area pins; the tests are the rows.
 
 ## Screen grabs
 
-A tree configured with `-DHAVNE_APP_GRAB=ON` (default OFF; no release or packaging build sets it) compiles in the app's grab hook: with `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN` both set, the app opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at its logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing. The LLMOrc tool `agent_tools ui-run --screen <name>`, which lives outside this repository, sets both variables and collects the file (ADR-0079). `ScreenGrabTest` pins the names and the gate; `ScreenGrabOffTest` pins the default.
+A tree configured with `-DHAVNE_APP_GRAB=ON` (default OFF; no release or packaging build sets it) compiles in the app's grab hook: with `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN` both set, the app opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at its logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing. `HAVNE_GRAB_MENU=wide` shoots the menu rail widened and `open` the menu drawer open. The LLMOrc tool `agent_tools ui-run --screen <name>`, which lives outside this repository, sets both variables and collects the file (ADR-0079). `ScreenGrabTest` pins the names and the gate; `ScreenGrabOffTest` pins the default.
 
 ## Conventions
 

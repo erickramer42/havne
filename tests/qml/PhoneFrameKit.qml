@@ -45,15 +45,64 @@ PhoneKit {
         tryCompare(find(main.contentItem, "tabBar"), "visible", data.tabs)
     }
 
-    function test_onlyAPhoneKeepsTheTabBarWhenWide() {
+    function test_theHeightPicksTheMenusForm_data() {
+        return [{ tag: "a desktop", w: 1280, h: 800, mobile: false, form: "rail" },
+                { tag: "a phone upright", w: 384, h: 832, mobile: true, form: "bar" },
+                { tag: "a phone on its side", w: 832, h: 384, mobile: true, form: "drawer" },
+                { tag: "a short window", w: 1280, h: 400, mobile: false, form: "drawer" }]
+    }
+
+    function test_theHeightPicksTheMenusForm(data) {
+        const main = loadMain()
+        Theme.zoom = 1.0
+        main.testMobile = data.mobile
+        main.width = data.w
+        main.height = data.h
+        verify(waitForPolish(main), "laid out")
+        tryCompare(main, "navForm", data.form)
+        compare(find(main.contentItem, "navRail").visible, data.form === "rail", "the rail")
+        compare(find(main.contentItem, "tabBar").visible, data.form === "bar", "the tab bar")
+        compare(find(main.contentItem, "menuButton").visible, data.form === "drawer", "the menu button")
+        const targets = ["menuButton", "rail_home", "railToggle", "tab_1"]
+                        .map(n => find(main.contentItem, n)).filter(b => b.visible)
+        verify(targets.length > 0, "a way in")
+        if (!data.mobile)
+            return
+        for (const b of targets)
+            verify(b.height >= 48 && b.width >= 48, b.objectName + " is a touch target")
+    }
+
+    function test_theDrawerOpensOnThePageShownAndClosesOnAPickOrBack() {
         const main = loadMain()
         Theme.zoom = 1.0
         main.testMobile = true
         main.width = 832
         main.height = 384
-        tryVerify(() => find(main.contentItem, "tabBar").visible, 2000, "a phone on its side")
-        main.testMobile = false
-        tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "a computer's window")
+        verify(waitForPolish(main), "laid out")
+        main.gotoPage(main.livePage)
+        const drawer = find(main.contentItem, "navDrawer")
+        mouseClick(find(main.contentItem, "menuButton"))
+        tryVerify(() => drawer.visible, 2000, "the button opens it")
+        verify(find(drawer, "drawer_live").focus, "the page shown takes the focus")
+        mouseClick(find(drawer, "drawer_diagnostics"))
+        compare(main.currentPage, main.diagnosticsPage)
+        verify(!drawer.visible, "a pick closes it")
+        main.menuOpen = true
+        compare(Harness.pressBack(main), true, "Back is taken")
+        verify(!drawer.visible, "Back closes it")
+        compare(main.currentPage, main.diagnosticsPage, "and the page stays")
+        verify(find(drawer, "drawer_home").height >= 48, "a touch target")
+    }
+
+    function test_theRailsToggleWidensIt() {
+        const main = mainAt(1280, 800)
+        verify(waitForPolish(main), "laid out")
+        const rail = find(main.contentItem, "navRail")
+        compare(rail.width, 56)
+        mouseClick(find(rail, "railToggle"))
+        tryCompare(rail, "width", 184)
+        mouseClick(find(rail, "railToggle"))
+        tryCompare(rail, "width", 56)
     }
 
     function test_liveMaximizesItsChartByShape() {

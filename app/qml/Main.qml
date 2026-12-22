@@ -130,18 +130,20 @@ ApplicationWindow {
         { label: qsTr("Recordings"), page: recordingsPage, icon: "recordings" },
         { label: qsTr("Settings"), page: settingsPage, icon: "settings" }
     ]
-    property string menuMock: ""
-    readonly property string menuStyle: menuMock.startsWith("rail") ? "rail"
-                                      : menuMock.startsWith("drawer") ? "drawer" : ""
-    property bool menuWide: menuMock === "rail-wide"
-    property bool menuOpen: menuMock === "drawer-open"
+    readonly property string navForm: isShort ? "drawer" : isCompact ? "bar" : "rail"
+    property bool menuOpen: false
+    property bool menuWide: false
+    onMenuWideChanged: if (zoomRestored) uiSettings.menuWide = menuWide
 
     function gotoPage(index) { stack.currentIndex = index }
     function leaveHomeForTheTabs() {
-        if (isCompact && stack.currentIndex === 0)
+        if (navForm === "bar" && stack.currentIndex === 0)
             gotoPage(dashboardPage)
     }
-    onIsCompactChanged: leaveHomeForTheTabs()
+    onNavFormChanged: {
+        menuOpen = false
+        leaveHomeForTheTabs()
+    }
     property int cameFrom: -1
     property int lastPage: 0
     property int cameFromBeforeLog: -1
@@ -325,6 +327,7 @@ ApplicationWindow {
         property int unitSystem: 1
         property bool developerMode: false
         property int minSweepMs: 0
+        property bool menuWide: false
     }
     property bool zoomRestored: false
     Component.onCompleted: {
@@ -333,6 +336,7 @@ ApplicationWindow {
             height = height
         }
         Theme.zoom = Theme.clampZoom(uiSettings.zoom)
+        menuWide = uiSettings.menuWide
         zoomRestored = true
         Bridge.unitSystem = uiSettings.unitSystem   // anything but 0 or 1 is ignored
         Theme.developerMode = uiSettings.developerMode
@@ -405,7 +409,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
-            enabled: !root.consentOpen
+            enabled: !root.consentOpen && !root.menuOpen
 
             Item {
                 Layout.fillWidth: true
@@ -455,52 +459,11 @@ ApplicationWindow {
                 spacing: 0
 
                 NavRail {
-                    visible: root.menuStyle === "rail" && !root.isCompact && !root.driving
+                    visible: root.navForm === "rail" && !root.driving
                     Layout.fillHeight: true
                     Layout.preferredWidth: implicitWidth
                     host: root
                     pages: root.navPages
-                }
-
-                Rectangle {
-                    visible: root.menuStyle === "" && !root.isCompact && !root.driving
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: Theme.sidebarWidth
-                    color: Theme.surface
-
-                    Rectangle {   // hairline against the page
-                        anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
-                        width: 1
-                        color: Theme.elevated
-                    }
-
-                    ColumnLayout {
-                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                        anchors.topMargin: 8
-                        anchors.rightMargin: 1
-                        spacing: 2
-
-                        Repeater {
-                            model: [
-                                { label: qsTr("Home"), icon: "" },
-                                { label: qsTr("Dashboard"), icon: "" },
-                                { label: qsTr("Live"),   icon: "" },
-                                { label: qsTr("Diagnostics"), icon: "" },
-                                { label: qsTr("Activity"),  icon: "" },
-                                { label: qsTr("Recordings"), icon: "" },
-                                { label: qsTr("Settings"),  icon: "" }
-                            ]
-                            delegate: NavButton {
-                                id: navBtn
-                                required property var modelData
-                                required property int index
-                                Layout.fillWidth: true
-                                label: modelData.label
-                                active: stack.currentIndex === index
-                                onClicked: stack.currentIndex = index
-                            }
-                        }
-                    }
                 }
 
                 StackLayout {
@@ -564,7 +527,7 @@ ApplicationWindow {
                         onAlertRequested: condition => root.openAlertDraft(condition)
                         driveHideMs: settingsView.driveHideMs
                         driveOrientation: settingsView.driveOrientation
-                        driveTabBarHeight: tabSlot.bar.height
+                        driveTabBarHeight: tabSlot.visible ? tabSlot.bar.height : zoomRoot.insetBottom
                         driveInsetTop: zoomRoot.insetTop
                         driveInsetBottom: zoomRoot.insetBottom
                         driveLogTime: root.logTimeText(Bridge.logElapsedMs)
@@ -616,7 +579,7 @@ ApplicationWindow {
                 host: root
             }
             Item {
-                visible: !root.isCompact
+                visible: root.navForm !== "bar" && !root.driving
                 Layout.fillWidth: true
                 Layout.preferredHeight: zoomRoot.insetBottom
             }

@@ -369,7 +369,6 @@ QtObject {
     readonly property int controlHeight:    dense ? 32 : 36
     readonly property int rowHeight:        dense ? 36 : 44
     readonly property real toolBarHeight:   mobile || compact ? touchTarget : dense ? 40 : 48
-    readonly property int sidebarWidth:     dense ? 150 : 220
     property FontLoader barlowRegular: FontLoader { source: "../fonts/Barlow-Regular.ttf" }
     property FontLoader barlowCondensedBold: FontLoader { source: "../fonts/BarlowSemiCondensed-Bold.ttf" }
     readonly property string fontFamily: barlowRegular.status === FontLoader.Ready ? "Barlow" : ""
