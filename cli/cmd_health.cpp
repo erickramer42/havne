@@ -33,6 +33,13 @@ uint64_t utc_now_us()
         std::chrono::duration_cast<std::chrono::microseconds>(since).count());
 }
 
+uint64_t health_quiet_us()
+{
+    return 1000u *
+           env_ms("HAVNE_CLI_HEALTH_QUIET_MS",
+                  static_cast<unsigned long>(cli::kHealthQuietUs / 1000u));
+}
+
 // A live report's values: each def's newest and when it came
 // (ecuio_clock_us, 0 none), a slot for every def ID so the worker's
 // callback allocates nothing
@@ -185,15 +192,13 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
         return n;
     };
     const uint64_t deadline = ecuio_clock_us() + a.seconds * 1000000u;
-    const uint64_t quiet_us =
-        1000u * env_ms("HAVNE_CLI_HEALTH_QUIET_MS",
-                       static_cast<unsigned long>(cli::kHealthQuietUs / 1000u));
     cli::ValuesQuiet quiet;
     for (;;) {
         const uint64_t now = ecuio_clock_us();
         const bool settled_here = settled_now();
         const bool quiet_here =
-            settled_here && quiet.quiet(shown_with_value(), now, quiet_us);
+            settled_here &&
+            quiet.quiet(shown_with_value(), now, health_quiet_us());
         if (cli::health_wait_over(settled_here, quiet_here,
                                   quiet_here ? owed_now() : 0, now, deadline) ||
             g_interrupted.load()) {
