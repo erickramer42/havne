@@ -183,4 +183,4 @@ The pages are QML over a thin C++ bridge. None of them parses a frame, converts 
 
 ## How it's verified, and where to find what
 
-The tiers, what each proves and the known gaps are in [testing.md](testing.md); what the stack costs is in [performance.md](performance.md). The fake emits only what a test injected or what it echoes, so J2534 tests assert exact counts; tests against the timed mock assert ranges. The other docs are mapped by the table in [README.md](../README.md#documentation), decisions are in [adr/](adr/README.md); and where the project is going is in [roadmap.md](roadmap.md).
+The tiers, what each proves and the known gaps are in [testing.md](testing.md); what the stack costs is in [performance.md](performance.md). The fake emits only what a test injected or what it echoes, so J2534 tests assert exact counts; tests against the timed mock assert ranges. The other docs are mapped by the table in [README.md](../README.md#documentation), decisions are in [adr/](adr/README.md), and where the project is going is in [roadmap.md](roadmap.md).

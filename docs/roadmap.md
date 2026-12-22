@@ -6,7 +6,7 @@ Havne reads and logs first, and writes only behind safety gates. Anything that r
 
 ## What Havne is for
 
-Havne is a vehicle ECU reader, logger and diagnostic tool. It is software, methods and designs for these areas:
+Havne is a vehicle ECU reader, logger and diagnostic tool. It covers these areas:
 
 - **Vehicle communication:** diagnostic protocols, bus transports and adapters, and simulated vehicles and ECUs for testing.
 - **Data acquisition:** logging, recording and replay.
