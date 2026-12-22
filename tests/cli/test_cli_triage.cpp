@@ -96,10 +96,12 @@ TEST(TriageTest, OnePositiveReadIsAnsweringWhateverPeersHold)
 TEST(TriageTest, IdentityArrivingInTwoStepsIsJudgedOnlyOnceComplete)
 {
     cli::TriageModule m = module_at(0x7E8);
-    m.identity.items = 1;
-    answer(m.identity.list[0], "HW-0001");
-    EXPECT_FALSE(cli::triage_identity_done(ECUIO_OK, m.identity));
     m.identity.items = 2;
+    m.identity.list[2] = m.identity.list[1];
+    m.identity.list[2].request[2] = 0x87;
+    answer(m.identity.list[2], "HW-0001");
+    EXPECT_FALSE(cli::triage_identity_done(ECUIO_OK, m.identity));
+    m.identity.items = 3;
     answer(m.identity.list[1], "SW-1234");
     m.identity.flags |= ECUIO_IDENTITY_COMPLETE;
     EXPECT_TRUE(cli::triage_identity_done(ECUIO_OK, m.identity));

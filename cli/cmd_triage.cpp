@@ -34,10 +34,10 @@ bool wait_until(clock::time_point deadline, const std::function<bool()>& done)
 }
 
 void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
-                 cli::TriageModule& m)
+                 clock::time_point identity_by, cli::TriageModule& m)
 {
     const auto by = clock::now() + std::chrono::seconds(timeout_s);
-    wait_until(by, [&] {
+    wait_until(identity_by, [&] {
         return cli::triage_identity_done(
             ecuio_session_get_channel_identity(s, c, &m.identity), m.identity);
     });
@@ -101,8 +101,9 @@ int run_triage(const TriageArgs& args)
     }
     const uint32_t count = module_count(info);
     std::vector<cli::TriageModule> modules(count);
+    const auto identity_by = clock::now() + std::chrono::seconds(args.timeout_s);
     for (uint32_t c = 0; c < count && !g_interrupted.load(); ++c) {
-        read_module(session, c, args.timeout_s, modules[c]);
+        read_module(session, c, args.timeout_s, identity_by, modules[c]);
         cli::TriageModule& m = modules[c];
         m.rx_id = m.identity.rx_id != 0   ? m.identity.rx_id
                   : m.support.rx_id != 0  ? m.support.rx_id
