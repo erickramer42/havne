@@ -26,6 +26,8 @@
 int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
                                      int32_t out);
 
+bool ecuio_engine_clear_out(const ecuio_engine_channel& ch, int32_t out);
+
 void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
                        bool sent, int64_t now_us, int64_t start_us = -1);
 

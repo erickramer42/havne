@@ -376,6 +376,46 @@ TEST(SessionOperationTest, ACodeListIsNeverRecordedPastTheCausedCeiling)
     }
 }
 
+TEST(SessionOperationTest, AClearsAnswerNoRequestTakesIsLogged)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x7E8, 0x7E9};
+    const auto o = std::make_unique<session_run>();
+    o->out = true;
+    o->talk_at = 0;
+    o->sid = 0x14;
+    const struct {
+        uint32_t c;
+        Bytes b;
+        const char* line;
+        uint8_t functional = 0;
+    } rows[] = {
+        {1, {0x44}, "run closing  7E9  44  late: no request open"},
+        {0, {0x44}, "run closing  7E8  44  late: no request open"},
+        {1,
+         {0x7F, 0x14, 0x78},
+         "run closing  7E9  7F 14 78  late: no request open"},
+        {0, {0x54}, nullptr},
+        {0, {0x7F, 0x14, 0x78}, nullptr},
+        {1, {0x62, 0xF1, 0x90}, nullptr},
+        {1, {0x7F, 0x04}, nullptr},
+        {1, {0x44}, nullptr, 0x04},
+        {1, {0x44}, "run closing  7E9  44  late: no request open", 0x14},
+    };
+    for (const auto& row : rows) {
+        s->run_lines.count = 0;
+        o->functional_sent_us = row.functional != 0 ? 1 : 0;
+        late_clear_line(s.get(), *o, row.functional, row.c, row.b.data(),
+                        static_cast<uint32_t>(row.b.size()));
+        ASSERT_EQ(s->run_lines.count, row.line != nullptr ? 1u : 0u)
+            << row.c << " " << row.b.size();
+        if (row.line != nullptr) {
+            EXPECT_STREQ(s->run_lines.text[0], row.line);
+        }
+    }
+}
+
 TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
 {
     using namespace ecuio_operation;

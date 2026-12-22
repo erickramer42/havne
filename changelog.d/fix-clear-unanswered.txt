@@ -1,0 +1,2 @@
+### Fixed
+- A clear (`04` or `14`) that an operation sends to a module, in its close or for the codes it caused, and that the module answers late inside P2* (5.05 s) with no `78`, is now reported answered instead of unanswered; the next clear waits for it. A close now waits about 5 s longer for each module that stays silent. A clear's answer that no request takes is now written to the operation's log instead of being dropped. The app's Clear and `havne-cli clear` keep their 100 ms wait.
