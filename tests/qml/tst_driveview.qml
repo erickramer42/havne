@@ -78,6 +78,7 @@ DriveViewKit {
         const before = swipe.height
         verify(b.head.visible && b.tab.visible, "both show before")
         verify(!find(s.dash, "driveStatusLine").visible, "no line outside the view")
+        verify(waitForPolish(s.main), "the tool row is laid out before the tap")
         mouseClick(find(s.dash, "dashDrive"))
         verify(s.dash.drivePart.driving, "Drive enters")
         tryCompare(b.head, "visible", false, 2000, "the top bar goes")

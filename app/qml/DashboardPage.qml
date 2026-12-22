@@ -608,7 +608,7 @@ Page {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Theme.text
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontGlance
                 text: history.undoLine
             }
             Label {
@@ -616,7 +616,7 @@ Page {
                 objectName: "dashUndoLineKeys"
                 visible: root.editing && root.form === "desktop"
                 color: Theme.textDim
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontGlance
                 text: undoKey.nativeText + "  " + redoKey.nativeText
             }
             ThemedButton {

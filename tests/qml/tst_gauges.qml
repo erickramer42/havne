@@ -211,6 +211,21 @@ TestCase {
         compare(peak.text, "MAX  \u2014", "after Reset peaks")
     }
 
+    function test_aNarrowTileKeepsBothHoldsWholeBeforeAnythingElides() {
+        const g = createTemporaryObject(digitalC, testCase.parent, { width: 96 })
+        g.lowValue = 1.99
+        g.peakValue = 1.99
+        const low = find(g, "lowHold")
+        const peak = find(g, "peakHold")
+        const full = low.implicitWidth + peak.implicitWidth + 14
+        verify(full <= g.width, "roomy at first")
+        g.width = full - 4
+        compare(low.text, "MIN  " + g.format(1.99))
+        verify(!low.truncated && !peak.truncated, "the whole values show: " + low.width + " " + peak.width)
+        tryVerify(() => peak.x + peak.width <= g.width, 1000, "inside the tile")
+        verify(low.font.pixelSize < Theme.fontGlanceSmall, "the font stepped down first")
+    }
+
     Component { id: a11yAnalogC;   AnalogGauge { width: 300; height: 300 } }
     Component { id: a11yRingC;     RingGauge { width: 240; height: 220 } }
     Component { id: a11yBarC;      BarGauge { width: 300; height: 72 } }

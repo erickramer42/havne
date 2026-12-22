@@ -7,7 +7,7 @@ ThemedButton {
 
     readonly property bool shown: Theme.nightActive
     readonly property real rowHeight: 32
-    readonly property real dotSize: 10
+    readonly property real dotSize: Theme.compact ? 14 : 10
 
     compact: true
     checkable: true
@@ -41,7 +41,7 @@ ThemedButton {
             id: words
             anchors.verticalCenter: parent.verticalCenter
             text: control.text
-            font.pixelSize: Theme.fontCaption
+            font.pixelSize: Theme.fontGlance
             color: control.shown ? Theme.text : Theme.textDim
         }
     }

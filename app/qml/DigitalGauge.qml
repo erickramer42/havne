@@ -49,7 +49,7 @@ GaugeBase {
             width: parent.width
             text: gauge.label
             elide: Text.ElideRight
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontGlance
             font.weight: Font.DemiBold
             color: gauge.titleColor
         }
@@ -60,7 +60,7 @@ GaugeBase {
             visible: gauge.roomy && text !== ""
             text: gauge.description
             elide: Text.ElideRight
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontGlanceSmall
             color: Qt.alpha(Theme.textDim, 0.7)
         }
     }
@@ -147,8 +147,25 @@ GaugeBase {
         elide: Text.ElideRight
         visible: text !== ""
         text: gauge.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
         color: Qt.alpha(Theme.textDim, 0.8)
+    }
+
+    function holdText(tag, held) {
+        return "%1  %2".arg(tag).arg(isNaN(held) ? qsTr("\u2014") : gauge.format(held))
+    }
+
+    TextMetrics {
+        id: lowFull
+        font.pixelSize: Theme.fontGlanceSmall
+        font.features: Theme.valueFeatures
+        text: gauge.holdText(qsTr("MIN"), gauge.lowValue)
+    }
+    TextMetrics {
+        id: peakFull
+        font.pixelSize: Theme.fontGlanceSmall
+        font.features: Theme.valueFeatures
+        text: gauge.holdText(qsTr("MAX"), gauge.peakValue)
     }
 
     Row {
@@ -156,18 +173,23 @@ GaugeBase {
         objectName: "footer"
         visible: !gauge.brief
         anchors { left: parent.left; bottom: parent.bottom }
-        spacing: 14
+        readonly property bool roomy: lowFull.advanceWidth + peakFull.advanceWidth + 14 <= footer.parent.width
+        spacing: roomy ? 14 : 8
         component Hold: Text {
             textFormat: Text.PlainText
             required property string tag
             required property real held
-            text: "%1  %2".arg(tag).arg(isNaN(held) ? qsTr("—") : gauge.format(held))
-            font.pixelSize: 11
+            text: gauge.holdText(tag, held)
+            elide: Text.ElideRight
+            property Text other: null
+            width: Math.min(implicitWidth, Math.max(0, (footer.parent.width - footer.spacing) / 2,
+                                                    footer.parent.width - footer.spacing - (other ? other.implicitWidth : 0)))
+            font.pixelSize: footer.roomy ? Theme.fontGlanceSmall : Theme.fontGlanceSmall - 2
             font.features: Theme.valueFeatures
             color: Theme.textDim
             Accessible.ignored: true
         }
-        Hold { objectName: "lowHold"; tag: qsTr("MIN"); held: gauge.lowValue }
-        Hold { objectName: "peakHold"; tag: qsTr("MAX"); held: gauge.peakValue }
+        Hold { id: lowHold; objectName: "lowHold"; tag: qsTr("MIN"); held: gauge.lowValue; other: peakHold }
+        Hold { id: peakHold; objectName: "peakHold"; tag: qsTr("MAX"); held: gauge.peakValue; other: lowHold }
     }
 }

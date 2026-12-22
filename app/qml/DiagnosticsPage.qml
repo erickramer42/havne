@@ -545,7 +545,7 @@ Page {
                 objectName: "diagnosticsActions"
                 readonly property bool twoRows: headerGrid.twoRows
                 Layout.fillWidth: twoRows
-                columns: twoRows ? 2 : 3
+                columns: twoRows ? 2 : 4
                 columnSpacing: Theme.spacing
                 rowSpacing: Theme.spacing
                 ThemedButton {
@@ -581,6 +581,34 @@ Page {
                     Layout.column: actions.twoRows ? 1 : 2
                     Layout.fillWidth: actions.twoRows
                     onClicked: root.confirming = true
+                }
+                ThemedButton {
+                    id: copyTriage
+                    objectName: "copyTriage"
+                    visible: Bridge.connected
+                    enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    text: qsTr("Copy triage")
+                    Layout.row: actions.twoRows ? 2 : 0
+                    Layout.column: actions.twoRows ? 0 : 3
+                    Layout.columnSpan: actions.twoRows ? 2 : 1
+                    Layout.fillWidth: actions.twoRows
+                    onClicked: Bridge.requestTriage()
+                }
+                Connections {
+                    target: Bridge
+                    function onTriageTextReady(text) {
+                        triageBuffer.text = text
+                        triageBuffer.selectAll()
+                        triageBuffer.copy()
+                        triageBuffer.text = ""
+                    }
+                }
+                TextEdit {
+                    id: triageBuffer
+                    visible: false
+                    textFormat: TextEdit.PlainText
+                    Layout.preferredWidth: 0
+                    Layout.preferredHeight: 0
                 }
             }
         }

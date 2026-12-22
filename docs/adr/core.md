@@ -295,3 +295,5 @@ service.
 **Why:** One narrow read keeps the reads-only rule by construction and measures what the engine really does.
 Refused: building send and receive (no pacing, every service, per-transport framing); splitting in the UI (the CLI
 and Python need it too).
+
+**Note (2026-12-21), the car's answer:** through the VX in the default session, the test car's engine and transmission modules each took 2, 3, 4 and 6 DIDs in one 0x22 and answered one 62 with every DID echoed in order; an unsupported DID among three was passed over without a word and the rest still matched; nothing was refused. From the send to the end, the engine module took 2.0-6.9 ms for 2 DIDs, 10.8-12.9 for 3, 19.4-20.4 for 4 and 24.9 for 6; the transmission module 9.3-10.6, 9.6-9.8, 14.6-18.7 and 27.5-27.8. So a rotation that asks several DIDs a request may ask up to 6 a module through J2534 on these modules (3 through an ELM327), and must match each echo against the DIDs asked.

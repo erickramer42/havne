@@ -70,7 +70,7 @@ GaugeBase {
         Accessible.ignored: true
         anchors { left: parent.left; top: parent.top }
         text: gauge.label
-        font.pixelSize: 12
+        font.pixelSize: Theme.fontGlance
         font.weight: Font.DemiBold
         color: Theme.textDim
         elide: Text.ElideRight
@@ -90,7 +90,7 @@ GaugeBase {
         wrapMode: gauge.noteAlone ? Text.WordWrap : Text.NoWrap
         maximumLineCount: gauge.noteAlone ? 2 : 1
         text: gauge.noteAlone ? gauge.titledNote : gauge.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
         color: Qt.alpha(Theme.textDim, 0.7)
     }
 

@@ -2926,6 +2926,7 @@ FUNCTIONS = {
     'ecuio_session_operation_restore': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p, c_char_p]),  # operation.h
     'ecuio_session_operation_start': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p]),  # operation.h
     'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h
+    'ecuio_session_probe_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_read_diagnostics': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_read_diagnostics_channel': (c_int, [POINTER(ecuio_session_t), c_uint32]),  # core.h
     'ecuio_session_read_dids': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_read_t), POINTER(c_uint32)]),  # core.h
@@ -2992,6 +2993,7 @@ FUNCTIONS = {
     'ecuio_stream_received': (None, [POINTER(ecuio_stream_t), POINTER(c_uint8), c_uint32]),  # stream.h
     'ecuio_stream_register': (c_int, [c_char_p, POINTER(ecuio_stream_callbacks_t), POINTER(POINTER(ecuio_stream_t))]),  # stream.h
     'ecuio_stream_unregister': (c_int, [POINTER(ecuio_stream_t)]),  # stream.h
+    'ecuio_text_has_vin_shaped': (c_int, [c_char_p, c_size_t]),  # recording.h
     'ecuio_unlock_line': (c_int, [POINTER(ecuio_channel_conversation_t), c_uint32, c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_unregister_conditions_callback': (c_int, [POINTER(ecuio_session_t), ecuio_conditions_callback_t, c_void_p]),  # conditions.h
     'ecuio_unregister_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h

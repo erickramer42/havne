@@ -179,6 +179,27 @@ enhanced-codes
          module. Exit 1 when a module was not reached.
 ```
 
+## triage
+
+```text
+       havne-cli triage <uri> [--timeout <s>] [--text]
+```
+
+```text
+triage   tells whether each module is alive, as after another
+         tool's failed flash: reads only (identification, the
+         emissions reads, UDS 19, and one tester present 3E 00 to
+         a module none of them answered; no session change, no
+         clear, no write). One triage line a module: its state
+         (answering; bootloader, when it answers no default read
+         but the tester present or the session request, refuses
+         for its session, or refuses while peers hold U0100;
+         refusing; unprobed; not_answering), the reasons, its ids
+         and its codes. --text writes the same as a text to share
+         in a support thread, alone on standard output, never the
+         VIN or a serial. --timeout is seconds a wait (10).
+```
+
 ## dids
 
 ```text

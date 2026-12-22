@@ -65,6 +65,7 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 What leaves the program and what comes in: scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
+- Triage after another tool's failed flash, its shared text (0080)
 
 ## [j2534](j2534.md)
 

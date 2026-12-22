@@ -378,6 +378,8 @@ QtObject {
     readonly property var valueFeatures: ({ "tnum": 1 })
 
     readonly property int fontCaption:      12
+    readonly property int fontGlance:       mobile || compact ? 14 : 12
+    readonly property int fontGlanceSmall:  mobile || compact ? 13 : 11
     readonly property int fontBody:         14
     readonly property int fontEmphasis:     16
     readonly property int fontTitle:        20

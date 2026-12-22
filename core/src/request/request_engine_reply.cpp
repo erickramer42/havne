@@ -26,6 +26,7 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         ecuio_talk_sent(ch.talk, ch.key, sent, now_us);
     }
     ch.outstanding = sent ? r : ECUIO_ENGINE_NONE;
+    ch.out_before_rescan = false;
     ch.pending_capped = false;
     ch.pending_heard = false;
     const int64_t wait_us =
@@ -99,7 +100,10 @@ bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
     const int32_t out = ch.outstanding;
     const bool once = out == ECUIO_ENGINE_ONCE;
     const bool pack = out == ECUIO_ENGINE_PACK;
-    ecuio_engine_quiet_expired(e, c, pack ? ch.pack_count : 1u, now_us);
+    if (!ch.out_before_rescan) {
+        ecuio_engine_quiet_expired(e, c, pack ? ch.pack_count : 1u, now_us);
+    }
+    ch.out_before_rescan = false;
     ch.outstanding = ECUIO_ENGINE_NONE;
     ch.in_step = false;
     if (!once) {

@@ -25,7 +25,7 @@ GaugeBase {
         Accessible.ignored: true
         anchors { left: parent.left; verticalCenter: readout.verticalCenter }
         text: gauge.label
-        font.pixelSize: 12
+        font.pixelSize: Theme.fontGlance
         font.weight: Font.DemiBold
         color: gauge.titleColor
         elide: Text.ElideRight
@@ -46,7 +46,7 @@ GaugeBase {
         wrapMode: gauge.noteAlone ? Text.WordWrap : Text.NoWrap
         maximumLineCount: gauge.noteAlone ? 2 : 1
         text: gauge.noteAlone ? gauge.titledNote : gauge.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
         color: Qt.alpha(Theme.textDim, 0.7)
     }
     Row {
@@ -79,7 +79,7 @@ GaugeBase {
             visible: gauge.hasValue
             anchors.baseline: valueLabel.baseline
             text: gauge.unit
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontGlance
             color: Theme.textDim
         }
     }

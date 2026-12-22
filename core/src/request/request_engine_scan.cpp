@@ -211,6 +211,7 @@ void ecuio_engine_rescan(ecuio_request_engine* e)
         ecuio_engine_ask_again(e, c);
         ch.quiet_run = 0;
         ch.heard = false;
+        ch.out_before_rescan = ch.outstanding != ECUIO_ENGINE_NONE;
         ch.quiet = false;
         ch.quiet_settled = false;
         ch.check_due = false;

@@ -103,6 +103,8 @@ out. A scanned DID given up this way keeps 78 as its code, is not asked again in
 a flash) keeps its own bound. Why: a module that answered 78 every 5 s for hours held a DID scan on one DID until
 the scan's own ceiling.
 
+**Note (2026-12-21), J2534's defaults after T6's car runs:** the floor stays `J2534_GAP_US` 5 ms, and a pack's reply takes at most `J2534_PACK_FRAMES` (2) CAN frames without `?packframes=` (ADR-0039; `15` for no limit). Through the VX on the test car, `gap=0` gave single-frame DIDs 7.2% more (160.3 against 149.5 values a second) and an 1800 s soak ran with no timeout and none lost (154.6), but its last 5 minutes ran 6.9% over its first, past the 5% bar, and `obd2` packed lost 10% at `gap=0` (52.7 against 58.7 requests a second). Two-frame packs gave `obd2` 414.1 and 410.3 values a second on two visits against 390.2 and 392.2 with no limit (+6.1%, +4.6%), the worst signal's refresh P99/P50 1.4 to 1.6 against 1.9 to 2.0, no timeout and no `7F xx 21`. Why: the floor's gain is one shape's and its cost another's; the packs passed T6's bar (values a second at least the unlimited run's, P99/P50 at most 1.6) twice. The model gives the packs +1.9% on the car's PIDs and -7% with all of `obd2` supported, so a car that answers every PID is the case to watch. ELM327 and SocketCAN keep no limit: no car run measured them.
+
 ## ADR-0019: Sessions say what they run on, an info struct and the activity log's "Session:" line
 
 **Status:** Accepted. Amends ADR-0011's ioctl relay, which took an output capacity in-proc only.

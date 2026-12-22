@@ -89,8 +89,9 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
     ecuio_talk_request q;
     q.pdu = d.request.request;
     q.len = d.request.length;
-    q.echo = 1;
-    q.kind = ecuio_talk_kind::dids;
+    const bool probe = d.request.request[0] == 0x3E;
+    q.echo = probe ? 2 : 1;
+    q.kind = probe ? ecuio_talk_kind::probe : ecuio_talk_kind::dids;
     const ecuio_talk_offer offer = ecuio_engine_offer_talk(e, c, q, now_us);
     d.answer.state = ecuio_did_read_offer_state(offer);
     d.kept = false;

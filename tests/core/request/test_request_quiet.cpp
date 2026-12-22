@@ -191,3 +191,34 @@ TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
     }
     EXPECT_GE(keeps, 1);
 }
+
+TEST(RequestQuietTest, AWaitSentBeforeARescanCountsTowardNoRun)
+{
+    ecuio_request_engine e;
+    const uint32_t rx[2] = {0x7E8, 0x7E9};
+    ecuio_engine_init(&e, 2);
+    ASSERT_TRUE(
+        ecuio_engine_derive(&e, ecuio_obd2_signal_set(), rx, 2, nullptr));
+    int32_t row = -1;
+    for (uint32_t i = 0; i < e.count && row < 0; ++i) {
+        row = e.requests[i].channel == 0 ? static_cast<int32_t>(i) : -1;
+    }
+    ASSERT_GE(row, 0);
+    const ecuio_engine_channel& ch = e.chans[0];
+    int64_t now = 0;
+    const auto wait_out = [&] {
+        ecuio_engine_sent(&e, 0, row, true, now);
+        now = ch.deadline_us;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+    };
+
+    ecuio_engine_sent(&e, 0, row, true, now);
+    ecuio_engine_rescan(&e);
+    now = ch.deadline_us;
+    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+    EXPECT_EQ(ch.quiet_run, 0u);
+    wait_out();
+    EXPECT_FALSE(ch.quiet) << "one wait since the rescan";
+    wait_out();
+    EXPECT_TRUE(ch.quiet) << "two since it, never heard";
+}

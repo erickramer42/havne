@@ -658,7 +658,22 @@ GaugeCard {
         Layout.preferredHeight: Theme.touchTarget
         text: shownText
         inputMethodHints: Qt.ImhFormattedNumbersOnly
-        onEditingFinished: {
+        property real stepSize: NaN
+        readonly property bool stepped: (Theme.compact || panelCard.host.phoneForm) && cell !== null
+        readonly property real stepBy: {
+            if (isFinite(field.stepSize))
+                return field.stepSize
+            const u = cell ? cell.unit ?? "" : ""
+            const own = cell && cell.options ? cell.options : {}
+            const from = isFinite(own.from) ? own.from : panelCard.range.from
+            const to = isFinite(own.to) ? own.to : panelCard.range.to
+            const span = converted ? Math.abs(panelCard.host.shown(u, to) - panelCard.host.shown(u, from))
+                                   : Math.abs(to - from)
+            const raw = Math.max(span, 1) / 20
+            return Math.max(Math.pow(10, -field.places), Math.pow(10, Math.floor(Math.log10(raw))))
+        }
+        rightPadding: stepped ? 2 * Theme.touchTarget : 8
+        function commit() {
             const t = text.trim()
             if (t === "" && clearable) {
                 panelCard.host.editsPart.setOptions({ [option]: null })
@@ -668,6 +683,34 @@ GaugeCard {
                     panelCard.host.editsPart.setOptions({ [option]: converted ? panelCard.host.stored(cell.unit ?? "", v) : v })
             }
             text = Qt.binding(() => field.shownText)
+        }
+        function nudge(direction) {
+            const now = Number(text.trim())
+            const unset = value === null || value === undefined || isNaN(value)
+            const from = isFinite(now) && text.trim() !== "" ? now
+                       : converted ? panelCard.host.shown(cell.unit ?? "", unset ? panelCard.range.from : value)
+                                   : (unset ? 0 : value)
+            const next = Math.round((from + direction * stepBy) / stepBy * 1e6) / 1e6 * stepBy
+            text = panelCard.host.fieldText(next, places)
+            commit()
+        }
+        onEditingFinished: commit()
+        Row {
+            visible: field.stepped
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            Repeater {
+                model: [-1, 1]
+                delegate: ThemedButton {
+                    required property int modelData
+                    objectName: "step" + (modelData < 0 ? "Less_" : "More_") + field.objectName
+                    flat: true
+                    width: Theme.touchTarget
+                    height: parent.height
+                    text: modelData < 0 ? "\u2212" : "+"
+                    Accessible.name: modelData < 0 ? qsTr("Lower the value") : qsTr("Raise the value")
+                    onClicked: field.nudge(modelData)
+                }
+            }
         }
     }
 

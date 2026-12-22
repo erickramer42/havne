@@ -331,6 +331,13 @@ struct EnhancedCodesArgs {
 };
 int run_enhanced_codes(const EnhancedCodesArgs& args);
 int cmd_enhanced_codes(int argc, char** argv);
+struct TriageArgs {
+    const char* uri = nullptr;
+    uint64_t timeout_s = 10;
+    bool text = false;
+};
+int run_triage(const TriageArgs& args);
+int cmd_triage(int argc, char** argv);
 struct DidsArgs {
     const char* uri = nullptr;
     bool has_ecu = false;

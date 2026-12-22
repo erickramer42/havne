@@ -207,9 +207,10 @@ void print_car(const car_row& c)
     }
     const pacing::bench_result res = b.run();
     const double model = res.requests_per_s();
-    std::printf("%-32s %8.1f %8.1f %+7.1f%% %9.1f\n", c.shape.label, model,
-                c.car, 100.0 * (model - c.car) / c.car,
-                cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0);
+    std::printf("%-32s %8.1f %8.1f %+7.1f%% %9.1f %9.1f\n", c.shape.label,
+                model, c.car, 100.0 * (model - c.car) / c.car,
+                cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0,
+                res.values_per_s());
 }
 
 pacing::sim_timing replies_at(double p50_ms, double p99_ms)
@@ -254,14 +255,18 @@ void print_t6(const t6_row& r, int64_t seconds)
         model += m < r.summed ? v : 0.0;
         each += (m > 0 ? " " : "") + std::to_string(static_cast<int>(v));
     }
-    std::printf("%-32s %8.1f %8.1f %+7.1f%% %5llu  %s\n", r.label, model, r.car,
-                100.0 * (model - r.car) / r.car,
-                static_cast<unsigned long long>(res.timeouts), each.c_str());
+    std::printf("%-32s %8.1f %8.1f %+7.1f%% %5llu %5llu  %s\n", r.label, model,
+                r.car, 100.0 * (model - r.car) / r.car,
+                static_cast<unsigned long long>(res.timeouts),
+                static_cast<unsigned long long>(res.lost), each.c_str());
 }
 
 void print_t6_rows(int64_t seconds)
 {
     const pacing::adapter_model mx = pacing::elm327_bluetooth();
+    pacing::adapter_model unheld = vx_j2534();
+    unheld.hold = false;
+    unheld.lost_under_segments = true;
     const std::vector<module_spec> p2 = {{0x7E8, 41, 0}};
     const std::vector<module_spec> p3 = {
         {0x7E8, 41, 0}, {0x7E9, 41, 0}, {0x728, 2, 0}, {0x768, 2, 0}};
@@ -272,15 +277,51 @@ void print_t6_rows(int64_t seconds)
         {"P3-VX, the heavy pair", p3, vx_j2534(), -1, 2, 234.6},
         {"P3-VX, all four", p3, vx_j2534(), -1, 4, 352.5},
         {"S1-on, 9+3 two-frame DIDs", s1, vx_j2534(), -1, 2, 87.7},
+        {"S1-off, hold=0", s1, unheld, -1, 2, 86.6},
+        {"P4-VX, P2 at gap=0", p2, vx_j2534(), 0, 1, 154.6},
+        {"P4-MX, P2 at gap=0", p2, mx, 0, 1, 86.1},
         {"P2-MX", p2, mx, -1, 1, 42.6},
         {"P2-MX, gap=0", p2, mx, 0, 1, 85.6},
         {"P3-MX, all four", p3, mx, -1, 4, 41.2},
         {"K1, a 3-frame DID, MX+", {{0x7E8, 1, 14}}, mx, -1, 1, 12.6},
     };
-    std::printf("\n%-32s %8s %8s %8s %5s  %s\n", "T6 on the car (val/s)",
-                "model", "car", "off", "t/out", "each module");
+    std::printf("\n%-32s %8s %8s %8s %5s %5s  %s\n", "T6 on the car (val/s)",
+                "model", "car", "off", "t/out", "lost", "each module");
     for (const t6_row& r : rows) {
         print_t6(r, seconds);
+    }
+}
+
+void print_k1_periods()
+{
+    const modules set("pacing-t6-k1", {{0x7E8, 1, 17}});
+    std::printf("\n%-32s %8s %8s %8s %5s\n", "K1 at ?gap=, session 03", "model",
+                "car", "off", "t/out");
+    const std::pair<int64_t, double> rows[] = {
+        {2000, 4106.9}, {3000, 6207.5}, {4000, 8226.4}, {4500, 9235.0}};
+    for (const auto& [period_ms, car_ms] : rows) {
+        pacing::bench_config cfg;
+        cfg.profile = "uds-generic&did=7E8:D200";
+        cfg.sim_keys = std::string("profile=") + set.name() + "&sessions=1";
+        cfg.model = pacing::elm327_bluetooth();
+        cfg.timing = pacing::car_1118();
+        cfg.params.session = ECUIO_SESSION_EXTENDED;
+        cfg.params.gap_us = period_ms * 1000;
+        cfg.seconds = 60;
+        pacing::bench b(cfg);
+        std::string why;
+        const std::string label =
+            "the DID's P50 interval, gap=" + std::to_string(period_ms);
+        if (!set.ok() || !b.open(&why)) {
+            std::printf("%-32s refused: %s\n", label.c_str(), why.c_str());
+            continue;
+        }
+        const pacing::bench_result res = b.run();
+        const double model =
+            cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0;
+        std::printf("%-32s %8.1f %8.1f %+7.1f%% %5llu\n", label.c_str(), model,
+                    car_ms, 100.0 * (model - car_ms) / car_ms,
+                    static_cast<unsigned long long>(res.timeouts));
     }
 }
 } // namespace
@@ -292,6 +333,7 @@ int main(int argc, char** argv)
     const std::vector<uint8_t> car = pacing::test_car_pids();
     const pacing::adapter_model elm = pacing::vx_elm_mode();
     const pacing::adapter_model mx = pacing::elm327_bluetooth();
+    const auto whole = static_cast<uint8_t>(ECUIO_REQUEST_PACK_FRAMES_MAX);
     const std::vector<row> rows = {
         {"VX J2534, obd2 whole", vx_j2534(), -1, true, {}},
         {"VX J2534, obd2 whole, pack=0", vx_j2534(), -1, false, {}},
@@ -299,10 +341,10 @@ int main(int argc, char** argv)
         {"VX J2534, obd2 whole, gap=20", vx_j2534(), 20, true, {}},
         {"VX J2534, RPM, pack=0", vx_j2534(), -1, false, rpm},
         {"VX J2534, obd2, packframes=1", vx_j2534(), -1, true, {}, 1},
-        {"VX J2534, obd2, packframes=2", vx_j2534(), -1, true, {}, 2},
+        {"VX J2534, obd2, no limit", vx_j2534(), -1, true, {}, whole},
         {"VX J2534, the car", vx_j2534(), -1, true, {}, 0, car},
         {"VX J2534, the car, packframes=1", vx_j2534(), -1, true, {}, 1, car},
-        {"VX J2534, the car, packframes=2", vx_j2534(), -1, true, {}, 2, car},
+        {"VX J2534, the car, no limit", vx_j2534(), -1, true, {}, whole, car},
         {"SocketCAN, obd2 whole", socketcan(), -1, true, {}},
         {"SocketCAN, obd2, gap=0", socketcan(), 0, true, {}},
         {"MX+ ELM327, obd2 whole", pacing::elm327_bluetooth(), -1, true, {}},
@@ -338,24 +380,26 @@ int main(int argc, char** argv)
                                          id_of("MAF"),
                                          id_of("Timing Advance")};
     const std::vector<car_row> cars = {
-        {{"D1 VX, obd2", vx_j2534(), -1, true, {}, 0, car}, 58.7},
+        {{"D1 VX, obd2", vx_j2534(), -1, true, {}, whole, car}, 58.7},
         {{"D2 VX, obd2, pack=0", vx_j2534(), -1, false, {}, 0, car}, 140.8},
-        {{"D4 VX, obd2, gap=0", vx_j2534(), 0, true, {}, 0, car}, 52.7},
-        {{"D5 VX, obd2, gap=20", vx_j2534(), 20, true, {}, 0, car}, 48.2},
+        {{"D4 VX, obd2, gap=0", vx_j2534(), 0, true, {}, whole, car}, 52.7},
+        {{"D5 VX, obd2, gap=20", vx_j2534(), 20, true, {}, whole, car}, 48.2},
         {{"D6 VX, RPM, pack=0", vx_j2534(), -1, false, rpm, 0, car}, 140.3},
         {{"D7 VX, 8 signals, pack=0", vx_j2534(), -1, false, eight, 0, car},
          138.4},
         {{"D3 MX+, obd2", mx, -1, true, {}, 0, car}, 40.9},
         {{"D8 MX+, obd2, gap=0", mx, 0, true, {}, 0, car}, 41.9},
         {{"T6 VX ELM, obd2 (worst 318)", elm, -1, true, {}, 0, car}, 46.9},
-        {{"T6 VX J2534, obd2 (worst 311)", vx_j2534(), -1, true, {}, 0, car},
-         48.2},
+        {{"P1-VX, obd2", vx_j2534(), -1, true, {}, whole, car}, 57.9},
+        {{"P1-VX-pf2, obd2 (the default)", vx_j2534(), -1, true, {}, 0, car},
+         85.5},
     };
-    std::printf("\n%-32s %8s %8s %8s %9s\n", "the car's run", "model", "car",
-                "off", "worst ms");
+    std::printf("\n%-32s %8s %8s %8s %9s %9s\n", "the car's run (req/s)",
+                "model", "car", "off", "worst ms", "values/s");
     for (const car_row& c : cars) {
         print_car(c);
     }
     print_t6_rows(seconds);
+    print_k1_periods();
     return 0;
 }

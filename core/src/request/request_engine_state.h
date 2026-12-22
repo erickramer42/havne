@@ -288,6 +288,8 @@ struct ecuio_engine_channel {
     bool heard = false; /* a frame came from it since the start or a rescan */
     bool quiet = false; /* judged quiet (ecuio_engine_quiet_expired) */
     bool quiet_settled = false; /* items settled unasked while held */
+    // trap: a wait sent before a rescan that counted would quiet a module heard just before it
+    bool out_before_rescan = false;
     /* The one-shot: what goes out outside the rotation, one at a time,
      * whoever it's for (the walk's next bitmap, an identification item,
      * a scanned DID). identifying and scanning say it's taken; the walk

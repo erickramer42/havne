@@ -7,7 +7,7 @@ GaugeBase {
     id: gauge
 
     property int count: 15
-    property real ledSpacing: 8
+    property real ledSpacing: Theme.compact ? 4 : 8
 
     smoothingMs: 60   // shift lights must not lag the engine
 
@@ -78,7 +78,7 @@ GaugeBase {
         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
         visible: gauge.hasValue && gauge.stale && implicitWidth + 8 <= (gauge.width - lights.width) / 2
         text: gauge.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
         color: Qt.alpha(Theme.textDim, 0.8)
     }
 }

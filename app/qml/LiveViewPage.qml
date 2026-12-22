@@ -447,7 +447,7 @@ Page {
                 anchors.centerIn: parent
                 text: root.bannerText(Bridge.linkState, Bridge.errorEpisodes, Bridge.linkErrorCode)
                 color: Theme.linkColor(Bridge.linkState)
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontGlance
             }
         }
 
