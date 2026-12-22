@@ -363,6 +363,34 @@ DashEditKit {
         compare(storedText(page), DashboardBook.serialize(page.doc))
     }
 
+    function test_aPhoneStepsAnOptionWithoutTheKeyboard() {
+        const page = pageOf({}, docOf([cellOf("A", "analog")]))
+        page.startEditing()
+        press(find(page, "dashCell_0_0"))
+        const at = () => page.doc.pages[0].cells[0]
+        const from = find(page, "panelFrom")
+        verify(!find(page, "stepMore_panelFrom").visible, "no buttons beside a desktop's field")
+        Theme.compact = true
+        try {
+            const more = find(page, "stepMore_panelFrom")
+            const less = find(page, "stepLess_panelFrom")
+            verify(more.visible && less.visible, "a phone's field has a plus and a minus")
+            verify(waitForPolish(page.Window.window), "laid out")
+            verify(more.width >= 47.5 && more.height >= 47.5, "each is 48 wide and tall")
+            type(from, "500")
+            const step = from.stepBy
+            verify(step > 0, "a step")
+            mouseClick(more)
+            compare(at().options.from, 500 + step)
+            mouseClick(less)
+            mouseClick(less)
+            compare(at().options.from, 500 - step)
+            compare(from.text, page.fieldText(500 - step, from.places))
+        } finally {
+            Theme.compact = false
+        }
+    }
+
     function test_theCellsPanelSetsItsOptions() {
         const page = pageOf({}, docOf([cellOf("A", "analog"), cellOf("D", "digital"),
                                        cellOf("S", "shift-light")]))

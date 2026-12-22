@@ -8,6 +8,7 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QVariantMap>
+#include <QWindow>
 
 #include "bridge/bridgesingleton.h"
 #include "bridge/sessionbridge.h"
@@ -18,6 +19,7 @@ namespace {
 constexpr int SettleMs = 1500;
 constexpr int GiveUpMs = 30000;
 constexpr int DashboardPage = 1;
+constexpr int LivePage = 2;
 constexpr int DiagnosticsPage = 3;
 
 class ScreenGrab : public QObject
@@ -45,6 +47,14 @@ public:
             settle();
             return;
         }
+        const QSize size =
+            screengrab::sizeFrom(qEnvironmentVariable("HAVNE_GRAB_SIZE"));
+        if (size.isValid()) {
+            m_phone = true;
+            m_root->setProperty("testMobile", true);
+            m_root->setProperty("width", size.width());
+            m_root->setProperty("height", size.height());
+        }
         connect(m_bridge, &SessionBridge::connectResult, this,
                 [this](const QString&, const QString& error) {
                     if (!error.isEmpty()) {
@@ -65,7 +75,10 @@ private:
         if (m_request.screen == screengrab::Screen::Consent) {
             return m_root->setProperty("reviewScreen", demoConsent());
         }
-        const int page = m_request.screen == screengrab::Screen::Dashboard
+        using screengrab::Screen;
+        const int page = m_request.screen == Screen::Live ? LivePage
+                         : m_request.screen == Screen::Dashboard
+                                 || m_request.screen == Screen::Drive
                              ? DashboardPage
                              : DiagnosticsPage;
         if (!QMetaObject::invokeMethod(m_root, "gotoPage",
@@ -73,7 +86,39 @@ private:
             qWarning("screen grab: no gotoPage on the root");
             return false;
         }
+        if (m_phone) {
+            if (auto* dash = m_root->findChild<QQuickItem*>("dashboardPage")) {
+                dash->setProperty("form", QStringLiteral("phone"));
+            }
+        }
+        if (m_request.screen == Screen::Drive) {
+            QTimer::singleShot(500, this, [this] { enterDrive(); });
+        }
         return true;
+    }
+
+    void enterDrive()
+    {
+        const auto* page = m_root->findChild<QQuickItem*>("dashboardPage");
+        auto* drive = page == nullptr
+                          ? nullptr
+                          : page->property("drivePart").value<QObject*>();
+        if (drive == nullptr
+            || !QMetaObject::invokeMethod(drive, "enterDrive")) {
+            qWarning("screen grab: cannot enter drive");
+            return;
+        }
+        if (qEnvironmentVariable("HAVNE_GRAB_BARS") != QLatin1String("down")) {
+            drive->setProperty("barsUp", true);
+            drive->setProperty("barsHeld", true);
+        }
+        const QSize size =
+            screengrab::sizeFrom(qEnvironmentVariable("HAVNE_GRAB_SIZE"));
+        if (size.isValid()) {
+            m_root->setProperty("visibility", static_cast<int>(QWindow::Windowed));
+            m_root->setProperty("width", size.width());
+            m_root->setProperty("height", size.height());
+        }
     }
 
     bool shown() const
@@ -150,6 +195,7 @@ private:
     QObject* m_root;
     SessionBridge* m_bridge;
     screengrab::Request m_request;
+    bool m_phone = false;
     bool m_settling = false;
     bool m_done = false;
 };

@@ -317,6 +317,6 @@ GaugeCard {
         wrapMode: Text.WordWrap
         text: qsTr("a gauge this version of Havne doesn't have")
         color: Theme.textDim
-        font.pixelSize: Theme.fontCaption
+        font.pixelSize: Theme.fontGlance
     }
 }

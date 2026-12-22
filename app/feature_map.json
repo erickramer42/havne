@@ -443,6 +443,11 @@
    "objectName": "panelRemove"
   },
   {
+   "name": "Lower or raise a value",
+   "type": "ThemedButton",
+   "file": "DashCellPanel.qml"
+  },
+  {
    "name": "Start log",
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
@@ -484,6 +489,13 @@
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
    "objectName": "driveResetPeaks"
+  },
+  {
+   "name": "Exit",
+   "type": "ThemedButton",
+   "file": "DashDriveStatus.qml",
+   "objectName": "driveExitChip",
+   "id": "exitChip"
   },
   {
    "name": "+",
@@ -1159,6 +1171,12 @@
    "objectName": "operationClose"
   },
   {
+   "name": "Pane choice",
+   "type": "PlainMenuItem",
+   "file": "PaneMenu.qml",
+   "objectName": "paneChoice_*"
+  },
+  {
    "name": "Decode choice",
    "type": "PlainComboBox",
    "file": "RecordingAbout.qml",
@@ -1491,12 +1509,6 @@
    "type": "ThemedButton",
    "file": "RecordingsPage.qml",
    "objectName": "cancelOpen"
-  },
-  {
-   "name": "Pane choice",
-   "type": "PlainMenuItem",
-   "file": "PaneMenu.qml",
-   "objectName": "paneChoice_*"
   },
   {
    "name": "Zoom to span",

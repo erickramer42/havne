@@ -18,7 +18,7 @@ Item {
     TextMetrics {
         id: noteMetrics
         text: base.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
     }
     function noteTakesLine(titleWidth, room) {
         return !hasValue && shownNote !== "" && room - titleWidth - 10 < noteMetrics.advanceWidth

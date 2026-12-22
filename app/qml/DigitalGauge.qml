@@ -49,7 +49,7 @@ GaugeBase {
             width: parent.width
             text: gauge.label
             elide: Text.ElideRight
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontGlance
             font.weight: Font.DemiBold
             color: gauge.titleColor
         }
@@ -60,7 +60,7 @@ GaugeBase {
             visible: gauge.roomy && text !== ""
             text: gauge.description
             elide: Text.ElideRight
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontGlanceSmall
             color: Qt.alpha(Theme.textDim, 0.7)
         }
     }
@@ -147,7 +147,7 @@ GaugeBase {
         elide: Text.ElideRight
         visible: text !== ""
         text: gauge.shownNote
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontGlanceSmall
         color: Qt.alpha(Theme.textDim, 0.8)
     }
 
@@ -162,7 +162,7 @@ GaugeBase {
             required property string tag
             required property real held
             text: "%1  %2".arg(tag).arg(isNaN(held) ? qsTr("—") : gauge.format(held))
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontGlanceSmall
             font.features: Theme.valueFeatures
             color: Theme.textDim
             Accessible.ignored: true
