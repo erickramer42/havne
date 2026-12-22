@@ -93,13 +93,14 @@ uint32_t longest_reply(const char* query, uint32_t* packed)
 TEST(J2534PackTest, EveryReplyFitsTheLimitThroughTheFake)
 {
     uint32_t packed = 0;
-    EXPECT_GT(longest_reply("", &packed), 7u) << "six PIDs span frames";
+    EXPECT_GT(longest_reply("&packframes=15", &packed), 13u)
+        << "six PIDs span three frames";
     EXPECT_GT(packed, 0u);
     packed = 0;
     EXPECT_LE(longest_reply("&packframes=1", &packed), 7u);
     EXPECT_GT(packed, 0u) << "packs still go out";
     packed = 0;
-    const uint32_t two = longest_reply("&packframes=2", &packed);
+    const uint32_t two = longest_reply("", &packed);
     EXPECT_GT(two, 7u);
-    EXPECT_LE(two, 13u) << "a First Frame and one Consecutive Frame";
+    EXPECT_LE(two, 13u) << "two frames by default";
 }

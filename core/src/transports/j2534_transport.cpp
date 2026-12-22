@@ -561,6 +561,10 @@ ecuio_status_t j2534_attach(ecuio_session_t* session, const char* uri,
     if (params.req.gap_us < 0) {
         params.req.gap_us = J2534_GAP_US;
     }
+    if (params.req.pack_frames == 0 && params.req.pack && params.req.probe &&
+        !params.req.has_poll) {
+        params.req.pack_frames = J2534_PACK_FRAMES;
+    }
     ecuio_j2534_device_t dev = {};
     st = resolve_uri(uri, &dev);
     if (st != ECUIO_OK) {

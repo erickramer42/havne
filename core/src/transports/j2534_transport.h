@@ -47,6 +47,8 @@ constexpr uint32_t J2534_READ_SLICE_MS = 10;
  * set the pace and the floor only keeps an instant answer from spinning. */
 constexpr int64_t J2534_GAP_US = 5000;
 
+constexpr uint8_t J2534_PACK_FRAMES = 2;
+
 /* The request engine's timing is in request_engine.h; the link-health
  * rules, their quiet run and the failure backoff in link_health.h. */
 

@@ -123,7 +123,9 @@ pacing::bench_config the_car(pacing::adapter_model model)
 TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
 {
     near_the_car(car_run(the_car(pacing::elm327_bluetooth())), 40.9, 0.05);
-    const pacing::bench_result j2534 = car_run(the_car({}));
+    pacing::bench_config unlimited = the_car({});
+    unlimited.params.pack_frames = ECUIO_REQUEST_PACK_FRAMES_MAX;
+    const pacing::bench_result j2534 = car_run(unlimited);
     near_the_car(j2534, 58.7);
     const pacing::bench_result elm = car_run(the_car(pacing::vx_elm_mode()));
     near_the_car(elm, 46.9);
