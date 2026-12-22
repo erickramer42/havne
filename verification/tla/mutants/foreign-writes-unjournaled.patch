@@ -1,0 +1,13 @@
+expect: JournalCoversPartWrite FlashRecoveryForeign
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -258,7 +258,7 @@
+                  pin |-> None, w |-> 0, out |-> FALSE, conf |-> FALSE]
+        IN /\ disk' = j
+           /\ run' = [Fresh(FALSE, file.img, 0, N,
+-                           [j EXCEPT !.st = "writing"]) EXCEPT
++                           j) EXCEPT
+                      !.at = "id", !.foreign = TRUE]
+     /\ jw' = IdleWriter
+     /\ runs' = runs + 1

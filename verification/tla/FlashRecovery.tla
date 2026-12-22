@@ -2,7 +2,7 @@
 EXTENDS Naturals
 
 CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
-          RogueJournal, Faulty
+          RogueJournal, Faulty, Foreign, LabelHonest
 
 \* Action to code (ADR-0068; files in core/src). Connect: a session's
 \* start; hold is the session's part_written, set at a held end
@@ -56,6 +56,23 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* run.erased and run.wrote are ECUIO_OPERATION_CHECK_ERASED and _WROTE
 \* (request_operation_view.h checks_of), latched in operation_flash.h
 \* flash_positive at an erase's and a block's positive answer.
+\* The module another tool left (ADR-0081, a design: StartForeign and the
+\* "id" step map to no function yet). Foreign TRUE starts with memory
+\* part-written and no journal. ecu is what the run cannot know: truth,
+\* whether the plan's map lists the module's hardware; answers, whether the
+\* module answers a binding identifier, before the plan's session or in
+\* its bootloader; source, what the plan declares for a module that
+\* answers none ("read": nothing; "label": an id a person confirms).
+\* run.typed is the id the person gave, as the map judges it. LabelHonest
+\* TRUE holds it to the module's own label. A write-class request of any
+\* run to a module the map doesn't list may reach any address (prot), the
+\* map being another module's. A first flash reads its identifiers before
+\* its session and sends nothing where none is answered at a listed value
+\* (FlashSequence's UnmatchedFirstSendsNothing), so StartFlash is offered
+\* only there. A journal's conf says its id was a person's word: a run
+\* over it passes the "id" step again. soiled: a run of ours changed the
+\* memory. Not modeled: the ignition cycle asked before the entry, a map
+\* picked among several, the file's marks.
 
 Img == {"O", "A", "B"}
 PlanImg == "A"
@@ -64,7 +81,7 @@ None == "none"
 
 NoJournal == [st |-> "none", img |-> None, kind |-> None, src |-> None,
               hash |-> None, stamp |-> 0, pin |-> None, w |-> 0,
-              out |-> FALSE]
+              out |-> FALSE, conf |-> FALSE]
 
 IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             chosen |-> 0, done |-> 0, at |-> "done", floor |-> FALSE,
@@ -73,17 +90,20 @@ IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
             next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
             jhash |-> None, jfail |-> FALSE, erased |-> FALSE,
-            wrote |-> FALSE]
+            wrote |-> FALSE, foreign |-> FALSE, id |-> None,
+            typed |-> None]
 
 IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
                before |-> NoJournal, hasBefore |-> FALSE]
 
 VARIABLES head, mem, disk, file, sess, hold, run, jw, runs, edits,
-          atHandWrong, touched, stampKept, prot, wireOut, helper
+          atHandWrong, touched, stampKept, prot, wireOut, helper, ecu,
+          soiled
 
 vars == <<head, mem, disk, file, sess, hold, run, jw, runs, edits,
-          atHandWrong, touched, stampKept, prot, wireOut, helper>>
-mapped == <<prot, wireOut, helper>>
+          atHandWrong, touched, stampKept, prot, wireOut, helper, ecu,
+          soiled>>
+mapped == <<prot, wireOut, helper, ecu, soiled>>
 
 Settled(m) == \E v \in Img : \A i \in Sectors : m[i] = v
 Whole(m, x) == \A i \in Sectors : m[i] = x
@@ -99,7 +119,7 @@ Clean == ~Faulty /\ run.rec
 Written == run.result = "written"
 FlashWhole == Written /\ run.ph = "finish"
 GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
-WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+WrittenEnd == IF run.rec \/ run.foreign THEN "RECOVERED" ELSE "WRITTEN"
 Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
              !.jfail = jw.failed, !.erased = run.erased,
              !.wrote = run.wrote]
@@ -109,10 +129,19 @@ AtHand(j) ==
     ELSE IF j.src = "F" THEN file.img # "gone" /\ file.stamp = j.stamp
     ELSE TRUE
 
+ForeignMems == {[i \in Sectors |-> IF i = 1 THEN "P" ELSE "O"],
+                [i \in Sectors |-> "E"]}
+
 Init ==
     /\ head \in BOOLEAN
     /\ stampKept \in BOOLEAN
-    /\ mem = [i \in Sectors |-> "O"]
+    /\ mem \in IF Foreign THEN ForeignMems ELSE {[i \in Sectors |-> "O"]}
+    /\ ecu \in IF Foreign
+               THEN [truth : {"listed", "unlisted"}, answers : BOOLEAN,
+                     source : {"read", "label"}]
+               ELSE {[truth |-> "listed", answers |-> TRUE,
+                      source |-> "read"]}
+    /\ soiled = FALSE
     /\ disk = NoJournal
     /\ file \in [img : Img, stamp : {0}]
     /\ sess = "closed"
@@ -172,9 +201,10 @@ Close ==
     /\ hold' = FALSE
     /\ mem' \in InFlight
     /\ touched' = (touched \/ mem' # mem)
+    /\ soiled' = (soiled \/ (Foreign /\ mem' # mem))
     /\ helper' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, file, runs, edits,
-                   atHandWrong>>
+                   atHandWrong, ecu>>
 
 FlashSources ==
     {[kind |-> "plan", img |-> PlanImg, src |-> "copy", hash |-> None,
@@ -188,7 +218,8 @@ FlashSources ==
 
 Fresh(rec, x, base, chosen, next) ==
     [IdleRun EXCEPT !.ph = "run", !.rec = rec, !.img = x, !.base = base,
-     !.chosen = chosen, !.at = "hdl",
+     !.chosen = chosen, !.at = IF rec /\ next.conf THEN "id" ELSE "hdl",
+     !.foreign = rec /\ next.conf,
      !.due = TRUE, !.next = next]
 
 StartFlash ==
@@ -197,10 +228,11 @@ StartFlash ==
     /\ ~hold
     /\ disk.st # "writing"
     /\ runs < MaxRuns
+    /\ Foreign => (ecu.answers /\ ecu.truth = "listed")
     /\ \E s \in FlashSources :
         LET j == [st |-> "ready", img |-> s.img, kind |-> s.kind,
                   src |-> s.src, hash |-> s.hash, stamp |-> s.stamp,
-                  pin |-> s.pin, w |-> 0, out |-> FALSE]
+                  pin |-> s.pin, w |-> 0, out |-> FALSE, conf |-> FALSE]
         IN /\ disk' = j
            /\ run' = Fresh(FALSE, s.img, 0, N, [j EXCEPT !.st = "writing"])
     /\ jw' = IdleWriter
@@ -208,7 +240,32 @@ StartFlash ==
     /\ touched' = FALSE
     /\ helper' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, hold, edits,
-                   atHandWrong>>
+                   atHandWrong, ecu, soiled>>
+
+Typed == IF LabelHonest THEN {None, ecu.truth}
+         ELSE {None, "listed", "unlisted"}
+
+ForeignOffered == Foreign /\ disk.st # "writing"
+
+StartForeign ==
+    /\ sess = "open"
+    /\ run.ph \in {"idle", "ended"}
+    /\ ForeignOffered
+    /\ runs < MaxRuns
+    /\ file.img # "gone"
+    /\ LET j == [st |-> "ready", img |-> file.img, kind |-> "restore",
+                 src |-> "F", hash |-> file.img, stamp |-> file.stamp,
+                 pin |-> None, w |-> 0, out |-> FALSE, conf |-> FALSE]
+       IN /\ disk' = j
+          /\ run' = [Fresh(FALSE, file.img, 0, N,
+                           [j EXCEPT !.st = "writing"]) EXCEPT
+                     !.at = "id", !.foreign = TRUE]
+    /\ jw' = IdleWriter
+    /\ runs' = runs + 1
+    /\ touched' = FALSE
+    /\ helper' = FALSE
+    /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, hold, edits,
+                   atHandWrong, ecu, soiled>>
 
 Retarget(x, src) ==
     [disk EXCEPT !.img = x, !.kind = "restore", !.src = src, !.hash = x,
@@ -297,7 +354,7 @@ StartRecovery ==
     /\ helper' = FALSE
     /\ hold' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, edits,
-                   atHandWrong>>
+                   atHandWrong, ecu, soiled>>
 
 JournalPost ==
     /\ Working
@@ -334,6 +391,9 @@ Flush ==
     /\ UNCHANGED <<mapped, head, stampKept, mem, file, sess, hold, run, runs, edits,
                    atHandWrong, touched>>
 
+WriteClass == {"hdl", "hstart", "erase", "open", "block"}
+WrongMap == ecu.truth = "unlisted" /\ run.at \in WriteClass
+
 Offer ==
     /\ Working
     /\ run.at # "done"
@@ -347,18 +407,33 @@ Offer ==
                                        !.sent = @ \/ Moves]
                \/ ~Clean /\ run' = Stop(passed, "fail")
     /\ wireOut' = (wireOut \/ (run.out /\ Moves))
-    /\ prot' = IF run.out /\ run.at = "erase" THEN "E" ELSE prot
+    /\ prot' = IF (run.out /\ run.at = "erase") \/ WrongMap THEN "E"
+               ELSE prot
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
-                   atHandWrong, touched, helper>>
+                   atHandWrong, touched, helper, ecu, soiled>>
 
 Cancelled(r) ==
     IF r.canceled /\ r.at # "done" THEN Stop(r, "canceled") ELSE r
 
+IdSettles(t) ==
+    IF ecu.answers THEN ecu.truth = "listed"
+    ELSE ecu.source = "label" /\ t = "listed"
+
 Positive ==
     LET s == Cur
         r == [run EXCEPT !.asked = FALSE, !.floor = @ \/ Moves]
-    IN CASE run.at = "hdl" ->
+    IN CASE run.at = "id" ->
+              /\ mem' = mem
+              /\ \E t \in IF Clean THEN Typed \ {None} ELSE Typed :
+                  run' = IF IdSettles(t)
+                         THEN Cancelled([r EXCEPT !.at = "hdl", !.typed = t,
+                                         !.id = IF ecu.answers THEN "read"
+                                                ELSE "confirmed",
+                                         !.next = [@ EXCEPT
+                                                   !.conf = ~ecu.answers]])
+                         ELSE Stop(r, "unmatched")
+         [] run.at = "hdl" ->
               /\ mem' = mem
               /\ run' = Cancelled([r EXCEPT !.at = "hstart"])
          [] run.at = "hstart" ->
@@ -421,8 +496,9 @@ Answer ==
           /\ helper' = helper
        \/ ~Clean /\ Silent /\ helper' = helper
     /\ touched' = (touched \/ mem' # mem)
+    /\ soiled' = (soiled \/ (Foreign /\ mem' # mem))
     /\ UNCHANGED <<prot, wireOut, head, stampKept, disk, file, sess, hold, jw,
-                   runs, edits, atHandWrong>>
+                   runs, edits, atHandWrong, ecu>>
 
 Cancel ==
     /\ Working
@@ -511,7 +587,8 @@ Worker ==
     \/ FinishEnd
 
 Next ==
-    \/ Connect \/ Close \/ StartFlash \/ StartRecovery \/ Worker
+    \/ Connect \/ Close \/ StartFlash \/ StartRecovery \/ StartForeign
+    \/ Worker
     \/ Cancel \/ EditFile \/ SameStampEdit
     \/ RefuseOutside \/ PlanChanged
 
@@ -539,7 +616,7 @@ SendsJournaledImages ==
         => disk.st = "writing" /\ disk.img = run.img
 
 JournalCoversPartWrite ==
-    /\ ~Settled(mem) => disk.st = "writing"
+    /\ (~Settled(mem) /\ (soiled \/ ~Foreign)) => disk.st = "writing"
     /\ disk.st = "writing" => \A i \in 1..disk.w : mem[i] = disk.img
 
 WrittenEndsDone ==
@@ -560,6 +637,21 @@ HoldBit == Live /\ run.gate = "passed"
 ClearBitCloseIsClean == (Live /\ ~HoldBit) => (FlashWhole \/ ~PastFloor)
 
 NoProtectedWrite == prot = "O"
+
+IdSettledBeforeWrite ==
+    (run.foreign /\ run.ph = "run" /\ run.at \in WriteClass) =>
+        \/ run.id = "read" /\ ecu.answers /\ ecu.truth = "listed"
+        \/ /\ run.id = "confirmed" /\ ~ecu.answers
+           /\ ecu.source = "label" /\ run.typed = "listed"
+
+ProtectedButForLabel ==
+    prot # "O" =>
+        ~ecu.answers /\ ecu.source = "label" /\ ecu.truth = "unlisted"
+
+NeverLockedOut ==
+    (~Settled(mem) /\ sess = "open" /\ ~Live /\ runs < MaxRuns
+     /\ file.img # "gone")
+        => ENABLED (StartRecovery \/ StartForeign)
 
 WireInMap == ~wireOut
 

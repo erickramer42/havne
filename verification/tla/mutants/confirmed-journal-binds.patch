@@ -1,0 +1,13 @@
+expect: IdSettledBeforeWrite FlashRecoveryForeign
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -218,7 +218,7 @@
+ 
+ Fresh(rec, x, base, chosen, next) ==
+     [IdleRun EXCEPT !.ph = "run", !.rec = rec, !.img = x, !.base = base,
+-     !.chosen = chosen, !.at = IF rec /\ next.conf THEN "id" ELSE "hdl",
++     !.chosen = chosen, !.at = "hdl",
+      !.foreign = rec /\ next.conf,
+      !.due = TRUE, !.next = next]
+ 

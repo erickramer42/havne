@@ -8,6 +8,6 @@ expect: WrittenEndsDone FlashRecovery
  FlashWhole == Written /\ run.ph = "finish"
 -GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
 +GoesBack == run.rec /\ ~run.floor /\ ~run.sent
- WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+ WrittenEnd == IF run.rec \/ run.foreign THEN "RECOVERED" ELSE "WRITTEN"
  Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
               !.jfail = jw.failed]

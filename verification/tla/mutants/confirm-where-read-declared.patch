@@ -1,0 +1,13 @@
+expect: IdSettledBeforeWrite FlashRecoveryForeign
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -418,7 +418,7 @@
+ 
+ IdSettles(t) ==
+     IF ecu.answers THEN ecu.truth = "listed"
+-    ELSE ecu.source = "label" /\ t = "listed"
++    ELSE t = "listed"
+ 
+ Positive ==
+     LET s == Cur
