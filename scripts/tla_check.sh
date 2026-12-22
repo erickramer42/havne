@@ -20,10 +20,45 @@ for arg in "$@"; do
 done
 [ "$shard" -le "$shards" ] || { echo "tla_check: shard $shard of $shards" >&2; exit 2; }
 
-item=0
+cost() {
+    case $1 in
+        FlashSequence) echo 478 ;;
+        FlashSequenceRoutine) echo 193 ;;
+        FlashRecovery) echo 115 ;;
+        FlashRecoveryForeign) echo 83 ;;
+        whole-goes-back) echo 66 ;;
+        reset-before-check) echo 43 ;;
+        FlashSequenceSplitBoot) echo 40 ;;
+        FlashRecoveryLive) echo 38 ;;
+        check-ends-unread | read-back-unjudged) echo 36 ;;
+        FlashSequenceLive) echo 27 ;;
+        FlashRecoveryForeignLive | journal-wait-forever) echo 22 ;;
+        FlashRecoveryForeignLabel) echo 20 ;;
+        FlashRecoveryLiveClean) echo 19 ;;
+        keyoff-two-polls) echo 12 ;;
+        burst-after-unlock) echo 11 ;;
+        *) echo 3 ;;
+    esac
+}
+
+own=" "
+deal() {
+    local load=() i best c name
+    for ((i = 0; i < shards; i++)); do load[i]=0; done
+    while read -r c name; do
+        best=0
+        for ((i = 1; i < shards; i++)); do
+            if [ "${load[i]}" -lt "${load[best]}" ]; then best=$i; fi
+        done
+        load[best]=$((load[best] + c))
+        if [ "$best" -eq $((shard - 1)) ]; then own="$own$name "; fi
+    done < <(for n in "$@"; do echo "$(cost "$n") $n"; done | LC_ALL=C sort -k1,1nr -k2,2)
+    return 0
+}
+
 mine() {
-    item=$((item + 1))
-    [ $(((item - 1) % shards)) -eq $((shard - 1)) ]
+    case $own in *" $1 "*) return 0 ;; esac
+    return 1
 }
 
 sha_of() {
@@ -70,11 +105,18 @@ copy_spec() {
     done
 }
 
+names=()
+for path in "$spec"/*.cfg; do names+=("$(basename "$path" .cfg)"); done
+if [ "$mutants" = 1 ]; then
+    for patch in "$spec"/mutants/*.patch; do names+=("$(basename "$patch" .patch)"); done
+fi
+deal "${names[@]}"
+
 failed=0
 copy_spec "$work/spec"
 for path in "$spec"/*.cfg; do
-    mine || continue
     cfg=$(basename "$path" .cfg)
+    mine "$cfg" || continue
     tr -d '\r' < "$path" > "$work/spec/$cfg.cfg"
     start=$SECONDS
     tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out" "$(module_of "$cfg")"
@@ -92,8 +134,8 @@ done
 
 if [ "$mutants" = 1 ]; then
     for patch in "$spec"/mutants/*.patch; do
-        mine || continue
         name=$(basename "$patch" .patch)
+        mine "$name" || continue
         read -r _ property cfg < <(head -n 1 "$patch" | tr -d '\r')
         dir=$work/mutant-$name
         copy_spec "$dir"

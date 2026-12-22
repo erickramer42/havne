@@ -44,7 +44,7 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* has a routine or not (rtn); CloseRoutine FALSE leaves every routine out
 \* (FlashSequence.cfg, for its two runs' size), FlashSequenceRoutine.cfg
 \* and FlashSequenceLive.cfg take both kinds of plan. Deliver: the module
-\* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
+\* (sim_flash.h). Tests: tests/core/operation/test_flash_sequence.cpp.
 \* A flash's helper (the kernel flash): "hdl" and "start" are its download
 \* and start, operation_run.h settle and take_helper with
 \* operation_kernel_read.h helper_take, held by memory_gate.h wire_ok,

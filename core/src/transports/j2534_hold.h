@@ -2,7 +2,6 @@
 //             J2534 worker's hold, pure and header-only: no clock, no I/O
 //             and no platform headers, so it builds and is tested on every
 //             platform and the pacing bench calls it as the worker does
-// Testing: UNIT: J2534HoldTest (test_obd2, tests/test_j2534_hold*.cpp)
 //
 // Known Issue #42: through the OBDX Pro VX a module's Single Frame reply
 // is lost while another module's segmented reply comes in, though the
