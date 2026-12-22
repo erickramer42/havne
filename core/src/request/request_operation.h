@@ -227,16 +227,24 @@ inline void late_clear_line(ecuio_session_t* s, const session_run& o,
     if (line == nullptr) {
         return;
     }
-    char hex[12] = {};
-    for (uint32_t i = 0; i < len && i < 3; ++i) {
-        std::snprintf(hex + (i == 0 ? 0 : 3 * i - 1), 4,
-                      i == 0 ? "%02X" : " %02X",
-                      static_cast<unsigned>(bytes[i]));
+    const size_t size = sizeof s->run_lines.text[0];
+    const char* const stage = o.clear_by_codes ? "codes" : "closing";
+    const unsigned rx = module_rx_of(s, c);
+    const unsigned b0 = bytes[0];
+    const unsigned b1 = len > 1 ? bytes[1] : 0u;
+    const unsigned b2 = len > 2 ? bytes[2] : 0u;
+    if (len == 1) {
+        std::snprintf(line, size, "run %s  %X  %02X  late: no request open",
+                      stage, rx, b0);
+    } else if (len == 2) {
+        std::snprintf(line, size,
+                      "run %s  %X  %02X %02X  late: no request open", stage, rx,
+                      b0, b1);
+    } else {
+        std::snprintf(line, size,
+                      "run %s  %X  %02X %02X %02X  late: no request open",
+                      stage, rx, b0, b1, b2);
     }
-    std::snprintf(line, sizeof s->run_lines.text[0],
-                  "run %s  %X  %s  late: no request open",
-                  o.clear_by_codes ? "codes" : "closing",
-                  static_cast<unsigned>(module_rx_of(s, c)), hex);
 }
 
 /* After the engine took a frame on channel c */
