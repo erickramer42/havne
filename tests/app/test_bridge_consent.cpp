@@ -550,7 +550,7 @@ TEST(BridgeTest, ASocketCanCarLinkWaitsForConsent)
               static_cast<qint64>(text.size()));
     f.close();
     SessionBridge bridge;
-    const QStringList profiles = bridge.importPlugin(QUrl::fromLocalFile(path))
+    const QStringList profiles = bridge.readImport(QUrl::fromLocalFile(path))
                                      .value(QStringLiteral("profiles"))
                                      .toStringList();
     ASSERT_FALSE(profiles.isEmpty());

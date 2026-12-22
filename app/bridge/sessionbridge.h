@@ -308,28 +308,12 @@ public:
     // copy. Both refuse, with words, an id a session decodes with. Each
     // logs one line.
     Q_INVOKABLE QVariantList plugins();
-    Q_INVOKABLE QVariantMap importPlugin(const QUrl& url);
     Q_INVOKABLE QVariantMap removePlugin(const QString& sha);
     // The variants the plugins propose for a car (ADR-0052):
     // the VIN typed, or with "" the session's, which stays here (ADR-0027);
     // { sha256, id, name, variant, profile } each, none
     // without a VIN. A proposal only: the user picks
     Q_INVOKABLE QVariantList pluginMatches(const QString& typedVin) const;
-    // One store (ADR-0064): every import ends in the plugin store.
-    // readImport reads the file at url as importPlugin does, once, and
-    // tells its kind by its first key: { ok, words, kind }; a byte-order
-    // mark before the text is passed by. A package ("plugin") goes in at
-    // once, importPlugin's result with it (updated: the version of the
-    // user's own plugin it updated in place; replacedProfiles: the
-    // profiles of the version it took the place of). A signal file
-    // ("signals") is held as the one pending import, nothing kept: name,
-    // id (the plugin id a wrap gives it) and variant (the id a variant
-    // made from it takes) say what it would be. An OBDb set ("obdb") is
-    // held too, for previewObdbImport, whose report comes first: it
-    // converts the held bytes as previewObdb converts a file's, as often
-    // as the year or the name is changed. Words never name the path.
-    // Each logs one line. only, when given ("signals", Replace's read),
-    // refuses a file of any other kind with nothing kept or held
     Q_INVOKABLE QVariantMap readImport(const QUrl& url,
                                        const QString& only = QString());
     Q_INVOKABLE QVariantMap previewObdbImport(int modelYear,

@@ -212,8 +212,6 @@ public:
     qint64 readAtMs(uint32_t id) const;
     // What turns readAtMs into the wall clock's ms since the epoch, now
     qint64 wallOffsetMs() const;
-    // readAtMs on the wall clock; -1 for no row or no value yet
-    qint64 lastReadMs(uint32_t id) const;
 
     // The signals core reports their ECU doesn't support
     // (ecuio_session_get_unsupported_signals, ADR-0039): those

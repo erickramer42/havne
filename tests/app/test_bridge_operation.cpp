@@ -140,8 +140,7 @@ struct Running {
             return false;
         }
         f.close();
-        const QVariantMap entry =
-            bridge.importPlugin(QUrl::fromLocalFile(path));
+        const QVariantMap entry = bridge.readImport(QUrl::fromLocalFile(path));
         if (!entry.value(QStringLiteral("ok")).toBool()) {
             ADD_FAILURE() << entry.value(QStringLiteral("words"))
                                  .toString()

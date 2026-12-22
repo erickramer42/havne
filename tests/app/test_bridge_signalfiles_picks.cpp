@@ -9,13 +9,11 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
         const QUrl missing = QUrl::fromLocalFile(
             from.path() + QStringLiteral("/missing-extras.json"));
         SessionBridge bridge;
-        for (const QVariantMap& r :
-             {bridge.readImport(missing), bridge.importPlugin(missing)}) {
-            EXPECT_FALSE(isOk(r));
-            const QString words = r.value(QStringLiteral("words")).toString();
-            EXPECT_EQ(words.toStdString(), "Couldn't read the file");
-            EXPECT_FALSE(words.contains(QStringLiteral("missing")));
-        }
+        const QVariantMap r = bridge.readImport(missing);
+        EXPECT_FALSE(isOk(r));
+        const QString words = r.value(QStringLiteral("words")).toString();
+        EXPECT_EQ(words.toStdString(), "Couldn't read the file");
+        EXPECT_FALSE(words.contains(QStringLiteral("missing")));
     }
     {
         ScratchDir dir;

@@ -69,27 +69,6 @@ static QString pluginImportLine(const QVariantMap& result)
                      .arg(name, updated, version, profiles);
 }
 
-QVariantMap SessionBridge::importPlugin(const QUrl& url)
-{
-    // A picked file opens through openPicked: Android's content:// by the content resolver
-    QFile file;
-    QVariantMap result;
-    if (!openPicked(file, pathOfUrl(url), QIODevice::ReadOnly)) {
-        result = {{QStringLiteral("ok"), false},
-                  {QStringLiteral("words"),
-                   QStringLiteral("Couldn't read the file")}};
-    } else if (file.size() > static_cast<qint64>(ECUIO_PLUGIN_PACKAGE_MAX)) {
-        result = {{QStringLiteral("ok"), false},
-                  {QStringLiteral("words"),
-                   QStringLiteral("The file is over %1 MiB, a plugin's most")
-                       .arg(ECUIO_PLUGIN_PACKAGE_MAX / (1024 * 1024))}};
-    } else {
-        result = m_pluginStore.import(file.read(ECUIO_PLUGIN_PACKAGE_MAX + 1));
-    }
-    emit logMessage(pluginImportLine(result));
-    return result;
-}
-
 QVariantMap SessionBridge::removePlugin(const QString& sha)
 {
     const QVariantMap result = m_pluginStore.remove(sha);
