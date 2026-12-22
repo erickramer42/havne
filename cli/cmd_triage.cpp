@@ -38,10 +38,8 @@ void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
 {
     const auto by = clock::now() + std::chrono::seconds(timeout_s);
     wait_until(by, [&] {
-        return ecuio_session_get_channel_identity(s, c, &m.identity) !=
-                   ECUIO_OK ||
-               (m.identity.flags & ECUIO_IDENTITY_COMPLETE) != 0 ||
-               m.identity.items > 0;
+        return cli::triage_identity_done(
+            ecuio_session_get_channel_identity(s, c, &m.identity), m.identity);
     });
     wait_until(by, [&] {
         return ecuio_session_get_channel_diagnostics(s, c, &m.diagnostics) !=

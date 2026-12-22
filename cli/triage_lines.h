@@ -39,6 +39,12 @@ struct TriageWord {
     std::vector<std::string> reasons;
 };
 
+inline bool triage_identity_done(ecuio_status_t got,
+                                 const ecuio_channel_identity_t& id)
+{
+    return got != ECUIO_OK || (id.flags & ECUIO_IDENTITY_COMPLETE) != 0;
+}
+
 inline bool triage_lost_code(uint32_t two_bytes)
 {
     return two_bytes >= 0xC100 && two_bytes <= 0xC2FF;
