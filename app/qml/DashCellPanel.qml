@@ -659,13 +659,16 @@ GaugeCard {
         text: shownText
         inputMethodHints: Qt.ImhFormattedNumbersOnly
         property real stepSize: NaN
-        readonly property bool stepped: Theme.compact && cell !== null
+        readonly property bool stepped: (Theme.compact || panelCard.host.phoneForm) && cell !== null
         readonly property real stepBy: {
             if (isFinite(field.stepSize))
                 return field.stepSize
             const u = cell ? cell.unit ?? "" : ""
-            const span = converted ? Math.abs(panelCard.host.shown(u, panelCard.range.to) - panelCard.host.shown(u, panelCard.range.from))
-                                   : Math.abs(panelCard.range.to - panelCard.range.from)
+            const own = cell && cell.options ? cell.options : {}
+            const from = isFinite(own.from) ? own.from : panelCard.range.from
+            const to = isFinite(own.to) ? own.to : panelCard.range.to
+            const span = converted ? Math.abs(panelCard.host.shown(u, to) - panelCard.host.shown(u, from))
+                                   : Math.abs(to - from)
             const raw = Math.max(span, 1) / 20
             return Math.max(Math.pow(10, -field.places), Math.pow(10, Math.floor(Math.log10(raw))))
         }

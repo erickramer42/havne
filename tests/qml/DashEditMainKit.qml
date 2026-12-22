@@ -391,6 +391,9 @@ DashEditKit {
             warn.nudge(1)
             const base = page.range ? page.range.from : DashboardEdit.defaultRange("").from
             compare(at().options.warnBelow, base + warn.stepBy, "an unset zone starts from the range's low end")
+            type(from, "0")
+            type(find(page, "panelTo"), "10000")
+            compare(warn.stepBy, 100, "a step is a twentieth of the cell's own range")
         } finally {
             Theme.compact = false
         }

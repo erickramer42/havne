@@ -85,6 +85,7 @@ SwipeView {
                 }
             }
             contentWidth: width
+            topMargin: swipe.host.driveStatusItem.chipOverhang
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
             ScrollBar.vertical: ScrollBar {

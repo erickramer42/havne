@@ -39,14 +39,6 @@ public:
                          qPrintable(QFileInfo(m_request.file).baseName()));
             }
         });
-        if (m_request.screen == Screen::Connect) {
-            if (!QMetaObject::invokeMethod(m_root, "openConnect")) {
-                qWarning("screen grab: no openConnect on the root");
-                return;
-            }
-            settle();
-            return;
-        }
         const QSize size =
             screengrab::sizeFrom(qEnvironmentVariable("HAVNE_GRAB_SIZE"));
         if (size.isValid()) {
@@ -54,6 +46,14 @@ public:
             m_root->setProperty("testMobile", true);
             m_root->setProperty("width", size.width());
             m_root->setProperty("height", size.height());
+        }
+        if (m_request.screen == Screen::Connect) {
+            if (!QMetaObject::invokeMethod(m_root, "openConnect")) {
+                qWarning("screen grab: no openConnect on the root");
+                return;
+            }
+            settle();
+            return;
         }
         connect(m_bridge, &SessionBridge::connectResult, this,
                 [this](const QString&, const QString& error) {
