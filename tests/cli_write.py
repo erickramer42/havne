@@ -280,14 +280,15 @@ def restore_case(c):
     return None
 
 
-SLOW = {"ECUIO_FAKE_PENDING": "1", "ECUIO_FAKE_REPLY_DELAY_MS": "300"}
+PACED = {"ECUIO_FAKE_PENDING": "1", "ECUIO_FAKE_REPLY_DELAY_MS": "300"}
+SLOW = dict(PACED, ECUIO_FAKE_SLOW_UNTIL="3602")
 
 
 def changed_file(c, command, extra):
     with tempfile.TemporaryFile() as err:
         p = subprocess.Popen([c.cli] + c.args(command, extra),
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=err, text=True, env=c.env(env_extra=SLOW))
+                             stderr=err, text=True, env=c.env(env_extra=PACED))
         rows = []
         for line in p.stdout:
             rows.append(json.loads(line))
@@ -441,7 +442,8 @@ def keyoff_flash(c, at):
         env_extra={"ECUIO_FAKE_KEY_OFF_MS": "3000",
                    "ECUIO_FAKE_RESET_SILENT_MS": "150",
                    "HAVNE_CLI_DUMP_CANCEL_AT": at,
-                   **(SLOW if at == "writing" else {})})
+                   **(dict(PACED, ECUIO_FAKE_SLOW_UNTIL="3602:2")
+                      if at == "writing" else {})})
 
 
 def keyoff_words_case(c):

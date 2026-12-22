@@ -13,7 +13,8 @@ SIM_VIN = "ZZZFAKE11M0000001"
 
 def run(cli, args, want=0):
     started = time.monotonic()
-    done = subprocess.run([cli] + args, capture_output=True)
+    done = subprocess.run([cli] + args, capture_output=True,
+                          env=dict(os.environ, HAVNE_CLI_HEALTH_QUIET_MS="200"))
     took = time.monotonic() - started
     out = done.stdout.decode("utf-8")
     lines = [json.loads(l) for l in out.splitlines()]

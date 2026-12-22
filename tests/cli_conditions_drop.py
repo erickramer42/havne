@@ -20,6 +20,7 @@ except ImportError:
 
 COUNT = 1250
 SECONDS = 150
+TICK_MS = 10
 STALL_AT_FRAMES = 1000
 STALL_MAX_S = 25.0
 POLL_S = 0.05
@@ -102,7 +103,8 @@ def main():
         named = condition_file(scratch)
         root = os.path.join(scratch, "recordings")
         os.mkdir(root)
-        env = dict(os.environ, HAVNE_CLI_RING_BYTES="1")
+        env = dict(os.environ, HAVNE_CLI_RING_BYTES="1",
+                   ECUIO_MOCK_INTERVAL_MS=str(TICK_MS))
         pipe_cut = fcntl is not None and hasattr(fcntl, "F_SETPIPE_SZ")
         ours = theirs = None
         if os.name == "posix" and not pipe_cut:

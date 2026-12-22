@@ -47,6 +47,8 @@ inline unsigned long g_writes_since_connect = 0;
 inline long long g_last_written_us = 0;
 inline long long g_keyoff_from_us = -1;
 inline long long g_reset_at_us = -1;
+inline bool g_slow_over = false;
+inline unsigned long g_slow_ends_seen = 0;
 
 inline char g_last_error[ECUIO_PT_TEXT_LEN] = "fake_j2534: no error";
 
