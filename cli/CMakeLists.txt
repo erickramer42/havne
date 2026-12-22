@@ -30,7 +30,7 @@ add_executable(havne-cli
     sim/cmd_sim.cpp
     cmd_play.cpp
     clear/cmd_small.cpp
-    cmd_enhanced_codes.cpp cmd_dids.cpp)
+    cmd_enhanced_codes.cpp cmd_dids.cpp cmd_triage.cpp)
 
 find_package(Threads REQUIRED)
 target_link_libraries(havne-cli PRIVATE ecuio-core Threads::Threads)

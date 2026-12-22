@@ -386,3 +386,18 @@ ecuio_scrub_frames(size_t count, ecuio_scrub_frame_callback_t get,
     }
     return rc;
 }
+
+extern "C" int ecuio_text_has_vin_shaped(const char* text, size_t length)
+{
+    if (text == nullptr) {
+        return 0;
+    }
+    try {
+        const scrub::values none;
+        scrub::check c(none);
+        c.feed(reinterpret_cast<const uint8_t*>(text), length);
+        return c.finish() != 0 ? 1 : 0;
+    } catch (const std::bad_alloc&) {
+        return 1;
+    }
+}

@@ -709,6 +709,7 @@ public:
     // second file: nothing was sent, and the first holds their reports
     Q_INVOKABLE void clearDiagnosticsMoving();
     Q_INVOKABLE QString clearModuleCodes(int channel);
+    Q_INVOKABLE void requestTriage();
     // No word on a moving vehicle: clearMoving empties, nothing more sent
     Q_INVOKABLE void cancelClearMoving();
     QStringList clearMoving() const;
@@ -779,6 +780,7 @@ signals:
     void pickGaugesChanged();
     void diagnosticsChanged();
     void readingCodesChanged();
+    void triageTextReady(const QString& text);
     void clearMovingChanged();
     void refusedUnnamedChanged();
     void readingOnceChanged();

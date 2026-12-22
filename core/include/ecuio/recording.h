@@ -1504,6 +1504,8 @@ ecuio_status_t ecuio_scrub_frames(size_t count,
                                   const ecuio_signal_set_t* set, uint32_t flags,
                                   uint8_t* keep, ecuio_export_report_t* report);
 
+int ecuio_text_has_vin_shaped(const char* text, size_t length);
+
 /* One frames.csv row as ecuio_recording_read_frames hands it on: the
  * frame (timestamp_us the row's session time, bytes past data_length
  * zero) and the row's host_us. Nonzero stops the read. Called on the

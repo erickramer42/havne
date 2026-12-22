@@ -770,6 +770,13 @@
    "id": "clearCodes"
   },
   {
+   "name": "Copy triage",
+   "type": "ThemedButton",
+   "file": "DiagnosticsPage.qml",
+   "objectName": "copyTriage",
+   "id": "copyTriage"
+  },
+  {
    "name": "Connect…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
@@ -1159,6 +1166,12 @@
    "objectName": "operationClose"
   },
   {
+   "name": "Pane choice",
+   "type": "PlainMenuItem",
+   "file": "PaneMenu.qml",
+   "objectName": "paneChoice_*"
+  },
+  {
    "name": "Decode choice",
    "type": "PlainComboBox",
    "file": "RecordingAbout.qml",
@@ -1491,12 +1504,6 @@
    "type": "ThemedButton",
    "file": "RecordingsPage.qml",
    "objectName": "cancelOpen"
-  },
-  {
-   "name": "Pane choice",
-   "type": "PlainMenuItem",
-   "file": "PaneMenu.qml",
-   "objectName": "paneChoice_*"
   },
   {
    "name": "Zoom to span",

@@ -229,3 +229,32 @@ TEST(DidSplitTest, ATieIsAmbiguousAndNoSplitIsUnmatched)
     const ecuio_did_answer_t bare = split_of({0xF186}, {0x62, 0xF1, 0x86});
     EXPECT_EQ(bare.flags, ECUIO_DID_ANSWER_UNMATCHED) << "a record is a byte";
 }
+
+TEST(DidReadTest, AProbeTakesTheSlotAsOneTesterPresentAndSplitsNothing)
+{
+    uint32_t id = 0;
+    EXPECT_EQ(ecuio_session_probe_module(nullptr, 0, &id),
+              ECUIO_ERR_NULL_ARGUMENT);
+    Started m;
+    EXPECT_EQ(ecuio_session_probe_module(m.s, 99, &id),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    ASSERT_EQ(ecuio_session_probe_module(m.s, 0, &id), ECUIO_OK)
+        << ecuio_last_error_detail();
+    auto a = std::make_unique<ecuio_did_answer_t>();
+    const auto end =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    do {
+        ASSERT_EQ(ecuio_session_get_did_answer(m.s, a.get()), ECUIO_OK);
+        if (a->state != ECUIO_DID_READ_WAITING) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    } while (std::chrono::steady_clock::now() < end);
+    EXPECT_EQ(a->read_id, id);
+    EXPECT_EQ(a->state, ECUIO_DID_READ_UNANSWERED)
+        << "the mock's engine knows no 3E; the sim's answers it "
+           "(CliTriageTest)";
+    EXPECT_EQ(a->asked_count, 0u);
+    EXPECT_EQ(answer_to(m.s, {0xF186}).state, ECUIO_DID_READ_ANSWERED)
+        << "the slot serves the next read";
+}

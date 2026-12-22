@@ -1495,6 +1495,10 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
 ecuio_status_t ecuio_session_get_did_answer(const ecuio_session_t* session,
                                             ecuio_did_answer_t* out_answer);
 
+ecuio_status_t ecuio_session_probe_module(ecuio_session_t* session,
+                                          uint32_t channel,
+                                          uint32_t* out_read_id);
+
 #define ECUIO_MODULE_CLEAR_ALL           0x00FFFFFFu
 
 typedef struct ecuio_module_clear {

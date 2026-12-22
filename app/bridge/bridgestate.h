@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -35,6 +36,8 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+
+struct TriageRun;
 
 // SessionBridge's data members and the helper types they use, apart from
 // the few its constructor initializes. No moc: nothing here is a signal,
@@ -209,6 +212,7 @@ struct BridgeState
     // owns the session it tears down, and m_disconnecting is written
     // only on the GUI thread (in disconnectSession and its completion).
     std::thread m_disconnectThread;
+    std::shared_ptr<TriageRun> m_triage;
     bool m_disconnecting = false;
     int m_linkErrorCode = ECUIO_OK;
     uint32_t m_errorEpisodes = 0;
