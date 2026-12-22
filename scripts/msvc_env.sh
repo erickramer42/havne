@@ -13,6 +13,12 @@ else
     vswhere="$(printenv 'ProgramFiles(x86)')/Microsoft Visual Studio/Installer/vswhere.exe"
     vs=$("$vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 \
         -property installationPath 2>/dev/null | tr -d '\r')
+    if [ -z "$vs" ]; then
+        found=$(ls -d "$(printenv 'ProgramFiles(x86)')"/Microsoft\ Visual\ Studio/*/*/VC/Auxiliary/Build/"$bat" \
+            "$(printenv ProgramFiles)"/Microsoft\ Visual\ Studio/*/*/VC/Auxiliary/Build/"$bat" 2>/dev/null \
+            | awk '{ print ($0 ~ /Visual Studio\/[0-9][0-9]\// ? "3" : "2") $0 }' | sort -r | head -n 1 | cut -c2-)
+        [ -z "$found" ] || vs=${found%/VC/Auxiliary/Build/*}
+    fi
 fi
 vcvars="$vs/VC/Auxiliary/Build/$bat"
 [ -f "$vcvars" ] || { echo "msvc_env: no $bat under '$vs' (set HAVNE_VS_DIR)" >&2; exit 1; }
