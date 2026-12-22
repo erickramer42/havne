@@ -1,7 +1,7 @@
 # App decisions
 
-The app's views and profiles: vehicles, the analysis log, dashboards, night mode, the drive view, the viewer's
-panes and car-sized profiles.
+The app's views and profiles: vehicles, the analysis log, dashboards, night mode, the drive view, car-sized
+profiles, the screen-grab hook and the navigation.
 
 ## ADR-0027: Vehicle profiles, a named vehicle remembers its connection, its plotted signals and its recordings' name
 
@@ -204,38 +204,6 @@ accidental, iOS has no back, Android's Back differs by navigation mode, and the 
 **Why:** Tap-to-exit drops the view on a stray touch, swipes collide with scrolling and Android's shade, Back is
 Android only. Reopening in the view at launch shows a dark empty page in a garage. A drive page of its own
 would double what a user edits.
-
-## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics
-
-**Status:** Accepted.
-
-**Context:** One plot with each trace on its own scale reads for a glance, not analysis: no axis, no span
-statistics. Analysts read stacked panes on one time axis and a span between two cursors. The reader answers from
-per-second summaries, and the CLI must print what the viewer computes.
-
-**Decision:**
-- Section 1: each trace is drawn in the pane of its unit (one quantity shares a pane through core's imperial
-  table), panes stacked in order of first appearance, each with a y-axis of 2 to 4 round ticks and the unit at
-  the top, range padded 5 %. At most 4 panes (3 on an upright phone), at least 72 px each; past a limit the
-  lowest-ranked units fold into one "mixed" pane with per-trace scales and no axis. Value labels stay at the
-  right. A user range (Ctrl+wheel, axis drag, pinch) lasts while the recording is open; a double-tap on the
-  axis resets. Markers, findings and stretches span every pane. Live keeps one pane.
-- Section 2: a tap places cursor A at the nearest sample of the first plotted signal; a long press or
-  Shift+click places B. Handles drag and snap to a sample at release; the earlier cursor reads as A.
-- Section 3: `ecuio_recording_stats` fills per signal over the closed span `[t0_us, t1_us]`: `samples`, `first`
-  and `last` (the value in force at each end), `lowest`, `highest` with their first times, `mean` (arithmetic,
-  to match a spreadsheet's AVERAGE over the wide CSV; NaN left out). Text signals give counts only.
-  `ecuio_recording_step` finds the next or previous sample. Change and rate are formed by front ends. The
-  per-second summary carries a sum, so a span reads raw rows only for its two partial seconds (memory 40 bytes
-  per number signal per second). Core gives values as recorded; the app converts for display.
-- Section 5: the app asks on a pool task. `havne-cli view --span A:B` adds `stats` lines; Python has
-  `Recording.stats` and `.step`.
-- Section 6, Live's pause: a drag on Live's chart snapshots each plotted signal's history and pauses only the
-  chart (session, Dashboard and rows go on). A "Live" button, Space, or a drag past the snapshot's end resumes.
-  Live, a disconnect, a unit change, a new signal set or leaving the page drops the snapshot.
-
-**Why:** Refused: several y-axes on one plot, user-assigned panes, cursors fixed at the edges, a mean from raw
-rows (slow on a phone), a time-weighted mean (disagrees with the analyst's sheet) and a pause that records.
 
 ## ADR-0065: A car-sized profile: a set defines many signals, a session asks few, and a vehicle's plugins are read together
 

@@ -1,6 +1,6 @@
-# Export and import decisions
+# Viewing, export and import decisions
 
-What leaves a recording (scrubbed by construction, as pcapng, CSV or a folder, or a health report) and what enters one (candump and CSV).
+How a recording is viewed (the viewer's panes), what leaves it (scrubbed by construction, as pcapng, CSV or a folder, or a health report) and what enters one (candump and CSV).
 
 ## ADR-0054: Exports and imports: scrubbed by construction, PCAP out, candump and CSV in
 
@@ -117,3 +117,35 @@ its own journaled flash (ADR-0072), so the first help is a scan that says which 
 default session refuses; 3E 00 is the least such request and changes nothing. Costs: a module whose
 bootloader ignores 3E 00 and every read reads `not_answering`; a module that answers nothing in any session
 is beyond any read.
+
+## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics
+
+**Status:** Accepted.
+
+**Context:** One plot with each trace on its own scale reads for a glance, not analysis: no axis, no span
+statistics. Analysts read stacked panes on one time axis and a span between two cursors. The reader answers from
+per-second summaries, and the CLI must print what the viewer computes.
+
+**Decision:**
+- Section 1: each trace is drawn in the pane of its unit (one quantity shares a pane through core's imperial
+  table), panes stacked in order of first appearance, each with a y-axis of 2 to 4 round ticks and the unit at
+  the top, range padded 5 %. At most 4 panes (3 on an upright phone), at least 72 px each; past a limit the
+  lowest-ranked units fold into one "mixed" pane with per-trace scales and no axis. Value labels stay at the
+  right. A user range (Ctrl+wheel, axis drag, pinch) lasts while the recording is open; a double-tap on the
+  axis resets. Markers, findings and stretches span every pane. Live keeps one pane.
+- Section 2: a tap places cursor A at the nearest sample of the first plotted signal; a long press or
+  Shift+click places B. Handles drag and snap to a sample at release; the earlier cursor reads as A.
+- Section 3: `ecuio_recording_stats` fills per signal over the closed span `[t0_us, t1_us]`: `samples`, `first`
+  and `last` (the value in force at each end), `lowest`, `highest` with their first times, `mean` (arithmetic,
+  to match a spreadsheet's AVERAGE over the wide CSV; NaN left out). Text signals give counts only.
+  `ecuio_recording_step` finds the next or previous sample. Change and rate are formed by front ends. The
+  per-second summary carries a sum, so a span reads raw rows only for its two partial seconds (memory 40 bytes
+  per number signal per second). Core gives values as recorded; the app converts for display.
+- Section 5: the app asks on a pool task. `havne-cli view --span A:B` adds `stats` lines; Python has
+  `Recording.stats` and `.step`.
+- Section 6, Live's pause: a drag on Live's chart snapshots each plotted signal's history and pauses only the
+  chart (session, Dashboard and rows go on). A "Live" button, Space, or a drag past the snapshot's end resumes.
+  Live, a disconnect, a unit change, a new signal set or leaving the page drops the snapshot.
+
+**Why:** Refused: several y-axes on one plot, user-assigned panes, cursors fixed at the edges, a mean from raw
+rows (slow on a phone), a time-weighted mean (disagrees with the analyst's sheet) and a pause that records.
