@@ -692,11 +692,6 @@ CASE_ROW(key_goes, a_key_goes_ahead_of_the_walk_and_a_plain_talk_behind_it,
     EXPECT_EQ(std::count(sent.begin(), sent.end(), kKeep), 0);
 }
 
-TEST(KeyWindowTest, AKeyGoesAheadOfTheWalkAndAPlainTalkBehindIt)
-{
-    CASE_ROWS_RUN(key_goes);
-}
-
 CASE_ROW(nothing_goes, a_window_holds_the_channel_with_no_session_too,
          no_fixture)
 {
@@ -721,6 +716,9 @@ CASE_ROW(nothing_goes, a_window_holds_the_channel_with_no_session_too,
 TEST(KeyWindowTest, NothingGoesBetweenASeedAndItsKey)
 {
     CASE_ROWS_RUN(nothing_goes);
+    {
+        CASE_ROWS_RUN(key_goes);
+    }
 }
 
 CASE_ROW(seed_stands, a_seed_stands_behind_a_session_entry_that_is_due,

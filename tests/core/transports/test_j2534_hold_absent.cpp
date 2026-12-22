@@ -101,6 +101,53 @@ Count run(const Shape& s, int64_t until_us = 3000 * kMs)
     return out;
 }
 
+struct BesideUnanswered {
+    Bus b;
+    BesideUnanswered(uint32_t long_rows,
+                     std::function<bool(unsigned, int64_t)> answers)
+    {
+        EXPECT_TRUE(ecuio_engine_init(&b.e, 2));
+        b.e.gap_us = 5 * kMs;
+        for (uint32_t c = 0; c < 2; ++c) {
+            for (uint32_t k = 0; k < (c == 0 ? long_rows : 8u); ++k) {
+                add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c == 0);
+            }
+        }
+        b.lose = true;
+        Bus* bus = &b;
+        b.reply_of = [bus, answers](uint32_t c, const ecuio_request& q) {
+            if (c == 0) {
+                return did_reply(q, 17);
+            }
+            return answers(q.bytes[2], bus->now) ? did_reply(q, 2) : Bytes{};
+        };
+        b.until(20000 * kMs);
+    }
+
+    int64_t long_rows_interval() const
+    {
+        std::vector<std::vector<int64_t>> at(256);
+        for (const Exchange& x : b.exchanges) {
+            if (x.c == 0 && x.sent_us >= 5000 * kMs) {
+                at[x.bytes[2]].push_back(x.sent_us);
+            }
+        }
+        std::vector<int64_t> medians;
+        for (const std::vector<int64_t>& t : at) {
+            std::vector<int64_t> gaps;
+            for (size_t i = 1; i < t.size(); ++i) {
+                gaps.push_back(t[i] - t[i - 1]);
+            }
+            if (!gaps.empty()) {
+                std::sort(gaps.begin(), gaps.end());
+                medians.push_back(gaps[gaps.size() / 2]);
+            }
+        }
+        std::sort(medians.begin(), medians.end());
+        return medians.empty() ? INT64_MAX : medians[medians.size() / 2];
+    }
+};
+
 } // namespace
 
 TEST(J2534HoldTest, AbsentModulesHoldNoOne)
@@ -160,132 +207,82 @@ TEST(J2534HoldTest, AbsentModulesHoldNoOne)
         EXPECT_FALSE(woken_after(20, 19));
         EXPECT_TRUE(woken_after(20, 20));
     }
-}
-
-namespace {
-struct BesideUnanswered {
-    Bus b;
-    BesideUnanswered(uint32_t long_rows,
-                     std::function<bool(unsigned, int64_t)> answers)
     {
-        EXPECT_TRUE(ecuio_engine_init(&b.e, 2));
+        Bus b;
+        ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
         b.e.gap_us = 5 * kMs;
-        for (uint32_t c = 0; c < 2; ++c) {
-            for (uint32_t k = 0; k < (c == 0 ? long_rows : 8u); ++k) {
-                add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c == 0);
-            }
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x00}));
+        for (uint8_t k = 0; k < 4; ++k) {
+            ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1F, k}));
         }
-        b.lose = true;
-        Bus* bus = &b;
-        b.reply_of = [bus, answers](uint32_t c, const ecuio_request& q) {
-            if (c == 0) {
-                return did_reply(q, 17);
-            }
-            return answers(q.bytes[2], bus->now) ? did_reply(q, 2) : Bytes{};
+        b.reply_of = [](uint32_t c, const ecuio_request& q) {
+            return c == 0 ? did_reply(q, 2) : Bytes{};
         };
-        b.until(20000 * kMs);
+        b.hold.heard = 2u;
+        b.e.chans[1].heard = true;
+        b.until(ECUIO_ENGINE_QUIET_SILENCE_US * 3 / 4);
+        ASSERT_FALSE(b.e.chans[1].quiet);
+        EXPECT_GE(b.hold.misses[1], J2534_HOLD_ASLEEP_MISSES)
+            << "every row's wait ran out, lap after lap";
+        j2534_hold_answered(b.hold, &b.e, 1);
+        for (uint32_t i = 1; i < b.e.count; ++i) {
+            EXPECT_EQ(b.e.requests[i].ran_out, 0u)
+                << "judged by its defs again";
+        }
     }
-
-    int64_t long_rows_interval() const
     {
-        std::vector<std::vector<int64_t>> at(256);
-        for (const Exchange& x : b.exchanges) {
-            if (x.c == 0 && x.sent_us >= 5000 * kMs) {
-                at[x.bytes[2]].push_back(x.sent_us);
-            }
-        }
-        std::vector<int64_t> medians;
-        for (const std::vector<int64_t>& t : at) {
-            std::vector<int64_t> gaps;
-            for (size_t i = 1; i < t.size(); ++i) {
-                gaps.push_back(t[i] - t[i - 1]);
-            }
-            if (!gaps.empty()) {
-                std::sort(gaps.begin(), gaps.end());
-                medians.push_back(gaps[gaps.size() / 2]);
-            }
-        }
-        std::sort(medians.begin(), medians.end());
-        return medians.empty() ? INT64_MAX : medians[medians.size() / 2];
-    }
-};
-
-}
-
-TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
-{
-    {
-        SCOPED_TRACE("rows a module never answers hold no chosen request until "
-                     "it answers");
         {
-            for (const uint32_t rows : {8u, 20u, 40u}) {
-                SCOPED_TRACE(rows);
-                const BesideUnanswered all(
-                    rows, [](unsigned, int64_t) { return true; });
-                const BesideUnanswered half(
-                    rows, [](unsigned k, int64_t) { return k % 2 == 0; });
-                const int64_t paced = all.long_rows_interval();
-                ASSERT_NE(paced, INT64_MAX);
-                EXPECT_LE(half.long_rows_interval(), 2 * paced)
-                    << half.long_rows_interval() / kMs << " ms against "
-                    << paced / kMs;
-                EXPECT_EQ(half.b.lost, 0u);
-                const BesideUnanswered pairs(
-                    rows, [](unsigned k, int64_t) { return k % 4 < 2; });
-                EXPECT_LE(pairs.long_rows_interval(), 2 * paced);
-                EXPECT_EQ(pairs.b.lost, 0u) << "two unanswered side by side";
+            SCOPED_TRACE(
+                "rows a module never answers hold no chosen request until "
+                "it answers");
+            {
+                for (const uint32_t rows : {8u, 20u, 40u}) {
+                    SCOPED_TRACE(rows);
+                    const BesideUnanswered all(
+                        rows, [](unsigned, int64_t) { return true; });
+                    const BesideUnanswered half(
+                        rows, [](unsigned k, int64_t) { return k % 2 == 0; });
+                    const int64_t paced = all.long_rows_interval();
+                    ASSERT_NE(paced, INT64_MAX);
+                    EXPECT_LE(half.long_rows_interval(), 2 * paced)
+                        << half.long_rows_interval() / kMs << " ms against "
+                        << paced / kMs;
+                    EXPECT_EQ(half.b.lost, 0u);
+                    const BesideUnanswered pairs(
+                        rows, [](unsigned k, int64_t) { return k % 4 < 2; });
+                    EXPECT_LE(pairs.long_rows_interval(), 2 * paced);
+                    EXPECT_EQ(pairs.b.lost, 0u)
+                        << "two unanswered side by side";
+                }
+            }
+            {
+                static constexpr int64_t wakes = 6000 * kMs;
+                const BesideUnanswered b(20, [](unsigned k, int64_t now) {
+                    return k % 2 == 0 || (k == 1 && now >= wakes);
+                });
+                int64_t first = INT64_MAX;
+                uint32_t before = 0;
+                for (const Exchange& x : b.b.exchanges) {
+                    if (x.c != 1 || x.bytes[2] != 1 || x.sent_us < wakes) {
+                        continue;
+                    }
+                    if (x.answered && first == INT64_MAX) {
+                        first = x.sent_us;
+                    }
+                    before += first == INT64_MAX ? 1u : 0u;
+                }
+                ASSERT_NE(first, INT64_MAX) << "the row never answered";
+                EXPECT_LE(before, J2534_HOLD_PROBE_EVERY - 1)
+                    << "asks lost after 6 s";
+                EXPECT_LE(b.b.lost, J2534_HOLD_PROBE_EVERY - 1);
+                for (const Exchange& x : b.b.exchanges) {
+                    if (x.c == 1 && x.bytes[2] == 1 && x.sent_us > first &&
+                        x.ended_us != INT64_MAX) {
+                        EXPECT_TRUE(x.answered)
+                            << "an ask at " << x.sent_us / kMs;
+                    }
+                }
             }
         }
-        {
-            static constexpr int64_t wakes = 6000 * kMs;
-            const BesideUnanswered b(20, [](unsigned k, int64_t now) {
-                return k % 2 == 0 || (k == 1 && now >= wakes);
-            });
-            int64_t first = INT64_MAX;
-            uint32_t before = 0;
-            for (const Exchange& x : b.b.exchanges) {
-                if (x.c != 1 || x.bytes[2] != 1 || x.sent_us < wakes) {
-                    continue;
-                }
-                if (x.answered && first == INT64_MAX) {
-                    first = x.sent_us;
-                }
-                before += first == INT64_MAX ? 1u : 0u;
-            }
-            ASSERT_NE(first, INT64_MAX) << "the row never answered";
-            EXPECT_LE(before, J2534_HOLD_PROBE_EVERY - 1)
-                << "asks lost after 6 s";
-            EXPECT_LE(b.b.lost, J2534_HOLD_PROBE_EVERY - 1);
-            for (const Exchange& x : b.b.exchanges) {
-                if (x.c == 1 && x.bytes[2] == 1 && x.sent_us > first &&
-                    x.ended_us != INT64_MAX) {
-                    EXPECT_TRUE(x.answered) << "an ask at " << x.sent_us / kMs;
-                }
-            }
-        }
-    }
-}
-
-TEST(J2534HoldTest, AHeardModuleThatAnswersNoRowFallsAsleep)
-{
-    Bus b;
-    ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
-    b.e.gap_us = 5 * kMs;
-    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x00}));
-    for (uint8_t k = 0; k < 4; ++k) {
-        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1F, k}));
-    }
-    b.reply_of = [](uint32_t c, const ecuio_request& q) {
-        return c == 0 ? did_reply(q, 2) : Bytes{};
-    };
-    b.hold.heard = 2u;
-    b.e.chans[1].heard = true;
-    b.until(ECUIO_ENGINE_QUIET_SILENCE_US * 3 / 4);
-    ASSERT_FALSE(b.e.chans[1].quiet);
-    EXPECT_GE(b.hold.misses[1], J2534_HOLD_ASLEEP_MISSES)
-        << "every row's wait ran out, lap after lap";
-    j2534_hold_answered(b.hold, &b.e, 1);
-    for (uint32_t i = 1; i < b.e.count; ++i) {
-        EXPECT_EQ(b.e.requests[i].ran_out, 0u) << "judged by its defs again";
     }
 }

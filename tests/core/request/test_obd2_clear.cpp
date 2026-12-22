@@ -224,11 +224,6 @@ CASE_ROW(clear_gates, no_engine_speed_clears_with_the_callers_word, fixture)
     EXPECT_TRUE(d.flags & ECUIO_DIAG_CLEAR_KMH);
 }
 
-TEST(ClearTest, TheClearGatesOnTheEngineThenTheVehicle)
-{
-    CASE_ROWS_RUN(clear_gates);
-}
-
 CASE_ROWS(clears_outcome, DiagnosticsFx);
 
 CASE_ROW(clears_outcome, a_refused_clear_reads_nothing_again, fixture)
@@ -360,5 +355,8 @@ CASE_ROW(clears_outcome, a_rescan_waits_for_the_clear, fixture)
 TEST(ClearTest, TheClearsOutcomeDecidesWhatIsReadAgain)
 {
     CASE_ROWS_RUN(clears_outcome);
+    {
+        CASE_ROWS_RUN(clear_gates);
+    }
 }
 } // namespace

@@ -129,21 +129,6 @@ TEST(SignalsTest, ValidatorChecksTextKinds)
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_KIND);
 }
 
-TEST(SignalsTest, SetValidationRefusesNonzeroReservedFields)
-{
-    ecuio_signal_set_t set = {};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), ECUIO_VALIDATE_OK);
-    set.reserved0 = 1;
-    EXPECT_EQ(ecuio_validate_signal_set(&set, nullptr), ECUIO_VALIDATE_ERR_SET_RESERVED);
-    set.reserved0 = 0;
-    for (size_t i = 0; i < sizeof(set.reserved) / sizeof(set.reserved[0]); ++i) {
-        set.reserved[i] = 0x80000000u;
-        EXPECT_EQ(ecuio_validate_signal_set(&set, nullptr), ECUIO_VALIDATE_ERR_SET_RESERVED) << i;
-        set.reserved[i] = 0;
-    }
-}
-
 TEST(SignalsTest, SetValidationNamesTheFailingElement)
 {
     auto expect = [](const char* what, const ecuio_signal_set_t* set,
@@ -234,6 +219,23 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
     whole = set;
     whole.channel_count = ECUIO_MAX_CHANNELS + 1;
     expect("channel count", &whole, ECUIO_VALIDATE_ERR_CHANNEL_COUNT, UINT32_MAX);
+    {
+        ecuio_signal_set_t set = {};
+        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), ECUIO_VALIDATE_OK);
+        set.reserved0 = 1;
+        EXPECT_EQ(ecuio_validate_signal_set(&set, nullptr),
+                  ECUIO_VALIDATE_ERR_SET_RESERVED);
+        set.reserved0 = 0;
+        for (size_t i = 0; i < sizeof(set.reserved) / sizeof(set.reserved[0]);
+             ++i) {
+            set.reserved[i] = 0x80000000u;
+            EXPECT_EQ(ecuio_validate_signal_set(&set, nullptr),
+                      ECUIO_VALIDATE_ERR_SET_RESERVED)
+                << i;
+            set.reserved[i] = 0;
+        }
+    }
 }
 
 TEST(SignalsTest, ApplyGateIsTruePredicate)

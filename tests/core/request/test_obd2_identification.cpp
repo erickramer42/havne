@@ -165,40 +165,6 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now)) << "only the rotation is left";
 }
 
-TEST(RequestEngineTest, IdentificationAloneRunsEveryTurnAndThenRests) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 2);
-    ecuio_channel_identity_t id;
-    ecuio_engine_identity(&e, 0, &id);
-    EXPECT_EQ(id.items, 0u);
-    EXPECT_EQ(id.flags, 0u);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), INT64_MAX);
-
-    ecuio_engine_identify(&e);
-    EXPECT_EQ(e.chans[1].ident_count, ECUIO_IDENT_COUNT) << "every channel";
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), 0);
-    int64_t now = 0;
-    for (uint32_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
-        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, i, now));
-        if (i % 2 == 0) {
-            now += ECUIO_ENGINE_WAIT_US;
-            EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-        } else {
-            EXPECT_EQ(answer_negative(&e, 0, ECUIO_IDENT_REQUESTS[i].bytes[0], 0x31,
-                                      now + 4 * kMs),
-                      ecuio_reply::negative);
-            now += ECUIO_ENGINE_GAP_US;
-        }
-    }
-    EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
-    ecuio_engine_identity(&e, 0, &id);
-    EXPECT_EQ(id.flags, ECUIO_IDENTITY_COMPLETE) << "unanswered counts as settled";
-    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_UNANSWERED);
-    EXPECT_EQ(id.list[1].outcome, ECUIO_IDENTITY_REFUSED);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 1, 0, now));
-}
-
 namespace {
 CASE_ROWS(vin_flagged, case_rows::None);
 
@@ -272,6 +238,41 @@ CASE_ROW(vin_flagged, a_reports_vin_is_nine_oh_twos_then_f190s_once_it_is_in,
 TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
 {
     CASE_ROWS_RUN(vin_flagged);
+    {
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 2);
+        ecuio_channel_identity_t id;
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.items, 0u);
+        EXPECT_EQ(id.flags, 0u);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), INT64_MAX);
+
+        ecuio_engine_identify(&e);
+        EXPECT_EQ(e.chans[1].ident_count, ECUIO_IDENT_COUNT) << "every channel";
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), 0);
+        int64_t now = 0;
+        for (uint32_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
+            ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, i, now));
+            if (i % 2 == 0) {
+                now += ECUIO_ENGINE_WAIT_US;
+                EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+            } else {
+                EXPECT_EQ(answer_negative(&e, 0,
+                                          ECUIO_IDENT_REQUESTS[i].bytes[0],
+                                          0x31, now + 4 * kMs),
+                          ecuio_reply::negative);
+                now += ECUIO_ENGINE_GAP_US;
+            }
+        }
+        EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, ECUIO_IDENTITY_COMPLETE)
+            << "unanswered counts as settled";
+        EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_UNANSWERED);
+        EXPECT_EQ(id.list[1].outcome, ECUIO_IDENTITY_REFUSED);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 1, 0, now));
+    }
 }
 
 namespace {

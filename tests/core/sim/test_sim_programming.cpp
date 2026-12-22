@@ -35,49 +35,6 @@ Bytes code_of(const Node& n, uint32_t address, uint32_t size)
     return want;
 }
 
-TEST(SimProgrammingTest, TenZeroTwoEntersFromTheDefaultOrTheExtendedSession)
-{
-    for (const bool extended_first : {false, true}) {
-        Node n;
-        if (extended_first) {
-            EXPECT_EQ(n.ask({0x10, 0x03}), sim_memory_test::kEntered);
-        }
-        EXPECT_TRUE(ecuio_sim_session_in(n.s, extended_first ? 0x03 : 0x01));
-        EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
-        EXPECT_TRUE(ecuio_sim_session_in(n.s, ECUIO_STEP_SESSION_PROGRAMMING));
-        EXPECT_FALSE(n.s.extended) << "never both";
-        EXPECT_TRUE(ecuio_sim_memory_code_readable(n.s));
-        EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-        EXPECT_TRUE(n.s.programming) << "a keep-alive holds it";
-    }
-}
-
-TEST(SimProgrammingTest, TheCodeRegionIsReadOnlyInTheProgrammingSession)
-{
-    Node n;
-    n.ask({0x10, 0x03});
-    n.unlock();
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x31))
-        << "a range outside the extended session's regions";
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)), nrc(0x35, 0x31));
-    EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x33))
-        << "the session change locked it";
-    n.unlock();
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), code_of(n, kCode, 16));
-    EXPECT_EQ(n.ask(read_of(kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 8)),
-              code_of(n, kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 8));
-    EXPECT_EQ(n.ask(read_of(kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 9)),
-              nrc(0x23, 0x31))
-        << "a byte past its end";
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)).at(0), 0x75);
-    const Bytes calibration =
-        data_of(ECUIO_SIM_MEMORY_ADDRESS, 16, ECUIO_SIM_DEFAULT_VIN);
-    EXPECT_EQ(n.ask({0x37}), (Bytes{0x7F, 0x37, 0x24}));
-    EXPECT_EQ(n.ask(read_of(ECUIO_SIM_MEMORY_ADDRESS, 16)), calibration)
-        << "region A answers in the programming session too";
-}
-
 TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
 {
     const struct {
@@ -107,5 +64,46 @@ TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
     EXPECT_TRUE(ecuio_sim_session_in(n.s, 0x01));
     EXPECT_EQ(n.ask({0x11, 0x03}), nrc(0x11, 0x12));
     EXPECT_EQ(n.ask({0x11}), nrc(0x11, 0x13));
+    {
+        for (const bool extended_first : {false, true}) {
+            Node n;
+            if (extended_first) {
+                EXPECT_EQ(n.ask({0x10, 0x03}), sim_memory_test::kEntered);
+            }
+            EXPECT_TRUE(
+                ecuio_sim_session_in(n.s, extended_first ? 0x03 : 0x01));
+            EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
+            EXPECT_TRUE(
+                ecuio_sim_session_in(n.s, ECUIO_STEP_SESSION_PROGRAMMING));
+            EXPECT_FALSE(n.s.extended) << "never both";
+            EXPECT_TRUE(ecuio_sim_memory_code_readable(n.s));
+            EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
+            EXPECT_TRUE(n.s.programming) << "a keep-alive holds it";
+        }
+    }
+    {
+        Node n;
+        n.ask({0x10, 0x03});
+        n.unlock();
+        EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x31))
+            << "a range outside the extended session's regions";
+        EXPECT_EQ(n.ask(upload_of(kCode, 16)), nrc(0x35, 0x31));
+        EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
+        EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x33))
+            << "the session change locked it";
+        n.unlock();
+        EXPECT_EQ(n.ask(read_of(kCode, 16)), code_of(n, kCode, 16));
+        EXPECT_EQ(n.ask(read_of(kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 8)),
+                  code_of(n, kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 8));
+        EXPECT_EQ(n.ask(read_of(kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 8, 9)),
+                  nrc(0x23, 0x31))
+            << "a byte past its end";
+        EXPECT_EQ(n.ask(upload_of(kCode, 16)).at(0), 0x75);
+        const Bytes calibration =
+            data_of(ECUIO_SIM_MEMORY_ADDRESS, 16, ECUIO_SIM_DEFAULT_VIN);
+        EXPECT_EQ(n.ask({0x37}), (Bytes{0x7F, 0x37, 0x24}));
+        EXPECT_EQ(n.ask(read_of(ECUIO_SIM_MEMORY_ADDRESS, 16)), calibration)
+            << "region A answers in the programming session too";
+    }
 }
 } // namespace
