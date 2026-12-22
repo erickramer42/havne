@@ -316,19 +316,24 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         std::make_unique<ecuio_operation::session_run>()->clear_by_codes);
     uint32_t clears = 0;
     uint32_t mislabeled = 0;
+    bool cleared = false;
+    bool read = false;
     const auto base = m.answer;
     m.answer = [&](const Bytes& q, Answer* a) {
-        if (q == kClear || q == kRead) {
-            clears += q == kClear ? 1u : 0u;
-            mislabeled +=
-                (q == kClear) != b.s->operation->clear_by_codes ? 1u : 0u;
-        }
+        const bool own = b.s->operation->clear_by_codes;
+        mislabeled += (q == kRead && !read && own) ? 1u : 0u;
+        mislabeled += (q == kClear && !own) ? 1u : 0u;
+        mislabeled += (q == kRead && cleared && !own) ? 1u : 0u;
+        clears += q == kClear ? 1u : 0u;
+        cleared = cleared || q == kClear;
+        read = read || q == kRead;
         return base(q, a);
     };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
     for (int run = 0; run < 2; ++run) {
         SCOPED_TRACE(run);
         const size_t from = m.heard.size();
+        cleared = read = false;
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
@@ -337,7 +342,39 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
         EXPECT_EQ(heard, "RRCRR");
     }
     EXPECT_EQ(clears, 2u);
-    EXPECT_EQ(mislabeled, 0u) << "only the codes stage's clear is its own";
+    EXPECT_EQ(mislabeled, 0u)
+        << "a re-read keeps the label of the clear it follows";
+}
+
+TEST(SessionOperationTest, ALateClearAnswerDuringTheReReadIsTheCodes)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    Beside& m = b.beside[0];
+    m.answer = [&](const Bytes& q, Answer* a) {
+        const bool cleared = count_of(m, kClear) > 0;
+        if (q == kClear) {
+            return true;
+        }
+        if (q != kRead) {
+            return false;
+        }
+        a->frames =
+            cleared ? std::vector<Bytes>{Bytes{0x54}, Bytes{0x59, 2, 0xFF}}
+                    : std::vector<Bytes>{Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_ended(20000);
+    std::string lines;
+    for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
+        lines += std::string(b.s->run_lines.text[i]) + "|";
+    }
+    EXPECT_NE(lines.find("run codes  608  54  late: no request open|"),
+              std::string::npos)
+        << lines;
 }
 
 TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
