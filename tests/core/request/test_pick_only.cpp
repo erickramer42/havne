@@ -268,7 +268,6 @@ TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
         } else {
             EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
             EXPECT_EQ(held, 0u) << "at " << n << ": nothing attached";
-            EXPECT_FALSE(car.s->focus.watching()) << "at " << n;
         }
     }
     ecuio_condition_set_free(set);

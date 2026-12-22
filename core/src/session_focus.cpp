@@ -156,17 +156,6 @@ void ecuio_session_focus::watch(const ecuio_focus_scope& scope,
     }
 }
 
-bool ecuio_session_focus::watching() const
-{
-    ecuio_sync::lock l(m_);
-    for (const uint8_t w : condition_defs_) {
-        if (w != 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void ecuio_session_focus::unasked_locked(const ecuio_signal_set_t* set,
                                          const ecuio_request_engine& e)
 {

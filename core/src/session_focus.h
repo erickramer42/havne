@@ -51,7 +51,6 @@ public:
     void watch(const ecuio_focus_scope& scope, std::vector<uint8_t>& watched)
         ECUIO_EXCLUDES(m_);
     uint32_t generation() const { return generation_.load(); }
-    bool watching() const ECUIO_EXCLUDES(m_);
 
     void table_moved(const ecuio_focus_scope& scope,
                      const ecuio_request_engine& e, uint32_t seen_rows,
