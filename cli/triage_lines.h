@@ -121,23 +121,25 @@ inline bool triage_session_nrc(uint8_t nrc)
     return nrc == 0x7E || nrc == 0x7F;
 }
 
-inline TriageWord triage_judge(const TriageModule& m,
-                               const std::vector<TriageLost>& lost)
-{
-    TriageWord w;
+struct TriageReads {
     bool positive = false;
     bool refused = false;
     bool session_nrc = false;
     std::string first_nrc;
+};
+
+inline TriageReads triage_reads(const TriageModule& m)
+{
+    TriageReads r;
     const auto outcome = [&](uint8_t answered_if, uint8_t refused_if,
                              uint8_t got, uint8_t sid, uint8_t nrc) {
         if (got == answered_if) {
-            positive = true;
+            r.positive = true;
         } else if (got == refused_if) {
-            refused = true;
-            session_nrc = session_nrc || triage_session_nrc(nrc);
-            if (first_nrc.empty()) {
-                first_nrc = "7F " + triage_byte(sid) + " " + triage_byte(nrc);
+            r.refused = true;
+            r.session_nrc = r.session_nrc || triage_session_nrc(nrc);
+            if (r.first_nrc.empty()) {
+                r.first_nrc = "7F " + triage_byte(sid) + " " + triage_byte(nrc);
             }
         }
     };
@@ -161,7 +163,18 @@ inline TriageWord triage_judge(const TriageModule& m,
             0x19, m.codes.count_nrc);
     outcome(ECUIO_DIAG_ANSWERED, ECUIO_DIAG_REFUSED, m.codes.list_outcome,
             0x19, m.codes.list_nrc);
+    return r;
+}
 
+inline TriageWord triage_judge(const TriageModule& m,
+                               const std::vector<TriageLost>& lost)
+{
+    TriageWord w;
+    const TriageReads reads = triage_reads(m);
+    const bool positive = reads.positive;
+    const bool refused = reads.refused;
+    const bool session_nrc = reads.session_nrc;
+    const std::string& first_nrc = reads.first_nrc;
     std::string peers;
     for (const TriageLost& l : lost) {
         if (l.from != m.rx_id && triage_lost_names(l.code, m.rx_id)) {
