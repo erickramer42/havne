@@ -697,15 +697,17 @@ def refusals_case(c):
 
 
 def codes_case(c):
-    """A write clears every module it read, with no confirm line of its own;
-    --keep-codes sends no clear"""
-    for extra, kept in (([], False), (["--keep-codes"], True)):
+    """A write clears a module where it set a code, once, with no confirm
+    line of its own; one with no caused code, or --keep-codes, sends none"""
+    for extra, mode, clears in (([], "caused", 1), ([], "normal", 0),
+                                (["--keep-codes"], "caused", 0)):
         code, rows, err, sent = wired_write(
-            c, "flash", ["--image", c.image, "--own-restore"] + extra)
+            c, "flash", ["--image", c.image, "--own-restore"] + extra,
+            env_extra={"ECUIO_FAKE_MODULE_CODES": mode})
         lines = [r.get("line") for r in of_type(rows, "confirm")]
-        cleared = first_at(sent, "07 E0 14 FF FF FF") != len(sent)
+        cleared = sum(f.startswith("07 E0 14 FF FF FF") for f in sent)
         if code != 0 or ended(rows).get("end") != "written" \
-                or "clear-caused" in lines or cleared == kept:
+                or "clear-caused" in lines or cleared != clears:
             return f"codes {extra!r}: exit {code} {lines!r} {sent[-6:]!r} " \
                 f"{err!r}"
     return None

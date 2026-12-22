@@ -421,9 +421,10 @@ class _Run:
              may_clear=False, clear_caused=False):
         """Starts a dump plan into folder; returns its Operation. A flash plan
         raises ValueError before anything is asked of the module. The run
-        clears every module it judged (codes read before and after): every
-        stored code and freeze frame goes and its emissions readiness
-        monitors start over, whether the run set a code there or not.
+        clears each module where, by its codes read before and after, it set
+        a code: every stored code and freeze frame there goes and its
+        emissions readiness monitors start over. A module with no caused
+        code is sent no clear.
         clear_caused changes nothing for a dump; flash, restore and recover
         clear alike unless given clear_caused=False"""
         q = self._request(self._dump_plan(plan),
@@ -441,7 +442,7 @@ class _Run:
         and sha256= (its SHA-256 in hex) it writes your file in place of the
         plan's images: the file holds the plan's ranges end to end, and core
         holds what it reads to that hash before anything is sent. Like a
-        dump, it ends by clearing every module it judged, unless
+        dump, it ends by clearing each module where it set a code, unless
         clear_caused=False (a plan whose own close clears still clears). A
         restore of your own (a copy you made, or a file of your own) is
         optional: own_restore=True journals that you hold one (none records

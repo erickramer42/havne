@@ -242,10 +242,11 @@ dump     copies a module's memory by a plugin's dump plan
          kernel-assisted dump is write-class: it needs --parked
          and stops on a moving vehicle. Every module's codes are read
          before and after, and a caused line names each one the
-         run set. Then every module read is cleared, under the
-         dump's own word, not only one with a caused code: every
-         stored code and freeze frame goes, those from before the
-         run too, and the emissions monitors start over.
+         run set. A module where it set one is cleared, under
+         the dump's own word: every stored code and freeze frame
+         goes, those from before the run too, and the emissions
+         monitors start over. A module with no caused code is
+         sent no clear.
          Ctrl+C stops it after the
          module's session is left, keeping nothing. Exit 4: it
          ended without a copy.
@@ -339,10 +340,10 @@ recover  writes again what a module left part-written needs, as
          was left part-written: recover it before the vehicle is
          driven.
          Each ends by clearing trouble codes as a dump does,
-         under the write's own confirmation: each module whose
-         codes were read before and after loses every stored
-         code and freeze frame, and its emissions monitors start
-         over (a plan with an ignition-off close sends its own
+         under the write's own confirmation: each module where
+         the run set a code loses every stored code and freeze
+         frame, and its emissions monitors start over
+         (a plan with an ignition-off close sends its own
          clear instead). --keep-codes sends no such clear and is
          refused for a plan whose own close clears.
          flash, restore and recover need a backups folder and

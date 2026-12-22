@@ -123,7 +123,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "codes the run caused: not judged, so not cleared: 608"},
         {kind::busy, "RRCCRR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  19 02 AF  caused: U0121-87 cleared"},
-        {kind::after_all, "RRCRRCR", cleared, whole, caused, false, one, 1, 0,
+        {kind::after_all, "RRRCR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  19 02 AF  caused: U0121-87 cleared"},
         {kind::set_again, "RRCRR", held, ECUIO_OPERATION_CODE_SET_AGAIN, left,
          false,
@@ -134,8 +134,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "run codes  608  14 FF FF FF  answered"},
         {kind::pended_edge, "RRCRR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  14 FF FF FF  answered"},
-        {kind::untouched, "RRCRR", 0, 0, 0, false, "", 0, 0,
-         "run codes  608  19 02 AF  read back: no codes"},
+        {kind::untouched, "RRR", 0, 0, 0, true, "", 0, 0,
+         "run codes  608  19 02 AF  again: U0402-00"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -252,6 +252,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                       : std::string((std::max)(heard.size(), size_t{3}), 'R'))
             << "a silent module is asked again to the ceiling";
         EXPECT_EQ(m.lost, row.lost);
+        EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClear), 0)
+            << "the run's own module, with no caused code, is never cleared";
         std::string lines;
         for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
             const std::string text = b.s->run_lines.text[i];
@@ -305,11 +307,14 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
     b.node.s.kernel.on = true;
     b.beside.resize(1);
     Beside& m = b.beside[0];
+    size_t from = 0;
     m.answer = [&](const Bytes& q, Answer* a) {
         if (q != kRead) {
             return false;
         }
-        a->frames = {Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
+        const auto reads = std::count(m.heard.begin() + from, m.heard.end(), q);
+        a->frames = {reads == 2 ? Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}
+                                : Bytes{0x59, 2, 0xFF}};
         return true;
     };
     EXPECT_FALSE(
@@ -332,7 +337,7 @@ TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
     for (int run = 0; run < 2; ++run) {
         SCOPED_TRACE(run);
-        const size_t from = m.heard.size();
+        from = m.heard.size();
         cleared = read = false;
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
@@ -362,7 +367,9 @@ TEST(SessionOperationTest, ALateClearAnswerDuringTheReReadIsTheCodes)
         }
         a->frames =
             cleared ? std::vector<Bytes>{Bytes{0x54}, Bytes{0x59, 2, 0xFF}}
-                    : std::vector<Bytes>{Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
+            : count_of(m, kRead) == 1
+                ? std::vector<Bytes>{Bytes{0x59, 2, 0xFF}}
+                : std::vector<Bytes>{Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
         return true;
     };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
@@ -483,7 +490,7 @@ TEST(SessionOperationTest, AClearsAnswerNoRequestTakesIsLogged)
     }
 }
 
-TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
+TEST(SessionOperationTest, OnlyAModuleWithACausedCodeIsClearedUnderConsent)
 {
     using namespace ecuio_operation;
     const auto s = std::make_unique<ecuio_session_t>();
@@ -497,7 +504,7 @@ TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
     };
     const Row rows[] = {
         {true, true, true, false, 2, false, 2, true},
-        {true, false, false, false, 2, true, 0},
+        {true, false, false, false, 2, false, 0},
         {true, false, true, false, 2, true, 2},
         {false, false, false, false, 2, false, 0},
         {false, false, true, false, 2, false, 1},
@@ -571,7 +578,7 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
         o->got_status[0] = o->got_status[1] = 9;
         module_codes& d = o->cmods[0];
         d.before_read = row.read;
-        d.before_n = 2;
+        d.before_n = 1;
         d.before[0] = o->got_codes[0];
         d.before[1] = o->got_codes[1];
         codes_judge(s.get(), *o, 0);

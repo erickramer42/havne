@@ -227,8 +227,8 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
     }
     const bool due = o.clear_caused && !d.plan_cleared && judged &&
-                     o.got_found <= kCodesKept &&
-                     (!o.codes_again || (any && !codes_set_again(o, rx)));
+                     o.got_found <= kCodesKept && any &&
+                     (!o.codes_again || !codes_set_again(o, rx));
     const bool clear = due && codes_write_whole(o);
     o.codes_withheld = o.codes_withheld || (due && !clear);
     for (uint32_t i = 0; clear && any && i < kept; ++i) {
