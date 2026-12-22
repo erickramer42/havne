@@ -35,9 +35,13 @@ uint64_t utc_now_us()
 
 uint64_t health_quiet_us()
 {
+#ifdef HAVNE_CLI_TEST_SEAMS
     return 1000u *
            env_ms("HAVNE_CLI_HEALTH_QUIET_MS",
                   static_cast<unsigned long>(cli::kHealthQuietUs / 1000u));
+#else
+    return cli::kHealthQuietUs;
+#endif
 }
 
 // A live report's values: each def's newest and when it came
