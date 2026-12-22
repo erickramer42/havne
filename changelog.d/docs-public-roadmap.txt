@@ -1,0 +1,2 @@
+### Added
+- `docs/roadmap.md` lists the product direction by area, linked from the README and the architecture overview.

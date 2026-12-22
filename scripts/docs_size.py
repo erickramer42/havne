@@ -12,7 +12,7 @@
 import subprocess
 import sys
 
-FILES = 42
+FILES = 43
 LINES = 300
 EXEMPT = ("third_party/", "docs/reference/")
 
