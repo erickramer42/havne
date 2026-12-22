@@ -227,7 +227,7 @@ inline void late_clear_line(ecuio_session_t* s, const session_run& o,
     if (line == nullptr) {
         return;
     }
-    const size_t size = sizeof s->run_lines.text[0];
+    const size_t size = sizeof *s->run_lines.text;
     const char* const stage = o.clear_by_codes ? "codes" : "closing";
     const unsigned rx = module_rx_of(s, c);
     if (len == 1) {
