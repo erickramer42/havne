@@ -20,6 +20,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
+#include "import_test_support.h"
 #include "partial_left.h"
 #include "temp_folder.h"
 #include "../temp_name.h"
@@ -167,29 +168,14 @@ struct Folder : TempFolder {
     explicit Folder(const char* prefix = "ecuio-import") : TempFolder(prefix) {}
 };
 
-std::string read_file(const fs::path& p)
-{
-    std::ifstream f(p, std::ios::binary);
-    std::stringstream s;
-    s << f.rdbuf();
-    return s.str();
-}
+using import_test::read_file;
 
-struct Imported {
-    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
-    ecuio_import_report_t report{};
-    std::string detail;
+struct Imported : import_test::Ran {
     Imported(const std::string& in, const std::string& out,
              const char* iface = nullptr)
-    {
-        ecuio_import_options_t o{};
-        o.format = ECUIO_IMPORT_CANDUMP;
-        o.in_path_utf8 = in.c_str();
-        o.out_folder_utf8 = out.c_str();
-        o.interface_utf8 = iface;
-        rc = ecuio_import(&o, &report);
-        detail = ecuio_last_error_detail();
-    }
+        : Ran(import_test::options(ECUIO_IMPORT_CANDUMP, in, out, nullptr,
+                                   iface))
+    {}
 };
 
 void expect_nothing_left(const Folder& f, const std::string& name)
@@ -451,32 +437,8 @@ TEST(ImportTest, OutOfMemoryAnywhereLeavesNoFolderBehind)
     Folder f;
     const std::string in = f.write("engine.log", kTwoReplies);
     const std::string out = f.utf8("rec");
-    ecuio_import_options_t o{};
-    o.format = ECUIO_IMPORT_CANDUMP;
-    o.in_path_utf8 = in.c_str();
-    o.out_folder_utf8 = out.c_str();
-    const unsigned long before = news_on_this_thread();
-    ASSERT_EQ(ecuio_import(&o, nullptr), ECUIO_OK);
-    const unsigned long news = news_on_this_thread() - before;
-    std::error_code ec;
-    fs::remove_all(f.path / "rec", ec);
-    ASSERT_GT(news, 10u);
-    unsigned long refused = 0;
-    for (unsigned long n = 1; n <= news; ++n) {
-        fail_new_on_this_thread(n);
-        const ecuio_status_t rc = ecuio_import(&o, nullptr);
-        fail_new_on_this_thread(0);
-        if (rc != ECUIO_OK) {
-            ++refused;
-            ASSERT_TRUE(rc == ECUIO_ERR_OUT_OF_MEMORY ||
-                        rc == ECUIO_ERR_LOAD_FAILED)
-                << "at " << n << ": " << rc;
-            ASSERT_FALSE(fs::exists(f.path / "rec")) << "at " << n;
-        }
-        ASSERT_FALSE(partial_left(f.path, "rec")) << "at " << n;
-        fs::remove_all(f.path / "rec", ec);
-    }
-    EXPECT_GT(refused, 0u);
+    ASSERT_NO_FATAL_FAILURE(import_test::out_of_memory_leaves_no_folder(
+        import_test::options(ECUIO_IMPORT_CANDUMP, in, out), f.path));
 }
 
 struct Asks {

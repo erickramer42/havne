@@ -1,4 +1,5 @@
 
+#include "import_test_support.h"
 #include "temp_folder.h"
 #include "test_csv_guess_support.h"
 #include "../test_paths.h"
@@ -30,22 +31,7 @@ struct Called {
     }
 };
 
-struct Imported {
-    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
-    ecuio_import_report_t report{};
-    std::string detail;
-    Imported(const std::string& in, const std::string& out,
-             const std::string& map)
-    {
-        ecuio_import_options_t o{};
-        o.format = ECUIO_IMPORT_CSV;
-        o.in_path_utf8 = in.c_str();
-        o.out_folder_utf8 = out.c_str();
-        o.column_map_utf8 = map.c_str();
-        rc = ecuio_import(&o, &report);
-        detail = ecuio_last_error_detail();
-    }
-};
+using Imported = import_test::CsvImported;
 
 TEST(CsvGuessTest, AFileThatCantBeGuessedSaysWhyWithoutItsPath)
 {
