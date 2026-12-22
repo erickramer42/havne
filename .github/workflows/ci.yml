@@ -2458,8 +2458,6 @@ jobs:
     if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.core != 'no' && (github.event_name == 'push' || github.event_name == 'merge_group' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.safety == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Every third model or mutant each, in file order (FlashSequence's
-    # five minutes is the longest single check)
     strategy:
       fail-fast: false
       matrix:

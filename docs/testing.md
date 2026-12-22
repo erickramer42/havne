@@ -184,12 +184,64 @@ A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `
 
 Each `verification/tla/mutants/*.patch` changes one line of the spec; its first line names the property TLC must then report broken and the configuration it runs under.
 
-| Mutant | Breaks |
-|---|---|
-| `hash-by-stamp`: a recovery takes the journal's file by its stamp, not its SHA-256 | `WritesJournaledFile` |
-| `close-floor-by-reply`: a close judges the floor by the replies alone, not the request on the wire | `EndsTellTruth` |
-| `retarget-keeps-images`: a recovery by another file keeps the old images in the journal | `SendsJournaledImages` |
-| `ready-past-floor`: a flash that failed past its floor marks its journal ready | `JournalCoversPartWrite` |
-| `held-by-floor`: a flash whose erase went out and was refused is held only past its floor | `JournalCoversPartWrite` |
-| `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` |
-| `at-hand-by-presence`: FILE_AT_HAND for any file at the path | `FileAtHandAdvisory` |
+| Mutant | Breaks | Under |
+|---|---|---|
+| `at-hand-by-presence`: FILE_AT_HAND for any file at the path | `FileAtHandAdvisory` | `FlashRecovery` |
+| `beside-when-held`: a request beside the close goes out while the module is held | `HeldStaysQuiet` | `FlashSequence` |
+| `burst-after-unlock`: a recovery whose bootloader answers its ids sends the burst after the unlock, not first | `RecoveryEnds` | `FlashSequenceLive` |
+| `cancel-past-erase`: a cancel is taken after the erase went out | `CancelBeforeFloor` | `FlashSequence` |
+| `cancel-past-gate`: a cancel is taken at any gate but a canceled one, not only an open one | `CancelBeforeFloor` | `FlashRecovery` |
+| `check-ends-unread`: a passed check ends the run written, with no read-back | `WrittenIsWhole` | `FlashSequence` |
+| `checks-after-unlock`: a flash runs its checks after the burst, the entry and the unlock, not first | `UnmatchedFirstSendsNothing` | `FlashSequence` |
+| `checks-from-place`: an end judges the erase by where the run stands, not by the erase's positive answer | `EndsTellTruth` | `FlashRecovery` |
+| `clear-at-first-answer`: the close goes to the clear at the first answer while it asks for the key-off | `ClearAfterKeyOff` | `FlashSequence` |
+| `close-before-burst`: the close runs with no burst sent and nothing written | `CloseNeedsBurst` | `FlashSequence` |
+| `close-floor-by-reply`: a close judges the floor by the replies alone, not the request on the wire | `EndsTellTruth` | `FlashRecovery` |
+| `close-when-held`: a held run goes on to the wake instead of ending | `HeldStaysQuiet` | `FlashSequence` |
+| `confirmed-journal-binds`: a recovery by a confirmed journal skips the id step | `IdSettledBeforeWrite` | `FlashRecoveryForeign` |
+| `confirm-over-read`: an id the module answers unlisted falls back to the person's label | `ProtectedButForLabel` | `FlashRecoveryForeignLabel` |
+| `confirm-unheld-to-map`: a labeled module settles its id with any label, listed or not | `NoProtectedWrite` | `FlashRecoveryForeign` |
+| `confirm-where-read-declared`: a listed id settles without the label being the source | `IdSettledBeforeWrite` | `FlashRecoveryForeign` |
+| `end-skips-close`: a run wakes the module only when it wrote, not when it reset or burst | `EveryEndCloses` | `FlashSequenceLive` |
+| `erase-before-journal`: a flash goes from its checks to the erase, skipping the journal | `EraseAfterChecks` | `FlashSequence` |
+| `erase-id-outside-gate`: a start passes the gate with any routine id | `NoProtectedWrite` | `FlashSequence` |
+| `file-reflash-keeps-journal-image`: a restore from a file keeps the journal's old image | `SendsJournaledImages` | `FlashRecovery` |
+| `foreign-entry-needs-no-journal`: a foreign recovery is offered only with no journal at all | `NeverLockedOut` | `FlashRecoveryForeign` |
+| `foreign-skips-id`: a foreign recovery starts with no id step | `IdSettledBeforeWrite` | `FlashRecoveryForeign` |
+| `foreign-writes-unjournaled`: a foreign recovery writes with its journal not marked writing | `JournalCoversPartWrite` | `FlashRecoveryForeign` |
+| `gate-reads-plan-address`: the gate checks the plan's address, not the one in the request | `NoProtectedWrite` | `FlashSequence` |
+| `gate-skips-boot`: the gate passes an erase of a claimed range outside the map | `NoBootWrite` | `FlashSequence` |
+| `gate-skips-counter`: the gate passes a block one past the next unacked one | `NoBlockPastUnacked` | `FlashSequence` |
+| `hardware-match-skipped`: a flash passes its checks with any hardware | `EraseAfterChecks` | `FlashSequence` |
+| `hash-by-stamp`: a recovery takes the journal's file by its stamp, not its SHA-256 | `WritesJournaledFile` | `FlashRecovery` |
+| `held-by-floor`: a flash whose erase went out and was refused is held only past its floor | `JournalCoversPartWrite` | `FlashRecovery` |
+| `helper-after-floor`: the helper's download and start pass the gate after the erase | `HelperBeforeFloor` | `FlashSequence` |
+| `helper-download-ungated`: the helper downloads to any address | `NoProtectedWrite` | `FlashSequence` |
+| `helper-window-by-plan`: the helper downloads to its claim outside the RAM ranges | `NoProtectedWrite` | `FlashSequence` |
+| `hold-bit-at-erase-answer`: the hold bit sets at the erase's answer, not as the gate passes | `ClearBitCloseIsClean` | `FlashRecovery` |
+| `journal-removed-past-floor`: a run that failed after its erase went out removes its journal | `InterruptedRecoverable` | `FlashSequence` |
+| `journal-sector-unchecked`: a recovery starts from a journal whose sectors are outside the map | `NoProtectedWrite` | `FlashRecoveryRogueJournal` |
+| `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` | `FlashRecoveryLive` |
+| `keyoff-answer-keeps-count`: an answer during the key-off polls keeps the silent count | `KeyOffByRule` | `FlashSequence` |
+| `keyoff-silent-from-first`: the key-off polls count silence before the module was ever heard | `KeyOffByRule` | `FlashSequence` |
+| `keyoff-two-polls`: two silent polls, not three, are a key-off | `KeyOffIsReal` | `FlashSequence` |
+| `map-as-deny-list`: the gate passes any claimed range that is not a declared boot range | `NoProtectedWrite` | `FlashSequenceSplitBoot` |
+| `map-skips-erase-unit`: the gate checks an address, not the whole erase unit around it | `NoProtectedWrite` | `FlashSequenceWideUnit` |
+| `prefloor-fail-marks-writing`: a run that failed before its erase keeps its journal writing | `PreFloorClean` | `FlashSequence` |
+| `read-back-unjudged`: every read-back answers as matching | `WrittenIsWhole` | `FlashSequence` |
+| `ready-past-floor`: a flash that failed past its floor marks its journal ready | `JournalCoversPartWrite` | `FlashRecovery` |
+| `recovery-needs-the-app`: a recovery starts only on a module whose image is whole | `RecoveryEnds` | `FlashSequenceLive` |
+| `recovery-skips-helper`: a recovery starts at the erase, skipping the kernel helper | `RecoveryCompletes` | `FlashRecoveryLiveClean` |
+| `reflash-keeps-journal-image`: a flash over a journal keeps the journal's old image | `SendsJournaledImages` | `FlashRecovery` |
+| `reset-before-check`: a run that failed its check is no longer held and resets | `ResetAfterCheck` | `FlashSequence` |
+| `reset-when-held`: a held run resets the module | `ResetAfterCheck` | `FlashSequence` |
+| `reset-without-entry`: a run that entered nothing of its own sends the reset | `UnmatchedFirstSendsNothing` | `FlashSequence` |
+| `retarget-keeps-images`: a recovery by another file keeps the old images in the journal | `SendsJournaledImages` | `FlashRecovery` |
+| `return-during-wake`: the return goes out beside the close during the wake | `ReturnAfterWake` | `FlashSequence` |
+| `routine-ungated`: the gate passes every routine | `WireInMap` | `FlashSequenceRoutine` |
+| `start-before-download`: the helper's start passes the gate before its download | `NoProtectedWrite` | `FlashSequence` |
+| `start-id-is-erase`: the erase routine's id counts as a start id | `NoProtectedWrite` | `FlashSequence` |
+| `wake-never-gives-up`: the close never gives up on a silent module | `CloseEndsWhenSilent` | `FlashSequenceLive` |
+| `whole-goes-back`: a recovery of a whole module before its floor goes back | `WrittenEndsDone` | `FlashRecovery` |
+
+`scripts/tla_check.sh --shard=K/N` deals the checks and mutants among N jobs by its `cost` table (each one's seconds on CI; one not in it counts 3 s), so every one runs in one job; a check that takes 10 s or more on CI gets a row.
