@@ -38,7 +38,7 @@ def fetch(repo):
 
 
 def gh(*args):
-    done = subprocess.run(["gh", *args], capture_output=True, text=True)
+    done = subprocess.run(["gh", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if done.returncode != 0:
         print(done.stderr, file=sys.stderr)
         raise SystemExit(1)

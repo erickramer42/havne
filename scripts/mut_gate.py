@@ -36,7 +36,7 @@ SUITE = re.compile(r"^\s*(?:TYPED_)?TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,", re.M)
 
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
-                          encoding="utf-8", errors="replace").stdout
+                          encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL).stdout
 
 
 def changed_lines(diff):

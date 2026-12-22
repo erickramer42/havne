@@ -580,3 +580,20 @@ ecuio_status_t elm327_port_open_os_until(const char* name,
     }
     return serial_open(name, serial_baud, stop, out, why, why_cap);
 }
+
+ecuio_status_t elm327_port_open_named(const char* name, bool stream,
+                                      ecuio_elm327_port_open_t opener,
+                                      uint32_t serial_baud,
+                                      const std::atomic<bool>* stop,
+                                      ecuio_elm327_port_t* out, char* why,
+                                      uint32_t why_cap)
+{
+    if (stream) {
+        return elm327_stream_open(name, stop, out, why, why_cap);
+    }
+    if (opener == elm327_port_open_os) {
+        return elm327_port_open_os_until(name, serial_baud, stop, out, why,
+                                         why_cap);
+    }
+    return opener(name, serial_baud, out, why, why_cap);
+}

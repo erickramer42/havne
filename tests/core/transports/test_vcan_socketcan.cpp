@@ -6,6 +6,7 @@
 #include "../../new_counter.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
+#include "vcan_session_support.h"
 
 #include <gtest/gtest.h>
 
@@ -94,16 +95,13 @@ struct Collector {
     }
 };
 
-class Session
+class Session : public vcan_bus::SocketSession
 {
 public:
     explicit Session(const std::string& query, Collector* c,
                      bool values = false)
+        : SocketSession(query)
     {
-        const std::string uri =
-            std::string("socketcan://") + vcan_bus::interface_name() + query;
-        status_ = ecuio_session_create(uri.c_str(), &s_);
-        detail_ = ecuio_last_error_detail();
         if (status_ != ECUIO_OK) {
             return;
         }
@@ -113,16 +111,6 @@ public:
         }
         status_ = ecuio_session_start(s_);
     }
-    ~Session()
-    {
-        if (s_ != nullptr) {
-            ecuio_session_close(s_);
-            ecuio_session_destroy(s_);
-        }
-    }
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_session_t* get() const { return s_; }
     int32_t state() const
     {
         int32_t e = 0;
@@ -130,11 +118,6 @@ public:
         ecuio_session_get_error_state(s_, &e, &n);
         return e;
     }
-
-private:
-    ecuio_session_t* s_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
 };
 
 vcan_bus::Fd writer()

@@ -187,7 +187,7 @@ def main():
     for i in range(n):
         for side in (0, 1):
             run = subprocess.run(cmds[side], capture_output=True, text=True, errors="replace",
-                                 env=bench_env(cmds[side]))
+                                 env=bench_env(cmds[side]), stdin=subprocess.DEVNULL)
             text = run.stdout + run.stderr
             label = "AB"[side]
             with open(os.path.join(out_dir, f"{label}{i + 1}.txt"), "w", encoding="utf-8") as fh:

@@ -7,11 +7,9 @@
 #include "session_log_dir.h"
 #include "sim/sim_security.h"
 
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include <thread>
 
 namespace {
 
@@ -29,22 +27,6 @@ std::string spaced(const uint8_t* b, size_t n)
     return out;
 }
 
-template <typename Pred>
-ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
-{
-    ecuio_channel_conversation_t c{};
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    do {
-        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
-        if (pred(c)) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    } while (std::chrono::steady_clock::now() < deadline);
-    return c;
-}
-
 } // namespace
 
 TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
@@ -53,45 +35,24 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
     const SessionLogDir logs;
     conversation_session::DoorOpen open;
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made()));
     {
-        const std::string query =
-            std::string("?profile=") + name + "&identify=0&diagnose=0&gap=150";
-        const std::string u = uri(query.c_str());
-        ecuio_session_t* raw = nullptr;
-        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
-            << u << ": " << ecuio_last_error_detail();
-        conversation_session::Session s(raw);
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(conversation_session::create_session(
+            &s, uri((std::string("?profile=") + reg.name +
+                     "&identify=0&diagnose=0&gap=150")
+                        .c_str())));
         ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
             << ecuio_last_error_detail();
         ecuio_channel_conversation_t c =
-            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-                return r.state == ECUIO_CONVERSATION_TALKING;
-            });
+            conversation_session::report_talking(s.get());
         ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
         EXPECT_EQ(c.flags & ECUIO_CONVERSATION_NOT_KEPT,
                   ECUIO_CONVERSATION_NOT_KEPT);
-        ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (rc == ECUIO_ERR_REPORT_CHANGED &&
-               std::chrono::steady_clock::now() < deadline) {
-            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
-                      ECUIO_OK);
-            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
-                                               nullptr);
-        }
-        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
-        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
-                   r.unlock == ECUIO_UNLOCK_FAILED ||
-                   r.unlock == ECUIO_UNLOCK_ENDED;
-        });
+        ASSERT_NO_FATAL_FAILURE(conversation_session::ask_unlock(s.get(), &c));
+        c = conversation_session::report_unlock_settled(s.get());
         EXPECT_EQ(c.unlock, ECUIO_UNLOCK_UNLOCKED) << "nrc " << int{c.nrc};
 
         const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
@@ -186,23 +147,17 @@ TEST_F(J2534ConversationTest, TheSessionLogNamesAConsentAppliedOrWithheld)
 
 TEST_F(J2534ConversationTest, TheSessionSaysWhetherAPartWantsConsent)
 {
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made3().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made3()));
     {
-        const std::string u =
-            uri("") + "?profile=" + name + "&identify=0&diagnose=0";
-        ecuio_session_t* raw = nullptr;
-        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
-            << u << ": " << ecuio_last_error_detail();
-        conversation_session::Session s(raw);
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(conversation_session::create_session(
+            &s, uri("") + "?profile=" + reg.name + "&identify=0&diagnose=0"));
         EXPECT_EQ(conversation_session::wants_consent(s.get()), 1u);
         conversation_session::give_and_apply("j2534-consent-wants.json",
-                                             plugin.get(), s.get());
+                                             reg.plugin.get(), s.get());
         EXPECT_EQ(conversation_session::wants_consent(s.get()), 0u);
     }
-    EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+    EXPECT_EQ(ecuio_profile_unregister(reg.name), ECUIO_OK);
 }

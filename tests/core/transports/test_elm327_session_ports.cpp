@@ -96,6 +96,31 @@ private:
         }
     }
 };
+void a_signal_leaves_a_read_whole(ecuio_elm327_port_t* port_in)
+{
+    ecuio_elm327_port_t& port = *port_in;
+    struct sigaction sa{};
+    sa.sa_handler = [](int) {};
+    sigemptyset(&sa.sa_mask);
+    struct sigaction old{};
+    ASSERT_EQ(sigaction(SIGUSR1, &sa, &old), 0);
+    const pthread_t me = pthread_self();
+    std::thread poker([me] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        pthread_kill(me, SIGUSR1);
+    });
+    uint8_t buf[64];
+    const auto from = std::chrono::steady_clock::now();
+    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - from)
+                          .count();
+    poker.join();
+    sigaction(SIGUSR1, &old, nullptr);
+    EXPECT_GE(took, 280);
+    port.ops->close(port.impl);
+}
+
 } // namespace
 
 TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
@@ -160,26 +185,7 @@ TEST(Elm327PortTest, ASignalDoesNotCutAReadShort)
                                   sizeof(why)),
               ECUIO_OK)
         << why;
-    struct sigaction sa{};
-    sa.sa_handler = [](int) {};
-    sigemptyset(&sa.sa_mask);
-    struct sigaction old{};
-    ASSERT_EQ(sigaction(SIGUSR1, &sa, &old), 0);
-    const pthread_t me = pthread_self();
-    std::thread poker([me] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
-        pthread_kill(me, SIGUSR1);
-    });
-    uint8_t buf[64];
-    const auto from = std::chrono::steady_clock::now();
-    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    poker.join();
-    sigaction(SIGUSR1, &old, nullptr);
-    EXPECT_GE(took, 280);
-    port.ops->close(port.impl);
+    ASSERT_NO_FATAL_FAILURE(a_signal_leaves_a_read_whole(&port));
 }
 
 TEST(Elm327PortTest, APathWithDotDotIsNotAPortName)
@@ -502,26 +508,7 @@ TEST(Elm327TcpTest, ASignalDoesNotCutAReadShort)
     ASSERT_EQ(elm327_tcp_open(srv->address().c_str(), &port, why, sizeof(why)),
               ECUIO_OK)
         << why;
-    struct sigaction sa{};
-    sa.sa_handler = [](int) {};
-    sigemptyset(&sa.sa_mask);
-    struct sigaction old{};
-    ASSERT_EQ(sigaction(SIGUSR1, &sa, &old), 0);
-    const pthread_t me = pthread_self();
-    std::thread poker([me] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
-        pthread_kill(me, SIGUSR1);
-    });
-    uint8_t buf[64];
-    const auto from = std::chrono::steady_clock::now();
-    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    poker.join();
-    sigaction(SIGUSR1, &old, nullptr);
-    EXPECT_GE(took, 280);
-    port.ops->close(port.impl);
+    ASSERT_NO_FATAL_FAILURE(a_signal_leaves_a_read_whole(&port));
 }
 #endif
 

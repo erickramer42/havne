@@ -31,16 +31,9 @@ namespace {
 
 ecuio_status_t open_port(transport* t, char* why, uint32_t why_cap)
 {
-    if (t->stream) {
-        return elm327_stream_open(t->port_name, &t->stop.flag(), &t->port, why,
-                                  why_cap);
-    }
-    if (t->opener == elm327_port_open_os) {
-        return elm327_port_open_os_until(t->port_name, t->serial_baud,
-                                         &t->stop.flag(), &t->port, why,
-                                         why_cap);
-    }
-    return t->opener(t->port_name, t->serial_baud, &t->port, why, why_cap);
+    return elm327_port_open_named(t->port_name, t->stream, t->opener,
+                                  t->serial_baud, &t->stop.flag(), &t->port,
+                                  why, why_cap);
 }
 
 }

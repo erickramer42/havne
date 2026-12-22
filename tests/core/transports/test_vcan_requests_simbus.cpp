@@ -210,44 +210,7 @@ TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
     EXPECT_EQ(st.flags, ECUIO_SIM_YIELDED);
 }
 
-struct Values {
-    std::mutex mutex;
-    std::map<uint16_t, double> number;
-    std::map<uint16_t, std::string> text;
-    static void on_values(const ecuio_value_batch_t* b, void* user)
-    {
-        auto* self = static_cast<Values*>(user);
-        std::lock_guard<std::mutex> lock(self->mutex);
-        for (uint32_t i = 0; i < b->count; ++i) {
-            const ecuio_value_t& v = b->values[i];
-            if (v.text != nullptr) {
-                self->text[v.signal_id] = std::string(v.text, v.text_len);
-            } else {
-                self->number[v.signal_id] = v.value;
-            }
-        }
-    }
-    void listen(ecuio_session_t* s)
-    {
-        ASSERT_EQ(ecuio_register_values_callback(s, &Values::on_values, this),
-                  ECUIO_OK);
-    }
-    bool has(uint16_t id)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        return number.count(id) != 0 || text.count(id) != 0;
-    }
-    double number_of(uint16_t id)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        return number.count(id) != 0 ? number[id] : -1.0;
-    }
-    std::string text_of(uint16_t id)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        return text.count(id) != 0 ? text[id] : std::string();
-    }
-};
+using vcan_bus::Values;
 
 TEST_F(SimBusTest, OneSessionAsksBothModules)
 {

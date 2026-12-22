@@ -297,6 +297,22 @@ struct Session {
     ~Session() { ecuio_session_destroy(s); }
 };
 
+inline void record_into(Session& s, const fs::path& root,
+                        ecuio_recorder_t** rec, fs::path* folder)
+{
+    const std::string root8 = root.generic_u8string();
+    ecuio_record_options_t o{};
+    o.root_utf8 = root8.c_str();
+    ASSERT_EQ(ecuio_recorder_open(&o, rec), ECUIO_OK)
+        << ecuio_last_error_detail();
+    char buf[1024];
+    uint32_t len = 0;
+    ASSERT_EQ(ecuio_recorder_get_folder(*rec, buf, sizeof buf, &len),
+              ECUIO_OK);
+    *folder = fs::u8path(buf);
+    ASSERT_EQ(ecuio_session_record(s.s, *rec), ECUIO_OK);
+}
+
 template <typename T, typename Fn> T on_fake(Fn&& fn)
 {
     T out{};

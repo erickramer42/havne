@@ -22,7 +22,7 @@ def native(path):
 
 def checkout_roots(anywhere):
     out = subprocess.run(["git", "-C", anywhere, "worktree", "list", "--porcelain"],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
     return [native(line[9:]) for line in out.splitlines() if line.startswith("worktree ")]
 
 
@@ -44,7 +44,7 @@ def launcher(own, command):
     env_roots = os.environ.get("SCCACHE_BASEDIRS", "")
     roots = [r for r in env_roots.split(";") if r] or checkout_roots(own)
     rewrite = rewriter(own, roots)
-    done = subprocess.run(command, stdout=subprocess.PIPE)
+    done = subprocess.run(command, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
     text = done.stdout.decode("latin-1")
     sys.stdout.buffer.write(rewrite(text).encode("latin-1"))
     sys.stdout.buffer.flush()
@@ -92,7 +92,7 @@ def tree_offenders(tree, config):
     own = cache_value(tree, "CMAKE_HOME_DIRECTORY")
     ninja = cache_value(tree, "CMAKE_MAKE_PROGRAM")
     out = subprocess.run([ninja, "-C", tree, "-f", "build-%s.ninja" % config, "-t", "deps"],
-                         capture_output=True, text=True, errors="replace").stdout
+                         capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL).stdout
     return foreign_objects(tree, parse_deps(out), own, checkout_roots(own))
 
 

@@ -34,7 +34,7 @@ def judge(sizes):
 
 
 def tracked_sizes():
-    listed = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True)
+    listed = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL)
     sizes = {}
     for path in listed.stdout.decode("utf-8", "surrogateescape").split("\0"):
         if counted(path):

@@ -7,10 +7,8 @@
 #include "sim/sim_security.h"
 #include "test_elm327_support.h"
 
-#include <chrono>
 #include <cstdio>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -28,20 +26,20 @@ std::string key_text(uint8_t level)
     return out;
 }
 
-template <typename Pred>
-ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
+void start_talking(const conversation_session::Registered& reg,
+                   const std::string& store, conversation_session::Session* s,
+                   ecuio_channel_conversation_t* c)
 {
-    ecuio_channel_conversation_t c{};
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    do {
-        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
-        if (pred(c)) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    } while (std::chrono::steady_clock::now() < deadline);
-    return c;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::create_session(
+        s, uri(std::string("?profile=") + reg.name +
+               "&identify=0&diagnose=0&gap=100")));
+    ASSERT_EQ(ecuio_session_security_store(s->get(), store.c_str(), "Car"),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_session_start(s->get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    *c = conversation_session::report_talking(s->get());
+    ASSERT_EQ(c->state, ECUIO_CONVERSATION_TALKING);
 }
 
 class Elm327ConversationTest : public ::testing::Test
@@ -69,53 +67,22 @@ protected:
 TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
 {
     conversation_session::DoorOpen open;
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made()));
     const std::string store = testing::TempDir() + temp_name("elm327_conv");
     std::remove(store.c_str());
     const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
     const LogDir logs("elm327-conversation");
     {
-        ecuio_session_t* raw = nullptr;
-        const std::string u = uri(std::string("?profile=") + name +
-                                  "&identify=0&diagnose=0&gap=100");
-        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
-            << ecuio_last_error_detail();
-        conversation_session::Session s(raw);
-        ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ecuio_channel_conversation_t c =
-            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-                return r.state == ECUIO_CONVERSATION_TALKING;
-            });
-        ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
+        conversation_session::Session s;
+        ecuio_channel_conversation_t c{};
+        ASSERT_NO_FATAL_FAILURE(start_talking(reg, store, &s, &c));
         EXPECT_EQ(c.session, 3);
         uint32_t wait = 0;
-        ecuio_status_t rc = ECUIO_ERR_TOO_SOON;
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (std::chrono::steady_clock::now() < deadline) {
-            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
-                      ECUIO_OK);
-            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
-                                               &wait);
-            if (rc != ECUIO_ERR_REPORT_CHANGED) {
-                break;
-            }
-        }
-        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
-        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
-                   r.unlock == ECUIO_UNLOCK_FAILED ||
-                   r.unlock == ECUIO_UNLOCK_ENDED;
-        });
+        ASSERT_NO_FATAL_FAILURE(
+            conversation_session::ask_unlock(s.get(), &c, &wait));
+        c = conversation_session::report_unlock_settled(s.get());
         EXPECT_EQ(c.unlock, ECUIO_UNLOCK_UNLOCKED) << "nrc " << int{c.nrc};
         const std::vector<std::string> all = fake_commands();
         std::string header;
@@ -133,7 +100,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
             }
         }
         EXPECT_TRUE(seed_seen);
-        EXPECT_EQ(ecuio_plugin_free(plugin.get()), ECUIO_ERR_IN_USE)
+        EXPECT_EQ(ecuio_plugin_free(reg.plugin.get()), ECUIO_ERR_IN_USE)
             << "free is refused while a session holds the bound set";
         ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
         EXPECT_TRUE(s->talk->bound[0].ended_in_session)
@@ -168,12 +135,9 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
 static void a_key_stays_cut_in_the_log(bool unwritten)
 {
     conversation_session::DoorOpen open;
-    conversation_test::Plugin plugin =
-        conversation_test::load_packed(conversation_session::made().json());
-    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
+    conversation_session::Registered reg;
+    ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
+        &reg, conversation_session::made()));
     const std::string store = testing::TempDir() + temp_name("elm327_mute");
     std::remove(store.c_str());
     const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
@@ -184,35 +148,11 @@ static void a_key_stays_cut_in_the_log(bool unwritten)
         (unwritten ? k.unwritten_on : k.silent_on) = "2702";
     });
     {
-        ecuio_session_t* raw = nullptr;
-        const std::string u = uri(std::string("?profile=") + name +
-                                  "&identify=0&diagnose=0&gap=100");
-        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
-            << ecuio_last_error_detail();
-        conversation_session::Session s(raw);
-        ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),
-                  ECUIO_OK);
-        ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ecuio_channel_conversation_t c =
-            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-                return r.state == ECUIO_CONVERSATION_TALKING;
-            });
-        ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
-        uint32_t wait = 0;
-        ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
-        for (int i = 0; i < 100 && rc == ECUIO_ERR_REPORT_CHANGED; ++i) {
-            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
-                      ECUIO_OK);
-            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
-                                               &wait);
-        }
-        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
-        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
-            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
-                   r.unlock == ECUIO_UNLOCK_FAILED ||
-                   r.unlock == ECUIO_UNLOCK_ENDED;
-        });
+        conversation_session::Session s;
+        ecuio_channel_conversation_t c{};
+        ASSERT_NO_FATAL_FAILURE(start_talking(reg, store, &s, &c));
+        ASSERT_NO_FATAL_FAILURE(conversation_session::ask_unlock(s.get(), &c));
+        c = conversation_session::report_unlock_settled(s.get());
         EXPECT_NE(c.unlock, ECUIO_UNLOCK_UNLOCKED);
         ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
     }

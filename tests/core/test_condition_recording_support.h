@@ -9,6 +9,7 @@
 #include <ecuio/signal_sets.h>
 #include "session.h"
 #include "sha256.h"
+#include "../car_sized_set.h"
 #include "../temp_name.h"
 
 #include <algorithm>
@@ -195,6 +196,78 @@ inline std::vector<Cond> cond_lines(const fs::path& folder)
     return out;
 }
 
+inline void wait_drained(const ecuio_recorder_t* recorder)
+{
+    const uint64_t from = ecuio_recorder_test_wakes(recorder);
+    const auto give_up =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (ecuio_recorder_test_wakes(recorder) < from + 2) {
+        if (std::chrono::steady_clock::now() >= give_up) {
+            ADD_FAILURE() << "the writer never woke twice";
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+}
+
+inline void close_recorder(ecuio_recorder_t** recorder)
+{
+    if (*recorder != nullptr) {
+        EXPECT_EQ(ecuio_recorder_close(*recorder, "done"), ECUIO_OK);
+        *recorder = nullptr;
+    }
+}
+
+inline std::vector<std::string> header_lines(const fs::path& folder,
+                                             const char* word)
+{
+    const std::string head = std::string(word) + "  ";
+    std::vector<std::string> out;
+    for (const std::string& l : lines_of(folder / "events.log")) {
+        if (l.rfind(head, 0) == 0) {
+            out.push_back(l);
+        }
+    }
+    return out;
+}
+
+struct CarRecorded {
+    struct Profile {
+        const char* name;
+        explicit Profile(const char* n) : name(n)
+        {
+            EXPECT_EQ(ecuio_profile_register(name, car_sized::set(), nullptr),
+                      ECUIO_OK);
+        }
+        ~Profile() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }
+        Profile(const Profile&) = delete;
+        Profile& operator=(const Profile&) = delete;
+    } profile;
+    Root root;
+    Session session;
+    ecuio_recorder_t* recorder = nullptr;
+    fs::path folder;
+
+    explicit CarRecorded(const char* profile_name)
+        : profile(profile_name),
+          session((std::string("mock://x?profile=") + profile_name).c_str())
+    {}
+    void record(uint32_t ring_bytes)
+    {
+        recorder = open_recorder(root, ring_bytes);
+        if (recorder != nullptr) {
+            folder = folder_of(recorder);
+            EXPECT_EQ(ecuio_session_record(session.s, recorder), ECUIO_OK)
+                << ecuio_last_error_detail();
+        }
+    }
+    void drained() const { wait_drained(recorder); }
+    void close() { close_recorder(&recorder); }
+    ~CarRecorded() { close(); }
+    CarRecorded(const CarRecorded&) = delete;
+    CarRecorded& operator=(const CarRecorded&) = delete;
+};
+
 struct Recorded {
     Root root;
     Session session{"mock://x?profile=obd2"};
@@ -221,32 +294,14 @@ struct Recorded {
         ASSERT_EQ(ecuio_session_record(session.s, recorder), ECUIO_OK)
             << ecuio_last_error_detail();
     }
-    void drained() const
-    {
-        const uint64_t from = ecuio_recorder_test_wakes(recorder);
-        const auto give_up =
-            std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (ecuio_recorder_test_wakes(recorder) < from + 2) {
-            if (std::chrono::steady_clock::now() >= give_up) {
-                ADD_FAILURE() << "the writer never woke twice";
-                return;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-    }
+    void drained() const { wait_drained(recorder); }
     ecuio_recorder_state_t state() const
     {
         ecuio_recorder_state_t st{};
         EXPECT_EQ(ecuio_recorder_get_state(recorder, &st), ECUIO_OK);
         return st;
     }
-    void close()
-    {
-        if (recorder != nullptr) {
-            EXPECT_EQ(ecuio_recorder_close(recorder, "done"), ECUIO_OK);
-            recorder = nullptr;
-        }
-    }
+    void close() { close_recorder(&recorder); }
     ~Recorded() { close(); }
 };
 } // namespace

@@ -98,7 +98,7 @@ class Tree:
 
     def load_tests(self):
         data = json.loads(subprocess.run(["ctest", "--show-only=json-v1"], cwd=self.b, capture_output=True,
-                                         text=True, check=True).stdout)
+                                         text=True, check=True, stdin=subprocess.DEVNULL).stdout)
         for t in data["tests"]:
             props = {p["name"]: p["value"] for p in t.get("properties", [])}
             self.tests[t["name"]] = {"command": t.get("command", []), "env": props.get("ENVIRONMENT", []),
