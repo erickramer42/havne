@@ -1,2 +1,0 @@
-### Fixed
-- A restore or flash polled past a short erasing or writing phase now still prints that phase's row.

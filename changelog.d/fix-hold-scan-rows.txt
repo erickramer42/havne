@@ -1,6 +1,0 @@
-### Fixed
-- Through a J2534 adapter, a module that leaves two signals side by side unanswered no longer loses its other signals' replies beside another module's long reply.
-- A Service 01 signal answered inside a packed request no longer stays counted as unanswered until its next probe.
-- Through a J2534 adapter, a module held behind another's long reply sends its tester present when its session nears S3, not a session entry after it lapsed.
-- A security key goes out inside its window even when `?gap=` is longer than the window.
-- Through a J2534 adapter, a plugin's request whose reply takes several frames keeps the bus to itself, so no other module's reply is lost beside it.

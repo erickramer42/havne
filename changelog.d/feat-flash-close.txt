@@ -1,2 +1,0 @@
-### Added
-- A flash plan may declare `"close": "ignition_off"`: after a written flash's reset the person is asked to turn the ignition off, three unanswered `10 01` polls in a row are the key off, then the plan's clears go, as a dump's ignition-off close does. A held or unwritten flash sends nothing for the close.

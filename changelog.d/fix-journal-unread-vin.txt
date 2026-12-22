@@ -1,4 +1,0 @@
-### Fixed
-- A flash or recovery run before the car's VIN was read moves its journal under the car's VIN when the session closes with the VIN read since, so the next session finds it as the car's own instead of beside an older one; with the car's own unfinished and not written over whole by it, or written past its floor by a later run in that session, both are kept.
-- With the car's VIN read, a module's unread-VIN journal is offered for recovery as soon as the car's own is recovered, where it waited for a new session.
-- While a module has another unfinished journal beside the one recovered (the car's, the unread VIN's or another car's), the recovery writes every sector of its journal instead of going on from the written ones.

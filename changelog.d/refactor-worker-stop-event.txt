@@ -1,2 +1,0 @@
-### Changed
-- Closing a `j2534://` or `elm327://` session ends the worker's wait at once, as `socketcan://` already did, instead of at its next 20 ms look at the stop.

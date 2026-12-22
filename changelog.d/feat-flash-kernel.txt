@@ -1,4 +1,0 @@
-### Added
-- A flash plan may carry a kernel: its helper is downloaded to RAM and started after the unlock and before the first erase, and again by a recovery; nothing is downloaded or started past the floor (`ECUIO_OPERATION_FLASH_HELPER`).
-- A flash may leave by `"functional_reset"`: a suppressed functional `11 81` once its check passed, then the module's restart is waited for (`ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET`).
-- The simulated module's `flash=` takes `bare` (an erase names its sector by address and size alone) and `helper` (an erase or a `34` needs the helper running), so a helper-driven flash runs end to end on the fake J2534 DLL; it takes a functional or physical `11 81` as a reset.

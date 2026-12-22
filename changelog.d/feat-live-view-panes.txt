@@ -1,2 +1,0 @@
-### Added
-- Live's chart takes the recording viewer's panes: one for each unit, a signal moved to another pane or a new one from its label, a pane's range zoomed and panned, the seams between panes dragged; the panes are kept for each vehicle.

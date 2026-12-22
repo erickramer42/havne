@@ -1,3 +1,0 @@
-### Changed
-- Core's sources sit in folders by part under `core/src/` (`transports/`, `request/`, `operation/`, `signal/`, `recording/`, `plugin/`, `sim/`) and `havne-cli`'s by command under `cli/`. `scripts/source_rules.py` keeps a file with a folder's prefix in that folder and refuses an include of `core/src/signal/` from `core/src/transports/`.
-- The changed-line checks (`comment_check.py`, `diff_cover.py`, `mut_gate.py`) follow renames, so a moved file's unchanged lines are not judged as new.

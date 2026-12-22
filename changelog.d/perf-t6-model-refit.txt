@@ -1,2 +1,0 @@
-### Changed
-- The pacing model is refitted to the 12-15 car runs: the VX serves several modules one write at a time, the MX+'s no-digit wait is 55 ms with a slower exchange after an idle link, and T6's rows are pinned within 10% of the car. `docs/performance.md` carries the new figures and why ATST06 stays off.

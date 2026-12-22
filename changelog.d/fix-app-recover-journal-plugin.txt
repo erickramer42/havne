@@ -1,2 +1,0 @@
-### Fixed
-- **Recover...** under a plugin other than the one that began the flash says so at once, naming that plugin by its name, and offers no start; before, the panel opened as the connected plugin's plan and refused only at the start, naming a copy. A picked journal of another plugin offers no start either, and a recovery opens as the plan its journal names.

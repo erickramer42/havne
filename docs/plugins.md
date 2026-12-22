@@ -46,7 +46,7 @@ havne-cli plugins check plugins/example-car
   "id": "example-car",
   "name": "Example: a whole simulated car",
   "version": "1.0.0",
-  "requires": {"core": "0.9.1"},
+  "requires": {"core": "0.9.2"},
   "source": {"name": "Written for Havne's simulated ECU", "license": "MIT"},
   "tiers": ["data"],
   "match": [{"wmi": ["ZZZ"], "years": [2020, 2030]}]

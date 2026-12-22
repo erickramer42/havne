@@ -1,3 +1,0 @@
-### Fixed
-- A flash canceled while its 10 03 was out no longer leaves the module's next session entry going ahead of its listed OBD items, which then went out inside the extended session: a run's entry ends with the run, whatever the end.
-- A module's support report no longer says its session waits for an OBD item while a run's 10 03 goes out ahead of those items: it reads none.

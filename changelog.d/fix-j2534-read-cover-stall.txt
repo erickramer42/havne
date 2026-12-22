@@ -1,2 +1,0 @@
-### Fixed
-- A J2534 reply that reached the adapter just before its wait ran out is no longer counted as a timeout when the host was held up between the adapter's empty read and the host noting its end.

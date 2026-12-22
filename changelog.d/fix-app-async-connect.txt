@@ -1,2 +1,0 @@
-### Changed
-- The app has one connect, the asynchronous one: the synchronous `connectSession`, which only tests called, is gone, so nothing can hold the GUI thread while the consent worker applies a record. Tests connect through `connectNow`, which waits on the async connect's result.

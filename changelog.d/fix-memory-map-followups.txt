@@ -1,3 +1,0 @@
-### Fixed
-- A flash or kernel read refused for a module its memory map does not list names the role of the identifier the map is bound by (hardware, software or base), and a kernel read names its memory map rather than boot ranges.
-- A recovery whose bootloader answers none of the plan's ids is no longer matched by a software id its journal holds: only a hardware or base id the plan lists and the journal holds places it, and the refusal names only the roles the bootloader was asked.

@@ -1,3 +1,0 @@
-### Changed
-- No confirmation shows the simulated-ECU line any more; a dump's own-risk line says "this read" and no longer points at terms below, and its "reading changes nothing" line is gone, since a dump clears codes.
-- `havne-cli restore --raw` and `flash --own-restore` refuse a file that changed before printing the confirmation lines.

@@ -1,2 +1,0 @@
-### Fixed
-- A dump or flash whose plan closes with its own `14 FF FF FF` no longer clears the run's module a second time in the closing's codes sweep: a module the plan's clear reached (answered, unanswered or refused) gets no other clear in that run, counted on the module the clear went to (the modules beside still get their one).

@@ -1,6 +1,0 @@
-### Added
-- A plugin authoring guide, `docs/plugins.md`: what a plugin is and isn't, a manifest built step by step from `plugins/example-car`, signals, profiles, fixtures, `plugins check`, versions and sharing one. Its commands run in CI.
-- Generated references, `docs/reference/cli.md` (every `havne-cli` command and option) and `docs/reference/plugin-manifest.md` (every key of a plugin manifest and fixtures file), diffed against the code in CI (`scripts/docs_ref.py`).
-
-### Changed
-- The iOS and macOS install notes moved into `docs/mobile-build.md`.

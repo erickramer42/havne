@@ -1,6 +1,0 @@
-### Added
-- A dump plan can close with the ignition off: `"close": "ignition_off"` asks the person to turn the ignition off (a new `ignition_off` phase in the app, `havne-cli` and Python), after its module comes back from the leave or its routine's restart, polls `10 01` until three in a row go unanswered (any answer starts the count again, and silence before the first answer never counts, so one dropped answer or a restart never clears a car with the key on; a module silent from the first poll waits for a cancel and its codes are cleared by hand), then sends the plan's clears in order, each after the last one's answer or give-up, and ends saved. A clear can go `"to"` one ECU or `"each"` ECU in the manifest's order.
-- The simulated car's `boot=keyoff:<ms>` stops the engine module answering that long after its first `10 01`.
-
-### Changed
-- An ELM327 run refuses a plan only for a functional clear; physical clears to other modules go.

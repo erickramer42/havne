@@ -1,2 +1,0 @@
-### Changed
-- The property tests walk random action sequences from a seed through the bridge on the fake J2534 DLL and through the app on `mock://`, check every invariant after each step, and print the seed and the shortest failing sequence; `ECUIO_PROPERTY_SCALE` multiplies the seeds and `ECUIO_PROPERTY_SEED` replays one.

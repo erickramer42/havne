@@ -1,2 +1,0 @@
-### Fixed
-- A module that answers `7F xx 78` again and again no longer holds a read or a DID scan on one request: after 25 s of "response pending" the request ends unanswered and the next one goes out. A scanned DID given up this way is counted as `"capped"` on havne-cli's scan line. Operations and flashes keep their own waits.

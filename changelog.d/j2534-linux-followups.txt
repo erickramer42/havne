@@ -1,6 +1,0 @@
-### Added
-- J2534 on Linux ships: the AppImage, the core packages and the Linux wheel carry `ecuio-j2534-surrogate` beside the app, `havne-cli` or the library, and the app's Linux settings offer a `j2534://` preset that takes a library path.
-
-### Fixed
-- A Linux J2534 session whose log can't be opened gives the surrogate no standard output or error of the host's: its lines and a vendor library's prints go nowhere, not into the host's output.
-- The public contracts of `ecuio_j2534_open`, `ecuio_j2534_sur_close` and `ecuio_j2534_sur_log_path` name the Linux behavior.

@@ -1,2 +1,0 @@
-### Changed
-- CONTRIBUTING.md says a PR needs the automated reviewer's approval and the maintainer's merge, forks included.
