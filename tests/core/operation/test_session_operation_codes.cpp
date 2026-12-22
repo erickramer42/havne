@@ -44,7 +44,9 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         busy,
         after_all,
         set_again,
-        untouched
+        untouched,
+        pended,
+        pended_edge
     };
     struct Row {
         kind k;
@@ -128,6 +130,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "codes the run caused: set again after its clear, so not cleared "
          "again: 608 U0121-87",
          1, 0, "run codes  608  19 02 AF  set again after its clear: U0121-87"},
+        {kind::pended, "RRCRR", cleared, whole, caused, false, one, 1, 0,
+         "run codes  608  14 FF FF FF  answered"},
+        {kind::pended_edge, "RRCRR", cleared, whole, caused, false, one, 1, 0,
+         "run codes  608  14 FF FF FF  answered"},
         {kind::untouched, "RRCRR", 0, 0, 0, false, "", 0, 0,
          "run codes  608  19 02 AF  read back: no codes"},
     };
@@ -199,6 +205,13 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             if ((row.k == kind::silent || row.k == kind::torn) && after &&
                 q == kRead) {
                 a->frames.assign(row.k == kind::torn, Bytes{0x59, 2, 0xFF, 1});
+                return true;
+            }
+            if ((row.k == kind::pended || row.k == kind::pended_edge) &&
+                q == kClear) {
+                m.lost = false;
+                a->frames = {Bytes{0x7F, 0x14, 0x78}, Bytes{0x54}};
+                a->pending_us = (row.k == kind::pended ? 150 : 5049) * kMs;
                 return true;
             }
             if (row.k == kind::gone && q == kClear) {
