@@ -24,6 +24,7 @@
 #include "settings_home.h"
 #include "profile_source.h"
 #include "session_lines.h"
+#include "session_module.h"
 #include "common.h"
 
 #include "ecuio/core.h"
@@ -298,7 +299,8 @@ void await_unfinished_flashes(const ecuio_session_t* session)
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info)
+                  ecuio_session_info_t* info, const uint32_t* ecu,
+                  bool* no_module)
 {
     std::string detail;
     ecuio_status_t st = create_within(out, uri, session, &detail, false);
@@ -308,6 +310,20 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
     }
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
+    if (ecu != nullptr) {
+        const Adopt adopted = adopt_named_module(out, uri, *ecu, session, info);
+        if (adopted == Adopt::failed) {
+            return false;
+        }
+        if (adopted == Adopt::absent) {
+            std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
+                         static_cast<unsigned>(*ecu));
+            if (no_module != nullptr) {
+                *no_module = true;
+            }
+            return false;
+        }
+    }
     write_session(out, *session, *info);
     out.flush();
     install_handlers();
