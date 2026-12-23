@@ -146,13 +146,16 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
         const QString whole = old.keep("whole's bytes");
         const QString same = old.keep("same size bytes!");
         writeBytes(keptPath(same), "SAME SIZE BYTES!");
+        const QString longer = old.keep("longer's bytes");
+        writeBytes(keptPath(longer), "longer's bytes and more");
         writeBytes(keptPath(cut), "cut's who");
         writeBytes(keptPath(edited), "edited's whole bytes");
         writeBytes(old.copyOf(edited), "edited since the keep");
         writeBytes(keptPath(whole), "whole's bytes");
         old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
         old.set(kBook, book2({record(cut, true), record(edited, true),
-                              record(whole, true), record(same, true)},
+                              record(whole, true), record(same, true),
+                              record(longer, true)},
                              {}));
         markDone();
 
@@ -164,15 +167,17 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
 
         const Removal r = removal(old);
         EXPECT_EQ(r.removed, 1);
-        EXPECT_EQ(r.left, 3);
+        EXPECT_EQ(r.left, 4);
         QStringList left{cut + QStringLiteral(".json"),
                          edited + QStringLiteral(".json"),
+                         longer + QStringLiteral(".json"),
                          same + QStringLiteral(".json")};
         left.sort();
         EXPECT_EQ(namesIn(old.signalsRoot()), left);
         EXPECT_EQ(readBytes(old.copyOf(cut)), "cut's whole bytes");
         EXPECT_EQ(readBytes(old.copyOf(edited)), "edited since the keep");
         EXPECT_EQ(readBytes(old.copyOf(same)), "same size bytes!");
+        EXPECT_EQ(readBytes(old.copyOf(longer)), "longer's bytes");
     }
     {
         OldState old;
