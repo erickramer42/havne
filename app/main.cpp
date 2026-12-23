@@ -19,6 +19,7 @@
 #include <utility>
 
 #ifdef Q_OS_ANDROID
+#include "platform/accessiblehold.h"
 #include "platform/androidsession.h"
 #include "bluetooth/btrelay.h"
 #endif
@@ -65,6 +66,21 @@ protected:
     }
 };
 #endif
+
+static bool loadMainWindow(RefusingEngine& engine)
+{
+#ifdef Q_OS_ANDROID
+    AccessibleHold accessibleHoldBeforeAnyQml;
+#endif
+    engine.loadFromModule("App", "Main");
+    if (engine.rootObjects().isEmpty()) {
+        return false;
+    }
+#ifdef Q_OS_ANDROID
+    accessibleHoldBeforeAnyQml.windowLoaded();
+#endif
+    return true;
+}
 
 int main(int argc, char *argv[])
 {
@@ -169,9 +185,7 @@ int main(int argc, char *argv[])
     }
 
     RefusingEngine engine;
-    engine.loadFromModule("App", "Main");
-
-    if (engine.rootObjects().isEmpty()) {
+    if (!loadMainWindow(engine)) {
         qCritical("=== QML FAILED TO LOAD ===");
         return -1;
     }
