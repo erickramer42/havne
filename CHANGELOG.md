@@ -71,6 +71,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 
 ### Changed
 
+- The page menu takes its form from the window's height: an icon rail that widens to show the names on a desktop or tablet, icon and label tabs on an upright phone, and a drawer from a menu button in the header on a phone on its side or a short window, so Dash and the drive view keep the whole height.
 - A flake waiver in `scripts/known-flakes.txt` carries a 7-day expiry, and an expired one fails the ctest step.
 - A follow-up workflow reruns the failed jobs of a finished CI run when GitHub cancels a macOS or iOS job before a runner takes it, up to the third attempt.
 - Coverage on `main` splits its ctest cases across three runners, so the slowest leg shortens.
