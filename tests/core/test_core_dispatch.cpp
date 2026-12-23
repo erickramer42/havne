@@ -83,7 +83,7 @@ struct SwapCtx {
 namespace {
 struct MockCapture {
     static constexpr size_t kMaxFrames = 20;
-    uint8_t payloads[kMaxFrames][ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN]{};
+    uint8_t payloads[kMaxFrames][ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2]{};
     std::atomic<size_t> count{0};
 };
 
@@ -93,7 +93,7 @@ void capture_payload_cb(const ecuio_frame_t* frame, void* user_data)
     const size_t n = cap->count.load();
     if (n < MockCapture::kMaxFrames) {
         std::memcpy(cap->payloads[n], frame->data,
-                    ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN);
+                    ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2);
         cap->count.store(n + 1);
     }
 }
@@ -233,9 +233,9 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
                     continue;
                 }
                 double val = 0.0;
-                ASSERT_EQ(ecuio_decode_signal(&def, cap.payloads[f],
-                                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN,
-                                              &val),
+                ASSERT_EQ(ecuio_decode_signal(
+                              &def, cap.payloads[f],
+                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2, &val),
                           0)
                     << "frame " << f << ", signal " << def.name;
 
@@ -285,6 +285,13 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
                     EXPECT_GE(val, kMockBatteryMin);
                     EXPECT_LE(val, kMockBatteryMax);
                     break;
+                case ECUIO_MOCK_SIG_AMBIENT_ID:
+                    EXPECT_EQ(val, ecuio_mock::kColdStartC);
+                    break;
+                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                    EXPECT_GE(val, 0.0);
+                    EXPECT_LE(val, ecuio_mock::kKnockRetardMaxDeg);
+                    break;
                 default:
                     FAIL() << "unknown signal id in mock set: " << def.id;
                 }
@@ -326,7 +333,7 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
         auto frame = std::make_unique<ecuio_frame_t>();
         frame->arbitration_id = ECUIO_MOCK_TELEMETRY_ARB_ID;
         frame->flags = ECUIO_FRAME_FLAG_FD;
-        frame->data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
+        frame->data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2;
         ecuio_mock::DriveCycle dc;
         size_t ticks = 0;
         while (dc.loops < 1 && ticks < ecuio_mock::ticks_for(1200.0f)) {

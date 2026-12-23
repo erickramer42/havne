@@ -213,6 +213,15 @@ constexpr float kJacketBoostExp = 0.8f;
 constexpr float kTurboOilShare = 0.12f;
 constexpr float kTurboSoakS = 60.0f;
 
+constexpr float kKnockOnsetBoostKpa = 60.0f;
+constexpr float kKnockChanceAtFullBoost = 0.012f;
+constexpr float kKnockChanceHotCharge = 0.02f;
+constexpr float kKnockHotChargeRiseC = 30.0f;
+constexpr float kKnockStepMinDeg = 1.5f;
+constexpr float kKnockStepSpanDeg = 2.5f;
+constexpr float kKnockRetardMaxDeg = 8.0f;
+constexpr float kKnockFeedBackDegPerTick = 0.1f;
+
 /* The driver's pedal, percent per tick: a stab to WOT and a lift are
  * quick, anything else about half the travel a second. */
 constexpr float kPedalStabPct = 20.0f;
@@ -376,6 +385,16 @@ inline float charge_fill(float boost_kpa, float baro_kpa)
     const float t_k = kAmbientC + 273.15f;
     const float density = pr * t_k / (t_k + charge_rise_c(boost_kpa, baro_kpa));
     return 1.0f + kBoostFillEff * (density - 1.0f);
+}
+
+inline float knock_chance_per_fueled_tick(float boost_kpa, float iat_c)
+{
+    const float on = clampf((boost_kpa - kKnockOnsetBoostKpa) /
+                                (kBoostMaxKpa - kKnockOnsetBoostKpa),
+                            0.0f, 1.0f);
+    const float hot =
+        clampf((iat_c - kAmbientC) / kKnockHotChargeRiseC, 0.0f, 1.0f);
+    return on * on * (kKnockChanceAtFullBoost + kKnockChanceHotCharge * hot);
 }
 
 /* Torque with fuel cut: friction and pumping, rising with rpm. */

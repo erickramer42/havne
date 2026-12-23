@@ -138,7 +138,7 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         while (dc.loops < 3 && steps < ecuio_mock::ticks_for(1200.0f)) {
             dc.step();
             ++steps;
-            uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN];
+            uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2];
             ecuio_mock::encode_payload(dc, payload);
 
             double map = 0.0, baro = 0.0;
@@ -148,9 +148,9 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                     continue;
                 }
                 double val = 0.0;
-                ASSERT_EQ(ecuio_decode_signal(&def, payload,
-                                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN,
-                                              &val),
+                ASSERT_EQ(ecuio_decode_signal(
+                              &def, payload,
+                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2, &val),
                           0)
                     << def.name << " at tick " << steps;
                 double phys = 0.0;
@@ -192,6 +192,12 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                     break;
                 case ECUIO_MOCK_SIG_BATTERY_V_ID:
                     phys = dc.battery_v;
+                    break;
+                case ECUIO_MOCK_SIG_AMBIENT_ID:
+                    phys = dc.ambient_c;
+                    break;
+                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                    phys = dc.knock_retard_deg;
                     break;
                 default:
                     FAIL() << "unknown signal id in mock set: " << def.id;
@@ -264,6 +270,15 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                 EXPECT_GE(lo[i], kMockBatteryMin);
                 EXPECT_LE(hi[i], kMockBatteryMax);
                 break;
+            case ECUIO_MOCK_SIG_AMBIENT_ID:
+                EXPECT_EQ(lo[i], ecuio_mock::kColdStartC);
+                EXPECT_EQ(hi[i], ecuio_mock::kColdStartC);
+                break;
+            case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                EXPECT_EQ(lo[i], 0.0);
+                EXPECT_GE(hi[i], ecuio_mock::kKnockStepMinDeg);
+                EXPECT_LE(hi[i], ecuio_mock::kKnockRetardMaxDeg);
+                break;
             default:
                 EXPECT_GE(lo[i], 0.0f);
                 EXPECT_LE(hi[i], 100.0f);
@@ -279,7 +294,7 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         uint32_t fueled_run = 0;
         uint32_t fueled_at_limit = 0;
         int checked_locked = 0;
-        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN] = {};
+        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2] = {};
         uint16_t last_raw = 0;
         uint32_t same = 0, longest = 0;
         float worst_step = 0.0f;
@@ -468,5 +483,29 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         EXPECT_GE(vents, 3u * 6u) << "too few lifts seen";
         EXPECT_GE(on_boost, ecuio_mock::ticks_for(30.0f))
             << "too little boost seen";
+    }
+
+    {
+        SCOPED_TRACE("an older demo's 16-byte frame reads all but the two "
+                     "signals past its end");
+        const ecuio_signal_set_t* set = ecuio_mock_signal_set();
+        ASSERT_NE(set, nullptr);
+        constexpr uint16_t kOlderLen = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
+        DriveCycle dc;
+        dc.step();
+        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2];
+        ecuio_mock::encode_payload(dc, payload);
+        for (uint32_t i = 0; i < set->count; ++i) {
+            const ecuio_signal_def_t& def = set->defs[i];
+            if (def.flags & ECUIO_DEF_FLAG_COMPUTED) {
+                continue;
+            }
+            const bool past = def.id == ECUIO_MOCK_SIG_AMBIENT_ID ||
+                              def.id == ECUIO_MOCK_SIG_KNOCK_RETARD_ID;
+            double val = 0.0;
+            EXPECT_EQ(ecuio_decode_signal(&def, payload, kOlderLen, &val),
+                      past ? ECUIO_DECODE_ERR_PAST_PAYLOAD : ECUIO_DECODE_OK)
+                << def.name;
+        }
     }
 }
