@@ -168,6 +168,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - A recover of a restore-only plan (one with no image of its own) asks which copy or file to write back, with nothing preselected, instead of refusing with "this plan carries no image".
 - A recover refused because another plugin or plan began the journal says how to go on: import that plugin (or use that plan), then Recover again; the refusal's own words stay as the cause.
 - Settings shows the address Connect will use, and a test-DLL address (the fake J2534 DLL by its file name) is no longer kept as the saved connection.
+- `havne-cli dids` and `enhanced-codes` with `--ecu` now address a module the URI does not name, as `?did=` does, instead of saying no module answers at that ID and sending nothing. A module that still does not answer ends with exit 2 and "no module answers at 0x...".
 - With no vehicle picked, Settings says a plain adapter connects on obd2 without a plugin profile, so Restore and Flash are not offered.
 - A flash's Cancel and the line that says it stops cleanly are gone once the first erase was sent, through the close; the progress, Cancel and result stay above the warnings, which scroll in a box of their own and clear when the run ends.
 - A held flash's words in the band no longer repeat core's "a flash of this module didn't finish"; an end's words follow its head after a full stop, not a second colon.
