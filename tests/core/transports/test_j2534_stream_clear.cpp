@@ -141,7 +141,7 @@ TEST_F(J2534AdoptionTest, TheWorkerAllocatesNothingPerFrame)
 
 TEST_F(J2534AdoptionTest, ProbeResumesWhenTheLinkRecovers)
 {
-    static const uint8_t kPids[] = {0x12, 0x0C};
+    static const uint8_t kPids[] = {0x02, 0x0C};
     static ecuio_signal_def_t defs[2];
     static ecuio_signal_set_t set;
     ASSERT_NO_FATAL_FAILURE(register_pid_profile("test-probe-recovery", kPids,
@@ -181,7 +181,7 @@ TEST_F(J2534AdoptionTest, ProbeResumesWhenTheLinkRecovers)
     }, 3000)) << "the walk didn't resume (flags " << s.flags << ")";
     EXPECT_EQ(s.ranges, 0x3Fu);
     ASSERT_EQ(s.dropped, 1u);
-    EXPECT_EQ(s.dropped_list[0].request[1], 0x12u);
+    EXPECT_EQ(s.dropped_list[0].request[1], 0x02u);
     EXPECT_EQ(s.dropped_list[0].reason, ECUIO_DROP_BITMAP);
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
