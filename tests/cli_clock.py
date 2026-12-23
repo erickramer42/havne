@@ -5,7 +5,7 @@ import time
 sys.dont_write_bytecode = True
 from cli_kit import gave_up, run  # noqa: E402
 
-ANCHOR = ("t0_utc_us", "clock")
+ANCHOR = ("t0_utc_us", "t0_utc_within_us", "clock")
 SLACK_US = 1000000
 
 
@@ -33,6 +33,9 @@ def live_case(cli):
     t0 = start.get("t0_utc_us")
     if type(t0) is not int or not before - SLACK_US <= t0 <= after + SLACK_US:
         return gave_up(f"t0_utc_us {t0!r} outside the run, {before} to {after}")
+    within = start.get("t0_utc_within_us")
+    if type(within) is not int or not 0 <= within <= after - before + SLACK_US:
+        return gave_up(f"t0_utc_within_us {within!r} longer than the run")
     return 0
 
 

@@ -93,13 +93,21 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 }
 
 // trap: create_within's caller writes it from its own connect, never the detached connect thread
-uint64_t g_t0_utc_us = 0;
+StartClock g_start_clock;
+
+uint64_t utc_now_us()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+}
 
 } // namespace
 
-uint64_t session_t0_utc_us()
+StartClock session_start_clock()
 {
-    return g_t0_utc_us;
+    return g_start_clock;
 }
 
 // ecuio_session_create within connect_ms(): on a thread of its own, the
@@ -119,23 +127,22 @@ ecuio_status_t create_within(Output& out, const char* uri,
         ecuio_session_t* session = nullptr;
         std::string detail;
         std::string uri;
-        uint64_t t0_utc_us = 0;
+        StartClock clock;
     };
     auto c = std::make_shared<Connect>();
     c->uri = uri;
     std::thread([c] {
         ecuio_session_t* s = nullptr;
+        const uint64_t before = utc_now_us();
         const ecuio_status_t st = ecuio_session_create(c->uri.c_str(), &s);
-        const auto t0 = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::system_clock::now().time_since_epoch())
-                .count());
+        const uint64_t after = utc_now_us();
         const std::string why = ecuio_last_error_detail();
         std::lock_guard<std::mutex> lock(c->mutex);
         c->status = st;
         c->session = s;
         c->detail = why;
-        c->t0_utc_us = t0;
+        // trap: a wall clock set back during the connect leaves no bracket
+        c->clock = StartClock{after, after > before ? after - before : 0};
         c->done = true;
         c->cv.notify_all();
     }).detach();
@@ -156,7 +163,7 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
-    g_t0_utc_us = c->t0_utc_us;
+    g_start_clock = c->clock;
     if (c->status != ECUIO_OK) {
         return c->status;
     }

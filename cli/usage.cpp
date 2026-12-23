@@ -30,12 +30,14 @@ void usage_stream(FILE* to)
         "asked.\n"
         "         The start line of a live session anchors its clock:\n"
         "         t0_utc_us is the UTC time, in microseconds since 1970,\n"
-        "         read as the session's connect ended, just after t_us 0:\n"
-        "         good to a millisecond or so, not to the microsecond. clock\n"
-        "         names the clock t_us counts on: CLOCK_BOOTTIME on Linux\n"
-        "         and Android, QueryPerformanceCounter on Windows,\n"
-        "         CLOCK_MONOTONIC_RAW on macOS and iOS. A replay://, whose\n"
-        "         t_us is its recording's, has neither.\n"
+        "         read as the session's connect ended, and t_us 0 fell in\n"
+        "         the t0_utc_within_us microseconds before it (the connect's\n"
+        "         length; an adapter's t_us starts as its connect ends, so\n"
+        "         close to t0_utc_us). clock names the clock t_us counts on:\n"
+        "         CLOCK_BOOTTIME on Linux and Android,\n"
+        "         QueryPerformanceCounter on Windows, CLOCK_MONOTONIC_RAW on\n"
+        "         macOS and iOS. A replay://, whose t_us is its recording's,\n"
+        "         has none of the three.\n"
         "         --record writes the session to a folder of its own in "
         "<folder>\n"
         "         (frames.csv, signals.csv, events.log), named for when it\n"
@@ -55,7 +57,13 @@ void usage_stream(FILE* to)
         "         received, or arrives after all. A replay:// with no\n"
         "         --conditions judges by its recording's own conditions.json\n"
         "         when its hash still matches (the line's source says\n"
-        "         recording).\n"
+        "         recording).\n");
+}
+
+void usage_stream_plugins(FILE* to)
+{
+    std::fprintf(
+        to,
         "         --plugin loads a plugin (a folder or a packed file) and\n"
         "         registers its variants as plugin.<id>.<variant>; the URI's\n"
         "         profile= names the one to read (a plugin with one variant\n"
@@ -524,6 +532,7 @@ void usage(FILE* to)
                      "       havne-cli --version | --help | <command> --help\n"
                      "\n");
     usage_stream(to);
+    usage_stream_plugins(to);
     usage_log(to);
     std::fprintf(
         to,

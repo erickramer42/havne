@@ -350,7 +350,7 @@ int run_stream(const StreamArgs& args)
     ecuio_session_get_info(session, &info);
     const bool replay = info.backend == ECUIO_BACKEND_REPLAY;
     // trap: a replay's t_us is its recording's, on no clock of this run
-    const StartClock anchor{session_t0_utc_us()};
+    const StartClock anchor = session_start_clock();
     write_start(out, replay ? nullptr : &anchor);
     stream->wait = replay;
     const bool replay_ends =
