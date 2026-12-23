@@ -185,7 +185,7 @@ down. When an interface goes from listening to asking, say
 ```sh
 sudo modprobe vcan can-isotp
 sudo ip link add dev vcan0 type vcan
-sudo ip link set vcan0 mtu 72        # CAN FD: the simulated car's frames are 16 bytes
+sudo ip link set vcan0 mtu 72        # CAN FD: the simulated car's frames are 20 bytes
 sudo ip link set up vcan0
 havne-cli play mock://demo --to vcan0 &
 havne-cli stream "socketcan://vcan0?profile=mock" --values

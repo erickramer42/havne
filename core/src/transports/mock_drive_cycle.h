@@ -30,6 +30,8 @@ struct DriveCycle {
     float map_kpa = kBaroKpa;   /* PID 0x0B: stopped, the outside air */
     float baro_kpa = kBaroKpa;  /* PID 0x33 */
     float battery_v = kBatteryRestV; /* PID 0x42: key on, the battery */
+    float ambient_c = kColdStartC;
+    float knock_retard_deg = 0.0f;
     /* The engine turning on its own: false stopped or cranking */
     bool running = false;
 
@@ -579,6 +581,7 @@ private:
         throttle_pct = kTpClosedPct + (kTpWotPct - kTpClosedPct) * blade;
 
         update_lambda(lambda_cmd);
+        update_knock();
         update_battery();
 
         /* Fuel burned, kW. On the limiter the refires burn at the WOT
@@ -698,6 +701,20 @@ private:
             target = kBatteryRestV + 0.02f * drift(t, 3.0f, 84);
         }
         battery_v += (target - battery_v) * 0.45f;
+    }
+
+    void update_knock()
+    {
+        const float chance = fuel_cut ? 0.0f : knock_chance_per_fueled_tick(boost_kpa, iat_c);
+        if (tick_noise(tick, 51) > 1.0f - 2.0f * chance) {
+            const float size = 0.5f * (1.0f + tick_noise(tick, 52));
+            knock_retard_deg =
+                std::fmin(knock_retard_deg + kKnockStepMinDeg +
+                              kKnockStepSpanDeg * size,
+                          kKnockRetardMaxDeg);
+        } else {
+            knock_retard_deg = std::fmax(knock_retard_deg - kKnockFeedBackDegPerTick, 0.0f);
+        }
     }
 
     /* Wideband lambda: a command, and a sensor that follows it in about
@@ -860,6 +877,11 @@ inline void encode_payload(const DriveCycle& s, uint8_t out[ECUIO_MOCK_TELEMETRY
     const uint16_t battery_raw = clamp_u16(s.battery_v / 0.001f);
     out[14] = static_cast<uint8_t>(battery_raw & 0xFF);
     out[15] = static_cast<uint8_t>((battery_raw >> 8) & 0xFF);
+
+    out[16] = clamp_u8(s.ambient_c + 40.0f);
+    out[17] = clamp_u8(s.knock_retard_deg / 0.5f);
+    out[18] = 0;
+    out[19] = 0;
 }
 
 } // namespace ecuio_mock

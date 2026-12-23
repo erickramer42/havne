@@ -285,6 +285,13 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
                     EXPECT_GE(val, kMockBatteryMin);
                     EXPECT_LE(val, kMockBatteryMax);
                     break;
+                case ECUIO_MOCK_SIG_AMBIENT_ID:
+                    EXPECT_EQ(val, ecuio_mock::kColdStartC);
+                    break;
+                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                    EXPECT_GE(val, 0.0);
+                    EXPECT_LE(val, ecuio_mock::kKnockRetardMaxDeg);
+                    break;
                 default:
                     FAIL() << "unknown signal id in mock set: " << def.id;
                 }

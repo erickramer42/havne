@@ -193,6 +193,12 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                 case ECUIO_MOCK_SIG_BATTERY_V_ID:
                     phys = dc.battery_v;
                     break;
+                case ECUIO_MOCK_SIG_AMBIENT_ID:
+                    phys = dc.ambient_c;
+                    break;
+                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                    phys = dc.knock_retard_deg;
+                    break;
                 default:
                     FAIL() << "unknown signal id in mock set: " << def.id;
                 }
@@ -263,6 +269,15 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
             case ECUIO_MOCK_SIG_BATTERY_V_ID:
                 EXPECT_GE(lo[i], kMockBatteryMin);
                 EXPECT_LE(hi[i], kMockBatteryMax);
+                break;
+            case ECUIO_MOCK_SIG_AMBIENT_ID:
+                EXPECT_EQ(lo[i], ecuio_mock::kColdStartC);
+                EXPECT_EQ(hi[i], ecuio_mock::kColdStartC);
+                break;
+            case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+                EXPECT_EQ(lo[i], 0.0);
+                EXPECT_GE(hi[i], ecuio_mock::kKnockStepMinDeg);
+                EXPECT_LE(hi[i], ecuio_mock::kKnockRetardMaxDeg);
                 break;
             default:
                 EXPECT_GE(lo[i], 0.0f);

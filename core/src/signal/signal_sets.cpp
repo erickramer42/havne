@@ -68,6 +68,7 @@ static ecuio_signal_def_t computed_def(uint16_t id, const char* name,
  * finds the same signal under either profile. */
 #define DEG_C "\xC2\xB0" "C"   /* UTF-8 degree sign, whatever the source encoding */
 #define LAMBDA "\xCE\xBB"      /* UTF-8 Greek small lambda */
+#define DEG "\xC2\xB0"
 
 // clang-format off
 static const ecuio_signal_def_t kMockDefs[] = {
@@ -98,12 +99,15 @@ static const ecuio_signal_def_t kMockDefs[] = {
     /* Battery voltage at bytes 14-15, LE, in millivolts as J1979's 0x42
      * carries it (that one is big-endian); two decimals, like the obd2 set's */
     mk(ECUIO_MOCK_SIG_BATTERY_V_ID, "Battery Voltage",   ECUIO_VALUE_UINT, 14, 0, 16, 0.001, 0.0, "V", 2, ECUIO_SIGNAL_GROUP_ELECTRICAL),
+    mk(ECUIO_MOCK_SIG_AMBIENT_ID,   "Ambient Air Temp",  ECUIO_VALUE_UINT, 16, 0, 8,  1.0, -40.0, DEG_C, 0, ECUIO_SIGNAL_GROUP_AIR),
+    mk(ECUIO_MOCK_SIG_KNOCK_RETARD_ID, "Knock Retard",   ECUIO_VALUE_UINT, 17, 0, 8,  0.5,   0.0, DEG,   1, ECUIO_SIGNAL_GROUP_ENGINE),
     computed_def(ECUIO_MOCK_SIG_BOOST_ID, "Boost", "kPa", 0, ECUIO_SIGNAL_GROUP_AIR, 0),
 };
 // clang-format on
 
 #undef DEG_C
 #undef LAMBDA
+#undef DEG
 
 /* The programs of kMockDefs' computed defs, by their table_first.
  * Boost is MAP minus baro, as ADR-0051's example file computes it from

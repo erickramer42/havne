@@ -874,6 +874,17 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        foreach(_pack knock-retard lean-under-boost oil-pressure)
+            app_cli_golden(ConditionsCheckReadsAFile
+                conditions-example-${_pack}.jsonl
+                -- $<TARGET_FILE:havne-cli> conditions check --profile mock
+                   ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json)
+            app_cli_golden(StreamJudgesConditionsOnAReplay
+                stream-example-${_pack}.jsonl --ignore t_us
+                -- $<TARGET_FILE:havne-cli> stream mock://x
+                   --conditions ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json
+                   --count 3)
+        endforeach()
         app_cli_golden(StreamJudgesConditionsOnAReplay
             stream-conditions-signals.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max"
