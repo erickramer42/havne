@@ -165,9 +165,11 @@ havne-cli plugins check plugins/example-car
 
 ```output
 {"type":"plugin"..."id":"example-car"...}
-{"type":"variant","id":"whole"..."signals":42...}
+{"type":"variant","id":"whole"..."signals":N...}
 {"type":"signal_def"..."name":"Engine Oil Pressure"..."unit":"kPa"...}
 ```
+
+`N` is the number of signals the variant merges from its files, so it changes with the files you list.
 
 On Linux, `--on <vcan>` goes further: the simulated ECU answers each fixture on that CAN interface and `check`
 decodes it back through the same path a car's replies take (`havne-cli sim` runs that ECU for the app too).
@@ -254,7 +256,9 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
   ahead while a session decodes with the plugin.
 - **Don't sign it, but you may.** Havne doesn't check signatures, and a manifest with a `signature` key is
   refused. Publish a detached signature over the file, or over its fingerprint, made with a tool of your own;
-  whoever installs it checks it.- **Keep your car's data yours.** The examples here are made up. A plugin for a real make stays with its author;
+  whoever installs it checks it. A signature shows the plugin is unchanged since someone signed it, never that
+  it is safe or correct.
+- **Keep your car's data yours.** The examples here are made up. A plugin for a real make stays with its author;
   nothing under `plugins/` in this repository is one.
 
 ## A plugin that talks to a module
