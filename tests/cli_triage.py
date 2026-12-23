@@ -1,10 +1,13 @@
 """havne-cli triage against the simulated ECU over an ELM327 (ADR-0080): an
 engine ECU left part-written (flash=boot) answers only its tester present
 and is called likely in its bootloader; the whole car answers its reads;
-the shared text holds no VIN."""
+the shared text holds no VIN; a plugin's expected module the car lacks is
+named as a gap."""
 import json
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 from cli_kit import Emulator  # noqa: E402
@@ -12,11 +15,25 @@ from cli_kit import Emulator  # noqa: E402
 TIMEOUT_S = 180
 
 
-def run(cli, sim_uri, *args):
+EXPECTING_PLUGIN = {
+    "havne_plugin": 1, "id": "gaps", "name": "Gaps", "version": "1.0.0",
+    "requires": {"core": "0.9.0"}, "source": {"name": "t"},
+    "tiers": ["data"],
+    "ecus": [{"id": "pcm", "rx": "7E8"}, {"id": "ghost", "rx": "7EA"}],
+    "expected": ["pcm", "ghost"],
+    "variants": [{"id": "base", "files": ["a.json"]}],
+    "files": {"a.json": {
+        "havne_signals": 1, "extends": "obd2",
+        "signals": [{"key": "ghost_did", "name": "Ghost", "ecu": "ghost",
+                     "read": {"service": "22", "number": "F40D"},
+                     "field": {"byte": 0}}]}}}
+
+
+def run(cli, sim_uri, *args, uri=""):
     sim = Emulator(cli, sim_uri, TIMEOUT_S)
     try:
         p = subprocess.run(
-            [cli, "triage", f"elm327://127.0.0.1:{sim.port}", *args],
+            [cli, "triage", f"elm327://127.0.0.1:{sim.port}{uri}", *args],
             capture_output=True, timeout=TIMEOUT_S)
     finally:
         sim.end()
@@ -55,6 +72,27 @@ def main():
         failed += 1
     else:
         print("ok    text: no VIN")
+    with tempfile.TemporaryDirectory() as tmp:
+        pkg = Path(tmp) / "gaps.havne-plugin.json"
+        pkg.write_text(json.dumps(EXPECTING_PLUGIN), "utf-8")
+        uri = "?profile=plugin.gaps.base"
+        code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
+                             "--timeout", "5", uri=uri)
+        gaps = [json.loads(l) for l in out.splitlines()
+                if '"triage-gap"' in l]
+        if code != 0 or [g["words"] for g in gaps] != \
+                ["expected at 0x7EA, silent"]:
+            print(f"FAIL  gap: exit {code}, {out}, {err}")
+            failed += 1
+        else:
+            print(f"ok    gap: {gaps[0]['words']}")
+        code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
+                             "--timeout", "5", "--text", uri=uri)
+        if code != 0 or "Module ghost: expected at 0x7EA, silent" not in out:
+            print(f"FAIL  gap text: exit {code}, {out!r}, {err}")
+            failed += 1
+        else:
+            print("ok    gap text")
     for label, args, want in (
             ("bad timeout", ["mock://demo", "--timeout", "0"], 2),
             ("unknown option", ["mock://demo", "--nope"], 2),

@@ -495,7 +495,8 @@ void usage(FILE* to)
         "                      [--yes] [--engine-running [--moving]]\n"
         "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
         "                      [--timeout <s>]\n"
-        "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
+        "       havne-cli triage <uri> [--timeout <s>] [--text]\n"
+        "                      [--plugin <pkg>]\n");
     usage_operations_synopsis(to);
     std::fprintf(
         to, "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
@@ -607,7 +608,11 @@ void usage(FILE* to)
         "         refusing; unprobed; not_answering), the reasons, its ids\n"
         "         and its codes. --text writes the same as a text to share\n"
         "         in a support thread, alone on standard output, never the\n"
-        "         VIN or a serial. --timeout is seconds a wait (10).\n");
+        "         VIN or a serial. --timeout is seconds a wait (10).\n"
+        "         --plugin loads a plugin, whose \"expected\" modules each\n"
+        "         get a triage-gap line (\"expected at 0x7E1, silent\") when\n"
+        "         they are not asked or don't answer; the URI's profile=\n"
+        "         names one of its variants.\n");
     usage_dids(to);
     usage_operations(to);
     std::fprintf(

@@ -125,6 +125,15 @@
       "maxItems": 4,
       "items": { "$ref": "#/$defs/memoryMap" }
     },
+    "expected": {
+      "title": "Expected modules",
+      "description": "The modules a vehicle of the plugin's kind should have, 1 to 32 of the manifest's \"ecus\" by id, each once. Havne asks nothing for the list: a scan names each one a session found silent or didn't ask, as a gap. A core older than 0.10.0 refuses the key.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9_]{1,31}$" }
+    },
     "publisher": { "$ref": "#/$defs/publisher" },
     "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
   },

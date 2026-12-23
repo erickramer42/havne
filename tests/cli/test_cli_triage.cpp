@@ -149,3 +149,30 @@ TEST(TriageTest, TheSharedTextHoldsNoVinAndNoSerial)
     EXPECT_NE(line.find("\"state\":\"answering\""), std::string::npos) << line;
     EXPECT_NE(line.find("\"codes\":[\"U0115\"]"), std::string::npos) << line;
 }
+
+TEST(TriageTest, AnExpectedModuleThatIsMissingOrNotAnsweringIsAGapInWords)
+{
+    cli::TriageModule alive = module_at(0x7E8);
+    alive.diagnostics.readiness = ECUIO_DIAG_ANSWERED;
+    cli::TriageModule quiet = module_at(0x7E9);
+    quiet.probe = ECUIO_DID_READ_UNANSWERED;
+    cli::TriageModule unprobed = module_at(0x7EA);
+    const std::vector<cli::TriageExpected> expected = {
+        {"engine", 0x7E8}, {"trans", 0x7E9}, {"abs", 0x7EA}, {"body", 0x7EB}};
+
+    const std::vector<cli::TriageGap> gaps =
+        cli::triage_gaps(expected, {alive, quiet, unprobed});
+    ASSERT_EQ(gaps.size(), 3u);
+    EXPECT_EQ(cli::triage_gap_words(gaps[0]), "expected at 0x7E9, silent");
+    EXPECT_EQ(cli::triage_gap_words(gaps[1]), "expected at 0x7EA, not probed");
+    EXPECT_EQ(cli::triage_gap_words(gaps[2]), "expected at 0x7EB, not asked");
+    EXPECT_EQ(gaps[2].id, "body");
+
+    std::vector<char> buf(cli::kTriageLineBytes);
+    cli::Line l(buf.data(), buf.size());
+    cli::triage_gap_line(l, gaps[0]);
+    EXPECT_EQ(std::string(l.data(), l.size()),
+              "{\"type\":\"triage-gap\",\"ecu\":\"trans\",\"rx\":\"0x7E9\","
+              "\"state\":\"silent\",\"words\":\"expected at 0x7E9, silent\"}");
+    EXPECT_TRUE(cli::triage_gaps({{"engine", 0x7E8}}, {alive}).empty());
+}

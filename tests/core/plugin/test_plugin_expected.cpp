@@ -1,0 +1,84 @@
+#include "test_plugin_support.h"
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::string kEcus = R"("ecus": [{"id": "pcm", "rx": "7E8"}, )"
+                          R"({"id": "tcm", "rx": "7E9"}, )"
+                          R"({"id": "body", "rx": "520", "tx": "500"}])";
+
+std::string with_expected(const std::string& expected)
+{
+    const std::string head =
+        R"("id": "p", "name": "P", "version": "1.0.0", )"
+        R"("requires": {"core": "0.1.0"}, "source": {"name": "t"}, )"
+        R"("tiers": ["data"], )" +
+        kEcus + (expected.empty() ? "" : ", \"expected\": " + expected);
+    return packed(head, kData);
+}
+
+}
+
+TEST(PluginExpectedTest, TheListComesBackInTheManifestsOrderWithEachOnesIds)
+{
+    ecuio_status_t s = ECUIO_OK;
+    const Plugin p = load_packed(with_expected(R"(["tcm", "body"])"), &s);
+    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    uint32_t count = 0;
+    ASSERT_EQ(ecuio_plugin_expected_count(p.get(), &count), ECUIO_OK);
+    ASSERT_EQ(count, 2u);
+    ecuio_plugin_expected_t e{};
+    e.struct_size = sizeof e;
+    ASSERT_EQ(ecuio_plugin_expected(p.get(), 0, &e), ECUIO_OK);
+    EXPECT_STREQ(e.id, "tcm");
+    EXPECT_EQ(e.rx_id, 0x7E9u);
+    EXPECT_EQ(e.tx_id, 0x7E1u);
+    ASSERT_EQ(ecuio_plugin_expected(p.get(), 1, &e), ECUIO_OK);
+    EXPECT_STREQ(e.id, "body");
+    EXPECT_EQ(e.rx_id, 0x520u);
+    EXPECT_EQ(e.tx_id, 0x500u);
+
+    ecuio_plugin_expected_t small{};
+    small.struct_size = 8;
+    EXPECT_EQ(ecuio_plugin_expected(p.get(), 0, &small),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_expected(p.get(), 2, &e),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_expected(nullptr, 0, &e), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_expected_count(p.get(), nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(PluginExpectedTest, AManifestWithoutTheKeyExpectsNone)
+{
+    const Plugin p = load_packed(with_expected(""));
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    uint32_t count = 7;
+    ASSERT_EQ(ecuio_plugin_expected_count(p.get(), &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u);
+}
+
+TEST(PluginExpectedTest, EachRefusalIsInItsWords)
+{
+    struct row {
+        const char* what;
+        std::string expected;
+        const char* words;
+    };
+    const std::vector<row> rows = {
+        {"not a list", R"("pcm")", "\"expected\""},
+        {"an empty list", "[]", "\"expected\" lists 1 to 32"},
+        {"an id twice", R"(["pcm", "pcm"])", "\"expected\" lists 'pcm' twice"},
+        {"an id no ECU has", R"(["abs"])",
+         "the expected ecu 'abs' isn't one \"ecus\" lists"},
+        {"a number", "[7]", "an expected ECU"},
+    };
+    for (const row& r : rows) {
+        const std::string why = packed_refusal(with_expected(r.expected));
+        EXPECT_NE(why.find(r.words), std::string::npos)
+            << r.what << ": " << why;
+    }
+}

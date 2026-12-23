@@ -157,6 +157,7 @@ add_executable(test_signals core/signal/test_signals.cpp core/signal/test_signal
     core/plugin/test_plugin_least_core.cpp core/plugin/test_plugin_conversation.cpp core/plugin/test_plugin_pages.cpp
     core/plugin/test_plugin_conversation_rules.cpp core/plugin/test_plugin_conversation_gate.cpp core/test_base64.cpp
     core/plugin/test_plugin_fingerprint.cpp core/plugin/test_plugin_publisher.cpp
+    core/plugin/test_plugin_expected.cpp
     core/test_condition_file.cpp core/test_condition_file_resolve.cpp
     core/test_condition_eval.cpp)
 

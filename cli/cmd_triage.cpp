@@ -3,9 +3,11 @@
 
 #include "commands.h"
 #include "common.h"
+#include "profile_source.h"
 #include "session_lines.h"
 
 #include "ecuio/core.h"
+#include "ecuio/plugin.h"
 
 #include <chrono>
 #include <cstdio>
@@ -84,10 +86,32 @@ void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
     }
 }
 
+std::vector<cli::TriageExpected> expected_of(const ecuio_plugin_t* p)
+{
+    std::vector<cli::TriageExpected> out;
+    uint32_t count = 0;
+    if (p == nullptr || ecuio_plugin_expected_count(p, &count) != ECUIO_OK) {
+        return out;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_plugin_expected_t e{};
+        e.struct_size = sizeof e;
+        if (ecuio_plugin_expected(p, i, &e) == ECUIO_OK) {
+            out.push_back({e.id, e.rx_id});
+        }
+    }
+    return out;
+}
 }
 
 int run_triage(const TriageArgs& args)
 {
+    if (args.plugin != nullptr) {
+        const int rc = use_plugin(args.plugin, args.uri);
+        if (rc >= 0) {
+            return rc;
+        }
+    }
     Output out;
     if (args.text) {
         out.dest = stderr;
@@ -120,8 +144,11 @@ int run_triage(const TriageArgs& args)
     if (g_interrupted.load()) {
         return ended_interrupted(out);
     }
+    const std::vector<cli::TriageGap> gaps =
+        cli::triage_gaps(expected_of(g_plugin), modules);
     if (args.text) {
-        const std::string t = cli::triage_text(modules);
+        const std::string t =
+            cli::triage_text(modules) + cli::triage_gaps_text(gaps);
         Output text_out;
         text_out.write(t.data(), t.size());
         const int rc = ended(text_out, kExitOk);
@@ -132,6 +159,11 @@ int run_triage(const TriageArgs& args)
     for (const cli::TriageModule& m : modules) {
         cli::Line l(text.data(), text.size());
         cli::triage_line(l, m, cli::triage_judge(m, lost));
+        write_line(out, l);
+    }
+    for (const cli::TriageGap& g : gaps) {
+        cli::Line l(text.data(), text.size());
+        cli::triage_gap_line(l, g);
         write_line(out, l);
     }
     return ended(out, kExitOk);
@@ -155,6 +187,8 @@ int cmd_triage(int argc, char** argv)
             a.timeout_s = s;
         } else if (o == "--text") {
             a.text = true;
+        } else if (o == "--plugin" && i + 1 < argc) {
+            a.plugin = argv[++i];
         } else if (o.rfind("--", 0) == 0 || a.uri != nullptr) {
             std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
             usage(stderr);

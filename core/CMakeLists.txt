@@ -113,6 +113,7 @@ add_library(ecuio-core STATIC
     src/plugin/plugin_operation_getters.cpp
     src/plugin/plugin_memory.cpp
     src/plugin/plugin_conversation.cpp
+    src/plugin/plugin_expected.cpp
     src/plugin/plugin_fingerprint.cpp
     src/plugin/plugin_publisher.cpp
     src/plugin/plugin_merge.cpp

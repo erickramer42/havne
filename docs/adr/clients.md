@@ -144,6 +144,12 @@ Refused: TOML (a second grammar), a zip package (a deflate reader to fuzz), auto
 ADR-0013), run-time model-year merges, native plugins (not on iOS), Lua or JavaScript (a second language's
 sandbox), a search path, and one tier with full power.
 
+**Note (2026-12-23): expected modules.** A manifest's optional `expected` lists 1 to 32 of its `ecus` by id, the
+modules a vehicle of the plugin's kind should have (core 0.10.0; an older core refuses the key). Core reads it and
+asks nothing for it (`ecuio_plugin_expected_count`, `ecuio_plugin_expected`): `havne-cli triage --plugin` names
+each one the session doesn't ask or that doesn't answer as a gap ("expected at 0x7E9, silent"). A vehicle
+manifest apart from the plugin's, and the app's own display of the gaps, are not part of this note.
+
 ## ADR-0053: Python bindings: ctypes over the C ABI, a wheel per platform
 
 **Status:** Accepted.

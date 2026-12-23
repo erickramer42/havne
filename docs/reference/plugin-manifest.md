@@ -28,6 +28,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 - `conversation`: [conversation](#conversation)
 - `operations`: array of [operation](#operation) (1 to 8 items). The operation tier's plans (format 3, ADR-0066), 1 to 8, each id once.
 - `memory` (Memory maps): array of [memoryMap](#memorymap) (1 to 4 items). The operation tier's memory maps (ADR-0072), 1 to 4, each id once: every flash and kernel read is held to the one it names.
+- `expected` (Expected modules): array of string (pattern `^[a-z0-9_]{1,31}$`) (1 to 32 items). The modules a vehicle of the plugin's kind should have, 1 to 32 of the manifest's "ecus" by id, each once. Havne asks nothing for the list: a scan names each one a session found silent or didn't ask, as a gap. A core older than 0.10.0 refuses the key.
 - `publisher`: [publisher](#publisher)
 
 - `notes`: free text for people, never read by Havne.
