@@ -214,6 +214,21 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
 The exe isn't code-signed, so SmartScreen warns on first run; the zip's `README.txt` and the release
 notes say how to get past it.
 
+### The merge freeze
+
+A release holds every merge from its start to its final tag. While the repository variable
+`MERGE_FREEZE` is set (its value names the release, such as `v0.9.2`), a pull request's `ci-result`
+fails with `merge freeze: <value>`. Every merge path waits on that required check (the dispatcher,
+armed auto-merge, a hand merge), so none merges. Unset, the step passes. A push to `main` is
+untouched: only `pull_request` runs read the variable. The release skill sets it at the release
+start (`gh variable set MERGE_FREEZE --body v<version>`) and prints the unset for after the final
+tag (`gh variable delete MERGE_FREEZE`).
+
+A pull request that was red only on the freeze turns green once the variable is unset and its
+`ci-result` job reruns (the job's "Re-run" button on the run's page, or `gh run rerun <run id> --job
+<ci-result job id>`); no push is needed. A run that finished green before the freeze was set stays
+green: arm nothing during a freeze, and unarm what was armed.
+
 ### The release job's CI gate
 
 A commit passes the gate in one of two ways:
