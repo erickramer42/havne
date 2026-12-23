@@ -153,65 +153,47 @@ QString SessionBridge::startSession(ecuio_session_t* session,
 // GUI-thread half: the state a successful connect applies, ending with the
 // "Connected:" and "Session:" log lines; the sync and async paths share it,
 // so they apply the same state.
+// trap: a handler's disconnect must not free the session before the emits end, a uds-generic session owns the model's set
 void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString& uri)
 {
-    // Before any emit: each runs handlers synchronously, and a connect one
-    // of them starts must be refused, not replace this session
+    ConnectedNews news;
+    news.set = ecuio_session_signal_set(session);
+    news.haveInfo = ecuio_session_get_info(session, &news.info) == ECUIO_OK;
+    applySessionMembers(session, uri, &news);
+    m_applyingConnect = true;
+    announceConnected(uri, news);
+    m_applyingConnect = false;
+    if (ecuio_session_t* given = std::exchange(m_teardownHeld, nullptr)) {
+        startTeardown(given, uri);
+    }
+}
+
+void SessionBridge::applySessionMembers(ecuio_session_t* session,
+                                        const QString& uri, ConnectedNews* news)
+{
+    const ecuio_session_info_t& info = news->info;
     m_session = session;
     m_connected.store(true, std::memory_order_release);
-    ecuio_session_info_t info{};
-    const bool haveInfo = ecuio_session_get_info(session, &info) == ECUIO_OK;
-    m_adapterVersions = haveInfo ? versionsText(info) : QString();
+    m_adapterVersions = news->haveInfo ? versionsText(info) : QString();
     m_vin.clear(); // this car's comes with its identity
     m_currentUri = uri;
     m_currentScheme = uriScheme(uri);
-    emit currentUriChanged();
-    // The frame log belongs to a session, like its count: rows from two
-    // connects would otherwise run together with nothing between them.
-    m_frameLog->clear();
     m_currentFrameCount = 0;
-    notifyFrameCounts();
-    m_signalModel->setSignalSet(
-        ecuio_session_signal_set(session),
-        fileOfSet(ecuio_session_signal_set(session)),
-        haveInfo && (info.flags & ECUIO_SESSION_INFO_PICK_ONLY) != 0);
     m_stagingBuffer.clear();   // previous session's batch must never
     m_stagingTexts.clear();    // bleed into this one's first
     m_linkErrorCode = ECUIO_OK;
     m_errorEpisodes = 0;
-    emit linkStateChanged();
-    setLogPaused(false);       // a new session always logs
-    // Precise: a coarse timer fires up to 5 % early, and the ring's 120 s
-    // counts on ten windows a second
-    m_coalesceTimer->setTimerType(Qt::PreciseTimer);
-    m_coalesceTimer->start(100);
-    emit connectedChanged(true);
-
-    emit logMessage(QStringLiteral("Connected: %1").arg(uri));
-    m_channelCount = 0;
-    if (haveInfo) {
-        emit logMessage(sessionInfoText(info));
-        if (info.backend == ECUIO_BACKEND_REPLAY) {
-            logReplayMadeUnder(uri);
-        }
-        m_channelCount =
-            std::min<uint32_t>(info.module_count, ECUIO_MAX_CHANNELS);
-    }
-    if (m_pickLinePending) {
-        m_pickLinePending = false;
-        writePickLine();
-    }
-    for (const QString& line : std::exchange(m_conditionsLines, {})) {
-        emit logMessage(line);
-    }
+    m_channelCount = news->haveInfo ? std::min<uint32_t>(info.module_count,
+                                                         ECUIO_MAX_CHANNELS)
+                                    : 0;
+    news->pickLine = std::exchange(m_pickLinePending, false);
+    news->conditionsLines = std::exchange(m_conditionsLines, {});
     m_replayFrames = info.replay_frames;
     m_sleptUs = sleptUs();
     m_replayEndLogged = info.backend != ECUIO_BACKEND_REPLAY ||
                         (info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP) != 0;
     m_replaySettling = false;
-    if (std::exchange(m_replayFinished, false)) {
-        emit replayFinishedChanged();
-    }
+    news->replayWasFinished = std::exchange(m_replayFinished, false);
     for (uint32_t& g : m_supportGeneration) {
         g = 0;
     }
@@ -222,11 +204,9 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     for (SessionWritten& w : m_sessionWritten) {
         w = SessionWritten{};
     }
-    if (!m_refusedUnnamed.isEmpty()) {
-        m_refusedUnnamed.clear();
-        emit refusedUnnamedChanged();
-    }
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
+    news->hadRefusedUnnamed = !m_refusedUnnamed.isEmpty();
+    m_refusedUnnamed.clear();
+    const ecuio_signal_set_t* set = news->set;
     m_absentRead.assign((set != nullptr && set->defs != nullptr) ? set->count : 0u, 0);
     m_unsupportedRead.assign(m_absentRead.size(), 0);
     m_absentIds.clear();
@@ -236,14 +216,56 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
               0u);
     std::fill(std::begin(m_diagnosticsGeneration),
               std::end(m_diagnosticsGeneration), 0u);
-    resetModuleCodes();
     std::fill(std::begin(m_clearAsked), std::end(m_clearAsked), false);
     std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
     m_clearSavedTo.clear();
-    emit clearMovingChanged();
     m_diagnosticsShownCount = 0;
-    if (!m_diagnostics.isEmpty()) {
-        m_diagnostics.clear();
+    news->hadDiagnostics = !m_diagnostics.isEmpty();
+    m_diagnostics.clear();
+    // Precise: a coarse timer fires up to 5 % early, and the ring's 120 s
+    // counts on ten windows a second
+    m_coalesceTimer->setTimerType(Qt::PreciseTimer);
+    m_coalesceTimer->start(100);
+}
+
+// trap: no call on the session here, a handler's disconnect has given it up
+void SessionBridge::announceConnected(const QString& uri,
+                                      const ConnectedNews& news)
+{
+    emit currentUriChanged();
+    // The frame log belongs to a session, like its count: rows from two
+    // connects would otherwise run together with nothing between them.
+    m_frameLog->clear();
+    notifyFrameCounts();
+    m_signalModel->setSignalSet(
+        news.set, fileOfSet(news.set),
+        news.haveInfo && (news.info.flags & ECUIO_SESSION_INFO_PICK_ONLY) != 0);
+    emit linkStateChanged();
+    setLogPaused(false); // a new session always logs
+    emit connectedChanged(true);
+
+    emit logMessage(QStringLiteral("Connected: %1").arg(uri));
+    if (news.haveInfo) {
+        emit logMessage(sessionInfoText(news.info));
+        if (news.info.backend == ECUIO_BACKEND_REPLAY) {
+            logReplayMadeUnder(uri);
+        }
+    }
+    if (news.pickLine) {
+        writePickLine();
+    }
+    for (const QString& line : news.conditionsLines) {
+        emit logMessage(line);
+    }
+    if (news.replayWasFinished) {
+        emit replayFinishedChanged();
+    }
+    if (news.hadRefusedUnnamed) {
+        emit refusedUnnamedChanged();
+    }
+    resetModuleCodes();
+    emit clearMovingChanged();
+    if (news.hadDiagnostics) {
         emit diagnosticsChanged();
     }
 }
@@ -407,6 +429,15 @@ void SessionBridge::disconnectSession()
     emit linkStateChanged();          // "fault"/"quiet" -> "disconnected"
     setLogPaused(false);
 
+    if (m_applyingConnect) {
+        m_teardownHeld = session;
+    } else {
+        startTeardown(session, uri);
+    }
+}
+
+void SessionBridge::startTeardown(ecuio_session_t* session, const QString& uri)
+{
     // From here the teardown thread is the session's one caller (contract)
     m_disconnectThread = std::thread([this, session, uri]() {
         m_consent->drain(); // an unlock posted before the end uses session
