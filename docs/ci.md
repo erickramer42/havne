@@ -23,9 +23,7 @@ jobs (`ci-fast` and `ci-result` skip on it); marking it ready runs the rest. Lab
   `safety`) with the sanitizers and tsan; `perf` or `safety` add `win-load`.
 - `build-vs`, `win-coverage`, `ios-simulator-smoke`, `win-cross`, `linux-appimage`,
   `linux-packages`, `macos-app` and `ios-build` never run on a PR: main's push,
-  the merge queue and a manual `deep` run cover them. `bridge-tsan` runs on
-  main's push alone. A label added after the
-  push starts and cancels no run (`labeled` is not a trigger); the next push reads it.
+  the merge queue and a manual `deep` run cover them (`bridge-tsan`: main's push alone). A label added after the push starts and cancels no run (`labeled` is not a trigger); the next push reads it.
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
