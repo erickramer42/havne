@@ -259,6 +259,14 @@ the plugin's contents (the manifest less `files` and `fixtures`, then each file'
 and its packed file have one, and a changed byte anywhere asks again.
 [The user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows what the person sees.
 
+A plugin that only computes a security-access key can ship a key module: a WebAssembly module that exports
+`ecuio_abi` (answering 2), `ecuio_buffer` (the offset of a 4,096-byte buffer in its memory) and
+`key(level, seed_len)`, and imports nothing. Havne writes the seed at the buffer and calls `key` with the seed
+request's sub-function; the module writes the key at the buffer and answers its length, which must be the
+level's `key_bytes`. Havne sends every request itself, so the module never sees a reply or causes a request. A
+trap, a spent budget or a key of another length refuses that unlock, sends no key and stops the module for the
+session.
+
 ## Where to go next
 
 - [The field reference](reference/plugin-manifest.md): every key of the manifest and of a fixtures file,

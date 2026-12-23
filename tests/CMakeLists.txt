@@ -79,7 +79,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_conversation_registry.cpp
     core/test_consent_store.cpp core/test_consent_lines.cpp core/test_consent_session.cpp
     core/test_consent_again.cpp core/transports/test_mock_declared.cpp
-    core/test_conversation_session.cpp core/test_core_conversation.cpp
+    core/test_conversation_session.cpp core/test_conversation_key.cpp core/test_core_conversation.cpp
     core/test_access_cut.cpp core/test_core_awake.cpp core/test_dump_file.cpp
     core/test_dump_record.cpp core/test_dump_export.cpp core/plugin/test_plugin_operations.cpp
     core/plugin/test_plugin_kernel.cpp core/plugin/test_plugin_flash.cpp core/plugin/test_plugin_memory.cpp

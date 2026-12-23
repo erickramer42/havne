@@ -528,6 +528,37 @@ inline check_result check_module(const uint8_t* bytes, size_t n,
     return judge_exports(s, wants, want_count);
 }
 
+inline bool exports_name(const uint8_t* bytes, size_t n, const char* name)
+{
+    using namespace check_detail;
+    if (bytes == nullptr || n < 8) {
+        return false;
+    }
+    cursor all;
+    all.at = bytes + 8;
+    all.end = bytes + n;
+    while (all.at < all.end) {
+        const uint8_t id = all.u8();
+        cursor body = all.take(all.u32());
+        if (all.bad) {
+            return false;
+        }
+        if (id != 7) {
+            continue;
+        }
+        const uint32_t count = body.u32();
+        for (uint32_t i = 0; i < count && !body.bad; ++i) {
+            const cursor named = body.take(body.u32());
+            (void)body.u8();
+            (void)body.u32();
+            if (!body.bad && name_is(named, name)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace ecuio_wasm
 
 #endif /* ECUIO_WASM_CHECK_H */
