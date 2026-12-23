@@ -133,7 +133,7 @@ TEST(ModuleCodesTest, AReadWaitsP2StarAfterAPendingAnswer)
             << row.name;
         EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + 5049 * kMs)) << row.name;
         if (row.final_ms > 0) {
-            const int64_t at = now + (row.final_ms - 100) * kMs;
+            const int64_t at = now + row.final_ms * kMs;
             if (at < e.chans[0].deadline_us) {
                 (void)answer(&e, 0, codes_reply(kCountAf), at);
             } else {
