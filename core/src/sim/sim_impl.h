@@ -136,6 +136,10 @@ struct ecuio_sim {
      * across every node (the worker's alone) */
     int64_t bus_frame_us = 0;
     int64_t bus_free_us = 0;
+    std::mutex log_mutex;
+    ecuio_sim_log_callback_t log = nullptr;
+    void* log_user = nullptr;
+    std::atomic<bool> logging{false};
 #if ECUIO_HAVE_SOCKETCAN
     int fd = -1;
     int stop_fd = -1;
@@ -146,6 +150,8 @@ struct ecuio_sim {
 namespace ecuio_sim_impl {
 
 void sent(ecuio_sim* s, const sim_sending& r);
+void log_event(ecuio_sim* s, uint32_t kind, uint32_t id, int64_t t_us,
+               uint32_t flags, const uint8_t* data, uint32_t len);
 ecuio_sim_fault_reach reach(const ecuio_sim* s, const sim_node& n);
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out);

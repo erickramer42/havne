@@ -774,6 +774,9 @@ ECUIO_SIM_GATEWAY_NEVER = 8
 ECUIO_SIM_GATEWAY_SECURITY = 16
 ECUIO_SIM_GATEWAY_UNLOCKED = 2
 ECUIO_SIM_GATEWAY_UNSUPPRESSED = 128
+ECUIO_SIM_LOG_FLOW = 2
+ECUIO_SIM_LOG_REPLY = 1
+ECUIO_SIM_LOG_REQUEST = 0
 ECUIO_SIM_MAX_REPLIES = 66
 ECUIO_SIM_NOW = -1
 ECUIO_SIM_REPLY_BAD_SEQUENCE = 4
@@ -1318,6 +1321,9 @@ class ecuio_sim_gateway_override_t(Structure):
 class ecuio_sim_gateway_t(Structure):
     pass
 
+class ecuio_sim_log_event_t(Structure):
+    pass
+
 class ecuio_sim_reply_t(Structure):
     pass
 
@@ -1364,6 +1370,7 @@ ecuio_obdb_note_fn = CFUNCTYPE(c_int, POINTER(ecuio_obdb_note_t), c_void_p)
 ecuio_open_progress_t = CFUNCTYPE(c_int, c_uint64, c_uint64, c_void_p)
 ecuio_plugin_read_t = CFUNCTYPE(c_int, c_void_p, c_char_p, POINTER(c_char_p), POINTER(c_size_t))
 ecuio_scrub_frame_callback_t = CFUNCTYPE(c_int, c_void_p, c_size_t, POINTER(ecuio_frame_t))
+ecuio_sim_log_callback_t = CFUNCTYPE(None, POINTER(ecuio_sim_log_event_t), POINTER(c_uint8), c_void_p)
 ecuio_values_callback_t = CFUNCTYPE(None, POINTER(ecuio_value_batch_t), c_void_p)
 
 # --- the structs' fields, each after the structs it holds ------------
@@ -2611,6 +2618,14 @@ ecuio_sim_gateway_t._fields_ = [
     ('overrides', c_uint32),
     ('reserved', (c_uint32 * 3)),
 ]
+ecuio_sim_log_event_t._fields_ = [
+    ('t_us', c_int64),
+    ('kind', c_uint32),
+    ('id', c_uint32),
+    ('flags', c_uint32),
+    ('length', c_uint32),
+    ('reserved', c_uint64),
+]
 ecuio_sim_reply_t._fields_ = [
     ('reply_id', c_uint32),
     ('flags', c_uint32),
@@ -2987,6 +3002,7 @@ FUNCTIONS = {
     'ecuio_sim_get_gateway': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_gateway_t)]),  # sim.h
     'ecuio_sim_get_gateway_override': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(ecuio_sim_gateway_override_t)]),  # sim.h
     'ecuio_sim_get_stats': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_stats_t)]),  # sim.h
+    'ecuio_sim_set_log': (c_int, [POINTER(ecuio_sim_t), ecuio_sim_log_callback_t, c_void_p]),  # sim.h
     'ecuio_sim_set_value': (c_int, [POINTER(ecuio_sim_t), c_uint16, c_double]),  # sim.h
     'ecuio_status_string': (c_char_p, [c_int]),  # core.h
     'ecuio_stream_failed': (None, [POINTER(ecuio_stream_t), c_char_p]),  # stream.h

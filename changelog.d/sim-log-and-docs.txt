@@ -1,0 +1,3 @@
+### Added
+- `havne-cli sim --log <file>` writes every request the simulated ECU heard and every reply it sent to a file as JSON lines, each with its microseconds since the simulator began, CAN ID and bytes, and on a bus the tester's Flow Control frames with their block size and STmin. A line carries `check` where the tester broke a rule: a reserved STmin or flow status, a malformed Tester Present, or a request after S3 ran out in an open session. Core gives the same events to `ecuio_sim_set_log`.
+- [docs/simulator.md](docs/simulator.md) describes the simulated ECU for other projects: its addresses, files, faults and request log, a GitHub Actions job on a virtual CAN interface, and `python/examples/sim_vin.py`, which reads its VIN with python-can alone.

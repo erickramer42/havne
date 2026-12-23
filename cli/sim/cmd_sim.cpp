@@ -7,6 +7,7 @@
 #include "elm327_listener.h"
 #include "jsonl.h"
 #include "sim_line.h"
+#include "sim_log.h"
 #include "elm327_emulator.h"
 #include "elm327_lines.h"
 #include "log/log_lines.h"
@@ -26,6 +27,71 @@ namespace {
 // How often sim writes its counts, when they changed
 constexpr uint64_t kSimStatsEveryUs = 10u * 1000 * 1000;
 
+struct SimLog {
+    FILE* file = nullptr;
+    cli::SimLogState state;
+    std::atomic<bool> failed{false};
+    char buf[cli::kSimLogLineMax];
+
+    SimLog() = default;
+    SimLog(const SimLog&) = delete;
+    SimLog& operator=(const SimLog&) = delete;
+    ~SimLog()
+    {
+        if (file != nullptr) {
+            std::fclose(file);
+        }
+    }
+
+    bool open(const char* path)
+    {
+#ifdef _WIN32
+        (void)_wfopen_s(&file, cli::utf8_to_wide(path).c_str(), L"wb");
+#else
+        file = std::fopen(path, "wb");
+#endif
+        return file != nullptr;
+    }
+
+    static void on_event(const ecuio_sim_log_event_t* e, const uint8_t* data,
+                         void* user)
+    {
+        SimLog& log = *static_cast<SimLog*>(user);
+        cli::Line l(log.buf, sizeof log.buf);
+        cli::sim_log_line(l, log.state, *e, data);
+        l.ch('\n');
+        if (l.full() ||
+            std::fwrite(l.data(), 1, l.size(), log.file) != l.size() ||
+            std::fflush(log.file) != 0) {
+            log.failed.store(true);
+        }
+    }
+};
+
+bool start_log(Output& out, const SimArgs& args, ecuio_sim_t* sim, SimLog& log)
+{
+    if (args.log == nullptr) {
+        return true;
+    }
+    if (!log.open(args.log)) {
+        write_error(out, ECUIO_ERR_LOAD_FAILED,
+                    "--log's file can't be written");
+        return false;
+    }
+    (void)ecuio_sim_set_log(sim, SimLog::on_event, &log);
+    return true;
+}
+
+bool log_whole(const SimLog& log)
+{
+    if (log.failed.load()) {
+        std::fprintf(stderr, "havne-cli: --log's file lost a line (a write "
+                             "failed)\n");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 // The simulated ECU as an ELM327 adapter on a TCP port (ADR-0055), on
@@ -44,6 +110,11 @@ int run_sim_elm327(const SimArgs& args)
         return ended(out, kExitConnect);
     }
     const auto created = std::chrono::steady_clock::now();
+    SimLog log;
+    if (!start_log(out, args, sim, log)) {
+        ecuio_sim_destroy(sim);
+        return ended(out, kExitConnect);
+    }
     cli::Elm327Server server;
     std::string why;
     if (!server.open(args.elm327_at, &why)) {
@@ -120,7 +191,7 @@ int run_sim_elm327(const SimArgs& args)
         (void)out.ok();
         return kExitFailed;
     }
-    return ended(out, kExitOk);
+    return ended(out, log_whole(log) ? kExitOk : kExitFailed);
 }
 
 // The simulated ECU (ADR-0046) answering on a virtual bus, or a desk
@@ -138,6 +209,11 @@ int run_sim(const SimArgs& args)
         args.uri, args.on, args.desk_bus ? ECUIO_SIM_ALLOW_DESK_BUS : 0u, &sim);
     if (st != ECUIO_OK) {
         write_error(out, st);
+        return ended(out, kExitConnect);
+    }
+    SimLog log;
+    if (!start_log(out, args, sim, log)) {
+        ecuio_sim_destroy(sim);
         return ended(out, kExitConnect);
     }
     {
@@ -203,7 +279,7 @@ int run_sim(const SimArgs& args)
                      args.on);
         return kExitFailed;
     }
-    return ended(out, kExitOk);
+    return ended(out, log_whole(log) ? kExitOk : kExitFailed);
 }
 
 // sim's arguments and its profile, then the bus's sim or the ELM327's
@@ -227,6 +303,8 @@ int cmd_sim(int argc, char** argv)
             }
         } else if (a == "--desk-bus") {
             sim.desk_bus = true;
+        } else if (a == "--log" && i + 1 < argc) {
+            sim.log = argv[++i];
         } else if (a == "--signals" && i + 1 < argc) {
             sim.signals = argv[++i];
         } else if (a == "--plugin" && i + 1 < argc) {

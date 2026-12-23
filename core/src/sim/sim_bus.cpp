@@ -103,6 +103,40 @@ uint32_t on_id(const sim_node& n)
     return n.r.on_id != 0 ? n.r.on_id : n.reply_id;
 }
 
+int64_t since(const ecuio_sim* s, int64_t now)
+{
+    return now - std::chrono::duration_cast<std::chrono::microseconds>(
+                     s->created.time_since_epoch())
+                     .count();
+}
+
+uint32_t gateway_flag(const sim_node& n)
+{
+    return n.r.on_id != 0 ? ECUIO_SIM_REPLY_GATEWAY : 0u;
+}
+
+void done(ecuio_sim* s, const sim_node& n, int64_t now)
+{
+    const sim_sending& r = n.r;
+    sent(s, r);
+    uint32_t flags = gateway_flag(n);
+    switch (r.fate) {
+    case ecuio_sim_fate::late:
+        flags |= ECUIO_SIM_REPLY_LATE;
+        break;
+    case ecuio_sim_fate::bad_sequence:
+        flags |= ECUIO_SIM_REPLY_BAD_SEQUENCE;
+        break;
+    case ecuio_sim_fate::stalled:
+        flags |= ECUIO_SIM_REPLY_STALLED;
+        break;
+    default:
+        break;
+    }
+    log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), since(s, now), flags, r.data,
+              r.len);
+}
+
 /* Starts n's reply at now: its Single Frame (the send is over) or its
  * First Frame; put off while the bus is held. False when the bus
  * failed. */
@@ -125,7 +159,7 @@ bool start(ecuio_sim* s, sim_node& n, int64_t now)
         return false;
     }
     if (n.tx.state == isotp_tx_state::idle) {
-        sent(s, r);
+        done(s, n, now);
     } else {
         r.active = true;
         r.held = false;
@@ -138,8 +172,12 @@ bool pend(ecuio_sim* s, sim_node& n, int64_t now)
     sim_sending& r = n.r;
     const uint8_t wait[3] = {0x7F, r.service, 0x78};
     isotp_can f;
-    if (isotp_tx_start(n.tx, on_id(n), wait, 3, now, &f) && !send(s, f)) {
-        return false;
+    if (isotp_tx_start(n.tx, on_id(n), wait, 3, now, &f)) {
+        if (!send(s, f)) {
+            return false;
+        }
+        log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), since(s, now),
+                  ECUIO_SIM_REPLY_PENDING | gateway_flag(n), wait, 3);
     }
     r.again_us = now + ECUIO_SIM_PENDING_AGAIN_US < r.start_us
                      ? now + ECUIO_SIM_PENDING_AGAIN_US
@@ -176,7 +214,7 @@ bool pump(ecuio_sim* s, sim_node& n, int64_t now)
             }
             if (n.tx.state == isotp_tx_state::idle) {
                 r.active = false;
-                sent(s, r);
+                done(s, n, now);
             }
             break;
         case isotp_tx_step::timed_out:
@@ -232,6 +270,8 @@ bool refuse_busy(ecuio_sim* s, sim_node& n, uint32_t id, const isotp_message& m,
     }
     s->replies.fetch_add(1, std::memory_order_relaxed);
     s->refused.fetch_add(1, std::memory_order_relaxed);
+    log_event(s, ECUIO_SIM_LOG_REPLY, id, since(s, now),
+              id != n.reply_id ? ECUIO_SIM_REPLY_GATEWAY : 0u, refusal, 3);
     return true;
 }
 
@@ -292,10 +332,14 @@ bool take(ecuio_sim* s, sim_node& n, const isotp_message& m, int64_t now)
 {
     sim_sending& r = n.r;
     s->requests.fetch_add(1, std::memory_order_relaxed);
+    const bool functional = m.id == ECUIO_SIM_FUNCTIONAL_ID;
+    if (!functional || &n == &s->nodes[0]) {
+        log_event(s, ECUIO_SIM_LOG_REQUEST, m.id, since(s, now), 0, m.data,
+                  m.len);
+    }
     if (yielded(s)) {
         return true;
     }
-    const bool functional = m.id == ECUIO_SIM_FUNCTIONAL_ID;
     if (n.behind && m.len > 0) {
         const ecuio_sim_gateway_verdict v = route(s, n, m.data, functional);
         if (v.fate == ecuio_sim_gateway_fate::drop) {
@@ -398,6 +442,8 @@ bool drain(ecuio_sim* s)
             sim_node& n = s->nodes[i];
             if (isotp_kind(f) == isotp_pci::flow) {
                 if (f.id == n.request_id) {
+                    log_event(s, ECUIO_SIM_LOG_FLOW, f.id, since(s, now), 0,
+                              f.data, f.len);
                     flow(n, f, now);
                 }
             } else if ((f.id == n.request_id ||

@@ -57,6 +57,16 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
   `7F 22 31`; anything else `7F <service> 11`. Requests use core's ISO-TP receiver, replies its sender.
 - `havne-cli sim <uri> --on <interface> [--seconds N]` (section 5) writes `start`, `sim`, `sim_stats` and
   `end` lines; a failed create is an `error` line, exit 3. The app connects to the sim like any bus.
+- The oracle log: `ecuio_sim_set_log(sim, callback, user_data)` gives every whole request an ECU heard (a
+  functional one once), every reply when its last frame went (an ask's: when due) with its `ECUIO_SIM_REPLY_*`,
+  each `7F <service> 78` and, on a bus, each of the tester's Flow Control frames, as a 32-byte
+  `ecuio_sim_log_event_t` (`t_us` since create, `kind`, `id`, `flags`, `length`) and the bytes, on the worker's
+  thread (an unbound sim: inside the ask). A silent reply and one never flowed have no event. `havne-cli sim
+  --log <file>` writes each as a JSON line (`request`, `reply`, `flow`; the file emptied first, a lost line exit
+  1) and adds `check` where the tester broke a rule the lines show (`cli/sim/sim_log.h`): `stmin-reserved`,
+  `flow-status`, `flow-short`, `tester-present-form`, `s3-lapsed` (over 5 s between requests in a session a `50`
+  opened, followed for the whole car, so it can miss a lapse and never invents one). The page for other
+  projects is [docs/simulator.md](../simulator.md).
 - A recording as the ECU (section 7): `replay://<absolute path>[?loop=][&vin=][&faults=][&from=][&to=]`, read
   as `replay://` reads it (`core/src/frames_csv.h`). It keeps the engine ECU's whole positive replies under
   the request each answers; a request gets the last reply at or before the simulated time since create (the
@@ -80,4 +90,5 @@ ISO-TP and mock car. Refused: the kernel's `can-isotp` as the ECU (cannot break 
 (a sim on a car's bus talks over its ECU); canned values only (none move); a recording replayed frame for
 frame (replies out of step with the session's requests); obeying a recording's clear (it would invent state
 the recording never saw); a `?desk=1` URI key (the permission would travel with a saved URI);
-resuming after yielding (an ECU on the bus does not leave).
+resuming after yielding (an ECU on the bus does not leave); core writing the log's file (core writes no
+JSON; the CLI does); the checks in core (they judge the tester, not the ECU, and need only the log).

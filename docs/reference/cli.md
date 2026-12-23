@@ -374,10 +374,12 @@ recover  writes again what a module left part-written needs, as
 
 ```text
        havne-cli sim <uri> --on <vcan> [--desk-bus] [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
        havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
@@ -407,6 +409,12 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          elm327://127.0.0.1:<port> connects Havne to it; so do
          python-OBD and other ELM327 apps. Ends at Ctrl+C or
          after S seconds.
+         --log <file> writes every request and reply to a file as
+         JSON lines (the file is emptied first), each with its
+         microseconds since the sim began, CAN ID and bytes, and
+         with --on the tester's Flow Control frames; a line has
+         "check" where the tester broke a rule: docs/
+         simulator.md.
 ```
 
 ## view

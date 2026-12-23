@@ -420,6 +420,34 @@ ecuio_status_t ecuio_sim_ask(ecuio_sim_t* sim, uint32_t request_id,
                              int64_t time_us, ecuio_sim_reply_t* replies,
                              uint32_t capacity, uint32_t* count);
 
+#define ECUIO_SIM_LOG_REQUEST 0u
+#define ECUIO_SIM_LOG_REPLY   1u
+#define ECUIO_SIM_LOG_FLOW    2u
+
+typedef struct ecuio_sim_log_event {
+    int64_t t_us;
+    uint32_t kind;
+    uint32_t id;
+    uint32_t flags;
+    uint32_t length;
+    uint64_t reserved;
+} ecuio_sim_log_event_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_sim_log_event_t) == 32,
+              "ecuio_sim_log_event_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_sim_log_event_t) == 32,
+               "ecuio_sim_log_event_t size is ABI");
+#endif
+
+typedef void (*ecuio_sim_log_callback_t)(const ecuio_sim_log_event_t* event,
+                                         const uint8_t* data, void* user_data);
+
+ecuio_status_t ecuio_sim_set_log(ecuio_sim_t* sim,
+                                 ecuio_sim_log_callback_t callback,
+                                 void* user_data);
+
 /* The simulated gateway's classes of service (route=), indexes into
  * ecuio_sim_gateway_t's route, route_nrc and now */
 #define ECUIO_SIM_CLASS_READS   0u
