@@ -76,8 +76,15 @@ environment `scripts/msvc_env.sh` prints, with `-G "Ninja Multi-Config"`, both
 `SCCACHE_BASEDIRS` (read only at server start; without it a file compiled in
 another checkout never hits) and fails when a tree records another checkout's
 headers as dependencies (`scripts/ninja_deps.py check <tree>` by hand).
-`HAVNE_BUILD_JOBS` and `HAVNE_LINK_JOBS` (default 4: a `/Z7` link takes
-gigabytes) set the parallelism. `HAVNE_REPRODUCIBLE` (on by default, MSVC
+`scripts/configure_tree.sh <tree> x64|x86 [cmake args]` does that configure
+(Ninja under sccache when `sccache` is on PATH, in `~/.local/bin` or named by
+`SCCACHE`; cmake's default generator otherwise, or with `SCCACHE=none`); `--build <tree> <arch> <target>...` builds in
+the same environment through the shared server. A new worktree then compiles
+from the cache its siblings filled (`scripts/verify.sh`'s build lines add the
+hits), so a tree of an already built commit mostly links. `HAVNE_BUILD_JOBS` (default: the cores
+divided by `HAVNE_BUILD_SLOTS`, 2, so two builds at once fit the machine) and
+`HAVNE_LINK_JOBS` (default 4: a `/Z7` link takes gigabytes) set the
+parallelism. `HAVNE_REPRODUCIBLE` (on by default, MSVC
 Release) makes two builds of one commit match byte for byte
 ([ADR-0035](adr/releases.md)); spell any new MSVC compile option with a dash,
 because sccache reads a `/` spelling as a second input file and caches
