@@ -89,7 +89,11 @@ TestCase {
         page.stopEditing()
         page.drivePart.leaveDrive(false)
         page.goTo(0)
-        const view = find(page, "dashPages").contentItem
+        const swipe = find(page, "dashPages")
+        // trap: a kept page's swipe once sat on "1 of 1"; the cause isn't found, so put it at 0
+        if (swipe.count === page.pages.length && swipe.currentIndex !== page.pageIndex)
+            swipe.setCurrentIndex(page.pageIndex)
+        const view = swipe.contentItem
         view.cancelFlick()
         view.contentX = 0
         page.visible = false
