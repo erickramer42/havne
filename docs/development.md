@@ -226,7 +226,8 @@ havne-cli sim mock://sim --elm327 tcp:35000               # a simulated car as a
 2 usage, 3 unreadable ([ADR-0057](adr/app.md)). A phone-only adapter is
 relayed by the app ([ADR-0047](adr/elm327.md)): `adb forward tcp:35000
 tcp:35000`, then stream `elm327://127.0.0.1:35000`. Output is JSON lines,
-schema 1; a `slept` line marks a gap the machine's sleep made (ADR-0033). A
+schema 1; a `slept` line marks a gap the machine's sleep made (ADR-0033), and
+a live `stream`'s `start` line anchors `t_us` to UTC (`t0_utc_us`, `clock`). A
 golden run (`Cli*` suites) compares the whole output with
 `tests/golden/cli/`; after a deliberate change to it, rewrite the golden file
 with the test's own command (`ctest -R '^CliGoldenTest\.' -V` shows it) plus

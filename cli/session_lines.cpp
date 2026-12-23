@@ -92,20 +92,21 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
+// trap: create_within's caller writes it from its own connect, never the detached connect thread
+uint64_t g_t0_utc_us = 0;
+
 } // namespace
+
+uint64_t session_t0_utc_us()
+{
+    return g_t0_utc_us;
+}
 
 // ecuio_session_create within connect_ms(): on a thread of its own, the
 // detail carried back from it (it's per thread). Past the deadline, the
 // error line (after the start line, when the caller hasn't written it
 // yet: start_first) and exit 3 at once; the process's end ends the
 // surrogate with it (its job object), wherever the connect was held.
-static std::atomic<uint64_t> g_t0_utc_us{0};
-
-uint64_t session_t0_utc_us()
-{
-    return g_t0_utc_us.load();
-}
-
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first, const JournalHold& hold)
@@ -118,21 +119,23 @@ ecuio_status_t create_within(Output& out, const char* uri,
         ecuio_session_t* session = nullptr;
         std::string detail;
         std::string uri;
+        uint64_t t0_utc_us = 0;
     };
     auto c = std::make_shared<Connect>();
     c->uri = uri;
     std::thread([c] {
         ecuio_session_t* s = nullptr;
         const ecuio_status_t st = ecuio_session_create(c->uri.c_str(), &s);
-        g_t0_utc_us.store(static_cast<uint64_t>(
+        const auto t0 = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::system_clock::now().time_since_epoch())
-                .count()));
+                .count());
         const std::string why = ecuio_last_error_detail();
         std::lock_guard<std::mutex> lock(c->mutex);
         c->status = st;
         c->session = s;
         c->detail = why;
+        c->t0_utc_us = t0;
         c->done = true;
         c->cv.notify_all();
     }).detach();
@@ -153,6 +156,7 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
+    g_t0_utc_us = c->t0_utc_us;
     if (c->status != ECUIO_OK) {
         return c->status;
     }
