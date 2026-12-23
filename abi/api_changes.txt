@@ -13,3 +13,4 @@ ECUIO_SIGNAL_FILE_FORMAT  v0.9.1 is format 3: a file's needs and a merged set's 
 ECUIO_PLUGIN_FORMAT_MAX  v0.9.1 is format 3: a plugin's publisher block (ADR-0066, CHANGELOG.md)
 ECUIO_EXPORT_LEFT_OUT_COUNT  v0.9.1 is 6: ECUIO_EXPORT_LEFT_OUT_VIN_MASKED counts the VIN-shaped tokens an export masks (ADR-0054, CHANGELOG.md)
 ECUIO_CONSENT_TEXT_VERSION  v0.9.2 is 4: the consent and confirmation words are cut to the lines that still hold, so consent asks again (CHANGELOG.md)
+ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN  v0.9.3 is 20: the demo's frame carries Ambient Air Temp and Knock Retard (ADR-0013, CHANGELOG.md)

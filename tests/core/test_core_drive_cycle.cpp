@@ -484,4 +484,28 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         EXPECT_GE(on_boost, ecuio_mock::ticks_for(30.0f))
             << "too little boost seen";
     }
+
+    {
+        SCOPED_TRACE("an older demo's 16-byte frame reads all but the two "
+                     "signals past its end");
+        const ecuio_signal_set_t* set = ecuio_mock_signal_set();
+        ASSERT_NE(set, nullptr);
+        constexpr uint16_t kOlderLen = 16;
+        DriveCycle dc;
+        dc.step();
+        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN];
+        ecuio_mock::encode_payload(dc, payload);
+        for (uint32_t i = 0; i < set->count; ++i) {
+            const ecuio_signal_def_t& def = set->defs[i];
+            if (def.flags & ECUIO_DEF_FLAG_COMPUTED) {
+                continue;
+            }
+            const bool past = def.id == ECUIO_MOCK_SIG_AMBIENT_ID ||
+                              def.id == ECUIO_MOCK_SIG_KNOCK_RETARD_ID;
+            double val = 0.0;
+            EXPECT_EQ(ecuio_decode_signal(&def, payload, kOlderLen, &val),
+                      past ? ECUIO_DECODE_ERR_PAST_PAYLOAD : ECUIO_DECODE_OK)
+                << def.name;
+        }
+    }
 }
