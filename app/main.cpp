@@ -67,6 +67,21 @@ protected:
 };
 #endif
 
+static bool loadMainWindow(RefusingEngine& engine)
+{
+#ifdef Q_OS_ANDROID
+    AccessibleHold accessibleHoldBeforeAnyQml;
+#endif
+    engine.loadFromModule("App", "Main");
+    if (engine.rootObjects().isEmpty()) {
+        return false;
+    }
+#ifdef Q_OS_ANDROID
+    accessibleHoldBeforeAnyQml.windowLoaded();
+#endif
+    return true;
+}
+
 int main(int argc, char *argv[])
 {
     // Qt 6.12's incremental collector can crash sweeping a QVariantMap's JS
@@ -169,20 +184,11 @@ int main(int argc, char *argv[])
         storesMoved = bridge.migrateStores(preferences);
     }
 
-#ifdef Q_OS_ANDROID
-    AccessibleHold accessibleHoldBeforeAnyQml;
-#endif
-
     RefusingEngine engine;
-    engine.loadFromModule("App", "Main");
-
-    if (engine.rootObjects().isEmpty()) {
+    if (!loadMainWindow(engine)) {
         qCritical("=== QML FAILED TO LOAD ===");
         return -1;
     }
-#ifdef Q_OS_ANDROID
-    accessibleHoldBeforeAnyQml.windowLoaded();
-#endif
     if (carriedOver > 0) {
         bridge.logEvent(
             QStringLiteral("Preferences carried over from %1: %2 settings")

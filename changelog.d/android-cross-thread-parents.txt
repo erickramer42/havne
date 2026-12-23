@@ -1,2 +1,2 @@
 ### Fixed
-- Android: the app no longer logs about 30 "Cannot create children for a parent that is in a different thread" warnings at startup. Qt turned accessibility active from Android's thread and each control then made its accessibility object there; the app now keeps accessibility active from its own thread, so each control makes it as it is built.
+- Android: the app no longer logs about 30 "Cannot create children for a parent that is in a different thread" warnings at startup. Qt turned accessibility active from Android's thread and each control then made its accessibility object there; the app now keeps accessibility active from its own thread until the window has loaded, so each control makes it as it is built, then leaves Android's on and off alone.

@@ -10,11 +10,12 @@ public:
     explicit AccessibleHold(QObject* parent = nullptr);
     ~AccessibleHold() override;
 
-    // trap: Qt makes an ApplicationWindow's content control itself and never completes it as a component, so it makes its object only on an activation: call this on the GUI thread once the window is loaded
+    // trap: Qt makes an ApplicationWindow's content control itself and never completes it as a component, so it makes its object only on an activation, and setActive is a no-op on an unchanged state: call this on the GUI thread once the window is loaded; it ends the hold and toggles the state so that activation fires, after which Android's own on and off are left alone
     void windowLoaded();
 
     void accessibilityActiveChanged(bool active) override;
 
 private:
+    bool m_released = false;
     void reactivateOnOwnThread();
 };

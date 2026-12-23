@@ -8,17 +8,25 @@ AccessibleHold::AccessibleHold(QObject* parent) : QObject(parent)
 
 AccessibleHold::~AccessibleHold()
 {
-    QAccessible::removeActivationObserver(this);
+    if (!m_released) {
+        QAccessible::removeActivationObserver(this);
+    }
 }
 
 void AccessibleHold::windowLoaded()
 {
+    if (m_released) {
+        return;
+    }
+    m_released = true;
+    QAccessible::removeActivationObserver(this);
+    QAccessible::setActive(false);
     QAccessible::setActive(true);
 }
 
 void AccessibleHold::accessibilityActiveChanged(bool active)
 {
-    if (!active) {
+    if (!active && !m_released) {
         reactivateOnOwnThread();
     }
 }
@@ -26,5 +34,11 @@ void AccessibleHold::accessibilityActiveChanged(bool active)
 void AccessibleHold::reactivateOnOwnThread()
 {
     QMetaObject::invokeMethod(
-        this, [] { QAccessible::setActive(true); }, Qt::QueuedConnection);
+        this,
+        [this] {
+            if (!m_released) {
+                QAccessible::setActive(true);
+            }
+        },
+        Qt::QueuedConnection);
 }

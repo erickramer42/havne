@@ -40,6 +40,15 @@ TestCase {
         verify(Harness.accessibilityActive())
     }
 
+    function test_after_the_window_loaded_turning_it_off_stays_off() {
+        Harness.holdAccessibility()
+        Harness.accessibilityWindowLoaded()
+        verify(Harness.accessibilityActive(), "active through the release")
+        Harness.setAccessibilityOffThread(false)
+        wait(50)
+        verify(!Harness.accessibilityActive(), "the hold no longer turns it back on")
+    }
+
     function test_page_built_under_the_hold_alone() {
         Harness.holdAccessibility()
         loadPage()

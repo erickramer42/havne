@@ -220,7 +220,8 @@ public:
 
     Q_INVOKABLE void setAccessibilityOffThread(bool active)
     {
-        std::thread asAndroidsThread([active] { QAccessible::setActive(active); });
+        std::thread asAndroidsThread(
+            [active] { QAccessible::setActive(active); });
         asAndroidsThread.join();
     }
 
