@@ -99,6 +99,13 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 // error line (after the start line, when the caller hasn't written it
 // yet: start_first) and exit 3 at once; the process's end ends the
 // surrogate with it (its job object), wherever the connect was held.
+static std::atomic<uint64_t> g_t0_utc_us{0};
+
+uint64_t session_t0_utc_us()
+{
+    return g_t0_utc_us.load();
+}
+
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first, const JournalHold& hold)
@@ -117,6 +124,10 @@ ecuio_status_t create_within(Output& out, const char* uri,
     std::thread([c] {
         ecuio_session_t* s = nullptr;
         const ecuio_status_t st = ecuio_session_create(c->uri.c_str(), &s);
+        g_t0_utc_us.store(static_cast<uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count()));
         const std::string why = ecuio_last_error_detail();
         std::lock_guard<std::mutex> lock(c->mutex);
         c->status = st;

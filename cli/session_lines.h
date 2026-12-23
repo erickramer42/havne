@@ -35,6 +35,8 @@ ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false,
                              const JournalHold& hold = {});
+// trap: read as ecuio_session_create returns, where a transport's t_us 0 is (the end of its attach)
+uint64_t session_t0_utc_us();
 void say_unfinished_flashes(const ecuio_session_t* session);
 constexpr auto kNoticeWait = std::chrono::seconds(10);
 struct UnfinishedNotice {

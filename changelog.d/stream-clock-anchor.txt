@@ -1,0 +1,2 @@
+### Added
+- `havne-cli stream` anchors its clock on the `start` line of a live session: `t0_utc_us`, the UTC time at `t_us` 0 in microseconds since 1970, and `clock`, the clock `t_us` counts on (`CLOCK_BOOTTIME` on Linux and Android), so another program puts Havne's lines on one timeline with its own. Both are additions to schema 1; a `replay://` has neither.

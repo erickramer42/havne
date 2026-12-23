@@ -704,6 +704,12 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliGoldenTest.ALiveStartLineAnchorsItsClock
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clock.py
+                $<TARGET_FILE:havne-cli>
+                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
+        set_tests_properties(CliGoldenTest.ALiveStartLineAnchorsItsClock
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
                 $<TARGET_FILE:havne-cli>)
@@ -1274,7 +1280,8 @@ if(TARGET havne-cli)
             get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${_table})
             add_test(NAME CliGoldenTest.${_table}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
-                        --dir ${_cli_golden} --all-ignore core ${_rows})
+                        --dir ${_cli_golden} --all-ignore core
+                        --all-ignore t0_utc_us --all-ignore clock ${_rows})
             set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
         endforeach()
     endif()
