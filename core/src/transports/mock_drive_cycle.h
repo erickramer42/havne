@@ -30,7 +30,7 @@ struct DriveCycle {
     float map_kpa = kBaroKpa;   /* PID 0x0B: stopped, the outside air */
     float baro_kpa = kBaroKpa;  /* PID 0x33 */
     float battery_v = kBatteryRestV; /* PID 0x42: key on, the battery */
-    float ambient_c = kColdStartC;
+    float ambient_c = kAmbientC;
     float knock_retard_deg = 0.0f;
     /* The engine turning on its own: false stopped or cranking */
     bool running = false;

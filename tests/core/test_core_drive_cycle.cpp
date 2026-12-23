@@ -271,8 +271,8 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                 EXPECT_LE(hi[i], kMockBatteryMax);
                 break;
             case ECUIO_MOCK_SIG_AMBIENT_ID:
-                EXPECT_EQ(lo[i], ecuio_mock::kColdStartC);
-                EXPECT_EQ(hi[i], ecuio_mock::kColdStartC);
+                EXPECT_EQ(lo[i], ecuio_mock::kAmbientC);
+                EXPECT_EQ(hi[i], ecuio_mock::kAmbientC);
                 break;
             case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
                 EXPECT_EQ(lo[i], 0.0);

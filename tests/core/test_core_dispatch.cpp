@@ -286,7 +286,7 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
                     EXPECT_LE(val, kMockBatteryMax);
                     break;
                 case ECUIO_MOCK_SIG_AMBIENT_ID:
-                    EXPECT_EQ(val, ecuio_mock::kColdStartC);
+                    EXPECT_EQ(val, ecuio_mock::kAmbientC);
                     break;
                 case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
                     EXPECT_GE(val, 0.0);
