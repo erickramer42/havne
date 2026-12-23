@@ -60,7 +60,7 @@ def judge(lines, pairs):
     for r in reports_of(lines):
         line = waiver(r, pairs)
         if line is None:
-            races.append(r["summary"] or RACE)
+            races.append(r["summary"] or "SUMMARY: ThreadSanitizer: data race (a report with no SUMMARY line)")
         else:
             waived[line] = waived.get(line, 0) + 1
     return races, waived

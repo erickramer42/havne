@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# trap: report-only, a race or a failed case exits 0 unless --strict; only a build that fails exits 1
+# trap: report-only, a race or a failed case exits 0 unless --strict; only a failed build or pairs judge exits 1
 # trap: exitcode=0, so a race fails no case: the pairs file judges the reports after the run
 set -uo pipefail
 strict=0
@@ -30,10 +30,15 @@ ctest --test-dir "$dir" --output-on-failure --no-tests=error -L qt -E "$qt_label
 tail -n 15 "$log"
 cat "$per_process_reports"/r.* >> "$log" 2> /dev/null
 pairs=$root/scripts/bridge-tsan-pairs.txt
-races=$(python3 -P "$root/scripts/bridge_tsan_pairs.py" races "$pairs" "$log" | grep -o 'SUMMARY: ThreadSanitizer: .*' \
-    | sed "s|$root/||" | sort | uniq -c | sort -rn || true)
+judge() {
+    python3 -P "$root/scripts/bridge_tsan_pairs.py" "$1" "$pairs" "$log" \
+        || { echo "bridge_tsan: scripts/bridge_tsan_pairs.py could not judge the reports" >&2; exit 1; }
+}
+unwaived=$(judge races) || exit 1
+paired=$(judge waived) || exit 1
+races=$(printf '%s\n' "$unwaived" | grep -o 'SUMMARY: ThreadSanitizer: .*' | sed "s|$root/||" | sort | uniq -c | sort -rn || true)
 waived=$({ grep -E '^ *[0-9]+ +[a-z_]+:' "$log" | awk '{n[$2] += $1} END {for (k in n) print n[k], k}'
-    python3 -P "$root/scripts/bridge_tsan_pairs.py" waived "$pairs" "$log"; } | sort -rn || true)
+    [ -z "$paired" ] || printf '%s\n' "$paired"; } | sort -rn || true)
 failed=$(sed -n '/The following tests FAILED:/,/^Errors while running/p' "$log" | grep -E '^\s+[0-9]+ - ' || true)
 ran=$(grep -E '^[0-9]+% tests passed' "$log" || true)
 {
