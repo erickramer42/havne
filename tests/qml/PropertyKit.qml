@@ -75,7 +75,7 @@ TestCase {
               item("homeDisconnect").clicked()
               settle(idle)
           } },
-        { feature: "Menu rail page", control: "navBtn", pre: () => main.navForm === "rail",
+        { feature: "Rail page", control: "rail_*", pre: () => main.navForm === "rail",
           act: page => navButtons()[page].clicked() },
         { feature: "Tab bar page", control: "tab_*", pre: () => main.navForm === "bar",
           act: page => item("tab_" + page).clicked() },
@@ -173,7 +173,7 @@ TestCase {
         const key = a.control || a.feature
         if (key === "connectButton")
             return uris()[Math.floor(rnd() * uris().length)]
-        if (key === "navBtn" || key === "tab_*")
+        if (key === "rail_*" || key === "tab_*")
             return Math.floor(rnd() * pageNames.length)
         return key === "fake: reads fail" ? "7" : undefined
     }

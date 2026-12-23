@@ -92,6 +92,18 @@ PhoneKit {
         verify(!drawer.visible, "Back closes it")
         compare(main.currentPage, main.diagnosticsPage, "and the page stays")
         verify(find(drawer, "drawer_home").height >= 48, "a touch target")
+        main.menuOpen = true
+        for (const line of [113, 132, 163, 192, 213])
+            ignoreWarning(new RegExp("ConsentBody\\.qml:" + line + ":"))
+        main.reviewScreen = { id: "demo.plugin", name: "Demo", version: "1.0", title: "Allow Demo?",
+                              allow: "Allow", lines: [], changed: {}, terms: "",
+                              publisher: { name: "Demo", contact: "", license: "MIT" },
+                              fingerprint: "00", fingerprintShort: "0000", review: true }
+        compare(Harness.pressBack(main), true, "Back is taken")
+        verify(!main.consentOpen, "the consent above the drawer closes first")
+        verify(drawer.visible, "the drawer under it stays")
+        compare(Harness.pressBack(main), true)
+        verify(!drawer.visible, "then the drawer")
     }
 
     function test_theRailsToggleWidensIt() {

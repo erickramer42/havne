@@ -201,12 +201,12 @@ ApplicationWindow {
     }
 
     function goBack() {
-        if (menuOpen) {
-            menuOpen = false
-            return true
-        }
         if (consentOpen) {
             consentAnswer(false)
+            return true
+        }
+        if (menuOpen) {
+            menuOpen = false
             return true
         }
         if (currentPage === dashboardPage)
@@ -245,7 +245,8 @@ ApplicationWindow {
         logView.showActivityEnd()
         gotoPage(logPage)
     }
-    readonly property var logBackTab: tabs.find(t => t.page === cameFrom) ?? tabs[0]
+    readonly property var logBackTab: (navForm === "bar" ? tabs : navPages).find(t => t.page === cameFrom)
+                                      ?? tabs[0]
     function logBack() {
         if (logBackTab.page !== cameFrom || !goBack())
             gotoPage(dashboardPage)
