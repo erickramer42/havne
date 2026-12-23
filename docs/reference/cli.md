@@ -175,8 +175,11 @@ enhanced-codes
          now), its class (stored, pending, history), the warning
          lamp and the emissions lists that hold the same code. A
          module that answered nothing says no_response. --ecu
-         names one module by its reply ID; --timeout is seconds a
-         module. Exit 1 when a module was not reached.
+         names one module by its reply ID, even one the URI does
+         not name (opened as ?did= does, profile uds-generic
+         unless the URI has profile=); no module answering at
+         that ID is exit 2. --timeout is seconds a module. Exit 1
+         when a module was not reached.
 ```
 
 ## triage
@@ -209,7 +212,10 @@ triage   tells whether each module is alive, as after another
 ```text
 dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
          request to the module --ecu names (the first unless
-         given) and prints one dids line: each DID the module
+         given; one the URI does not name is opened as ?did=
+         does, profile uds-generic unless the URI has profile=;
+         no module answering at that ID is exit 2) and prints
+         one dids line: each DID the module
          echoed with its record, in request order, the DIDs it
          left out (not_echoed), a refusal's code and name, and the
          time from the send to the answer in microseconds. An
