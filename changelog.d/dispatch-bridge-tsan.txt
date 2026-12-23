@@ -1,0 +1,2 @@
+### Added
+- CI's `bridge-tsan` job runs the app bridge's tests under ThreadSanitizer on pushes to `main`, report-only for now, with the known races waived in `scripts/bridge-tsan-waivers.txt`.

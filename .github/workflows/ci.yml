@@ -696,6 +696,60 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The bridge's tests (test_bridge) under ThreadSanitizer, on main's pushes
+  # only (a Debug build of the app's bridge on a runner of its own). Report-only
+  # for now: scripts/bridge_tsan.sh names each race outside
+  # scripts/bridge-tsan-waivers.txt and each failed case in the summary, and
+  # the step never fails the run. Qt's kit is linux-build's cached copy,
+  # not instrumented (tests/app/tsan_qt_edges.cpp marks its hand-offs)
+  bridge-tsan:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && github.event_name == 'push' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore Qt 6.12.0 from the cache
+        id: qt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: qt-linux-6.12.0-linux_gcc_64-qtconnectivity-aqt-3.3
+
+      - name: Install Qt 6.12.0 desktop (linux_gcc_64)
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          cache: false
+          set-env: false
+          no-qt-binaries: ${{ steps.qt-cache.outputs.cache-hit == 'true' }}
+          dir: ${{ runner.temp }}
+          version: '6.12.0'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          modules: 'qtconnectivity'
+
+      - name: Build the bridge's tests with ThreadSanitizer and run them
+        continue-on-error: true
+        env:
+          QT_ROOT_DIR: ${{ runner.temp }}/Qt/6.12.0/gcc_64
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libopengl0 \
+            systemtap-sdt-dev ninja-build
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          export QT_PLUGIN_PATH="$QT_ROOT_DIR/plugins" PATH="$QT_ROOT_DIR/bin:$PATH"
+          scripts/bridge_tsan.sh build bridge-tsan.log
+
+      - name: Upload the ThreadSanitizer log
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bridge-tsan-log
+          path: bridge-tsan.log
+          retention-days: 14
+          if-no-files-found: ignore
+
   # libFuzzer harnesses (fuzz/) under ASan and UBSan; fuzz/CMakeLists.txt
   # instruments core and the harnesses. Scorecard's Fuzzing check counts
   # the harnesses themselves (a .cpp defining LLVMFuzzerTestOneInput);
@@ -2764,7 +2818,7 @@ jobs:
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, ios-simulator-smoke, tla, mutation-gate, mutation-judge,
-            core-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
+            core-tsan, bridge-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
             ci-fast]
     if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest

@@ -1890,6 +1890,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_store_migration_marks.cpp
         app/test_store_removal.cpp
         app/test_screengrab.cpp
+        app/tsan_qt_edges.cpp
         ../app/recording/recordingview.cpp
         ../app/recording/recordingview_asks.cpp
         ../app/recording/recordingview_queries.cpp
