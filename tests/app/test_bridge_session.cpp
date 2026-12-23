@@ -392,3 +392,27 @@ TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));
 }
+
+TEST(BridgeTest, AConnectAppliesItsStateBeforeAHandlerCanDisconnect)
+{
+    SessionBridge bridge;
+    ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    ASSERT_TRUE(
+        spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    ASSERT_FALSE(bridge.diagnostics().isEmpty());
+
+    qsizetype rowsOfTheLastSession = -1;
+    QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                     [&](bool connected) {
+                         if (connected && rowsOfTheLastSession < 0) {
+                             rowsOfTheLastSession = bridge.diagnostics().size();
+                             bridge.disconnectSession();
+                         }
+                     });
+    EXPECT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    EXPECT_EQ(rowsOfTheLastSession, 0)
+        << "the handler ran before the connect's state was whole";
+    EXPECT_FALSE(bridge.connected());
+    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+}
