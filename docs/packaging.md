@@ -219,7 +219,11 @@ notes say how to get past it.
 A commit passes the gate in one of two ways:
 
 1. Its own `push` run of ci.yml completed with `success` and ran the tests (its `core-and-tests` job
-   passed).
+   passed). A run that completed with `failure` counts only when its `ci-result` job succeeded and
+   every other job that didn't pass or skip is a `macos-` or `ios-` job canceled before any runner
+   took it (no runner, no steps); each is named in a `::warning::` and its build did not run
+   (`scripts/ci_result.py release-gate`). Any other failure, an Apple job that ran, or a canceled
+   job of another platform refuses the tag.
 2. Its tree differs by docs alone from the newest first-parent ancestor whose `push` run did both.
    The gate looks at the last 50 first-parent commits and the last 100 green push runs on `main`,
    takes the newest commit of the first that has a tested run, and asks that commit's own
