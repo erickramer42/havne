@@ -108,6 +108,7 @@ add_library(ecuio-core STATIC
     src/condition_eval.cpp
     src/plugin/plugin.cpp
     src/plugin/plugin_manifest.cpp
+    src/plugin/plugin_format4.cpp
     src/plugin/plugin_operation_closing.cpp
     src/plugin/plugin_operations.cpp
     src/plugin/plugin_operation_getters.cpp

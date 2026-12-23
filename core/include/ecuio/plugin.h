@@ -36,7 +36,10 @@ extern "C" {
  */
 
 #define ECUIO_PLUGIN_FORMAT            1 /* "havne_plugin" a wrap writes */
-#define ECUIO_PLUGIN_FORMAT_MAX        3 /* the newest read; 1 and 2 too */
+#define ECUIO_PLUGIN_FORMAT_MAX        4
+#define ECUIO_PLUGIN_PROTOCOL_NONE     0u
+#define ECUIO_PLUGIN_PROTOCOL_UDS      1u
+#define ECUIO_PLUGIN_PROTOCOL_KWP2000  2u
 #define ECUIO_PLUGIN_TIER_DATA    0x1u      /* signal files only */
 #define ECUIO_PLUGIN_TIER_CONVERSATION 0x2u /* a module that asks (below) */
 #define ECUIO_PLUGIN_TIER_OPERATION    0x4u /* plans core runs (below) */
@@ -118,6 +121,9 @@ ecuio_status_t ecuio_plugin_requires_core(const ecuio_plugin_t* plugin,
  * its NUL. */
 ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
                                     size_t cap);
+
+ecuio_status_t ecuio_plugin_protocol(const ecuio_plugin_t* plugin,
+                                     uint32_t* format, uint32_t* protocol);
 
 /*
  * A plugin's fingerprint (ADR-0066): the SHA-256

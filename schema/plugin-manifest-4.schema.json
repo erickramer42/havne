@@ -1,0 +1,610 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/erickramer42/havne/main/schema/plugin-manifest-4.schema.json",
+  "title": "Havne plugin manifest, format 4",
+  "description": "A Havne plugin's manifest of format 4 (ADR-0077): one module family and one protocol, in a folder's manifest.json or a packed plugin. The manifest states the family's memory maps, the security levels its key module computes a key for, and plans that name regions of the maps; core derives each request, as ISO 14229-1 gives it, and lowers a plan for each map. Formats 1 to 3 keep their own schema, plugin-manifest.schema.json, whose definitions this one refers to by name. A folder's data files take that schema's #/$defs/dataFile. The loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
+  "$comment": "The loader (core/src/plugin/plugin_manifest.cpp, plugin_format4.cpp, plugin_conversation.cpp and plugin_memory.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets. The loader alone checks: everything plugin-manifest.schema.json's loader checks of the keys format 4 shares (a plugin's identity, requires, source, match, ecus, variants and data files, the publisher, pages, fixtures and the package's files); \"havne_plugin\" as the first key; the target one of \"ecus\" with an rx address; the tiers derived from \"conversation\" and \"operations\" (operations need the conversation and its memory, memory needs operations); the protocol one this Havne runs (kwp2000 is refused at load); the key module's file a binary file in a packed plugin's \"files\" or a file in the folder, at most 1 MiB, its SHA-256 the one stated or, in a folder, the file's own, and a module the sandbox takes with the exports ecuio_abi, ecuio_buffer and key; a security level once, with the key level's two sub-functions; a map's ranges meeting each rule of ADR-0072, each name once, each range ending inside the map's address bytes, a file window and every mark inside them; a mark's value inside one flash range; two maps sharing no value of one identifier; an operation's regions each a range of every map, a flash's regions flash ranges in the order of their addresses, none repeated; the plan lowered for each map passing the checks a format 3 plan meets (steps in one session, the ranges' end within the map's widths, the helper's RAM window inside a ram range and clear of the regions, sectors whole erase units, the boot ranges clear of every download, an identifier of the map's did read by a plan that writes, the erase and check two routines of which the erase is the map's); a helper file a binary file pinned by its SHA-256, which a packed plugin states and a folder may leave out.",
+  "type": "object",
+  "required": ["havne_plugin", "id", "name", "version", "requires", "source", "protocol", "target", "ecus", "variants"],
+  "properties": {
+    "havne_plugin": {
+      "title": "Format",
+      "description": "The manifest format's version, and the manifest's first key: 4 for this schema. A plugin names a core that reads it in requires.core (format 4: 0.9.3 or later).",
+      "const": 4
+    },
+    "id": { "$ref": "plugin-manifest.schema.json#/properties/id" },
+    "name": { "$ref": "plugin-manifest.schema.json#/properties/name" },
+    "version": {
+      "title": "Version",
+      "description": "The plugin's own version, X.Y.Z: each 0 to 65535 with no leading zero, 15 characters at most.",
+      "$ref": "plugin-manifest.schema.json#/$defs/version"
+    },
+    "lineage": { "$ref": "plugin-manifest.schema.json#/properties/lineage" },
+    "requires": { "$ref": "plugin-manifest.schema.json#/properties/requires" },
+    "source": { "$ref": "signal-file.schema.json#/$defs/source" },
+    "protocol": {
+      "title": "Protocol",
+      "description": "The one diagnostic protocol the plugin speaks, required. \"uds\" is ISO 14229-1's. \"kwp2000\" is a module on a K-line (ADR-0078): a Havne that runs no kwp2000 plan refuses the plugin whole at load (\"this Havne runs no kwp2000 plan\"). A second protocol is a second plugin.",
+      "enum": ["uds", "kwp2000"]
+    },
+    "target": {
+      "title": "Target",
+      "description": "The one of \"ecus\" that every plan, security level and memory map is for, by id, with an \"rx\" address. The other ecus serve signals and a plan's closing clears alone.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,31}$"
+    },
+    "match": { "$ref": "plugin-manifest.schema.json#/properties/match" },
+    "ecus": { "$ref": "plugin-manifest.schema.json#/properties/ecus" },
+    "variants": { "$ref": "plugin-manifest.schema.json#/properties/variants" },
+    "fixtures": { "$ref": "plugin-manifest.schema.json#/properties/fixtures" },
+    "files": {
+      "title": "Files",
+      "description": "A packed plugin's files, at most 80, each by the path the manifest names it by: a data file, a binary file (an object with \"kind\": the key module \"wasm\", a helper \"bin\"), or a page. A folder's manifest takes none. A package carries no image: a flash's bytes are a file the person picks when it runs.",
+      "type": "object",
+      "maxProperties": 80,
+      "propertyNames": { "$ref": "plugin-manifest.schema.json#/$defs/path" },
+      "additionalProperties": { "$ref": "plugin-manifest.schema.json#/$defs/packedFile" }
+    },
+    "pages": { "$ref": "plugin-manifest.schema.json#/properties/pages" },
+    "conversation": { "$ref": "#/$defs/conversation" },
+    "publisher": { "$ref": "plugin-manifest.schema.json#/$defs/publisher" },
+    "operations": {
+      "title": "Operations",
+      "description": "The operation tier's plans, 1 to 8, each id once. They need \"conversation\" and \"memory\"; a manifest names no \"tiers\", and holds this tier exactly when it holds this key.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "memory": {
+      "title": "Memory maps",
+      "description": "The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/memoryMap" }
+    },
+    "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+  },
+  "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+  "additionalProperties": false,
+  "not": {
+    "$comment": "A packed plugin carries no fixtures, and only a packed one has files",
+    "required": ["files", "fixtures"]
+  },
+  "allOf": [
+    {
+      "$comment": "Operations come with the conversation's key module and the maps",
+      "if": { "required": ["operations"] },
+      "then": { "required": ["conversation", "memory"] },
+      "else": { "not": { "required": ["memory"] } }
+    },
+    {
+      "$comment": "A packed plugin states the hash of its key module and of each helper",
+      "if": { "required": ["files", "conversation"] },
+      "then": {
+        "properties": {
+          "conversation": { "properties": { "code": { "required": ["sha256"] } } },
+          "operations": {
+            "items": { "properties": { "kernel": { "required": ["sha256"] } } }
+          }
+        }
+      }
+    },
+    {
+      "$comment": "A plugin with the conversation tier names its publisher",
+      "if": { "required": ["conversation"] },
+      "then": { "required": ["publisher"] }
+    }
+  ],
+  "$defs": {
+    "conversation": {
+      "title": "Conversation",
+      "description": "The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the services Havne shows before a session and holds each request to are the lowered plans' own, under the protocol's ceiling. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.",
+      "type": "object",
+      "required": ["code", "security"],
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "budget": {
+          "title": "Budget",
+          "description": "The most instructions one call into the module may run, 1 to 1000000 (the default).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "security": {
+          "title": "Security levels",
+          "description": "The security-access levels the module computes a key for, on the target, 1 to 32, each once.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/securityLevel" }
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "code": {
+      "title": "Code",
+      "description": "The key module: a WebAssembly file of at most 1 MiB with the exports ecuio_abi, ecuio_buffer and key. A packed plugin states the SHA-256 of its bytes. A folder may leave it out: core takes the file's own and hashes the manifest as if it were written last in this object, which is what a packed copy of the folder carries, so the two have one fingerprint.",
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": {
+          "$ref": "plugin-manifest.schema.json#/$defs/path",
+          "description": "The module's path: a binary file of a packed plugin's \"files\", or a file in the folder."
+        },
+        "sha256": {
+          "title": "SHA-256",
+          "description": "The SHA-256 of the module's bytes, 64 hex digits in lower case. Required in a packed plugin.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "securityLevel": {
+      "title": "Security level",
+      "description": "A security-access level the module computes a key for, on the target. Havne asks the seed, hands it to the module, and sends the key the module gives, holding both to the lengths here. The seed request is this sub-function and the key request the next.",
+      "type": "object",
+      "required": ["level", "seed_bytes", "key_bytes"],
+      "properties": {
+        "level": {
+          "title": "Level",
+          "description": "The seed request's sub-function, two hex digits: odd, 01 to 7D, never 5F. The key request's is the next.",
+          "type": "string",
+          "pattern": "^(?!5F|7F)[0-7][13579BDF]$"
+        },
+        "seed_bytes": {
+          "title": "Seed length",
+          "description": "The seed's length in bytes, 1 to 255.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        "key_bytes": {
+          "title": "Key length",
+          "description": "The key's length in bytes, 1 to 58.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 58
+        },
+        "delay_ms": {
+          "title": "Delay",
+          "description": "The least wait after a key the module refused, in milliseconds: 1000 to 3600000, 10000 when left out.",
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000
+        },
+        "key_window_ms": {
+          "title": "Key window",
+          "description": "How long the module has to give the key after its seed, in milliseconds: 50 to 4000, 1000 when left out. Past it the key is lapsed and never sent.",
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 4000
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "memoryMap": {
+      "title": "Memory map",
+      "description": "The memory of one hardware layout of the family (ADR-0072), an allow-list: every byte no range names is protected, as boot is. Boot is declared too, and meets no flash or ram range; no two ranges share an address and each is named once. The map holds only for a module whose identifier \"did\" answers one of its values, and no two maps list one value of one identifier. The widths are stated once, here, and every plan lowered for the map takes them.",
+      "type": "object",
+      "required": ["id", "did", "values", "erase", "address_bytes", "size_bytes", "ranges"],
+      "properties": {
+        "id": {
+          "title": "ID",
+          "description": "The map's id, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the maps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "did": {
+          "title": "DID",
+          "description": "The identifier the map is bound by, four hex digits: before the first request that moves the module's memory, core reads the maps' identifiers, and exactly one map must list the value answered.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "values": {
+          "title": "Values",
+          "description": "The identifier's values the map holds for, 1 to 16 of 1 to 64 bytes in upper-case hex pairs, matched byte for byte.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[0-9A-F]{2}){1,64}$"
+          }
+        },
+        "erase": {
+          "title": "Erase routines",
+          "description": "The module's erase routine ids, 1 to 4, four hex digits each, once: a flash's erase is one of them (FF00 when the flash names none), and no start, check or closing routine is.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{4}$"
+          }
+        },
+        "erase_record": {
+          "title": "Erase record",
+          "description": "How an erase names its sector after the routine: \"alfid\" (when left out) an ALFID, then the address and size at the map's widths; \"address_size\" the address and size alone.",
+          "enum": ["alfid", "address_size"]
+        },
+        "address_bytes": {
+          "title": "Address bytes",
+          "description": "The width of an address in a request to the module, 1 to 4. Every range ends inside it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "size_bytes": {
+          "title": "Size bytes",
+          "description": "The width of a size in a request to the module, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "file": { "$ref": "#/$defs/fileWindow" },
+        "marks": {
+          "title": "Marks",
+          "description": "Where a file the person picks must hold what this map's module takes, 1 to 8: an address inside a flash range and the byte strings allowed there, such as a part number in the calibration. Where the map states none, the person's word alone binds the file to the module.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/fileMark" }
+        },
+        "ranges": {
+          "title": "Ranges",
+          "description": "1 to 16 ranges, 1 to 4 of them boot. A plan names a range by its name, and a flash's region is one flash range, erased whole then written whole.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "contains": { "properties": { "kind": { "const": "boot" } } },
+          "maxContains": 4,
+          "items": { "$ref": "#/$defs/memoryRange" }
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "memoryRange": {
+      "title": "Memory range",
+      "description": "Bytes of the module's memory, a region a plan can name: \"boot\" never written, \"flash\" erased and written in whole erase units, \"ram\" a helper's. Each ends inside the map's address bytes.",
+      "type": "object",
+      "required": ["name", "kind", "address", "bytes"],
+      "properties": {
+        "name": {
+          "title": "Name",
+          "description": "The region's name, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once in its map, and the same in every map of the plugin that a plan names it in.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "kind": {
+          "title": "Kind",
+          "enum": ["boot", "flash", "ram"]
+        },
+        "address": {
+          "title": "Address",
+          "description": "Its first address, 1 to 4 bytes of upper-case hex.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "Its length, 1 or more.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "erase_unit": {
+          "title": "Erase unit",
+          "description": "A flash range's, and required there: the bytes the chip erases at once. The range's address and length are whole units of it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "if": { "properties": { "kind": { "const": "flash" } } },
+      "then": { "required": ["erase_unit"] },
+      "else": { "properties": { "erase_unit": false } }
+    },
+    "fileWindow": {
+      "title": "File window",
+      "description": "A whole-memory image's place: a file the person picks may be the module's memory from \"address\" for \"bytes\", from which core cuts each region by its address and sends no other byte. Left out, a file is the plan's regions end to end. Every region a plan names lies inside it.",
+      "type": "object",
+      "required": ["address", "bytes"],
+      "properties": {
+        "address": {
+          "title": "Address",
+          "description": "The file's first address, 1 to 4 bytes of upper-case hex.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "The file's length, 1 to the 64 MiB an operation holds.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "fileMark": {
+      "title": "File mark",
+      "description": "An address inside one flash range of the map and the byte strings a file may hold there: the file holds one of them or is refused before anything is sent.",
+      "type": "object",
+      "required": ["address", "values"],
+      "properties": {
+        "address": {
+          "title": "Address",
+          "description": "The first address, 1 to 4 bytes of upper-case hex.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "values": {
+          "title": "Values",
+          "description": "The byte strings allowed there, 1 to 16 of 1 to 32 bytes in upper-case hex pairs, each wholly inside one flash range.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[0-9A-F]{2}){1,32}$"
+          }
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operation": {
+      "title": "Operation",
+      "description": "A plan Havne runs against the target (format 4): its kind and the regions it names, never a service, an address or a memory map. Core lowers it for each map to the plan a format 3 manifest spells out: a dump's reads, a flash's downloads and sectors, in ISO 14229-1's session and routine ids where a key is left out (a dump in 10 03, a kernel read and a flash in 10 02, erase FF00, check FF01, dfi 00, a flash's leave 11 01). The defaults belong to this format and never change.",
+      "type": "object",
+      "required": ["id", "kind", "title", "level", "regions"],
+      "properties": {
+        "id": {
+          "title": "ID",
+          "description": "The plan's id, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the operations.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "kind": {
+          "title": "Kind",
+          "description": "What the plan does: \"dump\" copies regions of the module's memory to a file; \"kernel_read\" does so through a helper it first downloads to the module's RAM and starts; \"flash\" erases each region whole and writes it from a file the person picks when it runs.",
+          "enum": ["dump", "kernel_read", "flash"]
+        },
+        "title": {
+          "title": "Title",
+          "description": "The plan's name for a person, 1 to 63 bytes, with no control character.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "level": {
+          "title": "Level",
+          "description": "The security-access level the plan runs under, two hex digits: one the conversation's \"security\" declares.",
+          "$ref": "plugin-manifest.schema.json#/$defs/hexByte"
+        },
+        "ident": {
+          "title": "Identification",
+          "description": "The identifiers read before and after a copy and kept in its record, or read by a flash before its first erase, at most 8, each DID once. A plan that writes, or reads through a helper, lists one of its maps' \"did\" for each map (the values come from the map). The role \"boot\" marks the identifier a bootloader answers.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "plugin-manifest.schema.json#/$defs/operationIdent" }
+        },
+        "kernel": { "$ref": "#/$defs/operationKernel" },
+        "flash": { "$ref": "#/$defs/operationFlash" },
+        "regions": {
+          "title": "Regions",
+          "description": "The names of the maps' ranges the plan reads or writes, in order, 1 to 64 (a flash's 1 to 64 sectors), each once. Every map of the plugin holds a range of each name; a flash's are flash ranges in the order of their addresses.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+          }
+        },
+        "method": {
+          "title": "Method",
+          "description": "How a dump or a kernel read asks: \"read\" (a memory read with its \"chunk\") or \"upload\" (a transfer the module paces).",
+          "enum": ["read", "upload"]
+        },
+        "chunk": {
+          "title": "Chunk",
+          "description": "A read's bytes for each request, 1 to 4094 and within the map's size bytes; required for \"read\", never with \"upload\".",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4094
+        },
+        "session": {
+          "title": "Session",
+          "description": "The session a dump reads in: \"extended\" (10 03, when left out) or \"programming\" (10 02). A kernel read's is the programming one and a flash's too: they take no key.",
+          "enum": ["extended", "programming"]
+        },
+        "leave": {
+          "title": "Leave",
+          "description": "How a programming plan's run leaves its session, as a format 3 plan's: \"default\" (10 01), \"reset\" (11 01) or \"routine\"; a flash's alone \"functional_reset\". A flash leaves by \"reset\" when left out. An extended plan takes none.",
+          "enum": ["default", "reset", "routine", "functional_reset"]
+        },
+        "entry_wait_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/entry_wait_ms" },
+        "settle_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/settle_ms" },
+        "closing": {
+          "title": "Closing",
+          "description": "Sent once as the run ends, as a format 3 plan's: routines to the target before the leave, then the clears after it, each to every module when \"functional\". The other ecus serve these clears.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "plugin-manifest.schema.json#/$defs/operationClosing" }
+        },
+        "close": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/close" },
+        "closing_settle_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/closing_settle_ms" },
+        "closing_hold_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/closing_hold_ms" },
+        "retry_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/retry_ms" },
+        "unlock_pause_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/unlock_pause_ms" },
+        "step_pause_ms": { "$ref": "plugin-manifest.schema.json#/$defs/operation/properties/step_pause_ms" },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "kernel_read" } }, "required": ["kind"] },
+          "then": {
+            "required": ["kernel", "ident", "method"],
+            "properties": { "flash": false, "session": false }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "flash" } }, "required": ["kind"] },
+          "then": {
+            "required": ["flash", "ident"],
+            "properties": {
+              "method": false,
+              "chunk": false,
+              "session": false,
+              "leave": { "enum": ["reset", "functional_reset"] },
+              "kernel": { "properties": { "stays": { "const": true } } }
+            }
+          },
+          "else": {
+            "properties": {
+              "flash": false,
+              "leave": { "enum": ["default", "reset", "routine"] },
+              "ident": { "items": { "properties": { "boot": false } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "dump" } }, "required": ["kind"] },
+          "then": {
+            "required": ["method"],
+            "properties": { "kernel": false, "flash": false }
+          }
+        },
+        {
+          "if": { "properties": { "method": { "const": "read" } }, "required": ["method"] },
+          "then": { "required": ["chunk"] },
+          "else": { "properties": { "chunk": false } }
+        }
+      ]
+    },
+    "operationKernel": {
+      "title": "Kernel",
+      "description": "A kernel read's or a flash's helper: the RAM it goes to, the routines that may start it, whether it serves a second upload (a flash's stays), the routine that runs it, and the functional requests that quiet the bus around the run. The helper is downloaded at the RAM window's start, at the map's widths, from \"file\". Havne refuses a download past the window, a window outside a ram range of every map or sharing an address with a region of the plan, and a start routine that is a map's erase routine or the flash's check.",
+      "type": "object",
+      "required": ["ram", "start", "stays", "routine", "file"],
+      "properties": {
+        "ram": { "$ref": "plugin-manifest.schema.json#/$defs/operationRam" },
+        "start": {
+          "title": "Start routines",
+          "description": "The routines that may start the helper, 1 to 8; the plan's routine is one of them.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{4}$"
+          }
+        },
+        "stays": {
+          "title": "Stays",
+          "description": "Whether the helper serves a second upload; if not, Havne downloads and starts it again. A flash's is true.",
+          "type": "boolean"
+        },
+        "routine": {
+          "title": "Routine",
+          "description": "The routine that starts the helper, four hex digits: one of \"start\".",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "option": {
+          "title": "Option",
+          "description": "The bytes that follow the routine id in the start request, 1 to 16 in hex pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,16}$"
+        },
+        "functional": {
+          "title": "Functional requests",
+          "description": "Requests to every module, each with its reply suppressed: \"10 82\" before the target's session, \"3E 80\" at its cadence through the read; nothing else.",
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "plugin-manifest.schema.json#/$defs/operationFunctional" }
+        },
+        "file": {
+          "$ref": "plugin-manifest.schema.json#/$defs/path",
+          "description": "The helper's path: a binary file of kind \"bin\" in a packed plugin's \"files\", or a file in the folder, at most 1 MiB. Several plans may name one file."
+        },
+        "sha256": {
+          "title": "SHA-256",
+          "description": "The SHA-256 of the helper's bytes, 64 hex digits in lower case. Required in a packed plugin; a folder may leave it out, as the key module's.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dfi": {
+          "title": "Data format",
+          "description": "The download's data format identifier, two hex digits; 00 when left out.",
+          "$ref": "plugin-manifest.schema.json#/$defs/hexByte"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationFlash": {
+      "title": "Flash",
+      "description": "A flash's routines: each region is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors are the plan's regions, the boot ranges the map's; core refuses any erase or transfer outside them.",
+      "type": "object",
+      "required": ["pass"],
+      "properties": {
+        "erase": {
+          "title": "Erase",
+          "description": "The erase routine's id, four hex digits, one of the map's \"erase\"; FF00 when left out.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "check": {
+          "title": "Check",
+          "description": "The check routine's id, four hex digits, not a map's erase routine; FF01 when left out.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "pass": {
+          "title": "Pass",
+          "description": "The bytes a passing check answers after 71 01 and its routine, 1 to 4 in hex pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "dfi": {
+          "title": "Data format",
+          "description": "The downloads' data format identifier, two hex digits; 00 when left out.",
+          "$ref": "plugin-manifest.schema.json#/$defs/hexByte"
+        },
+        "overwrite_safe": {
+          "title": "Overwrite safe",
+          "description": "Whether a sector may be written again without its erase (false when left out).",
+          "type": "boolean"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    }
+  }
+}

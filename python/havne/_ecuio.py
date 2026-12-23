@@ -589,7 +589,7 @@ ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
 ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
 ECUIO_PLUGIN_FIXTURES_FORMAT = 1
 ECUIO_PLUGIN_FORMAT = 1
-ECUIO_PLUGIN_FORMAT_MAX = 3
+ECUIO_PLUGIN_FORMAT_MAX = 4
 ECUIO_PLUGIN_IDENT_BOOT = 1
 ECUIO_PLUGIN_ID_MAX = 31
 ECUIO_PLUGIN_KEY_MAX = 58
@@ -621,6 +621,9 @@ ECUIO_PLUGIN_PAGE_MAX_BYTES = 0x141e0
 ECUIO_PLUGIN_PAGE_PHONE = 1
 ECUIO_PLUGIN_PASS_MAX = 4
 ECUIO_PLUGIN_PATH_MAX = 127
+ECUIO_PLUGIN_PROTOCOL_KWP2000 = 2
+ECUIO_PLUGIN_PROTOCOL_NONE = 0
+ECUIO_PLUGIN_PROTOCOL_UDS = 1
 ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX = 255
 ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX = 63
 ECUIO_PLUGIN_PUBLISHER_NAME_MAX = 127
@@ -2828,6 +2831,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
+    'ecuio_plugin_protocol': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_publisher': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_publisher_t)]),  # plugin.h
     'ecuio_plugin_put_variant': (c_int, [c_char_p, c_size_t, c_char_p, c_char_p, c_size_t, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_register': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h

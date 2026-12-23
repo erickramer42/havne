@@ -121,6 +121,12 @@ struct memory_range {
     uint64_t address = 0;
     uint64_t bytes = 0;
     uint64_t erase_unit = 0;
+    std::string name;
+};
+
+struct file_mark {
+    uint64_t address = 0;
+    std::vector<std::vector<uint8_t>> values;
 };
 
 struct memory_map {
@@ -130,6 +136,12 @@ struct memory_map {
     std::vector<uint16_t> erases;
     bool erase_alfid = true;
     std::vector<memory_range> ranges;
+    uint8_t address_bytes = 0;
+    uint8_t size_bytes = 0;
+    bool has_window = false;
+    uint64_t window_address = 0;
+    uint64_t window_bytes = 0;
+    std::vector<file_mark> marks;
 };
 
 struct closing_step {

@@ -79,4 +79,10 @@ static_assert(sizeof ECUIO_GUEST_EXPORTS / sizeof ECUIO_GUEST_EXPORTS[0] ==
                   ECUIO_GUEST_EXPORT_COUNT,
               "an export added to the guest ABI takes its place in the enum");
 
+constexpr int32_t ECUIO_GUEST_ABI_KEY = 2;
+constexpr ecuio_wasm::wanted_export ECUIO_GUEST_KEY_EXPORTS[] = {
+    {"ecuio_abi", ":i"}, {"ecuio_buffer", ":i"}, {"key", "ii:i"}};
+constexpr size_t ECUIO_GUEST_KEY_EXPORT_COUNT =
+    sizeof ECUIO_GUEST_KEY_EXPORTS / sizeof ECUIO_GUEST_KEY_EXPORTS[0];
+
 #endif /* ECUIO_GUEST_ABI_H */

@@ -275,6 +275,21 @@ ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
     return ECUIO_OK;
 }
 
+ecuio_status_t ecuio_plugin_protocol(const ecuio_plugin_t* plugin,
+                                     uint32_t* format, uint32_t* protocol)
+{
+    if (plugin == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (format != nullptr) {
+        *format = plugin->format;
+    }
+    if (protocol != nullptr) {
+        *protocol = plugin->protocol;
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t ecuio_plugin_fingerprint(const ecuio_plugin_t* plugin,
                                         ecuio_plugin_fingerprint_t* out)
 {

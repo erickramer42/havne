@@ -211,16 +211,40 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
 - **`requires.core`** is the oldest Havne core that reads the plugin. Raise it only when the plugin starts using
   something a newer core added (a newer manifest format, a signal file feature). An older core refuses the
   plugin and says which version it needs.
-- **`havne_plugin`** is the manifest's format, 1 to 3. A format a reader doesn't know is refused, so a plugin
-  needing the conversation tier is format 2 or later and the publisher is format 3.
-  Format 4, one module family and one protocol in a package dropped into a plugins folder, is designed and
-  not built ([ADR-0077](adr/writes.md)); its `kwp2000` protocol, for a module on a K-line, is designed in
-  [ADR-0078](adr/requests.md).
+- **`havne_plugin`** is the manifest's format, 1 to 4. A format a reader doesn't know is refused, so a plugin
+  needing the conversation tier is format 2 or later and the publisher is format 3. Format 4 is one module
+  family and one protocol ([ADR-0077](adr/writes.md)); [Format 4](#format-4) says what a core reads of it.
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two
   packages of one id and one lineage are versions of the same plugin. Leave it out of a plugin you write by hand,
   and keep it when you edit one Havne made.
+
+## Format 4
+
+A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later) names one `protocol` and one `target`
+ECU, states the family's memory maps once, and lists plans that name regions of the maps, never a service, an
+address or a map. Its keys are in [the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep
+their own and load as they always did.
+
+- **Tiers are derived.** A format 4 manifest has no `tiers`: it holds the conversation tier when it holds
+  `conversation`, and the operation tier when it holds `operations`, which need `conversation` and `memory`.
+- **Protocol.** `uds` loads. `kwp2000` is refused at load ("this Havne runs no kwp2000 plan"), as is a manifest
+  a core doesn't read. `ecuio_plugin_protocol` reports the format and the protocol of a loaded plugin.
+- **Key module.** `conversation.code` is a guest ABI 2 module: the exports `ecuio_abi` (answering 2),
+  `ecuio_buffer` and `key`. A folder's manifest may leave out the `sha256` of the module and of a helper file;
+  core takes the file's own and fingerprints the manifest as the packed copy of the folder writes it, so both
+  have one fingerprint.
+- **Memory maps.** Each map is one hardware layout, picked by the identifier `did` and its `values`; two maps
+  never share a value. Ranges are named, and each plan's `regions` must name a range of every map. A map's
+  `file` window and `marks` say where a file the person picks lies and what it holds; a map holds at most 8
+  marks of at most 16 values of at most 32 bytes, each inside one flash range.
+- **Plans.** A `dump`, `kernel_read` or `flash` plan is lowered for every map to the plan a format 3 manifest
+  spells out, and every check a format 3 plan meets applies to each. Left-out keys take the defaults of the
+  reference (a dump in session `10 03`, a kernel read and a flash in `10 02`, erase `FF00`, check `FF01`, data
+  format `00`, a flash left by `11 01`).
+- **Not run yet.** A core loads and checks a format 4 plugin, but lists no operation of it: choosing the map a
+  module answers for, `flash --file`, a folder scan and the key module's runtime come later.
 
 ## Share one
 
