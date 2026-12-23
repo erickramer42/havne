@@ -39,9 +39,12 @@ TestCase {
         store.setValue("desktopPage", 0)
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
         failOnWarning(/^Model size of /)
+        keptTaken = ({})
     }
 
     function cleanup() {
+        for (const key in keptPages)
+            park(keptPages[key])
         DocumentPicker.setPickerForTesting(false)
         Theme.night = "off"
         Theme.look = "dark"
@@ -58,10 +61,138 @@ TestCase {
         return item
     }
 
+    property var ownKept: ({})
+    readonly property var keptPages: parent && parent.keptPages ? parent.keptPages : ownKept
+    property var keptTaken: ({})
+
+    function alive(page) {
+        try {
+            return !!page && page.width !== undefined
+        } catch (e) {
+            return false
+        }
+    }
+
+    function park(page) {
+        if (!alive(page))
+            return
+        for (let up = page.Window.activeFocusItem; up; up = up.parent) {
+            if (up === page) {
+                page.destroy()
+                return
+            }
+        }
+        page.stopEditing()
+        page.drivePart.leaveDrive(false)
+        page.goTo(0)
+        const view = find(page, "dashPages").contentItem
+        view.cancelFlick()
+        view.contentX = 0
+        page.visible = false
+        page.doc = { pages: [] }
+    }
+
+    function asNew(page, props) {
+        const focused = page.Window.activeFocusItem
+        if (focused && focused !== page.Window.window.contentItem)
+            focused.focus = false
+        page.stopEditing()
+        page.closePanel()
+        const drive = page.drivePart
+        drive.leaveDrive(false)
+        drive.barsUp = false
+        drive.barsHeld = false
+        drive.driveHintUp = false
+        drive.driveLogEnded = false
+        drive.barTouches = 0
+        drive.driveHideMs = 4000
+        drive.driveOrientation = "follow"
+        drive.driveTabBarHeight = 0
+        drive.driveInsetTop = 0
+        drive.driveInsetBottom = 0
+        drive.driveLogTime = ""
+        drive.driveLogSize = ""
+        page.historyPart.clearHistory()
+        page.historyPart.undoLineMs = 5000
+        page.historyPart.lastAt = 0
+        page.addFlowPart.profileRows = []
+        page.addFlowPart.rowsFor = ""
+        page.addFlowPart.guessed = null
+        page.editsPart.pluginPageList = []
+        page.layoutFilePart.noteLayout("")
+        page.vehicles = VehicleBook.empty()
+        page.offlineUri = ""
+        page.pickedSets = []
+        page.profileNames = ({})
+        page.problemDismissed = false
+        page.changingKind = false
+        page.addKind = ""
+        page.fileAdds = false
+        page.copied = null
+        page.alertNote = ""
+        page.sideCellMinWidth = 140
+        page.sweepMs = 1550
+        page.connectUris = []
+        page.connectVehicleUri = ""
+        page.connectAdapters = []
+        page.connectProfileWords = ({})
+        page.connectTapped = ""
+        page.width = 1280
+        page.height = 800
+
+        const disk = createTemporaryObject(storeComponent, testCase)
+        const store = find(page, "dashStore")
+        page.restored = false
+        for (const key of ["phone", "desktop", "phoneUnread", "desktopUnread"])
+            store[key] = String(disk.value(key, ""))
+        store.phonePage = Number(disk.value("phonePage", 0))
+        store.desktopPage = Number(disk.value("desktopPage", 0))
+        store.phoneDrive = String(disk.value("phoneDrive", false)) === "true"
+        store.driveHints = Number(disk.value("driveHints", 0))
+        page.historyPart.showStoredLayout()
+        page.visible = true
+        for (const key in props)
+            page[key] = props[key]
+        page.pageIndex = 0
+        page.goTo(page.form === "phone" ? store.phonePage : store.desktopPage)
+        page.restored = true
+        page.sweptThisSession = false
+        page.sweptAt = 0
+        page.maybeSweep()
+    }
+
+    function keptKey(props, doc) {
+        if (!doc)
+            return ""
+        for (const key in props) {
+            if (["form", "width", "height", "vehicles"].indexOf(key) < 0)
+                return ""
+        }
+        if (props.form === undefined)
+            return "desktop"
+        return props.form === "phone" ? "phone" : ""
+    }
+
     function pageOf(props, doc) {
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, props)
-        if (doc)
-            page.doc = doc
+        const key = keptKey(props, doc)
+        if (key === "" || keptTaken[key]) {
+            const fresh = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, props)
+            if (doc)
+                fresh.doc = doc
+            return fresh
+        }
+        keptTaken[key] = true
+        if (!alive(keptPages[key])) {
+            const start = key === "phone" ? { form: "phone" } : {}
+            keptPages[key] = pageComponent.createObject(testCase.Window.window.contentItem, start)
+            verify(keptPages[key], "the page loads")
+        }
+        const page = keptPages[key]
+        asNew(page, props)
+        page.doc = doc
+        const swipe = find(page, "dashPages")
+        if (swipe.count === page.pages.length && swipe.currentIndex !== page.pageIndex)
+            swipe.setCurrentIndex(page.pageIndex)
         return page
     }
 
