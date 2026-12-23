@@ -339,6 +339,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
+    add_test(NAME BridgeTsanPairsTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/bridge_tsan_pairs.py selftest)
     add_test(NAME PrTextCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
     add_test(NAME TestSizeTest.SelfTest
@@ -708,6 +710,12 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliGoldenTest.ALiveStartLineAnchorsItsClock
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clock.py
+                $<TARGET_FILE:havne-cli>
+                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
+        set_tests_properties(CliGoldenTest.ALiveStartLineAnchorsItsClock
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
                 $<TARGET_FILE:havne-cli>)
@@ -1278,7 +1286,9 @@ if(TARGET havne-cli)
             get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${_table})
             add_test(NAME CliGoldenTest.${_table}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
-                        --dir ${_cli_golden} --all-ignore core ${_rows})
+                        --dir ${_cli_golden} --all-ignore core
+                        --all-ignore t0_utc_us --all-ignore t0_utc_within_us
+                        --all-ignore clock ${_rows})
             set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
         endforeach()
     endif()
@@ -1894,6 +1904,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_store_migration_marks.cpp
         app/test_store_removal.cpp
         app/test_screengrab.cpp
+        app/tsan_qt_edges.cpp
         ../app/recording/recordingview.cpp
         ../app/recording/recordingview_asks.cpp
         ../app/recording/recordingview_queries.cpp

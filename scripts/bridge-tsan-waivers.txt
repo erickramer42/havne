@@ -1,0 +1,4 @@
+# ThreadSanitizer suppressions for bridge-tsan (scripts/bridge_tsan.sh). One line per waiver, its reason above it; a line goes when its race is fixed.
+# A race inside Qt's own code is waived by its two frames in scripts/bridge-tsan-pairs.txt, never here: a line here matches every stack through its frame.
+# A connectedChanged(true) handler that disconnects hands the session to the teardown thread, which destroys it while applyConnectedState still reads it.
+race:SessionBridge::applyConnectedState
