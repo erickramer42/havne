@@ -230,7 +230,7 @@ cover_share() {
         # trap: -I k,,n deals cases out by number, blind to cost, so the 45 s CLI cases can land in one share and time out under the tool; the plan deals them out by cost (every case once across all shares)
         local bin=$((k + n * (j - 1))) list="$LOGDIR/shard-cases-$j.txt"
         "${PYTHON:-python}" -I "$PWD_ROOT/scripts/ctest_shard.py" plan "$(cygpath -m "$PWD_ROOT/$TREE")" RelWithDebInfo \
-            scripts/ctest_costs.txt "$bin" "$((n * shares))" "$(cygpath -m "$list")" "$skip_cases" || return 1
+            "$(cygpath -m "$PWD_ROOT/scripts/ctest_costs.txt")" "$bin" "$((n * shares))" "$(cygpath -m "$list")" "$skip_cases" || return 1
         cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" --test-dir "$(cygpath -m "$PWD_ROOT/$TREE")" \
             -C RelWithDebInfo --output-on-failure --no-tests=error -j 1 --tests-from-file "$(cygpath -m "$list")"
     else
