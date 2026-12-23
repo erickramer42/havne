@@ -854,6 +854,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_CLOSE_IGNITION_OFF 0x2u
 #define ECUIO_OPERATION_CLOSING_TO         0x4u
 #define ECUIO_OPERATION_CLOSING_EACH       0x8u
+#define ECUIO_OPERATION_MAP_BY_FILE 0x10u
 
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
@@ -1017,6 +1018,17 @@ typedef struct ecuio_plugin_operation_sector {
     uint32_t reserved[4]; /* zero; ABI growth space */
 } ecuio_plugin_operation_sector_t;
 
+typedef struct ecuio_plugin_flash_pick {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t map;
+    uint32_t sector_count;
+    uint64_t file_bytes;
+    uint64_t write_bytes;
+    char map_id[32];
+    uint32_t reserved[4];
+} ecuio_plugin_flash_pick_t;
+
 typedef struct ecuio_plugin_memory_map {
     uint32_t struct_size;
     uint32_t flags;
@@ -1063,6 +1075,10 @@ static_assert(offsetof(ecuio_plugin_operation_t, closing_count) == 148,
               "plugin operation closing_count offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_t, memory_map) == 152,
               "plugin operation memory_map offset is ABI");
+static_assert(sizeof(ecuio_plugin_flash_pick_t) == 80,
+              "ecuio_plugin_flash_pick_t size is ABI");
+static_assert(offsetof(ecuio_plugin_flash_pick_t, map_id) == 32,
+              "plugin flash pick map_id offset is ABI");
 static_assert(sizeof(ecuio_plugin_memory_map_t) == 72,
               "ecuio_plugin_memory_map_t size is ABI");
 static_assert(offsetof(ecuio_plugin_memory_map_t, did) == 40,
@@ -1134,6 +1150,8 @@ _Static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
                "ecuio_plugin_operation_flash_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_sector_t) == 40,
                "ecuio_plugin_operation_sector_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_flash_pick_t) == 80,
+               "ecuio_plugin_flash_pick_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_memory_map_t) == 72,
                "ecuio_plugin_memory_map_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_memory_range_t) == 48,
@@ -1226,6 +1244,16 @@ ecuio_status_t ecuio_plugin_memory_value(const ecuio_plugin_t* plugin,
                                          uint32_t map, uint32_t index,
                                          uint8_t* out, size_t capacity,
                                          size_t* count);
+
+ecuio_status_t ecuio_plugin_flash_pick(const ecuio_plugin_t* plugin,
+                                       uint32_t operation,
+                                       const char* path_utf8,
+                                       const char* sha256_hex,
+                                       ecuio_plugin_flash_pick_t* out);
+ecuio_status_t
+ecuio_plugin_flash_pick_sector(const ecuio_plugin_t* plugin, uint32_t operation,
+                               uint32_t map, uint32_t index,
+                               ecuio_plugin_operation_sector_t* out);
 
 /* A flash download step's image; INVALID_ARGUMENT for any other step, and
  * with words for a plan that only restores a copy */

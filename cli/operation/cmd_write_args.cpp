@@ -479,17 +479,62 @@ int bind_own(WriteArgs* a)
     return -1;
 }
 
+bool map_by_file(uint32_t index)
+{
+    ecuio_plugin_operation_t o;
+    return plan_at(index, &o) && (o.flags & ECUIO_OPERATION_MAP_BY_FILE) != 0;
+}
+
+int pick_map(const WriteArgs& a)
+{
+    ecuio_plugin_flash_pick_t k{};
+    k.struct_size = sizeof k;
+    const ecuio_status_t st = ecuio_plugin_flash_pick(
+        g_plugin, a.index, a.file, cli::lower_hex(a.images[0]).c_str(), &k);
+    if (st != ECUIO_OK) {
+        std::fprintf(stderr, "havne-cli: %s: nothing was asked of the module\n",
+                     ecuio_last_error_detail());
+        return kExitUsage;
+    }
+    std::fprintf(stderr,
+                 "havne-cli: the file is memory map '%s''s: the flash writes "
+                 "%llu of its %llu bytes in %u sectors\n",
+                 k.map_id, static_cast<unsigned long long>(k.write_bytes),
+                 static_cast<unsigned long long>(k.file_bytes), k.sector_count);
+    for (uint32_t i = 0; i < k.sector_count; ++i) {
+        ecuio_plugin_operation_sector_t s{};
+        s.struct_size = sizeof s;
+        if (ecuio_plugin_flash_pick_sector(g_plugin, a.index, k.map, i, &s) ==
+            ECUIO_OK) {
+            std::fprintf(stderr, "havne-cli:   sector %08llX, %llu bytes\n",
+                         static_cast<unsigned long long>(s.address),
+                         static_cast<unsigned long long>(s.bytes));
+        }
+    }
+    return -1;
+}
+
+int bind_flash_file(WriteArgs* a)
+{
+    int rc = bind_file(a);
+    rc = rc >= 0 ? rc : bind_own(a);
+    return rc >= 0 || !map_by_file(a->index) ? rc : pick_map(*a);
+}
+
 int bind_image(WriteArgs* a)
 {
     switch (a->kind) {
     case cli::WriteKind::flash: {
+        if (map_by_file(a->index)) {
+            return dump_usage("this plan writes a file you pick and finds "
+                              "its memory map from it: flash --file <image> "
+                              "--image <sha256>");
+        }
         const int rc = bind_flash(a);
         return rc >= 0 ? rc : bind_own(a);
     }
-    case cli::WriteKind::flash_file: {
-        const int rc = bind_file(a);
-        return rc >= 0 ? rc : bind_own(a);
-    }
+    case cli::WriteKind::flash_file:
+        return bind_flash_file(a);
     case cli::WriteKind::recover:
         return -1;
     default:

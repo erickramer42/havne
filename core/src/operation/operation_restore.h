@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/dump.h"
+#include "ecuio/operation.h"
 #include "operation_identity.h"
 #include "operation_plan.h"
 
@@ -52,6 +53,14 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
 /* A recovery's car-link rule is its journal's (flash_recovery_journal) */
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
                                 bool recover, restore_source* src);
+
+ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out);
+
+ecuio_status_t flash_plan_picked(const ecuio_session* s,
+                                 const ecuio_operation_request_t& q,
+                                 uint32_t channel, const std::string& folder,
+                                 const char* image, const file_names* named,
+                                 const plan** p);
 
 std::string lower_hex(const char* hex);
 ecuio_status_t file_named(const file_names* named, restore_source* src);

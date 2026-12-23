@@ -420,6 +420,32 @@ void add_sha(Value& v, const std::string& hex)
 
 }
 
+void loader::list_flashes(ecuio_plugin& p)
+{
+    p.picks.assign(p.maps.size(), {});
+    for (size_t k = 0; k < p.lowered[0].size(); ++k) {
+        if (!p.lowered[0][k].has_flash) {
+            continue;
+        }
+        for (size_t m = 0; m < p.maps.size(); ++m) {
+            p.picks[m].push_back(p.lowered[m][k]);
+            p.picks[m].back().by_file = true;
+        }
+        plan listed = p.lowered[0][k];
+        listed.by_file = true;
+        listed.has_map = false;
+        listed.map_index = 0;
+        listed.memory = memory_map{};
+        listed.steps.clear();
+        listed.writes.sectors.clear();
+        listed.writes.boot.clear();
+        for (ecuio_operation::ident& d : listed.idents) {
+            d.values.clear();
+        }
+        p.operations.push_back(std::move(listed));
+    }
+}
+
 void loader::read_family(const Value& root, ecuio_plugin& p)
 {
     const Value& protocol = required(root, "protocol", "the manifest");
@@ -574,6 +600,7 @@ void loader::read_operations4(const Value& root, ecuio_plugin& p)
             p.lowered[i].push_back(std::move(lowered));
         }
     }
+    list_flashes(p);
 }
 
 }

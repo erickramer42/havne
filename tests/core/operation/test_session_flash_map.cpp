@@ -1,0 +1,214 @@
+#include "../../../core/src/operation/operation_journal.h"
+#include "session_flash_map_support.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+
+namespace {
+using namespace flash_map;
+
+struct Rig {
+    Bench b;
+    conversation_test::Plugin plugin;
+};
+
+void bind(Rig* r, const Package& p = Package{})
+{
+    Flash f = identified_flash();
+    ASSERT_NO_FATAL_FAILURE(r->b.start(flash_made(f)));
+    r->plugin = load(p);
+    ASSERT_NE(r->plugin, nullptr);
+    ASSERT_NO_FATAL_FAILURE(bind_format4(r->b, r->plugin));
+}
+
+Bytes wrote(const Bench& b)
+{
+    return b.region(kCode, 2 * kSector);
+}
+
+bool erased(const Bench& b)
+{
+    return count_routine(b, 0xFF00) != 0;
+}
+
+Bytes cut(const Bytes& file)
+{
+    return Bytes(file.begin(), file.begin() + 2 * kSector);
+}
+}
+
+TEST(SessionFlashMapTest,
+     AFileIsWrittenToTheMapItsMarksPickAndOnlyInsideItsRegions)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const Bytes outside = r.b.region(kCode + 2 * kSector, 2 * kSector);
+    const std::string path = raw_of(r.b, file);
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(wrote(r.b), cut(file));
+    EXPECT_EQ(r.b.region(kCode + 2 * kSector, 2 * kSector), outside)
+        << "no byte past the plan's regions is written";
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED);
+    const std::string text = journal_file(r.b);
+    EXPECT_NE(text.find("\"map\": \"map-a\""), std::string::npos) << text;
+    EXPECT_NE(text.find(sha_of(file)), std::string::npos) << text;
+}
+
+TEST(SessionFlashMapTest, AFileOfOneMapOnAModuleOfAnotherSendsNoErase)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes before = wrote(r.b);
+    const Bytes file = window_file("ZZ", "CD");
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_FALSE(erased(r.b));
+    EXPECT_EQ(r.b.count(0x34), 0u);
+    EXPECT_EQ(wrote(r.b), before);
+}
+
+TEST(SessionFlashMapTest, AFileNoMapOrSeveralMapsHoldSendsNothing)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    const Bytes neither = window_file("ZZ");
+    EXPECT_EQ(flash_file(r.b, raw_of(r.b, neither), sha_of(neither)),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    const std::string none = ecuio_last_error_detail();
+    EXPECT_NE(none.find("matches no memory map"), std::string::npos) << none;
+    EXPECT_NE(none.find("'map-a'"), std::string::npos) << none;
+    EXPECT_NE(none.find("'map-b'"), std::string::npos) << none;
+
+    const Bytes both = window_file("AB", "CD");
+    EXPECT_EQ(flash_file(r.b, raw_of(r.b, both), sha_of(both)),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail())
+                  .find("several memory maps, 'map-a', 'map-b'"),
+              std::string::npos);
+
+    const Bytes longer(kWindow + 1);
+    EXPECT_EQ(flash_file(r.b, raw_of(r.b, longer), sha_of(longer)),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    const Bytes file = window_file("AB");
+    EXPECT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(neither)),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionFlashMapTest, AFormat4FlashRunsOnlyFromAFileTheStartPicksTheMapOf)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    EXPECT_EQ(start(r.b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("flash that file"),
+              std::string::npos);
+    EXPECT_EQ(start(r.b, "copy.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
+    const Bytes file = window_file("AB");
+    EXPECT_EQ(restore(r.b, raw_of(r.b, file), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a raw image names no SHA-256";
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionFlashMapTest, YourRestoreFileMustHoldTheSameMapsMarks)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    const Bytes file = window_file("AB");
+    const Bytes stock = window_file("ZZ", "CD");
+    const std::string own = raw_of(r.b, stock, "stock.bin");
+    EXPECT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file), kFlags,
+                         own.c_str(), sha_of(stock).c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail())
+                  .find("your restore file isn't the plan's memory map "
+                        "'map-a''s"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+
+    const Bytes own_a = window_file("AB");
+    const std::string held = raw_of(r.b, own_a, "stock.bin");
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file), kFlags,
+                         held.c_str(), sha_of(own_a).c_str()),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+}
+
+TEST(SessionFlashMapTest, AHeldFlashIsRecoveredOnTheMapItsJournalNames)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    EXPECT_NE(journal_file(r.b).find("\"map\": \"map-a\""), std::string::npos);
+    r.b.node.s.flash.faults.silent = false;
+    r.b.node.s.flash.dead = false;
+    ASSERT_EQ(
+        restore(r.b, "", nullptr,
+                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(wrote(r.b), cut(file));
+}
+
+TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(r.b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    j.head.map = "map-b";
+    put_journal(r.b, j.head, j.mark);
+    r.b.node.s.flash.faults.silent = false;
+    r.b.node.s.flash.dead = false;
+    const size_t sent = r.b.sent.size();
+    EXPECT_EQ(
+        restore(r.b, "", nullptr,
+                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("'map-b'"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+}

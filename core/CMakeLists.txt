@@ -111,6 +111,7 @@ add_library(ecuio-core STATIC
     src/plugin/plugin_format4.cpp
     src/plugin/plugin_operation_closing.cpp
     src/plugin/plugin_operations.cpp
+    src/plugin/plugin_flash_pick.cpp
     src/plugin/plugin_operation_getters.cpp
     src/plugin/plugin_memory.cpp
     src/plugin/plugin_conversation.cpp
@@ -135,6 +136,7 @@ add_library(ecuio-core STATIC
     src/core_operation_closed.cpp
     src/core_operation_codes.cpp
     src/operation/operation_identity.cpp
+    src/operation/operation_pick.cpp
     src/operation/operation_restore.cpp
     src/core_recovery.cpp
     src/journal_list.cpp

@@ -243,8 +243,14 @@ their own and load as they always did.
   spells out, and every check a format 3 plan meets applies to each. Left-out keys take the defaults of the
   reference (a dump in session `10 03`, a kernel read and a flash in `10 02`, erase `FF00`, check `FF01`, data
   format `00`, a flash left by `11 01`).
-- **Not run yet.** A core loads and checks a format 4 plugin, but lists no operation of it: choosing the map a
-  module answers for, `flash --file`, a folder scan and the key module's runtime come later.
+- **A flash names its map from the file.** A core lists a format 4 plugin's `flash` plans only, with no step and
+  no sector. `havne-cli flash --file <image> --image <sha256>` reads the file, holds it to the SHA-256, and takes
+  the one map it fills: the size of the map's `file` window (or of the plan's regions end to end) and a value of
+  each of the map's `marks` at its address. No map or several refuse, naming them, before anything is sent; a map
+  that states no marks holds any file of its size. Only the bytes inside the plan's regions are written, the
+  module's identifier must still list a value of the picked map, and a recovery runs on the map the journal names.
+- **Not run yet.** The key module's runtime, so a session can't yet unlock a format 4 plugin's level; `dump` and
+  `kernel_read` plans, which wait for the pick by the identifier the module answers; a folder scan.
 
 ## Share one
 

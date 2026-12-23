@@ -177,9 +177,20 @@ struct plan {
     bool has_map = false;
     uint32_t map_index = 0;
     memory_map memory;
+    bool by_file = false;
     std::vector<closing_step> closing;
     std::vector<uint32_t> each_rx;
 };
+
+inline bool unpicked(const plan& p)
+{
+    return p.by_file && !p.has_map;
+}
+
+inline std::string map_named(const plan& p)
+{
+    return p.by_file ? p.memory.id : std::string();
+}
 
 inline bool clears(const closing_step& c)
 {
@@ -270,7 +281,7 @@ inline bool kernel_read(const plan& p)
  * of reads and uploads alone is read-class */
 inline uint32_t class_of(const plan& p)
 {
-    if (p.has_kernel) {
+    if (p.has_kernel || p.has_flash) {
         return ECUIO_OPERATION_CLASS_WRITE;
     }
     for (const step& s : p.steps) {
@@ -286,6 +297,9 @@ inline uint32_t class_of(const plan& p)
  * inside its session, so a second read costs none. */
 inline uint32_t unlock_sessions(const plan& p)
 {
+    if (p.by_file && !p.has_map) {
+        return 1;
+    }
     uint32_t n = 0;
     for (size_t i = 0; i < p.steps.size(); ++i) {
         n += i == 0 || p.steps[i].session != p.steps[i - 1].session ? 1u : 0u;

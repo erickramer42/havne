@@ -96,6 +96,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
     core/operation/test_session_restore.cpp core/operation/test_session_flash_file.cpp
+    core/operation/test_session_flash_map.cpp core/plugin/test_plugin_format4_pick.cpp
     core/request/test_session_identity.cpp
     core/operation/test_session_operation_held.cpp core/operation/test_session_operation_opening.cpp
     core/operation/test_session_operation_closing.cpp core/operation/test_session_operation_modules.cpp

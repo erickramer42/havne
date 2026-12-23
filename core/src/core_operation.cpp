@@ -723,6 +723,9 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     const bool restore = image != nullptr;
     ecuio_status_t st = judge_request(q, restore, sha != nullptr);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
+    st = st == ECUIO_OK ? ecuio_operation::flash_plan_picked(
+                              s, q, channel, folder, image, sha, &p)
+                        : st;
     if (st != ECUIO_OK) {
         return st;
     }

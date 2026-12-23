@@ -192,6 +192,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += state_word(m.state);
     t += "\",\n  \"operation\": " + text(h.operation);
     t += ",\n  \"plugin\": " + text(h.fingerprint);
+    if (!h.map.empty()) {
+        t += ",\n  \"map\": " + text(h.map);
+    }
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
     if (!h.vin.empty()) {
         t += ",\n  \"vin\": " + text(h.vin);
@@ -433,6 +436,20 @@ bool own_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool map_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::string || v->text.empty() || v->text.size() > 31 ||
+        v->text.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") !=
+            std::string::npos) {
+        return false;
+    }
+    h->map = v->text;
+    return true;
+}
+
 bool vin_of(const Value* v, journal_head* h)
 {
     if (v == nullptr) {
@@ -496,7 +513,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     h.path = path != nullptr ? path->text : "";
-    if (!vin_of(root.find("vin"), &h) || !module_of(root.find("module"), &h) ||
+    if (!vin_of(root.find("vin"), &h) || !map_of(root.find("map"), &h) ||
+        !module_of(root.find("module"), &h) ||
         !restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
         !images_of(root.find("images"), &h) ||

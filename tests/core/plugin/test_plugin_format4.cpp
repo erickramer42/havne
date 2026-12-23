@@ -182,7 +182,15 @@ TEST(PluginFormat4Test, ALoadedPlanIsLoweredForEachMap)
     EXPECT_EQ(p->tiers, ECUIO_PLUGIN_TIER_DATA |
                             ECUIO_PLUGIN_TIER_CONVERSATION |
                             ECUIO_PLUGIN_TIER_OPERATION);
-    EXPECT_TRUE(p->operations.empty());
+    ASSERT_EQ(p->operations.size(), 1u);
+    EXPECT_EQ(p->operations[0].id, "flash-cal");
+    EXPECT_TRUE(p->operations[0].by_file);
+    EXPECT_FALSE(p->operations[0].has_map);
+    EXPECT_TRUE(p->operations[0].steps.empty());
+    ASSERT_EQ(p->picks.size(), 2u);
+    ASSERT_EQ(p->picks[1].size(), 1u);
+    EXPECT_EQ(p->picks[1][0].memory.id, "pcm-map-b");
+    EXPECT_EQ(p->picks[1][0].steps.size(), 2u);
     ASSERT_EQ(p->lowered.size(), 2u);
     ASSERT_EQ(p->lowered[0].size(), 3u);
 

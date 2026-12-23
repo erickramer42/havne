@@ -6,6 +6,7 @@
 #include "folder_files.h"
 #include "operation_flash_start.h"
 #include "operation_identity.h"
+#include "operation_pick.h"
 #include "session.h"
 #include "sha256.h"
 
@@ -38,6 +39,24 @@ void hash_ranges(const plan& p, restore_source* out)
     }
 }
 
+std::string q(const std::string& text)
+{
+    return "'" + text + "'";
+}
+
+void cut_regions(const plan& p, std::vector<uint8_t>* bytes)
+{
+    std::vector<uint8_t> cut;
+    cut.reserve(static_cast<size_t>(image_bytes(p)));
+    for (const step& s : p.steps) {
+        const size_t from =
+            static_cast<size_t>(s.address - p.memory.window_address);
+        cut.insert(cut.end(), bytes->begin() + from,
+                   bytes->begin() + from + static_cast<size_t>(s.bytes));
+    }
+    bytes->swap(cut);
+}
+
 } // namespace
 
 ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
@@ -50,7 +69,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     if (f == nullptr) {
         return refuse(what + " can't be read: " + why);
     }
-    const uint64_t want = image_bytes(p);
+    const uint64_t want = file_bytes_of(p);
     out->bytes.resize(static_cast<size_t>(want) + 1);
     const size_t got =
         std::fread(out->bytes.data(), 1, out->bytes.size(), f.get());
@@ -60,14 +79,24 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     }
     if (got != want) {
         out->bytes.clear();
-        return refuse(
-            what + " holds " + std::string(got > want ? "more" : "fewer") +
-            " bytes than this plan's ranges (" + std::to_string(want) + ")");
+        return refuse(what + " holds " +
+                      std::string(got > want ? "more" : "fewer") +
+                      " bytes than this plan's " +
+                      (p.memory.has_window ? "file window (" : "ranges (") +
+                      std::to_string(want) + ")");
     }
     out->bytes.resize(got);
     out->raw = true;
     out->path = ecuio_files::absolute(path);
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
+    if (const char* fault = p.by_file ? file_fault(p, out->bytes) : nullptr) {
+        out->bytes.clear();
+        return refuse(what + " isn't the plan's memory map " + q(p.memory.id) +
+                      "'s: " + fault);
+    }
+    if (p.by_file && p.memory.has_window) {
+        cut_regions(p, &out->bytes);
+    }
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;
     }

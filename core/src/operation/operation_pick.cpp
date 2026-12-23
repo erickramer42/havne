@@ -1,0 +1,96 @@
+#include "conversation_registry.h"
+#include "error_detail.h"
+#include "folder_files.h"
+#include "operation_flash_start.h"
+#include "operation_pick.h"
+#include "operation_restore.h"
+#include "session.h"
+#include "sha256.h"
+
+#include <cstdio>
+#include <memory>
+
+namespace ecuio_operation {
+
+namespace {
+
+ecuio_status_t refuse(const std::string& words)
+{
+    ecuio_detail_set("%s", words.c_str());
+    return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
+struct file_closer {
+    void operator()(FILE* f) const { std::fclose(f); }
+};
+
+}
+
+ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out)
+{
+    std::string why;
+    const std::unique_ptr<FILE, file_closer> f(
+        ecuio_files::open_file(path, false, &why));
+    if (f == nullptr) {
+        return refuse("the image can't be read: " + why);
+    }
+    out->resize(static_cast<size_t>(ECUIO_DUMP_IMAGE_MAX) + 1);
+    const size_t got = std::fread(out->data(), 1, out->size(), f.get());
+    const bool failed = std::ferror(f.get()) != 0;
+    out->resize(got);
+    if (failed || got > ECUIO_DUMP_IMAGE_MAX) {
+        out->clear();
+        return refuse(failed ? "the image can't be read whole"
+                             : "the image is larger than any plan writes");
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t flash_plan_picked(const ecuio_session* s,
+                                 const ecuio_operation_request_t& q,
+                                 uint32_t channel, const std::string& folder,
+                                 const char* image, const file_names* named,
+                                 const plan** p)
+{
+    if (!unpicked(**p)) {
+        return ECUIO_OK;
+    }
+    const ecuio_conversation_part& part = *s->conversation;
+    const uint32_t operation = q.operation;
+    const uint32_t flags = q.flags;
+    const uint32_t candidate = (flags & ECUIO_OPERATION_RECOVER_CANDIDATE) != 0
+                                   ? q.candidate
+                                   : UINT32_MAX;
+    if ((flags & ECUIO_OPERATION_RECOVER) != 0) {
+        std::string map;
+        const plan* began =
+            flash_journal_map(s, (*p)->rx_id, folder, channel, candidate, &map)
+                ? ecuio_part_plan_in(part, operation, map)
+                : nullptr;
+        *p = began != nullptr ? began : &part.picks[0][operation];
+        return ECUIO_OK;
+    }
+    if (image == nullptr || named == nullptr || named->sha256 == nullptr ||
+        (flags & ECUIO_OPERATION_RAW_IMAGE) == 0) {
+        return refuse("a format 4 flash writes a file the person picks and "
+                      "names by its SHA-256: flash that file");
+    }
+    std::vector<uint8_t> file;
+    const ecuio_status_t st = image_read(image, &file);
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    if (lower_hex(named->sha256) !=
+        ecuio_sha256::hex_of(file.data(), file.size())) {
+        return refuse("the file's SHA-256 isn't the one named: it changed "
+                      "after it was picked, and nothing was sent");
+    }
+    const pick found = pick_map(part.picks, operation, file);
+    if (found.map == kNoMap) {
+        return refuse(found.words);
+    }
+    *p = &part.picks[found.map][operation];
+    return ECUIO_OK;
+}
+
+}

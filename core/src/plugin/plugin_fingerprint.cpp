@@ -87,6 +87,9 @@ void loader::read_fingerprint(const Value& root, ecuio_plugin& p) const
         entries.push_back(entry_of(h.path, h.blob.data(), h.blob.size()));
     }
     for (const ecuio_operation::plan& op : p.operations) {
+        if (p.format >= 4) {
+            break;
+        }
         if (op.has_kernel) {
             entries.push_back(entry_of(op.helper.file, op.helper.blob.data(),
                                        op.helper.blob.size()));

@@ -158,6 +158,7 @@ ecuio_status_t make_part(ecuio_plugin& p)
             part->services = c.services;
             part->levels = c.levels;
             part->operations = p.operations;
+            part->picks = p.picks;
             std::memcpy(part->fingerprint, p.fingerprint,
                         sizeof part->fingerprint);
             part->has_publisher = p.publisher != nullptr;

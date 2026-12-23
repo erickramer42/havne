@@ -150,6 +150,7 @@ struct ecuio_plugin {
     std::vector<ecuio_operation::memory_map> maps;
     uint32_t protocol = 0;
     std::vector<std::vector<ecuio_operation::plan>> lowered;
+    std::vector<std::vector<ecuio_operation::plan>> picks;
     std::vector<ecuio_plugin_loader::helper_file> helpers;
     /* conversation's copy for the registry, made at the first register */
     std::shared_ptr<const ecuio_conversation_part> conversation_part;
@@ -219,6 +220,7 @@ private:
     void read_target(const Value& root);
     void read_conversation4(const Value& root, ecuio_plugin& p);
     void read_operations4(const Value& root, ecuio_plugin& p);
+    static void list_flashes(ecuio_plugin& p);
     const helper_file& helper_at(const Value& file, const std::string& path,
                                  const Value* sha, ecuio_plugin& p);
     void fill_hashes(Value& manifest) const;
