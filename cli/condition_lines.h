@@ -11,6 +11,7 @@
 #define HAVNE_CLI_CONDITION_LINES_H
 
 #include "jsonl.h"
+#include "value_options.h"
 
 #include "ecuio/conditions.h"
 #include "ecuio/recording.h"
@@ -39,34 +40,27 @@ struct ConditionsCheckArgs {
 inline bool parse_conditions_check(int argc, const char* const* argv,
                                    ConditionsCheckArgs* out, std::string* why)
 {
-    static const struct {
-        const char* option;
-        const char* ConditionsCheckArgs::* slot;
-        const char* takes;
-    } kOptions[] = {
-        {"--signals", &ConditionsCheckArgs::signals, "signal file"},
-        {"--profile", &ConditionsCheckArgs::profile, "profile name"},
-        {"--plugin", &ConditionsCheckArgs::plugin, "package"},
-        {"--variant", &ConditionsCheckArgs::variant, "variant's id"},
+    static const ValueOption<ConditionsCheckArgs> kOptions[] = {
+        {"--signals", "--signals takes one signal file",
+         &ConditionsCheckArgs::signals},
+        {"--profile", "--profile takes one profile name",
+         &ConditionsCheckArgs::profile},
+        {"--plugin", "--plugin takes one package",
+         &ConditionsCheckArgs::plugin},
+        {"--variant", "--variant takes one variant's id",
+         &ConditionsCheckArgs::variant},
     };
     for (int i = 0; i < argc; ++i) {
         const std::string a = argv[i];
         const bool option = a.compare(0, 2, "--") == 0;
-        const char* ConditionsCheckArgs::* slot = nullptr;
-        const char* takes = "";
-        for (const auto& o : kOptions) {
-            if (a == o.option) {
-                slot = o.slot;
-                takes = o.takes;
-            }
-        }
-        if (slot != nullptr) {
-            if (i + 1 >= argc || argv[i + 1][0] == '\0' ||
-                out->*slot != nullptr) {
-                *why = a + " takes one " + takes;
+        const ValueOption<ConditionsCheckArgs>* o =
+            find_value_option(kOptions, argv[i]);
+        if (o != nullptr) {
+            if (!value_free(*o, out, argc, argv, i)) {
+                *why = o->words;
                 return false;
             }
-            out->*slot = argv[++i];
+            out->*(o->field) = argv[++i];
         } else if (option) {
             *why = "unexpected '" + a + "'";
             return false;
