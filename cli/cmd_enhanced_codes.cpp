@@ -108,8 +108,10 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, args.uri, &session, &info)) {
-        return ended(out, kExitConnect);
+    bool no_module = false;
+    if (!open_started(out, args.uri, &session, &info,
+                      args.has_ecu ? &args.ecu : nullptr, &no_module)) {
+        return ended(out, no_module ? kExitUsage : kExitConnect);
     }
 
     std::vector<uint32_t> channels;

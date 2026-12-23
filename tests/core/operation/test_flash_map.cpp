@@ -112,31 +112,6 @@ TEST(FlashMapTest, AnEraseIsTheMapsRecordAndNothingElse)
     EXPECT_TRUE(pass(h, with_alfid(erase_bare(kBase, kSector))));
 }
 
-TEST(FlashMapTest, ARunWhoseSectorsItsMapDoesntHoldSendsNothing)
-{
-    struct Case {
-        const char* label;
-        plan p;
-    };
-    plan wide = map_plan(2 * kSector);
-    plan moved = map_plan();
-    moved.memory.ranges[1].address = kBase + kSector;
-    plan none = map_plan();
-    none.has_map = false;
-    const Case cases[] = {
-        {"an erase unit wider than the sector", wide},
-        {"a sector outside every flash range", moved},
-        {"no map", none},
-    };
-    for (const Case& c : cases) {
-        flash_run r;
-        ecuio_operation::flash_begin(r, c.p, kFlashWireMost);
-        EXPECT_EQ(r.result, flash_end::outside_plan) << c.label;
-        EXPECT_TRUE(next_request(r).empty()) << c.label;
-        EXPECT_FALSE(ecuio_operation::flash_erase_out(r)) << c.label;
-    }
-}
-
 TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
 {
     const plan p = map_plan();
@@ -152,6 +127,29 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
     const Bytes resumed = next_request(r);
     ASSERT_FALSE(resumed.empty());
     EXPECT_EQ(resumed[0], 0x31);
+    {
+        struct Case {
+            const char* label;
+            plan p;
+        };
+        plan wide = map_plan(2 * kSector);
+        plan moved = map_plan();
+        moved.memory.ranges[1].address = kBase + kSector;
+        plan none = map_plan();
+        none.has_map = false;
+        const Case cases[] = {
+            {"an erase unit wider than the sector", wide},
+            {"a sector outside every flash range", moved},
+            {"no map", none},
+        };
+        for (const Case& c : cases) {
+            flash_run r;
+            ecuio_operation::flash_begin(r, c.p, kFlashWireMost);
+            EXPECT_EQ(r.result, flash_end::outside_plan) << c.label;
+            EXPECT_TRUE(next_request(r).empty()) << c.label;
+            EXPECT_FALSE(ecuio_operation::flash_erase_out(r)) << c.label;
+        }
+    }
 }
 
 TEST(FlashMapTest, AMismatchPastTheEraseIsWithheldAndHoldsTheModule)

@@ -24,6 +24,7 @@
 #include "settings_home.h"
 #include "profile_source.h"
 #include "session_lines.h"
+#include "session_module.h"
 #include "common.h"
 
 #include "ecuio/core.h"
@@ -101,7 +102,8 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 // surrogate with it (its job object), wherever the connect was held.
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
-                             bool start_first, const JournalHold& hold)
+                             bool start_first, const JournalHold& hold,
+                             StartClock* clock)
 {
     struct Connect {
         std::mutex mutex;
@@ -111,14 +113,19 @@ ecuio_status_t create_within(Output& out, const char* uri,
         ecuio_session_t* session = nullptr;
         std::string detail;
         std::string uri;
+        StartClock clock;
     };
     auto c = std::make_shared<Connect>();
     c->uri = uri;
     std::thread([c] {
         ecuio_session_t* s = nullptr;
+        const uint64_t before = utc_now_us();
         const ecuio_status_t st = ecuio_session_create(c->uri.c_str(), &s);
+        const uint64_t after = utc_now_us();
         const std::string why = ecuio_last_error_detail();
         std::lock_guard<std::mutex> lock(c->mutex);
+        // trap: a wall clock set back during the connect leaves no bracket
+        c->clock = StartClock{after, after > before ? after - before : 0};
         c->status = st;
         c->session = s;
         c->detail = why;
@@ -142,6 +149,9 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
+    if (clock != nullptr) {
+        *clock = c->clock;
+    }
     if (c->status != ECUIO_OK) {
         return c->status;
     }
@@ -291,7 +301,8 @@ void await_unfinished_flashes(const ecuio_session_t* session)
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info)
+                  ecuio_session_info_t* info, const uint32_t* ecu,
+                  bool* no_module)
 {
     std::string detail;
     ecuio_status_t st = create_within(out, uri, session, &detail, false);
@@ -301,6 +312,20 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
     }
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
+    if (ecu != nullptr) {
+        const Adopt adopted = adopt_named_module(out, uri, *ecu, session, info);
+        if (adopted == Adopt::failed) {
+            return false;
+        }
+        if (adopted == Adopt::absent) {
+            std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
+                         static_cast<unsigned>(*ecu));
+            if (no_module != nullptr) {
+                *no_module = true;
+            }
+            return false;
+        }
+    }
     write_session(out, *session, *info);
     out.flush();
     install_handlers();

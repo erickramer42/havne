@@ -248,19 +248,18 @@ TEST(MemoryGateTest, AStartGoesOutOnlyAfterAWholeAnsweredDownloadOfTheBlob)
         c.to(g, p);
         EXPECT_EQ(ok(g, p, kStart), c.starts) << c.label;
     }
-}
-
-TEST(MemoryGateTest, EachHelperBlockCarriesTheBlobsBytesAtItsOffset)
-{
-    const plan p = helper_plan();
-    helper_gate g;
-    open_helper(g, p);
-    Bytes changed = block(1, kWindow);
-    changed[2 + 513] ^= 0x01;
-    EXPECT_FALSE(ok(g, p, changed)) << "one byte not the blob's";
-    EXPECT_FALSE(ok(g, p, block(1, 16, 1))) << "the blob's bytes one on";
-    ASSERT_TRUE(ok(g, p, block(1, kWindow)));
-    answer(g, p, {0x76, 0x01});
-    EXPECT_FALSE(ok(g, p, block(2, 16, 0))) << "the first block's bytes again";
-    EXPECT_TRUE(ok(g, p, block(2, 16)));
+    {
+        const plan p = helper_plan();
+        helper_gate g;
+        open_helper(g, p);
+        Bytes changed = block(1, kWindow);
+        changed[2 + 513] ^= 0x01;
+        EXPECT_FALSE(ok(g, p, changed)) << "one byte not the blob's";
+        EXPECT_FALSE(ok(g, p, block(1, 16, 1))) << "the blob's bytes one on";
+        ASSERT_TRUE(ok(g, p, block(1, kWindow)));
+        answer(g, p, {0x76, 0x01});
+        EXPECT_FALSE(ok(g, p, block(2, 16, 0)))
+            << "the first block's bytes again";
+        EXPECT_TRUE(ok(g, p, block(2, 16)));
+    }
 }

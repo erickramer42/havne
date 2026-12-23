@@ -268,26 +268,6 @@ TEST(SimRecordingTest, KeepsEachReplyUnderTheRequestItAnswers)
     }
 }
 
-TEST(SimRecordingTest, AnswersAtTheEcusTime)
-{
-    ecuio_sim_recording r;
-    take(r, 1 * kSecond, {0x41, 0x0D, 10});
-    take(r, 3 * kSecond, {0x41, 0x0D, 30});
-    take(r, 5 * kSecond, {0x41, 0x0D, 50});
-    EXPECT_EQ(r.span_us, 5 * kSecond);
-    const auto speed = [&](int64_t at) { return rask(r, at, {0x01, 0x0D})[2]; };
-    EXPECT_EQ(speed(0), 10);
-    EXPECT_EQ(speed(2 * kSecond), 10);
-    EXPECT_EQ(speed(3 * kSecond), 30);
-    EXPECT_EQ(speed(5 * kSecond - 1), 30);
-    EXPECT_EQ(speed(5 * kSecond), 50);
-    EXPECT_EQ(speed(60 * kSecond), 50) << "held after the end";
-    r.loop = true;
-    EXPECT_EQ(speed(6 * kSecond), 10) << "6 s is 1 s into the second lap";
-    EXPECT_EQ(speed(8 * kSecond), 30);
-    EXPECT_EQ(speed(14 * kSecond), 30);
-}
-
 TEST(SimRecordingTest, PacksAreSplitAndPutTogether)
 {
     ecuio_sim_recording r;
@@ -301,6 +281,26 @@ TEST(SimRecordingTest, PacksAreSplitAndPutTogether)
     EXPECT_EQ(rask(r, 0, {0x01, 0x0C, 0x11}), (Bytes{0x41, 0x0C, 0x1A, 0xF8}))
         << "a PID it doesn't hold left out";
     EXPECT_TRUE(rask(r, 0, {0x01, 0x11, 0x0F}).empty()) << "none: silence";
+    {
+        ecuio_sim_recording r;
+        take(r, 1 * kSecond, {0x41, 0x0D, 10});
+        take(r, 3 * kSecond, {0x41, 0x0D, 30});
+        take(r, 5 * kSecond, {0x41, 0x0D, 50});
+        EXPECT_EQ(r.span_us, 5 * kSecond);
+        const auto speed = [&](int64_t at) {
+            return rask(r, at, {0x01, 0x0D})[2];
+        };
+        EXPECT_EQ(speed(0), 10);
+        EXPECT_EQ(speed(2 * kSecond), 10);
+        EXPECT_EQ(speed(3 * kSecond), 30);
+        EXPECT_EQ(speed(5 * kSecond - 1), 30);
+        EXPECT_EQ(speed(5 * kSecond), 50);
+        EXPECT_EQ(speed(60 * kSecond), 50) << "held after the end";
+        r.loop = true;
+        EXPECT_EQ(speed(6 * kSecond), 10) << "6 s is 1 s into the second lap";
+        EXPECT_EQ(speed(8 * kSecond), 30);
+        EXPECT_EQ(speed(14 * kSecond), 30);
+    }
 }
 
 TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
@@ -331,27 +331,6 @@ TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
         << "nothing past 0x40";
 }
 
-TEST(SimRecordingTest, TheVinGivenAndTheRefusals)
-{
-    ecuio_sim_recording r;
-    take(r, 0, {0x49, 0x02, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
-                '1',  '1',  'M',  '0', '0', '0', '0', '0', '0', '1'});
-    take(r, 0, {0x41, 0x0C, 0x1A, 0xF8});
-    EXPECT_EQ(rask(r, 0, {0x09, 0x02})[3], 'Z') << "the recording's";
-    const Bytes given = rask(r, 0, {0x09, 0x02}, "1FAFAKE10M0000001");
-    ASSERT_EQ(given.size(), 20u);
-    EXPECT_EQ(std::string(given.begin() + 3, given.end()), "1FAFAKE10M0000001");
-    EXPECT_EQ(rask(r, 0, {0x09, 0x04}), (Bytes{0x7F, 0x09, 0x12}));
-    EXPECT_EQ(rask(r, 0, {0x01, 0x05}), (Bytes{0x7F, 0x01, 0x12}));
-    EXPECT_EQ(rask(r, 0, {0x03}), (Bytes{0x7F, 0x03, 0x12}));
-    EXPECT_EQ(rask(r, 0, {0x02, 0x0C, 0x00}), (Bytes{0x7F, 0x02, 0x12}));
-    EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x31}));
-    EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90, 0xF1, 0x8C}),
-              (Bytes{0x7F, 0x22, 0x13}));
-    EXPECT_EQ(rask(r, 0, {0x04}), (Bytes{0x7F, 0x04, 0x22}));
-    EXPECT_EQ(rask(r, 0, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x11}));
-}
-
 TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
 {
     ecuio_sim_recording r;
@@ -372,6 +351,26 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     e.config.vin_given = true;
     EXPECT_EQ(ask(e, {0x09, 0x02}).size(), 20u);
     EXPECT_EQ(ask(e, {0x04}), (Bytes{0x7F, 0x04, 0x22})) << "never clears";
+    {
+        ecuio_sim_recording r;
+        take(r, 0, {0x49, 0x02, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
+                    '1',  '1',  'M',  '0', '0', '0', '0', '0', '0', '1'});
+        take(r, 0, {0x41, 0x0C, 0x1A, 0xF8});
+        EXPECT_EQ(rask(r, 0, {0x09, 0x02})[3], 'Z') << "the recording's";
+        const Bytes given = rask(r, 0, {0x09, 0x02}, "1FAFAKE10M0000001");
+        ASSERT_EQ(given.size(), 20u);
+        EXPECT_EQ(std::string(given.begin() + 3, given.end()),
+                  "1FAFAKE10M0000001");
+        EXPECT_EQ(rask(r, 0, {0x09, 0x04}), (Bytes{0x7F, 0x09, 0x12}));
+        EXPECT_EQ(rask(r, 0, {0x01, 0x05}), (Bytes{0x7F, 0x01, 0x12}));
+        EXPECT_EQ(rask(r, 0, {0x03}), (Bytes{0x7F, 0x03, 0x12}));
+        EXPECT_EQ(rask(r, 0, {0x02, 0x0C, 0x00}), (Bytes{0x7F, 0x02, 0x12}));
+        EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x31}));
+        EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90, 0xF1, 0x8C}),
+                  (Bytes{0x7F, 0x22, 0x13}));
+        EXPECT_EQ(rask(r, 0, {0x04}), (Bytes{0x7F, 0x04, 0x22}));
+        EXPECT_EQ(rask(r, 0, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x11}));
+    }
 }
 
 TEST(SimRecordingTest, AStretchAnswersFromItsOwnRows)

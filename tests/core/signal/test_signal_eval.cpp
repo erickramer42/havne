@@ -356,68 +356,70 @@ TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
         {input(id_of(f.get(), "a"), 1), input(id_of(f.get(), "b"), 1),
          input(id_of(f.get(), "c"), 1), input(id_of(f.get(), "d"), 1)});
     EXPECT_EQ(out.value, 4.0 * 16384.0);
-}
-
-TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
-{
-    File f = load(did_file(
-        {
-            computed("sum", "a + b", ",\"max_age\":{\"a\":1}"),
-            computed("over", "sum / (c - 5)"),
-        },
-        "\"extends\":\"obd2\","));
-    ASSERT_TRUE(f) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const ecuio_computed_t& over = program_of(f.get(), "over");
-    const std::vector<uint16_t> want = leaves_of(f.get(), over);
-    const std::string expr = "max(over, obd2.rpm) - d";
-    std::atomic<int> wrong{0};
-    const auto run = [&](int turn) {
-        for (int i = 0; i < 400; ++i) {
-            ecuio_expr_check_t checked{};
-            checked.struct_size = sizeof checked;
-            if (ecuio_signal_file_check_expr(f.get(), "sum", expr.data(),
-                                             expr.size(), &checked) !=
-                    ECUIO_ERR_INVALID_ARGUMENT ||
-                std::string(ecuio_last_error_detail()).find("in a circle") ==
-                    std::string::npos) {
-                ++wrong;
+    {
+        File f = load(did_file(
+            {
+                computed("sum", "a + b", ",\"max_age\":{\"a\":1}"),
+                computed("over", "sum / (c - 5)"),
+            },
+            "\"extends\":\"obd2\","));
+        ASSERT_TRUE(f) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        const ecuio_computed_t& over = program_of(f.get(), "over");
+        const std::vector<uint16_t> want = leaves_of(f.get(), over);
+        const std::string expr = "max(over, obd2.rpm) - d";
+        std::atomic<int> wrong{0};
+        const auto run = [&](int turn) {
+            for (int i = 0; i < 400; ++i) {
+                ecuio_expr_check_t checked{};
+                checked.struct_size = sizeof checked;
+                if (ecuio_signal_file_check_expr(f.get(), "sum", expr.data(),
+                                                 expr.size(), &checked) !=
+                        ECUIO_ERR_INVALID_ARGUMENT ||
+                    std::string(ecuio_last_error_detail())
+                            .find("in a circle") == std::string::npos) {
+                    ++wrong;
+                }
+                if (ecuio_signal_file_check_expr(f.get(), nullptr, expr.data(),
+                                                 expr.size(),
+                                                 &checked) != ECUIO_OK ||
+                    checked.depth != 3) {
+                    ++wrong;
+                }
+                char name[ECUIO_EXPR_REF_LEN];
+                const ecuio_signal_def_t& def =
+                    set->defs[(i + turn) % set->count];
+                (void)ecuio_signal_file_expr_ref(f.get(), &def, name,
+                                                 sizeof name);
+                uint16_t ids[8] = {};
+                uint32_t count = 0;
+                if (ecuio_signal_file_expr_leaves(f.get(), &over, ids, 8,
+                                                  &count) != ECUIO_OK ||
+                    count != want.size() ||
+                    std::memcmp(ids, want.data(), count * sizeof ids[0]) != 0) {
+                    ++wrong;
+                }
+                const double c = 6 + (i + turn) % 5;
+                const ecuio_eval_input_t in[3] = {
+                    input(id_of(f.get(), "a"), 2),
+                    input(id_of(f.get(), "b"), 3),
+                    input(id_of(f.get(), "c"), c)};
+                ecuio_eval_result_t out{};
+                out.struct_size = sizeof out;
+                if (ecuio_signal_file_evaluate(f.get(), &over, in, 3, &out) !=
+                        ECUIO_OK ||
+                    out.flags != ECUIO_EVAL_VALUE ||
+                    out.value != 5.0 / (c - 5)) {
+                    ++wrong;
+                }
             }
-            if (ecuio_signal_file_check_expr(f.get(), nullptr, expr.data(),
-                                             expr.size(),
-                                             &checked) != ECUIO_OK ||
-                checked.depth != 3) {
-                ++wrong;
-            }
-            char name[ECUIO_EXPR_REF_LEN];
-            const ecuio_signal_def_t& def = set->defs[(i + turn) % set->count];
-            (void)ecuio_signal_file_expr_ref(f.get(), &def, name, sizeof name);
-            uint16_t ids[8] = {};
-            uint32_t count = 0;
-            if (ecuio_signal_file_expr_leaves(f.get(), &over, ids, 8, &count) !=
-                    ECUIO_OK ||
-                count != want.size() ||
-                std::memcmp(ids, want.data(), count * sizeof ids[0]) != 0) {
-                ++wrong;
-            }
-            const double c = 6 + (i + turn) % 5;
-            const ecuio_eval_input_t in[3] = {input(id_of(f.get(), "a"), 2),
-                                              input(id_of(f.get(), "b"), 3),
-                                              input(id_of(f.get(), "c"), c)};
-            ecuio_eval_result_t out{};
-            out.struct_size = sizeof out;
-            if (ecuio_signal_file_evaluate(f.get(), &over, in, 3, &out) !=
-                    ECUIO_OK ||
-                out.flags != ECUIO_EVAL_VALUE || out.value != 5.0 / (c - 5)) {
-                ++wrong;
-            }
-        }
-    };
-    std::thread one(run, 0);
-    std::thread two(run, 3);
-    one.join();
-    two.join();
-    EXPECT_EQ(wrong.load(), 0);
+        };
+        std::thread one(run, 0);
+        std::thread two(run, 3);
+        one.join();
+        two.join();
+        EXPECT_EQ(wrong.load(), 0);
+    }
 }
 
 TEST(SignalExprTest, AnInputWithAFlagOrAReservedWordSetIsRefused)

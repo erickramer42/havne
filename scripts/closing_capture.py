@@ -23,6 +23,12 @@ def frames_of(lines):
     return out
 
 
+def since_lines(lines, since):
+    if since is None:
+        return list(lines)
+    return [x for x in lines if (m := LINE.search(x)) and float(m.group(1)) >= since]
+
+
 def messages_of(frames):
     out, open_ = [], {}
     for t, can_id, data in frames:
@@ -67,7 +73,7 @@ def freed(msgs, rx, back):
     return True, "functional 10 81 %.3f s after the restart" % (free[0] - back)
 
 
-def judge(lines, rx):
+def judge(lines, rx, since=None):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
     results = []
@@ -105,6 +111,8 @@ def judge(lines, rx):
     for t, can_id, data in msgs:
         if data[:2] == b"\x59\x02":
             (before if t < reset[0] else after)[can_id] = data
+    if since is not None and not before:
+        result("since", False, "no 59 02 read between %.3f and the 11 01: start --since before the run" % since)
     if back is not None:
         result("beside", *beside_back(msgs, rx, reset[0], back, before))
         if any(m[1] == FUNCTIONAL and m[2] == b"\x10\x82" for m in msgs if m[0] < reset[0]):
@@ -122,13 +130,17 @@ def judge(lines, rx):
     return results
 
 
-def judge_off(lines, rx):
+def judge_off(lines, rx, since=None):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
     results = []
     replies = polled_replies(msgs, rx)
     heard, silent, off = False, 0, None
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01"]
+    first = polls[0] if polls else float("inf")
+    if since is not None and not any(m[1] == rx and m[2][:2] == b"\x59\x02" and m[0] < first for m in msgs):
+        results.append(("since", False, "no 59 02 read between %.3f and the first 10 01: start --since before the run"
+                        % since))
     for p, until in zip(polls, polls[1:] + [float("inf")]):
         if any(p < r <= min(p + ANSWER_S, until) for r in replies):
             heard, silent = True, 0
@@ -287,7 +299,12 @@ def off_selftest():
         if got != want:
             bad += 1
             print("selftest: ignition off: %s: failed %s, want %s" % (name, got, want))
-    return bad, len(cases)
+    late = sorted(name for name, ok, _ in judge_off(since_lines(off_capture(clear_at=-1), 5.0), 0x7E8, 5.0)
+                  if not ok)
+    if late != ["since"]:
+        bad += 1
+        print("selftest: ignition off: --since after the code reads: failed %s, want ['since']" % late)
+    return bad, len(cases) + 1
 
 
 def selftest():
@@ -323,9 +340,18 @@ def selftest():
     if judge(["no frames"], 0x7E8) != [("reset", False, "no 11 01 to 7E0")]:
         bad += 1
         print("selftest: an empty capture")
+    spoiled = capture(gone=(0, 0)) + [x.replace("(", "(10", 1) for x in capture()]
+    window = since_lines(spoiled, 100.0)
+    if failed(window) != [] or len(window) != len(capture()):
+        bad += 1
+        print("selftest: --since window")
+    late = [name for name, ok, _ in judge(since_lines(capture(), 5.0), 0x7E8, 5.0) if not ok]
+    if late != ["since"]:
+        bad += 1
+        print("selftest: --since after the code reads: failed %s, want ['since']" % late)
     more, count = off_selftest()
     bad += more
-    print("selftest: %d of %d failed" % (bad, len(cases) + 2 + count))
+    print("selftest: %d of %d failed" % (bad, len(cases) + 4 + count))
     return 1 if bad else 0
 
 
@@ -346,13 +372,20 @@ def main(argv):
     check.add_argument("--rx", default="7E8", help="the run's module's reply ID (hex)")
     check.add_argument("--close", choices=("restart", "ignition_off"), default="restart",
                        help="the plan's declared close")
+    check.add_argument("--since", type=float, default=None,
+                       help="judge only frames stamped at or after this candump time: one step of a "
+                            "combined log, so an earlier clear-all cannot spoil it")
     sub.add_parser("selftest")
     args = p.parse_args(argv)
     if args.command == "selftest":
         return selftest()
     with open(args.log, encoding="utf-8", errors="replace") as f:
-        judged = judge_off if args.close == "ignition_off" else judge
-        return report(judged(f, int(args.rx, 16)))
+        lines = since_lines(f, args.since)
+    judged = judge_off if args.close == "ignition_off" else judge
+    results = judged(lines, int(args.rx, 16), args.since)
+    print("note: candump drops about 3%% of frames; a FAIL on one missing frame is worth a second capture%s"
+          % ("" if args.since is None else "; judging only frames from %.3f on" % args.since))
+    return report(results)
 
 
 if __name__ == "__main__":

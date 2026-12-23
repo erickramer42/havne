@@ -135,6 +135,19 @@ extern "C" uint64_t ecuio_clock_us(void)
 #endif
 }
 
+extern "C" const char* ecuio_clock_name(void)
+{
+#if defined(_WIN32)
+    return "QueryPerformanceCounter";
+#elif defined(__APPLE__)
+    return "CLOCK_MONOTONIC_RAW";
+#elif defined(__linux__)
+    return "CLOCK_BOOTTIME";
+#else
+    return "steady_clock";
+#endif
+}
+
 extern "C" uint64_t ecuio_clock_slept_us(void)
 {
 #if defined(_WIN32)

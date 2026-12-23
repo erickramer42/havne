@@ -2709,6 +2709,7 @@ FUNCTIONS = {
     'ecuio_can_interfaces': (c_int, [POINTER(ecuio_can_interface_t), c_uint32, POINTER(c_uint32)]),  # socketcan.h
     'ecuio_can_mode_name': (c_char_p, [c_uint32]),  # socketcan.h
     'ecuio_can_state_name': (c_char_p, [c_uint32]),  # socketcan.h
+    'ecuio_clock_name': (c_char_p, []),  # core.h
     'ecuio_clock_slept_us': (c_uint64, []),  # core.h
     'ecuio_clock_us': (c_uint64, []),  # core.h
     'ecuio_condition_set_checks': (c_int, [POINTER(ecuio_condition_set_t), POINTER(ecuio_check_options_t)]),  # conditions.h

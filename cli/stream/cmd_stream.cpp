@@ -333,14 +333,16 @@ int run_stream(const StreamArgs& args)
     const bool judging = conditions != nullptr;
     ecuio_session_t* session = nullptr;
     std::string detail;
+    StartClock anchor;
+    const bool start_first = true;
     ecuio_status_t st = create_consented(out, args.uri, &session, &detail,
-                                         /*start_first=*/true);
+                                         start_first, {}, &anchor);
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         ecuio_condition_set_free(conditions);
         return consent_refused_exit();
     }
-    write_start(out);
     if (st != ECUIO_OK) {
+        write_start(out);
         write_error(out, st, detail.c_str());
         ecuio_condition_set_free(conditions);
         return ended(out, kExitConnect);
@@ -349,6 +351,8 @@ int run_stream(const StreamArgs& args)
     std::memset(&info, 0, sizeof info);
     ecuio_session_get_info(session, &info);
     const bool replay = info.backend == ECUIO_BACKEND_REPLAY;
+    // trap: a replay's t_us is its recording's, on no clock of this run
+    write_start(out, replay ? nullptr : &anchor);
     stream->wait = replay;
     const bool replay_ends =
         replay && !(info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP);

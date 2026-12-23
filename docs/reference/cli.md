@@ -26,6 +26,16 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          --values adds the values its profile decodes. Ends at Ctrl+C,
          after N frames, after S seconds, or at a replay's last frame;
          --until-scanned also once uds-generic's did= ranges are asked.
+         The start line of every stream but a replay://, mock://
+         included, anchors its clock: t0_utc_us is the UTC time, in
+         microseconds since 1970, read as the session's connect
+         ended, and t_us 0 fell in the t0_utc_within_us microseconds
+         before it (the connect's length; an adapter's t_us starts
+         as its connect ends, so close to t0_utc_us). clock names
+         the clock t_us counts on: CLOCK_BOOTTIME on Linux and
+         Android, QueryPerformanceCounter on Windows,
+         CLOCK_MONOTONIC_RAW on macOS and iOS. A replay://, whose
+         t_us is its recording's, has none of the three.
          --record writes the session to a folder of its own in <folder>
          (frames.csv, signals.csv, events.log), named for when it
          started and the --label; each line typed meanwhile marks it.
@@ -175,10 +185,13 @@ enhanced-codes
          now), its class (stored, pending, history), the warning
          lamp and the emissions lists that hold the same code. A
          module that answered nothing says no_response. --ecu
-         names one module by its reply ID; --timeout is seconds a
-         module, and a module still waiting after a 7F 19 78 is
-         waited for past it (up to 60 s more). Exit 1, with a line
-         on stderr, when a module was not reached.
+         names one module by its reply ID, even one the URI does
+         not name (opened as ?did= does, profile uds-generic
+         unless the URI has profile=); no module answering at
+         that ID is exit 2. --timeout is seconds a module, and a
+         module still waiting after a 7F 19 78 is waited for past
+         it (up to 60 s more). Exit 1, with a line on stderr, when
+         a module was not reached.
 ```
 
 ## triage
@@ -211,7 +224,10 @@ triage   tells whether each module is alive, as after another
 ```text
 dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
          request to the module --ecu names (the first unless
-         given) and prints one dids line: each DID the module
+         given; one the URI does not name is opened as ?did=
+         does, profile uds-generic unless the URI has profile=;
+         no module answering at that ID is exit 2) and prints
+         one dids line: each DID the module
          echoed with its record, in request order, the DIDs it
          left out (not_echoed), a refusal's code and name, and the
          time from the send to the answer in microseconds. An

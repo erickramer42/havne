@@ -13,6 +13,8 @@ namespace cmd {
 
 namespace {
 
+void usage_stream_plugins(FILE* to);
+
 // stream's paragraph, after the synopsis
 void usage_stream(FILE* to)
 {
@@ -28,6 +30,16 @@ void usage_stream(FILE* to)
         "frame;\n"
         "         --until-scanned also once uds-generic's did= ranges are "
         "asked.\n"
+        "         The start line of every stream but a replay://, mock://\n"
+        "         included, anchors its clock: t0_utc_us is the UTC time, in\n"
+        "         microseconds since 1970, read as the session's connect\n"
+        "         ended, and t_us 0 fell in the t0_utc_within_us microseconds\n"
+        "         before it (the connect's length; an adapter's t_us starts\n"
+        "         as its connect ends, so close to t0_utc_us). clock names\n"
+        "         the clock t_us counts on: CLOCK_BOOTTIME on Linux and\n"
+        "         Android, QueryPerformanceCounter on Windows,\n"
+        "         CLOCK_MONOTONIC_RAW on macOS and iOS. A replay://, whose\n"
+        "         t_us is its recording's, has none of the three.\n"
         "         --record writes the session to a folder of its own in "
         "<folder>\n"
         "         (frames.csv, signals.csv, events.log), named for when it\n"
@@ -47,7 +59,14 @@ void usage_stream(FILE* to)
         "         received, or arrives after all. A replay:// with no\n"
         "         --conditions judges by its recording's own conditions.json\n"
         "         when its hash still matches (the line's source says\n"
-        "         recording).\n"
+        "         recording).\n");
+    usage_stream_plugins(to);
+}
+
+void usage_stream_plugins(FILE* to)
+{
+    std::fprintf(
+        to,
         "         --plugin loads a plugin (a folder or a packed file) and\n"
         "         registers its variants as plugin.<id>.<variant>; the URI's\n"
         "         profile= names the one to read (a plugin with one variant\n"
@@ -352,7 +371,10 @@ void usage_dids(FILE* to)
         to,
         "dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22\n"
         "         request to the module --ecu names (the first unless\n"
-        "         given) and prints one dids line: each DID the module\n"
+        "         given; one the URI does not name is opened as ?did=\n"
+        "         does, profile uds-generic unless the URI has profile=;\n"
+        "         no module answering at that ID is exit 2) and prints\n"
+        "         one dids line: each DID the module\n"
         "         echoed with its record, in request order, the DIDs it\n"
         "         left out (not_echoed), a refusal's code and name, and the\n"
         "         time from the send to the answer in microseconds. An\n"
@@ -569,8 +591,11 @@ void usage(FILE* to)
         "         now), its class (stored, pending, history), the warning\n"
         "         lamp and the emissions lists that hold the same code. A\n"
         "         module that answered nothing says no_response. --ecu\n"
-        "         names one module by its reply ID; --timeout is seconds a\n"
-        "         module. Exit 1 when a module was not reached.\n"
+        "         names one module by its reply ID, even one the URI does\n"
+        "         not name (opened as ?did= does, profile uds-generic\n"
+        "         unless the URI has profile=); no module answering at\n"
+        "         that ID is exit 2. --timeout is seconds a module. Exit 1\n"
+        "         when a module was not reached.\n"
         "triage   tells whether each module is alive, as after another\n"
         "         tool's failed flash: reads only (identification, the\n"
         "         emissions reads, UDS 19, and one tester present 3E 00 to\n"

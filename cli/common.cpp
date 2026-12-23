@@ -13,6 +13,8 @@
 
 #include "ecuio/core.h"
 
+#include <chrono>
+
 namespace cmd {
 
 // A test knob in milliseconds: the environment's value when it is 100
@@ -247,7 +249,15 @@ int ended_interrupted(Output& out, const char* where)
     return ended(out, kExitFailed);
 }
 
-void write_start(Output& out)
+uint64_t utc_now_us()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+}
+
+void write_start(Output& out, const StartClock* clock)
 {
     char buf[256];
     cli::Line l(buf, sizeof buf);
@@ -256,6 +266,14 @@ void write_start(Output& out)
     l.u64(kSchema);
     l.key("core");
     l.string(ecuio_version_string(), SIZE_MAX);
+    if (clock != nullptr) {
+        l.key("t0_utc_us");
+        l.u64(clock->t0_utc_us);
+        l.key("t0_utc_within_us");
+        l.u64(clock->within_us);
+        l.key("clock");
+        l.string(ecuio_clock_name(), SIZE_MAX);
+    }
     l.ch('}');
     write_line(out, l);
 }

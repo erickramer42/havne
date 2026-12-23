@@ -31,10 +31,12 @@ struct JournalHold {
     std::string folder;
 };
 
+// trap: t_us 0 is set inside ecuio_session_create, so UTC read around the call brackets it, never names it
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false,
-                             const JournalHold& hold = {});
+                             const JournalHold& hold = {},
+                             StartClock* clock = nullptr);
 void say_unfinished_flashes(const ecuio_session_t* session);
 constexpr auto kNoticeWait = std::chrono::seconds(10);
 struct UnfinishedNotice {
@@ -47,14 +49,16 @@ void poll_unfinished_flashes(const ecuio_session_t* session,
                              UnfinishedNotice& n);
 void await_unfinished_flashes(const ecuio_session_t* session);
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info);
+                  ecuio_session_info_t* info, const uint32_t* ecu = nullptr,
+                  bool* no_module = nullptr);
 // create_within, then the record need_consent found applied between create
 // and start (cmd_consent.cpp; none: as create_within); a refused apply
 // destroys the session, *detail its words
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
                                 bool start_first = false,
-                                const JournalHold& hold = {});
+                                const JournalHold& hold = {},
+                                StartClock* clock = nullptr);
 // -1, or the exit code of a refusal create_consented wrote on stderr
 int consent_refused_exit();
 // The consent a run applied (create_consented): the session line's
