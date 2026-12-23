@@ -220,7 +220,7 @@ A release holds every merge from its start to its final tag. While the repositor
 `MERGE_FREEZE` is set (its value names the release, such as `v0.9.2`), a pull request's `ci-result`
 fails with `merge freeze: <value>`. Every merge path waits on that required check (the dispatcher,
 armed auto-merge, a hand merge), so none merges. Unset, the step passes. A push to `main` is
-untouched: only `pull_request` runs read the variable. The release skill sets it at the release
+untouched: only `pull_request` and `merge_group` runs read the variable. The release skill sets it at the release
 start (`gh variable set MERGE_FREEZE --body v<version>`) and prints the unset for after the final
 tag (`gh variable delete MERGE_FREEZE`).
 
