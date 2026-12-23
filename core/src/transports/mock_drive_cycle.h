@@ -86,6 +86,7 @@ struct DriveCycle {
             pedal_ = std::fmax(want, pedal_ - kPedalLiftPct);
         }
         update_vehicle(pedal_);
+        update_knock();
         ++phase_ticks;
         ++tick;
     }
@@ -581,7 +582,6 @@ private:
         throttle_pct = kTpClosedPct + (kTpWotPct - kTpClosedPct) * blade;
 
         update_lambda(lambda_cmd);
-        update_knock();
         update_battery();
 
         /* Fuel burned, kW. On the limiter the refires burn at the WOT
