@@ -19,6 +19,7 @@
 #include <utility>
 
 #ifdef Q_OS_ANDROID
+#include "platform/accessiblehold.h"
 #include "platform/androidsession.h"
 #include "bluetooth/btrelay.h"
 #endif
@@ -168,6 +169,10 @@ int main(int argc, char *argv[])
         storesMoved = bridge.migrateStores(preferences);
     }
 
+#ifdef Q_OS_ANDROID
+    AccessibleHold accessibleHoldBeforeAnyQml;
+#endif
+
     RefusingEngine engine;
     engine.loadFromModule("App", "Main");
 
@@ -175,6 +180,9 @@ int main(int argc, char *argv[])
         qCritical("=== QML FAILED TO LOAD ===");
         return -1;
     }
+#ifdef Q_OS_ANDROID
+    accessibleHoldBeforeAnyQml.windowLoaded();
+#endif
     if (carriedOver > 0) {
         bridge.logEvent(
             QStringLiteral("Preferences carried over from %1: %2 settings")

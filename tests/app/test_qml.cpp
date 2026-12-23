@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QWindow>
+#include <QAccessible>
 #include <QtQuickTest>
 #include <QtGui/qtestsupport_gui.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -42,12 +43,14 @@
 #include "recording/recordingimport.h"
 #include "bluetooth/refusing_network.h"
 #include "recording/recordingview.h"
+#include "platform/accessiblehold.h"
 #include "platform/storemigration.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -204,6 +207,29 @@ public:
         QCoreApplication::sendEvent(target, &release);
         return press.isAccepted();
     }
+
+    Q_INVOKABLE void holdAccessibility()
+    {
+        m_accessibleHold = std::make_unique<AccessibleHold>();
+    }
+
+    Q_INVOKABLE void accessibilityWindowLoaded()
+    {
+        m_accessibleHold->windowLoaded();
+    }
+
+    Q_INVOKABLE void setAccessibilityOffThread(bool active)
+    {
+        std::thread asAndroidsThread([active] { QAccessible::setActive(active); });
+        asAndroidsThread.join();
+    }
+
+    Q_INVOKABLE bool accessibilityActive() const
+    {
+        return QAccessible::isActive();
+    }
+
+    void dropAccessibleHold() { m_accessibleHold.reset(); }
 
     Q_INVOKABLE void holdExports(QObject* exporter, int ms)
     {
@@ -570,6 +596,7 @@ public:
 
 private:
     static constexpr qint64 kEmulatorStartMs = 30000;
+    std::unique_ptr<AccessibleHold> m_accessibleHold;
 
     static QString havneCli()
     {
@@ -757,6 +784,7 @@ public slots:
     void cleanupTestCase()
     {
         m_harness.clearFakeKnobs();
+        m_harness.dropAccessibleHold();
         RecordingFrameSet::setSignalFileText({});
         m_bridge.reset();
         BridgeSingleton::instance = nullptr;
