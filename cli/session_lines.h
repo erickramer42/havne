@@ -31,7 +31,7 @@ struct JournalHold {
     std::string folder;
 };
 
-// trap: *t0_utc_us is read as ecuio_session_create returns, about a transport's t_us 0 (the end of its attach)
+// trap: *t0_utc_us is read as ecuio_session_create returned, just after t_us 0 (set inside attach): good to a millisecond or so
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false,
