@@ -93,8 +93,6 @@ PhoneKit {
         compare(main.currentPage, main.diagnosticsPage, "and the page stays")
         verify(find(drawer, "drawer_home").height >= 48, "a touch target")
         main.menuOpen = true
-        for (const line of [113, 132, 163, 192, 213])
-            ignoreWarning(new RegExp("ConsentBody\\.qml:" + line + ":"))
         main.reviewScreen = { id: "demo.plugin", name: "Demo", version: "1.0", title: "Allow Demo?",
                               allow: "Allow", lines: [], changed: {}, terms: "",
                               publisher: { name: "Demo", contact: "", license: "MIT" },

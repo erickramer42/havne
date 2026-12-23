@@ -33,7 +33,7 @@ FocusScope {
     Loader {
         id: cardLoader
         anchors.fill: parent
-        active: root.shown
+        active: root.shown && root.screen.id !== undefined
         sourceComponent: Rectangle {
             id: card
             objectName: "consentCard"
