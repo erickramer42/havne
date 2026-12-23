@@ -120,6 +120,40 @@ const char* options_clash(const SimArgs& sim)
     return nullptr;
 }
 
+void write_stats_change(Output& out, const ecuio_sim_stats_t& s,
+                        ecuio_sim_stats_t& last)
+{
+    if (std::memcmp(&s, &last, sizeof s) == 0) {
+        return;
+    }
+    last = s;
+    char buf[1024];
+    cli::Line l(buf, sizeof buf);
+    cli::sim_stats_line(l, s);
+    write_line(out, l);
+    out.flush();
+}
+
+void write_end(Output& out, const char* reason, const ecuio_sim_stats_t& s)
+{
+    char buf[1024];
+    cli::Line l(buf, sizeof buf);
+    cli::sim_end_line(l, reason, s);
+    write_line(out, l);
+    out.flush();
+}
+
+void write_listening(Output& out, const char* uri,
+                     const cli::Elm327Server& server)
+{
+    char buf[1024];
+    cli::Line l(buf, sizeof buf);
+    cli::elm327_line(
+        l, uri, cli::address_text(server.address().ip, server.address().port));
+    write_line(out, l);
+    out.flush();
+}
+
 } // namespace
 
 // The simulated ECU as an ELM327 adapter on a TCP port (ADR-0055), on
@@ -153,15 +187,7 @@ int run_sim_elm327(const SimArgs& args)
         write_error(out, ECUIO_ERR_LOAD_FAILED, why.c_str());
         return ended(out, kExitConnect);
     }
-    {
-        char buf[1024];
-        cli::Line l(buf, sizeof buf);
-        cli::elm327_line(
-            l, args.uri,
-            cli::address_text(server.address().ip, server.address().port));
-        write_line(out, l);
-    }
-    out.flush();
+    write_listening(out, args.uri, server);
     cli::Elm327Emulator emu(sim);
     const uint64_t started = ecuio_clock_us();
     uint64_t next_stats = started + kSimStatsEveryUs;
@@ -186,14 +212,7 @@ int run_sim_elm327(const SimArgs& args)
             } else if (now >= next_stats) {
                 next_stats = now + kSimStatsEveryUs;
                 (void)ecuio_sim_get_stats(sim, &s);
-                if (std::memcmp(&s, &last, sizeof s) != 0) {
-                    last = s;
-                    char buf[1024];
-                    cli::Line l(buf, sizeof buf);
-                    cli::sim_stats_line(l, s);
-                    write_line(out, l);
-                    out.flush();
-                }
+                write_stats_change(out, s, last);
             }
             return reason != nullptr || out.failed;
         },
@@ -209,11 +228,7 @@ int run_sim_elm327(const SimArgs& args)
     if (out.failed) {
         return ended(out, kExitOk);
     }
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::sim_end_line(l, reason != nullptr ? reason : "failed", s);
-    write_line(out, l);
-    out.flush();
+    write_end(out, reason != nullptr ? reason : "failed", s);
     if (reason == nullptr) {
         // The listener's wait failed: the end line says "failed", stderr why
         std::fprintf(stderr, "havne-cli: %s\n",
@@ -274,14 +289,7 @@ int run_sim(const SimArgs& args)
             reason = "seconds";
         } else if (now >= next_stats) {
             next_stats = now + kSimStatsEveryUs;
-            if (std::memcmp(&s, &last, sizeof s) != 0) {
-                last = s;
-                char buf[1024];
-                cli::Line l(buf, sizeof buf);
-                cli::sim_stats_line(l, s);
-                write_line(out, l);
-                out.flush();
-            }
+            write_stats_change(out, s, last);
         }
         if (out.failed) {
             break; /* a closed pipe ends it quietly */
@@ -291,11 +299,7 @@ int run_sim(const SimArgs& args)
     if (out.failed) {
         return ended(out, kExitOk);
     }
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::sim_end_line(l, reason, s);
-    write_line(out, l);
-    out.flush();
+    write_end(out, reason, s);
     if (std::strcmp(reason, "bus-failed") == 0) {
         std::fprintf(stderr,
                      "havne-cli: the simulated ECU's bus failed (%s "

@@ -29,7 +29,6 @@ app/signals/signallistmodel.cpp	sliced	-	43
 cli/clear/clear_run.h	run_clear	138	56
 cli/check/cmd_check.cpp	run_conditions_check	117	-
 cli/cmd_health.cpp	run_health_session	117	-
-cli/sim/cmd_sim.cpp	run_sim_elm327	88	-
 cli/stream/cmd_stream.cpp	run_stream	307	80
 cli/diagnostics_line.h	diagnostics_line	139	65
 cli/sim/elm327_emulator.h	at_command	88	49
