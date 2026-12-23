@@ -26,6 +26,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          --values adds the values its profile decodes. Ends at Ctrl+C,
          after N frames, after S seconds, or at a replay's last frame;
          --until-scanned also once uds-generic's did= ranges are asked.
+         The start line of a live session anchors its clock:
+         t0_utc_us is the UTC time at t_us 0, in microseconds
+         since 1970 (read as the session was created), and clock
+         names the clock t_us counts on: CLOCK_BOOTTIME on Linux
+         and Android, QueryPerformanceCounter on Windows,
+         CLOCK_MONOTONIC_RAW on macOS and iOS. A replay://, whose
+         t_us is its recording's, has neither.
          --record writes the session to a folder of its own in <folder>
          (frames.csv, signals.csv, events.log), named for when it
          started and the --label; each line typed meanwhile marks it.

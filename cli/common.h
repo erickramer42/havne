@@ -155,7 +155,11 @@ int view_interrupted(void* user);
 int view_second_interrupted(void* user);
 int view_open_interrupted(uint64_t, uint64_t, void*);
 int ended_interrupted(Output& out, const char* where = nullptr);
-void write_start(Output& out);
+struct StartClock {
+    uint64_t t0_utc_us = 0;
+};
+const char* host_clock_name();
+void write_start(Output& out, const StartClock* clock = nullptr);
 
 // An error line, with core's detail for the last connect unless given
 // one of the CLI's own

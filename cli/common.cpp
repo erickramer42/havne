@@ -247,7 +247,21 @@ int ended_interrupted(Output& out, const char* where)
     return ended(out, kExitFailed);
 }
 
-void write_start(Output& out)
+// trap: core/src/host_clock.cpp picks the clock; a platform added there is named here
+const char* host_clock_name()
+{
+#if defined(_WIN32)
+    return "QueryPerformanceCounter";
+#elif defined(__APPLE__)
+    return "CLOCK_MONOTONIC_RAW";
+#elif defined(__linux__)
+    return "CLOCK_BOOTTIME";
+#else
+    return "steady_clock";
+#endif
+}
+
+void write_start(Output& out, const StartClock* clock)
 {
     char buf[256];
     cli::Line l(buf, sizeof buf);
@@ -256,6 +270,12 @@ void write_start(Output& out)
     l.u64(kSchema);
     l.key("core");
     l.string(ecuio_version_string(), SIZE_MAX);
+    if (clock != nullptr) {
+        l.key("t0_utc_us");
+        l.u64(clock->t0_utc_us);
+        l.key("clock");
+        l.string(host_clock_name(), SIZE_MAX);
+    }
     l.ch('}');
     write_line(out, l);
 }
