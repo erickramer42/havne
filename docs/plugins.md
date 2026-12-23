@@ -165,11 +165,11 @@ havne-cli plugins check plugins/example-car
 
 ```output
 {"type":"plugin"..."id":"example-car"...}
-{"type":"variant","id":"whole"..."signals":N...}
+{"type":"variant","id":"whole"..."signals":...}
 {"type":"signal_def"..."name":"Engine Oil Pressure"..."unit":"kPa"...}
 ```
 
-`N` is the number of signals the variant merges from its files, so it changes with the files you list.
+The variant line's `signals` counts what the variant merges from its files, so it changes with the files you list.
 
 On Linux, `--on <vcan>` goes further: the simulated ECU answers each fixture on that CAN interface and `check`
 decodes it back through the same path a car's replies take (`havne-cli sim` runs that ECU for the app too).
