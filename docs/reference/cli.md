@@ -188,8 +188,10 @@ enhanced-codes
          names one module by its reply ID, even one the URI does
          not name (opened as ?did= does, profile uds-generic
          unless the URI has profile=); no module answering at
-         that ID is exit 2. --timeout is seconds a module. Exit 1
-         when a module was not reached.
+         that ID is exit 2. --timeout is seconds a module, and a
+         module still waiting after a 7F 19 78 is waited for past
+         it (up to 60 s more). Exit 1, with a line on stderr, when
+         a module was not reached.
 ```
 
 ## triage

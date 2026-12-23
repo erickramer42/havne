@@ -209,6 +209,7 @@ skip="^($left)\$$skip"
 waived=$("${PYTHON:-python}" -I "$(dirname "$0")/flake_waivers.py" exclude | tr -d '\r')
 [ -z "$waived" ] || skip="$skip|$waived"
 ctest_args+=(-E "$skip")
+skip_cases=$skip
 # --part: the gtest binaries alone, or the k-th of n interleaved slices of ctest's
 # other cases (ctest -I k,,n), so a runner each can share the work
 k=1 n=1
@@ -220,12 +221,22 @@ esac
 # trap: one tool serves all its processes from one debugger thread (a start costs about 1 s), so cases side by side under it wait on each other
 shares=${COVERAGE_JOBS:-${CTEST_PARALLEL_LEVEL:-3}}
 [ -z "$regex" ] || shares=1
+PWD_ROOT=$PWD
 cover_share() {
     local j=$1
     echo 1 > "$LOGDIR/rc-ctest-$j"
     mkdir -p "$LOGDIR/work-ctest-$j" && cd "$LOGDIR/work-ctest-$j" || return 1
-    cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"} \
-        -j 1 -I "$((k + n * (j - 1))),,$((n * shares))"
+    if [ -z "$regex" ] && [ "$n" -gt 1 ] && [ -z "${ctest_skip:-}" ]; then
+        # trap: -I k,,n deals cases out by number, blind to cost, so the 45 s CLI cases can land in one share and time out under the tool; the plan deals them out by cost (every case once across all shares)
+        local bin=$((k + n * (j - 1))) list="$LOGDIR/shard-cases-$j.txt"
+        "${PYTHON:-python}" -I "$PWD_ROOT/scripts/ctest_shard.py" plan "$(cygpath -m "$PWD_ROOT/$TREE")" RelWithDebInfo \
+            scripts/ctest_costs.txt "$bin" "$((n * shares))" "$(cygpath -m "$list")" "$skip_cases" || return 1
+        cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" --test-dir "$(cygpath -m "$PWD_ROOT/$TREE")" \
+            -C RelWithDebInfo --output-on-failure --no-tests=error -j 1 --tests-from-file "$(cygpath -m "$list")"
+    else
+        cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"} \
+            -j 1 -I "$((k + n * (j - 1))),,$((n * shares))"
+    fi
     echo "$rc" > "$LOGDIR/rc-ctest-$j"
 }
 ctest_ran=0
