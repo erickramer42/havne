@@ -68,6 +68,8 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - `ecuio_unlock_line` words a module's unlock state for any caller, and `havne-cli`'s `conversation` line carries those words as `words`.
 - `ecuio_uri_scheme` names a URI's scheme (its backend, whether it reaches a real bus, its prefix's length) from core's one scheme table, in any case.
 - Python: `Session.read_dids`, `did_answer`, `wait_did_answer` and `did_records` read 1 to 6 DIDs in one 0x22 request and split the answer by DID.
+- CI's `bridge-tsan` job runs the app bridge's tests under ThreadSanitizer on pushes to `main`, report-only for now, with the app's known race waived in `scripts/bridge-tsan-waivers.txt` and the races inside Qt's own code waived by their two frames in `scripts/bridge-tsan-pairs.txt`.
+- `havne-cli stream` anchors its clock on the `start` line of every stream but a `replay://`, `mock://` included: `t0_utc_us`, the UTC time in microseconds since 1970 read as the connect ended, `t0_utc_within_us`, the microseconds before it in which `t_us` 0 fell (the connect's length), and `clock`, the clock `t_us` counts on (`CLOCK_BOOTTIME` on Linux and Android), so another program puts Havne's lines on one timeline with its own. All three are additions to schema 1; a `replay://` has none of them. Core names that clock with `ecuio_clock_name()`.
 
 ### Changed
 
@@ -157,6 +159,8 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - Closing a `j2534://` or `elm327://` session ends the worker's wait at once, as `socketcan://` already did, instead of at its next 20 ms look at the stop.
 - `scripts/closing_capture.py check --close ignition_off` also judges the clear: one `14` per module, a `78` followed to its final answer, a refusal final (no second `14`). The fake J2534 DLL's key-off case feeds its wire log through this check.
 - The property tests walk random action sequences from a seed through the bridge on the fake J2534 DLL and through the app on `mock://`, check every invariant after each step, and print the seed and the shortest failing sequence; `ECUIO_PROPERTY_SCALE` multiplies the seeds and `ECUIO_PROPERTY_SEED` replays one.
+- Tests only: the gcov-redundant signals, obd2, hold-order and scan-retry pins are folded into the cases that hold their setup, keeping every check.
+- Tests only: the dashboard edit QML files keep one page per form and put it back as new between cases, keeping every check; the three files run about a sixth faster.
 
 ### Fixed
 

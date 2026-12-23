@@ -1,2 +1,0 @@
-### Added
-- CI's `bridge-tsan` job runs the app bridge's tests under ThreadSanitizer on pushes to `main`, report-only for now, with the app's known race waived in `scripts/bridge-tsan-waivers.txt` and the races inside Qt's own code waived by their two frames in `scripts/bridge-tsan-pairs.txt`.

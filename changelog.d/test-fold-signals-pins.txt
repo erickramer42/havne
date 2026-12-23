@@ -1,2 +1,0 @@
-### Changed
-- Tests only: the gcov-redundant signals, obd2, hold-order and scan-retry pins are folded into the cases that hold their setup, keeping every check.
