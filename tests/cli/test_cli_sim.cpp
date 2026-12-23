@@ -94,13 +94,15 @@ TEST(CliSimTest, TheLogLinesAndTheirChecksOnTheTester)
               "{\"type\":\"flow\",\"t_us\":1800,\"id\":\"0x7E0\","
               "\"data\":\"31 00 F3\",\"status\":1,\"block_size\":0,"
               "\"stmin_us\":300}");
-    for (const uint8_t reserved : {0x80, 0xF0, 0xFA, 0xFF}) {
+    for (const uint8_t reserved :
+         std::initializer_list<uint8_t>{0x80, 0xF0, 0xFA, 0xFF}) {
         EXPECT_NE(log_line(st, flow, 0, 0x7E0, {0x30, 0x00, reserved})
                       .find("\"block_size\":0,\"check\":\"stmin-reserved\"}"),
                   std::string::npos)
             << int(reserved);
     }
-    for (const uint8_t valid : {0x00, 0x7F, 0xF1, 0xF9}) {
+    for (const uint8_t valid :
+         std::initializer_list<uint8_t>{0x00, 0x7F, 0xF1, 0xF9}) {
         EXPECT_EQ(
             log_line(st, flow, 0, 0x7E0, {0x30, 0x00, valid}).find("check"),
             std::string::npos)

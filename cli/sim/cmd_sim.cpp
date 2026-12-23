@@ -11,6 +11,7 @@
 #include "elm327_emulator.h"
 #include "elm327_lines.h"
 #include "log/log_lines.h"
+#include "partial_file.h"
 #include "together.h"
 
 #include "commands.h"
