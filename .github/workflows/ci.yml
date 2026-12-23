@@ -2834,7 +2834,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Refuse a merge during a release freeze
-        if: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && vars.MERGE_FREEZE != '' }}
+        if: ${{ ((github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'release')) || github.event_name == 'merge_group') && vars.MERGE_FREEZE != '' }}
         env:
           MERGE_FREEZE: ${{ vars.MERGE_FREEZE }}
         run: |
