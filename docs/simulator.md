@@ -66,7 +66,7 @@ run; they are in [addresses.md](addresses.md#the-simulated-ecu-havne-cli-sim) to
 ## The request log
 
 `--log <file>` writes what the simulator saw and did, one JSON object a line, as it happens, from the first
-request it answers. The file is emptied first, and the lines' `t_us` never goes back. It is the test's oracle: a test compares what its tester claims to have sent and received with what the
+request it answers. The file is emptied first. It is the test's oracle: a test compares what its tester claims to have sent and received with what the
 ECU's side recorded.
 
 ```json
@@ -78,7 +78,7 @@ ECU's side recorded.
 | Field | Meaning |
 |---|---|
 | `type` | `request`: a whole request, when its last frame came. `reply`: a whole reply, when its last frame went. `flow`: the tester's Flow Control frame for a reply under way (with `--on` only) |
-| `t_us` | Microseconds since the simulator began, on a steady clock |
+| `t_us` | Microseconds since the simulator began, on a steady clock. With `--on` it never goes back; with `--elm327` a `reply` carries the time it is due (its request's time plus its delay), so a later `request` can carry an earlier one |
 | `id` | The CAN ID the message was on |
 | `data` | The message's bytes from the service byte on, ISO-TP's framing removed; a `flow` line has the frame's bytes |
 | `pending`, `late`, `bad_sequence`, `stalled` | On a `reply`, `true` when it is a `7F <service> 78` or a fault broke it; absent otherwise |
@@ -104,7 +104,8 @@ The checks read only the log's own lines, so `s3-lapsed` follows one session for
 in sessions of their own it can miss a lapse, and it never reports one that did not happen.
 
 A program linking core gets the same events from `ecuio_sim_set_log`, or from `ecuio_sim_create_logged` for a
-simulator on a bus, which logs from its first answer as `--log` does (`ecuio/sim.h`).
+simulator on a bus, which logs from its first answer as `--log` does (`ecuio/sim.h`). On a bus the callback runs on the simulator's
+worker thread, one event at a time under the log's lock, so it may write a file without a lock of its own.
 
 ## In a GitHub Actions job
 
