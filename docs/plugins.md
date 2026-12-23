@@ -103,6 +103,21 @@ and `offset` turn it into the unit. A `gauge` gives the Dashboard its range. `ex
 OBD-II signals beside yours. [signal-files.md](signal-files.md) covers every key: text and enumerated signals,
 computed ones, units and gauges.
 
+A computed signal has no `read`; core works it out from other signals. `signals expr` tries an expression against
+a plugin's signals with values you give it, so you needn't run a car:
+
+```sh
+havne-cli signals expr --plugin plugins/example-car "pcm_oil_temp - obd2.coolant" --value pcm_oil_temp=100 --value obd2.coolant=90
+```
+
+```output
+{"type":"expr"..."ok":true...}
+{"type":"value","value":10...}
+```
+
+`havne_signals` is the file's format, 1 to 3: 2 lets a computed signal read another computed one, 3 is for files
+a variant reads together (`needs` names keys another file defines; [signal-files.md](signal-files.md#format-3)).
+
 ### 4. The variants
 
 ```json
@@ -145,13 +160,13 @@ what you meant, and they travel only in a folder, never in a packed plugin.
 and every fixture. It names each signal without a gauge, so you know what the Dashboard will guess.
 
 ```sh
-havne-cli plugins check plugins/example-sim
+havne-cli plugins check plugins/example-car
 ```
 
 ```output
-{"type":"plugin"..."id":"example-sim"..."fixtures":1...}
-{"type":"variant","id":"base"...}
-{"type":"variant","id":"my2019"...}
+{"type":"plugin"..."id":"example-car"...}
+{"type":"variant","id":"whole"..."signals":42...}
+{"type":"signal_def"..."name":"Engine Oil Pressure"..."unit":"kPa"...}
 ```
 
 On Linux, `--on <vcan>` goes further: the simulated ECU answers each fixture on that CAN interface and `check`
@@ -160,11 +175,11 @@ decodes it back through the same path a car's replies take (`havne-cli sim` runs
 variants a VIN's manufacturer code and model year fall in.
 
 ```sh
-havne-cli plugins match plugins/example-sim --vin ZZZFAKE11K0000001
+havne-cli plugins match plugins/example-car --vin ZZZFAKE11L0000001
 ```
 
 ```output
-{"type":"match","wmi":"ZZZ","model_year":2019...}
+{"type":"match","wmi":"ZZZ","model_year":2020..."id":"whole"...}
 ```
 
 A refusal names the file, line and column. The loader refuses a whole package for one bad file, so a plugin is
@@ -175,12 +190,15 @@ never half loaded.
 A session takes a plugin with `--plugin <package>` and picks a variant with the URI's `?profile=`:
 
 ```sh
-havne-cli stream "mock://x?profile=plugin.example-sim.base" --plugin plugins/example-sim --values --count 6
+havne-cli stream "mock://x?profile=plugin.example-car.whole" --plugin plugins/example-car --values --count 6
 ```
 
 ```output
-{...}
+{"type":"session"..."profile":"plugin.example-car.whole"...}
 ```
+
+On a car, replace `mock://x` with the adapter's address ([the command reference](reference/cli.md)), with the
+ignition on and the car parked.
 
 ## Make one from a signal file
 
@@ -213,9 +231,7 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
   plugin and says which version it needs.
 - **`havne_plugin`** is the manifest's format, 1 to 3. A format a reader doesn't know is refused, so a plugin
   needing the conversation tier is format 2 or later and the publisher is format 3.
-  Format 4, one module family and one protocol in a package dropped into a plugins folder, is designed and
-  not built ([ADR-0077](adr/writes.md)); its `kwp2000` protocol, for a module on a K-line, is designed in
-  [ADR-0078](adr/requests.md).
+  Format 4 is designed and not built ([ADR-0077](adr/writes.md), [ADR-0078](adr/requests.md)).
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two
@@ -238,9 +254,7 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
   ahead while a session decodes with the plugin.
 - **Don't sign it, but you may.** Havne doesn't check signatures, and a manifest with a `signature` key is
   refused. Publish a detached signature over the file, or over its fingerprint, made with a tool of your own;
-  whoever installs it checks it. A signature shows the plugin is unchanged since someone signed it, never that
-  it is safe or correct.
-- **Keep your car's data yours.** The examples here are made up. A plugin for a real make stays with its author;
+  whoever installs it checks it.- **Keep your car's data yours.** The examples here are made up. A plugin for a real make stays with its author;
   nothing under `plugins/` in this repository is one.
 
 ## A plugin that talks to a module
