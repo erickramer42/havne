@@ -88,6 +88,38 @@ bool log_whole(const SimLog& log)
     return true;
 }
 
+const char** value_option(SimArgs& sim, const std::string& a)
+{
+    if (a == "--on") {
+        return &sim.on;
+    }
+    if (a == "--log") {
+        return &sim.log;
+    }
+    if (a == "--signals") {
+        return &sim.signals;
+    }
+    if (a == "--plugin") {
+        return &sim.plugin;
+    }
+    return nullptr;
+}
+
+const char* options_clash(const SimArgs& sim)
+{
+    if (!sim.uri || (sim.on == nullptr) == (sim.elm327 == nullptr)) {
+        return "sim needs a URI and either --on <interface> or --elm327 "
+               "tcp:<port>";
+    }
+    if (sim.elm327 != nullptr && sim.desk_bus) {
+        return "--desk-bus is for --on: the ELM327 emulator is on no bus";
+    }
+    if (sim.signals != nullptr && sim.plugin != nullptr) {
+        return "--signals and --plugin each give the profile: one at a time";
+    }
+    return nullptr;
+}
+
 } // namespace
 
 // The simulated ECU as an ELM327 adapter on a TCP port (ADR-0055), on
@@ -292,8 +324,10 @@ int cmd_sim(int argc, char** argv)
     }
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "--on" && i + 1 < argc) {
-            sim.on = argv[++i];
+        const char** const value =
+            i + 1 < argc ? value_option(sim, a) : nullptr;
+        if (value != nullptr) {
+            *value = argv[++i];
         } else if (a == "--elm327" && i + 1 < argc) {
             sim.elm327 = argv[++i];
             if (!cli::parse_elm327_address(sim.elm327, &sim.elm327_at)) {
@@ -303,12 +337,6 @@ int cmd_sim(int argc, char** argv)
             }
         } else if (a == "--desk-bus") {
             sim.desk_bus = true;
-        } else if (a == "--log" && i + 1 < argc) {
-            sim.log = argv[++i];
-        } else if (a == "--signals" && i + 1 < argc) {
-            sim.signals = argv[++i];
-        } else if (a == "--plugin" && i + 1 < argc) {
-            sim.plugin = argv[++i];
         } else if (a == "--seconds" && i + 1 < argc) {
             if (!parse_run_seconds(argv[++i], sim.seconds)) {
                 std::fprintf(stderr, "havne-cli: %s\n", cli::run_seconds_why());
@@ -322,21 +350,9 @@ int cmd_sim(int argc, char** argv)
             sim.uri = argv[i];
         }
     }
-    if (!sim.uri || (sim.on == nullptr) == (sim.elm327 == nullptr)) {
-        std::fprintf(stderr, "havne-cli: sim needs a URI and either --on "
-                             "<interface> or --elm327 tcp:<port>\n");
-        usage(stderr);
-        return kExitUsage;
-    }
-    if (sim.elm327 != nullptr && sim.desk_bus) {
-        std::fprintf(stderr, "havne-cli: --desk-bus is for --on: the "
-                             "ELM327 emulator is on no bus\n");
-        usage(stderr);
-        return kExitUsage;
-    }
-    if (sim.signals != nullptr && sim.plugin != nullptr) {
-        std::fprintf(stderr, "havne-cli: --signals and --plugin each "
-                             "give the profile: one at a time\n");
+    const char* const clash = options_clash(sim);
+    if (clash != nullptr) {
+        std::fprintf(stderr, "havne-cli: %s\n", clash);
         usage(stderr);
         return kExitUsage;
     }
