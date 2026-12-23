@@ -70,5 +70,4 @@ ecuio_status_t ecuio_plugin_expected(const ecuio_plugin_t* plugin,
     *out = ecu;
     return ECUIO_OK;
 }
-
 }

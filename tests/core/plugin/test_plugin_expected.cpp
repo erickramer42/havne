@@ -82,3 +82,34 @@ TEST(PluginExpectedTest, EachRefusalIsInItsWords)
             << r.what << ": " << why;
     }
 }
+
+TEST(PluginExpectedTest,
+     DroppingTheVariantThatReadsAnExpectedModuleKeepsTheModule)
+{
+    const std::string head =
+        R"("id": "p", "name": "P", "version": "1.0.0", )"
+        R"("requires": {"core": "0.1.0"}, "source": {"name": "t"}, )"
+        R"("tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}, )"
+        R"({"id": "tcm", "rx": "7E9"}], "expected": ["pcm", "tcm"])";
+    const std::string other =
+        R"({"havne_signals": 1, "signals": [{"key": "gear", "name": "Gear", )"
+        R"("ecu": "tcm", "read": {"service": "22", "number": "F40E"}, )"
+        R"("field": {"byte": 0}}]})";
+    const std::string text = packed(head, kData,
+                                    R"([{"id": "base", "files": ["a.json"]}, )"
+                                    R"({"id": "extra", "files": ["b.json"]}])",
+                                    R"(, "b.json": )" + other);
+    char* out = nullptr;
+    size_t length = 0;
+    ASSERT_EQ(ecuio_plugin_drop_variant(text.data(), text.size(), "extra", &out,
+                                        &length),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const std::string dropped(out, length);
+    ecuio_plugin_text_free(out);
+    const Plugin p = load_packed(dropped);
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    uint32_t count = 0;
+    ASSERT_EQ(ecuio_plugin_expected_count(p.get(), &count), ECUIO_OK);
+    EXPECT_EQ(count, 2u);
+}

@@ -213,7 +213,7 @@ triage   tells whether each module is alive, as after another
          in a support thread, alone on standard output, never the
          VIN or a serial. --timeout is seconds a wait (10).
          --plugin loads a plugin, whose "expected" modules each
-         get a triage-gap line ("expected at 0x7E1, silent") when
+         get a triage-gap line ("expected at 0x7E9, silent") when
          they are not asked or don't answer; the URI's profile=
          names one of its variants.
 ```
