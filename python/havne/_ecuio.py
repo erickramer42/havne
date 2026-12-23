@@ -563,6 +563,7 @@ ECUIO_OPERATION_LEAVE_DEFAULT = 1
 ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET = 4
 ECUIO_OPERATION_LEAVE_RESET = 2
 ECUIO_OPERATION_LEAVE_ROUTINE = 3
+ECUIO_OPERATION_MAP_BY_FILE = 16
 ECUIO_OPERATION_MAY_CLEAR = 64
 ECUIO_OPERATION_MAY_CLEAR_CAUSED = 128
 ECUIO_OPERATION_MAY_UNLOCK = 1
@@ -1157,6 +1158,9 @@ class ecuio_plugin_conversation_t(Structure):
     pass
 
 class ecuio_plugin_fingerprint_t(Structure):
+    pass
+
+class ecuio_plugin_flash_pick_t(Structure):
     pass
 
 class ecuio_plugin_info_t(Structure):
@@ -2073,6 +2077,16 @@ ecuio_plugin_fingerprint_t._fields_ = [
     ('fingerprint', (c_uint8 * 32)),
     ('reserved', (c_uint32 * 8)),
 ]
+ecuio_plugin_flash_pick_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('map', c_uint32),
+    ('sector_count', c_uint32),
+    ('file_bytes', c_uint64),
+    ('write_bytes', c_uint64),
+    ('map_id', (c_char * 32)),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_plugin_info_t._fields_ = [
     ('struct_size', c_uint32),
     ('tiers', c_uint32),
@@ -2804,6 +2818,8 @@ FUNCTIONS = {
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_fingerprint': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_fingerprint_t)]),  # plugin.h
     'ecuio_plugin_fixture': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
+    'ecuio_plugin_flash_pick': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_char_p, POINTER(ecuio_plugin_flash_pick_t)]),  # plugin.h
+    'ecuio_plugin_flash_pick_sector': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h
     'ecuio_plugin_free': (c_int, [POINTER(ecuio_plugin_t)]),  # plugin.h
     'ecuio_plugin_info': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_info_t)]),  # plugin.h
     'ecuio_plugin_lineage': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t]),  # plugin.h
