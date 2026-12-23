@@ -850,7 +850,8 @@ inline uint16_t clamp_u16(float v)
  *   [14..15] battery  LE uint16, scale 0.001 V
  * The transport never decodes (rule 2); the tests round-trip every
  * tick of the cycle through ecuio_mock_signal_set(). */
-inline void encode_payload(const DriveCycle& s, uint8_t out[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN])
+inline void encode_payload(const DriveCycle& s,
+                           uint8_t out[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2])
 {
     const uint16_t rpm_raw = clamp_u16(s.rpm / 0.25f);
     out[0] = static_cast<uint8_t>(rpm_raw & 0xFF);

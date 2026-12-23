@@ -29,8 +29,10 @@ extern "C" {
  * mock_transport.cpp (encoder) and signal_sets.cpp (signal defs) so
  * the two halves of the round-trip contract cannot drift apart. */
 #define ECUIO_MOCK_TELEMETRY_ARB_ID  0x0C0u
+// trap: the v0.9.1 demo frame, which a recording of it still carries; the demo writes _V2
+#define ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN  16u
 // trap: CAN FD has no 18-byte frame, so the 18 bytes of signals ride in 20 with two of padding
-#define ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN  20u
+#define ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2 20u
 
 /* ---- OBD-II v1 set (ADR-0013) ----
  * IDs occupy a distinct band from the mock set (no cross-set def.id

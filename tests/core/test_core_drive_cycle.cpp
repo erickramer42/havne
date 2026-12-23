@@ -138,7 +138,7 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         while (dc.loops < 3 && steps < ecuio_mock::ticks_for(1200.0f)) {
             dc.step();
             ++steps;
-            uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN];
+            uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2];
             ecuio_mock::encode_payload(dc, payload);
 
             double map = 0.0, baro = 0.0;
@@ -148,9 +148,9 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                     continue;
                 }
                 double val = 0.0;
-                ASSERT_EQ(ecuio_decode_signal(&def, payload,
-                                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN,
-                                              &val),
+                ASSERT_EQ(ecuio_decode_signal(
+                              &def, payload,
+                              ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2, &val),
                           0)
                     << def.name << " at tick " << steps;
                 double phys = 0.0;
@@ -294,7 +294,7 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         uint32_t fueled_run = 0;
         uint32_t fueled_at_limit = 0;
         int checked_locked = 0;
-        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN] = {};
+        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2] = {};
         uint16_t last_raw = 0;
         uint32_t same = 0, longest = 0;
         float worst_step = 0.0f;
@@ -490,10 +490,10 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                      "signals past its end");
         const ecuio_signal_set_t* set = ecuio_mock_signal_set();
         ASSERT_NE(set, nullptr);
-        constexpr uint16_t kOlderLen = 16;
+        constexpr uint16_t kOlderLen = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
         DriveCycle dc;
         dc.step();
-        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN];
+        uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2];
         ecuio_mock::encode_payload(dc, payload);
         for (uint32_t i = 0; i < set->count; ++i) {
             const ecuio_signal_def_t& def = set->defs[i];

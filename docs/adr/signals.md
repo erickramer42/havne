@@ -19,7 +19,7 @@ many message IDs, where decoding against the wrong message silently corrupts a v
   fixed-width strings must terminate within the buffer.
 - Message-ID gate: a def declares the arbitration ID it rides on and decodes only frames whose ID matches, so a
   transport reporting `arbitration_id = 0` decodes nothing. The mock set uses `ECUIO_MOCK_TELEMETRY_ARB_ID`
-  (0x0C0). Constant change: `ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN` 20, was 16 (older frames lack two signals).
+  (0x0C0). Its frame is `ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2` (20) bytes; the first length (16) keeps its name.
 - The mock encoder (`encode_payload()` in `mock_transport.cpp`) is the hand-written inverse of `kMockDefs`, and
   both change together; `CoreTest.MockFramesDecodeAgainstMockSignalSet` asserts physical ranges, because
   byte-order and scale mistakes pass structural validation.

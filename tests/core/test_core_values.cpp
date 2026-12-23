@@ -66,7 +66,7 @@ TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
         ASSERT_NE(set, nullptr);
         ecuio_frame_t f{};
         f.arbitration_id = set->defs[0].message_id;
-        f.data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
+        f.data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2;
         ecuio_session_dispatch_callbacks(session, &f);
         EXPECT_EQ(batches, 1) << "deduplicated";
 
@@ -112,7 +112,7 @@ TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
             ASSERT_NE(set, nullptr);
             ecuio_frame_t f{};
             f.arbitration_id = set->defs[0].message_id;
-            f.data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
+            f.data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2;
             ecuio_session_dispatch_callbacks(session, &f);
             EXPECT_EQ(c.removed, 1) << "in the snapshot";
             EXPECT_EQ(c.added, 0) << "not in it";
