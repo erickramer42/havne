@@ -130,13 +130,17 @@ def judge(lines, rx, since=None):
     return results
 
 
-def judge_off(lines, rx):
+def judge_off(lines, rx, since=None):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
     results = []
     replies = polled_replies(msgs, rx)
     heard, silent, off = False, 0, None
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01"]
+    first = polls[0] if polls else float("inf")
+    if since is not None and not any(m[1] == rx and m[2][:2] == b"\x59\x02" and m[0] < first for m in msgs):
+        results.append(("since", False, "no 59 02 read between %.3f and the first 10 01: start --since before the run"
+                        % since))
     for p, until in zip(polls, polls[1:] + [float("inf")]):
         if any(p < r <= min(p + ANSWER_S, until) for r in replies):
             heard, silent = True, 0
@@ -295,7 +299,12 @@ def off_selftest():
         if got != want:
             bad += 1
             print("selftest: ignition off: %s: failed %s, want %s" % (name, got, want))
-    return bad, len(cases)
+    late = sorted(name for name, ok, _ in judge_off(since_lines(off_capture(clear_at=-1), 5.0), 0x7E8, 5.0)
+                  if not ok)
+    if late != ["since"]:
+        bad += 1
+        print("selftest: ignition off: --since after the code reads: failed %s, want ['since']" % late)
+    return bad, len(cases) + 1
 
 
 def selftest():
@@ -372,10 +381,8 @@ def main(argv):
         return selftest()
     with open(args.log, encoding="utf-8", errors="replace") as f:
         lines = since_lines(f, args.since)
-    if args.close == "ignition_off":
-        results = judge_off(lines, int(args.rx, 16))
-    else:
-        results = judge(lines, int(args.rx, 16), args.since)
+    judged = judge_off if args.close == "ignition_off" else judge
+    results = judged(lines, int(args.rx, 16), args.since)
     print("note: candump drops about 3%% of frames; a FAIL on one missing frame is worth a second capture%s"
           % ("" if args.since is None else "; judging only frames from %.3f on" % args.since))
     return report(results)
