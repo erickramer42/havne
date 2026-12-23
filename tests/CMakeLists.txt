@@ -496,7 +496,7 @@ if(TARGET havne-cli)
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-replay.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
-            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x5)
         app_cli_golden(DidsReadsTheMock dids-mock.jsonl
             -- $<TARGET_FILE:havne-cli> dids mock://golden 1234 F195 F186 --ecu 7E8)
         app_cli_golden(DidsReadsTheMock dids-mock-refused.jsonl
