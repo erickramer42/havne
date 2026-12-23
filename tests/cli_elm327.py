@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import socket
@@ -431,13 +432,40 @@ def clear_keeps(cli):
            "the confirmation names the modules: %r" % err)
 
 
+def log(cli):
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "sim.jsonl")
+        emu = Emulator(cli, "mock://emu?values=canned", seconds=20,
+                       extra=("--log", path))
+        h = Host(emu.port)
+        h.send("ATZ")
+        out, _ = h.send("010C")
+        expect("41 0C 1F 40" in out, "the canned 2000 rpm: %r" % out)
+        h.close()
+        emu.end()
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(l) for l in f]
+        asked = [r for r in rows if r["type"] == "request" and r["data"] == "01 0C"]
+        told = [r for r in rows if r["type"] == "reply" and r["data"] == "41 0C 1F 40"]
+        expect(len(asked) == 1 and len(told) == 1, "the request and its reply: %r" % rows)
+        expect(told[0]["id"] == "0x7E8" and asked[0]["id"] in ("0x7DF", "0x7E0"),
+               "each on its ID: %r" % rows)
+        expect(0 <= asked[0]["t_us"] <= told[0]["t_us"], "in time's order: %r" % rows)
+        expect(not any("check" in r or r["type"] == "flow" for r in rows),
+               "no bus, no Flow Control frame: %r" % rows)
+        p = subprocess.run([cli, "sim", "mock://emu", "--elm327", "tcp:0", "--seconds", "1",
+                            "--log", folder], capture_output=True, text=True, timeout=60)
+        expect(p.returncode == 3 and "--log's file can't be written" in p.stdout,
+               "a folder is no log file: %d %r" % (p.returncode, p.stdout))
+
+
 def main():
     spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
     modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
              "modules": modules, "gateway": gateway, "journal-note": journal_note,
              "codes-silent": codes_silent, "slow-adapter": slow_adapter,
              "interrupt": interrupt,
-             "clear-keeps": clear_keeps, "python-obd": python_obd}
+             "clear-keeps": clear_keeps, "python-obd": python_obd, "log": log}
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)
     modes["car"] = lambda: car(cli, package)

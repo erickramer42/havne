@@ -148,7 +148,7 @@ These numbers are stable IDs that code and docs cite.
 | [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
 | [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/plugins.md) | Writing your own signals, conditions and plugins |
 | [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
-| [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md) | Each transport and platform |
+| [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md), [simulator.md](docs/simulator.md) | Each transport and platform; the simulated ECU for your own tests |
 | [development.md](docs/development.md), [ci.md](docs/ci.md), [mobile-build.md](docs/mobile-build.md), [packaging.md](docs/packaging.md) | Builds, tests, CI, mobile builds, packages and releases |
 | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | Where to start; reporting a vulnerability |
 

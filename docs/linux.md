@@ -220,7 +220,7 @@ havne-cli stream "socketcan://vcan0?profile=uds-generic&did=7E9:D100:u8,7E9:D102
 (`?loop=1`, `?from=`, `?to=` and `?vin=` shape it; a clear is refused).
 It answers only on a `vcan` interface, never on a car's bus, unless
 `--desk-bus` says the bus is a desk's. It goes silent for good, and
-`havne-cli sim` ends with `yielded`, once another node sends on 0x7E8.
+`havne-cli sim` ends with `yielded`, once another node sends on 0x7E8 ([simulator.md](simulator.md)).
 
 ### SocketCAN: WSL and the tests
 
