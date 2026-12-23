@@ -44,7 +44,7 @@ TestCase {
 
     function cleanup() {
         for (const key in keptPages)
-            park(keptPages[key])
+            park(key)
         DocumentPicker.setPickerForTesting(false)
         Theme.night = "off"
         Theme.look = "dark"
@@ -73,12 +73,16 @@ TestCase {
         }
     }
 
-    function park(page) {
-        if (!alive(page))
+    function park(key) {
+        const page = keptPages[key]
+        if (!alive(page)) {
+            delete keptPages[key]
             return
+        }
         for (let up = page.Window.activeFocusItem; up; up = up.parent) {
             if (up === page) {
                 page.destroy()
+                delete keptPages[key]
                 return
             }
         }
@@ -161,6 +165,58 @@ TestCase {
         page.maybeSweep()
     }
 
+    function freshPage(doc) {
+        const fresh = createTemporaryObject(pageComponent, testCase.Window.window.contentItem, {})
+        fresh.doc = doc
+        return fresh
+    }
+
+    readonly property var ownTree: ["objectName", "data", "children", "visibleChildren", "resources",
+                                    "contentData", "contentChildren", "focus", "activeFocus"]
+
+    function stateOf(object, depth) {
+        const state = {}
+        for (const key in object) {
+            let value
+            try {
+                value = object[key]
+            } catch (e) {
+                continue
+            }
+            if (typeof value === "function" || key.endsWith("Changed") || ownTree.indexOf(key) >= 0)
+                continue
+            if (value !== null && typeof value === "object" && value.objectName !== undefined) {
+                if (key.endsWith("Part") && depth < 1)
+                    state[key] = stateOf(value, depth + 1)
+                continue
+            }
+            state[key] = value
+        }
+        return state
+    }
+
+    function text(value) {
+        try {
+            return JSON.stringify(value)
+        } catch (e) {
+            return String(value)
+        }
+    }
+
+    function differences(a, b, path) {
+        const found = []
+        for (const key in a) {
+            const here = path + key
+            if (typeof a[key] === "object" && a[key] !== null && !Array.isArray(a[key])
+                    && key.endsWith("Part")) {
+                found.push(...differences(a[key], b[key], here + "."))
+            } else if (text(a[key]) !== text(b[key])) {
+                found.push(here)
+            }
+        }
+        return found
+    }
+
     function keptKey(props, doc) {
         if (!doc)
             return ""
@@ -189,9 +245,6 @@ TestCase {
         }
         const page = keptPages[key]
         asNew(page, props, doc)
-        const swipe = find(page, "dashPages")
-        if (swipe.count === page.pages.length && swipe.currentIndex !== page.pageIndex)
-            swipe.setCurrentIndex(page.pageIndex)
         return page
     }
 
