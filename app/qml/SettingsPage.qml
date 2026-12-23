@@ -35,7 +35,7 @@ Pane {
     property var seenVersions: ({})
 
     function sharedVendor(name) {
-        return j2534Devices.filter(d => d.vendorName === name).length > 1
+        return j2534Devices.filter(d => d.vendorName.toLowerCase() === name.toLowerCase()).length > 1
     }
 
     function pickedDevice(name) {
