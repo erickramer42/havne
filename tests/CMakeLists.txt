@@ -1497,6 +1497,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(LogTwoConsentStoresIsUsage
         "log|mock://x|f|--consent-store|a|--consent-store|b"
         "--consent-store takes one file")
+    app_cli_usage_says(TriageTwoPluginsIsUsage
+        "triage|mock://x|--plugin|a|--plugin|b" "--plugin takes one package")
     app_cli_usage_says(PluginsListAnOptionIsUsage "plugins|list|x|--fast"
         "unexpected '--fast'")
     app_cli_usage_says(PluginsCheckAnEmptyInterfaceIsUsage "plugins|check|x|--on|"

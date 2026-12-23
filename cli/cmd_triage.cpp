@@ -3,8 +3,11 @@
 
 #include "commands.h"
 #include "common.h"
+#include "plugins/plugin_lines.h"
 #include "profile_source.h"
+#include "recording_signals.h"
 #include "session_lines.h"
+#include "signals/signal_file_lines.h"
 
 #include "ecuio/core.h"
 #include "ecuio/plugin.h"
@@ -106,10 +109,19 @@ std::vector<cli::TriageExpected> expected_of(const ecuio_plugin_t* p)
 
 int run_triage(const TriageArgs& args)
 {
+    const char* uri = args.uri;
+    std::string opened;
     if (args.plugin != nullptr) {
-        const int rc = use_plugin(args.plugin, args.uri);
+        const int rc = use_plugin(args.plugin, uri);
         if (rc >= 0) {
             return rc;
+        }
+        std::string selected;
+        if (!cli::uri_profile(uri, &selected)) {
+            opened = cli::with_profile(
+                uri, cli::plugin_profile(plugin_info(g_plugin).id,
+                                         variant_of(g_plugin, 0).c_str()));
+            uri = opened.c_str();
         }
     }
     Output out;
@@ -120,7 +132,7 @@ int run_triage(const TriageArgs& args)
     }
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, args.uri, &session, &info)) {
+    if (!open_started(out, uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
     const uint32_t count = module_count(info);
@@ -187,7 +199,13 @@ int cmd_triage(int argc, char** argv)
             a.timeout_s = s;
         } else if (o == "--text") {
             a.text = true;
-        } else if (o == "--plugin" && i + 1 < argc) {
+        } else if (o == "--plugin") {
+            if (i + 1 >= argc || argv[i + 1][0] == '\0' ||
+                a.plugin != nullptr) {
+                std::fprintf(stderr, "havne-cli: --plugin takes one package\n");
+                usage(stderr);
+                return kExitUsage;
+            }
             a.plugin = argv[++i];
         } else if (o.rfind("--", 0) == 0 || a.uri != nullptr) {
             std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);

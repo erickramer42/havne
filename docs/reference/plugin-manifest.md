@@ -50,6 +50,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 - a data file's signals naming the manifest's ECUs, "extends" in a variant's first file only, a key once in each data file, a variant's merged signals passing every rule of a signal file (at most 1024, one signal file of at most 1 MiB written out)
 - everything signal-file.schema.json leaves to its loader
 - the conversation's ECUs each one of "ecus"
+- the expected modules each one of "ecus", given once
 - a service given once
 - a security level's ECU one of the conversation's, a level once for an ECU, and service 27 declared with the level's sub-function and the next
 - the code's file a binary file in a packed plugin's "files" or a file in the folder, at most 1 MiB, its SHA-256 the one stated, and a module the sandbox takes (one memory of a fixed size up to 16 pages, no import, no start function, the guest ABI's six exports)

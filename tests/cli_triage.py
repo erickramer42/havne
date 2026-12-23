@@ -93,6 +93,31 @@ def main():
             failed += 1
         else:
             print("ok    gap text")
+        code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
+                             "--timeout", "5")
+        sessions = [json.loads(l) for l in out.splitlines()
+                    if '"type":"session"' in l]
+        if code != 0 or [s["profile"] for s in sessions] != \
+                ["plugin.gaps.base"] or '"triage-gap"' not in out:
+            print(f"FAIL  one variant, no profile=: exit {code}, {out}, {err}")
+            failed += 1
+        else:
+            print("ok    one variant, no profile=: the plugin's set opens")
+        declaring = json.loads(json.dumps(EXPECTING_PLUGIN))
+        declaring["havne_plugin"] = 3
+        declaring["ecus"][0]["session"] = "extended"
+        declaring["publisher"] = {"name": "n", "contact": "c",
+                                  "license": "MIT", "terms": "t"}
+        pkg.write_text(json.dumps(declaring), "utf-8")
+        code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
+                             "--timeout", "5", uri=uri)
+        engine = engine_of(out)
+        if code != 0 or err or engine.get("state") != "answering" or \
+                engine.get("reasons"):
+            print(f"FAIL  declared session: exit {code}, {out}, {err}")
+            failed += 1
+        else:
+            print("ok    declared session: no consent applied, default session")
     for label, args, want in (
             ("bad timeout", ["mock://demo", "--timeout", "0"], 2),
             ("unknown option", ["mock://demo", "--nope"], 2),
