@@ -1,2 +1,0 @@
-### Changed
-- Tests only: the dashboard edit QML files keep one page per form and put it back as new between cases, keeping every check; the three files run about a sixth faster.
