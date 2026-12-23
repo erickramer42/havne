@@ -13,6 +13,8 @@
 
 #include "ecuio/core.h"
 
+#include <chrono>
+
 namespace cmd {
 
 // A test knob in milliseconds: the environment's value when it is 100
@@ -245,6 +247,14 @@ int ended_interrupted(Output& out, const char* where)
     l.ch('}');
     write_line(out, l);
     return ended(out, kExitFailed);
+}
+
+uint64_t utc_now_us()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
 }
 
 // trap: core/src/host_clock.cpp picks the clock; a platform added there is named here

@@ -31,12 +31,12 @@ struct JournalHold {
     std::string folder;
 };
 
+// trap: *t0_utc_us is read as ecuio_session_create returns, about a transport's t_us 0 (the end of its attach)
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false,
-                             const JournalHold& hold = {});
-// trap: read as ecuio_session_create returns, where a transport's t_us 0 is (the end of its attach)
-uint64_t session_t0_utc_us();
+                             const JournalHold& hold = {},
+                             uint64_t* t0_utc_us = nullptr);
 void say_unfinished_flashes(const ecuio_session_t* session);
 constexpr auto kNoticeWait = std::chrono::seconds(10);
 struct UnfinishedNotice {
@@ -56,7 +56,8 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
                                 bool start_first = false,
-                                const JournalHold& hold = {});
+                                const JournalHold& hold = {},
+                                uint64_t* t0_utc_us = nullptr);
 // -1, or the exit code of a refusal create_consented wrote on stderr
 int consent_refused_exit();
 // The consent a run applied (create_consented): the session line's
