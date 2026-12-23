@@ -79,10 +79,43 @@ static_assert(sizeof ECUIO_GUEST_EXPORTS / sizeof ECUIO_GUEST_EXPORTS[0] ==
                   ECUIO_GUEST_EXPORT_COUNT,
               "an export added to the guest ABI takes its place in the enum");
 
-constexpr int32_t ECUIO_GUEST_ABI_KEY = 2;
+constexpr int32_t ECUIO_GUEST_KEY_ABI = 2;
+
+enum ecuio_guest_key_export : uint32_t {
+    ECUIO_GUEST_KEY_EXPORT_KEY = ECUIO_GUEST_EXPORT_BUFFER + 1,
+    ECUIO_GUEST_KEY_EXPORT_COUNT
+};
+static_assert(ECUIO_GUEST_EXPORT_ABI == 0 && ECUIO_GUEST_EXPORT_BUFFER == 1,
+              "a key module's ecuio_abi and ecuio_buffer keep their places in "
+              "ECUIO_GUEST_EXPORTS, so the bind calls both by one index");
+
 constexpr ecuio_wasm::wanted_export ECUIO_GUEST_KEY_EXPORTS[] = {
-    {"ecuio_abi", ":i"}, {"ecuio_buffer", ":i"}, {"key", "ii:i"}};
-constexpr size_t ECUIO_GUEST_KEY_EXPORT_COUNT =
-    sizeof ECUIO_GUEST_KEY_EXPORTS / sizeof ECUIO_GUEST_KEY_EXPORTS[0];
+    {"ecuio_abi", ":i"},
+    {"ecuio_buffer", ":i"},
+    {"key", "ii:i"},
+};
+static_assert(sizeof ECUIO_GUEST_KEY_EXPORTS /
+                      sizeof ECUIO_GUEST_KEY_EXPORTS[0] ==
+                  ECUIO_GUEST_KEY_EXPORT_COUNT,
+              "an export added to the key ABI takes its place in the enum");
+
+inline bool ecuio_guest_is_key_module(const uint8_t* bytes, size_t n)
+{
+    return ecuio_wasm::exports_name(bytes, n, "key") &&
+           !ecuio_wasm::exports_name(bytes, n, "begin");
+}
+
+struct ecuio_guest_export_list {
+    const ecuio_wasm::wanted_export* wants;
+    size_t count;
+};
+
+inline ecuio_guest_export_list ecuio_guest_exports_of(bool key_module)
+{
+    if (key_module) {
+        return {ECUIO_GUEST_KEY_EXPORTS, ECUIO_GUEST_KEY_EXPORT_COUNT};
+    }
+    return {ECUIO_GUEST_EXPORTS, ECUIO_GUEST_EXPORT_COUNT};
+}
 
 #endif /* ECUIO_GUEST_ABI_H */

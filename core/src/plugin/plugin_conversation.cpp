@@ -450,7 +450,7 @@ void loader::read_code(const Value& code, conversation& c)
                "the conversation's code needs \"file\": the module's path in "
                "the package");
     const Value* sha = code.find("sha256");
-    const bool fills = c.abi == 2 && !packed();
+    const bool fills = c.key_module && !packed();
     if (sha == nullptr && !fills) {
         refuse(code, "the conversation's code needs \"sha256\": the module's, "
                      "64 hex digits");
@@ -484,11 +484,11 @@ void loader::read_code(const Value& code, conversation& c)
         refuse(*sha, name + " has SHA-256 " + have +
                          ", and the manifest says " + want);
     }
-    const bool key = c.abi == 2;
+    c.key_module = c.key_module ||
+                   ecuio_guest_is_key_module(c.code.data(), c.code.size());
+    const ecuio_guest_export_list wants = ecuio_guest_exports_of(c.key_module);
     const ecuio_wasm::check_result check = ecuio_wasm::check_module(
-        c.code.data(), c.code.size(),
-        key ? ECUIO_GUEST_KEY_EXPORTS : ECUIO_GUEST_EXPORTS,
-        key ? ECUIO_GUEST_KEY_EXPORT_COUNT : ECUIO_GUEST_EXPORT_COUNT);
+        c.code.data(), c.code.size(), wants.wants, wants.count);
     if (!check.ok) {
         refuse(file, name + " isn't a module this Havne runs: " +
                          printable(check.why));
@@ -504,7 +504,7 @@ void loader::read_conversation4(const Value& root, ecuio_plugin& p)
     expect(*conv, Type::object, "\"conversation\"");
     only_keys(*conv, {"code", "budget", "security"}, "a format 4 conversation");
     std::unique_ptr<conversation> c(new conversation());
-    c->abi = 2;
+    c->key_module = true;
     c->ecus.push_back(target_);
     if (const Value* budget = conv->find("budget")) {
         c->budget = static_cast<uint32_t>(whole_of(

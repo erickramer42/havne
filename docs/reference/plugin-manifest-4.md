@@ -64,7 +64,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 
 ## code
 
-**Code.** The key module: a WebAssembly file of at most 1 MiB with the exports ecuio_abi, ecuio_buffer and key. A packed plugin states the SHA-256 of its bytes. A folder may leave it out: core takes the file's own and hashes the manifest as if it were written last in this object, which is what a packed copy of the folder carries, so the two have one fingerprint.
+**Code.** The key module: a WebAssembly file of at most 1 MiB with the exports ecuio_abi, ecuio_buffer and key. A packed plugin states the SHA-256 of its bytes. A folder may leave it out: core takes the file's own.
 
 - `file`: [path](plugin-manifest.md#path), required. The module's path: a binary file of a packed plugin's "files", or a file in the folder.
 - `sha256` (SHA-256): string (pattern `^[0-9a-f]{64}$`). The SHA-256 of the module's bytes, 64 hex digits in lower case. Required in a packed plugin.

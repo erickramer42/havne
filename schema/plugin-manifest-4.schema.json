@@ -127,7 +127,7 @@
     },
     "code": {
       "title": "Code",
-      "description": "The key module: a WebAssembly file of at most 1 MiB with the exports ecuio_abi, ecuio_buffer and key. A packed plugin states the SHA-256 of its bytes. A folder may leave it out: core takes the file's own and hashes the manifest as if it were written last in this object, which is what a packed copy of the folder carries, so the two have one fingerprint.",
+      "description": "The key module: a WebAssembly file of at most 1 MiB with the exports ecuio_abi, ecuio_buffer and key. A packed plugin states the SHA-256 of its bytes. A folder may leave it out: core takes the file's own.",
       "type": "object",
       "required": ["file"],
       "properties": {
