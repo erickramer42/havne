@@ -215,6 +215,8 @@ uint64_t ecuio_clock_us(void);
  * It never decreases, so a rise between two reads is a sleep between
  * them; 0 where the platform can't say. Any thread. */
 uint64_t ecuio_clock_slept_us(void);
+// trap: ecuio_clock_us's clock as static text, any thread: CLOCK_BOOTTIME, QueryPerformanceCounter, CLOCK_MONOTONIC_RAW or steady_clock
+const char* ecuio_clock_name(void);
 
 /* out: 32 bytes; NULL out, or NULL bytes with a length: NULL_ARGUMENT */
 ecuio_status_t ecuio_sha256_digest(const uint8_t* bytes, size_t length,
