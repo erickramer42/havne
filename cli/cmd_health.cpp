@@ -25,14 +25,6 @@ namespace {
 
 // ---- health (ADR-0054) ----
 
-// Microseconds since 1970 UTC: the report's time, the CLI's to give
-uint64_t utc_now_us()
-{
-    const auto since = std::chrono::system_clock::now().time_since_epoch();
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(since).count());
-}
-
 uint64_t health_quiet_us()
 {
 #ifdef HAVNE_CLI_TEST_SEAMS
