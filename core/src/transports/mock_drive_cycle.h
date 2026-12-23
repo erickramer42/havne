@@ -705,7 +705,8 @@ private:
 
     void update_knock()
     {
-        const float chance = fuel_cut ? 0.0f : knock_chance_per_fueled_tick(boost_kpa, iat_c);
+        const float chance =
+            fuel_cut ? 0.0f : knock_chance_per_fueled_tick(boost_kpa, iat_c);
         if (tick_noise(tick, 51) > 1.0f - 2.0f * chance) {
             const float size = 0.5f * (1.0f + tick_noise(tick, 52));
             knock_retard_deg =
