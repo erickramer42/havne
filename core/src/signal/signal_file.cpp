@@ -213,7 +213,8 @@ void take_base(const parts& in, const ecuio_signal_set_t* base,
                 const auto run = std::make_pair(d.table_first, d.table_count);
                 const auto at = runs.find(run);
                 if (at == runs.end()) {
-                    const ecuio_enum_entry_t* from = base->enums + d.table_first;
+                    const ecuio_enum_entry_t* from =
+                        base->enums + d.table_first;
                     runs[run] = static_cast<uint16_t>(f.enums.size());
                     f.enums.insert(f.enums.end(), from, from + d.table_count);
                 }

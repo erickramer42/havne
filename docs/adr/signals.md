@@ -150,7 +150,7 @@ enum table, so no ABI value is added. PIDs 03 (a status for each of two fuel sys
 value in J1979's words, cut to the 27-byte label; 1E gives the power take-off (A0); 13 and 1D give one yes-or-no
 def a sensor, named by bank and sensor (`O2 B1S2 Present (4 banks)`), since 256 labels a PID would be written into
 every recording. A value J1979 reserves has no label, and a UI shows its number. A file that `extends` obd2 takes
-the base's labels with its defs. The wording is Wikipedia's "OBD-II PIDs" article (its Service 01 table and its
+the base's labels with its defs, and a freeze frame asks number defs only. The wording is Wikipedia's "OBD-II PIDs" article (its Service 01 table and its
 enumerated PIDs 03, 12, 1C and 51). Needing a public source before they ship: the bits of 5F, 65, 7D, 7E, A9 and
 C8, which no public table names (they stay undecoded, as 69-7F and 81-C7 stay complex), and the second data byte
 of PIDs 06-09 for banks 3 and 4, which that article gives as one byte (`ECUIO_OBD2_PID_BYTES` says 1).

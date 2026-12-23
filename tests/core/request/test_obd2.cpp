@@ -66,8 +66,7 @@ std::vector<PidRow> load_table(std::string* why)
 
 bool shown_as_text(unsigned pid)
 {
-    for (const unsigned p :
-         {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u}) {
+    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u}) {
         if (p == pid) {
             return true;
         }
@@ -156,7 +155,8 @@ protected:
             ASSERT_GE(d.start_byte, 2u);
             if (d.kind == ECUIO_VALUE_ENUM) {
                 EXPECT_TRUE(shown_as_text(pid)) << "no row says it is text";
-                EXPECT_LE(d.start_byte - 2u + (d.byte_length != 0 ? d.byte_length : 1u),
+                EXPECT_LE(d.start_byte - 2u +
+                              (d.byte_length != 0 ? d.byte_length : 1u),
                           bytes_of(pid))
                     << "inside the PID's data";
                 continue;

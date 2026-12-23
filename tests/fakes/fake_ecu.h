@@ -155,10 +155,12 @@ constexpr uint8_t kPid4DMilMin[2] = {0x00, 0x3C};
 constexpr uint8_t kPid4EClearMin[2] = {0x0B, 0xB8};
 
 constexpr uint8_t kFreezeDtc[2] = {0x03, 0x01};
+constexpr uint8_t kFreeze03FuelSystems[2] = {0x02, 0x00};
 constexpr uint8_t kFreeze04Load = 0xB3;
 constexpr uint8_t kFreeze05Coolant = 130;
 constexpr uint8_t kFreeze0CRpm[2] = {0x2E, 0xE0};
 constexpr uint8_t kFreeze0DSpeed = 80;
+constexpr uint8_t kFreeze13Sensors = 0x33;
 
 struct Diagnostics {
     std::atomic<bool> cleared{false};
@@ -412,8 +414,8 @@ inline bool supports_freeze_pid(unsigned pid)
     if (diagnostics().cleared) {
         return pid == 0x02;
     }
-    return pid == 0x02 || pid == 0x04 || pid == 0x05 || pid == 0x0C ||
-           pid == 0x0D;
+    return pid == 0x02 || pid == 0x03 || pid == 0x04 || pid == 0x05 ||
+           pid == 0x0C || pid == 0x0D || pid == 0x13;
 }
 
 inline void put_dtcs(uint8_t sid_pr, const uint8_t* dtcs, size_t n,
@@ -549,6 +551,9 @@ inline bool answer(const unsigned char* req, size_t req_len,
         case 0x02:
             put(cleared ? none : kFreezeDtc, 2);
             break;
+        case 0x03:
+            put(kFreeze03FuelSystems, 2);
+            break;
         case 0x04:
             put(&kFreeze04Load, 1);
             break;
@@ -560,6 +565,9 @@ inline bool answer(const unsigned char* req, size_t req_len,
             break;
         case 0x0D:
             put(&kFreeze0DSpeed, 1);
+            break;
+        case 0x13:
+            put(&kFreeze13Sensors, 1);
             break;
         default:
             return false;

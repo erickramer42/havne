@@ -28,7 +28,7 @@ ecuio_engine_diag_def(const ecuio_request_engine* e, uint8_t pid,
     for (uint32_t i = from; i < set->count; ++i) {
         const ecuio_signal_def_t& d = set->defs[i];
         if (d.mux_offset == 0 && d.mux_length == 2 &&
-            d.mux_key == (0x4100u | pid)) {
+            d.mux_key == (0x4100u | pid) && d.kind != ECUIO_VALUE_ENUM) {
             return &d;
         }
     }
