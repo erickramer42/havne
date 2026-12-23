@@ -496,7 +496,7 @@ if(TARGET havne-cli)
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-replay.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
-            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x5)
         app_cli_golden(DidsReadsTheMock dids-mock.jsonl
             -- $<TARGET_FILE:havne-cli> dids mock://golden 1234 F195 F186 --ecu 7E8)
         app_cli_golden(DidsReadsTheMock dids-mock-refused.jsonl
@@ -595,8 +595,12 @@ if(TARGET havne-cli)
             add_test(NAME CliDidsRunTest.AReadPeriodOverOneSecondPaces
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} slow
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
+            add_test(NAME CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} named
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
-                CliDidsRunTest.AReadPeriodOverOneSecondPaces PROPERTIES TIMEOUT 60)
+                CliDidsRunTest.AReadPeriodOverOneSecondPaces
+                CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot PROPERTIES TIMEOUT 60)
         endif()
         if(WIN32)
             add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed

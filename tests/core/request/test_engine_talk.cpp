@@ -54,6 +54,37 @@ TEST(EngineTalkTest, A27IsTakenOnlyAsASeedOrAKey)
         << "even, and another seed's";
     EXPECT_FALSE(refused({0x27, 0x02}, 2, as_key, 0, 1000, 0))
         << "its length is the ECU's to judge";
+    {
+        static ecuio_request_engine e;
+        Ecu ecu;
+        int64_t now = 0;
+        entered(&e, &ecu, &now);
+        e.gap_us = 800 * kMs;
+        const int64_t window = 500 * kMs;
+        seeded(&e, &ecu, &now, 0x03, window);
+        const int64_t until = e.chans[0].key.until_us;
+        ASSERT_GE(e.chans[0].next_send_us, until)
+            << "the floor past the window";
+        ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
+        EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), key_for(0x03));
+        EXPECT_LT(now, until);
+        EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+        EXPECT_EQ(ecu.security.unlocked, 0x03);
+    }
+    {
+        static ecuio_request_engine e;
+        Ecu ecu;
+        int64_t now = 0;
+        entered(&e, &ecu, &now);
+        e.gap_us = 800 * kMs;
+        seeded(&e, &ecu, &now, 0x03, 500 * kMs);
+        ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
+        now = e.chans[0].key.until_us;
+        ASSERT_GT(e.chans[0].next_send_us, now) << "the floor past the window";
+        EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
+        EXPECT_EQ(taken(&e), ecuio_talk_end::lapsed);
+    }
 }
 
 TEST(EngineTalkTest, ARequestPastTheTransportsBoundIsTooLong)
@@ -84,61 +115,6 @@ TEST(EngineTalkTest, ARequestPastTheTransportsBoundIsTooLong)
     EXPECT_EQ(ECUIO_ENGINE_PDU_MAX, 60u);
     EXPECT_EQ(offer(&e, {0x22, 0xD3, 0x01}, 3, 1), ecuio_talk_offer::refused)
         << "a channel the engine lacks";
-}
-
-TEST(EngineTalkTest, ADueKeyPassesItsChannelsFloor)
-{
-    static ecuio_request_engine e;
-    Ecu ecu;
-    int64_t now = 0;
-    entered(&e, &ecu, &now);
-    e.gap_us = 800 * kMs;
-    const int64_t window = 500 * kMs;
-    seeded(&e, &ecu, &now, 0x03, window);
-    const int64_t until = e.chans[0].key.until_us;
-    ASSERT_GE(e.chans[0].next_send_us, until) << "the floor past the window";
-    ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
-    EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), key_for(0x03));
-    EXPECT_LT(now, until);
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(ecu.security.unlocked, 0x03);
-}
-
-TEST(EngineTalkTest, AKeyPastItsWindowLapsesBehindItsChannelsFloor)
-{
-    static ecuio_request_engine e;
-    Ecu ecu;
-    int64_t now = 0;
-    entered(&e, &ecu, &now);
-    e.gap_us = 800 * kMs;
-    seeded(&e, &ecu, &now, 0x03, 500 * kMs);
-    ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
-    now = e.chans[0].key.until_us;
-    ASSERT_GT(e.chans[0].next_send_us, now) << "the floor past the window";
-    EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
-    EXPECT_EQ(taken(&e), ecuio_talk_end::lapsed);
-}
-
-TEST(EngineTalkTest, AnOfferedTalkIsSomethingToSend)
-{
-    static ecuio_request_engine e;
-    engine(&e, 0);
-    int64_t now = 5 * ECUIO_ENGINE_GAP_US;
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), INT64_MAX)
-        << "a channel with nothing to ask";
-    EXPECT_FALSE(ecuio_engine_once_waiting(e.chans[0]));
-    const Bytes talk = {0x22, 0xD3, 0x01};
-    ASSERT_EQ(offer(&e, talk, 3), ecuio_talk_offer::taken);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0)
-        << "a worker waiting on the next event wakes for it";
-    EXPECT_TRUE(ecuio_engine_once_waiting(e.chans[0]));
-    const int32_t r = ecuio_engine_due(&e, 0, now);
-    ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
-    EXPECT_TRUE(ecuio_engine_once_waiting(e.chans[0])) << "taken, not yet sent";
-    ecuio_engine_sent(&e, 0, r, true, now);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), ECUIO_ENGINE_WAIT_US)
-        << "then its wait";
 }
 
 TEST(EngineTalkTest, AClearWaitsP2StarAndTheReadAfterItItsOwnWait)
@@ -181,4 +157,24 @@ TEST(EngineTalkTest, ATalkWaitsExactlyTheTimeItAsksFor)
     ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
     ecuio_engine_sent(&e, 0, r, true, now);
     EXPECT_EQ(e.chans[0].deadline_us - now, 300 * kMs);
+    {
+        static ecuio_request_engine e;
+        engine(&e, 0);
+        int64_t now = 5 * ECUIO_ENGINE_GAP_US;
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), INT64_MAX)
+            << "a channel with nothing to ask";
+        EXPECT_FALSE(ecuio_engine_once_waiting(e.chans[0]));
+        const Bytes talk = {0x22, 0xD3, 0x01};
+        ASSERT_EQ(offer(&e, talk, 3), ecuio_talk_offer::taken);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0)
+            << "a worker waiting on the next event wakes for it";
+        EXPECT_TRUE(ecuio_engine_once_waiting(e.chans[0]));
+        const int32_t r = ecuio_engine_due(&e, 0, now);
+        ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
+        EXPECT_TRUE(ecuio_engine_once_waiting(e.chans[0]))
+            << "taken, not yet sent";
+        ecuio_engine_sent(&e, 0, r, true, now);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), ECUIO_ENGINE_WAIT_US)
+            << "then its wait";
+    }
 }

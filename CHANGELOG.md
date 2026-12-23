@@ -71,6 +71,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 
 ### Changed
 
+- The page menu takes its form from the window's height: an icon rail that widens to show the names on a desktop or tablet, icon and label tabs on an upright phone, and a drawer from a menu button in the header on a phone on its side or a short window, so Dash and the drive view keep the whole height.
 - A flake waiver in `scripts/known-flakes.txt` carries a 7-day expiry, and an expired one fails the ctest step.
 - A follow-up workflow reruns the failed jobs of a finished CI run when GitHub cancels a macOS or iOS job before a runner takes it, up to the third attempt.
 - Coverage on `main` splits its ctest cases across three runners, so the slowest leg shortens.
@@ -167,6 +168,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - A recover of a restore-only plan (one with no image of its own) asks which copy or file to write back, with nothing preselected, instead of refusing with "this plan carries no image".
 - A recover refused because another plugin or plan began the journal says how to go on: import that plugin (or use that plan), then Recover again; the refusal's own words stay as the cause.
 - Settings shows the address Connect will use, and a test-DLL address (the fake J2534 DLL by its file name) is no longer kept as the saved connection.
+- `havne-cli dids` and `enhanced-codes` with `--ecu` now address a module the URI does not name, as `?did=` does, instead of saying no module answers at that ID and sending nothing. A module that still does not answer ends with exit 2 and "no module answers at 0x...".
 - With no vehicle picked, Settings says a plain adapter connects on obd2 without a plugin profile, so Restore and Flash are not offered.
 - A flash's Cancel and the line that says it stops cleanly are gone once the first erase was sent, through the close; the progress, Cancel and result stay above the warnings, which scroll in a box of their own and clear when the run ends.
 - A held flash's words in the band no longer repeat core's "a flash of this module didn't finish"; an end's words follow its head after a full stop, not a second colon.

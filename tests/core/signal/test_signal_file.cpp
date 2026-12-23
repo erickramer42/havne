@@ -189,28 +189,6 @@ TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
     EXPECT_NE(refusal("\xEF\xBB\xBF{}").find("line 1"), std::string::npos) << "a BOM";
 }
 
-TEST(SignalFileTest, NullsAndTheLoadersBounds)
-{
-    ecuio_signal_file_t* f = nullptr;
-    EXPECT_EQ(ecuio_signal_file_load("{}", 2, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_file_load(nullptr, 2, &f), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(f, nullptr);
-    EXPECT_EQ(ecuio_signal_file_load(nullptr, 0, &f), ECUIO_ERR_INVALID_ARGUMENT)
-        << "no bytes is an empty file";
-    EXPECT_EQ(ecuio_signal_file_set(nullptr), nullptr);
-    EXPECT_STREQ(ecuio_signal_file_name(nullptr), "");
-    EXPECT_STREQ(ecuio_signal_file_profile(nullptr), "");
-    ecuio_signal_file_free(nullptr);
-
-    std::string big = one(kNumber);
-    big.insert(big.size() - 1, ",\"x-pad\":\"" +
-                                   std::string(ECUIO_SIGNAL_FILE_MAX_BYTES, ' ') + "\"");
-    EXPECT_FALSE(refusal(big).empty()) << "past 1 MiB";
-    File g = load(one(R"({"key":"a","name":"A","notes":"n","x-tool":{"any":[1,2]},)"
-                      R"("read":{"service":"22","number":"D100"},"field":{"byte":0}})"));
-    EXPECT_NE(g, nullptr) << ecuio_last_error_detail();
-}
-
 std::string car_file(unsigned n)
 {
     std::string s;
@@ -325,4 +303,29 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
     EXPECT_FALSE(
         set_refusal(padded_to(whole, ECUIO_SIGNAL_SET_MAX_BYTES + size_t{1}))
             .empty());
+    {
+        ecuio_signal_file_t* f = nullptr;
+        EXPECT_EQ(ecuio_signal_file_load("{}", 2, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_signal_file_load(nullptr, 2, &f),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(f, nullptr);
+        EXPECT_EQ(ecuio_signal_file_load(nullptr, 0, &f),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << "no bytes is an empty file";
+        EXPECT_EQ(ecuio_signal_file_set(nullptr), nullptr);
+        EXPECT_STREQ(ecuio_signal_file_name(nullptr), "");
+        EXPECT_STREQ(ecuio_signal_file_profile(nullptr), "");
+        ecuio_signal_file_free(nullptr);
+
+        std::string big = one(kNumber);
+        big.insert(big.size() - 1,
+                   ",\"x-pad\":\"" +
+                       std::string(ECUIO_SIGNAL_FILE_MAX_BYTES, ' ') + "\"");
+        EXPECT_FALSE(refusal(big).empty()) << "past 1 MiB";
+        File g = load(one(
+            R"({"key":"a","name":"A","notes":"n","x-tool":{"any":[1,2]},)"
+            R"("read":{"service":"22","number":"D100"},"field":{"byte":0}})"));
+        EXPECT_NE(g, nullptr) << ecuio_last_error_detail();
+    }
 }

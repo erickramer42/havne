@@ -104,44 +104,6 @@ TEST(RequestQuietTest, AModuleWithNoRowsAsksAnotherServiceAtItsNextStep)
     }
 }
 
-TEST(RequestQuietTest, QuietModulesBelowTheLiveOnesAreAskedInTurn)
-{
-    {
-        SCOPED_TRACE("a rowless module past its steps holds no one back");
-        auto a = adapter(3);
-        dids(&a->e, 0, 4);
-        dids(&a->e, 1, 4, 0x80);
-        a->exchange_us = 30 * kMs;
-        a->ecus = [](uint32_t c, const Bytes& q) {
-            return c == 0 ? answer(q) : Bytes{};
-        };
-        ecuio_engine_identify(&a->e);
-        a->until(60000 * kMs);
-        EXPECT_EQ(times_of(*a, 2).size(), 2u + 4u);
-        EXPECT_GE(asked_between(*a, 1, 30000 * kMs, 60000 * kMs), 5u);
-    }
-    {
-        SCOPED_TRACE("quiet modules below the live ones are asked in turn");
-        auto a = adapter(18);
-        for (uint32_t c = 0; c < 18; ++c) {
-            dids(&a->e, c, 4);
-        }
-        a->exchange_us = 30 * kMs;
-        a->ecus = [](uint32_t c, const Bytes& q) {
-            return (c >= 4 && c < 8) ? answer(q) : Bytes{};
-        };
-        a->until(70000 * kMs);
-        for (uint32_t c = 0; c < 18; ++c) {
-            if (c >= 4 && c < 8) {
-                continue;
-            }
-            const Late l = late_of(times_of(*a, c), 15000 * kMs);
-            EXPECT_GE(l.asks, 5u) << "channel " << c;
-            EXPECT_LE(l.worst, 9500 * kMs) << "channel " << c;
-        }
-    }
-}
-
 TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
 {
     const auto run = [](bool session) {
@@ -190,6 +152,42 @@ TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
         last = s.at_us;
     }
     EXPECT_GE(keeps, 1);
+    {
+        {
+            SCOPED_TRACE("a rowless module past its steps holds no one back");
+            auto a = adapter(3);
+            dids(&a->e, 0, 4);
+            dids(&a->e, 1, 4, 0x80);
+            a->exchange_us = 30 * kMs;
+            a->ecus = [](uint32_t c, const Bytes& q) {
+                return c == 0 ? answer(q) : Bytes{};
+            };
+            ecuio_engine_identify(&a->e);
+            a->until(60000 * kMs);
+            EXPECT_EQ(times_of(*a, 2).size(), 2u + 4u);
+            EXPECT_GE(asked_between(*a, 1, 30000 * kMs, 60000 * kMs), 5u);
+        }
+        {
+            SCOPED_TRACE("quiet modules below the live ones are asked in turn");
+            auto a = adapter(18);
+            for (uint32_t c = 0; c < 18; ++c) {
+                dids(&a->e, c, 4);
+            }
+            a->exchange_us = 30 * kMs;
+            a->ecus = [](uint32_t c, const Bytes& q) {
+                return (c >= 4 && c < 8) ? answer(q) : Bytes{};
+            };
+            a->until(70000 * kMs);
+            for (uint32_t c = 0; c < 18; ++c) {
+                if (c >= 4 && c < 8) {
+                    continue;
+                }
+                const Late l = late_of(times_of(*a, c), 15000 * kMs);
+                EXPECT_GE(l.asks, 5u) << "channel " << c;
+                EXPECT_LE(l.worst, 9500 * kMs) << "channel " << c;
+            }
+        }
+    }
 }
 
 TEST(RequestQuietTest, AWaitSentBeforeARescanCountsTowardNoRun)
