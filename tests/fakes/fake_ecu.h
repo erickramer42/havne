@@ -156,6 +156,7 @@ constexpr uint8_t kFreeze0DSpeed = 80;
 struct Diagnostics {
     std::atomic<bool> cleared{false};
     std::atomic<bool> module_cleared{false};
+    std::atomic<unsigned> code_reads{0};
     std::atomic<unsigned> clears{0};
     std::atomic<int> clear_nrc{0};
     std::atomic<bool> engine_off{false};
@@ -173,6 +174,7 @@ inline void reset_diagnostics()
     Diagnostics& d = diagnostics();
     d.cleared = false;
     d.module_cleared = false;
+    d.code_reads = 0;
     d.clears = 0;
     d.clear_nrc = 0;
     d.engine_off = false;
@@ -219,7 +221,8 @@ enum class CodesMode : int {
     extended,
     many,
     no_count,
-    silent
+    silent,
+    caused
 };
 
 inline std::atomic<int>& module_codes_mode()
@@ -230,9 +233,10 @@ inline std::atomic<int>& module_codes_mode()
 
 inline CodesMode codes_mode_of(const char* text)
 {
-    static const char* const kNames[] = {
-        "", "refused", "none", "extended", "many", "no-count", "silent"};
-    for (int i = 1; i < 7; ++i) {
+    static const char* const kNames[] = {"",         "refused", "none",
+                                         "extended", "many",    "no-count",
+                                         "silent",   "caused"};
+    for (int i = 1; i < 8; ++i) {
         if (std::strcmp(text, kNames[i]) == 0) {
             return static_cast<CodesMode>(i);
         }
@@ -287,7 +291,8 @@ inline bool answer_codes(const unsigned char* req, size_t req_len,
         for (uint32_t i = 0; i < 200; ++i) {
             put(0x010000 + i, 0x08);
         }
-    } else if (mode != CodesMode::none && !diagnostics().module_cleared) {
+    } else if (mode != CodesMode::none && !diagnostics().module_cleared &&
+               (mode != CodesMode::caused || diagnostics().code_reads++ > 0)) {
         for (const ModuleCode& c : kModuleCodes) {
             put(c.code, c.status);
         }

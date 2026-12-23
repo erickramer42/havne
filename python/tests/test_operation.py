@@ -81,7 +81,7 @@ RUNS = [
 
 @pytest.mark.parametrize("what, start, checks, cleared", RUNS, ids=[r[0] for r in RUNS])
 def test_a_run_writes_every_sector(kit, what, start, checks, cleared):
-    with fake(kit) as s:
+    with fake(kit, ECUIO_FAKE_MODULE_CODES="caused") as s:
         op = start(s, kit)
         run = op.wait(60)
         assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
