@@ -49,6 +49,8 @@ public:
             status_ = ecuio_session_start(s_);
         }
     }
+    // trap: close joins the worker before replies, a member, is destroyed
+    ~Session() { (void)ecuio_session_close(s_); }
     ecuio_status_t start() { return ecuio_session_start(s_); }
     Replies replies{vcan_bus::kReply, true};
 };

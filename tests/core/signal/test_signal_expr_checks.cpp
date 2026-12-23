@@ -178,45 +178,6 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
     EXPECT_GT(refused, 1000u);
 }
 
-TEST(SignalExprTest, TwoThreadsCheckOneFileAtOnce)
-{
-    File f = load(file_of(2, {computed("e", "a + 1"), computed("e1", "e * 2")},
-                          "\"extends\":\"obd2\","));
-    ASSERT_TRUE(f) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const Checked ok = check(f.get(), "e", "max(a, obd2.rpm) + b");
-    const Checked circle = check(f.get(), "e", "e1 + 1");
-    ASSERT_EQ(ok.status, ECUIO_OK) << ok.detail;
-    std::atomic<int> wrong{0};
-    const auto run = [&] {
-        for (int i = 0; i < 300; ++i) {
-            const Checked a = check(f.get(), "e", "max(a, obd2.rpm) + b");
-            const Checked b = check(f.get(), "e", "e1 + 1");
-            if (std::memcmp(&a.out, &ok.out, sizeof ok.out) != 0 ||
-                b.detail != circle.detail || b.out.at != circle.out.at) {
-                ++wrong;
-            }
-            const ecuio_signal_def_t& d = set->defs[i % set->count];
-            char name[ECUIO_EXPR_REF_LEN];
-            const ecuio_status_t st =
-                ecuio_signal_file_expr_ref(f.get(), &d, name, sizeof name);
-            if (st == ECUIO_OK && (d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0 &&
-                d.kind != ECUIO_VALUE_TEXT && d.kind != ECUIO_VALUE_HEX) {
-                const Checked c = check(f.get(), nullptr, name);
-                if (c.status != ECUIO_OK ||
-                    c.out.program.input_ids[0] != d.id) {
-                    ++wrong;
-                }
-            }
-        }
-    };
-    std::thread one(run);
-    std::thread two(run);
-    one.join();
-    two.join();
-    EXPECT_EQ(wrong.load(), 0);
-}
-
 TEST(SignalExprTest, AKeyStartingWithADigitIsNoNameInAnExpression)
 {
     const char* const head = "\"extends\":\"obd2\",";
@@ -273,6 +234,45 @@ TEST(SignalExprTest, AKeyStartingWithADigitIsNoNameInAnExpression)
     EXPECT_EQ(ref_of(alone.get(), ecuio_signal_file_find(alone.get(), "2nd")),
               "!'Second' has no name in an expression: its key '2nd' starts "
               "with a digit, which an expression reads as a number");
+    {
+        File f =
+            load(file_of(2, {computed("e", "a + 1"), computed("e1", "e * 2")},
+                         "\"extends\":\"obd2\","));
+        ASSERT_TRUE(f) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        const Checked ok = check(f.get(), "e", "max(a, obd2.rpm) + b");
+        const Checked circle = check(f.get(), "e", "e1 + 1");
+        ASSERT_EQ(ok.status, ECUIO_OK) << ok.detail;
+        std::atomic<int> wrong{0};
+        const auto run = [&] {
+            for (int i = 0; i < 300; ++i) {
+                const Checked a = check(f.get(), "e", "max(a, obd2.rpm) + b");
+                const Checked b = check(f.get(), "e", "e1 + 1");
+                if (std::memcmp(&a.out, &ok.out, sizeof ok.out) != 0 ||
+                    b.detail != circle.detail || b.out.at != circle.out.at) {
+                    ++wrong;
+                }
+                const ecuio_signal_def_t& d = set->defs[i % set->count];
+                char name[ECUIO_EXPR_REF_LEN];
+                const ecuio_status_t st =
+                    ecuio_signal_file_expr_ref(f.get(), &d, name, sizeof name);
+                if (st == ECUIO_OK &&
+                    (d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0 &&
+                    d.kind != ECUIO_VALUE_TEXT && d.kind != ECUIO_VALUE_HEX) {
+                    const Checked c = check(f.get(), nullptr, name);
+                    if (c.status != ECUIO_OK ||
+                        c.out.program.input_ids[0] != d.id) {
+                        ++wrong;
+                    }
+                }
+            }
+        };
+        std::thread one(run);
+        std::thread two(run);
+        one.join();
+        two.join();
+        EXPECT_EQ(wrong.load(), 0);
+    }
 }
 
 TEST(SignalExprTest, AnAgeBoundOnAStandInIsWordedByTheNameItIsReadBy)

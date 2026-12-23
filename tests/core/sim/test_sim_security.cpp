@@ -151,11 +151,6 @@ CASE_ROW(key_seed, a_key_wrong_in_any_one_byte_is_refused, no_fixture)
     }
 }
 
-TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
-{
-    CASE_ROWS_RUN(key_seed);
-}
-
 CASE_ROW(header_judges,
          the_third_wrong_key_locks_and_the_delay_refuses_everything, e)
 {
@@ -295,11 +290,6 @@ CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
     EXPECT_EQ(n.ask(key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
-TEST(SimSecurityTest, TheHeaderJudgesEachSeedKeyAndCount)
-{
-    CASE_ROWS_RUN(header_judges);
-}
-
 CASE_ROWS(session_entered, Node);
 
 CASE_ROW(session_entered, the_gated_did_follows_the_session_and_the_unlock, n)
@@ -371,11 +361,6 @@ CASE_ROW(session_entered, a_session_left_keeps_the_count_and_the_delay, n)
     n.ask({0x27, 0x01});
     EXPECT_EQ(n.ask(Ecu::wrong_key_for(0x01)), kNrc36)
         << "the count is the ECU's, not the session's";
-}
-
-TEST(SimSecurityTest, EverySessionEnteredOrLeftLocksIt)
-{
-    CASE_ROWS_RUN(session_entered);
 }
 
 struct Unbound {
@@ -455,9 +440,18 @@ CASE_ROW(unbound_sim, a_sim_is_made_strict_by_its_test_switch, no_fixture)
         << "and off again";
 }
 
-TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
+TEST(SimSecurityTest, TheHeaderJudgesEachSeedKeyAndCount)
 {
-    CASE_ROWS_RUN(unbound_sim);
+    CASE_ROWS_RUN(header_judges);
+    {
+        CASE_ROWS_RUN(unbound_sim);
+    }
+    {
+        CASE_ROWS_RUN(session_entered);
+    }
+    {
+        CASE_ROWS_RUN(key_seed);
+    }
 }
 
 struct Fakes {
