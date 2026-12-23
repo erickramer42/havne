@@ -221,8 +221,9 @@ A release holds every merge from its start to its final tag. While the repositor
 fails with `merge freeze: <value>`. Every merge path waits on that required check (the dispatcher,
 armed auto-merge, a hand merge), so none merges. Unset, the step passes. A push to `main` is
 untouched: only `pull_request` and `merge_group` runs read the variable, and a pull request with the
-`release` label skips the step, so a fix to the release itself can merge during the freeze: label it before its push (a label added later takes effect at the next push). The release skill sets it at the release
-start (`gh variable set MERGE_FREEZE --body v<version>`) and prints the unset for after the final
+`release` label skips the step, so a fix to the release itself can merge during the freeze: label it
+before its push (a label added later takes effect at the next push). The release skill sets it at the
+release start (`gh variable set MERGE_FREEZE --body v<version>`) and prints the unset for after the final
 tag (`gh variable delete MERGE_FREEZE`).
 
 A pull request that was red only on the freeze turns green once the variable is unset and its

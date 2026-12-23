@@ -18,7 +18,7 @@ namespace {
 using clock = std::chrono::steady_clock;
 
 constexpr uint64_t kMaxTimeoutS = 3600;
-// trap: a module still reading after a 78 is waited for past --timeout (the engine settles it), else the next write goes out mid-wait
+// trap: a module still reading (it answered pending, or its own timeout hasn't ended) gets up to this much past --timeout (the engine settles it), else the next write goes out mid-wait
 constexpr auto kReadingGrace = std::chrono::seconds(60);
 
 bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
