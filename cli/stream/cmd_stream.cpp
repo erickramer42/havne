@@ -336,7 +336,7 @@ int run_stream(const StreamArgs& args)
     StartClock anchor;
     const bool start_first = true;
     ecuio_status_t st = create_consented(out, args.uri, &session, &detail,
-                                         start_first, {}, &anchor.t0_utc_us);
+                                         start_first, {}, &anchor);
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         ecuio_condition_set_free(conditions);
         return consent_refused_exit();

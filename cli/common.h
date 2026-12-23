@@ -157,6 +157,7 @@ int view_open_interrupted(uint64_t, uint64_t, void*);
 int ended_interrupted(Output& out, const char* where = nullptr);
 struct StartClock {
     uint64_t t0_utc_us = 0;
+    uint64_t within_us = 0;
 };
 uint64_t utc_now_us();
 const char* host_clock_name();

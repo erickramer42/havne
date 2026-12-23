@@ -1287,7 +1287,8 @@ if(TARGET havne-cli)
             add_test(NAME CliGoldenTest.${_table}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
                         --dir ${_cli_golden} --all-ignore core
-                        --all-ignore t0_utc_us --all-ignore clock ${_rows})
+                        --all-ignore t0_utc_us --all-ignore t0_utc_within_us
+                        --all-ignore clock ${_rows})
             set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
         endforeach()
     endif()

@@ -283,6 +283,8 @@ void write_start(Output& out, const StartClock* clock)
     if (clock != nullptr) {
         l.key("t0_utc_us");
         l.u64(clock->t0_utc_us);
+        l.key("t0_utc_within_us");
+        l.u64(clock->within_us);
         l.key("clock");
         l.string(host_clock_name(), SIZE_MAX);
     }

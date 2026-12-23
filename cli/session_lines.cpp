@@ -103,7 +103,7 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first, const JournalHold& hold,
-                             uint64_t* t0_utc_us)
+                             StartClock* clock)
 {
     struct Connect {
         std::mutex mutex;
@@ -113,17 +113,19 @@ ecuio_status_t create_within(Output& out, const char* uri,
         ecuio_session_t* session = nullptr;
         std::string detail;
         std::string uri;
-        uint64_t t0_utc_us = 0;
+        StartClock clock;
     };
     auto c = std::make_shared<Connect>();
     c->uri = uri;
     std::thread([c] {
         ecuio_session_t* s = nullptr;
+        const uint64_t before = utc_now_us();
         const ecuio_status_t st = ecuio_session_create(c->uri.c_str(), &s);
-        const uint64_t t0 = utc_now_us();
+        const uint64_t after = utc_now_us();
         const std::string why = ecuio_last_error_detail();
         std::lock_guard<std::mutex> lock(c->mutex);
-        c->t0_utc_us = t0;
+        // trap: a wall clock set back during the connect leaves no bracket
+        c->clock = StartClock{after, after > before ? after - before : 0};
         c->status = st;
         c->session = s;
         c->detail = why;
@@ -147,8 +149,8 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
-    if (t0_utc_us != nullptr) {
-        *t0_utc_us = c->t0_utc_us;
+    if (clock != nullptr) {
+        *clock = c->clock;
     }
     if (c->status != ECUIO_OK) {
         return c->status;

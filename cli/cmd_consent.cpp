@@ -570,10 +570,10 @@ ecuio_status_t apply_declared(ecuio_session_t* session)
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
                                 bool start_first, const JournalHold& hold,
-                                uint64_t* t0_utc_us)
+                                StartClock* clock)
 {
     ecuio_status_t st =
-        create_within(out, uri, session, detail, start_first, hold, t0_utc_us);
+        create_within(out, uri, session, detail, start_first, hold, clock);
     uint32_t wants = 0;
     if (st == ECUIO_OK && g_after_create.armed &&
         ecuio_session_wants_consent(*session, &wants) == ECUIO_OK &&
