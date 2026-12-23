@@ -103,8 +103,8 @@ field (every set would fill it); converting at decode time (recordings follow th
 temperature needs; the cost is the schedule's, not the set's.
 
 **Decision:**
-- One set: `obd2` holds a def for every linear field; the probe drops what a car lacks. Bit fields, enumerations
-  and complex PIDs wait for the ABI to carry them. Defs are hand-written and checked against the CSV
+- One set: `obd2` holds a def for every linear field; the probe drops what a car lacks. Complex PIDs wait for the ABI
+  to carry them; the bit fields and enumerations named in the note below are words. Defs are hand-written and checked against the CSV
   (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.
@@ -143,7 +143,17 @@ temperature needs; the cost is the schedule's, not the set's.
 **Why:** One set with a schedule that knows what moves fast spares the user a profile choice. Refused: two
 profiles (`obd2` and `obd2-full`); rate classes in the def ABI (no outside profile needs them); periods instead of
 a ratio (the share would follow the ECU's pace); demand-driven classes (they couple the engine to the UI). Out of
-scope: banks 3 and 4 of PIDs 06-09, sensor names from PIDs 13 and 1D, manufacturer DIDs.
+scope: manufacturer DIDs.
+
+**Note (2026-12-23), the single-byte bit fields and enumerations:** they are `ECUIO_VALUE_ENUM` defs over the set's
+enum table, so no ABI value is added. PIDs 03 (a status for each of two fuel systems), 12, 1C and 51 name the raw
+value in J1979's words, cut to the 27-byte label; 1E gives the power take-off (A0); 13 and 1D give one yes-or-no
+def a sensor, named by bank and sensor (`O2 B1S2 Present (4 banks)`), since 256 labels a PID would be written into
+every recording. A value J1979 reserves has no label, and a UI shows its number. A file that `extends` obd2 takes
+the base's labels with its defs. The wording is Wikipedia's "OBD-II PIDs" article (its Service 01 table and its
+enumerated PIDs 03, 12, 1C and 51). Needing a public source before they ship: the bits of 5F, 65, 7D, 7E, A9 and
+C8, which no public table names (they stay undecoded, as 69-7F and 81-C7 stay complex), and the second data byte
+of PIDs 06-09 for banks 3 and 4, which that article gives as one byte (`ECUIO_OBD2_PID_BYTES` says 1).
 
 ## ADR-0050: Finding a signal among many: a group per def, one filter
 

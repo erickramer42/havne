@@ -204,8 +204,14 @@ void take_base(const parts& in, const ecuio_signal_set_t* base,
         }
     }
     f.computed.clear();
+    f.enums.clear();
     for (ecuio_signal_def_t& d : kept) {
         if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
+            if (d.kind == ECUIO_VALUE_ENUM) {
+                const ecuio_enum_entry_t* from = base->enums + d.table_first;
+                d.table_first = static_cast<uint16_t>(f.enums.size());
+                f.enums.insert(f.enums.end(), from, from + d.table_count);
+            }
             continue;
         }
         const ecuio_computed_t p = base->computed[d.table_first];
