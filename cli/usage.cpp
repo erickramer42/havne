@@ -13,6 +13,8 @@ namespace cmd {
 
 namespace {
 
+void usage_stream_plugins(FILE* to);
+
 // stream's paragraph, after the synopsis
 void usage_stream(FILE* to)
 {
@@ -55,7 +57,14 @@ void usage_stream(FILE* to)
         "         received, or arrives after all. A replay:// with no\n"
         "         --conditions judges by its recording's own conditions.json\n"
         "         when its hash still matches (the line's source says\n"
-        "         recording).\n"
+        "         recording).\n");
+    usage_stream_plugins(to);
+}
+
+void usage_stream_plugins(FILE* to)
+{
+    std::fprintf(
+        to,
         "         --plugin loads a plugin (a folder or a packed file) and\n"
         "         registers its variants as plugin.<id>.<variant>; the URI's\n"
         "         profile= names the one to read (a plugin with one variant\n"
