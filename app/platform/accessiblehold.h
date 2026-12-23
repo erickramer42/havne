@@ -3,6 +3,8 @@
 #include <QAccessible>
 #include <QObject>
 
+#include <atomic>
+
 // trap: Qt 6.12's Android plugin turns accessibility active from Android's thread, and a control without its Accessible object makes it on that thread; made before any QML, this keeps it active from the GUI thread so each control makes it as it is built
 class AccessibleHold : public QObject, public QAccessible::ActivationObserver
 {
@@ -16,6 +18,6 @@ public:
     void accessibilityActiveChanged(bool active) override;
 
 private:
-    bool m_released = false;
+    std::atomic<bool> m_released{false};
     void reactivateOnOwnThread();
 };

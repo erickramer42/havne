@@ -416,3 +416,30 @@ TEST(BridgeTest, AConnectAppliesItsStateBeforeAHandlerCanDisconnect)
     EXPECT_FALSE(bridge.connected());
     ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
 }
+
+TEST(BridgeTest, AConnectStopsAnnouncingOnceAnEarlierHandlerDisconnects)
+{
+    SessionBridge bridge;
+    bool disconnected = false;
+    int connectedTrue = 0;
+    int connectedLines = 0;
+    QObject::connect(&bridge, &SessionBridge::currentUriChanged, [&]() {
+        if (bridge.connected() && !disconnected) {
+            disconnected = true;
+            bridge.disconnectSession();
+        }
+    });
+    QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                     [&](bool connected) { connectedTrue += connected ? 1 : 0; });
+    QObject::connect(&bridge, &SessionBridge::logMessage,
+                     [&](const QString& line) {
+                         connectedLines +=
+                             line.startsWith(QStringLiteral("Connected:")) ? 1 : 0;
+                     });
+    EXPECT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    EXPECT_TRUE(disconnected);
+    EXPECT_EQ(connectedTrue, 0);
+    EXPECT_EQ(connectedLines, 0);
+    EXPECT_FALSE(bridge.connected());
+    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+}

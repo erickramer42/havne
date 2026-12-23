@@ -233,6 +233,9 @@ void SessionBridge::announceConnected(const QString& uri,
                                       const ConnectedNews& news)
 {
     emit currentUriChanged();
+    if (m_teardownHeld != nullptr) {
+        return;
+    }
     // The frame log belongs to a session, like its count: rows from two
     // connects would otherwise run together with nothing between them.
     m_frameLog->clear();
@@ -241,8 +244,17 @@ void SessionBridge::announceConnected(const QString& uri,
         news.set, fileOfSet(news.set),
         news.haveInfo && (news.info.flags & ECUIO_SESSION_INFO_PICK_ONLY) != 0);
     emit linkStateChanged();
+    if (m_teardownHeld != nullptr) {
+        return;
+    }
     setLogPaused(false); // a new session always logs
+    if (m_teardownHeld != nullptr) {
+        return;
+    }
     emit connectedChanged(true);
+    if (m_teardownHeld != nullptr) {
+        return;
+    }
 
     emit logMessage(QStringLiteral("Connected: %1").arg(uri));
     if (news.haveInfo) {
