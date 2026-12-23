@@ -60,7 +60,7 @@ def main(argv):
         cli, ["stream", "mock://?speed=2"], 3,
         "a refused URI's start line carries an anchor")
     if not failed:
-        print("ok    a live stream's start line anchors its clock, a replay's "
+        print("ok    a mock stream's start line anchors its clock, a replay's "
               "and a refused one's don't")
     return failed
 
