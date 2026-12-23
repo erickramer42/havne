@@ -125,6 +125,15 @@ TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsFourRequestsAlone)
     ecuio_engine_talk_state plain;
     EXPECT_EQ(ecuio_engine_talk(plain, w, 60, q, 0), ecuio_talk_offer::refused)
         << "a session request is never the guest's";
+    {
+        for (const uint32_t engine : {1u, UINT32_MAX}) {
+            checks k;
+            check_begin(k, engine, 1, false);
+            EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0C}));
+            check_silence(k);
+            EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0D}));
+        }
+    }
 }
 
 CASE_ROWS(engine_module, checks);
@@ -143,17 +152,6 @@ CASE_ROW(engine_module, the_engine_module_is_asked_before_the_target, k)
     EXPECT_TRUE(k.has_kmh);
     EXPECT_EQ(next_of(k).second, 0xFF);
     EXPECT_EQ(k.result, check_end::none);
-}
-
-TEST(OperationChecksTest, TheTargetAloneWhenItIsTheEngineModule)
-{
-    for (const uint32_t engine : {1u, UINT32_MAX}) {
-        checks k;
-        check_begin(k, engine, 1, false);
-        EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0C}));
-        check_silence(k);
-        EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0D}));
-    }
 }
 
 CASE_ROW(engine_module, any_engine_speed_above_zero_is_running, k)

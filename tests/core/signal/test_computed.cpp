@@ -227,25 +227,6 @@ TEST(ComputedTest, TheCheckerRefusesEachWrongType)
     }
 }
 
-TEST(ComputedTest, AnUncheckedProgramStaysWithinItsStack)
-{
-    const double inputs[4] = {1, 2, 3, 4};
-    double out = 7.0;
-    ecuio_computed_t p{};
-    p.step_count = 255;
-    std::memset(p.steps, k(15), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "36 pushes, 33 run";
-    std::memset(p.steps, in(15), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
-        << "an input past the four";
-    std::memset(p.steps, op(ECUIO_COMPUTED_IF), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "pops from nothing";
-    p = program({in(0), in(1), op(ECUIO_COMPUTED_IF)});
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "if over two";
-    p = program({in(0), in(1)});
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "two left";
-    EXPECT_EQ(out, 7.0) << "untouched";
-}
 } // namespace
 
 TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
@@ -276,4 +257,24 @@ TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
             << s << ": the machine refuses it too";
     }
     EXPECT_EQ(unlisted, 0xE0 - 21) << "21 listed operations";
+    {
+        const double inputs[4] = {1, 2, 3, 4};
+        double out = 7.0;
+        ecuio_computed_t p{};
+        p.step_count = 255;
+        std::memset(p.steps, k(15), sizeof p.steps);
+        EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
+            << "36 pushes, 33 run";
+        std::memset(p.steps, in(15), sizeof p.steps);
+        EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
+            << "an input past the four";
+        std::memset(p.steps, op(ECUIO_COMPUTED_IF), sizeof p.steps);
+        EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
+            << "pops from nothing";
+        p = program({in(0), in(1), op(ECUIO_COMPUTED_IF)});
+        EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "if over two";
+        p = program({in(0), in(1)});
+        EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "two left";
+        EXPECT_EQ(out, 7.0) << "untouched";
+    }
 }

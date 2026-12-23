@@ -109,6 +109,25 @@ struct Scan {
 };
 } // namespace
 
+uint32_t asked_again(uint32_t n, uint32_t lost)
+{
+    Scan s(std::initializer_list<uint16_t>{});
+    for (uint32_t i = 0; i < n; ++i) {
+        EXPECT_TRUE(
+            ecuio_engine_scan_add(&s.e, 0, static_cast<uint16_t>(0x1E00 + i)));
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint16_t did = static_cast<uint16_t>(0x1E00 + i);
+        s.ask(0, did);
+        if (i < n - lost) {
+            s.found(0, did);
+        } else {
+            s.lost(0);
+        }
+    }
+    return s.e.chans[0].scan_pending;
+}
+
 TEST(ScanRetryTest, ARescanStartsARoundWithItsOwnRetry)
 {
     Scan s({0x1E20, 0x1E21});
@@ -130,57 +149,34 @@ TEST(ScanRetryTest, ARescanStartsARoundWithItsOwnRetry)
     s.found(0, 0x1E21);
     EXPECT_EQ(s.support(0).flags & ECUIO_SUPPORT_SCAN_COMPLETE,
               ECUIO_SUPPORT_SCAN_COMPLETE);
-}
+    {
+        Scan s({0x1E20, 0x1E21, 0x1E22});
+        ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E20));
+        s.found(0, 0x1E20);
+        ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
+        s.lost(0);
+        ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E22));
+        s.lost(0);
+        ASSERT_EQ(s.e.chans[0].scan_pending, 2u);
 
-TEST(ScanRetryTest, AHeldEntryIsLeftToItsOwnAsk)
-{
-    Scan s({0x1E20, 0x1E21, 0x1E22});
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E20));
-    s.found(0, 0x1E20);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
-    s.lost(0);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E22));
-    s.lost(0);
-    ASSERT_EQ(s.e.chans[0].scan_pending, 2u);
-
-    ASSERT_NO_FATAL_FAILURE(s.unsent(0, 0x1E21));
-    s.found(0, 0x1E21);
-    EXPECT_EQ(s.outcome(1), ECUIO_SCAN_UNASKED);
-    EXPECT_EQ(s.e.chans[0].scan_pending, 2u);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
-    s.found(0, 0x1E21);
-    EXPECT_EQ(s.outcome(1), ECUIO_SCAN_FOUND);
-    EXPECT_EQ(s.e.chans[0].scan_pending, 1u);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E22));
-    s.found(0, 0x1E22);
-    const ecuio_channel_support_t r = s.support(0);
-    EXPECT_EQ(r.flags & ECUIO_SUPPORT_SCAN_COMPLETE,
-              ECUIO_SUPPORT_SCAN_COMPLETE);
-    EXPECT_EQ(r.scan_found, 3u);
-    EXPECT_EQ(s.e.count, 3u);
-}
-
-uint32_t asked_again(uint32_t n, uint32_t lost)
-{
-    Scan s(std::initializer_list<uint16_t>{});
-    for (uint32_t i = 0; i < n; ++i) {
-        EXPECT_TRUE(
-            ecuio_engine_scan_add(&s.e, 0, static_cast<uint16_t>(0x1E00 + i)));
+        ASSERT_NO_FATAL_FAILURE(s.unsent(0, 0x1E21));
+        s.found(0, 0x1E21);
+        EXPECT_EQ(s.outcome(1), ECUIO_SCAN_UNASKED);
+        EXPECT_EQ(s.e.chans[0].scan_pending, 2u);
+        ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
+        s.found(0, 0x1E21);
+        EXPECT_EQ(s.outcome(1), ECUIO_SCAN_FOUND);
+        EXPECT_EQ(s.e.chans[0].scan_pending, 1u);
+        ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E22));
+        s.found(0, 0x1E22);
+        const ecuio_channel_support_t r = s.support(0);
+        EXPECT_EQ(r.flags & ECUIO_SUPPORT_SCAN_COMPLETE,
+                  ECUIO_SUPPORT_SCAN_COMPLETE);
+        EXPECT_EQ(r.scan_found, 3u);
+        EXPECT_EQ(s.e.count, 3u);
     }
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint16_t did = static_cast<uint16_t>(0x1E00 + i);
-        s.ask(0, did);
-        if (i < n - lost) {
-            s.found(0, did);
-        } else {
-            s.lost(0);
-        }
+    {
+        EXPECT_EQ(asked_again(24, 17), 0u);
+        EXPECT_EQ(asked_again(160, 21), 0u);
     }
-    return s.e.chans[0].scan_pending;
-}
-
-TEST(ScanRetryTest, MoreUnansweredAreTheModulesSilence)
-{
-    EXPECT_EQ(asked_again(24, 17), 0u);
-    EXPECT_EQ(asked_again(160, 21), 0u);
 }

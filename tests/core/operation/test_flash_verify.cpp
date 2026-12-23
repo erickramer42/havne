@@ -144,17 +144,6 @@ Bytes be4(uint64_t v)
             static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v)};
 }
 
-TEST(FlashVerifyTest, AWriteIsReadBackThroughTheDumpsReadsAndEndsVerified)
-{
-    Wire w({flash_plan(), dump_plan(ECUIO_STEP_READ)});
-    ASSERT_EQ(w.r.v.count, 2u);
-    w.write_and_check();
-    EXPECT_EQ(w.r.at, flash_stage::read_back);
-    w.read_all();
-    EXPECT_EQ(w.r.result, flash_end::written);
-    EXPECT_TRUE(w.r.verified);
-}
-
 TEST(FlashVerifyTest, TheFirstDifferingByteEndsTheRunAtItsAddress)
 {
     Wire w({flash_plan(), dump_plan(ECUIO_STEP_READ)});
@@ -167,6 +156,15 @@ TEST(FlashVerifyTest, TheFirstDifferingByteEndsTheRunAtItsAddress)
     EXPECT_EQ(w.r.v.fault_at, kBase + kSector + 0x85);
     EXPECT_FALSE(w.r.verified);
     EXPECT_TRUE(ecuio_operation::flash_erase_out(w.r));
+    {
+        Wire w({flash_plan(), dump_plan(ECUIO_STEP_READ)});
+        ASSERT_EQ(w.r.v.count, 2u);
+        w.write_and_check();
+        EXPECT_EQ(w.r.at, flash_stage::read_back);
+        w.read_all();
+        EXPECT_EQ(w.r.result, flash_end::written);
+        EXPECT_TRUE(w.r.verified);
+    }
 }
 
 TEST(FlashVerifyTest, AnUnreadBlockEndsTheRunUnverified)

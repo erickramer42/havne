@@ -169,20 +169,6 @@ TEST(RequestEngineTest, TheEngineHoldsAChannelForEachModule)
     }
 }
 
-TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)
-{
-    for (const int64_t start : {int64_t{-1}, int64_t{9 * kMs}}) {
-        SCOPED_TRACE(start);
-        ecuio_request_engine e;
-        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-        ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), false, 4 * kMs,
-                          start);
-        EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US - 1),
-                  -1);
-        EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US), 1);
-    }
-}
-
 TEST(RequestEngineTest, AReplyIsAwaitedWhileOutAndOutOfStep)
 {
     ecuio_request_engine e;
@@ -213,4 +199,17 @@ TEST(RequestEngineTest, AReplyIsAwaitedWhileOutAndOutOfStep)
     ASSERT_EQ(ecuio_engine_on_frame(&e, 0, reply_a, 4, 204 * kMs, nullptr),
               ecuio_reply::positive);
     EXPECT_FALSE(ecuio_engine_awaiting(&e)) << "back in step";
+    {
+        for (const int64_t start : {int64_t{-1}, int64_t{9 * kMs}}) {
+            SCOPED_TRACE(start);
+            ecuio_request_engine e;
+            ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
+            ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), false, 4 * kMs,
+                              start);
+            EXPECT_EQ(
+                ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US - 1), -1);
+            EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US),
+                      1);
+        }
+    }
 }

@@ -75,38 +75,6 @@ void expect_even(const std::map<std::pair<uint32_t, Bytes>, size_t>& n,
 
 } // namespace
 
-TEST(J2534HoldTest, ASegmentedRowAnExtraTurnMeetsIsKeptChosen)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
-    e.gap_us = 5 * kMs;
-    const uint8_t fast[3] = {0x22, 0x1E, 0x00};
-    const uint8_t slow[3] = {0x22, 0x1E, 0x01};
-    const uint8_t other[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, fast, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 0, slow, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, other, 3),
-              ecuio_engine_add_result::added);
-    e.requests[0].reply_frames = 1;
-    e.requests[1].reply_frames = 3;
-    e.requests[1].slow = 1;
-    e.requests[2].reply_frames = 3;
-    e.chans[0].fast_run = ECUIO_ENGINE_FAST_PER_SLOW;
-    const int64_t now = 100 * kMs;
-    e.asked_us[0] = 10 * kMs;
-    e.asked_us[1] = 20 * kMs;
-    e.asked_us[2] = 60 * kMs;
-    j2534_hold hold;
-    hold.chosen[1] = 2;
-    hold.rotating[1] = true;
-    ASSERT_TRUE(j2534_hold_extra_turn(hold, &e, 0, now));
-    uint32_t held = 0;
-    EXPECT_EQ(j2534_hold_next(hold, &e, 0, now, &held), ECUIO_ENGINE_NONE);
-    EXPECT_EQ(hold.chosen[0], 1) << "the slow row waits as chosen";
-    EXPECT_EQ(held, 0u) << "the extra turn, not a hold";
-    EXPECT_EQ(hold.chosen[1], 2);
-}
-
 TEST(J2534HoldTest, UnequalModulesShareTheBusBySignal)
 {
     {
@@ -267,5 +235,37 @@ TEST(J2534HoldTest, UnequalModulesShareTheBusBySignal)
             EXPECT_FALSE(fresh[i] == fresh[i - 1] && fresh[i] == fresh[i - 2])
                 << "new row " << i << " on channel " << fresh[i];
         }
+    }
+    {
+        ecuio_request_engine e;
+        ASSERT_TRUE(ecuio_engine_init(&e, 2));
+        e.gap_us = 5 * kMs;
+        const uint8_t fast[3] = {0x22, 0x1E, 0x00};
+        const uint8_t slow[3] = {0x22, 0x1E, 0x01};
+        const uint8_t other[3] = {0x22, 0x1E, 0x80};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, fast, 3),
+                  ecuio_engine_add_result::added);
+        ASSERT_EQ(ecuio_engine_add(&e, 0, slow, 3),
+                  ecuio_engine_add_result::added);
+        ASSERT_EQ(ecuio_engine_add(&e, 1, other, 3),
+                  ecuio_engine_add_result::added);
+        e.requests[0].reply_frames = 1;
+        e.requests[1].reply_frames = 3;
+        e.requests[1].slow = 1;
+        e.requests[2].reply_frames = 3;
+        e.chans[0].fast_run = ECUIO_ENGINE_FAST_PER_SLOW;
+        const int64_t now = 100 * kMs;
+        e.asked_us[0] = 10 * kMs;
+        e.asked_us[1] = 20 * kMs;
+        e.asked_us[2] = 60 * kMs;
+        j2534_hold hold;
+        hold.chosen[1] = 2;
+        hold.rotating[1] = true;
+        ASSERT_TRUE(j2534_hold_extra_turn(hold, &e, 0, now));
+        uint32_t held = 0;
+        EXPECT_EQ(j2534_hold_next(hold, &e, 0, now, &held), ECUIO_ENGINE_NONE);
+        EXPECT_EQ(hold.chosen[0], 1) << "the slow row waits as chosen";
+        EXPECT_EQ(held, 0u) << "the extra turn, not a hold";
+        EXPECT_EQ(hold.chosen[1], 2);
     }
 }
