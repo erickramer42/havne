@@ -95,7 +95,8 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, args.uri, &session, &info)) {
+    if (!open_started(out, args.uri, &session, &info,
+                      args.has_ecu ? &args.ecu : nullptr)) {
         return ended(out, kExitConnect);
     }
 

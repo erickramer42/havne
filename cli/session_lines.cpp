@@ -290,8 +290,61 @@ void await_unfinished_flashes(const ecuio_session_t* session)
     }
 }
 
+namespace {
+
+bool has_module(const ecuio_session_info_t& info, uint32_t rx)
+{
+    for (uint32_t c = 0; c < module_count(info); ++c) {
+        if (info.rx_ids[c] == rx) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string with_module(const char* uri, uint32_t rx)
+{
+    std::string u = uri;
+    char entry[32];
+    std::snprintf(entry, sizeof entry, "did=%X:F190",
+                  static_cast<unsigned>(rx));
+    const bool has_did = u.find("?did=") != std::string::npos ||
+                         u.find("&did=") != std::string::npos;
+    u += u.find('?') == std::string::npos ? '?' : '&';
+    if (!has_did) {
+        u += "profile=uds-generic&";
+    }
+    return u + entry;
+}
+
+void adopt_named_module(Output& out, const char* uri, uint32_t rx,
+                        ecuio_session_t** session, ecuio_session_info_t* info)
+{
+    if (has_module(*info, rx)) {
+        return;
+    }
+    const std::string with = with_module(uri, rx);
+    ecuio_session_t* made = nullptr;
+    std::string detail;
+    if (create_within(out, with.c_str(), &made, &detail, false) != ECUIO_OK) {
+        return;
+    }
+    ecuio_session_info_t grown;
+    std::memset(&grown, 0, sizeof grown);
+    ecuio_session_get_info(made, &grown);
+    if (!has_module(grown, rx)) {
+        ecuio_session_destroy(made);
+        return;
+    }
+    ecuio_session_destroy(*session);
+    *session = made;
+    *info = grown;
+}
+
+}
+
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info)
+                  ecuio_session_info_t* info, const uint32_t* ecu)
 {
     std::string detail;
     ecuio_status_t st = create_within(out, uri, session, &detail, false);
@@ -301,6 +354,9 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
     }
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
+    if (ecu != nullptr) {
+        adopt_named_module(out, uri, *ecu, session, info);
+    }
     write_session(out, *session, *info);
     out.flush();
     install_handlers();

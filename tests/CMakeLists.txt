@@ -595,8 +595,12 @@ if(TARGET havne-cli)
             add_test(NAME CliDidsRunTest.AReadPeriodOverOneSecondPaces
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} slow
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
+            add_test(NAME CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} named
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
-                CliDidsRunTest.AReadPeriodOverOneSecondPaces PROPERTIES TIMEOUT 60)
+                CliDidsRunTest.AReadPeriodOverOneSecondPaces
+                CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot PROPERTIES TIMEOUT 60)
         endif()
         if(WIN32)
             add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed

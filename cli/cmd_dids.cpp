@@ -35,7 +35,8 @@ int run_dids(const DidsArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, args.uri, &session, &info)) {
+    if (!open_started(out, args.uri, &session, &info,
+                      args.has_ecu ? &args.ecu : nullptr)) {
         return ended(out, kExitConnect);
     }
     uint32_t channel = 0;
