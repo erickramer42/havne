@@ -339,6 +339,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
+    add_test(NAME BridgeTsanPairsTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/bridge_tsan_pairs.py selftest)
     add_test(NAME PrTextCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
     add_test(NAME TestSizeTest.SelfTest

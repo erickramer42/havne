@@ -1,0 +1,9 @@
+# Races inside Qt's prebuilt kit for bridge-tsan (scripts/bridge_tsan.sh, scripts/bridge_tsan_pairs.py), its reason above each line.
+# A line is two frames split by " | ": a race is waived when one access's top frame holds the first and the other access's the second.
+# Qt is not instrumented, so the lock that orders these is invisible: a pooled thread's wait condition destroyed with its pool while the thread's wait returns.
+QWaitCondition::~QWaitCondition() | QWaitCondition::wait(
+# The same: the thread pool growing its own list of threads from two pooled threads, one side's frame or both with no symbol.
+QArrayData::reallocateUnaligned( | <null> <null> (libQt6Core.so.6+
+<null> <null> (libQt6Core.so.6+ | <null> <null> (libQt6Core.so.6+
+# The same: a QUrl's shared text freed inside Qt on the worker after the main thread dropped its own reference.
+QUrl::~QUrl() | QAtomicOps<int>::deref

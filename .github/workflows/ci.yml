@@ -699,7 +699,8 @@ jobs:
   # The bridge's tests (test_bridge) under ThreadSanitizer, on main's pushes
   # only (a Debug build of the app's bridge on a runner of its own). Report-only
   # for now: scripts/bridge_tsan.sh names each race outside
-  # scripts/bridge-tsan-waivers.txt and each failed case in the summary, and
+  # scripts/bridge-tsan-waivers.txt and bridge-tsan-pairs.txt and each failed
+  # case in the summary, and
   # the step never fails the run. Qt's kit is linux-build's cached copy,
   # not instrumented (tests/app/tsan_qt_edges.cpp marks its hand-offs)
   bridge-tsan:

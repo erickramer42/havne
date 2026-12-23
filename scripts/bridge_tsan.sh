@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # trap: report-only, a race or a failed case exits 0 unless --strict; only a build that fails exits 1
+# trap: exitcode=0, so a race fails no case: the pairs file judges the reports after the run
 set -uo pipefail
 strict=0
 if [ "${1:-}" = --strict ]; then strict=1; shift; fi
@@ -19,7 +20,7 @@ cmake --build "$dir" --target test_bridge -j "$jobs" || { echo "bridge_tsan: bui
 
 per_process_reports=$(cd "$dir" && pwd)/tsan-reports
 rm -rf "$per_process_reports" && mkdir -p "$per_process_reports"
-export TSAN_OPTIONS="halt_on_error=0 second_deadlock_stack=1 print_suppressions=1 log_path=$per_process_reports/r suppressions=$root/scripts/bridge-tsan-waivers.txt"
+export TSAN_OPTIONS="halt_on_error=0 exitcode=0 second_deadlock_stack=1 print_suppressions=1 log_path=$per_process_reports/r suppressions=$root/scripts/bridge-tsan-waivers.txt"
 export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 qt_label_programs_not_built_here='^(QmlTest|CliConsentRunTest)\.'
 rc=0
@@ -28,14 +29,17 @@ ctest --test-dir "$dir" --output-on-failure --no-tests=error -L qt -E "$qt_label
 
 tail -n 15 "$log"
 cat "$per_process_reports"/r.* >> "$log" 2> /dev/null
-races=$(grep -o 'SUMMARY: ThreadSanitizer: .*' "$log" | sed "s|$root/||" | sort | uniq -c | sort -rn || true)
-waived=$(grep -E '^ *[0-9]+ +[a-z_]+:' "$log" | awk '{n[$2] += $1} END {for (k in n) print n[k], k}' | sort -rn || true)
+pairs=$root/scripts/bridge-tsan-pairs.txt
+races=$(python3 -P "$root/scripts/bridge_tsan_pairs.py" races "$pairs" "$log" | grep -o 'SUMMARY: ThreadSanitizer: .*' \
+    | sed "s|$root/||" | sort | uniq -c | sort -rn || true)
+waived=$({ grep -E '^ *[0-9]+ +[a-z_]+:' "$log" | awk '{n[$2] += $1} END {for (k in n) print n[k], k}'
+    python3 -P "$root/scripts/bridge_tsan_pairs.py" waived "$pairs" "$log"; } | sort -rn || true)
 failed=$(sed -n '/The following tests FAILED:/,/^Errors while running/p' "$log" | grep -E '^\s+[0-9]+ - ' || true)
 ran=$(grep -E '^[0-9]+% tests passed' "$log" || true)
 {
     echo '### ThreadSanitizer, the bridge tests (report-only)'; echo
     echo "${ran:-ctest printed no total (exit $rc)}"; echo
-    echo "Races outside scripts/bridge-tsan-waivers.txt, by site:"; echo '```'; echo "${races:-none}"; echo '```'
+    echo "Races outside scripts/bridge-tsan-waivers.txt and bridge-tsan-pairs.txt, by site:"; echo '```'; echo "${races:-none}"; echo '```'
     echo "Reports the waivers suppressed, by line:"; echo '```'; echo "${waived:-none}"; echo '```'
     echo "Cases that failed:"; echo '```'; echo "${failed:-none}"; echo '```'
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
