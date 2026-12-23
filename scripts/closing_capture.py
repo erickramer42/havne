@@ -73,7 +73,7 @@ def freed(msgs, rx, back):
     return True, "functional 10 81 %.3f s after the restart" % (free[0] - back)
 
 
-def judge(lines, rx):
+def judge(lines, rx, since=None):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
     results = []
@@ -111,6 +111,8 @@ def judge(lines, rx):
     for t, can_id, data in msgs:
         if data[:2] == b"\x59\x02":
             (before if t < reset[0] else after)[can_id] = data
+    if since is not None and not before:
+        result("since", False, "no 59 02 read between %.3f and the 11 01: start --since before the run" % since)
     if back is not None:
         result("beside", *beside_back(msgs, rx, reset[0], back, before))
         if any(m[1] == FUNCTIONAL and m[2] == b"\x10\x82" for m in msgs if m[0] < reset[0]):
@@ -334,9 +336,13 @@ def selftest():
     if failed(window) != [] or len(window) != len(capture()):
         bad += 1
         print("selftest: --since window")
+    late = [name for name, ok, _ in judge(since_lines(capture(), 5.0), 0x7E8, 5.0) if not ok]
+    if late != ["since"]:
+        bad += 1
+        print("selftest: --since after the code reads: failed %s, want ['since']" % late)
     more, count = off_selftest()
     bad += more
-    print("selftest: %d of %d failed" % (bad, len(cases) + 3 + count))
+    print("selftest: %d of %d failed" % (bad, len(cases) + 4 + count))
     return 1 if bad else 0
 
 
@@ -366,10 +372,13 @@ def main(argv):
         return selftest()
     with open(args.log, encoding="utf-8", errors="replace") as f:
         lines = since_lines(f, args.since)
-    judged = judge_off if args.close == "ignition_off" else judge
+    if args.close == "ignition_off":
+        results = judge_off(lines, int(args.rx, 16))
+    else:
+        results = judge(lines, int(args.rx, 16), args.since)
     print("note: candump drops about 3%% of frames; a FAIL on one missing frame is worth a second capture%s"
           % ("" if args.since is None else "; judging only frames from %.3f on" % args.since))
-    return report(judged(lines, int(args.rx, 16)))
+    return report(results)
 
 
 if __name__ == "__main__":
