@@ -257,6 +257,8 @@ bool send_reply(ecuio_sim* s, sim_node& n, const isotp_message& m, int64_t now)
                                s->ecu.config.pending_us,
                                s->ecu.config.pending_service, m.data[0]);
         r.service = m.data[0];
+        ecuio_sim_session_answers_after_pending(
+            n.session, s->ecu.time_us + (r.start_us - now));
         return pend(s, n, now);
     case ecuio_sim_fate::bad_sequence:
     case ecuio_sim_fate::stalled:
@@ -309,7 +311,7 @@ bool take(ecuio_sim* s, sim_node& n, const isotp_message& m, int64_t now)
                        ((m.data[0] == 0x3E && m.data[1] == 0x80) ||
                         (m.data[0] == 0x10 && m.data[1] == 0x82));
     if ((r.active || r.waiting) && quiet) {
-        /* S3 runs through a 78 chain: only the tester's 3E 80 holds it */
+        // trap: a node busy with a reply still hears the tester's 3E 80
         uint8_t unsent[ECUIO_SIM_REPLY_MAX];
         (void)answer(s, n, m.data, m.len, functional, unsent);
         return true;

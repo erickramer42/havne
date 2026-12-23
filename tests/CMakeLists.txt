@@ -680,7 +680,7 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_drop.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
-            PROPERTIES TIMEOUT 200 COST 15)
+            PROPERTIES TIMEOUT 200 COST 5)
         add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}"

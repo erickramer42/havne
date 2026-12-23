@@ -277,6 +277,8 @@ void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
         delay = ecuio_sim_pending_wait_us(sim->ecu.config.pending_us,
                                           sim->ecu.config.pending_service,
                                           request[0]);
+        ecuio_sim_session_answers_after_pending(node.session,
+                                                sim->ecu.time_us + delay);
         break;
     }
     case ecuio_sim_fate::late:

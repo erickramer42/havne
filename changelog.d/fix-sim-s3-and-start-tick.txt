@@ -1,0 +1,5 @@
+### Fixed
+- The simulated ECU's S3 stands still while a reply waits behind `7F <service> 78` and runs again from that reply, so a codes read after a long key no longer meets a lapsed session.
+
+### Changed
+- Tests only: the mock's drive cycle can start at a tick (`ECUIO_MOCK_START_TICK`, test builds), and the dropped-condition CLI case starts beside the limiter.

@@ -2,7 +2,6 @@ QmlTest.phone 105
 QmlTest.dashboard_pages 85
 QmlTest.driveview 73
 QmlTest.driveview_sheet 64
-CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine 63
 QmlTest.dashedit 57
 QmlTest.dashboard_panel 56
 QmlTest.dashedit_undo 50
@@ -83,6 +82,7 @@ FileLengthTest.SelfTest 5
 BridgeTest.TheMocksModuleCodesAreReadClearedAndSavedFirst 5
 CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording 5
 Elm327SessionTest.AnUnpickedSessionWithOneSilentModuleStaysOk 5
+CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine 5
 QmlTest.home 4
 BridgeTest.TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd 4
 ConsentStoreTest.OutOfMemoryAnywhereIsAnsweredNotThrown 4
