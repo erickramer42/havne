@@ -368,11 +368,17 @@ PhoneKit {
     }
 
     function test_theLogsBackArrowReturnsWhereTheLogCameFrom_data() {
-        return [{ tag: "Settings", from: 6, name: "Back to Settings" },
-                { tag: "no tab", from: 0, name: "Back to Dash" }]
+        return [{ tag: "Settings", from: 6, name: "Back to Settings", to: 6 },
+                { tag: "no tab", from: 0, name: "Back to Dash", to: 1 },
+                { tag: "Home in the drawer", from: 0, name: "Back to Home", to: 0, side: true }]
     }
     function test_theLogsBackArrowReturnsWhereTheLogCameFrom(data) {
         const main = phoneMain()
+        if (data.side) {
+            main.width = 832
+            main.height = 384
+            tryCompare(main, "navForm", "drawer")
+        }
         const settings = find(main.contentItem, "settingsPage")
         const log = find(main.contentItem, "logPage")
         main.gotoPage(data.from)
@@ -388,7 +394,7 @@ PhoneKit {
                "a touch's size: " + (bottom.x - top.x) + " x " + (bottom.y - top.y))
         verify(top.x < 24, "at the left edge: " + top.x)
         mouseClick(back)
-        compare(main.currentPage, data.from > 0 ? data.from : main.dashboardPage, "back")
+        compare(main.currentPage, data.to, "back")
         if (data.from === main.settingsPage)
             compare(settings.pageKey, "", "Settings' list")
     }

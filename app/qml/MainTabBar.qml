@@ -18,7 +18,8 @@ Item {
         }
     }
 
-    visible: tabSlot.host.isCompact
+    readonly property real tabHeight: Math.max(56, Theme.touchTarget)
+    visible: tabSlot.host.navForm === "bar"
     Layout.fillWidth: true
     Layout.preferredHeight: tabSlot.host.driving ? 0 : tabBar.height
     z: 1
@@ -27,7 +28,7 @@ Item {
         objectName: "tabBar"
         visible: !tabSlot.host.driving || tabSlot.host.barsShown > 0
         width: parent.width
-        height: Theme.touchTarget + Theme.barGap + tabSlot.host.insetBottom
+        height: tabSlot.tabHeight + Theme.barGap + tabSlot.host.insetBottom
         y: tabSlot.host.driving ? -height * tabSlot.host.barsShown : 0
         spacing: 0
         topPadding: 0
@@ -53,7 +54,7 @@ Item {
                 required property var modelData
                 objectName: "tab_" + modelData.page
                 text: modelData.label
-                implicitHeight: Theme.touchTarget
+                implicitHeight: tabSlot.tabHeight
                 checked: tabSlot.host.currentPage === modelData.page
                 onClicked: {
                     if (tabSlot.host.driving)
@@ -62,16 +63,29 @@ Item {
                 }
                 leftPadding: 4
                 rightPadding: 4
-                contentItem: Label {
-                    textFormat: Text.PlainText
-                    objectName: "tabLabel_" + btn.modelData.page
-                    text: btn.text
-                    font.pixelSize: btn.width < 64 ? Theme.fontCaption : Theme.fontBody
-                    font.weight: btn.checked ? Font.DemiBold : Font.Normal
-                    color: btn.checked ? Theme.text : Theme.textDim
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Column {
+                    spacing: 2
+                    topPadding: Math.max(0, (btn.availableHeight - 26 - label.implicitHeight) / 2)
+                    NavIcon {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 24
+                        height: 24
+                        name: btn.modelData.icon
+                        color: btn.checked ? (Theme.nightActive ? Theme.text : Theme.primary) : Theme.textDim
+                    }
+                    Label {
+                        id: label
+                        textFormat: Text.PlainText
+                        objectName: "tabLabel_" + btn.modelData.page
+                        width: parent.width
+                        text: btn.text
+                        font.pixelSize: Theme.fontCaption
+                        font.weight: btn.checked ? Font.DemiBold : Font.Normal
+                        color: btn.checked ? Theme.text : Theme.textDim
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
                 background: Rectangle {
                     color: "transparent"

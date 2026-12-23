@@ -7,16 +7,16 @@ and git keeps every earlier text.
 
 ## [app](app.md)
 
-The desktop and phone app: vehicle profiles, dashboards, night and drive views, the viewer, the analysis log.
+The desktop and phone app: vehicle profiles, dashboards, night and drive views, the analysis log, the navigation.
 
 - Vehicle profiles (0027)
 - The analysis log (0056)
 - Configurable dashboards (0057)
 - Night mode as its own control (0058)
 - The drive view (0059)
-- The viewer's chart in panes (0061)
 - A car-sized profile (0065)
 - A screen-grab hook for scripted runs (0079)
+- One navigation whose form follows the window's height (0082)
 
 ## [clients](clients.md)
 
@@ -62,9 +62,10 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 
 ## [exports](exports.md)
 
-What leaves the program and what comes in: scrubbed exports, PCAP, candump and CSV.
+How a recording is viewed, what leaves the program and what comes in: the viewer, scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
+- The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
 
 ## [j2534](j2534.md)

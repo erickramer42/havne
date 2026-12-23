@@ -30,7 +30,11 @@ DriveViewKit {
                "the first cell " + top(first) + " ends above the sheet at " + top(b.sheet))
         verify(top(line) + line.height <= top(b.sheet), "nothing covers the status line")
         verify(!b.head.visible, "no header")
-        fuzzyCompare(top(b.sheet) + b.sheet.height, top(b.tab), 0.5, "the sheet sits on the tab bar")
+        if (s.main.navForm === "bar")
+            fuzzyCompare(top(b.sheet) + b.sheet.height, top(b.tab), 0.5, "the sheet sits on the tab bar")
+        else
+            fuzzyCompare(top(b.sheet) + b.sheet.height, s.main.contentItem.height, 0.5,
+                         "no tab bar: the sheet sits on the bottom edge")
         waitForRendering(s.main.contentItem)
         const shown = []
         for (const row of ["driveSessionRow", "driveViewRow"]) {

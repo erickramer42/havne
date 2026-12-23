@@ -9,8 +9,8 @@ PropertyKit {
     function test_everyPageIsReachableAndBack() {
         const steps = [["connectButton", "mock://demo"]]
         for (let page = 0; page < pageNames.length; ++page)
-            steps.push(["navBtn", page], ["Back key"])
-        steps.push(["navBtn", 6], ["navBtn", 4], ["Back key"], ["navBtn", 4], ["Back key"])
+            steps.push(["rail_*", page], ["Back key"])
+        steps.push(["rail_*", 6], ["rail_*", 4], ["Back key"], ["rail_*", 4], ["Back key"])
         compare(walk(steps), "")
         compare(main.currentPage, main.settingsPage)
     }
@@ -20,7 +20,7 @@ PropertyKit {
             skip("needs the fake J2534 DLL (Windows)")
         compare(walk([["fake: reads fail", "7"],
                       ["connectButton", fakeUri("?profile=raw&filter=0x7E8")],
-                      ["fake: the link turns"], ["navBtn", 2],
+                      ["fake: the link turns"], ["rail_*", 2],
                       ["disconnectButton"], ["connectButton", "mock://demo"],
                       ["homeDisconnect"]]), "")
     }
@@ -33,7 +33,7 @@ PropertyKit {
 
     function test_aPlantedBreakShrinksToItsShortestSequence() {
         extraInvariants = [{ name: "planted", check: () => action === "Keep awake" && Bridge.connected ? "planted" : "" }]
-        const steps = [["connectButton", "mock://demo"], ["navBtn", 2], ["Back key"],
+        const steps = [["connectButton", "mock://demo"], ["rail_*", 2], ["Back key"],
                        ["developerBox"], ["keepAwakeBox"]]
         const r = replay(steps)
         compare(invariantOf(r.broke), "planted")

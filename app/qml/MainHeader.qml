@@ -32,6 +32,32 @@ ToolBar {
         anchors.rightMargin: 16
         spacing: 12
 
+        AbstractButton {
+            id: menuButton
+            objectName: "menuButton"
+            visible: headerBar.host.navForm === "drawer"
+            Layout.preferredWidth: Math.max(48, headerRow.touchMin)
+            Layout.fillHeight: true
+            Layout.leftMargin: -12
+            Accessible.name: qsTr("Open the menu")
+            onClicked: headerBar.host.menuOpen = true
+            background: Rectangle {
+                radius: Theme.radius
+                color: menuButton.down ? Theme.elevated : "transparent"
+                border.width: menuButton.visualFocus ? 2 : 0
+                border.color: Theme.text
+            }
+            contentItem: Item {
+                NavIcon {
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    name: "menu"
+                    color: Theme.text
+                }
+            }
+        }
+
         Label {
             textFormat: Text.PlainText
             id: headerTitle

@@ -164,6 +164,12 @@ private:
             return;
         }
         m_settling = true;
+        const QString menu = qEnvironmentVariable("HAVNE_GRAB_MENU");
+        if (menu == QLatin1String("wide")) {
+            m_root->setProperty("menuWide", true);
+        } else if (menu == QLatin1String("open")) {
+            m_root->setProperty("menuOpen", true);
+        }
         QTimer::singleShot(SettleMs, this, [this] { grab(); });
     }
 

@@ -1,0 +1,2 @@
+### Changed
+- The page menu takes its form from the window's height: an icon rail that widens to show the names on a desktop or tablet, icon and label tabs on an upright phone, and a drawer from a menu button in the header on a phone on its side or a short window, so Dash and the drive view keep the whole height.

@@ -4,10 +4,10 @@ How to do each task in the Havne app, on a desktop or laptop and on a phone. The
 and every option it takes, is in [addresses.md](addresses.md). Read [DISCLAIMER.md](../DISCLAIMER.md) before
 connecting to a car.
 
-The desktop's pages are in the sidebar: Home, Dashboard, Live, Diagnostics, Activity, Recordings and
-Settings. A phone has five tabs: Dash (the Dashboard), Live, Codes (Diagnostics), Recs (Recordings) and
-Settings; Activity opens from the status at the top. Below, a page is named as the desktop names it, the
-phone's tab beside it; the screenshots are the simulated car (`mock://demo`) in US units.
+The pages (Home, Dashboard, Live, Diagnostics, Activity, Recordings, Settings) are icons down a desktop's
+left edge; the arrow at its foot shows their names. An upright phone has five tabs: Dash, Live, Codes
+(Diagnostics), Recs and Settings, and Activity opens from the status. On its side, or in a short window, the
+menu button at the top left opens them. Shots are `mock://demo` in US units; pages go by desktop names.
 
 ## Connect
 
