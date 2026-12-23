@@ -436,17 +436,48 @@ typedef struct ecuio_sim_log_event {
 #if defined(__cplusplus)
 static_assert(sizeof(ecuio_sim_log_event_t) == 32,
               "ecuio_sim_log_event_t size is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, t_us) == 0,
+              "sim log event t_us offset is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, kind) == 8,
+              "sim log event kind offset is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, id) == 12,
+              "sim log event id offset is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, flags) == 16,
+              "sim log event flags offset is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, length) == 20,
+              "sim log event length offset is ABI");
+static_assert(offsetof(ecuio_sim_log_event_t, reserved) == 24,
+              "sim log event reserved offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_sim_log_event_t) == 32,
                "ecuio_sim_log_event_t size is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, t_us) == 0,
+               "sim log event t_us offset is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, kind) == 8,
+               "sim log event kind offset is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, id) == 12,
+               "sim log event id offset is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, flags) == 16,
+               "sim log event flags offset is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, length) == 20,
+               "sim log event length offset is ABI");
+_Static_assert(offsetof(ecuio_sim_log_event_t, reserved) == 24,
+               "sim log event reserved offset is ABI");
 #endif
 
+/* trap: runs under the log's lock: never ecuio_sim_destroy or ecuio_sim_ask */
 typedef void (*ecuio_sim_log_callback_t)(const ecuio_sim_log_event_t* event,
                                          const uint8_t* data, void* user_data);
 
+/* trap: a sim on a bus answers before this: see ecuio_sim_create_logged */
 ecuio_status_t ecuio_sim_set_log(ecuio_sim_t* sim,
                                  ecuio_sim_log_callback_t callback,
                                  void* user_data);
+
+ecuio_status_t ecuio_sim_create_logged(const char* uri, const char* ifname,
+                                       uint32_t options,
+                                       ecuio_sim_log_callback_t callback,
+                                       void* user_data, ecuio_sim_t** out);
 
 /* The simulated gateway's classes of service (route=), indexes into
  * ecuio_sim_gateway_t's route, route_nrc and now */

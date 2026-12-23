@@ -61,7 +61,10 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
   functional one once), every reply when its last frame went (an ask's: when due) with its `ECUIO_SIM_REPLY_*`,
   each `7F <service> 78` and, on a bus, each of the tester's Flow Control frames, as a 32-byte
   `ecuio_sim_log_event_t` (`t_us` since create, `kind`, `id`, `flags`, `length`) and the bytes, on the worker's
-  thread (an unbound sim: inside the ask). A silent reply and one never flowed have no event. `havne-cli sim
+  thread (an unbound sim: inside the ask). On a bus `t_us` never goes back, and `ecuio_sim_create_logged` sets
+  the log before the first answer (the CLI's way), since a sim on a bus answers from create on; the callback
+  runs under the log's lock, so a set from another thread returns once it is out and the callback may end or
+  change its own log, but never destroy or ask its sim. A silent reply and one never flowed have no event. `havne-cli sim
   --log <file>` writes each as a JSON line (`request`, `reply`, `flow`; the file emptied first, a lost line exit
   1) and adds `check` where the tester broke a rule the lines show (`cli/sim/sim_log.h`): `stmin-reserved`,
   `flow-status`, `flow-short`, `tester-present-form`, `s3-lapsed` (over 5 s between requests in a session a `50`

@@ -136,10 +136,11 @@ struct ecuio_sim {
      * across every node (the worker's alone) */
     int64_t bus_frame_us = 0;
     int64_t bus_free_us = 0;
-    std::mutex log_mutex;
+    std::recursive_mutex log_mutex;
     ecuio_sim_log_callback_t log = nullptr;
     void* log_user = nullptr;
     std::atomic<bool> logging{false};
+    int64_t log_last_us = 0;
 #if ECUIO_HAVE_SOCKETCAN
     int fd = -1;
     int stop_fd = -1;

@@ -69,18 +69,13 @@ struct SimLog {
     }
 };
 
-bool start_log(Output& out, const SimArgs& args, ecuio_sim_t* sim, SimLog& log)
+bool open_log(Output& out, const SimArgs& args, SimLog& log)
 {
-    if (args.log == nullptr) {
+    if (args.log == nullptr || log.open(args.log)) {
         return true;
     }
-    if (!log.open(args.log)) {
-        write_error(out, ECUIO_ERR_LOAD_FAILED,
-                    "--log's file can't be written");
-        return false;
-    }
-    (void)ecuio_sim_set_log(sim, SimLog::on_event, &log);
-    return true;
+    write_error(out, ECUIO_ERR_LOAD_FAILED, "--log's file can't be written");
+    return false;
 }
 
 bool log_whole(const SimLog& log)
@@ -112,9 +107,12 @@ int run_sim_elm327(const SimArgs& args)
     }
     const auto created = std::chrono::steady_clock::now();
     SimLog log;
-    if (!start_log(out, args, sim, log)) {
+    if (!open_log(out, args, log)) {
         ecuio_sim_destroy(sim);
         return ended(out, kExitConnect);
+    }
+    if (log.file != nullptr) {
+        (void)ecuio_sim_set_log(sim, SimLog::on_event, &log);
     }
     cli::Elm327Server server;
     std::string why;
@@ -206,15 +204,16 @@ int run_sim(const SimArgs& args)
     Output out;
     write_start(out);
     ecuio_sim_t* sim = nullptr;
-    const ecuio_status_t st = ecuio_sim_create_with(
-        args.uri, args.on, args.desk_bus ? ECUIO_SIM_ALLOW_DESK_BUS : 0u, &sim);
-    if (st != ECUIO_OK) {
-        write_error(out, st);
+    // trap: log outlives sim, whose worker writes it from the create on
+    SimLog log;
+    if (!open_log(out, args, log)) {
         return ended(out, kExitConnect);
     }
-    SimLog log;
-    if (!start_log(out, args, sim, log)) {
-        ecuio_sim_destroy(sim);
+    const ecuio_status_t st = ecuio_sim_create_logged(
+        args.uri, args.on, args.desk_bus ? ECUIO_SIM_ALLOW_DESK_BUS : 0u,
+        log.file != nullptr ? SimLog::on_event : nullptr, &log, &sim);
+    if (st != ECUIO_OK) {
+        write_error(out, st);
         return ended(out, kExitConnect);
     }
     {

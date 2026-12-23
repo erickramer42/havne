@@ -103,11 +103,17 @@ uint32_t on_id(const sim_node& n)
     return n.r.on_id != 0 ? n.r.on_id : n.reply_id;
 }
 
-int64_t since(const ecuio_sim* s, int64_t now)
+// trap: a frame's time is read before an earlier node's send; never go back
+int64_t stamp(ecuio_sim* s, int64_t now)
 {
-    return now - std::chrono::duration_cast<std::chrono::microseconds>(
-                     s->created.time_since_epoch())
-                     .count();
+    const int64_t t =
+        now - std::chrono::duration_cast<std::chrono::microseconds>(
+                  s->created.time_since_epoch())
+                  .count();
+    if (t > s->log_last_us) {
+        s->log_last_us = t;
+    }
+    return s->log_last_us;
 }
 
 uint32_t gateway_flag(const sim_node& n)
@@ -133,7 +139,7 @@ void done(ecuio_sim* s, const sim_node& n, int64_t now)
     default:
         break;
     }
-    log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), since(s, now), flags, r.data,
+    log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), stamp(s, now), flags, r.data,
               r.len);
 }
 
@@ -176,7 +182,7 @@ bool pend(ecuio_sim* s, sim_node& n, int64_t now)
         if (!send(s, f)) {
             return false;
         }
-        log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), since(s, now),
+        log_event(s, ECUIO_SIM_LOG_REPLY, on_id(n), stamp(s, now),
                   ECUIO_SIM_REPLY_PENDING | gateway_flag(n), wait, 3);
     }
     r.again_us = now + ECUIO_SIM_PENDING_AGAIN_US < r.start_us
@@ -270,7 +276,7 @@ bool refuse_busy(ecuio_sim* s, sim_node& n, uint32_t id, const isotp_message& m,
     }
     s->replies.fetch_add(1, std::memory_order_relaxed);
     s->refused.fetch_add(1, std::memory_order_relaxed);
-    log_event(s, ECUIO_SIM_LOG_REPLY, id, since(s, now),
+    log_event(s, ECUIO_SIM_LOG_REPLY, id, stamp(s, now),
               id != n.reply_id ? ECUIO_SIM_REPLY_GATEWAY : 0u, refusal, 3);
     return true;
 }
@@ -334,7 +340,7 @@ bool take(ecuio_sim* s, sim_node& n, const isotp_message& m, int64_t now)
     s->requests.fetch_add(1, std::memory_order_relaxed);
     const bool functional = m.id == ECUIO_SIM_FUNCTIONAL_ID;
     if (!functional || &n == &s->nodes[0]) {
-        log_event(s, ECUIO_SIM_LOG_REQUEST, m.id, since(s, now), 0, m.data,
+        log_event(s, ECUIO_SIM_LOG_REQUEST, m.id, stamp(s, now), 0, m.data,
                   m.len);
     }
     if (yielded(s)) {
@@ -442,7 +448,7 @@ bool drain(ecuio_sim* s)
             sim_node& n = s->nodes[i];
             if (isotp_kind(f) == isotp_pci::flow) {
                 if (f.id == n.request_id) {
-                    log_event(s, ECUIO_SIM_LOG_FLOW, f.id, since(s, now), 0,
+                    log_event(s, ECUIO_SIM_LOG_FLOW, f.id, stamp(s, now), 0,
                               f.data, f.len);
                     flow(n, f, now);
                 }

@@ -7,9 +7,15 @@
 class Sim
 {
 public:
-    explicit Sim(const std::string& uri, uint32_t options = 0)
+    explicit Sim(const std::string& uri, uint32_t options = 0,
+                 ecuio_sim_log_callback_t log = nullptr, void* user = nullptr)
     {
-        status_ = ecuio_sim_create_with(uri.c_str(), vcan_bus::interface_name(),
+        status_ =
+            log != nullptr
+                ? ecuio_sim_create_logged(uri.c_str(),
+                                          vcan_bus::interface_name(), options,
+                                          log, user, &sim_)
+                : ecuio_sim_create_with(uri.c_str(), vcan_bus::interface_name(),
                                         options, &sim_);
         detail_ = ecuio_last_error_detail();
     }
@@ -480,15 +486,15 @@ struct BusLog {
 
 TEST_F(SimBusTest, TheLogHasEachRequestItsFlowControlAndItsReplyInOrder)
 {
-    Sim sim("mock://sim?values=canned&faults=pending:4");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     BusLog log;
-    ASSERT_EQ(ecuio_sim_set_log(sim.get(), BusLog::keep, &log), ECUIO_OK);
+    Sim sim("mock://sim?modules=2&values=canned&faults=pending:4", 0,
+            BusLog::keep, &log);
+    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     Session s("?profile=obd2&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     const auto vin = [](const BusLog::Row& r) {
         return r.event.kind == ECUIO_SIM_LOG_REPLY && r.first == 0x49 &&
-               r.event.length >= 20;
+               r.event.length >= 20 && r.event.id == 0x7E8;
     };
     const auto pending = [](const BusLog::Row& r) {
         return r.event.kind == ECUIO_SIM_LOG_REPLY &&
@@ -522,7 +528,8 @@ TEST_F(SimBusTest, TheLogHasEachRequestItsFlowControlAndItsReplyInOrder)
         << "a reply is logged when its last frame went, after the session's "
            "Flow Control frame";
     const std::lock_guard<std::mutex> lock(log.mutex);
-    EXPECT_EQ(log.rows[told].event.id, 0x7E8u);
+    EXPECT_EQ(log.rows[0].event.kind, ECUIO_SIM_LOG_REQUEST)
+        << "logged from create: no reply without its request";
     for (size_t i = 0; i < log.rows.size(); ++i) {
         EXPECT_GE(log.rows[i].event.t_us, i > 0 ? log.rows[i - 1].event.t_us : 0)
             << i;

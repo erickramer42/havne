@@ -60,7 +60,7 @@ void log_event(ecuio_sim* s, uint32_t kind, uint32_t id, int64_t t_us,
     if (!s->logging.load(std::memory_order_acquire)) {
         return;
     }
-    const std::lock_guard<std::mutex> lock(s->log_mutex);
+    const std::lock_guard<std::recursive_mutex> lock(s->log_mutex);
     if (s->log != nullptr) {
         ecuio_sim_log_event_t e{};
         e.t_us = t_us;
@@ -498,6 +498,14 @@ ecuio_status_t ecuio_sim_create(const char* uri, const char* ifname,
 ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
                                      uint32_t options, ecuio_sim_t** out)
 {
+    return ecuio_sim_create_logged(uri, ifname, options, nullptr, nullptr, out);
+}
+
+ecuio_status_t ecuio_sim_create_logged(const char* uri, const char* ifname,
+                                       uint32_t options,
+                                       ecuio_sim_log_callback_t callback,
+                                       void* user_data, ecuio_sim_t** out)
+{
     ecuio_detail_clear();
     if (uri == nullptr || ifname == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -514,6 +522,8 @@ ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
         return planned;
     }
 #if !ECUIO_HAVE_SOCKETCAN
+    (void)callback;
+    (void)user_data;
     ecuio_detail_set("the simulated ECU needs Linux, whose vcan is a "
                      "virtual CAN bus");
     return ECUIO_ERR_NO_TRANSPORT;
@@ -523,6 +533,10 @@ ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
     if (built != ECUIO_OK) {
         return built;
     }
+    // trap: set before open_bus starts the worker, or its first event is lost
+    s->log = callback;
+    s->log_user = callback != nullptr ? user_data : nullptr;
+    s->logging.store(callback != nullptr, std::memory_order_release);
     const ecuio_status_t opened = open_bus(s.get(), ifname, options);
     if (opened != ECUIO_OK) {
         return opened;
@@ -653,7 +667,7 @@ ecuio_status_t ecuio_sim_set_log(ecuio_sim_t* sim,
     if (sim == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    const std::lock_guard<std::mutex> lock(sim->log_mutex);
+    const std::lock_guard<std::recursive_mutex> lock(sim->log_mutex);
     sim->log = callback;
     sim->log_user = user_data;
     sim->logging.store(callback != nullptr, std::memory_order_release);

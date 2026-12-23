@@ -113,6 +113,17 @@ void keep_event(const ecuio_sim_log_event_t* e, const uint8_t* data, void* user)
     static_cast<std::vector<Logged>*>(user)->push_back(
         {*e, std::vector<uint8_t>(data, data + e->length)});
 }
+struct OneEvent {
+    ecuio_sim_t* sim;
+    int events;
+    ecuio_status_t ended;
+};
+void end_after_one(const ecuio_sim_log_event_t*, const uint8_t*, void* user)
+{
+    OneEvent& o = *static_cast<OneEvent*>(user);
+    ++o.events;
+    o.ended = ecuio_sim_set_log(o.sim, nullptr, nullptr);
+}
 }
 
 TEST(SimAskTest, TheLogGetsEveryRequestAndReplyWithItsTime)
@@ -164,4 +175,19 @@ TEST(SimAskTest, TheLogGetsEveryRequestAndReplyWithItsTime)
     ASSERT_EQ(ecuio_sim_ask(u.sim, 0x7E0, q, 2, 4000, nullptr, 0, &n),
               ECUIO_OK);
     EXPECT_TRUE(log.empty()) << "a NULL callback stops it";
+}
+
+TEST(SimAskTest, TheLogsCallbackMayEndItsOwnLog)
+{
+    Unbound u("mock://ask");
+    ASSERT_NE(u.sim, nullptr);
+    OneEvent one{u.sim, 0, ECUIO_ERR_NOT_IMPLEMENTED};
+    ASSERT_EQ(ecuio_sim_set_log(u.sim, end_after_one, &one), ECUIO_OK);
+    const uint8_t q[] = {0x01, 0x0C};
+    uint32_t n = 0;
+    ASSERT_EQ(ecuio_sim_ask(u.sim, 0x7E0, q, 2, 1000, nullptr, 0, &n),
+              ECUIO_OK);
+    EXPECT_EQ(n, 1u) << "the ask is answered all the same";
+    EXPECT_EQ(one.ended, ECUIO_OK);
+    EXPECT_EQ(one.events, 1) << "the request's event; the reply's has no log";
 }

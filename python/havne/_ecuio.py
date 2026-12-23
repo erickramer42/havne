@@ -2996,6 +2996,7 @@ FUNCTIONS = {
     'ecuio_signal_set_keys': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_sim_ask': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(c_uint8), c_uint32, c_int64, POINTER(ecuio_sim_reply_t), c_uint32, POINTER(c_uint32)]),  # sim.h
     'ecuio_sim_create': (c_int, [c_char_p, c_char_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
+    'ecuio_sim_create_logged': (c_int, [c_char_p, c_char_p, c_uint32, ecuio_sim_log_callback_t, c_void_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_unbound': (c_int, [c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_with': (c_int, [c_char_p, c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_destroy': (None, [POINTER(ecuio_sim_t)]),  # sim.h

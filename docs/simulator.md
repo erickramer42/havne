@@ -65,8 +65,8 @@ run; they are in [addresses.md](addresses.md#the-simulated-ecu-havne-cli-sim) to
 
 ## The request log
 
-`--log <file>` writes what the simulator saw and did, one JSON object a line, as it happens. The file is emptied
-first. It is the test's oracle: a test compares what its tester claims to have sent and received with what the
+`--log <file>` writes what the simulator saw and did, one JSON object a line, as it happens, from the first
+request it answers. The file is emptied first, and the lines' `t_us` never goes back. It is the test's oracle: a test compares what its tester claims to have sent and received with what the
 ECU's side recorded.
 
 ```json
@@ -103,7 +103,8 @@ The checks on the tester:
 The checks read only the log's own lines, so `s3-lapsed` follows one session for the whole car: with two modules
 in sessions of their own it can miss a lapse, and it never reports one that did not happen.
 
-A program linking core gets the same events from `ecuio_sim_set_log` (`ecuio/sim.h`).
+A program linking core gets the same events from `ecuio_sim_set_log`, or from `ecuio_sim_create_logged` for a
+simulator on a bus, which logs from its first answer as `--log` does (`ecuio/sim.h`).
 
 ## In a GitHub Actions job
 

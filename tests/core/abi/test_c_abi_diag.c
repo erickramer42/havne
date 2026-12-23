@@ -141,8 +141,10 @@ int c_abi_diag(void)
         return 1;
     }
     if (ecuio_sim_set_log(NULL, NULL, NULL) != ECUIO_ERR_NULL_ARGUMENT ||
-        ECUIO_SIM_LOG_REQUEST != 0u || ECUIO_SIM_LOG_REPLY != 1u ||
-        ECUIO_SIM_LOG_FLOW != 2u) {
+        ecuio_sim_create_logged(NULL, "vcan0", 0, NULL, NULL, &sim) !=
+            ECUIO_ERR_NULL_ARGUMENT ||
+        sim != NULL || ECUIO_SIM_LOG_REQUEST != 0u ||
+        ECUIO_SIM_LOG_REPLY != 1u || ECUIO_SIM_LOG_FLOW != 2u) {
         return 1;
     }
     ecuio_sim_destroy(NULL);
