@@ -24,6 +24,7 @@
 #include "settings_home.h"
 #include "profile_source.h"
 #include "session_lines.h"
+#include "session_module.h"
 #include "common.h"
 
 #include "ecuio/core.h"
@@ -288,68 +289,6 @@ void await_unfinished_flashes(const ecuio_session_t* session)
          poll_unfinished_flashes(session, n)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-}
-
-namespace {
-
-bool has_module(const ecuio_session_info_t& info, uint32_t rx)
-{
-    for (uint32_t c = 0; c < module_count(info); ++c) {
-        if (info.rx_ids[c] == rx) {
-            return true;
-        }
-    }
-    return false;
-}
-
-std::string with_module(const char* uri, uint32_t rx)
-{
-    std::string u = uri;
-    char entry[32];
-    std::snprintf(entry, sizeof entry, "did=%X:F190",
-                  static_cast<unsigned>(rx));
-    const bool has_profile = u.find("?profile=") != std::string::npos ||
-                             u.find("&profile=") != std::string::npos;
-    u += u.find('?') == std::string::npos ? '?' : '&';
-    if (!has_profile) {
-        u += "profile=uds-generic&";
-    }
-    return u + entry;
-}
-
-enum class Adopt { found, absent, failed };
-
-Adopt adopt_named_module(Output& out, const char* uri, uint32_t rx,
-                         ecuio_session_t** session, ecuio_session_info_t* info)
-{
-    if (has_module(*info, rx)) {
-        return Adopt::found;
-    }
-    ecuio_session_destroy(*session);
-    *session = nullptr;
-    const std::string with = with_module(uri, rx);
-    std::string detail;
-    const ecuio_status_t st =
-        create_within(out, with.c_str(), session, &detail, false);
-    if (st == ECUIO_ERR_BAD_URI) {
-        *session = nullptr;
-        return Adopt::absent;
-    }
-    if (st != ECUIO_OK) {
-        write_error(out, st, detail.c_str());
-        *session = nullptr;
-        return Adopt::failed;
-    }
-    std::memset(info, 0, sizeof *info);
-    ecuio_session_get_info(*session, info);
-    if (has_module(*info, rx)) {
-        return Adopt::found;
-    }
-    ecuio_session_destroy(*session);
-    *session = nullptr;
-    return Adopt::absent;
-}
-
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
