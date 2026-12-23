@@ -23,6 +23,12 @@ def frames_of(lines):
     return out
 
 
+def since_lines(lines, since):
+    if since is None:
+        return list(lines)
+    return [x for x in lines if (m := LINE.search(x)) and float(m.group(1)) >= since]
+
+
 def messages_of(frames):
     out, open_ = [], {}
     for t, can_id, data in frames:
@@ -323,9 +329,14 @@ def selftest():
     if judge(["no frames"], 0x7E8) != [("reset", False, "no 11 01 to 7E0")]:
         bad += 1
         print("selftest: an empty capture")
+    spoiled = capture(gone=(0, 0)) + [x.replace("(", "(10", 1) for x in capture()]
+    window = since_lines(spoiled, 100.0)
+    if failed(window) != [] or len(window) != len(capture()):
+        bad += 1
+        print("selftest: --since window")
     more, count = off_selftest()
     bad += more
-    print("selftest: %d of %d failed" % (bad, len(cases) + 2 + count))
+    print("selftest: %d of %d failed" % (bad, len(cases) + 3 + count))
     return 1 if bad else 0
 
 
@@ -346,13 +357,19 @@ def main(argv):
     check.add_argument("--rx", default="7E8", help="the run's module's reply ID (hex)")
     check.add_argument("--close", choices=("restart", "ignition_off"), default="restart",
                        help="the plan's declared close")
+    check.add_argument("--since", type=float, default=None,
+                       help="judge only frames stamped at or after this candump time: one step of a "
+                            "combined log, so an earlier clear-all cannot spoil it")
     sub.add_parser("selftest")
     args = p.parse_args(argv)
     if args.command == "selftest":
         return selftest()
     with open(args.log, encoding="utf-8", errors="replace") as f:
-        judged = judge_off if args.close == "ignition_off" else judge
-        return report(judged(f, int(args.rx, 16)))
+        lines = since_lines(f, args.since)
+    judged = judge_off if args.close == "ignition_off" else judge
+    print("note: candump drops about 3%% of frames; a FAIL on one missing frame is worth a second capture%s"
+          % ("" if args.since is None else "; judging only frames from %.3f on" % args.since))
+    return report(judged(lines, int(args.rx, 16)))
 
 
 if __name__ == "__main__":

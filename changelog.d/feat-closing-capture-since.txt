@@ -1,0 +1,2 @@
+### Added
+- `closing_capture.py check --since <time>` judges one step of a combined candump log, so a manual clear-all earlier in the log no longer spoils the verdict; the output notes that candump drops about 3% of frames.
