@@ -299,6 +299,9 @@ flash    writes a plugin's images into a module, every sector:
          place of the images, to any flash plan: it holds the
          plan's ranges end to end, --image is its SHA-256, and the
          module's hardware must be one the plan lists.
+         A format 4 plan takes the file of the one memory map its
+         marks and size fit, and none or several refuse before
+         anything is sent.
          Your own restore (a copy you made, or a file of your own)
          is optional: --own-restore records it, and a flash
          without it records none. --own-restore takes the next

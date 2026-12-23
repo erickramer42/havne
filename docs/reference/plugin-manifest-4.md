@@ -99,7 +99,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `address_bytes`: integer (1 to 4), required. The width of an address in a request to the module, 1 to 4. Every range ends inside it.
 - `size_bytes`: integer (1 to 4), required. The width of a size in a request to the module, 1 to 4.
 - `file`: [fileWindow](#filewindow)
-- `marks`: array of [fileMark](#filemark) (1 to 8 items). Where a file the person picks must hold what this map's module takes, 1 to 8: an address inside a flash range and the byte strings allowed there, such as a part number in the calibration. Where the map states none, the person's word alone binds the file to the module.
+- `marks`: array of [fileMark](#filemark) (1 to 8 items). Where a file the person picks must hold what this map's module takes, 1 to 8: an address inside a flash range and the byte strings allowed there, such as a part number in the calibration. A flash takes the one map whose file window or regions the file fills and whose marks it holds; none or several refuse, naming them. Where the map states none, the person's word alone binds the file to the module and the map holds any file of its size, so it is never picked beside another map of that size.
 - `ranges`: array of [memoryRange](#memoryrange) (1 to 16 items), required. 1 to 16 ranges, 1 to 4 of them boot. A plan names a range by its name, and a flash's region is one flash range, erased whole then written whole.
 
 - `notes`: free text for people, never read by Havne.
