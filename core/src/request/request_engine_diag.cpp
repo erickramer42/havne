@@ -1,5 +1,7 @@
 #include "request_engine.h"
 
+#include "ecuio/signal_sets.h"
+
 bool ecuio_engine_diag_push(ecuio_engine_channel& ch, uint8_t b0,
                             uint8_t b1, uint8_t b2, uint8_t len)
 {
@@ -17,6 +19,13 @@ bool ecuio_engine_diag_push(ecuio_engine_channel& ch, uint8_t b0,
     return true;
 }
 
+static bool is_obd2_word(const ecuio_signal_def_t& d, uint8_t pid)
+{
+    return d.kind == ECUIO_VALUE_ENUM &&
+           d.id >= ECUIO_OBD2_PID_SIG_ID(pid, 0) &&
+           d.id <= ECUIO_OBD2_PID_SIG_ID(pid, 7);
+}
+
 const ecuio_signal_def_t*
 ecuio_engine_diag_def(const ecuio_request_engine* e, uint8_t pid,
                       uint32_t from)
@@ -28,7 +37,7 @@ ecuio_engine_diag_def(const ecuio_request_engine* e, uint8_t pid,
     for (uint32_t i = from; i < set->count; ++i) {
         const ecuio_signal_def_t& d = set->defs[i];
         if (d.mux_offset == 0 && d.mux_length == 2 &&
-            d.mux_key == (0x4100u | pid) && d.kind != ECUIO_VALUE_ENUM) {
+            d.mux_key == (0x4100u | pid) && !is_obd2_word(d, pid)) {
             return &d;
         }
     }
