@@ -22,6 +22,11 @@
 # also against CSS Electronics' OBD2 DBC (v4.3), and where the two
 # disagree, against J1979 (2002) if it defines the PID. A disagreement
 # or a gap is in the row's note.
+#
+# 03, 12, 13, 1C, 1D, 1E and 51 are words in the set (Wikipedia's OBD-II PIDs
+# article, its Service 01 table and enumerated PIDs). Before a def: a public
+# table for the bits of 5F, 65, 7D, 7E, A9 and C8, and for the second byte of
+# 06-09 (banks 3 and 4).
 pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 00,4,bitmap,,,,,,,,,PIDs supported 01-20,
 01,4,bits,,,,,,,,,Monitor status since DTCs cleared,A7 MIL; A6-A0 DTC count; B-D readiness
