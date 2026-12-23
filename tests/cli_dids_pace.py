@@ -79,16 +79,23 @@ def elm(cli):
 
 
 def named(cli, dll):
-    uri = "j2534://%s?%s&hold=0" % (dll, QUIET)
-    for args in (["dids", uri, "F190", "--ecu", "78C"],
-                 ["enhanced-codes", uri, "--ecu", "78C"]):
-        code, out, err = run_text(cli, args)
-        session = [r for r in rows(out) if r.get("type") == "session"]
-        rx = [c["rx"] for r in session for c in r["channels"]]
-        if "no module answers" in err or "0x78C" not in rx:
-            return fail("%s --ecu 78C on a plain URI: exit %d %r %r"
-                        % (args[0], code, rx, err))
-    print("ok    --ecu names a module the plain URI does not")
+    plain = "j2534://%s?%s&hold=0" % (dll, QUIET)
+    profiled = plain + "&profile=uds-generic&did=7E8:F190"
+    env = dict(os.environ, ECUIO_FAKE_SINGLE_OPEN="1")
+    for uri in (plain, profiled):
+        for args in (["dids", uri, "F190", "--ecu", "78C"],
+                     ["enhanced-codes", uri, "--ecu", "78C"]):
+            code, out, err = run_text(cli, args, env=env)
+            session = [r for r in rows(out) if r.get("type") == "session"]
+            rx = [c["rx"] for r in session for c in r["channels"]]
+            if "no module answers" in err or "0x78C" not in rx:
+                return fail("%s --ecu 78C on %s: exit %d %r %r"
+                            % (args[0], uri, code, rx, err))
+    code, out, err = run_text(cli, ["dids", plain, "F190", "--ecu", "5"],
+                              env=env)
+    if code != 2 or "no module answers at 0x5" not in err:
+        return fail("an unaddressable --ecu: exit %d %r" % (code, err))
+    print("ok    --ecu names a module the URI does not, one open at a time")
     return 0
 
 

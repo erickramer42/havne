@@ -308,43 +308,45 @@ std::string with_module(const char* uri, uint32_t rx)
     char entry[32];
     std::snprintf(entry, sizeof entry, "did=%X:F190",
                   static_cast<unsigned>(rx));
-    const bool has_did = u.find("?did=") != std::string::npos ||
-                         u.find("&did=") != std::string::npos;
+    const bool has_profile = u.find("?profile=") != std::string::npos ||
+                             u.find("&profile=") != std::string::npos;
     u += u.find('?') == std::string::npos ? '?' : '&';
-    if (!has_did) {
+    if (!has_profile) {
         u += "profile=uds-generic&";
     }
     return u + entry;
 }
 
-void adopt_named_module(Output& out, const char* uri, uint32_t rx,
+bool adopt_named_module(Output& out, const char* uri, uint32_t rx,
                         ecuio_session_t** session, ecuio_session_info_t* info)
 {
     if (has_module(*info, rx)) {
-        return;
-    }
-    const std::string with = with_module(uri, rx);
-    ecuio_session_t* made = nullptr;
-    std::string detail;
-    if (create_within(out, with.c_str(), &made, &detail, false) != ECUIO_OK) {
-        return;
-    }
-    ecuio_session_info_t grown;
-    std::memset(&grown, 0, sizeof grown);
-    ecuio_session_get_info(made, &grown);
-    if (!has_module(grown, rx)) {
-        ecuio_session_destroy(made);
-        return;
+        return true;
     }
     ecuio_session_destroy(*session);
-    *session = made;
-    *info = grown;
+    *session = nullptr;
+    const std::string with = with_module(uri, rx);
+    std::string detail;
+    if (create_within(out, with.c_str(), session, &detail, false) !=
+        ECUIO_OK) {
+        *session = nullptr;
+        return false;
+    }
+    std::memset(info, 0, sizeof *info);
+    ecuio_session_get_info(*session, info);
+    if (has_module(*info, rx)) {
+        return true;
+    }
+    ecuio_session_destroy(*session);
+    *session = nullptr;
+    return false;
 }
 
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info, const uint32_t* ecu)
+                  ecuio_session_info_t* info, const uint32_t* ecu,
+                  bool* no_module)
 {
     std::string detail;
     ecuio_status_t st = create_within(out, uri, session, &detail, false);
@@ -355,7 +357,14 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
     if (ecu != nullptr) {
-        adopt_named_module(out, uri, *ecu, session, info);
+        if (!adopt_named_module(out, uri, *ecu, session, info)) {
+            std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
+                         static_cast<unsigned>(*ecu));
+            if (no_module != nullptr) {
+                *no_module = true;
+            }
+            return false;
+        }
     }
     write_session(out, *session, *info);
     out.flush();

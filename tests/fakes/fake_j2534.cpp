@@ -1,6 +1,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include "fake_j2534_state.h"
 
+namespace {
+HANDLE g_single_open = nullptr;
+}
+
 extern "C" __declspec(dllexport)
 long __stdcall PassThruOpen(void* pName, unsigned long* pDeviceID)
 {
@@ -31,6 +35,16 @@ long __stdcall PassThruOpen(void* pName, unsigned long* pDeviceID)
         return rc;
     }
 
+    if (fake_j2534::knob_on("ECUIO_FAKE_SINGLE_OPEN")) {
+        g_single_open = CreateMutexA(nullptr, FALSE,
+                                     "Local\\ecuio_fake_j2534_single_open");
+        if (g_single_open != nullptr && GetLastError() == ERROR_ALREADY_EXISTS) {
+            CloseHandle(g_single_open);
+            g_single_open = nullptr;
+            return 0x0E;
+        }
+    }
+
     const bool zero_ids = fake_j2534::knob_on("ECUIO_FAKE_ZERO_IDS");
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
     fake_j2534::g_handle = 1;
@@ -48,6 +62,10 @@ long __stdcall PassThruClose(unsigned long DeviceID)
         return 0x1A;
     }
     fake_j2534::g_handle = 0;
+    if (g_single_open != nullptr) {
+        CloseHandle(g_single_open);
+        g_single_open = nullptr;
+    }
     if (fake_control::Page* page = fake_control::attach()) {
         InterlockedIncrement(&page->closes);
     }

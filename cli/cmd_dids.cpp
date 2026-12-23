@@ -35,9 +35,10 @@ int run_dids(const DidsArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
+    bool no_module = false;
     if (!open_started(out, args.uri, &session, &info,
-                      args.has_ecu ? &args.ecu : nullptr)) {
-        return ended(out, kExitConnect);
+                      args.has_ecu ? &args.ecu : nullptr, &no_module)) {
+        return ended(out, no_module ? kExitUsage : kExitConnect);
     }
     uint32_t channel = 0;
     uint32_t rx = module_count(info) > 0 ? info.rx_ids[0] : 0;
