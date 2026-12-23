@@ -215,8 +215,16 @@ SettingsKit {
         compare(list.itemAtIndex(1).border.width, 2)
 
         type(uri, "j2534://Dual")
-        verify(!page.isChosen(page.devices[0].base) && !page.isChosen(page.devices[1].base),
-               "a saved vendor-name address picks neither row")
+        verify(!page.isChosen(page.devices[0].base), "a saved vendor-name address picks core's x64 row")
+        verify(page.isChosen(page.devices[1].base))
+
+        page.rememberVersions("j2534://Dual", "VX 1.2")
+        compare(versionsOf(page, 1), "last seen: VX 1.2", "keyed to the row core opens")
+        compare(versionsOf(page, 0), "")
+        page.seenVersions = ({ "j2534://Dual": "VX 0.9" })
+        page.j2534Devices = page.j2534Devices.slice()
+        compare(versionsOf(page, 1), "last seen: VX 0.9", "an earlier vendor-keyed note carries over")
+        compare(versionsOf(page, 0), "")
     }
 
     function labels(page) {

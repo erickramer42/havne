@@ -38,6 +38,24 @@ Pane {
         return j2534Devices.filter(d => d.vendorName === name).length > 1
     }
 
+    function pickedDevice(name) {
+        const same = j2534Devices.filter(d => d.vendorName.toLowerCase() === name.toLowerCase())
+        return same.find(d => d.architecture === "x64") || same[0] || null
+    }
+
+    function rowBase(base) {
+        const pre = "j2534://"
+        if (!base.startsWith(pre))
+            return base
+        const d = pickedDevice(base.substring(pre.length))
+        return d !== null && sharedVendor(d.vendorName) ? pre + d.dllPath : base
+    }
+
+    function vendorBase(row) {
+        const d = j2534Devices.find(x => "j2534://" + x.dllPath === row.base)
+        return d !== undefined && pickedDevice(d.vendorName) === d ? "j2534://" + d.vendorName : ""
+    }
+
     readonly property var devices: j2534Devices.map(d => withVersions({
             title: d.vendorName + (d.architecture ? "  (" + d.architecture + ")" : ""),
             detail: d.dllPath,
@@ -101,14 +119,14 @@ Pane {
     }
 
     function withVersions(row) {
-        row.versions = page.seenVersions[row.base] || ""
+        row.versions = page.seenVersions[row.base] || page.seenVersions[vendorBase(row)] || ""
         return row
     }
 
     function rememberVersions(uri, versions) {
         if (versions === "")
             return
-        const base = uriCompose.splitUri(uri).base
+        const base = rowBase(uriCompose.splitUri(uri).base)
         if (seenVersions[base] === versions)
             return
         const next = Object.assign({}, seenVersions)
@@ -299,7 +317,7 @@ Pane {
     }
 
     function isChosen(uri) {
-        return uri !== "" && uriCompose.splitUri(settingsConnect.uriField.text).base === uriCompose.splitUri(uri).base
+        return uri !== "" && rowBase(uriCompose.splitUri(settingsConnect.uriField.text).base) === uriCompose.splitUri(uri).base
     }
 
     function showUriField() {
