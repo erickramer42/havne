@@ -2,6 +2,8 @@
 #include "../case_rows.h"
 #include "test_vcan_requests_support.h"
 
+#include <mutex>
+
 class Sim
 {
 public:
@@ -444,4 +446,85 @@ TEST_F(SimBusTest, ASimOnABusRefusesAnAsk)
     EXPECT_NE(std::string(ecuio_last_error_detail()).find("bus"),
               std::string::npos);
     EXPECT_EQ(sim.stats().requests, 0u);
+}
+
+namespace {
+struct BusLog {
+    struct Row {
+        ecuio_sim_log_event_t event;
+        uint8_t first;
+    };
+    std::mutex mutex;
+    std::vector<Row> rows;
+
+    static void keep(const ecuio_sim_log_event_t* e, const uint8_t* data,
+                     void* user)
+    {
+        BusLog& log = *static_cast<BusLog*>(user);
+        const std::lock_guard<std::mutex> lock(log.mutex);
+        log.rows.push_back({*e, e->length > 0 ? data[0] : uint8_t{0}});
+    }
+    template <typename Pred>
+    size_t find(Pred pred, size_t before = SIZE_MAX)
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        for (size_t i = 0; i < rows.size() && i < before; ++i) {
+            if (pred(rows[i])) {
+                return i;
+            }
+        }
+        return SIZE_MAX;
+    }
+};
+}
+
+TEST_F(SimBusTest, TheLogHasEachRequestItsFlowControlAndItsReplyInOrder)
+{
+    Sim sim("mock://sim?values=canned&faults=pending:4");
+    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
+    BusLog log;
+    ASSERT_EQ(ecuio_sim_set_log(sim.get(), BusLog::keep, &log), ECUIO_OK);
+    Session s("?profile=obd2&diagnose=0");
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    const auto vin = [](const BusLog::Row& r) {
+        return r.event.kind == ECUIO_SIM_LOG_REPLY && r.first == 0x49 &&
+               r.event.length >= 20;
+    };
+    const auto pending = [](const BusLog::Row& r) {
+        return r.event.kind == ECUIO_SIM_LOG_REPLY &&
+               r.event.flags == ECUIO_SIM_REPLY_PENDING && r.first == 0x7F &&
+               r.event.length == 3;
+    };
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return log.find(vin) != SIZE_MAX && log.find(pending) != SIZE_MAX;
+        },
+        15000ms))
+        << "the VIN's segmented reply and a 78";
+    ASSERT_EQ(ecuio_sim_set_log(sim.get(), nullptr, nullptr), ECUIO_OK);
+    const size_t told = log.find(vin);
+    EXPECT_NE(log.find(
+                  [](const BusLog::Row& r) {
+                      return r.event.kind == ECUIO_SIM_LOG_REQUEST &&
+                             r.first == 0x09 && r.event.flags == 0;
+                  },
+                  told),
+              SIZE_MAX)
+        << "its request comes first";
+    EXPECT_NE(log.find(
+                  [](const BusLog::Row& r) {
+                      return r.event.kind == ECUIO_SIM_LOG_FLOW &&
+                             (r.first & 0xF0) == 0x30 && r.event.length >= 3 &&
+                             r.event.id == 0x7E0;
+                  },
+                  told),
+              SIZE_MAX)
+        << "a reply is logged when its last frame went, after the session's "
+           "Flow Control frame";
+    const std::lock_guard<std::mutex> lock(log.mutex);
+    EXPECT_EQ(log.rows[told].event.id, 0x7E8u);
+    for (size_t i = 0; i < log.rows.size(); ++i) {
+        EXPECT_GE(log.rows[i].event.t_us, i > 0 ? log.rows[i - 1].event.t_us : 0)
+            << i;
+    }
 }
