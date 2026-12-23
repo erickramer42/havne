@@ -176,7 +176,9 @@ enhanced-codes
          lamp and the emissions lists that hold the same code. A
          module that answered nothing says no_response. --ecu
          names one module by its reply ID; --timeout is seconds a
-         module. Exit 1 when a module was not reached.
+         module, and a module still waiting after a 7F 19 78 is
+         waited for past it (up to 60 s more). Exit 1, with a line
+         on stderr, when a module was not reached.
 ```
 
 ## triage
