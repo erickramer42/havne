@@ -257,20 +257,6 @@ uint64_t utc_now_us()
             .count());
 }
 
-// trap: core/src/host_clock.cpp picks the clock; a platform added there is named here
-const char* host_clock_name()
-{
-#if defined(_WIN32)
-    return "QueryPerformanceCounter";
-#elif defined(__APPLE__)
-    return "CLOCK_MONOTONIC_RAW";
-#elif defined(__linux__)
-    return "CLOCK_BOOTTIME";
-#else
-    return "steady_clock";
-#endif
-}
-
 void write_start(Output& out, const StartClock* clock)
 {
     char buf[256];
@@ -286,7 +272,7 @@ void write_start(Output& out, const StartClock* clock)
         l.key("t0_utc_within_us");
         l.u64(clock->within_us);
         l.key("clock");
-        l.string(host_clock_name(), SIZE_MAX);
+        l.string(ecuio_clock_name(), SIZE_MAX);
     }
     l.ch('}');
     write_line(out, l);

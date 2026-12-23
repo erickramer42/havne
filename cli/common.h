@@ -160,7 +160,6 @@ struct StartClock {
     uint64_t within_us = 0;
 };
 uint64_t utc_now_us();
-const char* host_clock_name();
 void write_start(Output& out, const StartClock* clock = nullptr);
 
 // An error line, with core's detail for the last connect unless given
