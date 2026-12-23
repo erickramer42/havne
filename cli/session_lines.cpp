@@ -317,29 +317,37 @@ std::string with_module(const char* uri, uint32_t rx)
     return u + entry;
 }
 
-bool adopt_named_module(Output& out, const char* uri, uint32_t rx,
-                        ecuio_session_t** session, ecuio_session_info_t* info)
+enum class Adopt { found, absent, failed };
+
+Adopt adopt_named_module(Output& out, const char* uri, uint32_t rx,
+                         ecuio_session_t** session, ecuio_session_info_t* info)
 {
     if (has_module(*info, rx)) {
-        return true;
+        return Adopt::found;
     }
     ecuio_session_destroy(*session);
     *session = nullptr;
     const std::string with = with_module(uri, rx);
     std::string detail;
-    if (create_within(out, with.c_str(), session, &detail, false) !=
-        ECUIO_OK) {
+    const ecuio_status_t st =
+        create_within(out, with.c_str(), session, &detail, false);
+    if (st == ECUIO_ERR_BAD_URI) {
         *session = nullptr;
-        return false;
+        return Adopt::absent;
+    }
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        *session = nullptr;
+        return Adopt::failed;
     }
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
     if (has_module(*info, rx)) {
-        return true;
+        return Adopt::found;
     }
     ecuio_session_destroy(*session);
     *session = nullptr;
-    return false;
+    return Adopt::absent;
 }
 
 }
@@ -357,7 +365,11 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
     if (ecu != nullptr) {
-        if (!adopt_named_module(out, uri, *ecu, session, info)) {
+        const Adopt adopted = adopt_named_module(out, uri, *ecu, session, info);
+        if (adopted == Adopt::failed) {
+            return false;
+        }
+        if (adopted == Adopt::absent) {
             std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
                          static_cast<unsigned>(*ecu));
             if (no_module != nullptr) {

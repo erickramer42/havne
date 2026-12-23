@@ -1,2 +1,2 @@
 ### Fixed
-- `havne-cli dids` and `enhanced-codes` with `--ecu` now address a module the URI does not name, as `?did=` does, instead of saying no module answers at that ID and sending nothing.
+- `havne-cli dids` and `enhanced-codes` with `--ecu` now address a module the URI does not name, as `?did=` does, instead of saying no module answers at that ID and sending nothing. A module that still does not answer ends with exit 2 and "no module answers at 0x...".
