@@ -34,11 +34,15 @@ Pane {
 
     property var seenVersions: ({})
 
+    function sharedVendor(name) {
+        return j2534Devices.filter(d => d.vendorName === name).length > 1
+    }
+
     readonly property var devices: j2534Devices.map(d => withVersions({
             title: d.vendorName + (d.architecture ? "  (" + d.architecture + ")" : ""),
             detail: d.dllPath,
             kind: qsTr("J2534 adapter"),
-            base: "j2534://" + d.vendorName
+            base: "j2534://" + (sharedVendor(d.vendorName) ? d.dllPath : d.vendorName)
         })).concat(serialPorts.map(p => withVersions({
             title: p.name,
             detail: p.device !== "" ? qsTr("Serial port, for elm327:// · %1").arg(p.device)
