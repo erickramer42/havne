@@ -92,7 +92,7 @@ TestCase {
         page.doc = { pages: [] }
     }
 
-    function asNew(page, props) {
+    function asNew(page, props, doc) {
         const focused = page.Window.activeFocusItem
         if (focused && focused !== page.Window.window.contentItem)
             focused.focus = false
@@ -149,8 +149,8 @@ TestCase {
         store.desktopPage = Number(disk.value("desktopPage", 0))
         store.phoneDrive = String(disk.value("phoneDrive", false)) === "true"
         store.driveHints = Number(disk.value("driveHints", 0))
-        page.historyPart.showStoredLayout()
         page.visible = true
+        page.doc = doc
         for (const key in props)
             page[key] = props[key]
         page.pageIndex = 0
@@ -188,8 +188,7 @@ TestCase {
             verify(keptPages[key], "the page loads")
         }
         const page = keptPages[key]
-        asNew(page, props)
-        page.doc = doc
+        asNew(page, props, doc)
         const swipe = find(page, "dashPages")
         if (swipe.count === page.pages.length && swipe.currentIndex !== page.pageIndex)
             swipe.setCurrentIndex(page.pageIndex)
