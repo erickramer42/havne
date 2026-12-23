@@ -245,8 +245,7 @@ dump     copies a module's memory by a plugin's dump plan
          run set. A module where it set one is cleared, under
          the dump's own word: every stored code and freeze frame
          goes, those from before the run too, and the emissions
-         monitors start over. A module with no caused code is
-         sent no clear.
+         monitors start over; one with no caused code gets none.
          Ctrl+C stops it after the
          module's session is left, keeping nothing. Exit 4: it
          ended without a copy.
