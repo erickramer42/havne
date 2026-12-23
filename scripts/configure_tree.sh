@@ -30,10 +30,12 @@ if [ $build = 1 ]; then
     [ $# -ge 1 ] || usage
     case "$(cache_value CMAKE_GENERATOR)" in
         Ninja*)
-            msvc
             . scripts/sccache_server.sh
-            launcher=$(cache_value CMAKE_CXX_COMPILER_LAUNCHER)
-            case "$launcher" in *sccache*) sccache_server "$launcher" || exit 1 ;; esac
+            if [ $windows = 1 ]; then
+                msvc
+                launcher=$(cache_value CMAKE_CXX_COMPILER_LAUNCHER)
+                case "$launcher" in *sccache*) sccache_server "$launcher" || exit 1 ;; esac
+            fi
             exec cmake --build "$tree" --config Release --parallel "$(build_jobs)" --target "$@"
             ;;
         *) exec cmake --build "$tree" --config Release --parallel --target "$@" ;;

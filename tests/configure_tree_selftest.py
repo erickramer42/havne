@@ -31,6 +31,26 @@ def run(bash, sccache, arch, extra=()):
         return p.returncode, p.stdout.splitlines(), p.stderr
 
 
+def run_build_without_cmd(bash):
+    git_root = os.path.dirname(os.path.dirname(bash))
+    with tempfile.TemporaryDirectory() as d:
+        fake_bin = os.path.join(d, "bin")
+        tree = os.path.join(d, "tree")
+        os.makedirs(fake_bin)
+        os.makedirs(tree)
+        with open(os.path.join(fake_bin, "cmake"), "w", newline="\n") as f:
+            f.write('#!/bin/sh\nfor a in "$@"; do echo "arg $a"; done\n')
+        with open(os.path.join(tree, "CMakeCache.txt"), "w", newline="\n") as f:
+            f.write("CMAKE_GENERATOR:INTERNAL=Ninja Multi-Config\n"
+                    "CMAKE_CXX_COMPILER_LAUNCHER:UNINITIALIZED=C:/fake/sccache.exe\n")
+        path = os.pathsep.join(posix(p) for p in (fake_bin, os.path.join(git_root, "usr", "bin"),
+                                                   os.path.join(git_root, "bin")))
+        env = dict(os.environ, PATH=path, SCCACHE="none", HAVNE_BUILD_JOBS="3")
+        cmd = [bash, posix(SCRIPT), "--build", posix(tree), "x64", "core"]
+        p = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True, timeout=120)
+        return p.returncode, p.stdout.splitlines(), p.stderr
+
+
 def main():
     bash = find_bash() if os.name == "nt" else None
     if bash is None:
@@ -49,6 +69,11 @@ def main():
     rc, out, err = run(bash, "none", "arm")
     if rc != 2:
         print("FAIL  an unknown arch: exit %d, stdout %r, stderr %r" % (rc, out, err))
+        return 1
+    rc, out, err = run_build_without_cmd(bash)
+    if rc != 0 or out[:1] != ["arg --build"] or not out[1:2] or not out[1].endswith("/tree") or \
+            out[2:] != ["arg --config", "arg Release", "arg --parallel", "arg 3", "arg --target", "arg core"]:
+        print("FAIL  a Ninja build without cmd.exe: exit %d, stdout %r, stderr %r" % (rc, out, err))
         return 1
     print("ok    configure_tree.sh picks Ninja under sccache, the default generator without it")
     return 0
