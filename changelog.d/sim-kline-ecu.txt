@@ -1,0 +1,2 @@
+### Added
+- The simulator gains a K-line module with a KWP2000 bootloader that refuses requests out of order and erases and writes only what it is asked, so tests of a K-line write path can trust it. It is not reachable from an address yet.

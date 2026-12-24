@@ -197,7 +197,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_session_enter.cpp
     core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
     core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp
-    core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp
+    core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp core/sim/test_sim_kline.cpp
     core/request/test_engine_talk.cpp core/request/test_engine_talk_write.cpp core/request/test_engine_hold.cpp
     core/test_key_window.cpp
     core/request/test_request_turns.cpp
