@@ -2695,7 +2695,7 @@ jobs:
 
   win-build-prune:
     needs: win-build
-    if: ${{ (success() || failure()) && needs.win-build.result != 'skipped' }}
+    if: ${{ (success() || failure()) && needs.win-build.result != 'skipped' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
