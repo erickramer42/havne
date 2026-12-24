@@ -1,8 +1,8 @@
 [
   {
     "file": "core/src/sim/sim_kline.h",
-    "line": "return false;",
+    "line": "return k.on;",
     "mutant": "return true;",
-    "reason": "the catch of the code image's resize: std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
+    "reason": "the catch of the code image's resize (k.on is still false there): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
   }
 ]

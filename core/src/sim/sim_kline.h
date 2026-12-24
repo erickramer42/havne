@@ -72,7 +72,7 @@ inline bool ecuio_sim_kline_arm(ecuio_sim_kline& k,
     try {
         k.code.resize(ECUIO_SIM_MEMORY_CODE_BYTES);
     } catch (...) {
-        return false;
+        return k.on;
     }
     k.on = true;
     for (uint32_t i = 0; i < ECUIO_SIM_MEMORY_CODE_BYTES; ++i) {
