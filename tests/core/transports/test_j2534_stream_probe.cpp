@@ -51,14 +51,14 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     }
     char label[32] = "";
     uint32_t length = 0;
-    for (int i = 0; i < 200 && strcmp(label, "O2 B2S2 Voltage") != 0; ++i) {
+    for (int i = 0; i < 50; ++i) {
         ASSERT_EQ(ecuio_session_get_signal_label(session, sensor, label,
                                                  sizeof label, &length),
                   ECUIO_OK);
+        ASSERT_STREQ(label, "O2 S4 Voltage")
+            << "the fake answers both PID 13 and PID 1D, so the static name stays";
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    EXPECT_STREQ(label, "O2 B2S2 Voltage")
-        << "the fake answers PID 1D with four sensors";
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
