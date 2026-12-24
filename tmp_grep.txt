@@ -1,4 +1,0 @@
-core/src/signal/signal_expr.cpp:754:std::string too_deep_words(const std::string& name, uint32_t depth,
-core/src/signal/signal_expr.h:127:std::string too_deep_words(const std::string& name, uint32_t depth,
-core/src/signal/signal_file.cpp:531:                    refuse(*e.v, reads + too_deep_words(d.name, depth[i] + 1,
-core/src/signal/signal_file_expr.cpp:368:                               ecuio_sf::too_deep_words(
