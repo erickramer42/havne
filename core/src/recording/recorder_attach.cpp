@@ -459,6 +459,9 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
                 sizeof b.label_layout);
     std::memcpy(recorder->written_label_mask, b.label_mask,
                 sizeof b.label_mask);
+    std::memcpy(recorder->tail_label_layout, b.label_layout,
+                sizeof b.label_layout);
+    std::memcpy(recorder->tail_label_mask, b.label_mask, sizeof b.label_mask);
     recorder->rx_ids.swap(b.rx_ids);
     recorder->channels = static_cast<uint32_t>(recorder->rx_ids.size());
     recorder->written_closed = b.modules_closed;

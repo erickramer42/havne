@@ -20,6 +20,7 @@
 #include "error_detail.h"
 #include "frames_csv.h"
 #include "recording/recording_stretch.h"
+#include "replay_labels.h"
 #include "pull_queue.h"
 #include "replay_faults.h"
 #include "session.h"
@@ -236,6 +237,7 @@ struct ecuio_replay_transport {
     uint32_t speed_milli = kSpeedDefault; /* 0 = max */
     bool loop = false;
     replay_faults faults; /* ?faults=, ?seed= */
+    std::vector<ecuio_replay_labels::named_line> named;
     std::thread worker;
     std::mutex mutex;
     std::condition_variable wake;
@@ -300,6 +302,7 @@ void replay_worker(ecuio_replay_transport* t)
         row prev, cur;
         uint64_t pass_us = 0, n = 0;
         bool first = true, too_long = false, cut = false;
+        size_t next_named = 0;
         /* Attach's rows and no more: rows added since (a recording
          * still being written) wait for another session. A row attach
          * read whole that has lost its newline since is a changed file. */
@@ -311,6 +314,11 @@ void replay_worker(ecuio_replay_transport* t)
                 std::fclose(f);
                 stop_early(t);
                 return;
+            }
+            for (; next_named < t->named.size() &&
+                   t->named[next_named].host_us <= cur.host_us;
+                 ++next_named) {
+                ecuio_replay_labels::apply(s, t->named[next_named]);
             }
             if (n <= t->skip) {
                 continue; /* before the stretch: read, never sent */
@@ -449,6 +457,7 @@ ecuio_status_t load_recording(ecuio_session_t* session, const char* body,
         if (checked != ECUIO_OK) {
             return checked;
         }
+        impl->named = ecuio_replay_labels::read(path);
         impl->skip = plan->skip;
         impl->rows = plan->rows;
         // trap: a pass with no span never waits, so the worker would spin

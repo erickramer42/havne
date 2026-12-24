@@ -675,6 +675,12 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
+        add_test(NAME CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_label.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py

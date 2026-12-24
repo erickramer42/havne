@@ -6,6 +6,7 @@ add_executable(havne-cli
     usage.cpp
     common.cpp
     session_lines.cpp
+    label_lines.cpp
     session_module.cpp
     profile_source.cpp
     together.cpp

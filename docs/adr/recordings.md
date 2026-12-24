@@ -278,7 +278,7 @@ crash loses the file); a recorder thread for one file.
 
 ## ADR-0083: Session-time signal labels: a name the car's own answer settles
 
-**Status:** Accepted and built (2026-12-23: core, ABI, Python, recorder). It adds to ADR-0039, ADR-0031, ADR-0049.
+**Status:** Accepted and built (2026-12-23: core, ABI, Python, recorder; 2026-12-24: part 2 below). It adds to ADR-0039, ADR-0031, ADR-0049.
 
 **Context:** O2 PIDs 14-1B, 24-2B and 34-3B are named B/S by the car's PID 13 or 1D answer; a def's `name` is static.
 
@@ -290,10 +290,10 @@ crash loses the file); a recorder thread for one file.
   and PID 1D (four banks of two) once when the bitmap lists them (again after a rescan); one answered gives its
   layout, bit i naming the sensor of PID 14+i (24+i, 34+i); neither, both or an unset bit leaves the static name.
 - `events.log` gains a timed `named` line (`<key>  <label>`, the whole name: "O2 B1S1 Voltage") when a label is
-  judged or changes; a recorder attached later writes the current labels, an armed one none. Header `signal`
-  lines and `signals.csv` keys stay. Readers skip an unknown kind (`SignalLabelSessionTest` pins it).
-- Planned, part 2 (not built): `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type
-  in schema 1; the app's signal model gains a `label` role that every view shows, its filter matching both names.
+  judged or changes; a recorder attached later and an armed window write those in force at the start. Header
+  `signal` lines and `signals.csv` keys stay. Readers skip an unknown kind.
+- Part 2 (built 2026-12-24; Recordings page not yet): `stream --values` writes a `label` line (`id`, `key`, `label`,
+  `t_us`); replay:// applies `named` at its time; Live and the Dashboard show the `signalLabel` role, filtered by both.
 
 **Why:** Only core in the session knows the answer. Refused: a static "O2 S1" with a Live note (not in a recording,
 the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile comes

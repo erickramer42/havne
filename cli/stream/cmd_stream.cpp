@@ -11,6 +11,7 @@
 #include "log/log_lines.h"
 #include "timing_line.h"
 #include "jsonl.h"
+#include "label_lines.h"
 #include "line_ring.h"
 #include "mark_lines.h"
 #include "refused_signals.h"
@@ -70,6 +71,7 @@ struct Stream {
     bool wait = false;                // a replay: wait for room, never drop
     uint64_t limit = 0;               // --count; 0 = none
     std::atomic<uint64_t> covered{0}; // frames written or dropped, up to limit
+    std::atomic<uint64_t> frame_t_us{0};
     // The worker's own: frames seen, and whether the last one was
     // written (its values follow it, or not)
     uint64_t seen = 0;
@@ -85,6 +87,7 @@ void on_frame(const ecuio_frame_t* f, void* user)
 {
     auto* s = static_cast<Stream*>(user);
     const uint64_t n = ++s->seen;
+    s->frame_t_us.store(f->timestamp_us, std::memory_order_relaxed);
     if (s->limit && n > s->limit) {
         s->last_written = false;
         return;
@@ -412,6 +415,7 @@ int run_stream(const StreamArgs& args)
     if (args.values) {
         write_signals(out, set, session_signal_file());
     }
+    LabelWatch labels(args.values ? set : nullptr);
     out.flush();
 
     ecuio_register_frame_callback(session, on_frame, stream.get());
@@ -490,6 +494,8 @@ int run_stream(const StreamArgs& args)
         poll_scan(out, session, channels, scan_seen, session_seen,
                   scan_reports);
         poll_absent(out, session, absent_read, absent_last);
+        labels.poll(out, session,
+                    stream->frame_t_us.load(std::memory_order_relaxed));
         if (args.values) {
             poll_refused(out, set, scan_reports, channels, refused_last,
                          refused_more_last);
@@ -551,6 +557,8 @@ int run_stream(const StreamArgs& args)
     if (!out.failed) {
         poll_scan(out, session, channels, scan_seen, session_seen, scan_reports,
                   true);
+        labels.poll(out, session,
+                    stream->frame_t_us.load(std::memory_order_relaxed));
         poll_timing(out, session, timing_snaps, timing_rows, true);
         poll_conversation(out, session, channels, &unlock);
         uint64_t covered = stream->covered.load();

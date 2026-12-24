@@ -1,0 +1,2 @@
+### Added
+- `havne-cli stream --values` writes a `label` line (`id`, `key`, `label`, `t_us`) when a session settles or changes a signal's label (ADR-0083, additive in schema 1). A replay:// shows the label its recording's `named` line gave, at that line's time, and an armed recorder's windows write `named` lines. Live and the Dashboard show the label ("O2 B1S1 Voltage"), and the search matches it and the name.
