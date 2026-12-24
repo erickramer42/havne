@@ -232,22 +232,15 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../s
   something a newer core added (a newer manifest format, a signal file feature). An older core refuses the
   plugin and says which version it needs.
 - **`havne_plugin`** is the manifest's format, 1 to 4. A format a reader doesn't know is refused, so a plugin
-  needing the conversation tier is format 2 or later and the publisher is format 3. [Format 4](#format-4) is
+  needing the conversation tier is format 2 or later and the publisher is format 3. Format 4 is
   built in part ([ADR-0077](../adr/writes.md), [ADR-0078](../adr/requests.md)). Its flash plan must declare a
   check after the write and may name a dump plan to read back ([ADR-0085](../adr/flash.md)).
+  Format 4 names one `protocol` and one `target` ECU, states the memory maps once and lists plans over their regions ([keys](../reference/plugin-manifest-4.md)); it needs `requires.core` 0.9.3 or later, derives its tiers and refuses `kwp2000`. Its key module (a WebAssembly module exporting `ecuio_abi` 2, `ecuio_buffer` and `key(level, seed_len)`, importing nothing) runs once the person consents; a trap, a spent budget or another length refuses that unlock. `flash --file <image> --image <sha256>` takes the one map the file size and marks fit, else refuses naming them, and runs once dump plans read the flash back, so for now it prints the plan only.
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two
   packages of one id and one lineage are versions of the same plugin. Leave it out of a plugin you write by hand,
   and keep it when you edit one Havne made.
-
-## Format 4
-
-A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later; a build of this tree reports 0.9.2
-until its version bump) names one `protocol` and one `target` ECU, states the family's memory maps once and lists
-plans that name regions of them ([keys](../reference/plugin-manifest-4.md)). Tiers are derived and `kwp2000` is
-refused. Load checks the key module's exports and the bind that `ecuio_abi()` answers 2 (`ECUIO_GUEST_KEY_ABI`).
-Once the person consents, a core runs the key module at the security-access step. `flash --file <image> --image <sha256>` takes the one map the file size and marks fit, else refuses naming them; it runs once dump plans read the flash back, so for now it prints the plan only.
 
 ## Share one
 
@@ -495,11 +488,6 @@ request (an open level locks again), and `sessionrefused:1` refuses each `10 03`
 default session). Replay a recording with `replay://` to check the data tier's decoding offline: it binds no
 module, and a seed it replays is zeroes. Then, on the car, keep the first runs to the default session and reads,
 with the car parked and the ignition on, before an unlock.
-
-A plugin that only computes a security-access key can ship a key module: a WebAssembly module that exports
-`ecuio_abi` (2), `ecuio_buffer` and `key(level, seed_len)` and imports nothing. Havne writes the seed at the
-buffer; the module writes the key there and answers its length, the level's `key_bytes`. A trap, a spent budget
-or another length refuses that unlock and stops the module for the session.
 
 ## Where to go next
 
