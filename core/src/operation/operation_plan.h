@@ -86,6 +86,8 @@ public:
     }
     const uint8_t* data() const { return held_ ? held_->data() : nullptr; }
     size_t size() const { return held_ ? held_->size() : 0; }
+    uint8_t* data() { return own().data(); }
+    void resize(size_t n) { own().resize(n); }
     void assign(size_t n, uint8_t value) { own().assign(n, value); }
     void push_back(uint8_t value) { own().push_back(value); }
     uint8_t& operator[](size_t at) { return own()[at]; }
