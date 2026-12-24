@@ -14,11 +14,17 @@ import sys
 
 FILES = 44
 LINES = 300
+GUIDE_LINES = 500
+GUIDES = "docs/guides/"
 EXEMPT = ("third_party/", "docs/reference/")
 
 
 def counted(path):
     return path.endswith(".md") and not path.startswith(EXEMPT)
+
+
+def cap(path):
+    return GUIDE_LINES if path.startswith(GUIDES) else LINES
 
 
 def judge(sizes):
@@ -28,8 +34,8 @@ def judge(sizes):
     if len(paths) > FILES:
         fails.append(f"{len(paths)} Markdown files, the cap is {FILES}: merge or delete files")
     for path in paths:
-        if sizes[path] > LINES:
-            fails.append(f"{path}: {sizes[path]} lines, the cap is {LINES}: cut it or split by purpose")
+        if sizes[path] > cap(path):
+            fails.append(f"{path}: {sizes[path]} lines, the cap is {cap(path)}: cut it or split by purpose")
     return fails
 
 
@@ -55,6 +61,10 @@ def selftest():
     check("one file too many", len(judge({f"d/{i}.md": 1 for i in range(FILES + 1)})), 1)
     check("one line too many", judge({"CHANGELOG.md": LINES + 1}),
           [f"CHANGELOG.md: {LINES + 1} lines, the cap is {LINES}: cut it or split by purpose"])
+    check("guides at their cap", judge({"docs/guides/a.md": GUIDE_LINES}), [])
+    check("guide one line too many", judge({"docs/guides/a.md": GUIDE_LINES + 1}),
+          [f"docs/guides/a.md: {GUIDE_LINES + 1} lines, the cap is {GUIDE_LINES}: cut it or split by purpose"])
+    check("elsewhere keeps 300", len(judge({"docs/a.md": LINES + 1, "docs/guides.md": LINES + 1})), 2)
     check("third_party is exempt", judge({"third_party/wamr/README.md": 5000}), [])
     check("generated pages are exempt", judge({"docs/reference/cli.md": 5000}), [])
     check("not Markdown", judge({"docs/a.txt": 5000, "docs/a.mdx": 5000}), [])

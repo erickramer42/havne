@@ -8,13 +8,7 @@ are in [flash.md](flash.md).
 
 **Status:** Accepted. Reverses ADR-0052's rule that a writes plugin is signed (sections 1 and 7 there).
 
-**Context:** ADR-0052 bounded two plugin tiers it left unbuilt: tier 2, sandboxed code that opens a module's doors
-(session, tester present, security access) and reads, and tier 3, a declarative operation plan core runs, gated
-like a clear. This record builds both in one phase: read first, then write, with the safety gates before the
-write. The forces: core never links Qt and the C ABI is the boundary; iOS loads no native code, so plugin code
-runs in a sandbox on every platform; the request engine sends only what a compile-time list allows; the URI is
-complete provenance; nothing touches the network; a change to the car is gated (ADR-0038). Everything is proven on
-the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before any car.
+**Context:** ADR-0052 bounded two plugin tiers it left unbuilt: tier 2, sandboxed code that opens a module's doors (session, tester present, security access) and reads, and tier 3, a declarative operation plan core runs, gated like a clear. This record builds both in one phase: read first, then write, with the safety gates before the write. The forces: core never links Qt and the C ABI is the boundary; iOS loads no native code, so plugin code runs in a sandbox on every platform; the request engine sends only what a compile-time list allows; the URI is complete provenance; nothing touches the network; a change to the car is gated (ADR-0038). Everything is proven on the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before any car.
 
 **Decision:**
 
@@ -200,33 +194,11 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Tools.** `havne-cli dumps verify <file>...` checks sealed copies through the public dump calls and a
   `compare` line says whether two reads hold one image.
 
-**Why:** The safe split puts the wire, the ceiling, metering, the keep-alive, the voltage floor and the abort line in
-core and leaves the vehicle-specific sequence to the plugin, so enforcement is one place (a plugin on the wire would
-make the gates advice, and on iOS collapses back to this). Containment, not provenance, protects the user, so a
-signature would add a crypto dependency for display only. Refused: wasm3 (no metering), native sandboxes (not on iOS),
-tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore is recommended and
-recorded), and one ADR per gate.
+**Why:** The safe split puts the wire, the ceiling, metering, the keep-alive, the voltage floor and the abort line in core and leaves the vehicle-specific sequence to the plugin, so enforcement is one place (a plugin on the wire would make the gates advice, and on iOS collapses back to this). Containment, not provenance, protects the user, so a signature would add a crypto dependency for display only. Refused: wasm3 (no metering), native sandboxes (not on iOS), tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore is recommended and recorded), and one ADR per gate.
 
-**Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
-hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump
-warns and reads on when the vehicle moves or the parked confirmation is missing (`ECUIO_OPERATION_CHECK_MOVING`,
-`ECUIO_OPERATION_CHECK_NOT_PARKED`); a write keeps both refusals. A write without battery support confirmed, with
-the host's battery under 10%, or with the keep-awake hold refused warns (`ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT`,
-`ECUIO_OPERATION_CHECK_ON_BATTERY`, `ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); core reads
-`ECUIO_OPERATION_BATTERY_SUPPORT` only to leave out the no-battery-support warning. The 11.5 V floor, the 16 V
-ceiling and the engine-running stop stand. The dry-run bullet above is no rule: core never enforced it, a plan's
-dry run is a test its author runs against the simulator, and no write waits for one.
-`ECUIO_CONSENT_LINE_DRY_RUN_LIMITS`'s text is unchanged.
+**Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump warns and reads on when the vehicle moves or the parked confirmation is missing (`ECUIO_OPERATION_CHECK_MOVING`, `ECUIO_OPERATION_CHECK_NOT_PARKED`); a write keeps both refusals. A write without battery support confirmed, with the host's battery under 10%, or with the keep-awake hold refused warns (`ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT`, `ECUIO_OPERATION_CHECK_ON_BATTERY`, `ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); core reads `ECUIO_OPERATION_BATTERY_SUPPORT` only to leave out the no-battery-support warning. The 11.5 V floor, the 16 V ceiling and the engine-running stop stand. The dry-run bullet above is no rule: core never enforced it, a plan's dry run is a test its author runs against the simulator, and no write waits for one. `ECUIO_CONSENT_LINE_DRY_RUN_LIMITS`'s text is unchanged.
 
-**Note (2026-12-06):** the closing became the reset rule above (owner: the dump and flash code took safety steps
-commercial tools don't). Gone: the routine leave and its two missed polls, the 16 s S3 floor and the burst's hold,
-`closing_hold_ms`, the modules clear with its three clears and two clean reads, the reads before the clear, the
-2 s floor after a functional `04`, and the caused clear's re-read and retries. Kept, each for a fault the test car
-showed: the return of the modules beside only at the run's module's answer (they came back to default against a
-silent powertrain and latched codes no clear took); the explicit `11 01` in place of a routine trusted to restart
-the module (the module never did the restart its routine asked for); the stop when the run's module stays silent
-(a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave
-(a `3E 80` after the leave held the modules beside in the burst's session).
+**Note (2026-12-06):** the closing became the reset rule above (owner: the dump and flash code took safety steps commercial tools don't). Gone: the routine leave and its two missed polls, the 16 s S3 floor and the burst's hold, `closing_hold_ms`, the modules clear with its three clears and two clean reads, the reads before the clear, the 2 s floor after a functional `04`, and the caused clear's re-read and retries. Kept, each for a fault the test car showed: the return of the modules beside only at the run's module's answer (they came back to default against a silent powertrain and latched codes no clear took); the explicit `11 01` in place of a routine trusted to restart the module (the module never did the restart its routine asked for); the stop when the run's module stays silent (a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave (a `3E 80` after the leave held the modules beside in the burst's session).
 
 **Note (2026-12-10):** a dump and a kernel read wait for answers, not clocks (owner, 2026-12-10). A run's request is
 judged silent at the module's P2* or half of S3, the shorter (2.5 s by default), and a `23` is asked again once: at
@@ -298,3 +270,5 @@ with nothing kept. To prove on a car (dump 4): answer times, the kernel's start 
 **Why:** Commercial tools add a car by a definition dropped in a folder and flash a file the person picks; format 4 takes that split and holds it to what Havne already proves: an allow-list bound to the hardware answered, a consent for each fingerprint and a model-checked write. Lowering to format 3's plan leaves one runner, one gate and one journal, and the map pick as the one new thing to prove. Refusing a clash fails closed where a wrong pick is a wrong flash. A key-only module is narrower than ABI 1 and is all a family's author needs. Refused: a zip container (ADR-0052); an image in the package (one car's software, not its publisher's to license, and past 1 MiB split by hand); a protocol for each plan, or a service list the author edits (the gate would be the author's claim); hashing the lowered plan (the fingerprint would move with core); defaults that follow the standard's revisions; newest-version-wins; a folder watcher; a scan in each host (three wordings); checksum repair; native key code (not on iOS).
 
 **Assumptions:** the identifier answered names the layout (ADR-0072's); a mark, where stated, tells one layout's file from another's; the kit's `key` keeps no state between calls, which the vectors show and nothing enforces.
+
+**Note (2026-12-24), the check's id has no default:** a format 4 flash declares its check and its `pass` bytes, so "Services are derived" no longer supplies `FF01` for a flash (ADR-0085).

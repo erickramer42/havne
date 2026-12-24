@@ -13,20 +13,20 @@ def gaps_module():
 
 
 def map_cases(m, check):
-    entries = [{"paths": ["cli/operation/cmd_dump*"], "docs": ["docs/user-guide.md#copy"], "covers": ["havne-cli dump"]},
+    entries = [{"paths": ["cli/operation/cmd_dump*"], "docs": ["docs/guides/user-guide.md#copy"], "covers": ["havne-cli dump"]},
                {"paths": ["core/include/ecuio/core.h"], "docs": ["docs/adr/*.md"]}]
     check("untouched", m.missing_docs(entries, ["core/src/x.cpp"]), [])
-    check("doc changed too", m.missing_docs(entries, ["cli/operation/cmd_dump.cpp", "docs/user-guide.md"]), [])
+    check("doc changed too", m.missing_docs(entries, ["cli/operation/cmd_dump.cpp", "docs/guides/user-guide.md"]), [])
     check("doc missing", m.missing_docs(entries, ["cli/operation/cmd_dump.cpp", "docs/addresses.md"]),
-          [(["docs/user-guide.md#copy"], ["cli/operation/cmd_dump.cpp"])])
+          [(["docs/guides/user-guide.md#copy"], ["cli/operation/cmd_dump.cpp"])])
     check("doc glob", m.missing_docs(entries, ["core/include/ecuio/core.h", "docs/adr/core.md"]), [])
     check("waiver", m.waiver("text\nDocs: none (a rename, nothing user-visible)\n"), "a rename, nothing user-visible")
     check("empty waiver", m.waiver("Docs: none ()"), None)
     check("no waiver", m.waiver("Docs: later"), None)
-    files = ["cli/operation/cmd_dump.cpp", "core/include/ecuio/core.h", "docs/user-guide.md", "docs/adr/core.md"]
+    files = ["cli/operation/cmd_dump.cpp", "core/include/ecuio/core.h", "docs/guides/user-guide.md", "docs/adr/core.md"]
     check("lint clean", m.lint_entries(entries, files, lambda f: {"copy"}), [])
     check("lint anchor", len(m.lint_entries(entries, files, lambda f: set())), 1)
-    check("lint glob", len(m.lint_entries([{"paths": ["nope/*"], "docs": ["docs/user-guide.md"]}], files,
+    check("lint glob", len(m.lint_entries([{"paths": ["nope/*"], "docs": ["docs/guides/user-guide.md"]}], files,
                                           lambda f: set())), 1)
     check("coverage", m.lint_coverage(entries, ["havne-cli dump", "havne-cli flash"], ["app/qml/HomePage.qml"]),
           ["havne-cli flash is in no entry's covers: map it to its doc",
