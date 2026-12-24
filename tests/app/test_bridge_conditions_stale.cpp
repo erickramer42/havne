@@ -1,6 +1,28 @@
 
 #include "test_bridge_conditions_support.h"
 
+namespace {
+ConditionSetPtr twoTermSet()
+{
+    const QByteArray file =
+        R"({"havne_conditions":1,"conditions":[)"
+        R"({"key":"s","name":"S","when":{"all":[)"
+        R"({"signal":["id:1001"],"unit":"RPM","above":1},)"
+        R"({"signal":["id:3001"],"unit":"km/h","above":1}]},)"
+        R"("alert":{"level":"warning","banner":true}}]})";
+    QString words;
+    ConditionSetPtr set = loadConditionSet(file, &words);
+    EXPECT_NE(set, nullptr) << words.toStdString();
+    return set;
+}
+
+qint64 staleSince(const ConditionModel& model)
+{
+    return model.data(model.index(0), ConditionModel::StaleSinceMsRole)
+        .toLongLong();
+}
+}
+
 TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
 {
     {
@@ -44,24 +66,13 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
             }
         }
         {
-            const QByteArray file =
-                R"({"havne_conditions":1,"conditions":[)"
-                R"({"key":"s","name":"S","when":{"all":[)"
-                R"({"signal":["id:1001"],"unit":"RPM","above":1},)"
-                R"({"signal":["id:3001"],"unit":"km/h","above":1}]},)"
-                R"("alert":{"level":"warning","banner":true}}]})";
-            QString words;
-            ConditionSetPtr set = loadConditionSet(file, &words);
-            ASSERT_NE(set, nullptr) << words.toStdString();
+            ConditionSetPtr set = twoTermSet();
+            ASSERT_NE(set, nullptr);
             const ecuio_signal_set_t* mock = nullptr;
             ASSERT_EQ(ecuio_profile_lookup("mock", &mock), ECUIO_OK);
             ConditionModel model;
             model.setConditions(set.get(), mock, nullptr);
-            const auto since = [&model]() {
-                return model
-                    .data(model.index(0), ConditionModel::StaleSinceMsRole)
-                    .toLongLong();
-            };
+            const auto since = [&model]() { return staleSince(model); };
             int notified = 0;
             QObject::connect(
                 &model, &QAbstractItemModel::dataChanged,
@@ -124,24 +135,13 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                 << "it read since: the input read longest ago";
         }
         {
-            const QByteArray file =
-                R"({"havne_conditions":1,"conditions":[)"
-                R"({"key":"s","name":"S","when":{"all":[)"
-                R"({"signal":["id:1001"],"unit":"RPM","above":1},)"
-                R"({"signal":["id:3001"],"unit":"km/h","above":1}]},)"
-                R"("alert":{"level":"warning","banner":true}}]})";
-            QString words;
-            ConditionSetPtr set = loadConditionSet(file, &words);
-            ASSERT_NE(set, nullptr) << words.toStdString();
+            ConditionSetPtr set = twoTermSet();
+            ASSERT_NE(set, nullptr);
             const ecuio_signal_set_t* mock = nullptr;
             ASSERT_EQ(ecuio_profile_lookup("mock", &mock), ECUIO_OK);
             ConditionModel model;
             model.setConditions(set.get(), mock, nullptr);
-            const auto since = [&model]() {
-                return model
-                    .data(model.index(0), ConditionModel::StaleSinceMsRole)
-                    .toLongLong();
-            };
+            const auto since = [&model]() { return staleSince(model); };
             std::map<uint32_t, qint64> readAt{{ECUIO_MOCK_SIG_RPM_ID, 1000},
                                               {ECUIO_MOCK_SIG_SPEED_ID, 4000}};
             const auto read = [&](uint32_t id) { return readAt[id]; };

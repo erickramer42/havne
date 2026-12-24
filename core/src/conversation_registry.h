@@ -48,6 +48,8 @@ struct ecuio_conversation_part {
     std::vector<ecuio_operation::plan> operations;
     std::vector<std::vector<ecuio_operation::plan>> picks;
     bool has_publisher = false;   /* format 3: a consent can name it */
+    bool tier = true;
+    std::vector<ecuio_conversation_part_ecu> expected;
 };
 
 inline const ecuio_operation::plan*
@@ -83,10 +85,11 @@ ecuio_status_t ecuio_conversation_keep(const ecuio_signal_set_t* set,
  * set not kept, is a no-op. */
 void ecuio_conversation_forget(const ecuio_signal_set_t* set) noexcept;
 
-/* set's part, NULL for none: a copy of the table's reference, which
- * allocates nothing */
 ecuio_conversation_part_ref
 ecuio_conversation_of(const ecuio_signal_set_t* set) noexcept;
+
+ecuio_conversation_part_ref
+ecuio_conversation_expected_of(const ecuio_signal_set_t* set) noexcept;
 
 /* The sets the table keeps: the tests' count */
 size_t ecuio_conversation_kept() noexcept;

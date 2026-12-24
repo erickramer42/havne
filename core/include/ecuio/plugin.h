@@ -777,6 +777,74 @@ ecuio_status_t
 ecuio_plugin_conversation_ecu(const ecuio_plugin_t* plugin, uint32_t index,
                               ecuio_plugin_conversation_ecu_t* out);
 
+typedef struct ecuio_plugin_expected {
+    uint32_t struct_size;
+    uint32_t rx_id;
+    uint32_t tx_id;
+    char id[32];
+    uint32_t flags;
+    uint32_t reserved[4];
+} ecuio_plugin_expected_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_plugin_expected_t) == 64,
+              "ecuio_plugin_expected_t size is ABI");
+static_assert(offsetof(ecuio_plugin_expected_t, id) == 12,
+              "plugin expected id offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_plugin_expected_t) == 64,
+               "ecuio_plugin_expected_t size is ABI");
+_Static_assert(offsetof(ecuio_plugin_expected_t, id) == 12,
+               "plugin expected id offset is ABI");
+#endif
+
+ecuio_status_t ecuio_plugin_expected_count(const ecuio_plugin_t* plugin,
+                                           uint32_t* count);
+
+ecuio_status_t ecuio_plugin_expected(const ecuio_plugin_t* plugin,
+                                     uint32_t index,
+                                     ecuio_plugin_expected_t* out);
+
+#define ECUIO_EXPECTED_WAITING   0u
+#define ECUIO_EXPECTED_ANSWERED  1u
+#define ECUIO_EXPECTED_SILENT    2u
+#define ECUIO_EXPECTED_NOT_ASKED 3u
+
+typedef struct ecuio_session_expected {
+    uint32_t struct_size;
+    uint32_t rx_id;
+    uint32_t tx_id;
+    uint8_t state;
+    uint8_t reserved0[3];
+    char id[32];
+    char words[64];
+    uint32_t flags;
+    uint32_t reserved[3];
+} ecuio_session_expected_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_session_expected_t) == 128,
+              "ecuio_session_expected_t size is ABI");
+static_assert(offsetof(ecuio_session_expected_t, id) == 16,
+              "session expected id offset is ABI");
+static_assert(offsetof(ecuio_session_expected_t, words) == 48,
+              "session expected words offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_session_expected_t) == 128,
+               "ecuio_session_expected_t size is ABI");
+_Static_assert(offsetof(ecuio_session_expected_t, id) == 16,
+               "session expected id offset is ABI");
+_Static_assert(offsetof(ecuio_session_expected_t, words) == 48,
+               "session expected words offset is ABI");
+#endif
+
+ecuio_status_t ecuio_session_expected_count(const ecuio_session_t* session,
+                                            uint32_t* count);
+
+ecuio_status_t ecuio_session_get_expected(const ecuio_session_t* session,
+                                          uint32_t index,
+                                          ecuio_session_expected_t* out);
+
 /* The index-th declared service, and the index-th security level: getters
  * by index against service_count and level_count, with the ECU getter's
  * refusals, a struct_size smaller than the struct among them. */

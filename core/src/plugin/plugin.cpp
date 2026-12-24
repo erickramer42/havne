@@ -143,23 +143,30 @@ std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
 /* The plugin's conversation part, copied once; NULL without the tier */
 ecuio_status_t make_part(ecuio_plugin& p)
 {
-    if (p.conversation != nullptr && p.conversation_part == nullptr) {
+    if ((p.conversation != nullptr || !p.expected.empty()) &&
+        p.conversation_part == nullptr) {
         try {
             auto part = std::make_shared<ecuio_conversation_part>();
-            const ecuio_plugin_loader::conversation& c = *p.conversation;
             part->plugin_id = p.id;
             part->plugin_version = p.version;
-            part->code = c.code;
-            std::memcpy(part->sha256, c.sha256, sizeof part->sha256);
-            part->budget = c.budget;
-            part->key_module = c.key_module;
-            for (const ecuio_plugin_loader::conversation_ecu& e : c.ecus) {
-                part->ecus.push_back({e.id, e.rx, e.tx});
+            part->tier = p.conversation != nullptr;
+            if (p.conversation != nullptr) {
+                const ecuio_plugin_loader::conversation& c = *p.conversation;
+                part->code = c.code;
+                std::memcpy(part->sha256, c.sha256, sizeof part->sha256);
+                part->budget = c.budget;
+                part->key_module = c.key_module;
+                for (const ecuio_plugin_loader::conversation_ecu& e : c.ecus) {
+                    part->ecus.push_back({e.id, e.rx, e.tx});
+                }
+                part->services = c.services;
+                part->levels = c.levels;
+                part->operations = p.operations;
+                part->picks = p.picks;
             }
-            part->services = c.services;
-            part->levels = c.levels;
-            part->operations = p.operations;
-            part->picks = p.picks;
+            for (const ecuio_plugin_loader::conversation_ecu& e : p.expected) {
+                part->expected.push_back({e.id, e.rx, e.tx});
+            }
             std::memcpy(part->fingerprint, p.fingerprint,
                         sizeof part->fingerprint);
             part->has_publisher = p.publisher != nullptr;

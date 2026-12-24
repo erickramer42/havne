@@ -231,6 +231,8 @@ is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
 stopping new lines after 20 minutes in a 45-minute job; `mutation-judge` merges their verdicts and fails on a
 surviving mutant. The 40-line plan cap is unchanged.
 
+**Note (2026-12-24):** Equivalent mutants no input can kill are listed in `scripts/mut_equivalents.json` (file, exact line, mutated line, reason); `mutation-judge` prints a match as `equivalent (listed)` and passes it only while the line text is unchanged, and fails an entry whose line is gone, so a suppression cannot outlive its code.
+
 ## ADR-0075: A change updates its docs or CI refuses it
 
 **Status:** Accepted.
