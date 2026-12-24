@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 
-RUN_DOCS = ("README.md", "docs/user-guide.md", "docs/plugins.md")
+RUN_DOCS = ("README.md", "docs/guides/user-guide.md", "docs/guides/plugins.md")
 SHELL = ("sh", "shell", "console")
 SKIP = re.compile(r"^<!-- doc-run: skip \((?P<why>[^)]*\S[^)]*)\) -->$")
 FENCE = re.compile(r"^ {0,3}(`{3,})\s*([\w-]*)")

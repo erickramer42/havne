@@ -122,9 +122,12 @@ TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)
     ASSERT_NO_FATAL_FAILURE(start_session(""));
 
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "7"));
     int32_t le = 0;
     uint32_t ec = 0;
+    ASSERT_TRUE(wait_for_state(session, ECUIO_ERR_REQUEST_FAILED, 5000, le, ec))
+        << "failed write never latched (was " << le << ")";
+    ASSERT_EQ(ec, 1u);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "7"));
     ASSERT_TRUE(wait_for_state(session, ECUIO_ERR_TRANSPORT_HARD_FAILURE,
                                5000, le, ec))
         << "hard read failure never reported (was " << le << ")";

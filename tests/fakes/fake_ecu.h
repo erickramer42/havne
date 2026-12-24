@@ -29,6 +29,7 @@ struct CannedPid {
     uint8_t data[7];
 };
 constexpr CannedPid kCannedPids[] = {
+    {0x03, 2, {0x02, 0x00}},
     {0x06, 1, {0x82}},
     {0x07, 1, {0x7C}},
     {0x08, 1, {0x81}},
@@ -36,6 +37,8 @@ constexpr CannedPid kCannedPids[] = {
     {0x0A, 1, {0x7F}},
     {0x0B, 1, {0x23}},
     {0x0E, 1, {0x98}},
+    {0x12, 1, {0x04}},
+    {0x13, 1, {0x33}},
     {0x14, 2, {0x5A, 0x82}},
     {0x15, 2, {0x8C, 0xFF}},
     {0x16, 2, {0x50, 0x80}},
@@ -44,6 +47,9 @@ constexpr CannedPid kCannedPids[] = {
     {0x19, 2, {0x8A, 0xFF}},
     {0x1A, 2, {0x58, 0x7F}},
     {0x1B, 2, {0x8E, 0xFF}},
+    {0x1C, 1, {0x06}},
+    {0x1D, 1, {0x0F}},
+    {0x1E, 1, {0x00}},
     {0x1F, 2, {0x02, 0x58}},
     {0x22, 2, {0x0E, 0xD5}},
     {0x23, 2, {0x03, 0xE8}},
@@ -84,6 +90,7 @@ constexpr CannedPid kCannedPids[] = {
     {0x4C, 1, {0x12}},
     {0x4F, 4, {0x02, 0x08, 0x80, 0x19}},
     {0x50, 4, {0x28, 0x00, 0x00, 0x00}},
+    {0x51, 1, {0x01}},
     {0x52, 1, {0x1A}},
     {0x53, 2, {0x4E, 0xE8}},
     {0x54, 2, {0xFF, 0x9C}},
@@ -148,10 +155,12 @@ constexpr uint8_t kPid4DMilMin[2] = {0x00, 0x3C};
 constexpr uint8_t kPid4EClearMin[2] = {0x0B, 0xB8};
 
 constexpr uint8_t kFreezeDtc[2] = {0x03, 0x01};
+constexpr uint8_t kFreeze03FuelSystems[2] = {0x02, 0x00};
 constexpr uint8_t kFreeze04Load = 0xB3;
 constexpr uint8_t kFreeze05Coolant = 130;
 constexpr uint8_t kFreeze0CRpm[2] = {0x2E, 0xE0};
 constexpr uint8_t kFreeze0DSpeed = 80;
+constexpr uint8_t kFreeze13Sensors = 0x33;
 
 struct Diagnostics {
     std::atomic<bool> cleared{false};
@@ -405,8 +414,8 @@ inline bool supports_freeze_pid(unsigned pid)
     if (diagnostics().cleared) {
         return pid == 0x02;
     }
-    return pid == 0x02 || pid == 0x04 || pid == 0x05 || pid == 0x0C ||
-           pid == 0x0D;
+    return pid == 0x02 || pid == 0x03 || pid == 0x04 || pid == 0x05 ||
+           pid == 0x0C || pid == 0x0D || pid == 0x13;
 }
 
 inline void put_dtcs(uint8_t sid_pr, const uint8_t* dtcs, size_t n,
@@ -542,6 +551,9 @@ inline bool answer(const unsigned char* req, size_t req_len,
         case 0x02:
             put(cleared ? none : kFreezeDtc, 2);
             break;
+        case 0x03:
+            put(kFreeze03FuelSystems, 2);
+            break;
         case 0x04:
             put(&kFreeze04Load, 1);
             break;
@@ -553,6 +565,9 @@ inline bool answer(const unsigned char* req, size_t req_len,
             break;
         case 0x0D:
             put(&kFreeze0DSpeed, 1);
+            break;
+        case 0x13:
+            put(&kFreeze13Sensors, 1);
             break;
         default:
             return false;

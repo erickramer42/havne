@@ -35,3 +35,6 @@ third_party/wamr/** -text
 # ends as written
 third_party/wamr-patches/** -text
 scripts/tidy-size-baseline.txt text eol=lf
+
+# A plugin's module is named by the SHA-256 of its bytes
+*.wasm binary

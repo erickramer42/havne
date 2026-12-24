@@ -79,6 +79,7 @@ jobs:
       actions: read         # read ci.yml's runs on the tagged commit
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     outputs:
       version: ${{ steps.version.outputs.version }}
       notes_tag: ${{ steps.version.outputs.notes_tag }}
@@ -153,6 +154,10 @@ jobs:
             --jq '.[0] // empty | "\(.status) \(if (.conclusion // "") == "" then "none" else .conclusion end) \(.databaseId) \(.url)"')
           if [ -n "$run" ]; then
             read -r status conclusion id url <<< "$run"
+            if [ "$status" = completed ] && [ "$conclusion" = failure ] \
+                && python3 -P scripts/ci_result.py release-gate "$id"; then
+              conclusion=success
+            fi
             if [ "$status" != completed ] || [ "$conclusion" != success ]; then
               echo "::error::CI on $sha is $status, conclusion $conclusion ($url): tag a commit whose CI passed"
               exit 1

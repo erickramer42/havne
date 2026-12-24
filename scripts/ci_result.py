@@ -6,7 +6,7 @@ import sys
 import time
 
 USAGE = ("usage: ci_result.py <run id> [--skip <job name>] [--only <job>,<job>...]"
-         " | rerun <run id> <attempt> | selftest")
+         " | rerun <run id> <attempt> | release-gate <run id> | selftest")
 APPLE_PREFIXES = ("macos-", "ios-")
 RETRY_DELAYS = (8, 16, 32, 64)
 MAX_ATTEMPTS = 3
@@ -110,6 +110,39 @@ def rerun(run_id, attempt):
     return 0 if done.returncode == 0 else 1
 
 
+def gate_verdict(jobs):
+    """(refusals, excused) for a failed run a tag may still pass: ci-result
+    succeeded and every other job passed or is an Apple job canceled with no
+    runner and no steps"""
+    refusals, excused = [], []
+    result = [j for j in jobs if j["name"] == "ci-result"]
+    if not result or result[0].get("conclusion") != "success":
+        refusals.append("ci-result: " + (result[0].get("conclusion") or "unfinished" if result else "missing"))
+    for job in jobs:
+        concl = job.get("conclusion") or ""
+        if job["name"] == "ci-result" or concl in ("success", "skipped"):
+            continue
+        if job["name"].startswith(APPLE_PREFIXES) and concl.startswith("cancel") and never_ran(job):
+            excused.append(job["name"])
+        else:
+            refusals.append(f"{job['name']}: {concl or job.get('status')}")
+    return refusals, excused
+
+
+def release_gate(run_id):
+    try:
+        jobs = jobs_of(run_id)
+    except (GhError, OSError, ValueError) as e:
+        print(f"::error::can't read run {run_id}'s jobs: {e}")
+        return 2
+    refusals, excused = gate_verdict(jobs)
+    for name in excused:
+        print(f"::warning::{name} was canceled before any runner took it; its build did not run")
+    for line in refusals:
+        print(f"::error::{line}")
+    return 1 if refusals else 0
+
+
 def selftest():
     import contextlib
     import io
@@ -194,6 +227,20 @@ def selftest():
           [j["name"] for j in picked(named, "ci-result", {"win-build", "ios-build"})]
           == ["win-build (1/2)", "ios-build / build"])
     check("no --only takes every job but the skipped one", len(picked(named, "ci-result", None)) == 3)
+    gate = [job("ci-result", "success"), job("linux-build", "success")]
+    apple = job("macos-app / build", "canceled", "", ())
+    check("a gate run with every job passed has no refusal", gate_verdict(gate) == ([], []))
+    check("a gate run excuses an Apple job never acquired by a runner",
+          gate_verdict(gate + [apple]) == ([], ["macos-app / build"]))
+    check("a gate run refuses an Apple job that ran and failed",
+          gate_verdict(gate + [job("macos-build", "failure")])[0] == ["macos-build: failure"])
+    check("a gate run refuses an Apple job canceled after a runner took it",
+          len(gate_verdict(gate + [job("ios-build", "canceled")])[0]) == 1)
+    check("a gate run refuses a non-Apple job canceled before a runner",
+          gate_verdict(gate + [job("linux-appimage", "canceled", "", ())])[0] == ["linux-appimage: canceled"])
+    check("a gate run refuses when ci-result failed",
+          gate_verdict([job("ci-result", "failure"), apple])[0] == ["ci-result: failure"])
+    check("a gate run refuses when ci-result is missing", gate_verdict([apple])[0] == ["ci-result: missing"])
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -205,6 +252,8 @@ def main(argv):
         return selftest()
     if len(argv) == 4 and argv[1] == "rerun" and argv[2].isdigit() and argv[3].isdigit():
         return rerun(argv[2], int(argv[3]))
+    if len(argv) == 3 and argv[1] == "release-gate" and argv[2].isdigit():
+        return release_gate(argv[2])
     if len(argv) < 2 or not argv[1].isdigit():
         print(USAGE, file=sys.stderr)
         return 2

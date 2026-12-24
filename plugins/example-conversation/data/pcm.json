@@ -1,0 +1,25 @@
+{
+  "havne_signals": 1,
+  "name": "Example: the simulated engine, past its locks",
+  "notes": "Made-up DIDs: the simulated engine answers D200 in its extended session and D210 once level 01 is unlocked",
+  "signals": [
+    {
+      "key": "pcm_extended",
+      "name": "Extended-Session Reading",
+      "ecu": "pcm",
+      "read": { "service": "22", "number": "D200" },
+      "field": { "byte": 0, "bits": 16, "order": "be" },
+      "group": "engine",
+      "gauge": { "min": 0, "max": 65535 }
+    },
+    {
+      "key": "pcm_unlocked",
+      "name": "Unlocked Reading",
+      "ecu": "pcm",
+      "read": { "service": "22", "number": "D210" },
+      "field": { "byte": 0, "bits": 16, "order": "be" },
+      "group": "engine",
+      "gauge": { "min": 0, "max": 65535 }
+    }
+  ]
+}

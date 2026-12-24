@@ -321,6 +321,7 @@ SHELL_SELFTESTS = {
     "scripts/verify-turn.sh": "TurnScriptsTest.SelfTest",
     "scripts/out_dirs.sh": "TurnScriptsTest.SelfTest",
     "scripts/msvc_env.sh": "MsvcEnvTest.SelfTest",
+    "scripts/configure_tree.sh": "ConfigureTreeTest.SelfTest",
     "scripts/tidy-size-ratchet.sh": "ShellScriptsTest.SelfTest",
 }
 

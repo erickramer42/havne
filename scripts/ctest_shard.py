@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import re
 import subprocess
 import sys
 
@@ -34,8 +35,10 @@ def listed(build, config):
     return [t["name"] for t in json.loads(out)["tests"]]
 
 
-def plan(build, config, costs_path, index, count, out_path):
+def plan(build, config, costs_path, index, count, out_path, exclude=None):
     names = listed(build, config)
+    if exclude:
+        names = [n for n in names if not re.search(exclude, n)]
     bins, load = assign(names, read_costs(costs_path), count)
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(n + "\n" for n in sorted(bins[index - 1])))
@@ -70,9 +73,10 @@ def selftest():
 def main(argv):
     if len(argv) == 2 and argv[1] == "selftest":
         return selftest()
-    if len(argv) == 8 and argv[1] == "plan":
-        return plan(argv[2], argv[3], argv[4], int(argv[5]), int(argv[6]), argv[7])
-    print("usage: ctest_shard.py plan <build-dir> <config|-> <costs> <k> <n> <out> | selftest",
+    if len(argv) in (8, 9) and argv[1] == "plan":
+        return plan(argv[2], argv[3], argv[4], int(argv[5]), int(argv[6]), argv[7],
+                    argv[8] if len(argv) == 9 else None)
+    print("usage: ctest_shard.py plan <build-dir> <config|-> <costs> <k> <n> <out> [<exclude regex>] | selftest",
           file=sys.stderr)
     return 2
 

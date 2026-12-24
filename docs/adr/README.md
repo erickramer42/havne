@@ -90,6 +90,7 @@ Session recordings, the shared writer and reader, the session clock, reply timin
 - Reply timing per request (0042)
 - Recordings in core (0049)
 - One store (0064)
+- Session-time signal labels (0083)
 
 ## [releases](releases.md)
 
@@ -159,5 +160,6 @@ The flash sequence, its journal and recovery, and the model that checks them.
 
 - The flash sequence, the journal and recovery (0066, the flash part)
 - A model-checked spec of the flash journal and its recovery (0068)
+- A format 4 flash declares its check, and may name a dump plan to read back (0085)
 - The module's memory map, an allow-list core holds every write to (0072)
 - Recovering a module another tool left part-written (0081)

@@ -1,0 +1,2 @@
+### Added
+- `obd2` reads the fuel system status (PID 03), secondary air status (12), OBD standard (1C) and fuel type (51) as words, the power take-off (1E), and each O2 sensor present on PIDs 13 and 1D by bank and sensor.
