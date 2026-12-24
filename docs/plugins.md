@@ -222,20 +222,18 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
 
 ## Format 4
 
-A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later: the first release after 0.9.2, which a build of this tree reports until its version bump) names one `protocol` and one `target`
-ECU, states the family's memory maps once, and lists plans that name regions of the maps, never a service, an
-address or a map. Its keys are in [the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep
-their own and load as they always did.
+A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later: the first release after 0.9.2, which a
+build of this tree reports until its version bump) names one `protocol` and one `target` ECU, states the family's memory maps
+once, and lists plans that name regions of the maps, never a service, an address or a map. Its keys are in
+[the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep their own and load as they always did.
 
 - **Tiers are derived.** A format 4 manifest has no `tiers`: it holds the conversation tier when it holds
   `conversation`, and the operation tier when it holds `operations`, which need `conversation` and `memory`.
 - **Protocol.** `uds` loads. `kwp2000` is refused at load ("this Havne runs no kwp2000 plan"), as is a manifest
   a core doesn't read. `ecuio_plugin_protocol` reports the format and the protocol of a loaded plugin.
-- **Key module.** `conversation.code` is a guest ABI 2 module: the exports `ecuio_abi` (answering 2),
-  `ecuio_buffer` and `key`, with no `begin`. The module's `ecuio_abi` is called once when its conversation is
-  bound to a session (not at load) and must answer 2, the key kit's ABI (`ECUIO_GUEST_KEY_ABI`); any other
-  answer refuses the part. At load core checks the exports only. A folder's manifest may leave out the `sha256`
-  of the module and of a helper file; core takes the file's own.
+- **Key module.** `conversation.code` is a guest ABI 2 module: the exports `ecuio_abi`, `ecuio_buffer` and
+  `key`. Load checks the exports; the bind, once per session, checks that `ecuio_abi()` answers 2
+  (`ECUIO_GUEST_KEY_ABI`). A folder's manifest may leave out the `sha256` of the module and a helper; core takes the file's.
 - **Memory maps.** Each map is one hardware layout, picked by the identifier `did` and its `values`; two maps
   never share a value. Ranges are named, and each plan's `regions` must name a range of every map. A map's
   `file` window and `marks` say where a file the person picks lies and what it holds; a map holds at most 8
