@@ -354,7 +354,9 @@ TEST(PluginFormat4Test, AFormat4FingerprintIsPinned)
 {
     const Plugin p = conversation_test::load_packed(Pack().json());
     ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(fingerprint_of(p.get()), "0");
+    EXPECT_EQ(fingerprint_of(p.get()),
+              "71741d312e760c59c33e71641bfa5329c2932dddd5c22f283a11a19fe1d07dd"
+              "6");
 }
 
 TEST(PluginFormat4Test, ATierWithoutItsPartnerIsRefused)
