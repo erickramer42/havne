@@ -2,8 +2,8 @@
 # SchemaFixturesTest (tests/schema_fixtures.py) installs it, so the committed
 # fixtures are checked against schema/ in CI. The pure-Python wheels, and
 # rpds-py's manylinux x86_64, win_amd64 and macOS (x86_64 and arm64) wheels
-# for CPython 3.12 (ubuntu-latest, Ubuntu 24.04), 3.13 and 3.14. typing-extensions is referencing's below
-# Python 3.13. Bumped by hand: take each wheel's sha256 from
+# for CPython 3.12 (ubuntu-latest, Ubuntu 24.04), 3.13, 3.14 and 3.15.
+# typing-extensions is referencing's below Python 3.13. Bumped by hand: take each wheel's sha256 from
 # https://pypi.org/pypi/<name>/<version>/json and check the set with
 # pip install --require-hashes in a scratch venv.
 attrs==26.1.0 \
@@ -26,6 +26,10 @@ rpds-py==2026.9.1 \
     --hash=sha256:a36b70596407634ca82d4b989a3729074a008537a0522e4c8046a67c729103e9 \
     --hash=sha256:eba5d173f7d5708b22a93815017a4611873ed54db9f268077c0dd1ed99cfc858 \
     --hash=sha256:c9d1aca01f49170fdcf5c92761b1fafe97f554b721ca4570c5949fff778f0d4b \
-    --hash=sha256:3f0e9ac28fc067d4d34b88ae43c48e9489455c97fee9633d851f7eeed5a05d35
+    --hash=sha256:3f0e9ac28fc067d4d34b88ae43c48e9489455c97fee9633d851f7eeed5a05d35 \
+    --hash=sha256:2c16ab111bc27c646ba8aa005d0527754edc538ebb636f0b1bf8e244b48d1945 \
+    --hash=sha256:75c38c50ab9aca840225d9a9a3810bf11d04bd5c1f186cabbb8aee56db3e9b15 \
+    --hash=sha256:1d77b649e6f7cdf12ca5c2a98dad0ad37f9ea9b6f960408a92f0cb12bb3d04d9 \
+    --hash=sha256:00ba2d8c7dd4ee537978ddf4b3fbd712bef2d8751603f7f3146b3f4287768e25
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
