@@ -49,7 +49,8 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          "O2 B1S1 Voltage", from the car's own answer) or changes
          it, t_us the newest frame's; a signal's name in the signals
          line stays its identity. A replay:// shows the label its
-         recording's named line gave, at that line's time.
+         recording's named line gave from that line's time on, the
+         label line coming with the first poll after it.
          --conditions attaches a condition file: a conditions
          line says which of its conditions the session can judge,
          and a condition line follows each change, at its own time;

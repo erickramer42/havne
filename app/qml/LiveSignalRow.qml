@@ -30,7 +30,7 @@ Rectangle {
     height: host.rowHeight
     color: signalDelegate.index % 2 === 0 ? Theme.surface : Theme.bg
     Accessible.role: Accessible.ListItem
-    Accessible.name: signalDelegate.name + (signalDelegate.tag !== "" ? ", " + signalDelegate.tag : "")
+    Accessible.name: signalDelegate.signalLabel + (signalDelegate.tag !== "" ? ", " + signalDelegate.tag : "")
                      + ": " + valueLabel.text
                      + (alertLevel === 2 ? qsTr(", danger alert")
                         : alertLevel === 1 ? qsTr(", warning alert") : "")

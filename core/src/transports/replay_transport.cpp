@@ -458,6 +458,7 @@ ecuio_status_t load_recording(ecuio_session_t* session, const char* body,
             return checked;
         }
         impl->named = ecuio_replay_labels::read(path);
+        ecuio_replay_labels::resolve(session, impl->named);
         impl->skip = plan->skip;
         impl->rows = plan->rows;
         // trap: a pass with no span never waits, so the worker would spin

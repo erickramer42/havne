@@ -335,7 +335,9 @@ void SessionBridge::pollSignalLabels()
         uint32_t length = 0;
         return ecuio_session_get_signal_label(session, id, buf, sizeof buf,
                                               &length) == ECUIO_OK
-                   ? QString::fromUtf8(buf, static_cast<qsizetype>(length))
+                   ? QString::fromUtf8(
+                         buf, static_cast<qsizetype>(
+                                  std::min<size_t>(length, sizeof buf - 1)))
                    : QString();
     });
 }

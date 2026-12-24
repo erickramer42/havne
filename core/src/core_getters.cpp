@@ -184,7 +184,8 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
             }
         }
         const auto replayed = session->replay_labels.find(id);
-        if (replayed != session->replay_labels.end()) {
+        if (replayed != session->replay_labels.end() &&
+            !replayed->second.empty() && std::strcmp(text, def->name) == 0) {
             std::snprintf(text, sizeof text, "%s", replayed->second.c_str());
         }
     }

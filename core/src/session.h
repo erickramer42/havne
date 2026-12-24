@@ -250,8 +250,6 @@ struct ecuio_session {
     };
     label_state labels[ECUIO_MAX_CHANNELS] = {};
     std::map<uint16_t, std::string> replay_labels;
-    std::vector<std::string> replay_keys;
-    const ecuio_signal_set_t* replay_keys_set = nullptr;
     /* ecuio_session_read_diagnostics's count, from any thread; a worker
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */

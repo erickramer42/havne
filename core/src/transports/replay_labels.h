@@ -15,6 +15,7 @@ namespace ecuio_replay_labels {
 
 struct named_line {
     uint64_t host_us = 0;
+    uint16_t id = 0;
     std::string key;
     std::string label;
 };
@@ -67,34 +68,40 @@ inline std::vector<named_line> read(const std::string& frames_csv)
     return out;
 }
 
+inline void resolve(ecuio_session_t* session, std::vector<named_line>& lines)
+{
+    const ecuio_signal_set_t* set = session->active_signal_set;
+    if (set == nullptr || set->defs == nullptr || set->count == 0) {
+        lines.clear();
+        return;
+    }
+    std::vector<ecuio_signal_key_t> keys(set->count);
+    uint32_t count = 0;
+    if (ecuio_signal_set_keys(set, nullptr, keys.data(), set->count,
+                              &count) != ECUIO_OK) {
+        lines.clear();
+        return;
+    }
+    std::vector<named_line> kept;
+    for (named_line& n : lines) {
+        for (uint32_t i = 0; i < count && i < set->count; ++i) {
+            if (n.key == keys[i].text) {
+                n.id = set->defs[i].id;
+                session->replay_labels[n.id].reserve(kLabelMax + 1);
+                kept.push_back(std::move(n));
+                break;
+            }
+        }
+    }
+    lines.swap(kept);
+}
+
 inline void apply(ecuio_session_t* session, const named_line& n) noexcept
 {
-    try {
-        const ecuio_signal_set_t* set = session->active_signal_set;
-        if (set == nullptr || set->defs == nullptr || set->count == 0) {
-            return;
-        }
-        std::lock_guard<std::mutex> lock(session->support_mutex);
-        if (session->replay_keys_set != set) {
-            std::vector<ecuio_signal_key_t> keys(set->count);
-            uint32_t count = 0;
-            if (ecuio_signal_set_keys(set, nullptr, keys.data(), set->count,
-                                      &count) != ECUIO_OK) {
-                return;
-            }
-            session->replay_keys.clear();
-            for (uint32_t i = 0; i < count && i < set->count; ++i) {
-                session->replay_keys.emplace_back(keys[i].text);
-            }
-            session->replay_keys_set = set;
-        }
-        for (size_t i = 0; i < session->replay_keys.size(); ++i) {
-            if (session->replay_keys[i] == n.key) {
-                session->replay_labels[set->defs[i].id] = n.label;
-                return;
-            }
-        }
-    } catch (const std::exception&) {
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    const auto at = session->replay_labels.find(n.id);
+    if (at != session->replay_labels.end()) {
+        at->second.assign(n.label);
     }
 }
 

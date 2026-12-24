@@ -8,6 +8,8 @@
 
 #include "ecuio/profile.h"
 
+#include <algorithm>
+
 namespace cmd {
 
 LabelWatch::LabelWatch(const ecuio_signal_set_t* set)
@@ -49,7 +51,7 @@ void LabelWatch::poll(Output& out, const ecuio_session_t* session,
         cli::key_field(l, i < m_keys.size() ? m_keys[i].text : nullptr,
                        sizeof m_keys[i].text);
         l.key("label");
-        l.string(label, length);
+        l.string(label, std::min<size_t>(length, sizeof label - 1));
         l.key("t_us");
         l.u64(t_us);
         l.ch('}');
