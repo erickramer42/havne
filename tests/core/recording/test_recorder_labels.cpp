@@ -1,6 +1,7 @@
 #include "../test_condition_recording_support.h"
 
 #include "../../../core/src/request/request_setup.h"
+#include "../../../core/src/signal_labels.h"
 
 namespace {
 const char kCanned[] = "mock://sim?values=canned&profile=obd2";
