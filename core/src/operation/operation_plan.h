@@ -81,14 +81,27 @@ class blob_ref {
 public:
     blob_ref& operator=(std::vector<uint8_t> bytes)
     {
-        held_ = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+        held_ = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
         return *this;
     }
     const uint8_t* data() const { return held_ ? held_->data() : nullptr; }
     size_t size() const { return held_ ? held_->size() : 0; }
+    void assign(size_t n, uint8_t value) { own().assign(n, value); }
+    void push_back(uint8_t value) { own().push_back(value); }
+    uint8_t& operator[](size_t at) { return own()[at]; }
 
 private:
-    std::shared_ptr<const std::vector<uint8_t>> held_;
+    std::vector<uint8_t>& own()
+    {
+        if (!held_) {
+            held_ = std::make_shared<std::vector<uint8_t>>();
+        } else if (held_.use_count() > 1) {
+            held_ = std::make_shared<std::vector<uint8_t>>(*held_);
+        }
+        return *held_;
+    }
+
+    std::shared_ptr<std::vector<uint8_t>> held_;
 };
 
 /* A kernel read's helper and how it is downloaded and started */
