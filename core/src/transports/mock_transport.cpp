@@ -579,6 +579,13 @@ ecuio_status_t take_params(const ecuio_uri_query* query, request_params* params)
     return ECUIO_OK;
 }
 
+void advance_to_start_tick(ecuio_mock_transport& t)
+{
+    for (uint32_t i = start_tick(); i > 0; --i) {
+        ecuio_sim_tick(t.car);
+    }
+}
+
 } // namespace
 
 extern "C" {
@@ -609,9 +616,7 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     const ecuio_status_t made = ecuio_guard([&] {
         impl = new ecuio_mock_transport();
         impl->interval_ms = frame_interval_ms();
-        for (uint32_t i = start_tick(); i > 0; --i) {
-            ecuio_sim_tick(impl->car);
-        }
+        advance_to_start_tick(*impl);
         impl->diag.reset(new ecuio_request_engine());
         impl->diagnose = params.diagnose;
         impl->session_off = params.session == ECUIO_SESSION_DEFAULT;
