@@ -114,10 +114,10 @@
         },
         "security": {
           "title": "Security levels",
-          "description": "The security-access levels the module computes a key for, on the target, 1 to 32, each once.",
+          "description": "The security-access levels the module computes a key for, on the target, 1 to 7, each once.",
           "type": "array",
           "minItems": 1,
-          "maxItems": 32,
+          "maxItems": 7,
           "items": { "$ref": "#/$defs/securityLevel" }
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }

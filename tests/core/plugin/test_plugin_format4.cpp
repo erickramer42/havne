@@ -358,6 +358,34 @@ TEST(PluginFormat4Test, ARegionNeverSharesAHelperStepsName)
     }
 }
 
+TEST(PluginFormat4Test, ASecurityListHoldsAsManyLevelsAsService27Declares)
+{
+    const auto levels = [](int n) {
+        std::string list;
+        for (int i = 0; i < n; ++i) {
+            char one[80];
+            std::snprintf(one, sizeof one,
+                          "%s{\"level\": \"%02X\", \"seed_bytes\": 4, "
+                          "\"key_bytes\": 4}",
+                          i == 0 ? "" : ", ", 2 * i + 1);
+            list += one;
+        }
+        return list;
+    };
+    const std::string one = R"({"level": "01", "seed_bytes": 4, )"
+                            R"("key_bytes": 4})";
+    const int most = static_cast<int>(ECUIO_PLUGIN_MAX_SUBS / 2);
+    const Plugin p = conversation_test::load_packed(
+        swap(Pack().json(), one, levels(most)));
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(p->conversation->levels.size(), static_cast<size_t>(most));
+    const std::string words =
+        refusal_of(swap(Pack().json(), one, levels(most + 1)));
+    EXPECT_NE(words.find("is past the " + std::to_string(most) + " levels"),
+              std::string::npos)
+        << words;
+}
+
 TEST(PluginFormat4Test, AFormat4FingerprintIsPinned)
 {
     const Plugin p = conversation_test::load_packed(Pack().json());
