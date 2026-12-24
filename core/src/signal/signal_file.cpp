@@ -151,11 +151,8 @@ void read_file(const Value& root, ecuio_signal_file& f, size_t max_signals)
     build(p, f);
 }
 
-/* Computed signals reading each other (ADR-0062), refused at the first
- * signal of a circle or a chain too deep in the file's order, at its
- * expr. Returns each signal's depth, 0 for one that isn't computed. */
-std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
-                                   const ecuio_signal_file& f)
+std::vector<chain_node> entry_nodes(const std::vector<entry>& entries,
+                                    const ecuio_signal_file& f)
 {
     std::vector<chain_node> nodes(entries.size());
     for (size_t i = 0; i < entries.size(); ++i) {
@@ -165,6 +162,28 @@ std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
                         ? &f.computed[f.defs[e.def].table_first]
                         : nullptr};
     }
+    return nodes;
+}
+
+std::vector<std::string> entry_chain(const std::vector<entry>& entries,
+                                     const ecuio_signal_file& f,
+                                     const std::vector<uint32_t>& depth,
+                                     size_t i)
+{
+    std::vector<std::string> names;
+    for (const entry& e : entries) {
+        names.push_back(e.name);
+    }
+    return deepest_chain(entry_nodes(entries, f), names, depth, i);
+}
+
+/* Computed signals reading each other (ADR-0062), refused at the first
+ * signal of a circle or a chain too deep in the file's order, at its
+ * expr. Returns each signal's depth, 0 for one that isn't computed. */
+std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
+                                   const ecuio_signal_file& f)
+{
+    const std::vector<chain_node> nodes = entry_nodes(entries, f);
     try {
         return chain_depths(nodes);
     } catch (const chain_refused& r) {
@@ -509,7 +528,9 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
                     refuse(*e.v, reads + kReplacedAged);
                 }
                 if (base_program && depth[i] + 1 > ECUIO_COMPUTED_MAX_DEPTH) {
-                    refuse(*e.v, reads + too_deep_words(d.name, depth[i] + 1));
+                    refuse(*e.v, reads + too_deep_words(d.name, depth[i] + 1,
+                                                        entry_chain(entries, f,
+                                                                    depth, i)));
                 }
             }
         }

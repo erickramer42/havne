@@ -395,11 +395,17 @@ void merger::settle_chains(const std::vector<size_t>& list)
                 leave_out(list[k], "it is on a circle of computed signals, "
                                    "or reads one that is");
             } else if (r.depths[k] > ECUIO_COMPUTED_MAX_DEPTH) {
+                std::vector<std::string> names;
+                for (const size_t at : list) {
+                    names.push_back(items_[at].name);
+                }
                 leave_out(list[k],
                           "it sits " + std::to_string(r.depths[k]) +
                               " computed signals deep: a chain goes " +
                               std::to_string(ECUIO_COMPUTED_MAX_DEPTH) +
-                              " deep at most");
+                              " deep at most, through " +
+                              ecuio_sf::chain_words(ecuio_sf::deepest_chain(
+                                  nodes, names, r.depths, k)));
             }
         }
     }

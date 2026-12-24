@@ -184,6 +184,17 @@ struct checking {
     ecuio_computed_t program{};
     std::vector<size_t> places;
     std::vector<uint32_t> depth; /* each own signal's, by the chain rules */
+    std::vector<chain_node> nodes;
+
+    std::vector<std::string> own_names() const
+    {
+        std::vector<std::string> names;
+        for (const own_signal& s : scope.own) {
+            names.push_back(s.def != kNone ? f.defs[s.def].name
+                                           : "the expression");
+        }
+        return names;
+    }
 
     checking(const ecuio_signal_file& file, const std::string& its_key)
         : f(file), key(its_key), own_of(file.defs.size(), kNone)
@@ -290,7 +301,7 @@ struct checking {
      * placed at the input it comes through */
     void settle_depths()
     {
-        std::vector<chain_node> nodes(scope.own.size());
+        nodes.assign(scope.own.size(), chain_node{nullptr, 0, nullptr});
         for (size_t i = 0; i < nodes.size(); ++i) {
             const own_signal& s = scope.own[i];
             nodes[i] = {s.key, s.id,
@@ -354,7 +365,10 @@ struct checking {
                     depth[n] + 1 > ECUIO_COMPUTED_MAX_DEPTH) {
                     throw refusal{
                         1, replaced(scope.own[n], q(d.name)) +
-                               ecuio_sf::too_deep_words(d.name, depth[n] + 1)};
+                               ecuio_sf::too_deep_words(
+                                   d.name, depth[n] + 1,
+                                   ecuio_sf::deepest_chain(nodes, own_names(),
+                                                           depth, n))};
                 }
             }
         }
@@ -427,6 +441,28 @@ uint32_t depth_of(const ecuio_signal_file& f, size_t i,
     return d;
 }
 
+std::vector<std::string> deepest_names(const ecuio_signal_file& f, size_t i,
+                                       const std::vector<uint32_t>& depth)
+{
+    std::vector<std::string> names;
+    while (i != kNone && names.size() <= ECUIO_COMPUTED_MAX_DEPTH) {
+        names.push_back(f.defs[i].name);
+        const ecuio_computed_t& p = f.computed[f.defs[i].table_first];
+        size_t next = kNone;
+        for (uint32_t k = 0; k < p.input_count && k < ECUIO_COMPUTED_MAX_INPUTS;
+             ++k) {
+            const size_t j = def_by_id(f, p.input_ids[k]);
+            if (j != kNone && is_computed(f.defs[j]) &&
+                depth[j] + 1 == depth[i]) {
+                next = j;
+                break;
+            }
+        }
+        i = next;
+    }
+    return names;
+}
+
 /* Why program can't be worked out over f's set, "" when it can: what
  * the set's validator would refuse of it were it one of the set's own */
 std::string program_fault(const ecuio_signal_file& f,
@@ -466,7 +502,8 @@ std::string program_fault(const ecuio_signal_file& f,
          * name it */
         if (deepest != kNone &&
             *ecuio_signal_file_key(&f, &f.defs[deepest]) == '\0') {
-            return ecuio_sf::reads_deep_base_words(f.defs[deepest].name, deep);
+            return ecuio_sf::reads_deep_base_words(
+                deepest_names(f, deepest, depth), deep);
         }
         return "the program sits " + std::to_string(deep) +
                " computed signals deep: a chain goes " +

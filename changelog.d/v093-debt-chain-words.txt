@@ -1,0 +1,5 @@
+### Changed
+- A signal file or an expression check that is refused for a chain of computed signals through a base program now names the whole chain ("through 'Boost', which reads 'Intake Manifold Pressure', which reads ..."), not only the signal the chain starts at. A merged set's note for a signal left out for the same reason names it too, cut to the note's length.
+
+### Fixed
+- The example plugin `example-sim` declared `requires.core` 0.4.1, though it replaces a base signal by name, which a core reads only from 0.7.3. It now declares 0.7.3, and a test pins that it names the oldest core that reads it. Its fingerprint changes with it.
