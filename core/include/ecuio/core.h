@@ -1501,6 +1501,102 @@ ecuio_status_t ecuio_session_probe_module(ecuio_session_t* session,
                                           uint32_t channel,
                                           uint32_t* out_read_id);
 
+#define ECUIO_MONITOR_TESTS_MAX 192
+#define ECUIO_MONITOR_UNIT_LEN  16
+
+#define ECUIO_MONITOR_VERDICT_NONE 0
+#define ECUIO_MONITOR_VERDICT_PASS 1
+#define ECUIO_MONITOR_VERDICT_FAIL 2
+
+#define ECUIO_MONITOR_TEST_SCALED 0x0001u
+
+typedef struct ecuio_monitor_test {
+    uint8_t mid;
+    uint8_t tid;
+    uint8_t uas_id;
+    uint8_t verdict;
+    uint16_t value;
+    uint16_t min;
+    uint16_t max;
+    uint16_t flags;
+    uint32_t reserved;
+    double scaled_value;
+    double scaled_min;
+    double scaled_max;
+    char unit[ECUIO_MONITOR_UNIT_LEN];
+} ecuio_monitor_test_t;
+
+#define ECUIO_MONITOR_READ_NONE    0
+#define ECUIO_MONITOR_READ_WAITING 1
+#define ECUIO_MONITOR_READ_DONE    2
+
+#define ECUIO_MONITOR_OK          0
+#define ECUIO_MONITOR_REFUSED     1
+#define ECUIO_MONITOR_UNANSWERED  2
+#define ECUIO_MONITOR_UNSENT      3
+#define ECUIO_MONITOR_NOT_ALLOWED 4
+#define ECUIO_MONITOR_NOT_PARSED  5
+
+#define ECUIO_MONITORS_PARTIAL   0x00000001u
+#define ECUIO_MONITORS_TRUNCATED 0x00000002u
+
+typedef struct ecuio_monitor_report {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t read_id;
+    uint32_t channel;
+    uint32_t rx_id;
+    uint8_t state;
+    uint8_t outcome;
+    uint8_t nrc;
+    uint8_t reserved0;
+    uint16_t mids_listed;
+    uint16_t mids_read;
+    uint16_t count;
+    uint16_t reserved1;
+    uint32_t reserved[8];
+    ecuio_monitor_test_t tests[ECUIO_MONITOR_TESTS_MAX];
+} ecuio_monitor_report_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_monitor_test_t) == 56,
+              "ecuio_monitor_test_t size is ABI");
+static_assert(offsetof(ecuio_monitor_test_t, scaled_value) == 16,
+              "monitor test scaled_value offset is ABI");
+static_assert(offsetof(ecuio_monitor_test_t, unit) == 40,
+              "monitor test unit offset is ABI");
+static_assert(sizeof(ecuio_monitor_report_t) == 10816,
+              "ecuio_monitor_report_t size is ABI");
+static_assert(offsetof(ecuio_monitor_report_t, state) == 20,
+              "monitor report state offset is ABI");
+static_assert(offsetof(ecuio_monitor_report_t, mids_listed) == 24,
+              "monitor report mids_listed offset is ABI");
+static_assert(offsetof(ecuio_monitor_report_t, tests) == 64,
+              "monitor report tests offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_monitor_test_t) == 56,
+               "ecuio_monitor_test_t size is ABI");
+_Static_assert(offsetof(ecuio_monitor_test_t, scaled_value) == 16,
+               "monitor test scaled_value offset is ABI");
+_Static_assert(offsetof(ecuio_monitor_test_t, unit) == 40,
+               "monitor test unit offset is ABI");
+_Static_assert(sizeof(ecuio_monitor_report_t) == 10816,
+               "ecuio_monitor_report_t size is ABI");
+_Static_assert(offsetof(ecuio_monitor_report_t, state) == 20,
+               "monitor report state offset is ABI");
+_Static_assert(offsetof(ecuio_monitor_report_t, mids_listed) == 24,
+               "monitor report mids_listed offset is ABI");
+_Static_assert(offsetof(ecuio_monitor_report_t, tests) == 64,
+               "monitor report tests offset is ABI");
+#endif
+
+ecuio_status_t ecuio_session_read_monitors(ecuio_session_t* session,
+                                           uint32_t channel,
+                                           uint32_t* out_read_id);
+
+ecuio_status_t ecuio_session_get_monitors(const ecuio_session_t* session,
+                                          ecuio_monitor_report_t* out_report);
+
 #define ECUIO_MODULE_CLEAR_ALL           0x00FFFFFFu
 
 typedef struct ecuio_module_clear {

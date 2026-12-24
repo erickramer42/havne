@@ -31,6 +31,8 @@ inline std::string source(const char* relative)
 #define ECUIO_TEST_FIXTURES TEST_SOURCE("tests/fixtures")
 #define ECUIO_OBD2_TABLE TEST_SOURCE("tests/fixtures/obd2/service01.csv")
 #define ECUIO_OBD2_MONITORS TEST_SOURCE("tests/fixtures/obd2/monitors.csv")
+#define ECUIO_OBD2_SCALING                                                     \
+    TEST_SOURCE("tests/fixtures/obd2/service06_scaling.csv")
 #define ECUIO_LAYOUT_CORPUS TEST_SOURCE("tests/data/layouts")
 #define ECUIO_PLUGIN_FIXTURES TEST_SOURCE("tests/fixtures/plugins")
 #define ECUIO_RECORDING_FIXTURES TEST_SOURCE("tests/fixtures/recording")
