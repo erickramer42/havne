@@ -11,6 +11,7 @@
 #include "mock_ecu.h"
 #include "mock_pids.h"
 #include "request/request_did_read.h"
+#include "request/request_monitor_read.h"
 #include "host_clock.h"
 #include "request/request_setup.h"
 #include "consent_gate.h"
@@ -31,26 +32,47 @@ namespace {
 constexpr uint32_t DEFAULT_FRAME_INTERVAL_MS = 50;
 constexpr uint32_t kMockDiagId = 0x18FF0C00u;
 
-uint32_t frame_interval_ms()
-{
 #ifdef ECUIO_TEST_SEAMS
-    unsigned long ms = 0;
+constexpr unsigned long START_TICK_MOST = 1000000;
+
+unsigned long seam_number(const char* name)
+{
+    unsigned long n = 0;
 #ifdef _WIN32
     char* v = nullptr;
     size_t len = 0;
-    if (_dupenv_s(&v, &len, "ECUIO_MOCK_INTERVAL_MS") == 0 && v != nullptr) {
-        ms = std::strtoul(v, nullptr, 10);
+    if (_dupenv_s(&v, &len, name) == 0 && v != nullptr) {
+        n = std::strtoul(v, nullptr, 10);
     }
     std::free(v);
 #else
-    const char* v = std::getenv("ECUIO_MOCK_INTERVAL_MS");
-    ms = v != nullptr ? std::strtoul(v, nullptr, 10) : 0;
+    const char* v = std::getenv(name);
+    n = v != nullptr ? std::strtoul(v, nullptr, 10) : 0;
 #endif
+    return n;
+}
+#endif
+
+uint32_t frame_interval_ms()
+{
+#ifdef ECUIO_TEST_SEAMS
+    const unsigned long ms = seam_number("ECUIO_MOCK_INTERVAL_MS");
     if (ms >= 1 && ms < DEFAULT_FRAME_INTERVAL_MS) {
         return static_cast<uint32_t>(ms);
     }
 #endif
     return DEFAULT_FRAME_INTERVAL_MS;
+}
+
+uint32_t start_tick()
+{
+#ifdef ECUIO_TEST_SEAMS
+    const unsigned long n = seam_number("ECUIO_MOCK_START_TICK");
+    if (n <= START_TICK_MOST) {
+        return static_cast<uint32_t>(n);
+    }
+#endif
+    return 0;
 }
 
 } // namespace
@@ -263,6 +285,24 @@ void read_dids(ecuio_mock_transport* t)
     ecuio_take_did_read(t->session, e, t->diag_now_us);
 }
 
+void read_monitors(ecuio_mock_transport* t)
+{
+    ecuio_request_engine* e = t->diag.get();
+    for (int step = 0; step < 512 && ecuio_monitor_running(t->session);
+         ++step) {
+        ecuio_take_monitor_read(t->session, e, t->diag_now_us);
+        const ecuio_engine_talk_state& talk = e->chans[0].talk;
+        if (talk.offered || talk.out) {
+            ecuio_mock_ecu_read(e, &t->ecu, &t->diag_now_us,
+                                [t, e](const uint8_t* reply, uint32_t n) {
+                                    ecuio_monitor_read_frame(t->session, e, 0,
+                                                             reply, n);
+                                });
+        }
+        ecuio_take_monitor_read(t->session, e, t->diag_now_us);
+    }
+}
+
 bool start_diagnostics(ecuio_mock_transport* impl, ecuio_session_t* session)
 {
     impl->ecu.engine = &impl->car.car;
@@ -330,6 +370,7 @@ void mock_worker(ecuio_mock_transport* t)
             }
             read_codes(t);
             read_dids(t);
+            read_monitors(t);
         }
         due += interval;
         const auto now = std::chrono::steady_clock::now();
@@ -558,6 +599,13 @@ ecuio_status_t take_params(const ecuio_uri_query* query, request_params* params)
     return ECUIO_OK;
 }
 
+void advance_to_start_tick(ecuio_mock_transport& t)
+{
+    for (uint32_t i = start_tick(); i > 0; --i) {
+        ecuio_sim_tick(t.car);
+    }
+}
+
 } // namespace
 
 extern "C" {
@@ -588,6 +636,7 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     const ecuio_status_t made = ecuio_guard([&] {
         impl = new ecuio_mock_transport();
         impl->interval_ms = frame_interval_ms();
+        advance_to_start_tick(*impl);
         impl->diag.reset(new ecuio_request_engine());
         impl->diagnose = params.diagnose;
         impl->session_off = params.session == ECUIO_SESSION_DEFAULT;

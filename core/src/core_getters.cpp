@@ -12,6 +12,8 @@
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
 #include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */
+#include "request/request_engine_table.h"
+#include "signal/signal_labels.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -143,6 +145,53 @@ ecuio_status_t ecuio_session_get_unsupported_signals(
     std::lock_guard<std::mutex> lock(session->support_mutex);
     *count = ecuio_unsupported_signals(*set, session->support.data(),
                                        session->support_count, ids, capacity);
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
+                                              uint16_t id, char* buf,
+                                              uint32_t cap, uint32_t* length)
+{
+    if (session == nullptr || length == nullptr ||
+        (buf == nullptr && cap > 0)) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    *length = 0;
+    const ecuio_signal_set_t* set = session->active_signal_set;
+    const ecuio_signal_def_t* def = nullptr;
+    for (uint32_t i = 0; set != nullptr && set->defs != nullptr &&
+                         i < set->count && def == nullptr;
+         ++i) {
+        def = set->defs[i].id == id ? &set->defs[i] : nullptr;
+    }
+    if (def == nullptr) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    char text[ECUIO_LABEL_MAX] = "";
+    std::snprintf(text, sizeof text, "%s", def->name);
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
+            const ecuio_session::label_state& s = session->labels[c];
+            char label[ECUIO_LABEL_MAX];
+            if (s.layout != ECUIO_LABEL_NONE &&
+                ecuio_engine_channel_for(def, session->module_rx.data(),
+                                         static_cast<uint32_t>(
+                                             session->module_rx.size())) == c &&
+                ecuio_label_of(*def, s.layout, s.mask, label)) {
+                std::memcpy(text, label, sizeof text);
+                break;
+            }
+        }
+    }
+    const uint32_t n = static_cast<uint32_t>(std::strlen(text));
+    if (buf != nullptr && cap > 0) {
+        if (cap < n + 1) {
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        std::memcpy(buf, text, n + 1);
+    }
+    *length = n;
     return ECUIO_OK;
 }
 

@@ -64,7 +64,7 @@ turns off the simulated trouble codes, readiness and freeze frame (default on). 
 or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
 `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
 `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all; those ECUs answer no
-OBD-II PID.
+OBD-II PID. The engine ECU also answers Service 06 (`havne-cli monitors`): four monitors, one failing.
 
 ### replay://
 
@@ -229,7 +229,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `filter` | a CAN ID, 1 to 0x1FFFFFFF | the profile's | The receive ID. Replaces the profile's ECUs with this one. |
 | `txid` | a CAN ID, 1 to 0x1FFFFFFF | the profile's, else 0x7E0 | The transmit ID. With no `filter`, every ECU of the profile asks on it. |
 | `poll` | a PID, 0x00 to 0xFF | none | Asks this one Service 01 PID, over and over, instead of the profile's rotation. `0x00` asks the supported-PID bitmap. Needs a channel, from `filter` or the profile. On `raw` over `elm327://`, `dvi://` or `j2534://` it makes the session ask; `socketcan://` refuses it with `raw`. |
-| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. |
+| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. A car that answers exactly one of PID 13 and PID 1D also has its O2 sensor signals labeled by bank and sensor (`O2 B1S1 Voltage`); otherwise the static names stay. |
 | `identify` | `0` or `1` | 1 | Read the VIN, calibration IDs and other identification at the start. Off with `poll`; only in a session that asks. |
 | `diagnose` | `0` or `1` | 1 | Read trouble codes, readiness and freeze frame at the start. Off with `poll`; only in a session that asks. |
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |
@@ -248,47 +248,6 @@ refused.
 elm327://COM5?profile=obd2&probe=0&identify=0
 j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
 ```
-
-## The simulated ECU (havne-cli sim)
-
-`havne-cli sim` takes addresses of its own, describing the car it plays.
-
-| Address | Meaning |
-|---|---|
-| `mock://sim[?values=drive\|canned][&modules=1\|2][&profile=<name>][&vin=<VIN>][&faults=<list>]` | The simulated car: moving `drive` values (default) or fixed `canned` ones; `modules=2` adds a second module; `profile=` serves a profile's DIDs and isn't taken with `modules=2`; `sessions=1` (only with `profile=`) gives the profile's modules the extended session. |
-| `replay://<absolute path>[?loop=0\|1][&from=<s>][&to=<s>][&vin=<VIN>][&faults=<list>]` | A recording's replies, played as an engine ECU. |
-
-- `vin=` is 17 characters of the VIN alphabet, upper case, no I, O or Q;
-  left out, a made-up VIN is used.
-- `faults=` takes `<kind>:<n>` (every n-th reply, n 1 to 10000) joined
-  by `,`: `silent`, `late`, `pending` (a "response pending" first),
-  `bad_sequence` and `stalled` (the last two only on multi-frame
-  replies). Aim one at a module by reply ID, `late:3@7EA` (at most 32
-  aims); each module counts its own. These are not the replay session's
-  `faults`. `mock://` also takes:
-  - `relock`, with `gateway=` only: the gateway locks again before every
-    n-th request it lets through.
-  - `sessionlost` (the session left before every n-th request heard in
-    it) and `sessionrefused` (every n-th `10 03` answered `7F 10 22`):
-    only a module with an extended session.
-  - Counts, the first n and then never, on the engine ECU alone:
-    `entryunanswered` (a `10 02` unanswered), `seeddelay` (a seed
-    answered `7F 27 37`) and `busyrepeat` (a request in the programming
-    session answered `7F <service> 21`).
-
-  A fault no module takes, or aimed at a module it never strikes, is
-  refused.
-- `delay=<p50 us>:<p99 us>` (99th at most 10 s), `fc=<us>` (Flow Control
-  to first Consecutive Frame) and `cf=<us>` (least gap between
-  Consecutive Frames), each at most 1 s, make the car answer at a car's
-  pace; `delay=` draws a log-normal. `seed=<n>` repeats a run. Each
-  takes `@<reply ID>` to aim at one module.
-- `busy=ignore` or `busy=21` sets what a module does with a request that
-  arrives mid-answer: ignore it, or answer `7F <service> 21` at once; it
-  takes `@<reply ID>` too. `bus=<kbit/s>` (1-1000) makes the modules'
-  frames share the bus, each 111 bits; `havne-cli sim --elm327` refuses
-  it. With none of these keys a reply starts at once and a busy module
-  ignores another request.
 
 ## Why
 

@@ -14,15 +14,17 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    wait_for_writes(get_write_count, 8, 200);
+    wait_for_writes(get_write_count, 10, 200);
     expect_write(0, 0x01, 0x00);
     expect_write(1, 0x01, 0x20);
     expect_write(2, 0x01, 0x40);
     expect_write(3, 0x01, 0x60);
     expect_write(4, 0x01, 0x80);
     expect_write(5, 0x01, 0xA0);
-    expect_write(6, 0x01, 0x04);
-    expect_write(7, 0x01, 0x0C);
+    expect_write(6, 0x01, 0x13);
+    expect_write(7, 0x01, 0x1D);
+    expect_write(8, 0x01, 0x04);
+    expect_write(9, 0x01, 0x0C);
 
     ecuio_channel_support_t s = {};
     EXPECT_TRUE(wait_for_support(session, s, [](const ecuio_channel_support_t& r) {
@@ -39,6 +41,24 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     EXPECT_EQ(s.pids_through, 0xC0u) << "A0's bitmap covers A1 to C0";
     EXPECT_EQ(s.requests, 99u);
     EXPECT_EQ(s.dropped, 0u);
+
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
+    uint16_t sensor = 0;
+    for (uint32_t i = 0; i < set->count; ++i) {
+        if (strcmp(set->defs[i].name, "O2 S4 Voltage") == 0) {
+            sensor = set->defs[i].id;
+        }
+    }
+    char label[32] = "";
+    uint32_t length = 0;
+    for (int i = 0; i < 50; ++i) {
+        ASSERT_EQ(ecuio_session_get_signal_label(session, sensor, label,
+                                                 sizeof label, &length),
+                  ECUIO_OK);
+        ASSERT_STREQ(label, "O2 S4 Voltage")
+            << "the fake answers both PID 13 and PID 1D, so the static name stays";
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);

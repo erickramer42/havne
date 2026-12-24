@@ -188,6 +188,8 @@ void ecuio_engine_once_answered(ecuio_request_engine* e, uint32_t c,
         ecuio_engine_scan_settle(e, c, ECUIO_SCAN_FOUND, 0, len);
     } else if (ch.talk.out) {
         ecuio_talk_settle(ch.talk, ch.key, ecuio_talk_end::answered, 0, now_us);
+    } else if (ch.labeling) {
+        ecuio_engine_label_take(e, c, data, len);
     } else if (len >= ECUIO_BITMAP_REPLY_LEN) {
         ecuio_engine_take_bitmap(e, c, data, now_us);
     } else {
