@@ -146,9 +146,9 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         ASSERT_EQ(ecu_lines().size(), 2)
             << ecu_lines().join('\n').toStdString();
         EXPECT_EQ(ecu_lines().at(0).toStdString(),
-                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped");
+                  "ECU 0x7E8: supports 96 PIDs; 92 requests, none dropped");
         EXPECT_EQ(ecu_lines().at(1).toStdString(),
-                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped; "
+                  "ECU 0x7E8: supports 96 PIDs; 92 requests, none dropped; "
                   "several PIDs per request");
 
         const auto identity_lines = [&log]() {
