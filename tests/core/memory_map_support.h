@@ -13,9 +13,9 @@ inline ecuio_operation::memory_map sim_map(uint64_t erase_unit = 256)
     m.id = "pcm-map";
     m.did = 0xD221;
     m.erases = {0xFF00};
-    m.ranges = {{ECUIO_MEMORY_BOOT, 0x0007F000, 0x1000, 0},
-                {ECUIO_MEMORY_FLASH, 0x00080000, 0x00080000, erase_unit},
-                {ECUIO_MEMORY_RAM, 0x00F00000, 0x4000, 0}};
+    m.ranges = {{ECUIO_MEMORY_BOOT, 0x0007F000, 0x1000, 0, ""},
+                {ECUIO_MEMORY_FLASH, 0x00080000, 0x00080000, erase_unit, ""},
+                {ECUIO_MEMORY_RAM, 0x00F00000, 0x4000, 0, ""}};
     return m;
 }
 

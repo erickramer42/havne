@@ -246,7 +246,7 @@ void read_regions(const Value& op, const std::vector<memory_map>& maps,
         refuse(list, what + "'s regions lists 1 to " + std::to_string(most));
     }
     for (const Value& v : list.items) {
-        const std::string& name = id_of(v, what + "'s region");
+        const std::string name = id_of(v, what + "'s region");
         if (std::find(s.regions.begin(), s.regions.end(), name) !=
             s.regions.end()) {
             refuse(v, what + " names region " + q(name) + " twice");

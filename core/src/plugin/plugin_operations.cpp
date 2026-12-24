@@ -294,7 +294,7 @@ namespace {
 
 void read_sha(const Value& sha, const std::string& what, uint8_t* out)
 {
-    const std::string& t = text_of(sha, 64, 64, what + "'s sha256");
+    const std::string t = text_of(sha, 64, 64, what + "'s sha256");
     for (size_t i = 0; i < 32; ++i) {
         const int hi = ecuio_hex::value(t[2 * i], false);
         const int lo = ecuio_hex::value(t[2 * i + 1], false);
@@ -548,7 +548,7 @@ void read_target(const Value& op, const conversation& c, plan& out)
 {
     const std::string what = "operation " + q(out.id);
     const Value& ecu = required(op, "ecu", what);
-    const std::string& id = text_of(ecu, 1, 31, what + "'s ecu");
+    const std::string id = text_of(ecu, 1, 31, what + "'s ecu");
     bool found = false;
     for (size_t i = 0; i < c.ecus.size() && !found; ++i) {
         if (c.ecus[i].id == id) {

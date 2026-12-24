@@ -67,8 +67,8 @@ struct Map {
 };
 
 struct Package {
-    std::vector<Map> maps = {Map{},
-                             Map{"map-b", kOtherHardware, "4344", "00080020"}};
+    std::vector<Map> maps = {
+        Map{}, Map{"map-b", kOtherHardware, "4344", "00080020", ""}};
     std::string regions = R"(["cal", "app"])";
 
     std::string json() const

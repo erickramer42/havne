@@ -116,7 +116,7 @@ ecuio_signal_file::part read_part(const Value& v, size_t index)
         read_plugin(*plugin, what, out);
     }
     if (const Value* print = v.find("fingerprint")) {
-        const std::string& text =
+        const std::string text =
             text_of(*print, 64, 64, what + "'s fingerprint");
         for (size_t i = 0; i < 64; ++i) {
             const char c = text[i];

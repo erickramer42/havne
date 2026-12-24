@@ -94,7 +94,7 @@ bool plan_from(reader& in, setup& u)
     p.memory.values.push_back({0xA5});
     p.memory.erases.push_back(kErase);
     p.memory.ranges.push_back(
-        {ECUIO_MEMORY_BOOT, kBase - kBootBytes, kBootBytes, 0});
+        {ECUIO_MEMORY_BOOT, kBase - kBootBytes, kBootBytes, 0, ""});
     ecuio_operation::ident hardware;
     hardware.did = p.memory.did;
     hardware.values = p.memory.values;
@@ -122,7 +122,7 @@ bool plan_from(reader& in, setup& u)
                 {s.address + k * sector_bytes, sector_bytes});
         }
         p.memory.ranges.push_back(
-            {ECUIO_MEMORY_FLASH, s.address, s.bytes, sector_bytes});
+            {ECUIO_MEMORY_FLASH, s.address, s.bytes, sector_bytes, ""});
         flat += s.bytes;
         p.steps.push_back(std::move(s));
     }
@@ -135,7 +135,7 @@ bool plan_from(reader& in, setup& u)
         k.starts = {kStart};
         k.routine = kStart;
         k.blob.assign(1 + (sizes >> 5) * 97u, 0x5A);
-        p.memory.ranges.push_back({ECUIO_MEMORY_RAM, kRam, kRamBytes, 0});
+        p.memory.ranges.push_back({ECUIO_MEMORY_RAM, kRam, kRamBytes, 0, ""});
     }
     if (flash_fault(p) != nullptr || map_fault(p.memory) != nullptr ||
         plan_map_fault(p) != nullptr ||
