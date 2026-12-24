@@ -234,7 +234,7 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
 - **`havne_plugin`** is the manifest's format, 1 to 3. A format a reader doesn't know is refused, so a plugin
   needing the conversation tier is format 2 or later and the publisher is format 3.
   Format 4 is designed and not built ([ADR-0077](adr/writes.md), [ADR-0078](adr/requests.md)). Its flash plan
-  must declare a check after the write and may name a dump plan to read back ([ADR-0085](adr/flash-verify.md)).
+  must declare a check after the write and may name a dump plan to read back ([ADR-0085](adr/exports.md)).
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two

@@ -67,6 +67,7 @@ How a recording is viewed, what leaves the program and what comes in: the viewer
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
+- A format 4 flash declares its check, and may name a dump plan to read back (0085)
 
 ## [j2534](j2534.md)
 
@@ -162,9 +163,3 @@ The flash sequence, its journal and recovery, and the model that checks them.
 - A model-checked spec of the flash journal and its recovery (0068)
 - The module's memory map, an allow-list core holds every write to (0072)
 - Recovering a module another tool left part-written (0081)
-
-## [flash verification](flash-verify.md)
-
-What a flash must check after its write, and the read-back a plugin may add.
-
-- A format 4 flash declares its check, and may name a dump plan to read back (0085)
