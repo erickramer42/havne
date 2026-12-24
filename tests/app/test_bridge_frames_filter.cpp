@@ -472,6 +472,68 @@ TEST(BridgeTest, FrameFilterHoldsAsTheRingWraps)
     EXPECT_EQ(model.filterTerms(), 2) << "Clear empties the table, not the filter";
 }
 
+TEST(BridgeTest, AppendFramesSignalsTheViewOnceAndMatchesFrameByFrame)
+{
+    for (const bool newestFirst : {true, false}) {
+        for (const bool filtered : {false, true}) {
+            FrameListModel batch;
+            FrameListModel single;
+            batch.setNewestFirst(newestFirst);
+            single.setNewestFirst(newestFirst);
+            if (filtered) {
+                batch.setFilter(QStringLiteral("100"), QString(), 0, 0);
+                single.setFilter(QStringLiteral("100"), QString(), 0, 0);
+            }
+            FrameMaker m;
+            m.add(batch, 0x100, {1}, 1);
+            m.add(single, 0x100, {1}, 1);
+            RowMirror mirror(batch);
+            int inserts = 0;
+            QObject::connect(&batch, &QAbstractItemModel::rowsInserted,
+                             [&inserts](const QModelIndex&, int, int) { ++inserts; });
+            constexpr size_t n = 100;
+            int seenBefore = -2;
+            const int rowBefore = batch.rowAtSeq(batch.seqAt(0));
+            QObject::connect(&batch, &QAbstractItemModel::rowsAboutToBeInserted,
+                             [&](const QModelIndex&, int, int) {
+                                 seenBefore = batch.rowAtSeq(batch.seqAt(0));
+                             });
+            batch.appendFrames(n, [](size_t i, ecuio_frame_t* f) {
+                f->arbitration_id = i % 4 == 0 ? 0x100 : 0x200;
+                f->timestamp_us = 2 + i;
+                f->data[0] = static_cast<uint8_t>(i);
+                f->data_length = 1;
+                return static_cast<uint16_t>(1);
+            });
+            for (size_t i = 0; i < n; ++i) {
+                m.add(single, i % 4 == 0 ? 0x100 : 0x200,
+                      {static_cast<uint8_t>(i)}, 2 + i);
+            }
+            EXPECT_EQ(inserts, 1);
+            EXPECT_EQ(seenBefore, rowBefore) << "the about-to-insert signal sees the old rows";
+            EXPECT_EQ(batch.count(), single.count());
+            EXPECT_EQ(batch.heldCount(), single.heldCount());
+            EXPECT_EQ(mirror.rows, batch.count());
+            EXPECT_EQ(idsShown(batch), idsShown(single));
+            for (int row = 0; row < batch.count(); ++row) {
+                EXPECT_EQ(batch.seqAt(row), single.seqAt(row));
+                EXPECT_EQ(batch.data(batch.index(row, 0), FrameListModel::PayloadRole),
+                          single.data(single.index(row, 0), FrameListModel::PayloadRole));
+            }
+        }
+    }
+
+    FrameListModel full;
+    full.appendFrames(FrameListModel::MaxFrames + 5, [](size_t i, ecuio_frame_t* f) {
+        f->timestamp_us = i;
+        f->data_length = 0;
+        return static_cast<uint16_t>(0);
+    });
+    EXPECT_EQ(full.heldCount(), FrameListModel::MaxFrames);
+    EXPECT_EQ(full.newestTimestampUs(),
+              static_cast<quint64>(FrameListModel::MaxFrames + 4));
+}
+
 TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
 {
     {

@@ -121,6 +121,7 @@ struct ecuio_session {
     /* The set's plugin's conversation part (conversation_registry.h),
      * taken with the hold; NULL for none */
     ecuio_conversation_part_ref conversation;
+    ecuio_conversation_part_ref expected_part;
     /* The part bound at start (conversation_bind.h): its instances freed
      * at close once the worker joined, its reports at destroy; NULL when
      * nothing is bound */

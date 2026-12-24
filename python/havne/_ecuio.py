@@ -354,6 +354,10 @@ ECUIO_EVAL_WHY_MISSING = 1
 ECUIO_EVAL_WHY_NONE = 0
 ECUIO_EVAL_WHY_NO_NUMBER = 3
 ECUIO_EVAL_WHY_STALE = 2
+ECUIO_EXPECTED_ANSWERED = 1
+ECUIO_EXPECTED_NOT_ASKED = 3
+ECUIO_EXPECTED_SILENT = 2
+ECUIO_EXPECTED_WAITING = 0
 ECUIO_EXPORT_CSV = 2
 ECUIO_EXPORT_FOLDER = 1
 ECUIO_EXPORT_LEFT_OUT_ACTIVITY = 3
@@ -419,11 +423,13 @@ ECUIO_MEMORY_RAM = 3
 ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
 ECUIO_MERGE_MAX_PARTS = 16
+ECUIO_MOCK_SIG_AMBIENT_ID = 0x3a99
 ECUIO_MOCK_SIG_BARO_ID = 0x2ee1
 ECUIO_MOCK_SIG_BATTERY_V_ID = 0x36b1
 ECUIO_MOCK_SIG_BOOST_ID = 0x32c9
 ECUIO_MOCK_SIG_COOLANT_ID = 0x7d1
 ECUIO_MOCK_SIG_IAT_ID = 0x1389
+ECUIO_MOCK_SIG_KNOCK_RETARD_ID = 0x3e81
 ECUIO_MOCK_SIG_LAMBDA_ID = 0x2711
 ECUIO_MOCK_SIG_LOAD_ID = 0x1771
 ECUIO_MOCK_SIG_MAF_ID = 0x1f41
@@ -434,6 +440,7 @@ ECUIO_MOCK_SIG_SPEED_ID = 0xbb9
 ECUIO_MOCK_SIG_THROTTLE_ID = 0xfa1
 ECUIO_MOCK_TELEMETRY_ARB_ID = 192
 ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN = 16
+ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2 = 20
 ECUIO_MODULE_BASE = 1
 ECUIO_MODULE_CLEAR_ALL = 0xffffff
 ECUIO_MODULE_CODES_ASKABLE = 1
@@ -774,6 +781,9 @@ ECUIO_SIM_GATEWAY_NEVER = 8
 ECUIO_SIM_GATEWAY_SECURITY = 16
 ECUIO_SIM_GATEWAY_UNLOCKED = 2
 ECUIO_SIM_GATEWAY_UNSUPPRESSED = 128
+ECUIO_SIM_LOG_FLOW = 2
+ECUIO_SIM_LOG_REPLY = 1
+ECUIO_SIM_LOG_REQUEST = 0
 ECUIO_SIM_MAX_REPLIES = 66
 ECUIO_SIM_NOW = -1
 ECUIO_SIM_REPLY_BAD_SEQUENCE = 4
@@ -1153,6 +1163,9 @@ class ecuio_plugin_conversation_ecu_t(Structure):
 class ecuio_plugin_conversation_t(Structure):
     pass
 
+class ecuio_plugin_expected_t(Structure):
+    pass
+
 class ecuio_plugin_fingerprint_t(Structure):
     pass
 
@@ -1276,6 +1289,9 @@ class ecuio_request_timing_t(Structure):
 class ecuio_serial_port_t(Structure):
     pass
 
+class ecuio_session_expected_t(Structure):
+    pass
+
 class ecuio_session_info_t(Structure):
     pass
 
@@ -1316,6 +1332,9 @@ class ecuio_sim_gateway_override_t(Structure):
     pass
 
 class ecuio_sim_gateway_t(Structure):
+    pass
+
+class ecuio_sim_log_event_t(Structure):
     pass
 
 class ecuio_sim_reply_t(Structure):
@@ -1364,6 +1383,7 @@ ecuio_obdb_note_fn = CFUNCTYPE(c_int, POINTER(ecuio_obdb_note_t), c_void_p)
 ecuio_open_progress_t = CFUNCTYPE(c_int, c_uint64, c_uint64, c_void_p)
 ecuio_plugin_read_t = CFUNCTYPE(c_int, c_void_p, c_char_p, POINTER(c_char_p), POINTER(c_size_t))
 ecuio_scrub_frame_callback_t = CFUNCTYPE(c_int, c_void_p, c_size_t, POINTER(ecuio_frame_t))
+ecuio_sim_log_callback_t = CFUNCTYPE(None, POINTER(ecuio_sim_log_event_t), POINTER(c_uint8), c_void_p)
 ecuio_values_callback_t = CFUNCTYPE(None, POINTER(ecuio_value_batch_t), c_void_p)
 
 # --- the structs' fields, each after the structs it holds ------------
@@ -2064,6 +2084,14 @@ ecuio_plugin_conversation_t._fields_ = [
     ('level_count', c_uint32),
     ('reserved', (c_uint32 * 2)),
 ]
+ecuio_plugin_expected_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('id', (c_char * 32)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_plugin_fingerprint_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -2445,6 +2473,17 @@ ecuio_serial_port_t._fields_ = [
     ('flags', c_uint32),
     ('reserved', (c_uint32 * 7)),
 ]
+ecuio_session_expected_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('state', c_uint8),
+    ('reserved0', (c_uint8 * 3)),
+    ('id', (c_char * 32)),
+    ('words', (c_char * 64)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_session_info_t._fields_ = [
     ('flags', c_uint32),
     ('backend', c_uint32),
@@ -2610,6 +2649,14 @@ ecuio_sim_gateway_t._fields_ = [
     ('too_early', c_uint64),
     ('overrides', c_uint32),
     ('reserved', (c_uint32 * 3)),
+]
+ecuio_sim_log_event_t._fields_ = [
+    ('t_us', c_int64),
+    ('kind', c_uint32),
+    ('id', c_uint32),
+    ('flags', c_uint32),
+    ('length', c_uint32),
+    ('reserved', c_uint64),
 ]
 ecuio_sim_reply_t._fields_ = [
     ('reply_id', c_uint32),
@@ -2799,6 +2846,8 @@ FUNCTIONS = {
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
+    'ecuio_plugin_expected': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_expected_t)]),  # plugin.h
+    'ecuio_plugin_expected_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_fingerprint': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_fingerprint_t)]),  # plugin.h
     'ecuio_plugin_fixture': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
     'ecuio_plugin_free': (c_int, [POINTER(ecuio_plugin_t)]),  # plugin.h
@@ -2898,6 +2947,7 @@ FUNCTIONS = {
     'ecuio_session_create': (c_int, [c_char_p, POINTER(POINTER(ecuio_session_t))]),  # core.h
     'ecuio_session_declared_prints': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_declared_print_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_destroy': (c_int, [POINTER(ecuio_session_t)]),  # core.h
+    'ecuio_session_expected_count': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_get_absent_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_awake': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_channel_conversation': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_conversation_t)]),  # core.h
@@ -2907,6 +2957,7 @@ FUNCTIONS = {
     'ecuio_session_get_condition_states': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_state_t), c_uint32, POINTER(c_uint32)]),  # conditions.h
     'ecuio_session_get_did_answer': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_answer_t)]),  # core.h
     'ecuio_session_get_error_state': (c_int, [POINTER(ecuio_session_t), POINTER(c_int32), POINTER(c_uint32)]),  # core.h
+    'ecuio_session_get_expected': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_session_expected_t)]),  # plugin.h
     'ecuio_session_get_info': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_info_t)]),  # core.h
     'ecuio_session_get_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_decl_t)]),  # profile.h
     'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
@@ -2981,12 +3032,14 @@ FUNCTIONS = {
     'ecuio_signal_set_keys': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_sim_ask': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(c_uint8), c_uint32, c_int64, POINTER(ecuio_sim_reply_t), c_uint32, POINTER(c_uint32)]),  # sim.h
     'ecuio_sim_create': (c_int, [c_char_p, c_char_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
+    'ecuio_sim_create_logged': (c_int, [c_char_p, c_char_p, c_uint32, ecuio_sim_log_callback_t, c_void_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_unbound': (c_int, [c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_with': (c_int, [c_char_p, c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_destroy': (None, [POINTER(ecuio_sim_t)]),  # sim.h
     'ecuio_sim_get_gateway': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_gateway_t)]),  # sim.h
     'ecuio_sim_get_gateway_override': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(ecuio_sim_gateway_override_t)]),  # sim.h
     'ecuio_sim_get_stats': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_stats_t)]),  # sim.h
+    'ecuio_sim_set_log': (c_int, [POINTER(ecuio_sim_t), ecuio_sim_log_callback_t, c_void_p]),  # sim.h
     'ecuio_sim_set_value': (c_int, [POINTER(ecuio_sim_t), c_uint16, c_double]),  # sim.h
     'ecuio_status_string': (c_char_p, [c_int]),  # core.h
     'ecuio_stream_failed': (None, [POINTER(ecuio_stream_t), c_char_p]),  # stream.h
