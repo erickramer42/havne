@@ -284,8 +284,8 @@ bool ask_busy(ecuio_sim* sim, const sim_node& node, const uint8_t* request,
  * decided, into replies at *n (counted past capacity), and its busy
  * window */
 void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
-              uint32_t length, int64_t t, ecuio_sim_reply_t* replies,
-              uint32_t capacity, uint32_t* n)
+              uint32_t length, bool functional, int64_t t,
+              ecuio_sim_reply_t* replies, uint32_t capacity, uint32_t* n)
 {
     sim_sending& r = node.r;
     /* Drawn before the fate, so a fault never moves the next draws */
@@ -304,6 +304,10 @@ void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
         delay = ecuio_sim_pending_wait_us(sim->ecu.config.pending_us,
                                           sim->ecu.config.pending_service,
                                           request[0]);
+        if (!functional) {
+            ecuio_sim_session_answers_after_pending(node.session,
+                                                    sim->ecu.time_us + delay);
+        }
         break;
     }
     case ecuio_sim_fate::late:
@@ -351,7 +355,8 @@ bool ask_gateway(ecuio_sim* sim, const sim_node& node, const uint8_t* request,
         !ask_busy(sim, gw, request, t, replies, capacity, n)) {
         std::memcpy(gw.r.data, v.out, sizeof v.out);
         gw.r.len = sizeof v.out;
-        ask_send(sim, gw, request, length, t, replies, capacity, n);
+        ask_send(sim, gw, request, length, functional, t, replies, capacity,
+                 n);
     }
     return true;
 }
@@ -373,7 +378,8 @@ void ask_node(ecuio_sim* sim, sim_node& node, const uint8_t* request,
     }
     node.r.len = answer(sim, node, request, length, functional, node.r.data);
     if (node.r.len != 0) {
-        ask_send(sim, node, request, length, t, replies, capacity, n);
+        ask_send(sim, node, request, length, functional, t, replies, capacity,
+                 n);
     }
 }
 

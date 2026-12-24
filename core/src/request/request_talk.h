@@ -106,6 +106,7 @@ enum class ecuio_talk_kind : uint8_t {
     closing, /* a plan's closing step (ecuio_tier3_closing_allowed) */
     dids,
     probe,
+    monitors,
 };
 
 constexpr uint32_t ECUIO_TALK_DIDS_MAX_LEN = 13;
@@ -198,6 +199,9 @@ inline bool ecuio_talk_kind_fits(const ecuio_talk_request& q,
     if (q.kind == ecuio_talk_kind::probe) {
         return q.len == 2 && q.echo == 2;
     }
+    if (q.kind == ecuio_talk_kind::monitors) {
+        return q.len == 2 && q.echo == 2;
+    }
     if (q.kind == ecuio_talk_kind::dids) {
         return q.echo == 1 && q.pdu[0] == 0x22 && q.len >= 3 &&
                q.len <= ECUIO_TALK_DIDS_MAX_LEN && (q.len & 1u) == 1;
@@ -243,6 +247,9 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
     }
     if (q.kind == ecuio_talk_kind::probe) {
         return q.pdu[0] == 0x3E && sub == 0x00;
+    }
+    if (q.kind == ecuio_talk_kind::monitors) {
+        return q.pdu[0] == 0x06;
     }
     return q.kind == ecuio_talk_kind::plain || q.kind == ecuio_talk_kind::dids
                ? ecuio_tier2_guest_may_send(q.pdu[0], sub)

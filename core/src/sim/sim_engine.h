@@ -13,6 +13,7 @@
 #include "sim_session.h"
 #include "sim_security.h"
 #include "sim_recording.h"
+#include "transports/mock_monitors.h"
 #include <cstdint>
 #include <cstring>
 
@@ -46,6 +47,32 @@ inline uint32_t ecuio_sim_answer_did(const uint8_t* req, uint32_t len,
         }
     }
     return n;
+}
+
+inline uint32_t ecuio_sim_answer_identification(ecuio_sim_ecu& e, uint8_t item,
+                                                uint8_t* out)
+{
+    out[0] = 0x49;
+    out[1] = item;
+    switch (item) {
+    case 0x00: /* items 02 and 0A */
+        out[2] = 0x40;
+        out[3] = 0x40;
+        out[4] = 0x00;
+        out[5] = 0x00;
+        return 6;
+    case 0x02:
+        out[2] = 0x01;
+        std::memcpy(out + 3, e.config.vin, ECUIO_VIN_LEN);
+        return 3 + ECUIO_VIN_LEN;
+    case 0x0A:
+        out[2] = 0x01;
+        std::memset(out + 3, 0, 20);
+        std::memcpy(out + 3, ECUIO_SIM_ECU_NAME, sizeof ECUIO_SIM_ECU_NAME - 1);
+        return 3 + 20;
+    default:
+        return ecuio_sim_detail::refuse(0x09, 0x12, out);
+    }
 }
 
 /* The ECU's reply to req (len bytes, the service byte first) into out
@@ -106,32 +133,9 @@ inline uint32_t ecuio_sim_answer(ecuio_sim_ecu& e, const uint8_t* req,
             n = refuse(service, 0x12, out);
         }
     } else if (service == 0x09 && len == 2) {
-        out[0] = 0x49;
-        out[1] = req[1];
-        switch (req[1]) {
-        case 0x00: /* items 02 and 0A */
-            out[2] = 0x40;
-            out[3] = 0x40;
-            out[4] = 0x00;
-            out[5] = 0x00;
-            n = 6;
-            break;
-        case 0x02:
-            out[2] = 0x01;
-            std::memcpy(out + 3, e.config.vin, ECUIO_VIN_LEN);
-            n = 3 + ECUIO_VIN_LEN;
-            break;
-        case 0x0A:
-            out[2] = 0x01;
-            std::memset(out + 3, 0, 20);
-            std::memcpy(out + 3, ECUIO_SIM_ECU_NAME,
-                        sizeof ECUIO_SIM_ECU_NAME - 1);
-            n = 3 + 20;
-            break;
-        default:
-            n = refuse(0x09, 0x12, out);
-            break;
-        }
+        n = ecuio_sim_answer_identification(e, req[1], out);
+    } else if (service == 0x06) {
+        n = ecuio_mock_monitor_reply(req, len, out);
     } else if (service == 0x22) {
         n = ecuio_sim_answer_did(req, len, out, extended, security, memory);
     } else {

@@ -95,3 +95,14 @@ frame (replies out of step with the session's requests); obeying a recording's c
 the recording never saw); a `?desk=1` URI key (the permission would travel with a saved URI);
 resuming after yielding (an ECU on the bus does not leave); core writing the log's file (core writes no
 JSON; the CLI does); the checks in core (they judge the tester, not the ECU, and need only the log).
+
+**Note (2026-12-22), the ECU's time and S3 behind a 78:** the simulated ECU's time is its ticks (`ECUIO_SIM_TICK_US`,
+50 ms each), never the wall clock: its session, security delay and drive cycle read only that count. An unbound
+ask ticks it to the time the caller gives; the bus worker and `mock://`'s transport tick it once per 50 ms of wall
+time. A build with `ECUIO_TEST_SEAMS` lets a test move the mock's clock through the environment:
+`ECUIO_MOCK_INTERVAL_MS` (1 to 49) is the wall time of a tick, and `ECUIO_MOCK_START_TICK` (up to 1,000,000) is the
+ticks the car has behind it when the session starts, so a case that needs the drive cycle's limiter starts beside
+it. A release build reads neither. S3 stands still while a reply waits behind `7F <service> 78` and runs again from
+that reply (`ecuio_sim_session_answers_after_pending`), as ISO 14229-2 times a server's S3; a request heard meanwhile never moves
+it back, and a functional request's 78 never moves it. Why: S3 counted from the request lapsed the session under a key answered after 6 s of 78s, so the codes
+read that followed met the default session, which no car does.

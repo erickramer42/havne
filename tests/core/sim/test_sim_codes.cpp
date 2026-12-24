@@ -1,5 +1,7 @@
 #include "../request/test_obd2_support.h"
 
+#include "sim_key.h"
+
 #include "ecuio/internal.h"
 
 #include <string>
@@ -63,6 +65,32 @@ TEST(SimAskTest, TheCodesKeyAimsAtOneModuleAndExtendedNeedsTheSession)
     ASSERT_FALSE(entered.empty());
     ASSERT_EQ(entered[0], 0x50);
     EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4);
+}
+
+TEST(SimAskTest, S3RunsFromALongKeysAnswerNotThroughIts78s)
+{
+    Sim s("mock://a?codes=extended&faults=pending:1&pending_ms=6000:27");
+    const int64_t key_us = 6000 * int64_t{1000};
+    ASSERT_EQ(s.ask(0x7E0, {0x10, 0x03}).at(0), 0x50);
+    ASSERT_EQ(s.ask(0x7E0, {0x27, 0x01}).at(0), 0x67);
+    s.t += key_us;
+    EXPECT_EQ(s.ask(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}));
+    s.t += key_us + ECUIO_SIM_S3_US - 200000;
+    EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4)
+        << "100 ms inside S3 of the key's answer";
+    s.t += ECUIO_SIM_PENDING_US + ECUIO_SIM_S3_US - 100000;
+    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x7F, 0x19, 0x7F}))
+        << "S3 after the list's answer";
+}
+
+TEST(SimAskTest, AFunctionalReadBehind78sDoesNotHoldTheSessionOpen)
+{
+    Sim s("mock://a?codes=extended&faults=pending:1&pending_ms=20000:01");
+    ASSERT_EQ(s.ask(0x7E0, {0x10, 0x03}).at(0), 0x50);
+    s.ask(0x7DF, {0x01, 0x0C});
+    s.t += ECUIO_SIM_PENDING_US + ECUIO_SIM_S3_US;
+    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x7F, 0x19, 0x7F}))
+        << "S3 of the 10 03, not of the functional read's answer";
 }
 
 TEST(SimEcuTest, ACodesKeyRefusalNamesTheKeys)
