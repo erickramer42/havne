@@ -257,6 +257,7 @@ TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
     EXPECT_NE(std::string(ecuio_last_error_detail()).find("never from a copy"),
               std::string::npos)
         << ecuio_last_error_detail();
+    const auto kept = r.b.s->conversation;
     auto without =
         std::make_shared<ecuio_conversation_part>(*r.b.s->conversation);
     without->operations.pop_back();
@@ -270,6 +271,7 @@ TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
     EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+    r.b.s->conversation = kept;
 }
 
 TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
