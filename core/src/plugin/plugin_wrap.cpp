@@ -453,6 +453,11 @@ struct package {
             }
         }
         files().members = std::move(staying);
+        if (const Value* expected = at(doc, "expected")) {
+            for (const Value& e : expected->items) {
+                kept.insert(e.text);
+            }
+        }
         if (Value* ecus_v = at(doc, "ecus")) {
             std::vector<Value> left;
             for (Value& e : ecus_v->items) {

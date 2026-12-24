@@ -354,6 +354,10 @@ ECUIO_EVAL_WHY_MISSING = 1
 ECUIO_EVAL_WHY_NONE = 0
 ECUIO_EVAL_WHY_NO_NUMBER = 3
 ECUIO_EVAL_WHY_STALE = 2
+ECUIO_EXPECTED_ANSWERED = 1
+ECUIO_EXPECTED_NOT_ASKED = 3
+ECUIO_EXPECTED_SILENT = 2
+ECUIO_EXPECTED_WAITING = 0
 ECUIO_EXPORT_CSV = 2
 ECUIO_EXPORT_FOLDER = 1
 ECUIO_EXPORT_LEFT_OUT_ACTIVITY = 3
@@ -1153,6 +1157,9 @@ class ecuio_plugin_conversation_ecu_t(Structure):
 class ecuio_plugin_conversation_t(Structure):
     pass
 
+class ecuio_plugin_expected_t(Structure):
+    pass
+
 class ecuio_plugin_fingerprint_t(Structure):
     pass
 
@@ -1274,6 +1281,9 @@ class ecuio_request_timing_t(Structure):
     pass
 
 class ecuio_serial_port_t(Structure):
+    pass
+
+class ecuio_session_expected_t(Structure):
     pass
 
 class ecuio_session_info_t(Structure):
@@ -2064,6 +2074,14 @@ ecuio_plugin_conversation_t._fields_ = [
     ('level_count', c_uint32),
     ('reserved', (c_uint32 * 2)),
 ]
+ecuio_plugin_expected_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('id', (c_char * 32)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_plugin_fingerprint_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -2445,6 +2463,17 @@ ecuio_serial_port_t._fields_ = [
     ('flags', c_uint32),
     ('reserved', (c_uint32 * 7)),
 ]
+ecuio_session_expected_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('state', c_uint8),
+    ('reserved0', (c_uint8 * 3)),
+    ('id', (c_char * 32)),
+    ('words', (c_char * 64)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_session_info_t._fields_ = [
     ('flags', c_uint32),
     ('backend', c_uint32),
@@ -2799,6 +2828,8 @@ FUNCTIONS = {
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
+    'ecuio_plugin_expected': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_expected_t)]),  # plugin.h
+    'ecuio_plugin_expected_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_fingerprint': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_fingerprint_t)]),  # plugin.h
     'ecuio_plugin_fixture': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
     'ecuio_plugin_free': (c_int, [POINTER(ecuio_plugin_t)]),  # plugin.h
@@ -2898,6 +2929,7 @@ FUNCTIONS = {
     'ecuio_session_create': (c_int, [c_char_p, POINTER(POINTER(ecuio_session_t))]),  # core.h
     'ecuio_session_declared_prints': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_declared_print_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_destroy': (c_int, [POINTER(ecuio_session_t)]),  # core.h
+    'ecuio_session_expected_count': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_get_absent_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_awake': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_channel_conversation': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_conversation_t)]),  # core.h
@@ -2907,6 +2939,7 @@ FUNCTIONS = {
     'ecuio_session_get_condition_states': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_state_t), c_uint32, POINTER(c_uint32)]),  # conditions.h
     'ecuio_session_get_did_answer': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_answer_t)]),  # core.h
     'ecuio_session_get_error_state': (c_int, [POINTER(ecuio_session_t), POINTER(c_int32), POINTER(c_uint32)]),  # core.h
+    'ecuio_session_get_expected': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_session_expected_t)]),  # plugin.h
     'ecuio_session_get_info': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_info_t)]),  # core.h
     'ecuio_session_get_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_decl_t)]),  # profile.h
     'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
