@@ -58,11 +58,13 @@ mock://<label>[?profile=<name>][&did=<entries>][&diagnose=0|1]
 ```
 
 A simulated vehicle that needs no hardware; the label is free text. The default profile `mock` is a drive
-cycle with a diagnostic report. `diagnose=0` turns off the simulated trouble codes, readiness and freeze frame
-(default on). Under `profile=obd2`, or a file or plugin that extends it, the car answers the OBD-II PIDs its
-drive cycle gives; the rest of `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a
-signal file or plugin, `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all;
-those ECUs answer no OBD-II PID.
+cycle with a diagnostic report; its signals include `Ambient Air Temp` (`id:15001`, the cold start's outside
+air) and `Knock Retard` (`id:16001`, degrees of spark pulled now and then on full boost). `diagnose=0`
+turns off the simulated trouble codes, readiness and freeze frame (default on). Under `profile=obd2`,
+or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
+`obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
+`uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all; those ECUs answer no
+OBD-II PID.
 
 ### replay://
 

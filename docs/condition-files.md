@@ -282,6 +282,14 @@ for condition, binding in zip(conditions.conditions, conditions.resolve("obd2"))
 `resolve` takes a profile name, a `havne.SignalFile`, a `havne.Plugin`
 (with its variant's id), or nothing.
 
+## Examples
+
+[`docs/examples`](examples) holds three files for a turbo engine, their levels to replace with your own:
+`knock-retard.json` (over 2 and over 5 degrees of pulled spark: the demo's `id:16001`, or a file's `knock_retard`),
+`lean-under-boost.json` (lambda over 0.95 past 40 kPa of boost: the demo's rev limiter fires it) and
+`oil-pressure.json` (under 170 kPa above 3000 RPM, a file's `oil_pressure`: the demo has none, so `no_signal`).
+`havne-cli stream mock://demo --conditions docs/examples/knock-retard.json` runs one with no car.
+
 ## The schema
 
 `schema/condition-file.schema.json` serves editor completion. The loader

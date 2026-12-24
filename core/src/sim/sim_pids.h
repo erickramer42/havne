@@ -233,7 +233,7 @@ inline uint32_t pid_data(const ecuio_sim_ecu& e, uint8_t pid, uint8_t* out)
         put16(out, ecuio_mock::clamp_u16(car.commanded_lambda * 32768.0f));
         return 2;
     case 0x46: /* ambient, A - 40: the cold start's air */
-        out[0] = u8(ecuio_mock::kColdStartC + 40.0f);
+        out[0] = u8(car.ambient_c + 40.0f);
         return 1;
     case 0x5C:
         out[0] = u8(car.oil_c + 40.0f);

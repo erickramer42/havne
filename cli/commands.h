@@ -288,6 +288,7 @@ struct SimArgs {
     const char* signals = nullptr; /* --signals' file */
     const char* plugin = nullptr;  /* --plugin's package */
     const char* elm327 = nullptr;  /* --elm327's tcp:[<address>:]<port> */
+    const char* log = nullptr;
     cli::Elm327Address elm327_at;
     Together together;
 };
@@ -335,6 +336,7 @@ struct TriageArgs {
     const char* uri = nullptr;
     uint64_t timeout_s = 10;
     bool text = false;
+    const char* plugin = nullptr;
 };
 int run_triage(const TriageArgs& args);
 int cmd_triage(int argc, char** argv);
