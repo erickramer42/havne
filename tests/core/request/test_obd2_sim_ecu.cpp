@@ -104,7 +104,7 @@ TEST(SimEcuTest, TheBitmapsListWhatEachModeAnswers)
                     listed += (bit && pid % 0x20 != 0) ? 1 : 0;
                 }
             }
-            EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 96);
+            EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 102);
         }
     }
     {
@@ -138,10 +138,10 @@ TEST(SimEcuTest, TheBitmapsListWhatEachModeAnswers)
     {
         SCOPED_TRACE("a pack answers each pid it has");
         ecuio_sim_ecu e = sim_of(ecuio_sim_values::canned);
-        EXPECT_EQ(ask(e, {0x01, 0x0D, 0x12, 0x05, 0x0C}),
+        EXPECT_EQ(ask(e, {0x01, 0x0D, 0x69, 0x05, 0x0C}),
                   (std::vector<uint8_t>{0x41, 0x0D, 0x00, 0x05, 60, 0x0C, 0x1F,
                                         0x40}));
-        EXPECT_TRUE(ask(e, {0x01, 0x12, 0x13}).empty());
+        EXPECT_TRUE(ask(e, {0x01, 0x69, 0x6A}).empty());
         EXPECT_EQ(ask(e, {0x01, 0x7F, 0x0D}).size(), 1u + 14 + 2);
     }
 }

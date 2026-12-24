@@ -320,3 +320,47 @@ TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)
     EXPECT_EQ(ecuio_diag_inspect(nullptr, 0, 2015, &out), ECUIO_OK);
     EXPECT_EQ(out.verdict, ECUIO_INSPECTION_UNKNOWN);
 }
+
+TEST_F(DiagnosticsTest, AUsersEnumOnAServiceOnePidStillGetsItsFreezeValue)
+{
+    ecuio_signal_def_t def = {};
+    const ecuio_signal_set_t* base = ecuio_obd2_signal_set();
+    for (uint32_t i = 0; i < base->count; ++i) {
+        if (base->defs[i].mux_key == 0x410Du) {
+            def = base->defs[i];
+            break;
+        }
+    }
+    ASSERT_EQ(def.mux_key, 0x410Du);
+    def.id = 9100;
+    def.kind = ECUIO_VALUE_ENUM;
+    def.table_first = 0;
+    def.table_count = 2;
+    std::snprintf(def.name, sizeof def.name, "Standstill");
+    ecuio_enum_entry_t labels[2] = {};
+    labels[0].raw = 0;
+    std::snprintf(labels[0].label, sizeof labels[0].label, "Stopped");
+    labels[1].raw = 80;
+    std::snprintf(labels[1].label, sizeof labels[1].label, "Moving");
+    ecuio_signal_set_t set = {};
+    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    set.count = 1;
+    set.defs = &def;
+    set.enum_count = 2;
+    set.enums = labels;
+
+    static ecuio_request_engine e;
+    ecuio_engine_init(&e, 1);
+    const uint8_t rpm[2] = {0x01, 0x0C};
+    ASSERT_EQ(ecuio_engine_add(&e, 0, rpm, 2), ecuio_engine_add_result::added);
+    ecuio_engine_probe(&e);
+    ecuio_engine_identify(&e);
+    ecuio_engine_diagnose(&e, &set);
+    int64_t now = 0;
+    drive(&e, &now, fake_reply);
+    ecuio_channel_diagnostics_t d;
+    ecuio_engine_diagnostics(&e, 0, &d);
+    ASSERT_EQ(d.freeze_count, 1u);
+    EXPECT_EQ(d.freeze_values[0].def_id, 9100u);
+    EXPECT_EQ(d.freeze_values[0].value, 80.0);
+}

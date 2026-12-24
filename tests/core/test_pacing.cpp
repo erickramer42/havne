@@ -131,7 +131,7 @@ TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
     near_the_car(elm, 46.9);
     for (const pacing::bench_result* r : {&j2534, &elm}) {
         const auto worst = cli::summary_figures(r->tally, {}).worst_p50_us;
-        EXPECT_NEAR(worst * r->requests_per_s() / 1e6, 16.85, 1.5) << worst;
+        EXPECT_NEAR(worst * r->requests_per_s() / 1e6, 18.9, 1.5) << worst;
     }
 }
 

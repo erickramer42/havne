@@ -193,6 +193,40 @@ SettingsKit {
         compare(versionsOf(page, 1), "last seen: ELM327 V2.1", "kept across a restart")
     }
 
+    function test_twoDllsOfOneVendorGetOwnAddressesAndOwnHighlight() {
+        const page = createPage()
+        const uri = find(page, "uriField")
+        const list = find(page, "deviceList")
+        page.j2534Devices = [
+            { vendorName: "Dual", dllPath: "C:/drivers/dual32.dll", architecture: "x86" },
+            { vendorName: "dual", dllPath: "C:/drivers/dual64.dll", architecture: "x64" },
+            { vendorName: "Solo", dllPath: "C:/drivers/solo.dll", architecture: "x64" }]
+        page.serialPorts = []
+        compare(page.devices[0].base, "j2534://C:/drivers/dual32.dll")
+        compare(page.devices[1].base, "j2534://C:/drivers/dual64.dll")
+        compare(page.devices[2].base, "j2534://Solo", "a lone vendor keeps its name")
+        tryVerify(() => list.itemAtIndex(2) !== null, 2000, "the rows have delegates")
+
+        tap(find(list.itemAtIndex(1), "deviceRowArea"))
+        compare(uri.text, "j2534://C:/drivers/dual64.dll")
+        verify(!page.isChosen(page.devices[0].base), "the x86 row is not chosen")
+        verify(page.isChosen(page.devices[1].base))
+        compare(list.itemAtIndex(0).border.width, 0)
+        compare(list.itemAtIndex(1).border.width, 2)
+
+        type(uri, "j2534://DUAL")
+        verify(!page.isChosen(page.devices[0].base), "a saved vendor-name address picks core's x64 row")
+        verify(page.isChosen(page.devices[1].base))
+
+        page.rememberVersions("j2534://DUAL", "VX 1.2")
+        compare(versionsOf(page, 1), "last seen: VX 1.2", "keyed to the row core opens")
+        compare(versionsOf(page, 0), "")
+        page.seenVersions = ({ "j2534://dual": "VX 0.9" })
+        page.j2534Devices = page.j2534Devices.slice()
+        compare(versionsOf(page, 1), "last seen: VX 0.9", "an earlier vendor-keyed note carries over")
+        compare(versionsOf(page, 0), "")
+    }
+
     function labels(page) {
         return page.vehicles.list.map(v => v.label)
     }
