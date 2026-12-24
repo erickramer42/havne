@@ -297,8 +297,4 @@ lane (it would add the fast lane's ten minutes to every run) and a merge queue (
 
 *Note, 2026-12-21:* `scripts/train.sh` is gone; the train and the board moved to LLMOrc's `agent_tools`.
 
-*Note, 2026-12-24:* local builds are sized by memory (lanes stopped for low memory, two builds in the slot):
-`verify.sh --changed` takes the x86 steps only for J2534 and surrogate paths and the app only for `app/` and the
-public headers (the PR's full run covers both); build and ctest jobs are capped by free memory; outside CI the
-tests link without `/DEBUG` (a `/Z7` test link peaked at 1.3 GB with it, 0.1 to 0.3 GB without). Refused: `/Zi`
-(sccache cannot cache it), `/DEBUG:FASTLINK` (no lower peak). PRs skip `win-build-prune` (no cache to prune).
+*Note, 2026-12-24:* local builds are sized by memory (low memory stopped lanes); see `docs/development.md` and `docs/ci.md`.
