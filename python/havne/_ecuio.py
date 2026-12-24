@@ -423,11 +423,13 @@ ECUIO_MEMORY_RAM = 3
 ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
 ECUIO_MERGE_MAX_PARTS = 16
+ECUIO_MOCK_SIG_AMBIENT_ID = 0x3a99
 ECUIO_MOCK_SIG_BARO_ID = 0x2ee1
 ECUIO_MOCK_SIG_BATTERY_V_ID = 0x36b1
 ECUIO_MOCK_SIG_BOOST_ID = 0x32c9
 ECUIO_MOCK_SIG_COOLANT_ID = 0x7d1
 ECUIO_MOCK_SIG_IAT_ID = 0x1389
+ECUIO_MOCK_SIG_KNOCK_RETARD_ID = 0x3e81
 ECUIO_MOCK_SIG_LAMBDA_ID = 0x2711
 ECUIO_MOCK_SIG_LOAD_ID = 0x1771
 ECUIO_MOCK_SIG_MAF_ID = 0x1f41
@@ -438,6 +440,7 @@ ECUIO_MOCK_SIG_SPEED_ID = 0xbb9
 ECUIO_MOCK_SIG_THROTTLE_ID = 0xfa1
 ECUIO_MOCK_TELEMETRY_ARB_ID = 192
 ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN = 16
+ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2 = 20
 ECUIO_MODULE_BASE = 1
 ECUIO_MODULE_CLEAR_ALL = 0xffffff
 ECUIO_MODULE_CODES_ASKABLE = 1
@@ -778,6 +781,9 @@ ECUIO_SIM_GATEWAY_NEVER = 8
 ECUIO_SIM_GATEWAY_SECURITY = 16
 ECUIO_SIM_GATEWAY_UNLOCKED = 2
 ECUIO_SIM_GATEWAY_UNSUPPRESSED = 128
+ECUIO_SIM_LOG_FLOW = 2
+ECUIO_SIM_LOG_REPLY = 1
+ECUIO_SIM_LOG_REQUEST = 0
 ECUIO_SIM_MAX_REPLIES = 66
 ECUIO_SIM_NOW = -1
 ECUIO_SIM_REPLY_BAD_SEQUENCE = 4
@@ -1328,6 +1334,9 @@ class ecuio_sim_gateway_override_t(Structure):
 class ecuio_sim_gateway_t(Structure):
     pass
 
+class ecuio_sim_log_event_t(Structure):
+    pass
+
 class ecuio_sim_reply_t(Structure):
     pass
 
@@ -1374,6 +1383,7 @@ ecuio_obdb_note_fn = CFUNCTYPE(c_int, POINTER(ecuio_obdb_note_t), c_void_p)
 ecuio_open_progress_t = CFUNCTYPE(c_int, c_uint64, c_uint64, c_void_p)
 ecuio_plugin_read_t = CFUNCTYPE(c_int, c_void_p, c_char_p, POINTER(c_char_p), POINTER(c_size_t))
 ecuio_scrub_frame_callback_t = CFUNCTYPE(c_int, c_void_p, c_size_t, POINTER(ecuio_frame_t))
+ecuio_sim_log_callback_t = CFUNCTYPE(None, POINTER(ecuio_sim_log_event_t), POINTER(c_uint8), c_void_p)
 ecuio_values_callback_t = CFUNCTYPE(None, POINTER(ecuio_value_batch_t), c_void_p)
 
 # --- the structs' fields, each after the structs it holds ------------
@@ -2640,6 +2650,14 @@ ecuio_sim_gateway_t._fields_ = [
     ('overrides', c_uint32),
     ('reserved', (c_uint32 * 3)),
 ]
+ecuio_sim_log_event_t._fields_ = [
+    ('t_us', c_int64),
+    ('kind', c_uint32),
+    ('id', c_uint32),
+    ('flags', c_uint32),
+    ('length', c_uint32),
+    ('reserved', c_uint64),
+]
 ecuio_sim_reply_t._fields_ = [
     ('reply_id', c_uint32),
     ('flags', c_uint32),
@@ -3014,12 +3032,14 @@ FUNCTIONS = {
     'ecuio_signal_set_keys': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_sim_ask': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(c_uint8), c_uint32, c_int64, POINTER(ecuio_sim_reply_t), c_uint32, POINTER(c_uint32)]),  # sim.h
     'ecuio_sim_create': (c_int, [c_char_p, c_char_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
+    'ecuio_sim_create_logged': (c_int, [c_char_p, c_char_p, c_uint32, ecuio_sim_log_callback_t, c_void_p, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_unbound': (c_int, [c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_with': (c_int, [c_char_p, c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_destroy': (None, [POINTER(ecuio_sim_t)]),  # sim.h
     'ecuio_sim_get_gateway': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_gateway_t)]),  # sim.h
     'ecuio_sim_get_gateway_override': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(ecuio_sim_gateway_override_t)]),  # sim.h
     'ecuio_sim_get_stats': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_stats_t)]),  # sim.h
+    'ecuio_sim_set_log': (c_int, [POINTER(ecuio_sim_t), ecuio_sim_log_callback_t, c_void_p]),  # sim.h
     'ecuio_sim_set_value': (c_int, [POINTER(ecuio_sim_t), c_uint16, c_double]),  # sim.h
     'ecuio_status_string': (c_char_p, [c_int]),  # core.h
     'ecuio_stream_failed': (None, [POINTER(ecuio_stream_t), c_char_p]),  # stream.h

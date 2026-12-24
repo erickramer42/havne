@@ -100,8 +100,8 @@ LiveViewKit {
         const field = findChild(bar, "filterText")
         field.insert(0, "temp")
         field.textEdited()
-        tryCompare(list, "count", 3)
-        verify(page.statusText().indexOf("Showing 3 of " + all + " signals") === 0,
+        tryCompare(list, "count", 4)
+        verify(page.statusText().indexOf("Showing 4 of " + all + " signals") === 0,
                page.statusText())
 
         mouseClick(findChild(bar, "filterButton"))
@@ -111,9 +111,10 @@ LiveViewKit {
             verify(findChild(boxes, "group_" + code), "a box for group " + code)
         verify(!findChild(boxes, "group_3"), "no box for a group the list lacks")
         findChild(boxes, "group_2").toggled()
-        tryCompare(list, "count", 1)
-        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).name === "Intake Air Temp",
-                  2000, "the row left is the intake air's")
+        tryCompare(list, "count", 2)
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(0).name === "Intake Air Temp"
+                        && list.itemAtIndex(1) !== null && list.itemAtIndex(1).name === "Ambient Air Temp",
+                  2000, "the rows left are the intake and the ambient air's")
         verify(findChild(bar, "filterButton").checked, "a group chosen checks the button")
 
         findChild(boxes, "filterClear").clicked()
