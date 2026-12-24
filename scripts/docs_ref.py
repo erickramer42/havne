@@ -58,7 +58,7 @@ def render_cli(help_text):
         by_command.setdefault(word, []).extend(chunk)
     out = ["# havne-cli reference", "", MARK.format("cli/usage.cpp"), "",
            "Each command's synopsis, then what it does. `havne-cli --help` prints the same text; "
-           "[the user guide](../user-guide.md) walks through the common tasks.", ""]
+           "[the user guide](../guides/user-guide.md) walks through the common tasks.", ""]
     for word in order:
         title = "--version, --help" if word.startswith("--") else word
         out += [f"## {title}", "", "```text"] + [l.rstrip() for l in by_command[word]] + ["```", ""]
@@ -197,7 +197,7 @@ def render_manifest(manifest, fixtures):
     out = ["# Plugin manifest and fixtures reference", "", MARK.format("schema/plugin-manifest.schema.json"), "",
            "Every key a plugin's `manifest.json` and a fixtures file may hold. Dotted names are keys inside "
            "keys, and `[]` marks a list's items. A name linking to another section is an object defined there. "
-           "The loader refuses a key not listed here. [The plugin guide](../plugins.md) says how to use them.", ""]
+           "The loader refuses a key not listed here. [The plugin guide](../guides/plugins.md) says how to use them.", ""]
     out += schema_page("manifest.json", "plugin-manifest.schema.json", manifest)
     out += ["## What the loader checks beyond the schema", ""]
     out += [f"- {item}" for item in loader_checks(manifest)] + [""]
@@ -214,7 +214,7 @@ def render_manifest4(manifest):
            "Every key a format 4 plugin's `manifest.json` may hold (ADR-0077). Dotted names are keys inside "
            "keys, and `[]` marks a list's items. A name linking to another section is an object defined there, "
            "or in [the format 1 to 3 reference](plugin-manifest.md), whose definitions it shares. "
-           "The loader refuses a key not listed here. [The plugin guide](../plugins.md) says how to use them.", ""]
+           "The loader refuses a key not listed here. [The plugin guide](../guides/plugins.md) says how to use them.", ""]
     out += schema_page("manifest.json, format 4", "plugin-manifest-4.schema.json", manifest)
     out += ["## What the loader checks beyond the schema", ""]
     out += [f"- {item}" for item in loader_checks(manifest)] + [""]

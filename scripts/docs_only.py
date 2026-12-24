@@ -42,7 +42,7 @@ PART = r"[A-Za-z0-9_][A-Za-z0-9_. -]*"
 DOCS_MD = re.compile(r"docs(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.md")
 DOCS_IMAGE = re.compile(r"docs/images(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.(png|gif|jpe?g)")
 REGULAR = ("000000", "100644")
-RUNS_CODE = ("README.md", "docs/user-guide.md", "docs/plugins.md", "docs/reference/")
+RUNS_CODE = ("README.md", "docs/guides/user-guide.md", "docs/guides/plugins.md", "docs/reference/")
 
 
 def runs_code(path):
@@ -252,7 +252,7 @@ def selftest():
 
     check("empty", judge([])[0], False)
     check("docs", judge(["docs/a.md", "CHANGELOG.md"]), (True, "only docs changed (2 files)"))
-    for path in ("README.md", "docs/user-guide.md", "docs/plugins.md", "docs/reference/cli.md"):
+    for path in ("README.md", "docs/guides/user-guide.md", "docs/guides/plugins.md", "docs/reference/cli.md"):
         check("runs code " + path, judge(["docs/a.md", path]), (False, path + " is checked against the code"))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import doc_blocks

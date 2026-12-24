@@ -46,7 +46,7 @@ For users:
 
 ![The Recordings viewer on a minute of the simulated car: rpm, throttle, lambda and boost through two pulls, each marked by a band](docs/images/viewer.png)
 
-Every page, on a desktop and on the phone: [docs/user-guide.md](docs/user-guide.md).
+Every page, on a desktop and on the phone: [docs/guides/user-guide.md](docs/guides/user-guide.md).
 
 Dark is the default look; Light and Night (amber or red) are chosen in **Settings, Display**. All are
 `mock://demo` on the Windows app or the test phone.
@@ -117,7 +117,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## Status and roadmap
 
-v0.9.2 (2026-12-22) is the latest release. It talks to a car's modules with your consent: every module's own trouble codes, extended sessions, unlock, and a memory copy, flash and restore held to each module's declared memory map (a write has run only against the simulated ECU, never on a car). It also reads older cars through an ELM327, reads an OBDX Pro through `dvi://`, loads a J2534 driver on Linux and recovers an unfinished flash from Home.
+v0.9.2 (2026-12-22) is the latest release. It talks to a car's modules with your consent: every module's own trouble codes, extended sessions, unlock, and a memory copy, flash and restore held to each module's declared memory map (writes have run on one car's engine module over one adapter, and nowhere else). It also reads older cars through an ELM327, reads an OBDX Pro through `dvi://`, loads a J2534 driver on Linux and recovers an unfinished flash from Home.
 
 - **Runs on** Windows, Linux and Android; macOS and iPhone builds launch in CI and on one iPhone, unvalidated on a person's Mac.
 - **Verified:** CI on three OSes with sanitizers and fuzzing ([testing.md](docs/testing.md)); on hardware, three adapters, one car, one phone. Not yet: 29-bit addressing, other cars ([bench.md](docs/bench.md)).
@@ -142,10 +142,10 @@ These numbers are stable IDs that code and docs cite.
 
 | Document | What's in it |
 |---|---|
-| [user-guide.md](docs/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
+| [user-guide.md](docs/guides/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
 | [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md), [roadmap.md](docs/roadmap.md) | How the parts fit and why; the decision records; where Havne is going |
 | [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
-| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/plugins.md) | Writing your own signals, conditions and plugins |
+| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/guides/plugins.md) | Writing your own signals, conditions and plugins |
 | [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
 | [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md) | Each transport and platform |
 | [development.md](docs/development.md), [ci.md](docs/ci.md), [mobile-build.md](docs/mobile-build.md), [packaging.md](docs/packaging.md) | Builds, tests, CI, mobile builds, packages and releases |
