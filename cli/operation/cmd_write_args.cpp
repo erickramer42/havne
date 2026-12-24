@@ -497,7 +497,7 @@ int pick_map(const WriteArgs& a)
         return kExitUsage;
     }
     std::fprintf(stderr,
-                 "havne-cli: the file is memory map '%s''s: the flash writes "
+                 "havne-cli: the file is of memory map '%s': the flash writes "
                  "%llu of its %llu bytes in %u sectors\n",
                  k.map_id, static_cast<unsigned long long>(k.write_bytes),
                  static_cast<unsigned long long>(k.file_bytes), k.sector_count);

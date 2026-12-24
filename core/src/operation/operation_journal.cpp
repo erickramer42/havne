@@ -2,6 +2,7 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "plugin/plugin_rules.h"
 #include "sha256.h"
 #include "store_file.h"
 
@@ -441,9 +442,7 @@ bool map_of(const Value* v, journal_head* h)
     if (v == nullptr) {
         return true;
     }
-    if (v->type != Type::string || v->text.empty() || v->text.size() > 31 ||
-        v->text.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") !=
-            std::string::npos) {
+    if (v->type != Type::string || !ecuio_plugin_rules::id_ok(v->text, 31)) {
         return false;
     }
     h->map = v->text;

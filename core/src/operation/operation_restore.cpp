@@ -44,17 +44,23 @@ std::string q(const std::string& text)
     return "'" + text + "'";
 }
 
-void cut_regions(const plan& p, std::vector<uint8_t>* bytes)
+bool cut_regions(const plan& p, std::vector<uint8_t>* bytes)
 {
     std::vector<uint8_t> cut;
     cut.reserve(static_cast<size_t>(image_bytes(p)));
     for (const step& s : p.steps) {
+        if (s.address < p.memory.window_address ||
+            s.address - p.memory.window_address > bytes->size() ||
+            s.bytes > bytes->size() - (s.address - p.memory.window_address)) {
+            return false;
+        }
         const size_t from =
             static_cast<size_t>(s.address - p.memory.window_address);
         cut.insert(cut.end(), bytes->begin() + from,
                    bytes->begin() + from + static_cast<size_t>(s.bytes));
     }
     bytes->swap(cut);
+    return true;
 }
 
 } // namespace
@@ -91,11 +97,13 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
     if (const char* fault = p.by_file ? file_fault(p, out->bytes) : nullptr) {
         out->bytes.clear();
-        return refuse(what + " isn't the plan's memory map " + q(p.memory.id) +
-                      "'s: " + fault);
+        return refuse(what + " doesn't fit the plan's memory map " +
+                      q(p.memory.id) + ": " + fault);
     }
-    if (p.by_file && p.memory.has_window) {
-        cut_regions(p, &out->bytes);
+    if (p.by_file && p.memory.has_window && !cut_regions(p, &out->bytes)) {
+        out->bytes.clear();
+        return refuse(what + " doesn't hold the plan's regions inside the "
+                             "map's file window: nothing was sent");
     }
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;

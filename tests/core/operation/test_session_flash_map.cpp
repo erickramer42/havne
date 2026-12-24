@@ -164,8 +164,8 @@ TEST(SessionFlashMapTest, YourRestoreFileMustHoldTheSameMapsMarks)
                          own.c_str(), sha_of(stock).c_str()),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("your restore file isn't the plan's memory map "
-                        "'map-a''s"),
+                  .find("your restore file doesn't fit the plan's memory "
+                        "map 'map-a': "),
               std::string::npos)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);

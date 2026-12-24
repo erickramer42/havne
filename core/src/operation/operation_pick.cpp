@@ -125,6 +125,10 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
         return refuse(found.words);
     }
     *p = &part.picks[found.map][operation];
+    if ((*p)->idents.empty()) {
+        return refuse("the plan names no identifier to bind the module to: "
+                      "nothing was sent");
+    }
     if (!read_back_held(**p, part.operations)) {
         return refuse(kNoReadBack);
     }

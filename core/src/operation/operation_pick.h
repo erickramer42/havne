@@ -81,6 +81,11 @@ inline pick pick_map(const std::vector<std::vector<plan>>& picks, size_t at,
                      const std::vector<uint8_t>& file)
 {
     pick out;
+    if (picks.empty() || at >= picks[0].size()) {
+        out.words = "the plugin lists no such flash to pick a map for, and "
+                    "nothing was sent";
+        return out;
+    }
     std::string held;
     std::string refused;
     size_t count = 0;

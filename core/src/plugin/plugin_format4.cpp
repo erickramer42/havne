@@ -436,6 +436,8 @@ void loader::list_flashes(ecuio_plugin& p)
         listed.has_map = false;
         listed.map_index = 0;
         listed.memory = memory_map{};
+        listed.has_kernel = false;
+        listed.helper = ecuio_operation::kernel{};
         listed.steps.clear();
         listed.writes.sectors.clear();
         listed.writes.boot.clear();
