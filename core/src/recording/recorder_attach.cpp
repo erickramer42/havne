@@ -47,6 +47,9 @@ ecuio_seam::hook g_before_record_attach;
  * leaves it ready for the next try */
 struct attach_build {
     std::vector<def_entry> defs;
+    std::vector<label_def> label_defs;
+    uint8_t label_layout[ECUIO_MAX_CHANNELS] = {};
+    uint8_t label_mask[ECUIO_MAX_CHANNELS] = {};
     std::vector<uint32_t> rx_ids; /* each module's reply ID */
     std::string header;
     size_t conditions_at = 0;
@@ -109,6 +112,42 @@ void attach_defs(const ecuio_signal_set_t* set,
     std::sort(
         defs.begin(), defs.end(),
         [](const def_entry& a, const def_entry& b) { return a.id < b.id; });
+}
+
+void attach_label_defs(const ecuio_signal_set_t* set,
+                       const std::vector<ecuio_signal_key_t>& keys,
+                       std::vector<label_def>& out)
+{
+    for (uint32_t i = 0; i < keys.size(); ++i) {
+        const ecuio_signal_def_t& d = set->defs[i];
+        const int position = ecuio_label_position(d);
+        if (position >= 0) {
+            out.push_back(label_def{d.message_id, position, keys[i].text,
+                                    std::string(d.name, strnlen(d.name, sizeof d.name))});
+        }
+    }
+}
+
+std::string attach_named_lines(const ecuio_session_t* session,
+                               attach_build& b)
+{
+    std::string lines;
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    for (uint32_t c = 0; c < b.rx_ids.size() && c < ECUIO_MAX_CHANNELS; ++c) {
+        const ecuio_session::label_state& s = session->labels[c];
+        b.label_layout[c] = s.layout;
+        b.label_mask[c] = s.mask;
+        if (s.layout == ECUIO_LABEL_NONE) {
+            continue;
+        }
+        const std::string more =
+            ecuio_label_lines(b.label_defs, b.rx_ids[c], s.layout, s.mask);
+        if (!lines.empty() && !more.empty()) {
+            lines += '\0';
+        }
+        lines += more;
+    }
+    return lines;
 }
 
 /* The conversation line, or "" where no plugin's code talks */
@@ -294,6 +333,7 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
         const std::vector<ecuio_signal_key_t>& keys =
             recorder->signal_keys.empty() ? own_keys : recorder->signal_keys;
         attach_defs(set, keys, b.defs);
+        attach_label_defs(set, keys, b.label_defs);
 
         /* The zero and the wall clock read back to back */
         b.zero_us = ecuio_record_clock_us();
@@ -342,9 +382,11 @@ bool attach_armed_refused(
 void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
                    std::shared_ptr<const ecuio_condition_record>& conditions,
                    uint32_t generation,
-                   const std::shared_ptr<ecuio_record_link>& link)
+                   const std::shared_ptr<ecuio_record_link>& link,
+                   const ecuio_session_t* session)
 {
     std::string& header = b.header;
+    const std::string named = attach_named_lines(session, b);
     if (conditions != nullptr) {
         char line[kConditionsLineMax];
         const int n = std::snprintf(line, sizeof line, "%s%s,%s\n",
@@ -365,6 +407,10 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
             "columns  local time, seconds since the recording started "
             "(host_us / 1e6 in the CSV files), kind, text\n\n";
         std::lock_guard<std::mutex> n(recorder->note_m);
+        if (!named.empty()) {
+            recorder->items.push_back(
+                item{item_kind::named, 0, "named", named, {}});
+        }
         /* The caller's lines open() queued, then the columns */
         item& begin = recorder->items.front();
         header.reserve(header.size() + begin.text.size() + sizeof kColumns);
@@ -399,6 +445,11 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
     recorder->conditions = std::move(conditions);
     recorder->conditions_generation = generation;
     recorder->defs = std::move(b.defs);
+    recorder->label_defs = std::move(b.label_defs);
+    std::memcpy(recorder->written_label_layout, b.label_layout,
+                sizeof b.label_layout);
+    std::memcpy(recorder->written_label_mask, b.label_mask,
+                sizeof b.label_mask);
     recorder->rx_ids.swap(b.rx_ids);
     recorder->channels = static_cast<uint32_t>(recorder->rx_ids.size());
     recorder->written_closed = b.modules_closed;
@@ -658,7 +709,7 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
         }
         g_before_record_attach.call();
         const ecuio_status_t committed = ecuio_guard([&] {
-            attach_commit(recorder, b, conditions, generation, link);
+            attach_commit(recorder, b, conditions, generation, link, session);
             return ECUIO_OK;
         });
         if (committed != ECUIO_OK) {

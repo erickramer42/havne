@@ -19,6 +19,7 @@
 #include "recorder.h"
 #include "recording_lines.h" /* csv_quoted */
 #include "session_focus.h"
+#include "signal_labels.h"
 
 #include "ecuio/signals.h"
 
@@ -62,6 +63,22 @@ constexpr uint32_t kRecordConditions = 4;
 constexpr uint32_t kRecordModules = 5;
 constexpr uint32_t kRecordOperation = 6;
 constexpr uint32_t kRecordSessions = 7;
+constexpr uint32_t kRecordLabels = 8;
+
+struct labels_body {
+    uint64_t host_us;
+    uint32_t channel;
+    uint8_t layout;
+    uint8_t mask;
+    uint16_t pad;
+};
+
+struct label_def {
+    uint32_t rx;
+    int position;
+    std::string key;
+    std::string name;
+};
 
 struct link_body {
     uint64_t host_us;
@@ -164,7 +181,7 @@ using focus_named = ecuio_focus_named;
 
 /* What the caller's threads hand the writer; asleep is an armed writer's
  * own, held with the notes until it knows the window it falls in */
-enum class item_kind { begin, note, mark, focus, asleep };
+enum class item_kind { begin, note, mark, focus, asleep, named };
 struct item {
     item_kind kind;
     uint64_t host_us;
@@ -186,6 +203,27 @@ inline bool is_text_kind(uint8_t kind)
 using ecuio_recording_lines::csv_quoted;
 
 } // namespace ecuio_rec
+
+inline std::string ecuio_label_lines(const std::vector<ecuio_rec::label_def>& defs,
+                                     uint32_t rx, uint8_t layout, uint8_t mask)
+{
+    std::string lines;
+    for (const ecuio_rec::label_def& d : defs) {
+        char label[ECUIO_LABEL_MAX];
+        if (d.rx != rx) {
+            continue;
+        }
+        if (!ecuio_label_make(d.name.c_str(), d.position, layout, mask,
+                              label)) {
+            std::snprintf(label, sizeof label, "%s", d.name.c_str());
+        }
+        if (!lines.empty()) {
+            lines += '\0';
+        }
+        lines += d.key + "  " + label;
+    }
+    return lines;
+}
 
 /* The recorder and its members read these by their plain names */
 using namespace ecuio_rec;
@@ -218,6 +256,8 @@ struct ecuio_recorder {
     modules_body pending_modules{};
     bool sessions_pending = false;
     sessions_body pending_sessions{};
+    uint32_t labels_pending = 0;
+    labels_body pending_labels[ECUIO_MAX_CHANNELS] = {};
     uint32_t operations_pending = 0;
     operation_body pending_operations[kCarryOperations] = {};
     bool operation_run_dropped = false;
@@ -257,6 +297,9 @@ struct ecuio_recorder {
     uint64_t zero_us = 0;
     std::vector<def_entry> defs; /* sorted by id */
     std::vector<uint32_t> rx_ids; /* each module's reply ID */
+    std::vector<label_def> label_defs;
+    uint8_t written_label_layout[ECUIO_MAX_CHANNELS] = {};
+    uint8_t written_label_mask[ECUIO_MAX_CHANNELS] = {};
     uint32_t channels = 0;
     /* The modules' states the writer last wrote (the header's at attach) */
     uint32_t written_closed = 0;
@@ -412,6 +455,7 @@ struct ecuio_recorder {
     void take_link(const uint8_t* body, size_t size);
     void take_modules(const uint8_t* body, size_t size);
     void take_sessions(const uint8_t* body, size_t size);
+    void take_labels(const uint8_t* body, size_t size);
     void take_operation(const uint8_t* body, size_t size);
     void take_carried();
 

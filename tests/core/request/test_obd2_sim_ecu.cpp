@@ -104,7 +104,7 @@ TEST(SimEcuTest, TheBitmapsListWhatEachModeAnswers)
                     listed += (bit && pid % 0x20 != 0) ? 1 : 0;
                 }
             }
-            EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 95);
+            EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 96);
         }
     }
     {

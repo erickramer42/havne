@@ -133,7 +133,7 @@ and held one format together with a round-trip test alone. A recording outlives 
   wherever a transport reassembled ISO-TP and unset on frames as they crossed the bus; otherwise its absence
   says nothing. `ECUIO_FRAME_FLAG_FD_ESI` (0x200) carries CAN FD's error state indicator.
 - Later lines: `HH:mm:ss.zzz  +S.sss  <kind>  <text>`; kinds `note` (caller's, via `ecuio_recorder_note`,
-  newlines as spaces, at most 1 KB) and core's `link`, `asleep`, `drop`, `end`. Notes and markers use a
+  newlines as spaces, at most 1 KB) and core's `link`, `asleep`, `drop`, `named` (ADR-0083), `end`. Notes and markers use a
   bounded queue (256 lines) under a mutex and drop and count when full; both are refused before the first
   attach. `ecuio_recorder_mark` writes `host_us,label` to `markers.csv`.
 - **Section 3, statuses.** `ECUIO_ERR_RECORDING_FAILED` (18) names the cause, never the path. A failed write
@@ -278,7 +278,15 @@ crash loses the file); a recorder thread for one file.
 
 ## ADR-0083: Session-time signal labels: a name the car's own answer settles
 
-**Status:** Accepted as a design; nothing of it is built. Built, it adds to ADR-0039, ADR-0031 and ADR-0049.
+**Status:** Accepted and built. It adds to ADR-0039, ADR-0031 and ADR-0049.
+
+**Note (2026-12-23):** core, the C ABI, Python and the recorder are built; the label's name is the whole display name
+("O2 B1S1 Voltage"), the static name with its "S<n>" turned. PID 13 reads two banks of up to four sensors (bit 0
+first), PID 1D four banks of two; the n-th listed sensor, in bit order, names the n-th O2 PID of each group. A
+recording's `named` line is written for each O2 signal of the module, the label the static name again when a
+rescan finds no answer; a recorder attached later writes the current labels at its start. Readers skip a kind
+they don't know, which `SignalLabelSessionTest.ARecorderAttachedLaterSaysWhatTheSessionHadJudged` pins, so the
+format holds. Armed recorders write no `named` line. `mock://sim?values=canned` answers PID 1D (all eight).
 
 **Context:** O2 PIDs 14-1B, 24-2B and 34-3B are named B/S by the car's PID 13 or 1D answer; a def's `name` is static.
 

@@ -195,7 +195,7 @@ void recording_export::activity_line(const std::string& line)
     }
     if (raw_ || kind == "link" || kind == "drop" || kind == "asleep" ||
         kind == "module" || kind == "session" || kind == "operation" ||
-        kind == "envelope") {
+        kind == "envelope" || kind == "named") {
         range_starts();
         events_body_.push_back(line);
         return;

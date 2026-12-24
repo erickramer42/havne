@@ -153,6 +153,25 @@ inline ecuio_reply answer_negative(ecuio_request_engine* e, uint32_t c,
     return ecuio_engine_on_frame(e, c, reply, sizeof(reply), now, nullptr);
 }
 
+inline void answer_labels(ecuio_request_engine* e, uint32_t c, int64_t& now,
+                          uint8_t mask13 = 0x0F, bool answer1d = false)
+{
+    while (e->chans[c].walking) {
+        const uint8_t pid = send_next(e, c, now);
+        ASSERT_TRUE(pid == 0x13 || pid == 0x1D) << int(pid);
+        if (pid == 0x1D && !answer1d) {
+            now += ECUIO_ENGINE_WAIT_US;
+            ASSERT_TRUE(ecuio_engine_expire(e, c, now));
+            continue;
+        }
+        const uint8_t reply[3] = {0x41, pid, pid == 0x13 ? mask13 : uint8_t{0xFF}};
+        ASSERT_EQ(ecuio_engine_on_frame(e, c, reply, sizeof(reply),
+                                        now + 4 * kMs, nullptr),
+                  ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+    }
+}
+
 inline void obd2_walked(ecuio_request_engine* e,
                  const std::vector<std::pair<uint8_t, uint32_t>>& car,
                  bool walk = true)
@@ -176,6 +195,7 @@ inline void obd2_walked(ecuio_request_engine* e,
                   ecuio_reply::positive);
         now += ECUIO_ENGINE_GAP_US;
     }
+    ASSERT_NO_FATAL_FAILURE(answer_labels(e, 0, now));
     ASSERT_FALSE(e->chans[0].walking) << "the last bitmap ends the walk";
 }
 

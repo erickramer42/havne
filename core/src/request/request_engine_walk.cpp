@@ -1,8 +1,80 @@
 #include "request_engine.h"
 
+#include "signal_labels.h"
+
+namespace {
+
+constexpr uint8_t kLabelPids[2] = {0x13, 0x1D};
+
+}
+
+bool ecuio_engine_label_next(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    for (uint32_t i = 0; i < 2; ++i) {
+        const uint8_t bit = static_cast<uint8_t>(1u << i);
+        const uint8_t pid = kLabelPids[i];
+        if ((ch.label_asked & bit) != 0 ||
+            !ecuio_engine_pid_bit(ch.known, pid) ||
+            !ecuio_engine_pid_bit(ch.supported, pid)) {
+            continue;
+        }
+        ch.label_asked = static_cast<uint8_t>(ch.label_asked | bit);
+        ch.walk = ecuio_request{};
+        ch.walk.bytes[0] = 0x01;
+        ch.walk.bytes[1] = pid;
+        ch.walk.len = 2;
+        ch.walk.channel = static_cast<uint8_t>(c);
+        ch.walk_stray = false;
+        ch.walk_reasked = false;
+        ch.labeling = true;
+        ch.walking = true;
+        return true;
+    }
+    ch.labeling = false;
+    ch.walking = false;
+    const uint8_t layout = ecuio_label_layout(ch.label_have);
+    const uint8_t mask =
+        layout == ECUIO_LABEL_NONE
+            ? uint8_t{0}
+            : ch.label_masks[layout == ECUIO_LABEL_PID1D ? 1 : 0];
+    if (layout != ch.label_layout || mask != ch.label_mask) {
+        ch.label_layout = layout;
+        ch.label_mask = mask;
+        ++ch.generation;
+    }
+    return false;
+}
+
+void ecuio_engine_label_begin(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    ch.label_asked = 0;
+    ch.label_have = 0;
+    ch.walk_timed = false;
+    (void)ecuio_engine_label_next(e, c);
+}
+
+void ecuio_engine_label_take(ecuio_request_engine* e, uint32_t c,
+                             const uint8_t* data, uint16_t len)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    const uint8_t pid = ch.walk.bytes[1];
+    if (len >= 3 && data[1] == pid) {
+        const uint32_t i = pid == kLabelPids[1] ? 1u : 0u;
+        ch.label_have = static_cast<uint8_t>(ch.label_have | (1u << i));
+        ch.label_masks[i] = data[2];
+    }
+    (void)ecuio_engine_label_next(e, c);
+}
+
 void ecuio_engine_end_walk(ecuio_request_engine* e, uint32_t c)
 {
     ecuio_engine_channel& ch = e->chans[c];
+    if (ch.labeling) {
+        (void)ecuio_engine_label_next(e, c);
+        return;
+    }
     ch.walking = false;
     ch.walk_ended = true;
     ++ch.generation;
@@ -15,6 +87,7 @@ void ecuio_engine_end_walk(ecuio_request_engine* e, uint32_t c)
         }
     }
     ecuio_engine_judge_duplicates(e, c);
+    ecuio_engine_label_begin(e, c);
 }
 
 void ecuio_engine_take_bitmap(ecuio_request_engine* e, uint32_t c,
@@ -53,6 +126,9 @@ void ecuio_engine_probe(ecuio_request_engine* e)
         ecuio_engine_channel& ch = e->chans[c];
         ch.walk_timed = false;
         if (ch.walked || ch.walking) {
+            if (ch.walked && !ch.walking) {
+                ecuio_engine_label_begin(e, c);
+            }
             continue;
         }
         bool asks_pids = false;

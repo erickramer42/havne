@@ -46,6 +46,7 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x19, 2, {0x8A, 0xFF}},             /* O2 6: 0.690 V, not in trim */
     {0x1A, 2, {0x58, 0x7F}},             /* O2 7: 0.440 V, trim -0.8 % */
     {0x1B, 2, {0x8E, 0xFF}},             /* O2 8: 0.710 V, not in trim */
+    {0x1D, 1, {0xFF}},
     {0x1F, 2, {0x02, 0x58}},             /* run time 600 s */
     {0x22, 2, {0x0E, 0xD5}},             /* rail pressure 300.0 kPa */
     {0x23, 2, {0x03, 0xE8}},             /* rail gauge 10000 kPa */
