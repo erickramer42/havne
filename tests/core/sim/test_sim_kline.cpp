@@ -679,6 +679,18 @@ TEST(SimKlineTest, TheCodeRegionStartsAsTheMemoryFillAtItsOwnAddresses)
     }
 }
 
+TEST(SimKlineTest, EndingTheSessionForgetsTheBytesStillOwedToTheDownload)
+{
+    Module m;
+    m.unlock();
+    ASSERT_EQ(m.ask(erase_sector(0)), kErased);
+    ASSERT_EQ(m.ask(open_of(kCode, 16)), (Bytes{0x74, ECUIO_SIM_KLINE_BLOCK}));
+    ASSERT_EQ(m.k.left, 16u);
+    ASSERT_EQ(m.ask({0x10, 0x81}), (Bytes{0x50, 0x81}));
+    EXPECT_FALSE(m.k.downloading);
+    EXPECT_EQ(m.k.left, 0u);
+}
+
 TEST(SimKlineTest, EndingTheSessionClearsTheRateTheProgrammingRequestSet)
 {
     Module m;
