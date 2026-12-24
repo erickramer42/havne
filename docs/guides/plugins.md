@@ -69,21 +69,8 @@ Unknown keys are refused, except `notes` and keys starting `x-`, which are yours
 ```
 
 The manifest declares each module once, by an id your data files use. `rx` is the address it answers on and `tx`
-the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is left out.
-
-A plugin for one kind of vehicle may list the modules that vehicle should have, as `"expected": ["pcm", "tcm"]`:
-1 to 32 of the manifest's module ids, each once (a core older than 0.10.0 refuses the key). Havne asks nothing
-for the list. `havne-cli triage <uri> --plugin <package>` (the URI's `profile=` names one of the plugin's variants)
-writes a `triage_gap` line for each expected module that isn't asked in the session or doesn't answer, in words
-such as "expected at 0x7E9, silent", and with `--text` a line for each in the shared text.
-
-A session whose plugin lists expected modules says the same live: `ecuio_session_expected_count` and
-`ecuio_session_get_expected` give each one's state (waiting, answered, silent, not asked) and, for a silent or
-unasked one, the words "expected at 0x7E9, silent". The state comes from the reads the session already makes of the
-module's channel (identity, diagnostics, PID support), so nothing more is sent; a module is silent only once none of
-its reads is still out. `havne-cli` commands that wait for identification say each such module on standard error
-once the session has settled, and when that wait runs out first, each one still waiting as "expected at 0x7E9, no
-answer yet".
+the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is left out. `"expected"` lists the
+modules a vehicle should have, and `havne-cli triage --plugin` names each silent one ([ADR-0080](../adr/exports.md)).
 
 ### 3. A data file
 
