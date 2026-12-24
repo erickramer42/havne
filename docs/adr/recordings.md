@@ -292,8 +292,8 @@ crash loses the file); a recorder thread for one file.
 - `events.log` gains a timed `named` line (`<key>  <label>`, the whole name: "O2 B1S1 Voltage") when a label is
   judged or changes; a recorder attached later writes the current labels, an armed one none. Header `signal`
   lines and `signals.csv` keys stay. Readers skip an unknown kind (`SignalLabelSessionTest` pins it).
-- `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type in schema 1; the app's
-  signal model gains a `label` role that every view shows, and its filter matches both names.
+- Planned, part 2 (not built): `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type
+  in schema 1; the app's signal model gains a `label` role that every view shows, its filter matching both names.
 
 **Why:** Only core in the session knows the answer. Refused: a static "O2 S1" with a Live note (not in a recording,
 the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile comes
