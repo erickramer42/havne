@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 
 namespace ecuio_operation {
@@ -747,6 +748,17 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
     }
 }
 
+inline size_t words_room(size_t cap, std::initializer_list<const char*> parts)
+{
+    size_t used = 0;
+    for (const char* part : parts) {
+        if (part[0] != '\0') {
+            used += std::strlen(part) + 2;
+        }
+    }
+    return used < cap ? cap - used : 0;
+}
+
 inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
                            char* out, size_t cap)
 {
@@ -773,9 +785,13 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
     if (seen[0] + seen[1] + seen[2] == 0) {
         return;
     }
+    const char* const lead = seen[1] == 0 ? "codes the run caused: none"
+                                          : "codes the run caused: unknown";
+    if (std::strlen(lead) >= cap) {
+        return;
+    }
     size_t at = 0;
-    ecuio_append_text(out, cap, at, "codes the run caused: %s",
-                      seen[1] == 0 ? "none" : "unknown");
+    ecuio_append_text(out, cap, at, "%s", lead);
     constexpr size_t kAddress = 8;
     constexpr size_t kTail = 26;
     uint32_t left = seen[0] + seen[1] + seen[2] + seen[3];

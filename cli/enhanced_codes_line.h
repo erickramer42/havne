@@ -186,9 +186,13 @@ inline void codes_id_array(Line& l, const char* key,
 {
     l.key(key);
     l.ch('[');
-    for (size_t i = 0; i < ids.size(); ++i) {
-        l.raw(i ? "," : "");
-        l.hex_id(ids[i]);
+    bool first = true;
+    for (const uint32_t id : ids) {
+        if (id != 0) {
+            l.raw(first ? "" : ",");
+            l.hex_id(id);
+            first = false;
+        }
     }
     l.ch(']');
 }
