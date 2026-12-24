@@ -65,7 +65,6 @@ inline bool ecuio_sim_kline_arm(ecuio_sim_kline& k,
                                 const ecuio_sim_kline_config& config)
 {
     k = ecuio_sim_kline{};
-    k.on = true;
     k.config = config;
     k.security.strict = true;
     k.running = !config.boot;
@@ -75,6 +74,7 @@ inline bool ecuio_sim_kline_arm(ecuio_sim_kline& k,
     } catch (...) {
         return false;
     }
+    k.on = true;
     for (uint32_t i = 0; i < ECUIO_SIM_MEMORY_CODE_BYTES; ++i) {
         k.code[i] = ecuio_sim_memory_fill(ECUIO_SIM_MEMORY_CODE_ADDRESS + i);
     }
