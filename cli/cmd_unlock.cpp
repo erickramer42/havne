@@ -12,6 +12,7 @@
 
 #include "conversation_lines.h"
 #include "settings_home.h"
+#include "value_options.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -31,13 +32,7 @@ namespace cmd {
 
 namespace {
 
-struct UnlockOption {
-    const char* name;
-    const char* words; // its refusal's
-    const char* StreamArgs::* field;
-};
-
-constexpr UnlockOption kUnlockOptions[] = {
+constexpr cli::ValueOption<StreamArgs> kUnlockOptions[] = {
     {"--unlock", "--unlock takes <ecu>:<level>", &StreamArgs::unlock},
     {"--security-store", "--security-store takes one file",
      &StreamArgs::security_store},
@@ -123,22 +118,16 @@ bool talks_to(const ecuio_plugin_t* p, const std::string& ecu)
 bool take_unlock_options(int& argc, char** argv, StreamArgs* args)
 {
     for (int i = 2; i < argc;) {
-        const UnlockOption* o = nullptr;
-        for (const UnlockOption& k : kUnlockOptions) {
-            if (std::strcmp(argv[i], k.name) == 0) {
-                o = &k;
-            }
-        }
+        const auto* o = cli::find_value_option(kUnlockOptions, argv[i]);
         if (o == nullptr) {
             ++i;
             continue;
         }
-        const char*& to = args->*(o->field);
-        if (to != nullptr || i + 1 >= argc || argv[i + 1][0] == '\0') {
+        if (!cli::value_free(*o, args, argc, argv, i)) {
             std::fprintf(stderr, "havne-cli: %s\n", o->words);
             return false;
         }
-        to = argv[i + 1];
+        args->*(o->field) = argv[i + 1];
         for (int k = i; k + 2 < argc; ++k) {
             argv[k] = argv[k + 2];
         }

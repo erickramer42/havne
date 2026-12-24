@@ -392,3 +392,54 @@ TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));
 }
+
+TEST(BridgeTest, AConnectAppliesItsStateBeforeAHandlerCanDisconnect)
+{
+    SessionBridge bridge;
+    ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    ASSERT_TRUE(
+        spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    ASSERT_FALSE(bridge.diagnostics().isEmpty());
+
+    qsizetype rowsOfTheLastSession = -1;
+    QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                     [&](bool connected) {
+                         if (connected && rowsOfTheLastSession < 0) {
+                             rowsOfTheLastSession = bridge.diagnostics().size();
+                             bridge.disconnectSession();
+                         }
+                     });
+    EXPECT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    EXPECT_EQ(rowsOfTheLastSession, 0)
+        << "the handler ran before the connect's state was whole";
+    EXPECT_FALSE(bridge.connected());
+    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+}
+
+TEST(BridgeTest, AConnectStopsAnnouncingOnceAnEarlierHandlerDisconnects)
+{
+    SessionBridge bridge;
+    bool disconnected = false;
+    int connectedTrue = 0;
+    int connectedLines = 0;
+    QObject::connect(&bridge, &SessionBridge::currentUriChanged, [&]() {
+        if (bridge.connected() && !disconnected) {
+            disconnected = true;
+            bridge.disconnectSession();
+        }
+    });
+    QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                     [&](bool connected) { connectedTrue += connected ? 1 : 0; });
+    QObject::connect(&bridge, &SessionBridge::logMessage,
+                     [&](const QString& line) {
+                         connectedLines +=
+                             line.startsWith(QStringLiteral("Connected:")) ? 1 : 0;
+                     });
+    EXPECT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
+    EXPECT_TRUE(disconnected);
+    EXPECT_EQ(connectedTrue, 0);
+    EXPECT_EQ(connectedLines, 0);
+    EXPECT_FALSE(bridge.connected());
+    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+}

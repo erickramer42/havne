@@ -1,6 +1,6 @@
 # Plugins
 
-This folder holds the two examples a plugin author starts from. [The plugin guide](../docs/plugins.md) says what a
+This folder holds the two examples a plugin author starts from. [The plugin guide](../docs/guides/plugins.md) says what a
 plugin is and isn't, builds one from `example-car/` step by step, and covers fixtures, `plugins check`, versions and
 sharing one; [the field reference](../docs/reference/plugin-manifest.md) lists every manifest key.
 

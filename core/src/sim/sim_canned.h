@@ -24,6 +24,7 @@ struct ecuio_sim_canned {
 
 /* Sorted by PID */
 constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
+    {0x03, 2, {0x02, 0x00}},
     {0x04, 1, {25}},                     /* engine load 9.8 % */
     {0x05, 1, {60}},                     /* coolant 20 degC */
     {0x06, 1, {0x82}},                   /* short-term trim B1 +1.6 % */
@@ -38,6 +39,8 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x0F, 1, {60}},                     /* intake air 20 degC */
     {0x10, 2, {0x00, 0x64}},             /* MAF 1.00 g/s */
     {0x11, 1, {20}},                     /* throttle 7.8 % */
+    {0x12, 1, {0x04}},
+    {0x13, 1, {0x33}},
     {0x14, 2, {0x5A, 0x82}},             /* O2 1: 0.450 V, trim +1.6 % */
     {0x15, 2, {0x8C, 0xFF}},             /* O2 2: 0.700 V, not in trim */
     {0x16, 2, {0x50, 0x80}},             /* O2 3: 0.400 V, trim 0 % */
@@ -46,6 +49,9 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x19, 2, {0x8A, 0xFF}},             /* O2 6: 0.690 V, not in trim */
     {0x1A, 2, {0x58, 0x7F}},             /* O2 7: 0.440 V, trim -0.8 % */
     {0x1B, 2, {0x8E, 0xFF}},             /* O2 8: 0.710 V, not in trim */
+    {0x1C, 1, {0x06}},
+    {0x1D, 1, {0x0F}},
+    {0x1E, 1, {0x00}},
     {0x1F, 2, {0x02, 0x58}},             /* run time 600 s */
     {0x22, 2, {0x0E, 0xD5}},             /* rail pressure 300.0 kPa */
     {0x23, 2, {0x03, 0xE8}},             /* rail gauge 10000 kPa */
@@ -88,6 +94,7 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x4C, 1, {0x12}},                   /* commanded throttle 7.1 % */
     {0x4F, 4, {0x02, 0x08, 0x80, 0x19}}, /* maxima 2, 8 V, 128 mA, 250 kPa */
     {0x50, 4, {0x28, 0x00, 0x00, 0x00}}, /* maximum MAF 400 g/s */
+    {0x51, 1, {0x01}},
     {0x52, 1, {0x1A}},                   /* ethanol 10.2 % */
     {0x53, 2, {0x4E, 0xE8}},             /* evap pressure 101.000 kPa abs. */
     {0x54, 2, {0xFF, 0x9C}},             /* evap pressure -100 Pa (signed) */

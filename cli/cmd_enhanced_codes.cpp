@@ -18,6 +18,8 @@ namespace {
 using clock = std::chrono::steady_clock;
 
 constexpr uint64_t kMaxTimeoutS = 3600;
+// trap: a module still reading (it answered pending, or its own timeout hasn't ended) gets up to this much past --timeout (the engine settles it), else the next write goes out mid-wait
+constexpr auto kReadingGrace = std::chrono::seconds(60);
 
 bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
 {
@@ -64,11 +66,22 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
     const auto deadline = clock::now() + std::chrono::seconds(args.timeout_s);
     ecuio_module_codes_t codes;
     std::memset(&codes, 0, sizeof codes);
-    const bool done = wait_for(deadline, [&] {
-        return ecuio_session_get_module_codes(session, c, &codes) == ECUIO_OK &&
-               (codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+    const auto ceiling = deadline + kReadingGrace;
+    bool done = false;
+    while (!done) {
+        const bool got =
+            ecuio_session_get_module_codes(session, c, &codes) == ECUIO_OK;
+        done = got && (codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
                codes.read_id >= read_id;
-    });
+        const auto now = clock::now();
+        const bool reading =
+            got && (codes.flags & ECUIO_MODULE_CODES_READING) != 0;
+        if (done || g_interrupted.load() || now >= ceiling ||
+            (now >= deadline && !reading)) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
     if (!done) {
         ++t.not_reached;
         return ECUIO_OK;
@@ -153,7 +166,16 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     if (!out.ok()) {
         return kExitFailed;
     }
-    return t.not_reached > 0 ? kExitFailed : kExitOk;
+    if (t.not_reached > 0) {
+        std::fprintf(stderr,
+                     "havne-cli: enhanced-codes: %u of %u modules not reached "
+                     "(no answer within %llu s, or not opened)\n",
+                     static_cast<unsigned>(t.not_reached),
+                     static_cast<unsigned>(modules),
+                     static_cast<unsigned long long>(args.timeout_s));
+        return kExitFailed;
+    }
+    return kExitOk;
 }
 
 int cmd_enhanced_codes(int argc, char** argv)

@@ -446,4 +446,21 @@ DashEditKit {
         compare(page.doc.pages[0].cells[2].options.count, 10)
         compare(storedText(page), DashboardBook.serialize(page.doc))
     }
+
+    function test_aKeptPagePutBackAsNewMatchesANewOne() {
+        const doc = docOf([cellOf("A"), cellOf("B")])
+        const kept = pageOf({}, doc)
+        selected(kept)
+        click(kept, "dashAdd")
+        click(kept, "addKind_bar")
+        kept.historyPart.undo()
+        kept.copied = { kind: "digital" }
+        kept.alertNote = "note"
+        kept.sideCellMinWidth = 99
+        asNew(kept, {}, doc)
+        const fresh = freshPage(doc)
+        wait(0)
+        const left = differences(stateOf(kept, 0), stateOf(fresh, 0), "")
+        compare(left.join(", "), "", "properties a kept page keeps from the case before")
+    }
 }
