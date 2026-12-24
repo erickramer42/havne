@@ -1,6 +1,21 @@
 
 #include "test_bridge_recorder_support.h"
 
+namespace {
+std::vector<uint16_t> firstTwoNumeric(SignalListModel* model)
+{
+    std::vector<uint16_t> picks;
+    for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
+        const QModelIndex i = model->index(r);
+        if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
+            picks.push_back(static_cast<uint16_t>(
+                model->data(i, SignalListModel::IdRole).toUInt()));
+        }
+    }
+    return picks;
+}
+}
+
 TEST(BridgeTest, StartLogIsRefusedWithItsReasonInASession)
 {
     ScratchDir root;
@@ -285,14 +300,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
         SignalListModel* model = bridge.signalModel();
-        std::vector<uint16_t> picks;
-        for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
-            const QModelIndex i = model->index(r);
-            if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
-                picks.push_back(static_cast<uint16_t>(
-                    model->data(i, SignalListModel::IdRole).toUInt()));
-            }
-        }
+        const std::vector<uint16_t> picks = firstTwoNumeric(model);
         ASSERT_EQ(picks.size(), 2u);
         plotOnly(model, picks);
 
@@ -369,14 +377,7 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     ASSERT_TRUE(
         spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
     SignalListModel* model = bridge.signalModel();
-    std::vector<uint16_t> picks;
-    for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
-        const QModelIndex i = model->index(r);
-        if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
-            picks.push_back(static_cast<uint16_t>(
-                model->data(i, SignalListModel::IdRole).toUInt()));
-        }
-    }
+    const std::vector<uint16_t> picks = firstTwoNumeric(model);
     ASSERT_EQ(picks.size(), 2u);
     plotOnly(model, picks);
     ASSERT_EQ(model->subscribedCount(), 2);
