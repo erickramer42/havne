@@ -52,7 +52,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 
 ## conversation
 
-**Conversation.** The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the services Havne shows before a session and holds each request to are the lowered plans' own, under the protocol's ceiling. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.
+**Conversation.** The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03 where a plan runs in the extended session. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.
 
 - `code`: [code](#code), required
 - `budget`: integer (1 to 1000000). The most instructions one call into the module may run, 1 to 1000000 (the default).
@@ -144,7 +144,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 
 ## operation
 
-**Operation.** A plan Havne runs against the target (format 4): its kind and the regions it names, never a service, an address or a memory map. Core lowers it for each map to the plan a format 3 manifest spells out: a dump's reads, a flash's downloads and sectors, in ISO 14229-1's session and routine ids where a key is left out (a dump in 10 03, a kernel read and a flash in 10 02, erase FF00, check FF01, dfi 00, a flash's leave 11 01). The defaults belong to this format and never change.
+**Operation.** A plan Havne runs against the target (format 4): its kind and the regions it names, never a service, an address or a memory map. Core lowers it for each map to the plan a format 3 manifest spells out: a dump's reads, a flash's downloads and sectors, in ISO 14229-1's session and routine ids where a key is left out (a dump in 10 03, a kernel read and a flash in 10 02, erase FF00, dfi 00, a flash's leave 11 01; a flash's check has no default and must be named). The defaults belong to this format and never change.
 
 - `id`: string (pattern `^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$`), required. The plan's id, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the operations.
 - `kind`: one of `"dump"`, `"kernel_read"`, `"flash"`, required. What the plan does: "dump" copies regions of the module's memory to a file; "kernel_read" does so through a helper it first downloads to the module's RAM and starts; "flash" erases each region whole and writes it from a file the person picks when it runs.
