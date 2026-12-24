@@ -353,8 +353,9 @@ uint32_t ecuio_engine_rpm_module_of(const ecuio_request_engine* e)
 uint32_t ecuio_engine_clear_rpm_module(const ecuio_request_engine* e)
 {
     const uint32_t m = ecuio_engine_rpm_module_of(e);
-    return m < e->chan_count && !e->chans[m].functional ? m
-                                                        : e->engine_reply_chan;
+    return m < e->chan_count && !e->chans[m].functional && !e->chans[m].unpaired
+               ? m
+               : e->engine_reply_chan;
 }
 
 bool ecuio_engine_clear_gate(ecuio_request_engine* e, uint32_t c,

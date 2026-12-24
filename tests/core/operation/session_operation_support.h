@@ -13,7 +13,6 @@
 #include "../../../core/src/request/request_modules.h"
 
 #include <ecuio/operation.h>
-#include <ecuio/signal_sets.h>
 
 #include <gtest/gtest.h>
 
@@ -157,14 +156,6 @@ struct Bench {
             }
             e->filters_most = filters;
             e->module_budget = filters > 1 ? filters - 1 : 0;
-        }
-        for (uint32_t c = 0; c < e->chan_count && c < s->module_rx.size();
-             ++c) {
-            if (e->engine_reply_chan == UINT32_MAX &&
-                s->module_rx[c] == ECUIO_OBD2_ECU_ARB_ID &&
-                s->module_tx[c] == ECUIO_OBD2_ECU_ARB_ID - 8) {
-                e->engine_reply_chan = c;
-            }
         }
         e->pdu_max = pdu_max;
         e->write_max = write_max;

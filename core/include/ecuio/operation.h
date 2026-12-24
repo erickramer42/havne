@@ -130,8 +130,6 @@ extern "C" {
 /* Before the floor: not the copy's module, or unmatched on a car's bus */
 #define ECUIO_OPERATION_END_IDENTITY_UNMATCHED 20u
 #define ECUIO_OPERATION_END_OUTSIDE_PLAN       21u
-#define ECUIO_OPERATION_END_NO_ENGINE_SPEED    22u
-#define ECUIO_OPERATION_END_NO_VEHICLE_SPEED   23u
 
 /* A state's checks: what the run has read */
 #define ECUIO_OPERATION_CHECK_RPM 0x1u /* rpm holds the engine's answer */
@@ -166,6 +164,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_WROTE  0x1000000u
 /* trap: read live, not from the last step: set while _cancel_clean refuses */
 #define ECUIO_OPERATION_CHECK_PAST_FLOOR 0x2000000u
+#define ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED 0x4000000u
 
 #define ECUIO_OPERATION_CODE_CLEARED      1u
 #define ECUIO_OPERATION_CODE_LEFT         2u

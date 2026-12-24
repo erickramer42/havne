@@ -186,23 +186,6 @@ CASE_ROW(points, a_read_back_that_differs_is_held_and_recovered_whole, b)
     recovered_whole(b, 1);
 }
 
-CASE_ROW(points, a_journal_with_nothing_erased_takes_no_refusal_as_stopped, a)
-{
-    ecuio_operation::journal_record j = record_after(silent());
-    j.mark.erased = 0;
-    (void)a;
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    ASSERT_EQ(
-        restore(b, raw_of(b, image_two_sectors()), nullptr,
-                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_NO_ENGINE_SPEED)
-        << "its program may run: the bootloader's 7F is no reading";
-    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
-}
-
 TEST(SessionRecoveryTest, AnInterruptionAtAnyStepIsHeldAndRecoveredWhole)
 {
     CASE_ROWS_RUN(points);

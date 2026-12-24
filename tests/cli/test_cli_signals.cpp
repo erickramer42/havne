@@ -84,8 +84,9 @@ TEST(CliClearTest, OneModulesIdsAreCoresPairRule)
 {
     const uint32_t ids[] = {0x241,       0x641,       0x700,       0x7DF,
                             0x7E0,       0x7E1,       0x7E7,       0x7E8,
-                            0x7E9,       0x7EF,       0x18DA10F1u, 0x18DAF110u,
-                            0x18DAF111u, 0x18DB10F1u, 0x18DB10F2u, 0x18DB33F1u};
+                            0x7E9,       0x7EF,       0x7FE,       0x7FF,
+                            0x800,       0x18DA10F1u, 0x18DAF110u, 0x18DAF111u,
+                            0x18DB10F1u, 0x18DB10F2u, 0x18DB33F1u};
     for (const uint32_t rx : ids) {
         for (const uint32_t tx : ids) {
             EXPECT_EQ(cli::one_module_ids(rx, tx), isotp_physical_pair(rx, tx))

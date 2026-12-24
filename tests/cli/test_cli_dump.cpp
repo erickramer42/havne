@@ -32,8 +32,7 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
         "none saved canceled refused no_answer differ identity_changed "
         "unlock_refused session_lost link_lost file bad_reply engine_running "
         "moving voltage_low voltage_high written check_failed recovery_needed "
-        "recovered identity_unmatched outside_plan no_engine_speed "
-        "no_vehicle_speed unknown");
+        "recovered identity_unmatched outside_plan unknown");
     const std::vector<std::string> ends{std::istream_iterator<std::string>(words),
                                         {}};
     for (uint32_t i = 0; i < ends.size(); ++i) {

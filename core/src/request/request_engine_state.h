@@ -363,6 +363,7 @@ struct ecuio_engine_channel {
     bool unpacked = false;      /* packing ended until a rescan */
     bool run_left = false;
     bool keyed_off = false;
+    bool unpaired = false;
     /* A focus's minimum time between sweeps (ecuio_engine_count_sweep):
      * the rows asked since this sweep started, those of them dropped
      * since, when it started, and the time before which the next one
@@ -398,7 +399,6 @@ struct ecuio_engine_channel {
      * channel's window is open, and never a seed, a key or a talk longer
      * than a frame. Set once, by ecuio_build_requests. */
     bool functional = false;
-    bool unpaired = false;
     /* A run's own session (ecuio_engine_session_handed): kept, never
      * entered again by the engine */
     bool handed = false;

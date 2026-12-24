@@ -42,9 +42,7 @@ inline const char* dump_end_word(uint32_t end)
                                         "recovery_needed",
                                         "recovered",
                                         "identity_unmatched",
-                                        "outside_plan",
-                                        "no_engine_speed",
-                                        "no_vehicle_speed"};
+                                        "outside_plan"};
     return end < sizeof words / sizeof words[0] ? words[end] : "unknown";
 }
 
@@ -76,6 +74,7 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_ERASED, "erased"},
     {ECUIO_OPERATION_CHECK_WROTE, "wrote"},
     {ECUIO_OPERATION_CHECK_PAST_FLOOR, "past_floor"},
+    {ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED, "engine_unconfirmed"},
 };
 
 constexpr bool dump_bit_is_phase(uint32_t bit)
@@ -192,6 +191,8 @@ inline std::string dump_warning_words(uint32_t bit,
         return "the first erase has gone: the write runs to its end";
     case ECUIO_OPERATION_CHECK_READ_BACK:
         return "every byte written was read back and equals the image";
+    case ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED:
+        return "engine-off not confirmed: no engine module answered";
     default:
         return "";
     }

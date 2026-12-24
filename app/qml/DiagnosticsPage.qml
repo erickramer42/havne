@@ -201,8 +201,6 @@ Page {
         case "recovered": return qsTr("Recovered")
         case "identity_unmatched": return qsTr("The module doesn't match")
         case "outside_plan": return qsTr("The run left its plan")
-        case "no_engine_speed": return qsTr("No module read the engine's speed")
-        case "no_vehicle_speed": return qsTr("No module read the vehicle's speed")
         case "done": return qsTr("Done")
         default: return end
         }

@@ -95,65 +95,40 @@ CASE_ROW(checks_judge, a_moving_vehicle_ends_a_write_before_the_unlock, b)
     EXPECT_TRUE(b.files().empty());
 }
 
-CASE_ROW(checks_judge, a_speed_unread_asked_twice_ends_the_run_unsent, fixture)
+CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
 {
-    struct Row {
-        bool write;
-        Bytes unread;
-        Bytes reply;
-        bool unsent;
-        uint32_t end;
-        std::vector<Bytes> sent;
-    };
-    const Row rows[] = {
-        {false,
-         kRpm,
-         {},
-         false,
-         ECUIO_OPERATION_END_NO_ENGINE_SPEED,
-         {kRpm, kRpm}},
-        {false,
-         kRpm,
-         {0x7F, 0x01, 0x12},
-         false,
-         ECUIO_OPERATION_END_NO_ENGINE_SPEED,
-         {kRpm, kRpm}},
-        {true,
-         kRpm,
-         {},
-         true,
-         ECUIO_OPERATION_END_NO_ENGINE_SPEED,
-         {kRpm, kRpm}},
-        {true,
-         kKmh,
-         {0x7F, 0x01, 0x12},
-         false,
-         ECUIO_OPERATION_END_NO_VEHICLE_SPEED,
-         {kRpm, kKmh, kKmh}},
-    };
-    for (const Row& row : rows) {
-        SCOPED_TRACE(row.end);
-        ecuio_test_operation_write_class(row.write ? 1 : 0);
+    for (const Bytes& reply : {Bytes{}, Bytes{0x7F, 0x01, 0x12}}) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        b.script = answering(row.unread, row.reply);
-        if (row.unsent) {
-            b.unsent = [](const Bytes& q) { return q == kRpm; };
-        }
+        b.script = [reply](const Bytes& q, size_t, Answer* a) {
+            if (q != kRpm && q != kKmh) {
+                return false;
+            }
+            if (!reply.empty()) {
+                a->frames = {reply};
+            }
+            return true;
+        };
         const size_t from = b.sent.size();
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
-        ecuio_test_operation_write_class(0);
-        EXPECT_EQ(v.end, row.end) << v.words;
-        EXPECT_NE(std::string(v.words).find(row.unsent ? "01 0C, never sent"
-                                            : row.unread == kRpm
-                                                ? "01 0C, sent 2 times"
-                                                : "01 0D, sent 2 times"),
-                  std::string::npos)
-            << v.words;
-        EXPECT_EQ(run_sent(b, from), row.sent);
-        EXPECT_TRUE(b.files().empty());
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(v.checks & kSpeeds, 0u);
+        EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED, 0u)
+            << "told, not blocked";
+        const std::vector<Bytes> sent = run_sent(b, from);
+        ASSERT_GT(sent.size(), 4u);
+        EXPECT_EQ(sent[0], kRpm);
+        EXPECT_EQ(sent[1], kKmh);
+        EXPECT_EQ(sent[2], session_operation::kCodesRead);
+        EXPECT_EQ(sent[3], (Bytes{0x27, 0x01}));
     }
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended().checks & ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED,
+              0u)
+        << "an engine read at 0 rpm is confirmed";
 }
 
 CASE_ROW(checks_judge, an_unpaired_module_gets_no_run_and_no_unlock, b)
@@ -164,7 +139,7 @@ CASE_ROW(checks_judge, an_unpaired_module_gets_no_run_and_no_unlock, b)
                             .operations[0]
                             .tx_id;
     ASSERT_EQ(plan_tx, tx);
-    for (const uint32_t other : {0x7DFu, 0x18DBE0F1u, 0x7E1u}) {
+    for (const uint32_t other : {0x7DFu, 0x18DBE0F1u, 0x7E1u, 0x7FEu, 0x7FFu}) {
         b.s->module_tx[0] = other;
         plan_tx = other;
         const size_t from = b.sent.size();
@@ -193,7 +168,7 @@ CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
     };
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_NO_ENGINE_SPEED) << v.words;
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     const ecuio_run_lines& l = b.s->run_lines;
     ASSERT_GE(l.count, 1u);
     char want[128];
@@ -215,9 +190,7 @@ CASE_ROW(checks_judge,
     const size_t from = b.sent.size();
     b.pending_entry(24, ECUIO_OPERATION_PHASE_PRECONDITIONS);
     const ecuio_operation_state_t v = b.until_ended(1000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_NO_ENGINE_SPEED) << v.words;
-    EXPECT_NE(std::string(v.words).find("never sent"), std::string::npos)
-        << v.words;
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(v.checks & kSpeeds, 0u);
     EXPECT_EQ(b.count(0x01, from), 0u);
     EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);
