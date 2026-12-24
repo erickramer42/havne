@@ -209,11 +209,10 @@ alone counts as a fifth upload. Script cases run one at a time per tool, in
 script tests run under the Python the configure found: give it pytest and
 jsonschema (`-DPython3_EXECUTABLE=<venv python>`); a 32-bit Python 3.11+ with
 pytest given to `build-win32` adds the cross-arch package test.
-A missing package fails these tests; it never skips them. Install both into a
-venv (`python -m venv .venv`, then `.venv/Scripts/python -m pip install -r
-.github/jsonschema-requirements.txt pytest`; `bin/` on Linux) and configure
-with that Python. A test counts a package optional only when its environment
-sets `ECUIO_OPTIONAL_PACKAGES` (e.g. `jsonschema,pytest`); no test does today.
+A missing package fails them, never skips: in a venv, `pip install -r
+.github/jsonschema-requirements.txt pytest`, and configure with its Python. A
+test's environment lists optional packages in `ECUIO_OPTIONAL_PACKAGES`
+(`jsonschema,pytest`); none does today.
 
 ## The command-line client
 
