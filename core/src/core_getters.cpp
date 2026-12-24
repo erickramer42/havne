@@ -12,6 +12,7 @@
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
 #include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */
+#include "request/request_engine_table.h"
 #include "signal/signal_labels.h"
 #include <algorithm>
 #include <cstdio>
@@ -173,7 +174,10 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
         for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
             const ecuio_session::label_state& s = session->labels[c];
             char label[ECUIO_LABEL_MAX];
-            if (s.layout != ECUIO_LABEL_NONE && s.rx == def->message_id &&
+            if (s.layout != ECUIO_LABEL_NONE &&
+                ecuio_engine_channel_for(def, session->module_rx.data(),
+                                         static_cast<uint32_t>(
+                                             session->module_rx.size())) == c &&
                 ecuio_label_of(*def, s.layout, s.mask, label)) {
                 std::memcpy(text, label, sizeof text);
                 break;

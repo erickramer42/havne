@@ -84,6 +84,15 @@ TEST(SignalLabelSessionTest, TheCarsOwnAnswerNamesItsSensorsAndNothingElse)
     EXPECT_EQ(label_of(s.s, "RPM"), "RPM") << "any other signal, its name";
 }
 
+TEST(SignalLabelSessionTest, AFilterThatPutsEveryDefOnOneChannelStillLabels)
+{
+    Session s("mock://x?profile=obd2");
+    s.s->module_rx[0] = 0x7E9;
+    Judged j;
+    j.set(s.s, ECUIO_LABEL_PID1D, 0x0F);
+    EXPECT_EQ(label_of(s.s, "O2 S4 Voltage"), "O2 B2S2 Voltage");
+}
+
 TEST(SignalLabelSessionTest, BadArgumentsAnswerByStatus)
 {
     Session s("mock://x?profile=obd2");

@@ -19,6 +19,7 @@
 #include "consent_gate.h"
 #include "conversation_bind.h" /* the channels a part talks on */
 #include "folder_files.h"
+#include "request/request_engine_table.h"
 #include "frames_csv.h"
 #include "test_hook.h"
 
@@ -118,13 +119,18 @@ void attach_defs(const ecuio_signal_set_t* set,
 
 void attach_label_defs(const ecuio_signal_set_t* set,
                        const std::vector<ecuio_signal_key_t>& keys,
+                       const std::vector<uint32_t>& rx_ids,
                        std::vector<label_def>& out)
 {
     for (uint32_t i = 0; i < keys.size(); ++i) {
         const ecuio_signal_def_t& d = set->defs[i];
         const int position = ecuio_label_position(d);
         if (position >= 0) {
-            out.push_back(label_def{d.message_id, position, keys[i].text,
+            const uint32_t channel = ecuio_engine_channel_for(
+                &d, rx_ids.data(), static_cast<uint32_t>(rx_ids.size()));
+            const uint32_t rx = channel < rx_ids.size() ? rx_ids[channel]
+                                                        : d.message_id;
+            out.push_back(label_def{rx, position, keys[i].text,
                                     std::string(d.name, strnlen(d.name, sizeof d.name))});
         }
     }
@@ -334,7 +340,7 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
         const std::vector<ecuio_signal_key_t>& keys =
             recorder->signal_keys.empty() ? own_keys : recorder->signal_keys;
         attach_defs(set, keys, b.defs);
-        attach_label_defs(set, keys, b.label_defs);
+        attach_label_defs(set, keys, b.rx_ids, b.label_defs);
 
         /* The zero and the wall clock read back to back */
         b.zero_us = ecuio_record_clock_us();
