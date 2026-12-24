@@ -202,6 +202,42 @@ TEST(SessionFlashMapTest, AHeldFlashIsRecoveredOnTheMapItsJournalNames)
     EXPECT_EQ(wrote(r.b), cut(file));
 }
 
+TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
+{
+    for (const char* named : {"map-z", ""}) {
+        Rig r;
+        arm(r.b, silent());
+        ASSERT_NO_FATAL_FAILURE(bind(&r));
+        const Bytes file = window_file("AB");
+        const CarLink car(r.b);
+        ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(r.b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        ecuio_operation::journal_record j;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(r.b.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        j.head.map = named;
+        put_journal(r.b, j.head, j.mark);
+        r.b.node.s.flash.faults.silent = false;
+        r.b.node.s.flash.dead = false;
+        const size_t sent = r.b.sent.size();
+        EXPECT_EQ(restore(r.b, "", nullptr,
+                          kFlags | ECUIO_OPERATION_RECOVER |
+                              ECUIO_OPERATION_RAW_IMAGE),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(std::string(ecuio_last_error_detail())
+                      .find("names no map this plugin has"),
+                  std::string::npos)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(r.b.sent.size(), sent);
+        EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+    }
+}
+
 TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
 {
     Rig r;

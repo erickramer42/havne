@@ -82,7 +82,12 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
             flash_journal_map(s, (*p)->rx_id, folder, channel, candidate, &map)
                 ? ecuio_part_plan_in(part, operation, map)
                 : nullptr;
-        *p = began != nullptr ? began : &part.picks[0][operation];
+        if (began == nullptr) {
+            return refuse("the journal names no map this plugin has: "
+                          "recovery needs the map the flash began with, and "
+                          "nothing was sent");
+        }
+        *p = began;
         return ECUIO_OK;
     }
     if (image == nullptr || named == nullptr || named->sha256 == nullptr ||
