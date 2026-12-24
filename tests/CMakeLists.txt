@@ -490,6 +490,7 @@ if(TARGET havne-cli)
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
             adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed,log 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
+        app_cli_elm327(TheEmulatorServesAPty pty 60)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
         app_cli_golden(ClearClearsTheMock clear-mock.jsonl

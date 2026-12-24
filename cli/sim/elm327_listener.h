@@ -36,7 +36,9 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <stdlib.h>
 #include <sys/socket.h>
+#include <termios.h>
 #include <unistd.h>
 #endif
 
@@ -61,6 +63,9 @@ public:
     {
         drop(client_);
         drop(listener_);
+#ifndef _WIN32
+        drop(slave_);
+#endif
 #ifdef _WIN32
         if (started_) {
             WSACleanup();
@@ -68,9 +73,13 @@ public:
 #endif
     }
 
-    /* Listens on a; false with why (one line) */
+    const std::string& pty_path() const { return pty_path_; }
+
     bool open(const Elm327Address& a, std::string* why)
     {
+        if (a.pty) {
+            return open_pty(why);
+        }
 #ifdef _WIN32
         WSADATA wsa;
         if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -143,6 +152,10 @@ public:
                int poll_ms = 100)
     {
         uint8_t buf[4096];
+        if (!pty_path_.empty()) {
+            emu.power_on();
+            emit("connected", "pty");
+        }
         while (!stop()) {
             const int64_t now = clock();
             /* what's due goes out first */
@@ -152,7 +165,12 @@ public:
                     if (n == 0) {
                         break;
                     }
-                    if (!send_all(client_, buf, n)) {
+                    if (!pty_path_.empty()) {
+                        if (!write_pty(buf, n)) {
+                            failure_ = "the pty couldn't be written";
+                            return;
+                        }
+                    } else if (!send_all(client_, buf, n)) {
                         emit("closed", peer_);
                         drop(client_);
                         break;
@@ -173,7 +191,9 @@ public:
                 return;
             }
             if (client_ready) {
-                read_host(emu, clock, emit, buf, sizeof buf);
+                if (!read_host(emu, clock, emit, buf, sizeof buf)) {
+                    return;
+                }
             }
             if (listener_ready) {
                 /* a close queued behind the host's bytes ends it first */
@@ -191,6 +211,10 @@ private:
     Socket listener_ = kNone;
     Socket client_ = kNone;
     std::string peer_;
+    std::string pty_path_;
+#ifndef _WIN32
+    Socket slave_ = kNone;
+#endif
     Elm327Address address_;
     std::string failure_;
 #ifdef _WIN32
@@ -200,12 +224,25 @@ private:
      * host that keeps sending is still held, never read forever */
     static constexpr int kReadsBeforeJudging = 16;
 
-    /* One read of the held host: its bytes to emu, or its close */
-    void
+    bool
     read_host(Elm327Emulator& emu, const std::function<int64_t()>& clock,
               const std::function<void(const char*, const std::string&)>& emit,
               uint8_t* buf, size_t cap)
     {
+#ifndef _WIN32
+        if (!pty_path_.empty()) {
+            // trap: the slave stays open here, so a host leaving is no close
+            const ssize_t n = read(client_, buf, cap);
+            if (n > 0) {
+                emu.from_host(buf, static_cast<size_t>(n), clock());
+            } else if (n < 0 && errno != EINTR && errno != EAGAIN) {
+                failure_ = "the pty couldn't be read: " +
+                           std::generic_category().message(errno);
+                return false;
+            }
+            return true;
+        }
+#endif
         const long got = receive(client_, buf, cap);
         if (got <= 0) {
             emit("closed", peer_);
@@ -213,7 +250,75 @@ private:
         } else {
             emu.from_host(buf, static_cast<size_t>(got), clock());
         }
+        return true;
     }
+
+#ifndef _WIN32
+    bool open_pty(std::string* why)
+    {
+        const int master = posix_openpt(O_RDWR | O_NOCTTY);
+        if (master < 0) {
+            *why = "no pty could be opened: " +
+                   std::generic_category().message(errno);
+            return false;
+        }
+        client_ = master;
+        const char* name = nullptr;
+        if (grantpt(master) != 0 || unlockpt(master) != 0 ||
+            (name = ptsname(master)) == nullptr) { // NOLINT(concurrency-mt-unsafe)
+            *why = "the pty couldn't be set up";
+            return false;
+        }
+        pty_path_ = name;
+        slave_ = ::open(name, O_RDWR | O_NOCTTY);
+        termios t{};
+        if (slave_ < 0 || tcgetattr(slave_, &t) != 0) {
+            *why = "the pty's slave couldn't be opened";
+            return false;
+        }
+        cfmakeraw(&t);
+        if (tcsetattr(slave_, TCSANOW, &t) != 0 || !close_on_exec(master) ||
+            !close_on_exec(slave_) ||
+            fcntl(master, F_SETFL, fcntl(master, F_GETFL, 0) | O_NONBLOCK) !=
+                0) {
+            *why = "the pty couldn't be set up";
+            return false;
+        }
+        return true;
+    }
+
+    bool write_pty(const uint8_t* data, size_t n)
+    {
+        while (n > 0) {
+            const ssize_t sent = write(client_, data, n);
+            if (sent > 0) {
+                data += sent;
+                n -= static_cast<size_t>(sent);
+                continue;
+            }
+            if (sent < 0 && errno == EINTR) {
+                continue;
+            }
+            if (sent < 0 && errno == EAGAIN) {
+                pollfd p{client_, POLLOUT, 0};
+                if (poll(&p, 1, 2000) <= 0) {
+                    return true;
+                }
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+#else
+    bool open_pty(std::string* why)
+    {
+        *why = "a pty needs Linux or macOS";
+        return false;
+    }
+
+    bool write_pty(const uint8_t*, size_t) { return false; }
+#endif
 
     /* True when a read of s wouldn't wait: bytes, its close or an error */
     static bool readable_now(Socket s)
