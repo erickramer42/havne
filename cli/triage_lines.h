@@ -406,6 +406,70 @@ inline std::string triage_text(const std::vector<TriageModule>& modules)
     return t;
 }
 
+struct TriageExpected {
+    std::string id;
+    uint32_t rx_id = 0;
+};
+
+struct TriageGap {
+    std::string id;
+    uint32_t rx_id = 0;
+    const char* state = "not_answering";
+    const char* words = "silent";
+};
+
+inline std::vector<TriageGap>
+triage_gaps(const std::vector<TriageExpected>& expected,
+            const std::vector<TriageModule>& modules)
+{
+    const std::vector<TriageLost> lost = triage_lost(modules);
+    std::vector<TriageGap> gaps;
+    for (const TriageExpected& e : expected) {
+        const TriageModule* found = nullptr;
+        for (const TriageModule& m : modules) {
+            found = m.rx_id == e.rx_id ? &m : found;
+        }
+        if (found == nullptr) {
+            gaps.push_back({e.id, e.rx_id, "not_asked", "not asked"});
+            continue;
+        }
+        const TriageState s = triage_judge(*found, lost).state;
+        if (s == TriageState::silent) {
+            gaps.push_back({e.id, e.rx_id, triage_state_word(s), "silent"});
+        } else if (s == TriageState::unprobed) {
+            gaps.push_back({e.id, e.rx_id, triage_state_word(s), "not probed"});
+        }
+    }
+    return gaps;
+}
+
+inline std::string triage_gap_words(const TriageGap& g)
+{
+    return "expected at " + triage_hex(g.rx_id) + ", " + g.words;
+}
+
+inline std::string triage_gaps_text(const std::vector<TriageGap>& gaps)
+{
+    std::string t;
+    for (const TriageGap& g : gaps) {
+        t += "\nModule " + g.id + ": " + triage_gap_words(g) + "\n";
+    }
+    return t;
+}
+
+inline void triage_gap_line(Line& l, const TriageGap& g)
+{
+    l.raw("{\"type\":\"triage_gap\"");
+    l.key("ecu");
+    l.string(g.id.c_str(), SIZE_MAX);
+    l.key("rx");
+    l.hex_id(g.rx_id);
+    l.key("state");
+    l.string(g.state, SIZE_MAX);
+    l.key("words");
+    l.string(triage_gap_words(g).c_str(), SIZE_MAX);
+    l.ch('}');
+}
 }
 
 #endif
