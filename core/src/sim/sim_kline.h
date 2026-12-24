@@ -4,6 +4,7 @@
 #include "sim_flash.h"
 #include "sim_memory.h"
 #include "sim_security.h"
+#include "sim_types.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,7 @@ struct ecuio_sim_kline_config {
     bool block_counts_sid = false;
     uint8_t block = ECUIO_SIM_KLINE_BLOCK;
     uint32_t erase_polls = 0;
+    uint32_t boot_erased = ECUIO_SIM_FLASH_SECTORS;
 };
 
 struct ecuio_sim_kline {
@@ -48,7 +50,9 @@ struct ecuio_sim_kline {
     uint32_t first_sector = 0;
     uint32_t last_sector = 0;
     bool erasing = false;
+    uint32_t erase_at = 0;
     uint32_t polls_left = 0;
+    int64_t heard_us = 0;
     bool boot_struck = false;
     uint32_t erases = 0;
     uint32_t downloads = 0;
@@ -73,6 +77,13 @@ inline bool ecuio_sim_kline_arm(ecuio_sim_kline& k,
     }
     for (uint32_t i = 0; i < ECUIO_SIM_MEMORY_CODE_BYTES; ++i) {
         k.code[i] = ecuio_sim_memory_fill(ECUIO_SIM_MEMORY_CODE_ADDRESS + i);
+    }
+    const uint32_t first = config.boot_erased;
+    if (config.boot && first < ECUIO_SIM_FLASH_SECTORS) {
+        k.sectors[first] = ecuio_sim_sector::erased;
+        std::memset(k.code.data() +
+                        size_t{first} * ECUIO_SIM_FLASH_SECTOR_BYTES,
+                    0xFF, ECUIO_SIM_FLASH_SECTOR_BYTES);
     }
     return true;
 }
@@ -173,6 +184,14 @@ inline uint32_t security(ecuio_sim_kline& k, int64_t now_us, const uint8_t* req,
                                      now_us, req, len, out);
 }
 
+inline void erase_done(ecuio_sim_kline& k)
+{
+    const uint32_t i = k.erase_at / ECUIO_SIM_FLASH_SECTOR_BYTES;
+    k.sectors[i] = ecuio_sim_sector::erased;
+    k.touched[i] = false;
+    std::memset(k.code.data() + k.erase_at, 0xFF, ECUIO_SIM_FLASH_SECTOR_BYTES);
+}
+
 inline uint32_t erase(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
                       uint8_t* out)
 {
@@ -192,11 +211,12 @@ inline uint32_t erase(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
     const uint32_t at = first - ECUIO_SIM_MEMORY_CODE_ADDRESS;
     ++k.erases;
     k.valid = false;
-    k.sectors[at / ECUIO_SIM_FLASH_SECTOR_BYTES] = ecuio_sim_sector::erased;
-    k.touched[at / ECUIO_SIM_FLASH_SECTOR_BYTES] = false;
-    std::memset(k.code.data() + at, 0xFF, ECUIO_SIM_FLASH_SECTOR_BYTES);
+    k.erase_at = at;
     k.erasing = k.config.erase_polls != 0;
     k.polls_left = k.config.erase_polls;
+    if (!k.erasing) {
+        erase_done(k);
+    }
     out[0] = 0x71;
     out[1] = ECUIO_SIM_KLINE_ERASE;
     return 2;
@@ -272,6 +292,7 @@ inline uint32_t poll(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
         return refuse(0x33, ECUIO_SIM_KLINE_NRC_RUNNING, out);
     }
     k.erasing = false;
+    erase_done(k);
     out[0] = 0x73;
     out[1] = ECUIO_SIM_KLINE_ERASE;
     out[2] = ECUIO_SIM_KLINE_PASSED;
@@ -319,6 +340,9 @@ inline uint32_t open(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
 inline uint32_t block(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
                       uint8_t* out)
 {
+    if (const uint32_t g = gate(k, 0x36, out)) {
+        return g;
+    }
     if (!k.downloading) {
         return refuse(0x36, ECUIO_SIM_NRC_SEQUENCE, out);
     }
@@ -342,6 +366,9 @@ inline uint32_t finish(ecuio_sim_kline& k, uint32_t len, uint8_t* out)
 {
     if (len != 1) {
         return refuse(0x37, ECUIO_SIM_NRC_LENGTH, out);
+    }
+    if (const uint32_t n = gate(k, 0x37, out)) {
+        return n;
     }
     if (!k.downloading || k.left != 0) {
         return refuse(0x37, ECUIO_SIM_NRC_SEQUENCE, out);
@@ -454,6 +481,10 @@ inline uint32_t ecuio_sim_kline_answer(ecuio_sim_kline& k, int64_t now_us,
     if (!k.on || len == 0) {
         return 0;
     }
+    if (k.programming && !k.erasing && now_us - k.heard_us >= ECUIO_SIM_S3_US) {
+        detail::end_session(k);
+    }
+    k.heard_us = now_us;
     const uint8_t sid = req[0];
     if (sid != 0x27) {
         ecuio_sim_security_between(k.security);

@@ -413,7 +413,7 @@ TEST(SimKlineTest, LeavingTheSessionDropsTheUnlockAndTheDownloadButNotTheErase)
     ASSERT_EQ(m.ask(open_of(kCode, 16)), (Bytes{0x74, ECUIO_SIM_KLINE_BLOCK}));
     ASSERT_EQ(m.ask({0x10, 0x81}), (Bytes{0x50, 0x81}));
     EXPECT_EQ(m.ask(cat({0x36}, Bytes(16, 1))),
-              refused(0x36, ECUIO_SIM_NRC_SEQUENCE));
+              refused(0x36, ECUIO_SIM_KLINE_NRC_MODE));
     EXPECT_EQ(m.ask(open_of(kCode, 16)),
               refused(0x34, ECUIO_SIM_KLINE_NRC_MODE));
     ASSERT_EQ(m.ask(kProgramming), kProgrammingOn);
@@ -467,7 +467,7 @@ TEST(SimKlineTest, AProgrammingRequestInsideTheSessionStartsItOver)
         << "no read while a download is open";
     ASSERT_EQ(m.ask({0x10, 0x85, 0x05}), kProgrammingOn);
     EXPECT_EQ(m.ask(cat({0x36}, Bytes(16, 1))),
-              refused(0x36, ECUIO_SIM_NRC_SEQUENCE));
+              refused(0x36, ECUIO_SIM_NRC_DENIED));
     EXPECT_EQ(m.ask(erase_sector(1)), refused(0x31, ECUIO_SIM_NRC_DENIED));
     EXPECT_EQ(m.ask({0x23, 0x08, 0x00, 0x00, 0x04}),
               refused(0x23, ECUIO_SIM_NRC_DENIED));
@@ -548,9 +548,72 @@ TEST(SimKlineTest, TesterPresentTakesTheKwpSubFunctionsAndRefusesOtherLengths)
 
 TEST(SimKlineTest, TheEndSessionRequestRefusesARateByte)
 {
-    ecuio_sim_kline_config c;
-    Module m(c);
+    Module m;
+    ASSERT_EQ(m.ask(kProgramming), kProgrammingOn);
     EXPECT_EQ(m.ask({0x10, 0x81, 0x05}), refused(0x10, ECUIO_SIM_NRC_LENGTH));
-    EXPECT_TRUE(m.k.running);
+    EXPECT_TRUE(m.k.programming);
+}
+
+TEST(SimKlineTest, BlocksAndTheExitNeedTheProgrammingSessionAndTheKey)
+{
+    Module m;
+    EXPECT_EQ(m.ask({0x36, 1}), refused(0x36, ECUIO_SIM_KLINE_NRC_MODE));
+    EXPECT_EQ(m.ask(kExit), refused(0x37, ECUIO_SIM_KLINE_NRC_MODE));
+    ASSERT_EQ(m.ask(kProgramming), kProgrammingOn);
+    EXPECT_EQ(m.ask({0x36, 1}), refused(0x36, ECUIO_SIM_NRC_DENIED));
+    EXPECT_EQ(m.ask(kExit), refused(0x37, ECUIO_SIM_NRC_DENIED));
+}
+
+TEST(SimKlineTest, P3maxOfSilenceDropsTheSessionTheKeyAndTheDownload)
+{
+    Module m;
+    m.unlock();
+    ASSERT_EQ(m.ask(erase_sector(1)), kErased);
+    ASSERT_EQ(m.ask(open_of(kCode + kSector, 16)),
+              (Bytes{0x74, m.k.config.block}));
+    m.now_us = ECUIO_SIM_S3_US - 1;
+    EXPECT_EQ(m.ask({0x3E}), (Bytes{0x7E}));
+    m.now_us += ECUIO_SIM_S3_US - 1;
+    EXPECT_EQ(m.ask({0x36, 1}), (Bytes{0x76}));
+    m.now_us += ECUIO_SIM_S3_US;
+    EXPECT_EQ(m.ask({0x36, 1}), refused(0x36, ECUIO_SIM_KLINE_NRC_MODE));
+    EXPECT_FALSE(m.k.programming);
+    EXPECT_FALSE(m.k.downloading);
+    EXPECT_EQ(m.k.security.unlocked, 0);
+}
+
+TEST(SimKlineTest, APowerCutMidPolledEraseLeavesTheSectorUnerased)
+{
+    ecuio_sim_kline_config c = Module::booted();
+    c.erase_polls = 2;
+    Module m(c);
+    m.unlock();
+    const Bytes before = m.bytes(kCode + kSector, kSector);
+    ASSERT_EQ(m.ask(erase_sector(1)), kErased);
+    EXPECT_EQ(m.bytes(kCode + kSector, kSector), before);
+    ecuio_sim_kline_power_cycle(m.k);
+    m.unlock();
+    EXPECT_EQ(m.ask(open_of(kCode + kSector, 16)),
+              refused(0x34, ECUIO_SIM_NRC_UPLOAD));
+    EXPECT_EQ(m.bytes(kCode + kSector, kSector), before);
+}
+
+TEST(SimKlineTest,
+     ABootStartsWithOneSectorErasedAndTheCheckFailsUntilItIsWritten)
+{
+    ecuio_sim_kline_config c = Module::booted();
+    c.boot_erased = 2;
+    Module m(c);
+    m.unlock();
+    const auto whole = [&m] {
+        return check_of(kCode, kCode + ECUIO_SIM_MEMORY_CODE_BYTES - 1,
+                        m.sum(kCode, ECUIO_SIM_MEMORY_CODE_BYTES));
+    };
+    EXPECT_EQ(m.ask(whole()),
+              (Bytes{0x71, ECUIO_SIM_KLINE_CHECK, ECUIO_SIM_KLINE_FAILED}));
+    EXPECT_EQ(m.ask({0x11, 0x01}), (Bytes{0x51, 0x01}));
+    EXPECT_FALSE(m.k.running);
+    m.unlock();
+    EXPECT_EQ(m.ask(open_of(kCode + 2 * kSector, 16)).at(0), 0x74);
 }
 }
