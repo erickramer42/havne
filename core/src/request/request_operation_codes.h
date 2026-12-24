@@ -786,11 +786,17 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
             }
             const size_t head = std::strlen(sep);
             if (at + head + kAddress + (left > 1 ? kTail : 0) >= cap) {
-                char tail[16];
-                std::snprintf(tail, sizeof tail, "+%u more",
-                              static_cast<unsigned>(left));
-                if (at + head + std::strlen(tail) < cap) {
-                    ecuio_append_text(out, cap, at, "%s%s", sep, tail);
+                const bool here = left == seen[k];
+                char tail[48];
+                if (here) {
+                    std::snprintf(tail, sizeof tail, "%s+%u more", sep,
+                                  static_cast<unsigned>(left));
+                } else {
+                    std::snprintf(tail, sizeof tail, "; +%u more modules",
+                                  static_cast<unsigned>(left));
+                }
+                if (at + std::strlen(tail) < cap) {
+                    ecuio_append_text(out, cap, at, "%s", tail);
                 }
                 return;
             }
@@ -798,6 +804,7 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
                               static_cast<unsigned>(s->module_rx[m]));
             sep = ", ";
             --left;
+            --seen[k];
         }
     }
 }

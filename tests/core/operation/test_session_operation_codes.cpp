@@ -669,10 +669,46 @@ TEST(SessionOperationTest, ACleanCodesRunEndsInAWholeAddressOrACountAtAnyCap)
         SCOPED_TRACE(w);
         const size_t cut = w.find_last_of(' ');
         const std::string last = cut == std::string::npos ? w : w.substr(cut + 1);
-        EXPECT_TRUE(last == "more" ||
+        EXPECT_TRUE(last == "modules" ||
                     std::find(ids.begin(), ids.end(), last) != ids.end());
         EXPECT_LT(w.size(), cap);
     }
+}
+TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 14; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        o->cmods[m].before_read = m < 9;
+        o->cmods[m].after_read = m < 9;
+        o->cmods[m].before_silent = m >= 9 && m < 12;
+    }
+    bool crossed = false;
+    bool in_group = false;
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        SCOPED_TRACE(w);
+        crossed = crossed || w.find("more modules") != std::string::npos;
+        EXPECT_EQ(w.find("; read +"), std::string::npos);
+        EXPECT_EQ(w.find("; silent +"), std::string::npos);
+        EXPECT_EQ(w.find(", +"), std::string::npos);
+    }
+    s->module_rx.resize(9);
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        in_group = in_group || (w.find("; read ") != std::string::npos &&
+                                w.find(" more") != std::string::npos &&
+                                w.find("modules") == std::string::npos);
+    }
+    EXPECT_TRUE(crossed);
+    EXPECT_TRUE(in_group);
 }
 TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
 {
