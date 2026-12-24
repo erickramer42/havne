@@ -198,6 +198,7 @@ enhanced-codes
 
 ```text
        havne-cli triage <uri> [--timeout <s>] [--text]
+                      [--plugin <pkg>]
 ```
 
 ```text
@@ -213,6 +214,10 @@ triage   tells whether each module is alive, as after another
          and its codes. --text writes the same as a text to share
          in a support thread, alone on standard output, never the
          VIN or a serial. --timeout is seconds a wait (10).
+         --plugin loads a plugin, whose "expected" modules each
+         get a triage_gap line ("expected at 0x7E9, silent") when
+         they are not asked or don't answer; the URI's profile=
+         names one of its variants.
 ```
 
 ## dids
