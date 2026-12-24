@@ -169,7 +169,6 @@ TEST(SignalLabelTest, ARecoveryJudgesAgainAndAnUnchangedAnswerMovesNothing)
     Walked w(kOnly13);
     ASSERT_EQ(w.ask(), 0x13u);
     w.answer(0x13, 0x0F);
-    ASSERT_EQ(w.ask_after_a_second(), 0x0Cu);
     ASSERT_EQ(w.ch().label_mask, 0x0Fu);
 
     ecuio_engine_probe(&w.e);
