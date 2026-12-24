@@ -447,6 +447,10 @@ if(TARGET havne-cli)
                --values)
         app_cli_golden(MockDriveCycle mock.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://golden --values --count 40)
+        app_cli_golden(MockDriveCycle replay-demo-16-byte.jsonl
+            -- $<TARGET_FILE:havne-cli> stream
+               "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/demo-16-byte?profile=mock&speed=max"
+               --values)
         app_cli_golden(MockDriveCycle stream-modules.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream
                "mock://golden?profile=uds-generic&diagnose=0&did=7E8:D100:u8,7E9:D101:u8,7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8"
@@ -483,7 +487,7 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed,log 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
@@ -888,6 +892,17 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        foreach(_pack knock-retard lean-under-boost oil-pressure)
+            app_cli_golden(ConditionsCheckReadsAFile
+                conditions-example-${_pack}.jsonl
+                -- $<TARGET_FILE:havne-cli> conditions check --profile mock
+                   ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json)
+            app_cli_golden(StreamJudgesConditionsOnAReplay
+                stream-example-${_pack}.jsonl --ignore t_us
+                -- $<TARGET_FILE:havne-cli> stream mock://x
+                   --conditions ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json
+                   --count 3)
+        endforeach()
         app_cli_golden(StreamJudgesConditionsOnAReplay
             stream-conditions-signals.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max"
