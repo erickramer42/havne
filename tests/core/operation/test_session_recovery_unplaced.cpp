@@ -367,6 +367,43 @@ CASE_ROW(unplaced, a_later_recovery_stopped_before_its_floor_still_places_it,
               std::string::npos);
 }
 
+CASE_ROW(unplaced, the_sessions_own_journal_goes_on_after_a_stopped_recovery,
+         no_fixture)
+{
+    Flash f = pinned_flash();
+    f.flash_extra = R"(, "overwrite_safe": true)";
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    ASSERT_EQ(j.mark.written, 1u);
+    const ecuio_operation::journal_mark held = j.mark;
+    const uint32_t ran = j.head.recoveries;
+    j.mark.idents[0].value[0] ^= 0x01;
+    put_journal(b, j.head, j.mark);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    ASSERT_GT(j.head.recoveries, ran) << "the stopped recovery counted";
+    put_journal(b, j.head, held);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u)
+        << "this session ran it past its floor, a recovery count ago";
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
 CASE_ROW(unplaced, a_journal_this_session_never_wrote_stays_unplaced,
          no_fixture)
 {

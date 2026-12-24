@@ -388,10 +388,13 @@ bool session_ran_past(const ecuio_session* s, uint32_t c,
         return false;
     }
     for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+        const uint32_t latest = slot.claimed.utc == slot.past_floor.utc
+                                    ? slot.claimed.recoveries
+                                    : slot.past_floor.recoveries;
         if (slot.key.empty() && slot.past_floor.utc != 0 &&
             slot.past_floor.utc == h.utc &&
-            slot.past_floor.recoveries == h.recoveries &&
-            slot.run_folder == folder) {
+            h.recoveries >= slot.past_floor.recoveries &&
+            h.recoveries <= latest && slot.run_folder == folder) {
             return true;
         }
     }
