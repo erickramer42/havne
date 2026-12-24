@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Havne is going, by area. Each item is product direction, not a promise of order or a release. What exists today is in the [README](../README.md) and the [user guide](user-guide.md); why it is built the way it is is in [architecture.md](architecture.md) and the [decision records](adr/README.md).
+Where Havne is going, by area. Each item is product direction, not a promise of order or a release. What exists today is in the [README](../README.md) and the [user guide](guides/user-guide.md); why it is built the way it is is in [architecture.md](architecture.md) and the [decision records](adr/README.md).
 
 Havne reads and logs first, and writes only behind safety gates. Anything that reaches a vehicle keeps the rules the current features follow: reads before writes, a confirmation for every clear or write, a protected region core enforces, and a formal specification of each write sequence.
 

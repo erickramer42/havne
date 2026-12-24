@@ -957,6 +957,12 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
         set_tests_properties(CliPluginConversationTest.AFolderReadsAsItsPackedForm
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_example_conversation.py
+                    $<TARGET_FILE:havne-cli> ${CMAKE_SOURCE_DIR}/plugins/example-conversation)
+        set_tests_properties(CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+            PROPERTIES TIMEOUT 180)
         app_cli_golden(PluginsCheckReadsTheExample plugins-terms.jsonl
             -- $<TARGET_FILE:havne-cli> plugins terms
                ${_cli_plugins}/talker3.json --json)
