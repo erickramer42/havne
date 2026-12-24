@@ -1120,6 +1120,9 @@ if(TARGET havne-cli)
             --exit 3
             -- $<TARGET_FILE:havne-cli> signals import obdb ${_cli_signals}/extras.json
                --out never-written.json)
+        add_test(NAME CliFlashPickTest.AFormat4FileIsPickedAndTheRunStopsBeforeConsent
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_flash_pick.py
+                    $<TARGET_FILE:havne-cli>)
         set(_cli_make ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_make.py)
         set(_cli_made ${CMAKE_CURRENT_SOURCE_DIR}/golden/plugins)
         add_test(NAME CliPluginMakeTest.EachCommandsLinesAndPackageAreCommitted

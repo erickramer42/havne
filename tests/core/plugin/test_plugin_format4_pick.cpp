@@ -88,6 +88,8 @@ TEST(PluginFormat4PickTest, TheMapWhoseMarksTheFileHoldsIsPicked)
     EXPECT_EQ(a.pick.map, 1u);
     EXPECT_STREQ(a.pick.map_id, "map-a");
     EXPECT_EQ(a.pick.sector_count, 2u);
+    EXPECT_EQ(a.pick.flags, ECUIO_FLASH_PICK_NO_READ_BACK)
+        << "a plugin lists no dump plan, so nothing reads the flash back";
     EXPECT_EQ(a.pick.file_bytes, kWindow);
     EXPECT_EQ(a.pick.write_bytes, 8192u);
     ecuio_plugin_operation_sector_t s{};

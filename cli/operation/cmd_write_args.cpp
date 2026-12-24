@@ -511,6 +511,12 @@ int pick_map(const WriteArgs& a)
                          static_cast<unsigned long long>(s.bytes));
         }
     }
+    if ((k.flags & ECUIO_FLASH_PICK_NO_READ_BACK) != 0) {
+        std::fprintf(stderr,
+                     "havne-cli: dry run: no read-back plan yet (format 4 "
+                     "dump plans): nothing was asked of the module\n");
+        return 0;
+    }
     return -1;
 }
 

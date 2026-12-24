@@ -56,6 +56,8 @@ ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
 
 ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out);
 
+bool read_back_held(const plan& p, const std::vector<plan>& ops);
+
 ecuio_status_t flash_plan_picked(const ecuio_session* s,
                                  const ecuio_operation_request_t& q,
                                  uint32_t channel, const std::string& folder,

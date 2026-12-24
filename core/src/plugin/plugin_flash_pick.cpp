@@ -45,6 +45,9 @@ ecuio_status_t pick_of(const ecuio_plugin_t* plugin, uint32_t operation,
     const plan& p = plugin->picks[found.map][operation];
     ecuio_plugin_flash_pick_t pick{};
     pick.struct_size = sizeof pick;
+    pick.flags = ecuio_operation::read_back_held(p, plugin->operations)
+                     ? 0u
+                     : ECUIO_FLASH_PICK_NO_READ_BACK;
     pick.map = static_cast<uint32_t>(found.map) + 1;
     pick.sector_count = static_cast<uint32_t>(p.writes.sectors.size());
     pick.file_bytes = file.size();

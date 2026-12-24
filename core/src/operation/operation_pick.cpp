@@ -25,6 +25,8 @@ struct file_closer {
     void operator()(FILE* f) const { std::fclose(f); }
 };
 
+}
+
 bool read_back_held(const plan& p, const std::vector<plan>& ops)
 {
     for (const step& t : p.steps) {
@@ -39,7 +41,6 @@ bool read_back_held(const plan& p, const std::vector<plan>& ops)
     }
     return !p.writes.sectors.empty();
 }
-}
 
 ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out)
 {
@@ -49,14 +50,21 @@ ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out)
     if (f == nullptr) {
         return refuse("the image can't be read: " + why);
     }
-    out->resize(static_cast<size_t>(ECUIO_DUMP_IMAGE_MAX) + 1);
+    const long length =
+        std::fseek(f.get(), 0, SEEK_END) == 0 ? std::ftell(f.get()) : -1;
+    if (length < 0 || std::fseek(f.get(), 0, SEEK_SET) != 0) {
+        return refuse("the image can't be read whole");
+    }
+    if (static_cast<unsigned long>(length) > ECUIO_DUMP_IMAGE_MAX) {
+        return refuse("the image is larger than any plan writes");
+    }
+    out->resize(static_cast<size_t>(length));
     const size_t got = std::fread(out->data(), 1, out->size(), f.get());
-    const bool failed = std::ferror(f.get()) != 0;
-    out->resize(got);
-    if (failed || got > ECUIO_DUMP_IMAGE_MAX) {
+    uint8_t more = 0;
+    if (got != out->size() || std::ferror(f.get()) != 0 ||
+        std::fread(&more, 1, 1, f.get()) != 0) {
         out->clear();
-        return refuse(failed ? "the image can't be read whole"
-                             : "the image is larger than any plan writes");
+        return refuse("the image can't be read whole");
     }
     return ECUIO_OK;
 }

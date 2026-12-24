@@ -855,6 +855,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_CLOSING_TO         0x4u
 #define ECUIO_OPERATION_CLOSING_EACH       0x8u
 #define ECUIO_OPERATION_MAP_BY_FILE 0x10u
+#define ECUIO_FLASH_PICK_NO_READ_BACK      0x1u
 
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
