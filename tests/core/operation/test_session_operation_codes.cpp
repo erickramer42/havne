@@ -134,8 +134,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "run codes  608  14 FF FF FF  answered"},
         {kind::pended_edge, "RRCRR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  14 FF FF FF  answered"},
-        {kind::untouched, "RRR", 0, 0, 0, true,
-         "codes the run caused: none; read 7E8, 608", 0, 0,
+        {kind::untouched, "RRR", 0, 0, 0, true, "", 0, 0,
          "run codes  608  19 02 AF  again: U0402-00"},
     };
     for (const Row& row : rows) {
@@ -605,20 +604,43 @@ TEST(SessionOperationTest,
 {
     using namespace ecuio_operation;
     const auto s = std::make_unique<ecuio_session_t>();
-    s->module_rx = {0x608, 0x618, 0x7E8};
+    s->module_rx = {0x608, 0x618, 0x7E8, 0x628};
     const auto o = std::make_unique<session_run>();
     char words[256];
     codes_coverage(s.get(), *o, words, sizeof words);
     EXPECT_STREQ(words, "");
     o->codes = codes_stage::done;
-    o->cmods[0].before_read = true;
+    o->cmods[0].before_read = o->cmods[0].after_read = true;
     o->cmods[1].before_silent = true;
+    o->cmods[3].before_read = true;
     codes_coverage(s.get(), *o, words, sizeof words);
     EXPECT_STREQ(words,
-                 "codes the run caused: none; read 608; silent 618; not asked "
-                 "7E8");
+                 "codes the run caused: unknown; read 608; not read after "
+                 "628; silent 618; not asked 7E8");
+    o->cmods[3].after_read = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words,
+                 "codes the run caused: none; read 608, 628; silent 618; not "
+                 "asked 7E8");
     o->codes_withheld = true;
     codes_coverage(s.get(), *o, words, sizeof words);
     EXPECT_STREQ(words, "");
+}
+TEST(SessionOperationTest, ACleanCodesRunWithManyModulesCutsNoAddress)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 20; ++m) {
+        s->module_rx.push_back(0x600 + m);
+        o->cmods[m].before_read = o->cmods[m].after_read = true;
+    }
+    char words[160];
+    codes_coverage(s.get(), *o, words, sizeof words);
+    const std::string w = words;
+    EXPECT_LT(w.size(), 120u);
+    EXPECT_NE(w.find("+"), std::string::npos) << w;
+    EXPECT_EQ(w.compare(w.size() - 5, 5, " more"), 0) << w;
 }
 } // namespace

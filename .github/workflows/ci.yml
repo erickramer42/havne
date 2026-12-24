@@ -2833,6 +2833,14 @@ jobs:
           sparse-checkout: scripts/ci_result.py
           sparse-checkout-cone-mode: false
 
+      - name: Refuse a merge during a release freeze
+        if: ${{ ((github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'release')) || github.event_name == 'merge_group') && vars.MERGE_FREEZE != '' }}
+        env:
+          MERGE_FREEZE: ${{ vars.MERGE_FREEZE }}
+        run: |
+          echo "::error::merge freeze: $MERGE_FREEZE"
+          exit 1
+
       - name: Judge every job, excusing a canceled macOS or iOS job
         env:
           GH_TOKEN: ${{ github.token }}

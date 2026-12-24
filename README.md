@@ -137,7 +137,6 @@ These numbers are stable IDs that code and docs cite.
 - **#41. The MX+ hears Single Frames only.** A listening session hears no segmented replies; use a SocketCAN controller in listen-only mode, or the VX in ELM mode.
 - **#42. The VX loses a second module's replies.** Through the OBDX Pro VX on firmware 1.1.12.447, about 1% are lost during the first's segmented reply with the hold off (`?hold=0`), and on the car two modules' segmented replies lost about 6% of their flow controls; with the hold, on by default, none were lost on the desk or the car ([ADR-0065](docs/adr/app.md), [docs/performance.md](docs/performance.md)).
 - **#50. The macOS app is unvalidated.** No person has run it on a Mac, and it is not notarized ([docs/mobile-build.md](docs/mobile-build.md#havne-on-ios-and-macos)).
-- **#51. A module beside a restarting module that holds no filter is not sent a physical return.** The modules beside get one physical `10 01` after the run's module answers; one not opened within the 2 s visit (on J2534, no filter free) gets only the functional suppressed `10 81` sent first at that answer ([ADR-0066](docs/adr/writes.md)). Only a car run (dump 5) can show that it returns; it is open until then.
 
 ## Documentation
 

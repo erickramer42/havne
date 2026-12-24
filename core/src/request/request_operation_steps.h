@@ -101,8 +101,7 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     closing_summary(s, o, closing, sizeof closing);
     char caused[sizeof o.view.words];
     codes_summary(o, caused, sizeof caused);
-    const bool whole = end == ECUIO_OPERATION_END_SAVED ||
-                       end == ECUIO_OPERATION_END_WRITTEN ||
+    const bool whole = end == ECUIO_OPERATION_END_WRITTEN ||
                        end == ECUIO_OPERATION_END_RECOVERED;
     if (caused[0] == '\0' && whole) {
         codes_coverage(s, o, caused, sizeof caused);

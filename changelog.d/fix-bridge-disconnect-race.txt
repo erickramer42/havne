@@ -1,0 +1,2 @@
+### Fixed
+- A handler of `connectedChanged(true)` that disconnects no longer leaves the connect reading a session the teardown is freeing: the app reads the session and sets its state before a connect's first signal, and a disconnect from one of those signals' handlers starts its teardown when the signals are over. A handler also sees that connect's state whole, never the last session's diagnostics. `scripts/bridge-tsan-waivers.txt` waives no race.

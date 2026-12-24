@@ -20,6 +20,8 @@ namespace {
 using clock = std::chrono::steady_clock;
 
 constexpr uint64_t kMaxTimeoutS = 3600;
+// trap: a module still reading (it answered pending, or its own timeout hasn't ended) gets up to this much past --timeout (the engine settles it), else the next write goes out mid-wait
+constexpr auto kReadingGrace = std::chrono::seconds(60);
 
 bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
 {
@@ -30,6 +32,13 @@ bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     return true;
+}
+
+uint32_t module_rx(const ecuio_session_t* session, uint32_t c)
+{
+    ecuio_channel_decl_t d;
+    std::memset(&d, 0, sizeof d);
+    return ecuio_session_get_module(session, c, &d) == ECUIO_OK ? d.rx_id : 0u;
 }
 
 struct Tally {
@@ -70,11 +79,22 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c, uint32_t rx,
     const auto deadline = clock::now() + std::chrono::seconds(args.timeout_s);
     ecuio_module_codes_t codes;
     std::memset(&codes, 0, sizeof codes);
-    const bool done = wait_for(deadline, [&] {
-        return ecuio_session_get_module_codes(session, c, &codes) == ECUIO_OK &&
-               (codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+    const auto ceiling = deadline + kReadingGrace;
+    bool done = false;
+    while (!done) {
+        const bool got =
+            ecuio_session_get_module_codes(session, c, &codes) == ECUIO_OK;
+        done = got && (codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
                codes.read_id >= read_id;
-    });
+        const auto now = clock::now();
+        const bool reading =
+            got && (codes.flags & ECUIO_MODULE_CODES_READING) != 0;
+        if (done || g_interrupted.load() || now >= ceiling ||
+            (now >= deadline && !reading)) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
     if (!done) {
         ++t.not_reached;
         t.not_reached_ids.push_back(rx);
@@ -114,7 +134,7 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     std::vector<uint32_t> channels;
     const uint32_t count = module_count(info);
     for (uint32_t c = 0; c < count; ++c) {
-        if (!args.has_ecu || info.rx_ids[c] == args.ecu) {
+        if (!args.has_ecu || module_rx(session, c) == args.ecu) {
             channels.push_back(c);
         }
     }
@@ -138,7 +158,7 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
             return ended_interrupted(out);
         }
         const ecuio_status_t st = visit_module(
-            session, c, count > 0 ? info.rx_ids[c] : 0u, args, text, out, t);
+            session, c, module_rx(session, c), args, text, out, t);
         if (st != ECUIO_OK && first) {
             write_error(out, st);
             ecuio_session_destroy(session);
@@ -155,19 +175,8 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     const uint32_t modules = static_cast<uint32_t>(channels.size());
     if (visited < modules) {
         t.not_reached += modules - visited;
-        for (const uint32_t c : channels) {
-            const uint32_t rx = count > 0 ? info.rx_ids[c] : 0u;
-            const auto has = [rx](const std::vector<uint32_t>& v) {
-                return std::find(v.begin(), v.end(), rx) != v.end();
-            };
-            if (!has(t.read_ids) && !has(t.silent_ids) &&
-                !has(t.not_reached_ids)) {
-                t.not_reached_ids.push_back(rx);
-            }
-        }
     }
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
+    cli::Line l(text.data(), text.size());
     cli::enhanced_codes_end_line(l, modules, t.read, t.silent, t.not_reached,
                                  t.read_ids, t.silent_ids, t.not_reached_ids);
     write_line(out, l);
@@ -175,7 +184,16 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     if (!out.ok()) {
         return kExitFailed;
     }
-    return t.not_reached > 0 ? kExitFailed : kExitOk;
+    if (t.not_reached > 0) {
+        std::fprintf(stderr,
+                     "havne-cli: enhanced-codes: %u of %u modules not reached "
+                     "(no answer within %llu s, or not opened)\n",
+                     static_cast<unsigned>(t.not_reached),
+                     static_cast<unsigned>(modules),
+                     static_cast<unsigned long long>(args.timeout_s));
+        return kExitFailed;
+    }
+    return kExitOk;
 }
 
 int cmd_enhanced_codes(int argc, char** argv)

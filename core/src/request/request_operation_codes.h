@@ -269,6 +269,7 @@ inline void codes_after_told(ecuio_session_t* s, session_run& o, uint32_t m,
     char what[100];
     if (r.end == ecuio_talk_end::answered && o.got_read) {
         codes_text(head, o.got_found, o.got_codes, what, sizeof what);
+        d.after_read = true;
         codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead,
                    what);
         d.again = !o.codes_again && d.before_read && !d.before_more &&
@@ -748,6 +749,8 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
 inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
                            char* out, size_t cap)
 {
+    constexpr size_t kRoom = 120;
+    cap = (std::min)(cap, kRoom);
     out[0] = '\0';
     if (o.codes != codes_stage::done || o.codes_n != 0 || o.codes_over != 0 ||
         o.codes_withheld || o.codes_unkept) {
@@ -755,27 +758,39 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
     }
     const size_t n = (std::min)(s->module_rx.size(),
                                 static_cast<size_t>(ECUIO_MAX_CHANNELS));
-    bool asked = false;
+    const auto group = [&o, n](size_t m) {
+        const module_codes& d = o.cmods[m];
+        return d.before_read ? (d.after_read ? 0u : 1u)
+                             : (d.before_silent ? 2u : 3u);
+    };
+    uint32_t seen[4] = {};
     for (size_t m = 0; m < n; ++m) {
-        asked = asked || o.cmods[m].before_read || o.cmods[m].before_silent;
+        ++seen[group(m)];
     }
-    if (!asked) {
+    if (seen[0] + seen[1] + seen[2] == 0) {
         return;
     }
     size_t at = 0;
-    ecuio_append_text(out, cap, at, "codes the run caused: none");
-    static const char* const heads[3] = {"; read ", "; silent ",
-                                         "; not asked "};
-    for (uint32_t k = 0; k < 3; ++k) {
+    ecuio_append_text(out, cap, at, "codes the run caused: %s",
+                      seen[1] == 0 ? "none" : "unknown");
+    static const char* const heads[4] = {"; read ", "; not read after ",
+                                         "; silent ", "; not asked "};
+    for (uint32_t k = 0; k < 4; ++k) {
         const char* sep = heads[k];
-        for (size_t m = 0; m < n; ++m) {
-            const module_codes& d = o.cmods[m];
-            const uint32_t is = d.before_read ? 0u : d.before_silent ? 1u : 2u;
-            if (is == k) {
-                ecuio_append_text(out, cap, at, "%s%X", sep,
-                                  static_cast<unsigned>(s->module_rx[m]));
-                sep = ", ";
+        uint32_t left = seen[k];
+        for (size_t m = 0; m < n && left != 0; ++m) {
+            if (group(m) != k) {
+                continue;
             }
+            if (at + 24 > cap && left > 1) {
+                ecuio_append_text(out, cap, at, "%s+%u more", sep,
+                                  static_cast<unsigned>(left));
+                break;
+            }
+            ecuio_append_text(out, cap, at, "%s%X", sep,
+                              static_cast<unsigned>(s->module_rx[m]));
+            sep = ", ";
+            --left;
         }
     }
 }

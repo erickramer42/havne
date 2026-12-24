@@ -91,6 +91,8 @@ qt_add_library(app_ui STATIC
     recording/recordingview.h
     bridge/latencystats.h
     platform/urlwrite.h
+    platform/accessiblehold.cpp
+    platform/accessiblehold.h
     platform/phonewindow.cpp
     platform/phonewindow.h
     platform/windowtheme.cpp
