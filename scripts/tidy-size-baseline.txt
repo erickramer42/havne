@@ -6,8 +6,6 @@
 # lines or complexity is past its number and on a line that no longer applies,
 # so the list and its numbers only shrink: a cut lowers or removes its line
 # (scripts/tidy.sh --update-size-baseline), and a line is added by hand only.
-app/bridge/bridge_connect.cpp	applyConnectedState	96	-
-app/bridge/bridge_connect.cpp	disconnectSession	97	-
 app/bridge/bridge_diagnostics_entries.cpp	diagnosticsEntry	176	-
 app/bridge/bridge_diagnostics_entries.cpp	inspectionEntry	85	-
 app/bridge/bridge_diagnostics_text.cpp	channelDiagnosticsText	106	-

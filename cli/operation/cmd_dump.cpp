@@ -3,6 +3,7 @@
 #include "operation_run.h"
 #include "operation_words.h"
 #include "settings_home.h"
+#include "value_options.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -25,13 +26,7 @@ namespace cmd {
 
 namespace {
 
-struct DumpOption {
-    const char* name;
-    const char* words;
-    const char* DumpArgs::* field;
-};
-
-constexpr DumpOption kDumpOptions[] = {
+constexpr cli::ValueOption<DumpArgs> kDumpOptions[] = {
     {"--plugin", "--plugin takes one package", &DumpArgs::plugin},
     {"--out", "--out takes one folder", &DumpArgs::out},
     {"--operation", "--operation takes one plan's id", &DumpArgs::operation},
@@ -42,16 +37,6 @@ constexpr DumpOption kDumpOptions[] = {
 
 constexpr auto kSettleEvery = std::chrono::milliseconds(250);
 constexpr int kNotStarted = -2;
-
-const DumpOption* option_of(const char* word)
-{
-    for (const DumpOption& o : kDumpOptions) {
-        if (std::strcmp(word, o.name) == 0) {
-            return &o;
-        }
-    }
-    return nullptr;
-}
 
 int read_dump(int argc, char** argv, DumpArgs* a)
 {
@@ -69,12 +54,11 @@ int read_dump(int argc, char** argv, DumpArgs* a)
             *flag = true;
             continue;
         }
-        if (const DumpOption* o = option_of(w)) {
-            const char*& to = a->*(o->field);
-            if (to != nullptr || i + 1 >= argc || argv[i + 1][0] == '\0') {
+        if (const auto* o = cli::find_value_option(kDumpOptions, w)) {
+            if (!cli::value_free(*o, a, argc, argv, i)) {
                 return dump_usage(o->words);
             }
-            to = argv[++i];
+            a->*(o->field) = argv[++i];
             continue;
         }
         if (std::strncmp(w, "--", 2) == 0 || a->uri != nullptr) {

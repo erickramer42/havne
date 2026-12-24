@@ -99,13 +99,13 @@ field (every set would fill it); converting at decode time (recordings follow th
 **Status:** Accepted. Amends ADR-0015 section 1: two rate classes, and several PIDs per request.
 
 **Context:** `obd2` decoded ten PIDs, while J1979's table has 92 linear PIDs (130 fields; checked in
-`tests/fixtures/obd2/service01.csv`). One flat rotation is too slow for a tachometer and faster than a coolant
-temperature needs; the cost is the schedule's, not the set's.
+`tests/fixtures/obd2/service01.csv`). One flat rotation suits neither a tachometer nor a coolant temperature.
 
 **Decision:**
-- One set: `obd2` holds a def for every linear field; the probe drops what a car lacks. Bit fields, enumerations
-  and complex PIDs wait for the ABI to carry them. Defs are hand-written and checked against the CSV
-  (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
+- One set: `obd2` holds a def for every linear field, and for each single-byte bit field and enumeration a public
+  table names (PIDs 03, 12, 13, 1C, 1D, 1E, 51: ENUM defs over the set's enum table, one yes-or-no def a sensor
+  for 13 and 1D); the probe drops what a car lacks. Complex PIDs wait for the ABI. Defs are hand-written and
+  checked against the CSV (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.
 - Two rate classes in the engine, by ratio not timer: per channel `ECUIO_ENGINE_FAST_PER_SLOW` (2) fast requests,
@@ -143,7 +143,7 @@ temperature needs; the cost is the schedule's, not the set's.
 **Why:** One set with a schedule that knows what moves fast spares the user a profile choice. Refused: two
 profiles (`obd2` and `obd2-full`); rate classes in the def ABI (no outside profile needs them); periods instead of
 a ratio (the share would follow the ECU's pace); demand-driven classes (they couple the engine to the UI). Out of
-scope: banks 3 and 4 of PIDs 06-09, sensor names from PIDs 13 and 1D, manufacturer DIDs.
+scope: manufacturer DIDs.
 
 ## ADR-0050: Finding a signal among many: a group per def, one filter
 

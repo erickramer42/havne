@@ -1,0 +1,2 @@
+### Fixed
+- The Known Issue on the physical return to modules beside a restarting module is closed: on a car run, after a `10 82` burst of 11.8 s, the restart sent the functional `10 81` and then a physical `10 01` to all 12 modules beside within 0.4 s, and all 12 answered `50 01`.

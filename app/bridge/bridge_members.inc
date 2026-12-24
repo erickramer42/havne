@@ -144,6 +144,26 @@
     // started and applied (err "" so far), connecting cleared, the result
     void finishConnect(const QString& uri, QString err, const ConsentNeed& need);
     void applyConnectedState(ecuio_session_t* session, const QString& uri);
+    // What applyConnectedState read from the session and found in the
+    // members, for the emits that follow without the session
+    struct ConnectedNews {
+        ecuio_session_info_t info{};
+        bool haveInfo = false;
+        const ecuio_signal_set_t* set = nullptr;
+        bool pickLine = false;
+        QStringList conditionsLines;
+        bool replayWasFinished = false;
+        bool hadRefusedUnnamed = false;
+        bool hadDiagnostics = false;
+    };
+    void applySessionMembers(ecuio_session_t* session, const QString& uri,
+                             ConnectedNews* news);
+    void announceConnected(const QString& uri, const ConnectedNews& news);
+    // The session a handler's disconnect gave up during a connect's
+    // emits, torn down when they end
+    bool m_applyingConnect = false;
+    ecuio_session_t* m_teardownHeld = nullptr;
+    void startTeardown(ecuio_session_t* session, const QString& uri);
     void pollLinkHealth();
     // What each channel's ECU said it supports, logged once per update
     void pollChannelSupport();
