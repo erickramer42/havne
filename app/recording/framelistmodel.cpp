@@ -146,6 +146,7 @@ void FrameListModel::appendFrames(
         return;
     }
     const int before = count();
+    const quint64 firstSeq = m_nextSeq;
     std::vector<quint64> shownSeqs;
     for (size_t i = 0; i < n; ++i) {
         f = ecuio_frame_t{};
@@ -159,7 +160,10 @@ void FrameListModel::appendFrames(
                                         : static_cast<int>(n);
     if (added > 0) {
         const int first = m_newestFirst ? 0 : before;
+        // trap: m_nextSeq must match m_count while rowsAboutToBeInserted is emitted
+        m_nextSeq = firstSeq;
         beginInsertRows(QModelIndex(), first, first + added - 1);
+        m_nextSeq = firstSeq + n;
         m_count += static_cast<int>(n);
         if (m_filter.active()) {
             m_shown.insert(m_shown.end(), shownSeqs.begin(), shownSeqs.end());

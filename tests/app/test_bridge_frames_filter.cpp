@@ -492,6 +492,12 @@ TEST(BridgeTest, AppendFramesSignalsTheViewOnceAndMatchesFrameByFrame)
             QObject::connect(&batch, &QAbstractItemModel::rowsInserted,
                              [&inserts](const QModelIndex&, int, int) { ++inserts; });
             constexpr size_t n = 100;
+            int seenBefore = -2;
+            const int rowBefore = batch.rowAtSeq(batch.seqAt(0));
+            QObject::connect(&batch, &QAbstractItemModel::rowsAboutToBeInserted,
+                             [&](const QModelIndex&, int, int) {
+                                 seenBefore = batch.rowAtSeq(batch.seqAt(0));
+                             });
             batch.appendFrames(n, [](size_t i, ecuio_frame_t* f) {
                 f->arbitration_id = i % 4 == 0 ? 0x100 : 0x200;
                 f->timestamp_us = 2 + i;
@@ -504,6 +510,7 @@ TEST(BridgeTest, AppendFramesSignalsTheViewOnceAndMatchesFrameByFrame)
                       {static_cast<uint8_t>(i)}, 2 + i);
             }
             EXPECT_EQ(inserts, 1);
+            EXPECT_EQ(seenBefore, rowBefore) << "the about-to-insert signal sees the old rows";
             EXPECT_EQ(batch.count(), single.count());
             EXPECT_EQ(batch.heldCount(), single.heldCount());
             EXPECT_EQ(mirror.rows, batch.count());
