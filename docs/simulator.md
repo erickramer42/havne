@@ -44,7 +44,7 @@ The URI says what the car is; [addresses.md](addresses.md#the-simulated-ecu-havn
   request with the reply the recorded car gave at that time. A clear is refused.
 - A signal file, `--signals <file>` ([signal-files.md](signal-files.md)): the car answers that file's Service 22
   DIDs, each module on its own IDs.
-- A plugin, `--plugin <pkg>` ([plugins.md](plugins.md)): the same for a plugin's profile.
+- A plugin, `--plugin <pkg>` ([plugins.md](guides/plugins.md)): the same for a plugin's profile.
 - The request log, `--log <file>`, which it writes ([below](#the-request-log)).
 
 ## Faults
