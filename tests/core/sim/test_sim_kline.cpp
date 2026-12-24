@@ -616,4 +616,14 @@ TEST(SimKlineTest,
     m.unlock();
     EXPECT_EQ(m.ask(open_of(kCode + 2 * kSector, 16)).at(0), 0x74);
 }
+
+TEST(SimKlineTest,
+     TheLongestReplyIsAReadOfTheMostBytesAndFillsTheReplyBuffer)
+{
+    Module m;
+    m.unlock();
+    const Bytes longest = m.ask(cat(cat({0x23}, three(kCode)), {0xFF}));
+    EXPECT_EQ(longest.size(), size_t{ECUIO_SIM_KLINE_REPLY_MAX});
+    EXPECT_EQ(longest.at(0), 0x63);
+}
 }
