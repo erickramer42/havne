@@ -28,7 +28,7 @@ havne-cli sim mock://sim --on vcan0
 
 ## The URI: which car
 
-The URI says what the car is; [addresses.md](#the-simulated-ecu-havne-cli-sim) lists every key.
+The URI says what the car is; [the key list below](#the-simulated-ecu-havne-cli-sim) lists every key.
 
 | URI | The car |
 |---|---|
@@ -61,7 +61,7 @@ The URI says what the car is; [addresses.md](#the-simulated-ecu-havne-cli-sim) l
 
 Join several with `,` and aim one at a module with its reply ID: `faults=silent:5,late:3@7E9`. Pace keys
 (`delay=`, `fc=`, `cf=`, `busy=`, `bus=`) set how fast it answers, and `seed=` makes every draw repeat run to
-run; they are in [addresses.md](#the-simulated-ecu-havne-cli-sim) too.
+run; they are in [the key list below](#the-simulated-ecu-havne-cli-sim) too.
 
 ## The request log
 
