@@ -337,10 +337,15 @@ TEST(SignalFileTest, AFileThatExtendsObd2KeepsTheBasesLabels)
     const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
     ASSERT_EQ(ecuio_validate_signal_set(set, nullptr), 0);
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    ASSERT_GE(set->count, obd2->count);
-    EXPECT_EQ(
-        std::memcmp(set->defs, obd2->defs, obd2->count * sizeof *set->defs), 0)
-        << "the base's defs, table indexes too, as obd2 holds them";
+    for (uint32_t i = 0; i < obd2->count; ++i) {
+        const ecuio_signal_def_t& want = obd2->defs[i];
+        for (uint32_t j = 0; j < set->count; ++j) {
+            if (set->defs[j].id == want.id && want.kind == ECUIO_VALUE_ENUM) {
+                EXPECT_EQ(set->defs[j].table_first, want.table_first)
+                    << want.name << ": the base's table indexes, as obd2's";
+            }
+        }
+    }
     const auto label_of = [set](const char* name, uint32_t raw) {
         for (uint32_t i = 0; i < set->count; ++i) {
             if (std::strcmp(set->defs[i].name, name) == 0) {

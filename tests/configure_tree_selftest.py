@@ -14,7 +14,7 @@ def posix(p):
     return p.replace("\\", "/")
 
 
-def run(bash, sccache, arch, extra=()):
+def run(bash, sccache, arch, extra=(), more_env=None):
     with tempfile.TemporaryDirectory() as d:
         build = os.path.join(d, "vs", "VC", "Auxiliary", "Build")
         os.makedirs(build)
@@ -24,8 +24,8 @@ def run(bash, sccache, arch, extra=()):
         os.makedirs(shutil_bin)
         with open(os.path.join(shutil_bin, "cmake"), "w", newline="\n") as f:
             f.write('#!/bin/sh\necho "probe=$HAVNE_MSVC_ENV_PROBE"\nfor a in "$@"; do echo "arg $a"; done\n')
-        env = dict(os.environ, HAVNE_VS_DIR=posix(os.path.join(d, "vs")), SCCACHE=sccache, MSYS_NO_PATHCONV="1",
-                   PATH=posix(shutil_bin) + os.pathsep + os.environ["PATH"])
+        env = dict(os.environ, HAVNE_VS_DIR=posix(os.path.join(d, "vs")), SCCACHE=sccache,
+                   PATH=posix(shutil_bin) + os.pathsep + os.environ["PATH"], **(more_env or {}))
         cmd = [bash, posix(SCRIPT)] + list(extra) + ["build", arch]
         p = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True, timeout=120)
         return p.returncode, p.stdout.splitlines(), p.stderr
@@ -56,12 +56,13 @@ def main():
     if bash is None:
         print("skip  needs Windows with Git's bash")
         return 77
-    rc, out, err = run(bash, "C:/fake/sccache.exe", "x64")
     want = ["probe=ok", "arg Ninja Multi-Config", "arg -DCMAKE_C_COMPILER_LAUNCHER=C:/fake/sccache.exe",
             "arg -DCMAKE_CXX_COMPILER_LAUNCHER=C:/fake/sccache.exe", "arg -DHAVNE_EMBEDDED_DEBUG_INFO=ON"]
-    if rc != 0 or any(w not in out for w in want):
-        print("FAIL  with sccache: exit %d, stdout %r, stderr %r" % (rc, out, err))
-        return 1
+    for more_env in ({}, {"MSYS_NO_PATHCONV": "1"}):
+        rc, out, err = run(bash, "C:/fake/sccache.exe", "x64", more_env=more_env)
+        if rc != 0 or any(w not in out for w in want):
+            print("FAIL  with sccache %r: exit %d, stdout %r, stderr %r" % (more_env, rc, out, err))
+            return 1
     rc, out, err = run(bash, "none", "x86")
     if rc != 0 or "arg -A" not in out or "arg Win32" not in out or any("sccache" in o or "Ninja" in o for o in out):
         print("FAIL  without sccache: exit %d, stdout %r, stderr %r" % (rc, out, err))
