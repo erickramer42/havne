@@ -345,9 +345,10 @@ manifest, in part:
 - **`services`**: 1 to 16, each `sid` two upper-case hex digits. `10`, `27`, `2C` and `3E` are declared by
   sub-function (`sub`, 1 to 14 of them); the rest take no `sub`. Declare what the module's own requests carry and
   `27` with each level's two sub-functions; the session `begin` asks and the keep-alive need no entry.
-- **`security`**: up to 32 levels, each with `ecu`, `level` (odd, `01` to `7D`, never `5F`), `seed_bytes` (1 to
-  255), `key_bytes` (1 to 58), and optionally `delay_ms` (the wait after a refused key, 1000 to 3600000, 10000
-  when left out) and `key_window_ms` (the time the module has to give the key, 50 to 4000, 1000 when left out).
+- **`security`**: up to 32 entries, one per ecu and level, with at most 7 distinct levels (service `27` holds 14
+  sub-functions, two per level). Each has `ecu`, `level` (odd, `01` to `7D`, never `5F`), `seed_bytes` (1 to 255),
+  `key_bytes` (1 to 58), and optionally `delay_ms` (the wait after a refused key, 1000 to 3600000, 10000 when left
+  out) and `key_window_ms` (the time the module has to give the key, 50 to 4000, 1000 when left out).
 - **`budget`** (1 to 1000000) lowers each call's instruction budget, and `notes` is yours.
 
 The loader's refusals for these keys, with their fixes:
@@ -361,6 +362,7 @@ The loader's refusals for these keys, with their fixes:
 | `service 27 is declared by sub-function: it needs "sub"` | list the sub-functions |
 | `service 2E isn't one the conversation tier may send` | none: the tier never sends it |
 | `security level 01 needs service 27 declared with sub-functions 01 and 02` | add both to the `27` entry |
+| `service 27's sub lists 1 to 14 sub-functions` | at most 7 distinct levels; the same level on another ECU adds none |
 | `the conversation's ecu 'tcm' isn't one "ecus" lists` | add the ECU to the manifest's `ecus` first |
 | `file '...' isn't a module this Havne runs: <why>` | the module breaks a limit above; `<why>` names it |
 
