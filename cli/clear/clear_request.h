@@ -52,12 +52,12 @@ inline bool clear_settled(const ecuio_channel_diagnostics_t& d, uint32_t asked)
 constexpr bool one_module_ids(uint32_t rx, uint32_t tx)
 {
     const bool obd =
-        tx <= 0x7FFu && rx <= 0x7FFu &&
-        ((tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu));
+        (tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu);
     const bool fixed = (tx & 0xFFFF0000u) == 0x18DA0000u;
     const uint32_t swap =
         0x18DA0000u | ((tx & 0xFFu) << 8) | ((tx >> 8) & 0xFFu);
-    return tx != 0x7DFu && (tx & 0xFFFF0000u) != 0x18DB0000u && tx != rx &&
+    return tx != 0x7DFu && (tx & 0xFFFF0000u) != 0x18DB0000u &&
+           (tx <= 0x7FFu) == (rx <= 0x7FFu) && tx != rx &&
            (!obd || rx == tx + 8) && (!fixed || rx == swap);
 }
 

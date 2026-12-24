@@ -98,13 +98,13 @@ constexpr bool isotp_functional_id(uint32_t tx)
 constexpr bool isotp_physical_pair(uint32_t rx, uint32_t tx)
 {
     const bool obd =
-        tx <= 0x7FFu && rx <= 0x7FFu &&
-        ((tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu));
+        (tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu);
     const bool normal_fixed = (tx & 0xFFFF0000u) == 0x18DA0000u;
     const uint32_t swap =
         0x18DA0000u | ((tx & 0xFFu) << 8) | ((tx >> 8) & 0xFFu);
     return !isotp_functional_id(tx) && (tx & 0xFFFF0000u) != 0x18DB0000u &&
-           tx != rx && (!obd || rx == tx + 8) && (!normal_fixed || rx == swap);
+           (tx <= 0x7FFu) == (rx <= 0x7FFu) && tx != rx &&
+           (!obd || rx == tx + 8) && (!normal_fixed || rx == swap);
 }
 
 /* The ID a Flow Control frame goes out on for a reply from rx to a

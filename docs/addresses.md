@@ -241,7 +241,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `keepalive_ms` | 500 to 4500 | 2000 | Time with nothing sent before a tester-present goes out; a module with readings due sends none. Needs `session=03`. |
 
 Channels, from the profile or from `filter` and `txid`, must all be 11-bit or all 29-bit. A session with nothing to ask and no channel is refused.
-A channel whose `txid` is functional (`0x7DF`, any `18DBxxF1`) or not its reply ID's pair (OBD range: the reply 8 above; `18DA`: swapped) only reads: never unlocked, written, reset, cleared or taken as the engine module.
+A channel whose `txid` is functional (`0x7DF`, any `18DBxxF1`) or not its reply ID's pair (both one width; OBD range: the reply 8 above; `18DA`: swapped) only reads: never unlocked, written, reset, cleared or taken as the engine module.
 
 ```
 elm327://COM5?profile=obd2&probe=0&identify=0

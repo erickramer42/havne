@@ -5,6 +5,7 @@
 
 #include <cstring>
 #include <initializer_list>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -144,6 +145,17 @@ TEST(IsoTpTest, OnlyOneModulesPairIsPhysical)
     EXPECT_FALSE(isotp_physical_pair(0x7E8, 0x700));
     EXPECT_FALSE(isotp_physical_pair(0x18DAF110u, 0x18DB10F2u))
         << "18DB from another tester";
+    EXPECT_TRUE(isotp_physical_pair(0x7C8, 0x7C0));
+    EXPECT_TRUE(isotp_physical_pair(0x7FE, 0x7FF));
+    EXPECT_TRUE(isotp_physical_pair(0x7FF, 0x7FE));
+    for (const auto& p : {std::pair<uint32_t, uint32_t>{0x18DAF110u, 0x7E0u},
+                          {0x7E8u, 0x18DA10F1u},
+                          {0x18DAF1C0u, 0x7C0u},
+                          {0x800u, 0x7FFu},
+                          {0x7FFu, 0x800u}}) {
+        EXPECT_FALSE(isotp_physical_pair(p.first, p.second))
+            << "widths differ: " << std::hex << p.first << " " << p.second;
+    }
     EXPECT_EQ(isotp_flow_control_id(0x18DAF110u, 0x18DB10F1u), 0x18DA10F1u);
 }
 
