@@ -13,6 +13,7 @@
 #include "sim_session.h"
 #include "sim_security.h"
 #include "sim_recording.h"
+#include "transports/mock_monitors.h"
 #include <cstdint>
 #include <cstring>
 
@@ -132,6 +133,8 @@ inline uint32_t ecuio_sim_answer(ecuio_sim_ecu& e, const uint8_t* req,
             n = refuse(0x09, 0x12, out);
             break;
         }
+    } else if (service == 0x06) {
+        n = ecuio_mock_monitor_reply(req, len, out);
     } else if (service == 0x22) {
         n = ecuio_sim_answer_did(req, len, out, extended, security, memory);
     } else {

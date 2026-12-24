@@ -5,6 +5,7 @@ add_library(ecuio-core STATIC
     src/core_detail.cpp
     src/core_did_read.cpp
     src/core_getters.cpp
+    src/core_monitors.cpp
     src/core_dispatch.cpp
     src/core_pick.cpp
     src/session_focus.cpp

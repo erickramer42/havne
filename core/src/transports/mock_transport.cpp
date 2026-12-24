@@ -11,6 +11,7 @@
 #include "mock_ecu.h"
 #include "mock_pids.h"
 #include "request/request_did_read.h"
+#include "request/request_monitor_read.h"
 #include "host_clock.h"
 #include "request/request_setup.h"
 #include "consent_gate.h"
@@ -263,6 +264,24 @@ void read_dids(ecuio_mock_transport* t)
     ecuio_take_did_read(t->session, e, t->diag_now_us);
 }
 
+void read_monitors(ecuio_mock_transport* t)
+{
+    ecuio_request_engine* e = t->diag.get();
+    for (int step = 0; step < 512 && ecuio_monitor_running(t->session);
+         ++step) {
+        ecuio_take_monitor_read(t->session, e, t->diag_now_us);
+        const ecuio_engine_talk_state& talk = e->chans[0].talk;
+        if (talk.offered || talk.out) {
+            ecuio_mock_ecu_read(e, &t->ecu, &t->diag_now_us,
+                                [t, e](const uint8_t* reply, uint32_t n) {
+                                    ecuio_monitor_read_frame(t->session, e, 0,
+                                                             reply, n);
+                                });
+        }
+        ecuio_take_monitor_read(t->session, e, t->diag_now_us);
+    }
+}
+
 bool start_diagnostics(ecuio_mock_transport* impl, ecuio_session_t* session)
 {
     impl->ecu.engine = &impl->car.car;
@@ -330,6 +349,7 @@ void mock_worker(ecuio_mock_transport* t)
             }
             read_codes(t);
             read_dids(t);
+            read_monitors(t);
         }
         due += interval;
         const auto now = std::chrono::steady_clock::now();

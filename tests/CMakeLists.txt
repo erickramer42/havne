@@ -180,6 +180,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_obd2_diagnostics.cpp
     core/request/test_dtc_uds.cpp
     core/request/test_module_codes.cpp
+    core/request/test_monitors.cpp
     core/test_diagnostics_channel.cpp
     core/sim/test_sim_codes.cpp
     core/request/test_obd2_clear.cpp
@@ -506,6 +507,10 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> dids mock://golden 1234 F195 F186 --ecu 7E8)
         app_cli_golden(DidsReadsTheMock dids-mock-refused.jsonl
             -- $<TARGET_FILE:havne-cli> dids mock://golden F186 0123)
+        app_cli_golden(MonitorsReadsTheMock monitors-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden)
+        app_cli_golden(MonitorsReadsTheMock monitors-no-ecu.jsonl --exit 2
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden --ecu 0x5)
         add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
                     roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>

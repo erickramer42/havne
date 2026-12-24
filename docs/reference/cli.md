@@ -234,6 +234,31 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
          or refused.
 ```
 
+## monitors
+
+```text
+       havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]
+```
+
+```text
+monitors reads a module's on-board monitor results (SAE J1979
+         Service 06, CAN form): which monitor IDs it lists (06 00,
+         06 20 and on), then each one's tests. One monitor line a
+         test: the MID, TID and unit-and-scaling ID, the raw value,
+         minimum and maximum, pass or fail by the limits (none when
+         the ID is unknown and signedness could change the answer),
+         and the scaled values with their unit when the ID is one
+         core's table holds (an unknown ID shows raw with its ID,
+         never a guess); then one monitors line: the outcome
+         (ok, or the first request's refusal or silence), how many
+         IDs were listed and read, and whether any reply was skipped
+         (partial) or tests were left out (truncated). --ecu names
+         the module (the first unless given); --timeout is seconds
+         (30). A read is many requests, so it is asked for and never
+         part of the connect. Reads only. Exit 1 unless the read
+         ran through.
+```
+
 ## dump
 
 ```text

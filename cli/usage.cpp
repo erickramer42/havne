@@ -256,6 +256,7 @@ void usage_operations_synopsis(FILE* to)
     std::fprintf(
         to,
         "       havne-cli dids <uri> <DID>... [--ecu <rx>] [--timeout <s>]\n"
+        "       havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]\n"
         "       havne-cli dump <uri> --plugin <pkg> [--out <folder>] "
         "[--operation <id>]\n"
         "                      [--parked] [--yes]\n"
@@ -381,6 +382,28 @@ void usage_dids(FILE* to)
         "         ELM327 sends 7 bytes, so it reads 3 DIDs at most\n"
         "         (too_long). Reads only. Exit 1 unless the module answered\n"
         "         or refused.\n");
+}
+
+void usage_monitors(FILE* to)
+{
+    std::fprintf(
+        to,
+        "monitors reads a module's on-board monitor results (SAE J1979\n"
+        "         Service 06, CAN form): which monitor IDs it lists (06 00,\n"
+        "         06 20 and on), then each one's tests. One monitor line a\n"
+        "         test: the MID, TID and unit-and-scaling ID, the raw value,\n"
+        "         minimum and maximum, pass or fail by the limits (none when\n"
+        "         the ID is unknown and signedness could change the answer),\n"
+        "         and the scaled values with their unit when the ID is one\n"
+        "         core's table holds (an unknown ID shows raw with its ID,\n"
+        "         never a guess); then one monitors line: the outcome\n"
+        "         (ok, or the first request's refusal or silence), how many\n"
+        "         IDs were listed and read, and whether any reply was skipped\n"
+        "         (partial) or tests were left out (truncated). --ecu names\n"
+        "         the module (the first unless given); --timeout is seconds\n"
+        "         (30). A read is many requests, so it is asked for and never\n"
+        "         part of the connect. Reads only. Exit 1 unless the read\n"
+        "         ran through.\n");
 }
 
 std::string usage_text()
@@ -609,6 +632,7 @@ void usage(FILE* to)
         "         in a support thread, alone on standard output, never the\n"
         "         VIN or a serial. --timeout is seconds a wait (10).\n");
     usage_dids(to);
+    usage_monitors(to);
     usage_operations(to);
     std::fprintf(
         to,

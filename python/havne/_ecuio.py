@@ -452,9 +452,26 @@ ECUIO_MODULE_REASON_CONVERSATION = 4
 ECUIO_MODULE_REASON_RANGE = 1
 ECUIO_MODULE_REASON_READ = 2
 ECUIO_MODULE_REASON_VISIT = 8
+ECUIO_MONITORS_PARTIAL = 1
+ECUIO_MONITORS_TRUNCATED = 2
 ECUIO_MONITOR_COMPLETE = 1
 ECUIO_MONITOR_CYCLE_COMPLETE = 4
 ECUIO_MONITOR_CYCLE_ENABLED = 2
+ECUIO_MONITOR_NOT_ALLOWED = 4
+ECUIO_MONITOR_NOT_PARSED = 5
+ECUIO_MONITOR_OK = 0
+ECUIO_MONITOR_READ_DONE = 2
+ECUIO_MONITOR_READ_NONE = 0
+ECUIO_MONITOR_READ_WAITING = 1
+ECUIO_MONITOR_REFUSED = 1
+ECUIO_MONITOR_TESTS_MAX = 192
+ECUIO_MONITOR_TEST_SCALED = 1
+ECUIO_MONITOR_UNANSWERED = 2
+ECUIO_MONITOR_UNIT_LEN = 16
+ECUIO_MONITOR_UNSENT = 3
+ECUIO_MONITOR_VERDICT_FAIL = 2
+ECUIO_MONITOR_VERDICT_NONE = 0
+ECUIO_MONITOR_VERDICT_PASS = 1
 ECUIO_NOTE_BESIDE_BASE = 4
 ECUIO_NOTE_KEY_TAKEN = 3
 ECUIO_NOTE_MODULE_LEFT_OUT = 6
@@ -1129,7 +1146,13 @@ class ecuio_module_codes_t(Structure):
 class ecuio_module_recovery_t(Structure):
     pass
 
+class ecuio_monitor_report_t(Structure):
+    pass
+
 class ecuio_monitor_t(Structure):
+    pass
+
+class ecuio_monitor_test_t(Structure):
     pass
 
 class ecuio_obdb_note_t(Structure):
@@ -1987,6 +2010,38 @@ ecuio_module_recovery_t._fields_ = [
     ('words', (c_char * 160)),
     ('image', (c_char * 96)),
     ('reserved', (c_uint32 * 4)),
+]
+ecuio_monitor_test_t._fields_ = [
+    ('mid', c_uint8),
+    ('tid', c_uint8),
+    ('uas_id', c_uint8),
+    ('verdict', c_uint8),
+    ('value', c_uint16),
+    ('min', c_uint16),
+    ('max', c_uint16),
+    ('flags', c_uint16),
+    ('reserved', c_uint32),
+    ('scaled_value', c_double),
+    ('scaled_min', c_double),
+    ('scaled_max', c_double),
+    ('unit', (c_char * 16)),
+]
+ecuio_monitor_report_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('read_id', c_uint32),
+    ('channel', c_uint32),
+    ('rx_id', c_uint32),
+    ('state', c_uint8),
+    ('outcome', c_uint8),
+    ('nrc', c_uint8),
+    ('reserved0', c_uint8),
+    ('mids_listed', c_uint16),
+    ('mids_read', c_uint16),
+    ('count', c_uint16),
+    ('reserved1', c_uint16),
+    ('reserved', (c_uint32 * 8)),
+    ('tests', (ecuio_monitor_test_t * 192)),
 ]
 ecuio_obdb_note_t._fields_ = [
     ('what', c_uint32),
@@ -2911,6 +2966,7 @@ FUNCTIONS = {
     'ecuio_session_get_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_decl_t)]),  # profile.h
     'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
     'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
+    'ecuio_session_get_monitors': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_monitor_report_t)]),  # core.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
     'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
     'ecuio_session_get_recovery_candidate': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, POINTER(ecuio_recovery_candidate_t)]),  # operation.h
@@ -2932,6 +2988,7 @@ FUNCTIONS = {
     'ecuio_session_read_diagnostics_channel': (c_int, [POINTER(ecuio_session_t), c_uint32]),  # core.h
     'ecuio_session_read_dids': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_read_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_read_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, POINTER(c_uint32)]),  # core.h
+    'ecuio_session_read_monitors': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_receive': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t), c_uint32]),  # core.h
     'ecuio_session_record': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_recorder_t)]),  # recording.h
     'ecuio_session_security_store': (c_int, [POINTER(ecuio_session_t), c_char_p, c_char_p]),  # core.h

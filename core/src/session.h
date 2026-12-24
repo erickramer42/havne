@@ -15,6 +15,7 @@
 #include "security_store_owner.h"
 #include "signal/frame_decoder.h"
 #include "host_awake.h"
+#include "monitors.h"
 #include "operation/operation_journal.h"
 #include "profile_hold.h"
 #include "pull_queue.h"
@@ -100,6 +101,22 @@ struct ecuio_did_read_slot {
     std::atomic<bool> out{false};
     bool kept = false;
     ecuio_did_answer_t answer{};
+};
+
+constexpr uint32_t ECUIO_MONITOR_REPLY_MAX = 512;
+
+struct ecuio_monitor_slot {
+    std::mutex mutex;
+    uint32_t asked = 0;
+    uint32_t taken = 0;
+    uint32_t channel = 0;
+    bool running = false;
+    std::atomic<bool> out{false};
+    bool kept = false;
+    uint32_t reply_len = 0;
+    uint8_t reply[ECUIO_MONITOR_REPLY_MAX] = {};
+    ecuio_monitors::walk walk;
+    ecuio_monitor_report_t report{};
 };
 
 struct ecuio_recovery_slot {
@@ -230,6 +247,7 @@ struct ecuio_session {
     std::atomic<uint32_t> diag_requests{0};
     ecuio_session_codes codes;
     mutable ecuio_did_read_slot did_read;
+    mutable ecuio_monitor_slot monitors;
     /* ecuio_session_clear_diagnostics_set's request, from any thread,
      * under clear_mutex: its targets and flags, the requests made, and
      * the last one the worker has seen to its end
