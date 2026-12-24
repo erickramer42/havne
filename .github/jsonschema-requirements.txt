@@ -1,8 +1,8 @@
-# jsonschema and what it needs, pinned by hash: core-and-tests runs
-# SchemaFixturesTest (tests/schema_fixtures.py) with it, so the committed
+# jsonschema and what it needs, pinned by hash: every job that runs
+# SchemaFixturesTest (tests/schema_fixtures.py) installs it, so the committed
 # fixtures are checked against schema/ in CI. The pure-Python wheels, and
-# rpds-py's manylinux x86_64 wheels for CPython 3.12 (ubuntu-latest,
-# Ubuntu 24.04), 3.13 and 3.14. typing-extensions is referencing's below
+# rpds-py's manylinux x86_64, win_amd64 and macOS (x86_64 and arm64) wheels
+# for CPython 3.12 (ubuntu-latest, Ubuntu 24.04), 3.13 and 3.14. typing-extensions is referencing's below
 # Python 3.13. Bumped by hand: take each wheel's sha256 from
 # https://pypi.org/pypi/<name>/<version>/json and check the set with
 # pip install --require-hashes in a scratch venv.
@@ -17,6 +17,15 @@ referencing==0.37.0 \
 rpds-py==2026.9.1 \
     --hash=sha256:addeda51556dac7c1a2f14cda62db8b621cd12afba3091d03a96c72932387eab \
     --hash=sha256:7868b85224291c6cb6759f9b5adb9745f486d226f62b16a614dd5a2a5ab2b35b \
-    --hash=sha256:eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd
+    --hash=sha256:eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd \
+    --hash=sha256:5ce8943f79c2210f7abcc28e86367b03b28d95027fd01c46d2472373ae70c86f \
+    --hash=sha256:3e93b2cd69a9830be33e03945cd7cda940a0a8bfcfbff41d6144f0cb0d3d8bd9 \
+    --hash=sha256:837c6b305e26fe0f75b15c92cf3b2ba29e0ae19dc40b1c557b026cb426347d0c \
+    --hash=sha256:50906f5aea24b5a865cbd0a589698288631d9f3a54c3a937c83aefa95a0d14af \
+    --hash=sha256:e21c1429e205828ea886a2293a4a2c8e01f4c25d9893ca330e97a6cf73f52e7b \
+    --hash=sha256:a36b70596407634ca82d4b989a3729074a008537a0522e4c8046a67c729103e9 \
+    --hash=sha256:eba5d173f7d5708b22a93815017a4611873ed54db9f268077c0dd1ed99cfc858 \
+    --hash=sha256:c9d1aca01f49170fdcf5c92761b1fafe97f554b721ca4570c5949fff778f0d4b \
+    --hash=sha256:3f0e9ac28fc067d4d34b88ae43c48e9489455c97fee9633d851f7eeed5a05d35
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
