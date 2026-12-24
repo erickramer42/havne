@@ -240,7 +240,10 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 
 Channels, from the profile or from `filter` and `txid`, must all be
 11-bit or all 29-bit. A session with nothing to ask and no channel is
-refused.
+refused. A channel whose `txid` is functional (`0x7DF`, any `18DBxxF1`)
+or isn't its reply ID's pair (in the OBD range, a reply 8 above the
+request; `18DA` IDs swapped) only reads: it is never unlocked, written,
+reset or cleared, and never read as the engine module.
 
 ```
 elm327://COM5?profile=obd2&probe=0&identify=0
