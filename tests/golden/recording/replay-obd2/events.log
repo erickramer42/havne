@@ -15,6 +15,20 @@ signal  7E8:412F:2.0:8,Fuel Level,number,%,1,0,3
 signal  7E8:4142:2.0:16,Battery Voltage,number,V,2,12,7
 signal  7E8:4110:2.0:16,MAF,number,g/s,2,4,2
 signal  7E8:415C:2.0:8,Engine Oil Temp,number,°C,0,5,1
+signal  7E8:4103:2.0:8,Fuel System 1 Status,enum,,0,0,3
+label  7E8:4103:2.0:8,0,Off
+label  7E8:4103:2.0:8,1,"Open, engine cold"
+label  7E8:4103:2.0:8,2,Closed loop
+label  7E8:4103:2.0:8,4,"Open, load or decel"
+label  7E8:4103:2.0:8,8,"Open, system failure"
+label  7E8:4103:2.0:8,16,"Closed, feedback fault"
+signal  7E8:4103:3.0:8,Fuel System 2 Status,enum,,0,0,3
+label  7E8:4103:3.0:8,0,Off
+label  7E8:4103:3.0:8,1,"Open, engine cold"
+label  7E8:4103:3.0:8,2,Closed loop
+label  7E8:4103:3.0:8,4,"Open, load or decel"
+label  7E8:4103:3.0:8,8,"Open, system failure"
+label  7E8:4103:3.0:8,16,"Closed, feedback fault"
 signal  7E8:4106:2.0:8,Short Term Fuel Trim B1,number,%,1,9,3
 signal  7E8:4107:2.0:8,Long Term Fuel Trim B1,number,%,1,10,3
 signal  7E8:4108:2.0:8,Short Term Fuel Trim B2,number,%,1,0,3
@@ -22,6 +36,35 @@ signal  7E8:4109:2.0:8,Long Term Fuel Trim B2,number,%,1,0,3
 signal  7E8:410A:2.0:8,Fuel Pressure,number,kPa,0,0,3
 signal  7E8:410B:2.0:8,Intake Manifold Pressure,number,kPa,0,11,2
 signal  7E8:410E:2.0:8,Timing Advance,number,°,1,8,1
+signal  7E8:4112:2.0:8,Secondary Air Status,enum,,0,0,5
+label  7E8:4112:2.0:8,1,Upstream
+label  7E8:4112:2.0:8,2,Downstream of catalyst
+label  7E8:4112:2.0:8,4,Outside air or off
+label  7E8:4112:2.0:8,8,Pump on for diagnostics
+signal  7E8:4113:2.0:1,O2 B1S1 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.0:1,0,No
+label  7E8:4113:2.0:1,1,Yes
+signal  7E8:4113:2.1:1,O2 B1S2 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.1:1,0,No
+label  7E8:4113:2.1:1,1,Yes
+signal  7E8:4113:2.2:1,O2 B1S3 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.2:1,0,No
+label  7E8:4113:2.2:1,1,Yes
+signal  7E8:4113:2.3:1,O2 B1S4 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.3:1,0,No
+label  7E8:4113:2.3:1,1,Yes
+signal  7E8:4113:2.4:1,O2 B2S1 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.4:1,0,No
+label  7E8:4113:2.4:1,1,Yes
+signal  7E8:4113:2.5:1,O2 B2S2 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.5:1,0,No
+label  7E8:4113:2.5:1,1,Yes
+signal  7E8:4113:2.6:1,O2 B2S3 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.6:1,0,No
+label  7E8:4113:2.6:1,1,Yes
+signal  7E8:4113:2.7:1,O2 B2S4 Present (2 banks),enum,,0,0,4
+label  7E8:4113:2.7:1,0,No
+label  7E8:4113:2.7:1,1,Yes
 signal  7E8:4114:2.0:8,O2 S1 Voltage,number,V,3,0,4
 signal  7E8:4114:3.0:8,O2 S1 Short Term Trim,number,%,1,0,4
 signal  7E8:4115:2.0:8,O2 S2 Voltage,number,V,3,0,4
@@ -38,6 +81,67 @@ signal  7E8:411A:2.0:8,O2 S7 Voltage,number,V,3,0,4
 signal  7E8:411A:3.0:8,O2 S7 Short Term Trim,number,%,1,0,4
 signal  7E8:411B:2.0:8,O2 S8 Voltage,number,V,3,0,4
 signal  7E8:411B:3.0:8,O2 S8 Short Term Trim,number,%,1,0,4
+signal  7E8:411C:2.0:8,OBD Standard,enum,,0,0,8
+label  7E8:411C:2.0:8,1,OBD-II (CARB)
+label  7E8:411C:2.0:8,2,OBD (EPA)
+label  7E8:411C:2.0:8,3,OBD and OBD-II
+label  7E8:411C:2.0:8,4,OBD-I
+label  7E8:411C:2.0:8,5,Not OBD compliant
+label  7E8:411C:2.0:8,6,EOBD (Europe)
+label  7E8:411C:2.0:8,7,EOBD and OBD-II
+label  7E8:411C:2.0:8,8,EOBD and OBD
+label  7E8:411C:2.0:8,9,"EOBD, OBD and OBD-II"
+label  7E8:411C:2.0:8,10,JOBD (Japan)
+label  7E8:411C:2.0:8,11,JOBD and OBD-II
+label  7E8:411C:2.0:8,12,JOBD and EOBD
+label  7E8:411C:2.0:8,13,"JOBD, EOBD and OBD-II"
+label  7E8:411C:2.0:8,14,"OBD, EOBD and KOBD"
+label  7E8:411C:2.0:8,15,"OBD, OBD-II, EOBD, KOBD"
+label  7E8:411C:2.0:8,17,EMD
+label  7E8:411C:2.0:8,18,EMD+
+label  7E8:411C:2.0:8,19,HD OBD-C
+label  7E8:411C:2.0:8,20,HD OBD
+label  7E8:411C:2.0:8,21,WWH OBD
+label  7E8:411C:2.0:8,23,HD EOBD-I
+label  7E8:411C:2.0:8,24,HD EOBD-I N
+label  7E8:411C:2.0:8,25,HD EOBD-II
+label  7E8:411C:2.0:8,26,HD EOBD-II N
+label  7E8:411C:2.0:8,27,Heavy Duty ZEV
+label  7E8:411C:2.0:8,28,OBDBr-1
+label  7E8:411C:2.0:8,29,OBDBr-2
+label  7E8:411C:2.0:8,30,KOBD
+label  7E8:411C:2.0:8,31,IOBD I
+label  7E8:411C:2.0:8,32,IOBD II
+label  7E8:411C:2.0:8,33,HD EOBD-IV
+label  7E8:411C:2.0:8,34,"OBD, OBD-II and HD OBD"
+label  7E8:411C:2.0:8,35,OBDBr-3
+signal  7E8:411D:2.0:1,O2 B1S1 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.0:1,0,No
+label  7E8:411D:2.0:1,1,Yes
+signal  7E8:411D:2.1:1,O2 B1S2 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.1:1,0,No
+label  7E8:411D:2.1:1,1,Yes
+signal  7E8:411D:2.2:1,O2 B2S1 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.2:1,0,No
+label  7E8:411D:2.2:1,1,Yes
+signal  7E8:411D:2.3:1,O2 B2S2 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.3:1,0,No
+label  7E8:411D:2.3:1,1,Yes
+signal  7E8:411D:2.4:1,O2 B3S1 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.4:1,0,No
+label  7E8:411D:2.4:1,1,Yes
+signal  7E8:411D:2.5:1,O2 B3S2 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.5:1,0,No
+label  7E8:411D:2.5:1,1,Yes
+signal  7E8:411D:2.6:1,O2 B4S1 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.6:1,0,No
+label  7E8:411D:2.6:1,1,Yes
+signal  7E8:411D:2.7:1,O2 B4S2 Present (4 banks),enum,,0,0,4
+label  7E8:411D:2.7:1,0,No
+label  7E8:411D:2.7:1,1,Yes
+signal  7E8:411E:2.0:1,Power Take-Off,enum,,0,0,1
+label  7E8:411E:2.0:1,0,Inactive
+label  7E8:411E:2.0:1,1,Active
 signal  7E8:411F:2.0:16,Run Time Since Start,number,s,0,0,1
 signal  7E8:4121:2.0:16,Distance with MIL On,number,km,0,0,8
 signal  7E8:4122:2.0:16,Fuel Rail Pressure (Rel),number,kPa,1,0,3
@@ -102,6 +206,31 @@ signal  7E8:414F:3.0:8,Max O2 Voltage,number,V,0,0,4
 signal  7E8:414F:4.0:8,Max O2 Current,number,mA,0,0,4
 signal  7E8:414F:5.0:8,Max Intake Pressure,number,kPa,0,0,2
 signal  7E8:4150:2.0:8,Max MAF,number,g/s,0,0,2
+signal  7E8:4151:2.0:8,Fuel Type,enum,,0,0,3
+label  7E8:4151:2.0:8,0,Not available
+label  7E8:4151:2.0:8,1,Gasoline
+label  7E8:4151:2.0:8,2,Methanol
+label  7E8:4151:2.0:8,3,Ethanol
+label  7E8:4151:2.0:8,4,Diesel
+label  7E8:4151:2.0:8,5,LPG
+label  7E8:4151:2.0:8,6,CNG
+label  7E8:4151:2.0:8,7,Propane
+label  7E8:4151:2.0:8,8,Electric
+label  7E8:4151:2.0:8,9,Bifuel running Gasoline
+label  7E8:4151:2.0:8,10,Bifuel running Methanol
+label  7E8:4151:2.0:8,11,Bifuel running Ethanol
+label  7E8:4151:2.0:8,12,Bifuel running LPG
+label  7E8:4151:2.0:8,13,Bifuel running CNG
+label  7E8:4151:2.0:8,14,Bifuel running Propane
+label  7E8:4151:2.0:8,15,Bifuel running Electricity
+label  7E8:4151:2.0:8,16,Bifuel electric and engine
+label  7E8:4151:2.0:8,17,Hybrid gasoline
+label  7E8:4151:2.0:8,18,Hybrid Ethanol
+label  7E8:4151:2.0:8,19,Hybrid Diesel
+label  7E8:4151:2.0:8,20,Hybrid Electric
+label  7E8:4151:2.0:8,21,Hybrid electric and engine
+label  7E8:4151:2.0:8,22,Hybrid Regenerative
+label  7E8:4151:2.0:8,23,Bifuel running diesel
 signal  7E8:4152:2.0:8,Ethanol Fuel,number,%,1,0,3
 signal  7E8:4153:2.0:16,Evap Vapor Pressure (Abs),number,kPa,3,0,5
 signal  7E8:4154:2.0:16,Evap Vapor Pressure (Wide),number,Pa,0,0,5

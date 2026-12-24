@@ -30,7 +30,7 @@ FocusScope {
     Loader {
         id: pageLoader
         anchors.fill: parent
-        active: root.shown
+        active: root.shown && root.screen.id !== undefined
         sourceComponent: ColumnLayout {
             id: page
             objectName: "consentPageBody"

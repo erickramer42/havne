@@ -21,6 +21,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <new>
 #include <string>
@@ -204,8 +205,21 @@ void take_base(const parts& in, const ecuio_signal_set_t* base,
         }
     }
     f.computed.clear();
+    f.enums.clear();
+    std::map<std::pair<uint16_t, uint16_t>, uint16_t> runs;
     for (ecuio_signal_def_t& d : kept) {
         if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
+            if (d.kind == ECUIO_VALUE_ENUM) {
+                const auto run = std::make_pair(d.table_first, d.table_count);
+                const auto at = runs.find(run);
+                if (at == runs.end()) {
+                    const ecuio_enum_entry_t* from =
+                        base->enums + d.table_first;
+                    runs[run] = static_cast<uint16_t>(f.enums.size());
+                    f.enums.insert(f.enums.end(), from, from + d.table_count);
+                }
+                d.table_first = runs[run];
+            }
             continue;
         }
         const ecuio_computed_t p = base->computed[d.table_first];

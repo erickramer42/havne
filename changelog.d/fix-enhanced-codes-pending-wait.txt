@@ -1,0 +1,2 @@
+### Fixed
+- `havne-cli enhanced-codes` keeps waiting for a module that answered `7F 19 78` (response pending) until its read settles, instead of giving up at `--timeout` and moving on to the next module, and says on stderr why it exits 1.

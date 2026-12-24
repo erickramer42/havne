@@ -1,0 +1,2 @@
+### Changed
+- The plugin guide's "Build one from example-car" walk-through now runs start to finish on `plugins/example-car` (check, match, a computed signal, a read), and CI runs its `havne-cli` commands.

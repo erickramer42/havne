@@ -10,6 +10,7 @@
 #define HAVNE_CLI_EXPR_LINES_H
 
 #include "jsonl.h"
+#include "value_options.h"
 #include "signal_file_lines.h" /* kind_word, own_signal */
 #include "view/view_lines.h"        /* parse_decimal, parse_seconds */
 
@@ -97,33 +98,21 @@ inline bool parse_expr_value(const char* text, ExprValue* out)
 inline bool parse_signals_expr(int argc, const char* const* argv, ExprArgs* out,
                                std::string* why)
 {
-    static const struct {
-        const char* option;
-        const char* ExprArgs::* slot;
-        const char* takes;
-    } kOptions[] = {
-        {"--signals", &ExprArgs::signals, "signal file"},
-        {"--plugin", &ExprArgs::plugin, "package"},
-        {"--variant", &ExprArgs::variant, "variant's id"},
-        {"--key", &ExprArgs::key, "signal's key"},
+    static const ValueOption<ExprArgs> kOptions[] = {
+        {"--signals", "--signals takes one signal file", &ExprArgs::signals},
+        {"--plugin", "--plugin takes one package", &ExprArgs::plugin},
+        {"--variant", "--variant takes one variant's id", &ExprArgs::variant},
+        {"--key", "--key takes one signal's key", &ExprArgs::key},
     };
     for (int i = 0; i < argc; ++i) {
         const std::string a = argv[i];
-        const char* ExprArgs::* slot = nullptr;
-        const char* takes = "";
-        for (const auto& o : kOptions) {
-            if (a == o.option) {
-                slot = o.slot;
-                takes = o.takes;
-            }
-        }
-        if (slot != nullptr) {
-            if (i + 1 >= argc || argv[i + 1][0] == '\0' ||
-                out->*slot != nullptr) {
-                *why = a + " takes one " + takes;
+        const ValueOption<ExprArgs>* o = find_value_option(kOptions, argv[i]);
+        if (o != nullptr) {
+            if (!value_free(*o, out, argc, argv, i)) {
+                *why = o->words;
                 return false;
             }
-            out->*slot = argv[++i];
+            out->*(o->field) = argv[++i];
         } else if (a == "--value") {
             ExprValue v;
             if (i + 1 >= argc || !parse_expr_value(argv[i + 1], &v)) {

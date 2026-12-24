@@ -31,13 +31,13 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
     EXPECT_EQ(s.rx_id, 0x7E8u);
     EXPECT_EQ(s.ranges, 0x3Fu);
-    const uint8_t want[32] = {0x9F, 0xFF, 0x9F, 0xE3, 0xFF, 0xFF, 0xFF, 0xFF,
-                              0xFF, 0xFF, 0x7F, 0xFD, 0xF7, 0x00, 0x00, 0x03,
+    const uint8_t want[32] = {0xBF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                              0xFF, 0xFF, 0xFF, 0xFD, 0xF7, 0x00, 0x00, 0x03,
                               0x00, 0x04, 0x00, 0x01, 0x44, 0x00, 0x00, 0x00};
     EXPECT_EQ(memcmp(s.pid_bitmap, want, sizeof(want)), 0);
-    EXPECT_EQ(s.pids_supported, 95u);
+    EXPECT_EQ(s.pids_supported, 102u);
     EXPECT_EQ(s.pids_through, 0xC0u) << "A0's bitmap covers A1 to C0";
-    EXPECT_EQ(s.requests, 92u);
+    EXPECT_EQ(s.requests, 99u);
     EXPECT_EQ(s.dropped, 0u);
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
