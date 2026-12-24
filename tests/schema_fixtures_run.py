@@ -21,9 +21,9 @@ def main():
     except ImportError as e:
         why = f"jsonschema can't be imported ({e}): pip install -r .github/jsonschema-requirements.txt"
         optional = os.environ.get("ECUIO_OPTIONAL_PACKAGES", "").replace(",", " ").split()
-        if "jsonschema" not in optional:
+        if "jsonschema" not in optional or os.environ.get("ECUIO_SCHEMA_REQUIRED") == "1":
             print("FAIL  " + why + " (a test lists a package optional with "
-                  "ECUIO_OPTIONAL_PACKAGES=jsonschema)")
+                  "ECUIO_OPTIONAL_PACKAGES=jsonschema; ECUIO_SCHEMA_REQUIRED=1 overrides)")
             return 1
         print("SKIP  " + why)
         return SKIP
