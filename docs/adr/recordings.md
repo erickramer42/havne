@@ -278,31 +278,23 @@ crash loses the file); a recorder thread for one file.
 
 ## ADR-0083: Session-time signal labels: a name the car's own answer settles
 
-**Status:** Accepted and built. It adds to ADR-0039, ADR-0031 and ADR-0049.
-
-**Note (2026-12-23):** core, the C ABI, Python and the recorder are built; the label's name is the whole display name
-("O2 B1S1 Voltage"), the static name with its "S<n>" turned. PID 13 reads two banks of up to four sensors (bit 0
-first), PID 1D four banks of two; the n-th listed sensor, in bit order, names the n-th O2 PID of each group. A
-recording's `named` line is written for each O2 signal of the module, the label the static name again when a
-rescan finds no answer; a recorder attached later writes the current labels at its start. Readers skip a kind
-they don't know, which `SignalLabelSessionTest.ARecorderAttachedLaterSaysWhatTheSessionHadJudged` pins, so the
-format holds. Armed recorders write no `named` line. `mock://sim?values=canned` answers PID 1D (all eight).
+**Status:** Accepted and built (2026-12-23: core, ABI, Python, recorder). It adds to ADR-0039, ADR-0031, ADR-0049.
 
 **Context:** O2 PIDs 14-1B, 24-2B and 34-3B are named B/S by the car's PID 13 or 1D answer; a def's `name` is static.
 
 **Decision:**
-- The static name stays the identity (ids, recording keys, signal files, conditions, saved plots and pages); a
-  label is for display, never a key. `ecuio_session_get_signal_label(session, id, buf, cap, &length)`, append-only
-  in `profile.h`, gives the label, else the static name (UTF-8, at most 31 bytes; bad arguments by status).
-- Core judges on the worker, per channel: the probe reads PID 13 and PID 1D once when the bitmap lists them; one
-  answered gives its layout, neither or both leaves the static name. A rescan after a link recovery judges
-  again; nothing else changes a label. A caller re-reads where it learns the support report moved.
-- `events.log` gains a timed `named` line (`<static name>  <label>`) when a label is judged or changes; header
-  `signal` lines and `signals.csv` keys stay, a replay applies it at its time, and a file without it shows static
-  names. The format holds if each reader skips an unknown kind; the build pins that, else raises the format.
+- The static name stays the identity (ids, keys, signal files, conditions, plots, pages); a label is display only.
+  `ecuio_session_get_signal_label(session, id, buf, cap, &length)`, append-only in `profile.h`, gives the label,
+  else the static name (UTF-8, at most 31 bytes; bad arguments by status).
+- Core judges on the worker, per channel: the probe reads PID 13 (two banks of up to four sensors, bit 0 first)
+  and PID 1D (four banks of two) once when the bitmap lists them (again after a rescan); one answered gives its
+  layout, the n-th listed sensor naming the n-th O2 PID of each group; neither or both leaves the static name.
+- `events.log` gains a timed `named` line (`<key>  <label>`, the whole name: "O2 B1S1 Voltage") when a label is
+  judged or changes; a recorder attached later writes the current labels, an armed one none. Header `signal`
+  lines and `signals.csv` keys stay. Readers skip an unknown kind (`SignalLabelSessionTest` pins it).
 - `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type in schema 1; the app's
   signal model gains a `label` role that every view shows, and its filter matches both names.
 
 **Why:** Only core in the session knows the answer. Refused: a static "O2 S1" with a Live note (not in a recording,
-the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile
-comes first); the label in the set's `name` (names are keys); a label per batch.
+the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile comes
+first); the label in `name` (names are keys); a label per batch.
