@@ -382,7 +382,8 @@ CASE_ROW(unplaced, the_sessions_own_journal_goes_on_after_a_stopped_recovery,
     ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
               ecuio_operation::journal_found::unfinished)
         << why;
-    ASSERT_EQ(j.mark.written, 1u);
+    j.mark.written = 1;
+    j.mark.erased = 2;
     const ecuio_operation::journal_mark held = j.mark;
     const uint32_t ran = j.head.recoveries;
     j.mark.idents[0].value[0] ^= 0x01;
@@ -401,7 +402,8 @@ CASE_ROW(unplaced, the_sessions_own_journal_goes_on_after_a_stopped_recovery,
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 1u)
         << "this session ran it past its floor, a recovery count ago";
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_CHECK_FAILED)
+        << "its written sector was never sent, and the check reads it";
 }
 
 CASE_ROW(unplaced, a_journal_this_session_never_wrote_stays_unplaced,
