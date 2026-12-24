@@ -1,0 +1,2 @@
+### Added
+- On-board monitor results (OBD Service 06, CAN form): `havne-cli monitors <uri>` lists the monitors a module supports and prints one line per test with its raw and scaled value, its limits and pass or fail, and Python's `Session.read_monitors` and `wait_monitors` return the same. Units come from a table of IDs two public sources agree on; any other ID shows raw with its number. The simulated ECU answers four monitors, one failing. Read only; no app screen yet.
