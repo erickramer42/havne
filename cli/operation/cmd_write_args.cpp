@@ -1,6 +1,7 @@
 #include "dump_lines.h"
 #include "operation_run.h"
 #include "settings_home.h"
+#include "value_options.h"
 #include "write_lines.h"
 
 #include "commands.h"
@@ -25,13 +26,7 @@ namespace {
 
 enum class Option { other, taken, refused };
 
-struct WriteOption {
-    const char* name;
-    const char* words;
-    const char* WriteArgs::* field;
-};
-
-constexpr WriteOption kWriteOptions[] = {
+constexpr cli::ValueOption<WriteArgs> kWriteOptions[] = {
     {"--plugin", "--plugin takes one package", &WriteArgs::plugin},
     {"--operation", "--operation takes one plan's id", &WriteArgs::operation},
     {"--folder", "--folder takes one folder", &WriteArgs::folder},
@@ -56,19 +51,16 @@ const char* command_word(cli::WriteKind k)
 
 Option value_option(int argc, char** argv, int* i, WriteArgs* a)
 {
-    for (const WriteOption& o : kWriteOptions) {
-        if (std::strcmp(argv[*i], o.name) != 0) {
-            continue;
-        }
-        const char*& to = a->*(o.field);
-        if (to != nullptr || *i + 1 >= argc || argv[*i + 1][0] == '\0') {
-            dump_usage(o.words);
-            return Option::refused;
-        }
-        to = argv[++*i];
-        return Option::taken;
+    const auto* o = cli::find_value_option(kWriteOptions, argv[*i]);
+    if (o == nullptr) {
+        return Option::other;
     }
-    return Option::other;
+    if (!cli::value_free(*o, a, argc, argv, *i)) {
+        dump_usage(o->words);
+        return Option::refused;
+    }
+    a->*(o->field) = argv[++*i];
+    return Option::taken;
 }
 
 Option flag_option(const char* w, WriteArgs* a)
