@@ -213,6 +213,28 @@ bool put_pending_sessions(ecuio_recorder_t* r)
     return true;
 }
 
+bool put_pending_labels(ecuio_recorder_t* r)
+{
+    const uint64_t size = sizeof(record_head) + sizeof(labels_body);
+    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
+        if ((r->labels_pending & (1u << c)) == 0) {
+            continue;
+        }
+        if (!ring_has_room(r, size)) {
+            return false;
+        }
+        const labels_body& lb = r->pending_labels[c];
+        const uint64_t h = r->head.load(std::memory_order_relaxed);
+        const record_head rh{static_cast<uint32_t>(size), kRecordLabels, 0};
+        r->copy_in(h, &rh, sizeof rh);
+        r->copy_in(h + sizeof rh, &lb, sizeof lb);
+        r->head.store(h + size, std::memory_order_release);
+        r->labels_pending &= ~(1u << c);
+        r->put_host_us = (std::max)(r->put_host_us, lb.host_us);
+    }
+    return true;
+}
+
 /* All or none, so no line waits behind one already put */
 bool put_pending_operations(ecuio_recorder_t* r)
 {
@@ -261,7 +283,7 @@ bool put_pending(ecuio_recorder_t* r)
 {
     return put_pending_conditions(r) && put_pending_link(r) &&
            put_pending_modules(r) && put_pending_sessions(r) &&
-           put_pending_operations(r);
+           put_pending_labels(r) && put_pending_operations(r);
 }
 
 } // namespace
@@ -373,6 +395,26 @@ void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
     if (put_pending_conditions(r) && put_pending_link(r) &&
         put_pending_modules(r)) {
         put_pending_sessions(r);
+    }
+    ecuio_record_unpin(*link);
+}
+
+void ecuio_record_labels(ecuio_record_link* link, uint32_t channel,
+                         uint8_t layout, uint8_t mask)
+{
+    if (link == nullptr || channel >= ECUIO_MAX_CHANNELS) {
+        return;
+    }
+    ecuio_recorder_t* r = ecuio_record_pin(*link);
+    if (r == nullptr) {
+        return;
+    }
+    r->pending_labels[channel] =
+        labels_body{host_us_now(*link), channel, layout, mask, 0};
+    r->labels_pending |= 1u << channel;
+    if (put_pending_conditions(r) && put_pending_link(r) &&
+        put_pending_modules(r) && put_pending_sessions(r)) {
+        put_pending_labels(r);
     }
     ecuio_record_unpin(*link);
 }

@@ -544,6 +544,7 @@ void ecuio_session_test_after_conditions_handover(void (*hook)(void* user),
  * takes it away. One for the process. */
 void ecuio_session_test_before_record_attach(void (*hook)(void* user),
                                              void* user);
+void ecuio_session_test_after_label_read(void (*hook)(void* user), void* user);
 
 /* Test-only (ADR-0063): dispatch calls hook(user) on the worker
  * once it has taken the set it judges the frame by, before it looks for a

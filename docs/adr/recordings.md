@@ -133,7 +133,7 @@ and held one format together with a round-trip test alone. A recording outlives 
   wherever a transport reassembled ISO-TP and unset on frames as they crossed the bus; otherwise its absence
   says nothing. `ECUIO_FRAME_FLAG_FD_ESI` (0x200) carries CAN FD's error state indicator.
 - Later lines: `HH:mm:ss.zzz  +S.sss  <kind>  <text>`; kinds `note` (caller's, via `ecuio_recorder_note`,
-  newlines as spaces, at most 1 KB) and core's `link`, `asleep`, `drop`, `end`. Notes and markers use a
+  newlines as spaces, at most 1 KB) and core's `link`, `asleep`, `drop`, `named` (ADR-0083), `end`. Notes and markers use a
   bounded queue (256 lines) under a mutex and drop and count when full; both are refused before the first
   attach. `ecuio_recorder_mark` writes `host_us,label` to `markers.csv`.
 - **Section 3, statuses.** `ECUIO_ERR_RECORDING_FAILED` (18) names the cause, never the path. A failed write
@@ -278,23 +278,23 @@ crash loses the file); a recorder thread for one file.
 
 ## ADR-0083: Session-time signal labels: a name the car's own answer settles
 
-**Status:** Accepted as a design; nothing of it is built. Built, it adds to ADR-0039, ADR-0031 and ADR-0049.
+**Status:** Accepted and built (2026-12-23: core, ABI, Python, recorder). It adds to ADR-0039, ADR-0031, ADR-0049.
 
 **Context:** O2 PIDs 14-1B, 24-2B and 34-3B are named B/S by the car's PID 13 or 1D answer; a def's `name` is static.
 
 **Decision:**
-- The static name stays the identity (ids, recording keys, signal files, conditions, saved plots and pages); a
-  label is for display, never a key. `ecuio_session_get_signal_label(session, id, buf, cap, &length)`, append-only
-  in `profile.h`, gives the label, else the static name (UTF-8, at most 31 bytes; bad arguments by status).
-- Core judges on the worker, per channel: the probe reads PID 13 and PID 1D once when the bitmap lists them; one
-  answered gives its layout, neither or both leaves the static name. A rescan after a link recovery judges
-  again; nothing else changes a label. A caller re-reads where it learns the support report moved.
-- `events.log` gains a timed `named` line (`<static name>  <label>`) when a label is judged or changes; header
-  `signal` lines and `signals.csv` keys stay, a replay applies it at its time, and a file without it shows static
-  names. The format holds if each reader skips an unknown kind; the build pins that, else raises the format.
-- `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type in schema 1; the app's
-  signal model gains a `label` role that every view shows, and its filter matches both names.
+- The static name stays the identity (ids, keys, signal files, conditions, plots, pages); a label is display only.
+  `ecuio_session_get_signal_label(session, id, buf, cap, &length)`, append-only in `profile.h`, gives the label,
+  else the static name (UTF-8, at most 31 bytes; bad arguments by status).
+- Core judges on the worker, per channel: the probe reads PID 13 (two banks of up to four sensors, bit 0 first)
+  and PID 1D (four banks of two) once when the bitmap lists them (again after a rescan); one answered gives its
+  layout, bit i naming the sensor of PID 14+i (24+i, 34+i); neither, both or an unset bit leaves the static name.
+- `events.log` gains a timed `named` line (`<key>  <label>`, the whole name: "O2 B1S1 Voltage") when a label is
+  judged or changes; a recorder attached later writes the current labels, an armed one none. Header `signal`
+  lines and `signals.csv` keys stay. Readers skip an unknown kind (`SignalLabelSessionTest` pins it).
+- Planned, part 2 (not built): `havne-cli stream` writes a `label` line (`id`, `key`, `label`, `t_us`), a new type
+  in schema 1; the app's signal model gains a `label` role that every view shows, its filter matching both names.
 
 **Why:** Only core in the session knows the answer. Refused: a static "O2 S1" with a Live note (not in a recording,
-the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile
-comes first); the label in the set's `name` (names are keys); a label per batch.
+the CLI or the viewer); per-car signal files (the user must know the layout); a set per layout (the profile comes
+first); the label in `name` (names are keys); a label per batch.

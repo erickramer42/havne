@@ -84,6 +84,15 @@ protected:
         EXPECT_TRUE(
             wait_for([&] { return whole_segmented() >= kSegmented; }, 20000ms))
             << whole_segmented() << " segmented replies whole";
+        EXPECT_TRUE(wait_for(
+            [&] {
+                ecuio_channel_support_t sup{};
+                return ecuio_session_get_channel_support(s.get(), 0, &sup) ==
+                           ECUIO_OK &&
+                       sup.requests - sup.dropped == recorded_.size();
+            },
+            20000ms))
+            << "the rotation settles on the recorded PIDs";
         ecu.stop();
         out->whole = ecu.whole();
         EXPECT_TRUE(

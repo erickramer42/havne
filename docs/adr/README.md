@@ -20,11 +20,16 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 
 ## [clients](clients.md)
 
-The clients over the C ABI: the command-line client, the plugin framework, Python bindings, conditions.
+The clients over the C ABI: the command-line client, the plugin framework, Python bindings.
 
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
+
+## [conditions](conditions.md)
+
+Conditions judged in core: alerts, triggered logging, markers and the live checks.
+
 - Conditions (0063)
 
 ## [core](core.md)
@@ -67,6 +72,7 @@ How a recording is viewed, what leaves the program and what comes in: the viewer
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
+- On-board monitor results, Service 06, read only (0084)
 
 ## [j2534](j2534.md)
 
