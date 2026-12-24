@@ -159,15 +159,18 @@ inline void ecuio_monitor_read_frame(ecuio_session_t* s,
          t.result.end != ecuio_talk_end::refused)) {
         return;
     }
-    m.reply_len = 0;
-    if (len <= ECUIO_MONITOR_REPLY_MAX) {
-        std::memcpy(m.reply, bytes, len);
-        m.reply_len = len;
-    } else if (!m.walk.listing && (len - 1) % ecuio_monitors::kRecordLen == 0) {
-        const uint32_t whole =
-            (ECUIO_MONITOR_REPLY_MAX - 1) / ecuio_monitors::kRecordLen;
-        m.reply_len = 1 + whole * ecuio_monitors::kRecordLen;
-        std::memcpy(m.reply, bytes, m.reply_len);
+    constexpr uint32_t room = 1 + (ECUIO_MONITOR_REPLY_MAX - 1) /
+                                      ecuio_monitors::kRecordLen *
+                                      ecuio_monitors::kRecordLen;
+    const bool over = len > room;
+    const bool whole = (len - 1) % ecuio_monitors::kRecordLen == 0;
+    const uint32_t keep =
+        over && (m.walk.listing || !whole) ? 0u : (len < room ? len : room);
+    if (keep > 0) {
+        std::memcpy(m.reply, bytes, keep);
+    }
+    m.reply_len = keep;
+    if (over && keep > 0) {
         m.report.flags |= ECUIO_MONITORS_TRUNCATED;
     }
     m.kept = true;

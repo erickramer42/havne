@@ -304,9 +304,10 @@ inline void ecuio_mock_ecu_read(ecuio_request_engine* e, ecuio_mock_ecu* ecu,
                                           reply);
         ecuio_engine_sent(e, 0, r, true, *now_us);
         if (n > 0) {
-            (void)ecuio_engine_on_frame(e, 0, reply, static_cast<uint16_t>(n),
-                                        *now_us, nullptr);
-            on_reply(reply, n);
+            const uint32_t held = n < sizeof reply ? n : sizeof reply;
+            (void)ecuio_engine_on_frame(
+                e, 0, reply, static_cast<uint16_t>(held), *now_us, nullptr);
+            on_reply(reply, held);
         } else {
             *now_us += ECUIO_ENGINE_WAIT_US;
         }
