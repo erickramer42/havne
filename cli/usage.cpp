@@ -282,6 +282,23 @@ void usage_operations_synopsis(FILE* to)
         "<label>]\n");
 }
 
+void usage_sim_synopsis(FILE* to)
+{
+    std::fprintf(
+        to, "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
+            "[--seconds S]\n"
+            "                      [--log <file>]\n"
+            "                      [--signals <file> | --plugin <pkg>]\n"
+            "                      [--together <profiles> [--plugin <pkg>]...\n"
+            "                      [--signals <file>]...]\n"
+            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
+            "[--seconds S]\n"
+            "                      [--log <file>]\n"
+            "                      [--signals <file> | --plugin <pkg>]\n"
+            "                      [--together <profiles> [--plugin <pkg>]...\n"
+            "                      [--signals <file>]...]\n");
+}
+
 void usage_operations(FILE* to)
 {
     std::fprintf(
@@ -497,19 +514,7 @@ void usage(FILE* to)
         "                      [--timeout <s>]\n"
         "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
     usage_operations_synopsis(to);
-    std::fprintf(
-        to, "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
-            "[--seconds S]\n"
-            "                      [--log <file>]\n"
-            "                      [--signals <file> | --plugin <pkg>]\n"
-            "                      [--together <profiles> [--plugin <pkg>]...\n"
-            "                      [--signals <file>]...]\n"
-            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
-            "[--seconds S]\n"
-            "                      [--log <file>]\n"
-            "                      [--signals <file> | --plugin <pkg>]\n"
-            "                      [--together <profiles> [--plugin <pkg>]...\n"
-            "                      [--signals <file>]...]\n");
+    usage_sim_synopsis(to);
     usage_recordings_synopsis(to);
     std::fprintf(
         to,
