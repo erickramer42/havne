@@ -108,6 +108,75 @@ QHash<int, QByteArray> FrameListModel::roleNames() const
     };
 }
 
+FrameListModel::Row& FrameListModel::storeRow(int ahead, const ecuio_frame_t& frame,
+                                              uint16_t len)
+{
+    if (static_cast<size_t>(ahead) == m_ring.size()) {
+        m_ring.emplace_back();   // every slot holds a row: one more, below the cap
+    }
+    Row& r = m_ring[(m_oldest + static_cast<size_t>(ahead)) % m_ring.size()];
+    r.seq = m_nextSeq++;
+    r.timestampUs = frame.timestamp_us;
+    r.arbId = frame.arbitration_id;
+    r.flags = frame.flags;
+    r.extended = (frame.flags & ECUIO_FRAME_FLAG_EXTENDED) != 0;
+    r.length = len;
+    if (len <= InlinePayload) {
+        memcpy(r.inlineData, frame.data, len);
+        std::vector<uint8_t>().swap(r.spill);   // frees a long frame's block
+    } else {
+        r.spill.assign(frame.data, frame.data + len);
+    }
+    return r;
+}
+
+void FrameListModel::appendFrames(
+    size_t n, const std::function<uint16_t(size_t, ecuio_frame_t*)>& get)
+{
+    if (n == 0) {
+        return;
+    }
+    ecuio_frame_t f{};
+    if (static_cast<size_t>(m_count) + n > static_cast<size_t>(MaxFrames)) {
+        for (size_t i = 0; i < n; ++i) {
+            f = ecuio_frame_t{};
+            const uint16_t len = get(i, &f);
+            appendFrame(f, len);
+        }
+        return;
+    }
+    const int before = count();
+    const quint64 firstSeq = m_nextSeq;
+    std::vector<quint64> shownSeqs;
+    for (size_t i = 0; i < n; ++i) {
+        f = ecuio_frame_t{};
+        const uint16_t len = get(i, &f);
+        const Row& r = storeRow(m_count + static_cast<int>(i), f, len);
+        if (!m_filter.active() || shows(r)) {
+            shownSeqs.push_back(r.seq);
+        }
+    }
+    const int added = m_filter.active() ? static_cast<int>(shownSeqs.size())
+                                        : static_cast<int>(n);
+    if (added > 0) {
+        const int first = m_newestFirst ? 0 : before;
+        // trap: m_nextSeq must match m_count while rowsAboutToBeInserted is emitted
+        m_nextSeq = firstSeq;
+        beginInsertRows(QModelIndex(), first, first + added - 1);
+        m_nextSeq = firstSeq + n;
+        m_count += static_cast<int>(n);
+        if (m_filter.active()) {
+            m_shown.insert(m_shown.end(), shownSeqs.begin(), shownSeqs.end());
+        }
+        endInsertRows();
+    } else {
+        m_count += static_cast<int>(n);
+    }
+    if (count() != before) {
+        emit countChanged(count());
+    }
+}
+
 void FrameListModel::appendFrame(const ecuio_frame_t& frame, uint16_t len)
 {
     const bool filtered = m_filter.active();
@@ -137,22 +206,7 @@ void FrameListModel::appendFrame(const ecuio_frame_t& frame, uint16_t len)
             emit selectionChanged();
         }
     }
-    if (static_cast<size_t>(m_count) == m_ring.size()) {
-        m_ring.emplace_back();   // every slot holds a row: one more, below the cap
-    }
-    Row& r = m_ring[(m_oldest + static_cast<size_t>(m_count)) % m_ring.size()];
-    r.seq = m_nextSeq++;
-    r.timestampUs = frame.timestamp_us;
-    r.arbId = frame.arbitration_id;
-    r.flags = frame.flags;
-    r.extended = (frame.flags & ECUIO_FRAME_FLAG_EXTENDED) != 0;
-    r.length = len;
-    if (len <= InlinePayload) {
-        memcpy(r.inlineData, frame.data, len);
-        std::vector<uint8_t>().swap(r.spill);   // frees a long frame's block
-    } else {
-        r.spill.assign(frame.data, frame.data + len);
-    }
+    Row& r = storeRow(m_count, frame, len);
     const bool shown = !filtered || shows(r);
     if (shown) {
         const int row = m_newestFirst ? 0 : count();

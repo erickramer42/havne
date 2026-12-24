@@ -241,6 +241,32 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
          or refused.
 ```
 
+## monitors
+
+```text
+       havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]
+```
+
+```text
+monitors reads a module's on-board monitor results (SAE J1979
+         Service 06, CAN form): which monitor IDs it lists (06 00,
+         06 20 and on), then each one's tests. One monitor line a
+         test: the MID, TID and unit-and-scaling ID, the raw value,
+         minimum and maximum, pass or fail by the limits (none when
+         the ID is unknown and signedness could change the answer),
+         and the scaled values with their unit when the ID is one
+         core's table holds (an unknown ID shows raw with its ID,
+         never a guess); then one monitors line: the outcome
+         (ok, or the first request's refusal or silence), how many
+         IDs were listed and read, and whether any reply was skipped
+         (partial) or tests were left out (truncated). --ecu names
+         the module (the first unless given); --timeout is seconds
+         (30). A read is many requests, so it is asked for and never
+         part of the connect. Reads only. No module at the --ecu
+         ID is exit 2, a read the core refuses is exit 3, and any
+         other read that did not run through is exit 1.
+```
+
 ## dump
 
 ```text
@@ -381,10 +407,12 @@ recover  writes again what a module left part-written needs, as
 
 ```text
        havne-cli sim <uri> --on <vcan> [--desk-bus] [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
        havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
@@ -414,6 +442,12 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          elm327://127.0.0.1:<port> connects Havne to it; so do
          python-OBD and other ELM327 apps. Ends at Ctrl+C or
          after S seconds.
+         --log <file> writes every request and reply to a file as
+         JSON lines (the file is emptied first), each with its
+         microseconds since the sim began, CAN ID and bytes, and
+         with --on the tester's Flow Control frames; a line has
+         "check" where the tester broke a rule: docs/
+         simulator.md.
 ```
 
 ## view

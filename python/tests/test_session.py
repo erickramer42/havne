@@ -116,6 +116,18 @@ def test_an_unclosed_session_collected_is_closed_in_close_s_order(tmp_path):
     finally:
         gc.enable()
 
+def test_a_signal_label_is_the_static_name_until_the_car_names_its_sensors():
+    with havne.Session("mock://py?profile=obd2") as s:
+        names = {name: sid for sid, (name, unit) in s.signals.items()}
+        assert s.signal_label(names["O2 S1 Voltage"]) == "O2 S1 Voltage"
+        assert s.signal_label("RPM") == "RPM"
+        with pytest.raises(ValueError):
+            s.signal_label(70000)
+        with pytest.raises(havne.Error) as e:
+            s.signal_label(65535)
+        assert e.value.name == "INVALID_ARGUMENT"
+
+
 def test_a_mock_session_answers_its_plain_questions():
     with pytest.raises(havne.Error) as e:
         havne.Session("mock://py?flavor=red")

@@ -93,6 +93,17 @@ inline void ecuio_sim_session_lapse(ecuio_sim_session& s, int64_t now_us)
     }
 }
 
+inline void ecuio_sim_session_heard(ecuio_sim_session& s, int64_t now_us)
+{
+    s.heard_us = now_us > s.heard_us ? now_us : s.heard_us;
+}
+
+inline void ecuio_sim_session_answers_after_pending(ecuio_sim_session& s,
+                                                    int64_t at_us)
+{
+    ecuio_sim_session_heard(s, at_us);
+}
+
 inline bool ecuio_sim_restart_tick(ecuio_sim_session& s, int64_t now_us)
 {
     ecuio_sim_restart& r = s.boot.restart;
@@ -124,7 +135,7 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
         return 0;
     }
     *handled = true;
-    s.heard_us = now_us;
+    ecuio_sim_session_heard(s, now_us);
     ecuio_sim_restart_begin(r, now_us);
     std::memcpy(out, req, len);
     out[0] = static_cast<uint8_t>(req[0] + 0x40);
@@ -167,7 +178,7 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
         w.until_us = w.on && w.switch_us != 0 ? now_us + w.switch_us : 0;
     }
     if (s.extended || s.programming) {
-        s.heard_us = now_us;
+        ecuio_sim_session_heard(s, now_us);
     }
     return true;
 }
@@ -206,7 +217,7 @@ inline uint32_t ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
 {
     using ecuio_sim_detail::refuse;
     ecuio_sim_session_lapse(s, now_us);
-    s.heard_us = now_us;
+    ecuio_sim_session_heard(s, now_us);
     uint8_t nrc = 0;
     if (s.memory.vin == nullptr || len == 0) {
         return 0;
