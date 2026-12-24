@@ -181,7 +181,7 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
         }
     }
     const uint32_t n = static_cast<uint32_t>(std::strlen(text));
-    if (buf != nullptr || cap > 0) {
+    if (buf != nullptr && cap > 0) {
         if (cap < n + 1) {
             return ECUIO_ERR_INVALID_ARGUMENT;
         }

@@ -1,4 +1,7 @@
 #include "../test_condition_recording_support.h"
+#include "../core_test_support.h"
+
+#include <thread>
 
 #include "../../../core/src/request/request_setup.h"
 #include "../../../core/src/signal_labels.h"
@@ -104,6 +107,11 @@ TEST(SignalLabelSessionTest, BadArgumentsAnswerByStatus)
     ASSERT_EQ(ecuio_session_get_signal_label(s.s, id, nullptr, 0, &length),
               ECUIO_OK);
     EXPECT_EQ(length, std::strlen("O2 S1 Voltage"));
+    length = 0;
+    ASSERT_EQ(ecuio_session_get_signal_label(s.s, id, buf, 0, &length),
+              ECUIO_OK)
+        << "a buffer with no room asks the length too";
+    EXPECT_EQ(length, std::strlen("O2 S1 Voltage"));
 }
 
 TEST(SignalLabelSessionTest, ARecorderAttachedLaterSaysWhatTheSessionHadJudged)
@@ -150,4 +158,83 @@ TEST(SignalLabelSessionTest, ALabelThatMovesIsRecordedWhenItMoves)
     EXPECT_EQ(count_of(named, "O2 S1 Voltage"), 1)
         << "back to the static name: " << joined(named);
     EXPECT_EQ(label_of(m.session.s, "O2 S1 Voltage"), "O2 S1 Voltage");
+}
+
+TEST(SignalLabelSessionTest, AnAttachShortOfMemoryLeavesTheRecorderForTheNextTry)
+{
+    Session s("mock://x?profile=obd2");
+    Judged j;
+    j.set(s.s, ECUIO_LABEL_PID1D, 0xFF);
+    Root root;
+    ecuio_recorder_t* r = open_recorder(root);
+    ASSERT_NE(r, nullptr);
+    const unsigned long before = news_on_this_thread();
+    ASSERT_EQ(ecuio_session_record(s.s, r), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const unsigned long news = news_on_this_thread() - before;
+    ASSERT_EQ(ecuio_recorder_close(r, "counted"), ECUIO_OK);
+    ASSERT_GT(news, 3u);
+    unsigned long refused = 0;
+    for (unsigned long n = 1; n <= news; ++n) {
+        r = open_recorder(root);
+        ASSERT_NE(r, nullptr);
+        const fs::path folder = folder_of(r);
+        bool threw = false;
+        ecuio_status_t rc = ECUIO_OK;
+        fail_new_on_this_thread(n);
+        try {
+            rc = ecuio_session_record(s.s, r);
+        } catch (...) {
+            threw = true;
+        }
+        fail_new_on_this_thread(0);
+        ASSERT_FALSE(threw) << "the attach threw at allocation " << n;
+        if (rc != ECUIO_OK) {
+            ++refused;
+            EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
+            EXPECT_EQ(ecuio_session_record(s.s, r), ECUIO_OK)
+                << "at " << n << ": " << ecuio_last_error_detail();
+        }
+        ASSERT_EQ(ecuio_recorder_close(r, "the test's turn"), ECUIO_OK);
+        const std::vector<std::string> named = kind_lines(folder, "named");
+        EXPECT_EQ(count_of(named, "O2 B1S1 Voltage"), 1)
+            << "at " << n << ": " << joined(named);
+    }
+    EXPECT_GT(refused, 0u);
+}
+
+namespace {
+struct LateJudgment {
+    ecuio_session_t* session = nullptr;
+    Judged* judged = nullptr;
+    std::thread publisher;
+
+    static void run(void* user)
+    {
+        LateJudgment* l = static_cast<LateJudgment*>(user);
+        l->publisher = std::thread(
+            [l] { l->judged->set(l->session, ECUIO_LABEL_PID1D, 0x0F); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+};
+}
+
+TEST(SignalLabelSessionTest, AJudgmentBetweenTheAttachsReadAndItsStoreIsRecorded)
+{
+    Recorded m("");
+    ASSERT_NE(m.recorder, nullptr);
+    Judged j;
+    j.set(m.session.s, ECUIO_LABEL_PID1D, 0xFF);
+    LateJudgment late;
+    late.session = m.session.s;
+    late.judged = &j;
+    ecuio_session_test_after_label_read(&LateJudgment::run, &late);
+    m.record();
+    ecuio_session_test_after_label_read(nullptr, nullptr);
+    late.publisher.join();
+    m.close();
+    const std::vector<std::string> named = kind_lines(m.folder, "named");
+    EXPECT_EQ(count_of(named, "O2 B4S2 Voltage"), 1) << joined(named);
+    EXPECT_EQ(count_of(named, "O2 S8 Voltage"), 1)
+        << "the judgment that landed in the window: " << joined(named);
 }

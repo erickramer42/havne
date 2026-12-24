@@ -288,7 +288,7 @@ crash loses the file); a recorder thread for one file.
   else the static name (UTF-8, at most 31 bytes; bad arguments by status).
 - Core judges on the worker, per channel: the probe reads PID 13 (two banks of up to four sensors, bit 0 first)
   and PID 1D (four banks of two) once when the bitmap lists them (again after a rescan); one answered gives its
-  layout, the n-th listed sensor naming the n-th O2 PID of each group; neither or both leaves the static name.
+  layout, bit i naming the sensor of PID 14+i (24+i, 34+i); neither, both or an unset bit leaves the static name.
 - `events.log` gains a timed `named` line (`<key>  <label>`, the whole name: "O2 B1S1 Voltage") when a label is
   judged or changes; a recorder attached later writes the current labels, an armed one none. Header `signal`
   lines and `signals.csv` keys stay. Readers skip an unknown kind (`SignalLabelSessionTest` pins it).

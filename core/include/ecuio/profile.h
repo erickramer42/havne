@@ -248,6 +248,7 @@ ecuio_status_t ecuio_session_get_unsupported_signals(
     uint32_t* count
 );
 
+// trap: a cap of 0 (buf NULL or not) only asks the length; too small a cap is INVALID_ARGUMENT
 ecuio_status_t ecuio_session_get_signal_label(
     const ecuio_session_t* session,
     uint16_t id,

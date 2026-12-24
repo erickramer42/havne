@@ -66,7 +66,7 @@ struct Walked {
 };
 }
 
-TEST(SignalLabelTest, TheAnswersLayoutNamesEachSensorItListsInBitOrder)
+TEST(SignalLabelTest, ThePidAtBitIIsTheSensorAtBitIOfTheAnswer)
 {
     const char* const names[8] = {"O2 S1 Voltage", "O2 S2 Voltage",
                                   "O2 S3 Voltage", "O2 S4 Voltage",
@@ -84,9 +84,29 @@ TEST(SignalLabelTest, TheAnswersLayoutNamesEachSensorItListsInBitOrder)
               "O2 B1S4 Voltage");
     EXPECT_EQ(label("O2 S5 Voltage", ECUIO_LABEL_PID13, 0x0F), "none")
         << "no fifth sensor listed";
-    EXPECT_EQ(label("O2 S1 Voltage", ECUIO_LABEL_PID13, 0xF0),
+    EXPECT_EQ(label("O2 S1 Voltage", ECUIO_LABEL_PID13, 0xF0), "none")
+        << "the PID's place is its bit, never the n-th set bit";
+    EXPECT_EQ(label("O2 S5 Voltage", ECUIO_LABEL_PID13, 0xF0),
+              "O2 B2S1 Voltage");
+    EXPECT_EQ(label("O2 S1 Voltage", ECUIO_LABEL_PID13, 0x33),
+              "O2 B1S1 Voltage");
+    EXPECT_EQ(label("O2 S2 Voltage", ECUIO_LABEL_PID13, 0x33),
+              "O2 B1S2 Voltage");
+    EXPECT_EQ(label("O2 S3 Voltage", ECUIO_LABEL_PID13, 0x33), "none")
+        << "PID 0x16 has no bit set in a sparse 0x33";
+    EXPECT_EQ(label("O2 S5 Voltage", ECUIO_LABEL_PID13, 0x33),
               "O2 B2S1 Voltage")
-        << "the first sensor listed is the first PID";
+        << "PID 0x18 is bit 4";
+    EXPECT_EQ(label("O2 S6 Voltage", ECUIO_LABEL_PID13, 0x33),
+              "O2 B2S2 Voltage");
+    EXPECT_EQ(label("O2 S2 Voltage", ECUIO_LABEL_PID1D, 0x05), "none");
+    EXPECT_EQ(label("O2 S3 Voltage", ECUIO_LABEL_PID1D, 0x05),
+              "O2 B2S1 Voltage")
+        << "PID 1D's four banks of two: bit 2 is bank 2 sensor 1";
+    EXPECT_EQ(label("O2 S1 Voltage", ECUIO_LABEL_PID1D, 0x05),
+              "O2 B1S1 Voltage");
+    EXPECT_EQ(label("O2 S8 Voltage", ECUIO_LABEL_PID1D, 0x80),
+              "O2 B4S2 Voltage");
     EXPECT_EQ(label("O2 S2 Short Term Trim", ECUIO_LABEL_PID1D, 0xFF),
               "O2 B1S2 Short Term Trim");
     EXPECT_EQ(label("O2 S1 Lambda (V)", ECUIO_LABEL_PID1D, 0xFF),

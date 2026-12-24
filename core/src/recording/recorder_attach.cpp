@@ -42,6 +42,8 @@ namespace {
 /* ecuio_session_test_before_record_attach's (internal.h) */
 ecuio_seam::hook g_before_record_attach;
 
+ecuio_seam::hook g_after_label_read;
+
 /* What ecuio_session_record builds before it takes the link: the
  * recorder changes only once the link is taken, so a refused attach
  * leaves it ready for the next try */
@@ -132,7 +134,6 @@ std::string attach_named_lines(const ecuio_session_t* session,
                                attach_build& b)
 {
     std::string lines;
-    std::lock_guard<std::mutex> lock(session->support_mutex);
     for (uint32_t c = 0; c < b.rx_ids.size() && c < ECUIO_MAX_CHANNELS; ++c) {
         const ecuio_session::label_state& s = session->labels[c];
         b.label_layout[c] = s.layout;
@@ -387,6 +388,7 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
 {
     std::string& header = b.header;
     const std::string named = attach_named_lines(session, b);
+    g_after_label_read.call();
     if (conditions != nullptr) {
         char line[kConditionsLineMax];
         const int n = std::snprintf(line, sizeof line, "%s%s,%s\n",
@@ -407,13 +409,14 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
             "columns  local time, seconds since the recording started "
             "(host_us / 1e6 in the CSV files), kind, text\n\n";
         std::lock_guard<std::mutex> n(recorder->note_m);
+        header.reserve(header.size() + recorder->items.front().text.size() +
+                       sizeof kColumns);
         if (!named.empty()) {
             recorder->items.push_back(
                 item{item_kind::named, 0, "named", named, {}});
         }
         /* The caller's lines open() queued, then the columns */
         item& begin = recorder->items.front();
-        header.reserve(header.size() + begin.text.size() + sizeof kColumns);
         header += begin.text;
         header += kColumns;
         begin.text.swap(header);
@@ -708,6 +711,7 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
         g_before_record_attach.call();
+        std::unique_lock<std::mutex> labels_held(session->support_mutex);
         const ecuio_status_t committed = ecuio_guard([&] {
             attach_commit(recorder, b, conditions, generation, link, session);
             return ECUIO_OK;
@@ -726,6 +730,11 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
 }
 
 #ifdef ECUIO_TEST_SEAMS
+void ecuio_session_test_after_label_read(void (*hook)(void* user), void* user)
+{
+    g_after_label_read.set(hook, user);
+}
+
 void ecuio_session_test_before_record_attach(void (*hook)(void* user),
                                              void* user)
 {

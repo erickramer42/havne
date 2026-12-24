@@ -35,22 +35,15 @@ inline int ecuio_label_position(const ecuio_signal_def_t& d)
 inline bool ecuio_label_sensor(uint8_t layout, uint8_t mask, int position,
                                unsigned* bank, unsigned* sensor)
 {
-    if (layout == ECUIO_LABEL_NONE || position < 0) {
+    if (layout == ECUIO_LABEL_NONE || position < 0 || position > 7 ||
+        (mask & (1u << position)) == 0) {
         return false;
     }
-    int seen = 0;
-    for (unsigned bit = 0; bit < 8; ++bit) {
-        if ((mask & (1u << bit)) == 0) {
-            continue;
-        }
-        if (seen++ == position) {
-            const unsigned per_bank = layout == ECUIO_LABEL_PID13 ? 4u : 2u;
-            *bank = bit / per_bank + 1u;
-            *sensor = bit % per_bank + 1u;
-            return true;
-        }
-    }
-    return false;
+    const unsigned bit = static_cast<unsigned>(position);
+    const unsigned per_bank = layout == ECUIO_LABEL_PID13 ? 4u : 2u;
+    *bank = bit / per_bank + 1u;
+    *sensor = bit % per_bank + 1u;
+    return true;
 }
 
 inline bool ecuio_label_make(const char* name, int position, uint8_t layout,
