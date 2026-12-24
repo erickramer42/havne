@@ -170,6 +170,26 @@ TEST(ConversationKeyTest, AKeyModuleUnlocksAndEachFaultIsARefusedUnlock)
     }
 }
 
+TEST(ConversationKeyTest, AKeyModuleGetsALevelOfOneSeedByte)
+{
+    DoorOpen open;
+    Bound b;
+    conversation_test::Made m = key_made();
+    m.group.security =
+        R"([{"ecu": "pcm", "level": "01", "seed_bytes": 1, "key_bytes": 1, )"
+        R"("delay_ms": 1000, "key_window_ms": 1000}])";
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, m));
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    bench.one_byte_seed = true;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    ASSERT_NO_FATAL_FAILURE(unlock(bench, b.session.get()));
+    EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::unlocked);
+    EXPECT_EQ(bench.report().fault, ecuio_conversation_fault::none);
+    EXPECT_EQ(bench.heard({0x27, 0x02, 0x12}), 1u);
+}
+
 TEST(ConversationKeyTest, AKeyModuleIsJudgedByTheKeyListAndImportsNothing)
 {
     struct Row {

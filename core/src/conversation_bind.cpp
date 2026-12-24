@@ -131,7 +131,7 @@ ecuio_conversation_call key_module_accept(void* ctx, int32_t kind,
     auto* b = static_cast<ecuio_bound_channel*>(ctx);
     uint8_t* const buffer = level_then_seed;
     const uint32_t seed_len = len - 1;
-    if (len < 1 || len > ECUIO_GUEST_BUFFER_BYTES ||
+    if (len < 2 || len > ECUIO_GUEST_BUFFER_BYTES ||
         !copy_guest(b, buffer + 1, seed_len, true)) {
         c.fault = ecuio_guest_fault::buffer;
         return c;
