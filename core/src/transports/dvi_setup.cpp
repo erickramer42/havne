@@ -280,7 +280,9 @@ ecuio_status_t step(transport* t, const char* what, size_t n,
     return good(a) ? ECUIO_OK : refuse_command(t, what, a);
 }
 
-ecuio_status_t set_filters(transport* t)
+}
+
+ecuio_status_t set_channel_filters(transport* t)
 {
     uint8_t f[DVI_COMMAND_MAX];
     size_t n = dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f);
@@ -301,6 +303,8 @@ ecuio_status_t set_filters(transport* t)
     }
     return st;
 }
+
+namespace {
 
 dvi_io probe_read(transport* t, ecuio_probe* p)
 {
@@ -337,11 +341,6 @@ dvi_io probe_read(transport* t, ecuio_probe* p)
     }
 }
 
-}
-
-ecuio_status_t set_channel_filters(transport* t)
-{
-    return set_filters(t);
 }
 
 ecuio_status_t run_probe(transport* t, ecuio_probe* p)
@@ -445,7 +444,7 @@ ecuio_status_t run_setup(transport* t)
         st = step(t, "34 02 15 (the CAN rate)", n, f);
     }
     if (st == ECUIO_OK) {
-        st = set_filters(t);
+        st = set_channel_filters(t);
     }
     if (st == ECUIO_OK) {
         n = dvi_set(DVI_CAN, DVI_SUB_AUTO_TX, 1, f, sizeof f);

@@ -107,4 +107,43 @@ TEST(ModuleCodesTest, AClearReadsTheCodesAgain)
 {
     CASE_ROWS_RUN(clear_reads);
 }
+
+TEST(ModuleCodesTest, AReadWaitsP2StarAfterAPendingAnswer)
+{
+    struct Row {
+        const char* name;
+        int64_t final_ms;
+        uint8_t count_outcome;
+    };
+    const Row rows[] = {
+        {"late", 3000, ECUIO_DIAG_ANSWERED},
+        {"edge", 5049, ECUIO_DIAG_ANSWERED},
+        {"past", 5051, ECUIO_DIAG_UNANSWERED},
+        {"none", 0, ECUIO_DIAG_UNANSWERED},
+    };
+    for (const Row& row : rows) {
+        static ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        ecuio_engine_read_codes(&e, 0, 0, 1);
+        int64_t now = 0;
+        ASSERT_EQ(send_once(&e, 0, now), kCountAf) << row.name;
+        now += 100 * kMs;
+        EXPECT_EQ(answer(&e, 0, {0x7F, 0x19, 0x78}, now),
+                  ecuio_reply::pending)
+            << row.name;
+        EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + 5049 * kMs)) << row.name;
+        if (row.final_ms > 0) {
+            const int64_t at = now + row.final_ms * kMs;
+            if (at < e.chans[0].deadline_us) {
+                (void)answer(&e, 0, codes_reply(kCountAf), at);
+            } else {
+                (void)ecuio_engine_expire(&e, 0, at);
+            }
+        } else {
+            (void)ecuio_engine_expire(&e, 0, now + 5050 * kMs);
+        }
+        EXPECT_EQ(e.chans[0].codes.report.count_outcome, row.count_outcome)
+            << row.name;
+    }
+}
 } // namespace
