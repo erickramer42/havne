@@ -93,7 +93,7 @@ struct Pack {
                R"("level": "01", "regions": ["cal"], "method": "read", )"
                R"("chunk": 1024}, {"id": "flash-cal", "kind": "flash", )"
                R"("title": "Flash", "level": "01", "ident": [{"did": "D221", )"
-               R"("role": "hardware"}], "flash": {"pass": "00"}, )"
+               R"("role": "hardware"}], "flash": {"check": "FF01", "pass": "00"}, )"
                R"("regions": ["cal", "app"]}, {"id": "read-app", )"
                R"("kind": "kernel_read", "title": "App", "level": "01", )"
                R"("ident": [{"did": "D221", "role": "hardware"}], "kernel": )"
@@ -318,8 +318,10 @@ TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)
         {R"("method": "read")", R"("method": "stream")", "isn't one of"},
         {R"("ident": [{"did": "D221", "role": "hardware"}], "flash")",
          R"("flash")", "reads no identification of memory map"},
-        {R"("flash": {"pass": "00"})", R"("flash": {"pass": "00", "x": 1})",
-         "unknown key"},
+        {R"("flash": {"check": "FF01", "pass": "00"})",
+         R"("flash": {"check": "FF01", "pass": "00", "x": 1})", "unknown key"},
+        {R"("flash": {"check": "FF01", "pass": "00"})",
+         R"("flash": {"pass": "00"})", "has no default"},
         {R"("address_bytes": 4, "size_bytes": 4, "file")",
          R"("size_bytes": 4, "file")", "needs 'address_bytes'"},
         {R"("address": "00071010")", R"("address": "00070010")",
@@ -391,7 +393,7 @@ TEST(PluginFormat4Test, AFormat4FingerprintIsPinned)
     const Plugin p = conversation_test::load_packed(Pack().json());
     ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(fingerprint_of(p.get()),
-              "71741d312e760c59c33e71641bfa5329c2932dddd5c22f283a11a19fe1d07dd"
+              "f77ef9d0871727acf5c87e467b5bdfd1acc6bab90296fb4c857ab5f6a857ed2"
               "6");
 }
 

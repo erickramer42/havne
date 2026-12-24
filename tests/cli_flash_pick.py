@@ -64,7 +64,7 @@ def plugin_text():
         "memory": [memory_map("map-a", HARDWARE_A, "4142", "00080010"),
                    memory_map("map-b", HARDWARE_B, "4344", "00080020")],
         "operations": [{"id": "flash-all", "kind": "flash", "title": "Flash", "level": "01",
-                        "ident": [{"did": "D220", "role": "hardware"}], "flash": {"pass": "00"},
+                        "ident": [{"did": "D220", "role": "hardware"}], "flash": {"check": "FF01", "pass": "00"},
                         "regions": ["cal", "app"]}]}
     return json.dumps(plugin)
 

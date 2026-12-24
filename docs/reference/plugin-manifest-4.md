@@ -199,7 +199,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 **Flash.** A flash's routines: each region is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors are the plan's regions, the boot ranges the map's; core refuses any erase or transfer outside them.
 
 - `erase`: string (pattern `^[0-9A-F]{4}$`). The erase routine's id, four hex digits, one of the map's "erase"; FF00 when left out.
-- `check`: string (pattern `^[0-9A-F]{4}$`). The check routine's id, four hex digits, not a map's erase routine; FF01 when left out.
+- `check`: string (pattern `^[0-9A-F]{4}$`), required. The check routine's id, four hex digits, not a map's erase routine; required, with no default (ADR-0085).
 - `pass`: string (pattern `^(?:[0-9A-F]{2}){1,4}$`), required. The bytes a passing check answers after 71 01 and its routine, 1 to 4 in hex pairs.
 - `dfi` (Data format): [hexByte](plugin-manifest.md#hexbyte). The downloads' data format identifier, two hex digits; 00 when left out.
 - `overwrite_safe`: boolean. Whether a sector may be written again without its erase (false when left out).

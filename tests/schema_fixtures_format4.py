@@ -45,7 +45,7 @@ PACKEDF4 = {
         {"id": "dump-cal", "kind": "dump", "title": "Calibration", "level": "01",
          "regions": ["cal"], "method": "read", "chunk": 1024},
         {"id": "flash-all", "kind": "flash", "title": "Flash", "level": "01",
-         "ident": [{"did": "F190", "role": "hardware"}], "flash": {"pass": "00"},
+         "ident": [{"did": "F190", "role": "hardware"}], "flash": {"check": "FF01", "pass": "00"},
          "regions": ["cal", "app"]},
         {"id": "read-app", "kind": "kernel_read", "title": "App", "level": "01",
          "ident": [{"did": "F190", "role": "hardware"}],

@@ -97,7 +97,7 @@ struct Package {
                memory +
                R"(], "operations": [{"id": "flash-all", "kind": "flash", )"
                R"("title": "Flash", "level": "01", "ident": [{"did": )"
-               R"("D220", "role": "hardware"}], "flash": {"pass": "00"}, )"
+               R"("D220", "role": "hardware"}], "flash": {"check": "FF01", "pass": "00"}, )"
                R"("regions": )" +
                regions +
                R"(}, {"id": "read-all", "kind": "dump", "title": "Read", )"

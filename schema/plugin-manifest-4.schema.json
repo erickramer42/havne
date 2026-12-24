@@ -571,7 +571,7 @@
       "title": "Flash",
       "description": "A flash's routines: each region is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors are the plan's regions, the boot ranges the map's; core refuses any erase or transfer outside them.",
       "type": "object",
-      "required": ["pass"],
+      "required": ["check", "pass"],
       "properties": {
         "erase": {
           "title": "Erase",
@@ -581,7 +581,7 @@
         },
         "check": {
           "title": "Check",
-          "description": "The check routine's id, four hex digits, not a map's erase routine; FF01 when left out.",
+          "description": "The check routine's id, four hex digits, not a map's erase routine; required, with no default (ADR-0085).",
           "type": "string",
           "pattern": "^[0-9A-F]{4}$"
         },

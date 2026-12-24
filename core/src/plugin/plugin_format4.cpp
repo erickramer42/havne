@@ -175,15 +175,19 @@ void read_flash4(const Value& v, plan& out, spec& s)
     only_keys(v, {"erase", "check", "pass", "dfi", "overwrite_safe"},
               "a format 4 flash");
     out.writes.erase = 0xFF00;
-    out.writes.check = 0xFF01;
     if (const Value* erase = v.find("erase")) {
         out.writes.erase =
             static_cast<uint16_t>(hex_of(*erase, 2, 2, "the flash's erase"));
     }
-    if (const Value* check = v.find("check")) {
-        out.writes.check =
-            static_cast<uint16_t>(hex_of(*check, 2, 2, "the flash's check"));
+    const Value* check = v.find("check");
+    if (check == nullptr) {
+        refuse(v,
+               "the flash declares its check routine and has no default: add "
+               "\"check\", four hex digits, the routine that answers the "
+               "pass bytes");
     }
+    out.writes.check =
+        static_cast<uint16_t>(hex_of(*check, 2, 2, "the flash's check"));
     const Value& pass = required(v, "pass", "the flash");
     const uint64_t bytes =
         hex_of(pass, 1, ECUIO_PLUGIN_PASS_MAX, "the flash's pass");
