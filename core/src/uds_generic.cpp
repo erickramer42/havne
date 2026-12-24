@@ -402,6 +402,20 @@ bool ecuio_uds_tx_for_rx(uint32_t rx, uint32_t* out_tx)
     return false;
 }
 
+uint32_t ecuio_uds_rx_candidates(uint32_t tx, uint32_t* out)
+{
+    if (tx >= 1 && tx <= 0x7F7u) {
+        out[0] = tx + 8;
+        out[1] = tx + 1;
+        return 2;
+    }
+    if (tx > 0x7FFu && (tx >> 16) == 0x18DAu) {
+        out[0] = 0x18DA0000u | ((tx & 0xFFu) << 8) | ((tx >> 8) & 0xFFu);
+        return 1;
+    }
+    return 0;
+}
+
 bool ecuio_uds_query_has_did(const ecuio_uri_query& query)
 {
     for (size_t i = 0; i < query.count; ++i) {

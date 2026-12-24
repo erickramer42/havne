@@ -1,0 +1,2 @@
+### Added
+- `uds-generic` core can now list the response IDs the common conventions give a request ID (request + 8, + 1 on some ECUs, 29-bit `18DAxxF1` answered on `18DAF1xx`); the URI and the probe that confirms a pair follow.

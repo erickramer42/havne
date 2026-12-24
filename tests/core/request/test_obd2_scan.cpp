@@ -184,6 +184,20 @@ uint32_t derived_requests(const ecuio_uds_session& u)
 }
 } // namespace
 
+TEST(UdsGenericTest, ResponseCandidatesFollowTheCommonConventions)
+{
+    uint32_t c[ECUIO_UDS_RX_CANDIDATES] = {};
+    ASSERT_EQ(2u, ecuio_uds_rx_candidates(0x7E0, c));
+    EXPECT_EQ(0x7E8u, c[0]);
+    EXPECT_EQ(0x7E1u, c[1]);
+    ASSERT_EQ(1u, ecuio_uds_rx_candidates(0x18DA10F1u, c));
+    EXPECT_EQ(0x18DAF110u, c[0]);
+    EXPECT_EQ(2u, ecuio_uds_rx_candidates(0x7F7, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0x7F8, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0x18DB33F1u, c));
+}
+
 TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
 {
     {
