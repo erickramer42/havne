@@ -372,12 +372,30 @@ ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
                       "module: a journal the car's VIN can't place is "
                       "recovered only on a match");
     }
-    return by == recovery_by::other
+    return by == recovery_by::other && o.candidate != UINT32_MAX
                ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
                         "a journal the car's VIN can't place is recovered "
                         "only with its own image or the restore file it "
                         "names")
                : ECUIO_OK;
+}
+
+bool session_ran_past(const ecuio_session* s, uint32_t c,
+                      const std::string& folder, const journal_head& h)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    if (c >= ECUIO_MAX_CHANNELS) {
+        return false;
+    }
+    for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+        if (slot.key.empty() && slot.past_floor.utc != 0 &&
+            slot.past_floor.utc == h.utc &&
+            slot.past_floor.recoveries == h.recoveries &&
+            slot.run_folder == folder) {
+            return true;
+        }
+    }
+    return false;
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
@@ -393,23 +411,33 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
-bool journal_unfinished_under(const session_run& o, const plan& p,
-                              const std::string& folder, const std::string& key)
+bool journal_since_under(const session_run& o, const plan& p,
+                         const std::string& folder, const std::string& key,
+                         int64_t utc)
 {
-    return key != o.journal_key &&
-           journal_judge(folder, p.rx_id, key).found ==
-               journal_found::unfinished;
+    return key != o.journal_key && journal_since(folder, p.rx_id, key, utc);
 }
 
-bool other_journal_open(const session_run& o, const plan& p,
-                        const std::string& folder)
+bool other_journal_since(const session_run& o, const plan& p,
+                         const std::string& folder, int64_t utc)
 {
     for (const std::string& k : journal_keys(folder, p.rx_id)) {
-        if (journal_unfinished_under(o, p, folder, k)) {
+        if (journal_since_under(o, p, folder, k, utc)) {
             return true;
         }
     }
-    return journal_unfinished_under(o, p, folder, std::string());
+    return journal_since_under(o, p, folder, std::string(), utc);
+}
+
+/* trap: every sector written yet writing: the check after them failed */
+uint32_t resume_from(const session_run& o, const plan& p,
+                     const std::string& folder, const journal_record& j,
+                     bool placed)
+{
+    const bool on = p.writes.overwrite_safe && placed &&
+                    j.mark.written < j.head.sectors.size() &&
+                    !other_journal_since(o, p, folder, j.head.utc);
+    return on ? j.mark.written : 0;
 }
 
 } // namespace
@@ -450,6 +478,11 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
              ? journal_file_open(s, p, folder, j.head, &o.src)
              : st;
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
+    const bool placed = !o.unplaced && (!o.journal_key.empty() ||
+                                        session_ran_past(s, o.candidate_channel,
+                                                         folder, j.head));
+    o.unplaced = o.unplaced || (reflash == nullptr && !placed &&
+                                car_vin_of(s).state == vin_state::in);
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
     o.before_operation = plan_of(s, j.head);
     const recovery_by by = o.reflash_other ? recovery_by::other
@@ -475,9 +508,7 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     ++j.head.recoveries;
     uint32_t from = 0;
     if (by == recovery_by::same) {
-        from = p.writes.overwrite_safe && !other_journal_open(o, p, folder)
-                   ? j.mark.written
-                   : 0;
+        from = resume_from(o, p, folder, j, placed);
         if (o.restore) {
             journal_names_source(o, j.head);
         }

@@ -483,11 +483,10 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
               std::string::npos);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "the unread VIN's, offered once the car's own is recovered";
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "another session's, with no pin to place it on this car";
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
-    EXPECT_EQ(journal_file(b), "") << "the later write, placed after the car's";
+    EXPECT_NE(journal_file(b), "") << "left where it was";
     EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"done\""),
               std::string::npos);
 }
@@ -503,33 +502,79 @@ CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
     ecuio_operation::journal_record unnamed = record_after(silent(), f);
     unnamed.mark.written = 1;
     unnamed.mark.erased = 2;
+    ecuio_operation::journal_mark done = unnamed.mark;
+    done.state = ecuio_operation::journal_state::done;
+    done.written = 2;
+    done.ended = unnamed.head.utc + 1;
+    ecuio_operation::journal_head earlier = unnamed.head;
+    earlier.utc = own.head.utc - 60;
+    ecuio_operation::journal_head later = unnamed.head;
+    later.utc = own.head.utc + 60;
+    const std::string unread = R"({"havne_journal": 1, "state": "writing"})";
     const struct {
         const char* what;
-        bool beside;
+        std::string beside;
         const char* vin;
+        uint32_t sectors;
     } rows[] = {
-        {"alone", false, kCarA},
-        {"beside the unread VIN's", true, kCarA},
-        {"the unread VIN's beside a candidate's", true, nullptr},
+        {"alone", "", kCarA, 1},
+        {"beside the unread VIN's",
+         ecuio_operation::journal_text(unnamed.head, unnamed.mark), kCarA, 2},
+        {"beside a whole write begun after it",
+         ecuio_operation::journal_text(later, done), kCarA, 2},
+        {"beside a whole write begun before it",
+         ecuio_operation::journal_text(earlier, done), kCarA, 1},
+        {"beside one that doesn't read", unread, kCarA, 2},
+        {"the unread VIN's beside a candidate's",
+         ecuio_operation::journal_text(own.head, own.mark), nullptr, 2},
+        {"the unread VIN's another session made", "", nullptr, 2},
     };
     for (const auto& row : rows) {
         SCOPED_TRACE(row.what);
         Bench b;
         b.journals = true;
-        const ecuio_operation::journal_record& recovered =
-            row.vin != nullptr ? own : unnamed;
-        const ecuio_operation::journal_record& other =
-            row.vin != nullptr ? unnamed : own;
-        if (row.beside) {
-            put_journal(b, other.head, other.mark);
+        const bool car = row.vin != nullptr;
+        if (!row.beside.empty()) {
+            put_journal(b, row.beside, car ? std::string() : kCarA);
         }
-        ASSERT_NO_FATAL_FAILURE(reconnect(b, recovered, 1, {}, f));
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, car ? own : unnamed, 1, {}, f));
         ASSERT_NO_FATAL_FAILURE(
             identified(b, row.vin, ECUIO_IDENTITY_UNANSWERED));
-        const CarLink car(b);
+        const CarLink link(b);
         ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(b.state().sectors, row.beside ? 2u : 1u);
+        EXPECT_EQ(b.state().sectors, row.sectors);
         EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    }
+}
+
+CASE_ROW(unplaced, a_read_vin_recovers_the_unread_vins_journal_by_its_pin,
+         no_fixture)
+{
+    Flash f = pinned_flash();
+    f.flash_extra = R"(, "overwrite_safe": true)";
+    ecuio_operation::journal_record unnamed = record_after(silent(), f);
+    ASSERT_EQ(unnamed.mark.ident_count, 1u);
+    unnamed.mark.written = 1;
+    unnamed.mark.erased = 2;
+    for (const bool same : {true, false}) {
+        SCOPED_TRACE(same ? "its pin answered" : "no pin answered");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            reconnect(b, unnamed, 1,
+                      same ? boot_answers() : ecuio_sim_flash_faults{}, f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        const CarLink car(b);
+        const size_t from = b.sent.size();
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        if (!same) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+            EXPECT_FALSE(erased_after(b, from));
+            continue;
+        }
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+        EXPECT_EQ(count_routine(b, 0xFF00), 2u)
+            << "every sector, from the first";
     }
 }
 

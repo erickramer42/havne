@@ -60,9 +60,11 @@ inline const step* verify_step_for(const std::vector<plan>& ops,
 
 inline void verify_plan(flash_verify& v, const std::vector<plan>& ops,
                         const plan& flash, const sector* sectors,
-                        const uint8_t* const* images, uint32_t n)
+                        const uint8_t* const* images, uint32_t n,
+                        uint32_t written_before = 0)
 {
     v = flash_verify{};
+    v.written = written_before;
     for (uint32_t i = 0; i < n; ++i) {
         const step* home = nullptr;
         for (const step& s : flash.steps) {
@@ -71,10 +73,10 @@ inline void verify_plan(flash_verify& v, const std::vector<plan>& ops,
                 home = &s;
             }
         }
+        ++v.written;
         if (home == nullptr || home->dfi != 0) {
             continue;
         }
-        ++v.written;
         const step* how =
             verify_step_for(ops, flash, sectors[i].address, sectors[i].bytes);
         if (how != nullptr) {
