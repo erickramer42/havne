@@ -26,8 +26,8 @@ vcvars="$vs/VC/Auxiliary/Build/$bat"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '@call "%s" >nul 2>&1\r\n@if errorlevel 1 exit /b 1\r\n@set\r\n@echo HAVNE_MSVC_ENV_DONE\r\n' "$(cygpath -w "$vcvars")" > "$tmp/env.bat"
-cmd //c set | tr -d '\r' | sort > "$tmp/before"
-cmd //c "$(cygpath -w "$tmp/env.bat")" | tr -d '\r' | sort > "$tmp/after" \
+MSYS_NO_PATHCONV=1 cmd /c set | tr -d '\r' | sort > "$tmp/before"
+MSYS_NO_PATHCONV=1 cmd /c "$(cygpath -w "$tmp/env.bat")" | tr -d '\r' | sort > "$tmp/after" \
     || { echo "msvc_env: $bat failed" >&2; exit 1; }
 grep -qx HAVNE_MSVC_ENV_DONE "$tmp/after" || { echo "msvc_env: $bat failed" >&2; exit 1; }
 
