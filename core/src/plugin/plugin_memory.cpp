@@ -3,6 +3,7 @@
 #include "plugin_operation_read.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -113,6 +114,13 @@ void read_window(const Value& v, memory_map& m)
     }
 }
 
+bool inside_window(const memory_map& m, uint64_t address, size_t bytes)
+{
+    return address >= m.window_address &&
+           address - m.window_address < m.window_bytes &&
+           bytes <= m.window_bytes - (address - m.window_address);
+}
+
 void read_mark(const Value& v, memory_map& m)
 {
     expect(v, Type::object, "a file mark");
@@ -134,6 +142,13 @@ void read_mark(const Value& v, memory_map& m)
                                            n) == nullptr) {
             refuse(one, "a file mark's value lies outside every flash range "
                         "of its map");
+        }
+        if (m.has_window && !inside_window(m, mark.address, n)) {
+            char at[12];
+            std::snprintf(at, sizeof at, "%08llX",
+                          static_cast<unsigned long long>(mark.address));
+            refuse(one, std::string("the file mark at ") + at +
+                            " has a value outside the map's file window");
         }
         mark.values.emplace_back(bytes, bytes + n);
     }
