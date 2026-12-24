@@ -1,6 +1,6 @@
 ### Fixed
 
 - Recovery: after a failed check or read-back, a recovery of an overwrite-safe plan writes every sector again instead of running the check alone and ending RECOVERED over the bad bytes.
-- Recovery: a module's journal that a later whole write made stale, or one beside another that doesn't read, is recovered by writing every sector, never by going on from its written ones.
-- Recovery: on a session that read the car's VIN, a journal of an unread VIN that another session made is recovered only where the bootloader answers one of its pinned ids. Such a journal, VIN read or not, writes every sector.
+- Recovery: an overwrite-safe plan's journal that a later whole write made stale, or one beside another that doesn't read, is recovered by writing every sector, never by going on from its written ones.
+- Recovery: on a session that read the car's VIN, an overwrite-safe plan's journal of an unread VIN that another session made is recovered only where the bootloader answers one of its pinned ids. Such a journal, VIN read or not, writes every sector.
 - Flash: `read_back` (`ECUIO_OPERATION_CHECK_READ_BACK`) rises only when every sector was read back, not after a recovery that went on from its written sectors or a write with packed data.

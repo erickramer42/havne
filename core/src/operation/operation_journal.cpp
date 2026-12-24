@@ -600,7 +600,8 @@ bool journal_since(const std::string& folder, uint32_t rx,
     return got == record_got::unread ||
            (got == record_got::read &&
             (r.mark.state == journal_state::writing ||
-             (r.mark.state == journal_state::done && r.head.utc >= utc)));
+             (r.mark.state == journal_state::done &&
+              (r.mark.ended == 0 || r.mark.ended >= utc))));
 }
 
 bool journal_read_any(const std::string& bytes, uint32_t rx,

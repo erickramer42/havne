@@ -273,7 +273,7 @@ a doubt writes every sector from the first, never skips one. Four rules close th
 journal that names every sector written ended at its check or its read-back, which didn't pass (CHECK_FAILED, or
 RECOVERY_NEEDED on a differing or unread byte), so a same-image recovery writes every sector again; it wrote none and
 ran the check alone, and a read-back of no sector ended RECOVERED over the differing bytes. Another of the module's
-journals that doesn't read, or says `done` for a run begun at or after this journal's start, is a doubt as an
+journals that doesn't read, or says `done` for a run that ended at or after this journal's start (or names no end), is a doubt as an
 unfinished one is (the 2026-12-20 note's): a whole write under the unread VIN's name after a car's journal stopped left
 that journal stale, and going on from its written sectors put two images on the module. On a session that read the
 car's VIN, a journal of an unread VIN that another session made (the session that ran it past its floor knows it, as
@@ -283,7 +283,8 @@ before: a link that reads no VIN can't tell one car from another, so a pin asked
 link (a bench, `identify=0`, a car no module answers `09 02` on) out of recovering in its next session, whatever car
 it is. Every journal of an unread VIN another session made, and a candidate's, writes every sector. A flash over one
 still runs as its recovery and writes every sector, held to the journal's pins where the module answers them, so
-another car's journal still refuses no flash. `ECUIO_OPERATION_CHECK_READ_BACK` rises only where every sector the module needs was read back
+another car's journal still refuses no flash. A plan without `overwrite_safe` keeps its recovery rules. For every
+plan, `ECUIO_OPERATION_CHECK_READ_BACK` rises only where every sector the module needs was read back
 equal: not after a recovery that went on from the written sectors (those were not read again), nor where a step's data
 isn't plain (`dfi` not 00); it rose on the run's plain sectors alone. `FlashRecovery.tla` lets a block the module
 answers hold other bytes, which only the check tells, and proves `ResumeSkipsNoCheckedSector` (mutant

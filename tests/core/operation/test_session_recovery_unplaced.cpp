@@ -483,10 +483,11 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
               std::string::npos);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "the unread VIN's, offered once the car's own is recovered";
-    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
-        << "another session's, with no pin to place it on this car";
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
-    EXPECT_NE(journal_file(b), "") << "left where it was";
+    EXPECT_EQ(journal_file(b), "") << "the later write, placed after the car's";
     EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"done\""),
               std::string::npos);
 }
@@ -505,11 +506,12 @@ CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
     ecuio_operation::journal_mark done = unnamed.mark;
     done.state = ecuio_operation::journal_state::done;
     done.written = 2;
-    done.ended = unnamed.head.utc + 1;
     ecuio_operation::journal_head earlier = unnamed.head;
     earlier.utc = own.head.utc - 60;
-    ecuio_operation::journal_head later = unnamed.head;
-    later.utc = own.head.utc + 60;
+    ecuio_operation::journal_mark ended_after = done;
+    ended_after.ended = own.head.utc + 1;
+    ecuio_operation::journal_mark ended_before = done;
+    ended_before.ended = own.head.utc - 30;
     const std::string unread = R"({"havne_journal": 1, "state": "writing"})";
     const struct {
         const char* what;
@@ -520,10 +522,12 @@ CASE_ROW(unplaced, a_journal_beside_another_unfinished_one_is_written_whole,
         {"alone", "", kCarA, 1},
         {"beside the unread VIN's",
          ecuio_operation::journal_text(unnamed.head, unnamed.mark), kCarA, 2},
-        {"beside a whole write begun after it",
-         ecuio_operation::journal_text(later, done), kCarA, 2},
-        {"beside a whole write begun before it",
-         ecuio_operation::journal_text(earlier, done), kCarA, 1},
+        {"beside a whole write ended after it began",
+         ecuio_operation::journal_text(earlier, ended_after), kCarA, 2},
+        {"beside a whole write with no end second",
+         ecuio_operation::journal_text(earlier, done), kCarA, 2},
+        {"beside a whole write ended before it began",
+         ecuio_operation::journal_text(earlier, ended_before), kCarA, 1},
         {"beside one that doesn't read", unread, kCarA, 2},
         {"the unread VIN's beside a candidate's",
          ecuio_operation::journal_text(own.head, own.mark), nullptr, 2},

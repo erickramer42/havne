@@ -481,8 +481,9 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     const bool placed = !o.unplaced && (!o.journal_key.empty() ||
                                         session_ran_past(s, o.candidate_channel,
                                                          folder, j.head));
-    o.unplaced = o.unplaced || (reflash == nullptr && !placed &&
-                                car_vin_of(s).state == vin_state::in);
+    o.unplaced =
+        o.unplaced || (p.writes.overwrite_safe && reflash == nullptr &&
+                       !placed && car_vin_of(s).state == vin_state::in);
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
     o.before_operation = plan_of(s, j.head);
     const recovery_by by = o.reflash_other ? recovery_by::other
