@@ -10,6 +10,7 @@
 #include "recording_rows.h"
 #include "session.h"
 #include "sha256.h"
+#include "signal/signal_labels.h"
 #include "signal/signal_file_build.h"
 #include "status_guard.h"
 

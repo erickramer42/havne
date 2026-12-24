@@ -248,6 +248,15 @@ ecuio_status_t ecuio_session_get_unsupported_signals(
     uint32_t* count
 );
 
+// trap: a cap of 0 (buf NULL or not) only asks the length; too small a cap is INVALID_ARGUMENT
+ecuio_status_t ecuio_session_get_signal_label(
+    const ecuio_session_t* session,
+    uint16_t id,
+    char* buf,
+    uint32_t cap,
+    uint32_t* length
+);
+
 /*
  * The signals the session's focus leaves unasked (ADR-0056;
  * ecuio_session_set_focus): a def whose request the focus parks, and a
