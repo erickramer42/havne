@@ -388,6 +388,7 @@ void merger::settle_chains(const std::vector<size_t>& list)
         ecuio_sf::chain_depths(nodes);
     } catch (const ecuio_sf::chain_refused& r) {
         std::vector<std::string> names;
+        names.reserve(list.size());
         for (const size_t at : list) {
             names.push_back(items_[at].name);
         }

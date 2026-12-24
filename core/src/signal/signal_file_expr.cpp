@@ -189,6 +189,7 @@ struct checking {
     std::vector<std::string> own_names() const
     {
         std::vector<std::string> names;
+        names.reserve(scope.own.size());
         for (const own_signal& s : scope.own) {
             names.push_back(s.def != kNone ? f.defs[s.def].name
                                            : "the expression");

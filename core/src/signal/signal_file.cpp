@@ -171,6 +171,7 @@ std::vector<std::string> entry_chain(const std::vector<entry>& entries,
                                      size_t i)
 {
     std::vector<std::string> names;
+    names.reserve(entries.size());
     for (const entry& e : entries) {
         names.push_back(e.name);
     }
