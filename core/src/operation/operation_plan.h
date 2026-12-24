@@ -217,6 +217,14 @@ inline bool unpicked(const plan& p)
     return p.by_file && !p.has_map;
 }
 
+inline bool picked_by_size(const plan& p)
+{
+    return p.by_file && p.has_map && p.memory.marks.empty();
+}
+
+constexpr const char* kBySizeWords =
+    "picked by size: the map states no marks to check";
+
 inline std::string map_named(const plan& p)
 {
     return p.by_file ? p.memory.id : std::string();

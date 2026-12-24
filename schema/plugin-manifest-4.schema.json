@@ -9,7 +9,7 @@
   "properties": {
     "havne_plugin": {
       "title": "Format",
-      "description": "The manifest format's version, and the manifest's first key: 4 for this schema. A plugin names a core that reads it in requires.core (format 4: 0.9.3 or later).",
+      "description": "The manifest format's version, and the manifest's first key: 4 for this schema. A core that does not know format 4 refuses it as an unknown format, so requires.core can stay lower.",
       "const": 4
     },
     "id": { "$ref": "plugin-manifest.schema.json#/properties/id" },

@@ -490,9 +490,12 @@ int pick_map(const WriteArgs& a)
     }
     std::fprintf(stderr,
                  "havne-cli: the file is of memory map '%s': the flash writes "
-                 "%llu of its %llu bytes in %u sectors\n",
+                 "%llu of its %llu bytes in %u sectors%s\n",
                  k.map_id, static_cast<unsigned long long>(k.write_bytes),
-                 static_cast<unsigned long long>(k.file_bytes), k.sector_count);
+                 static_cast<unsigned long long>(k.file_bytes), k.sector_count,
+                 (k.flags & ECUIO_FLASH_PICK_BY_SIZE) != 0
+                     ? " (picked by size; the map states no marks to check)"
+                     : "");
     for (uint32_t i = 0; i < k.sector_count; ++i) {
         ecuio_plugin_operation_sector_t s{};
         s.struct_size = sizeof s;

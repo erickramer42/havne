@@ -89,7 +89,8 @@ TEST(PluginFormat4PickTest, TheMapWhoseMarksTheFileHoldsIsPicked)
     EXPECT_STREQ(a.pick.map_id, "map-a");
     EXPECT_EQ(a.pick.sector_count, 2u);
     EXPECT_EQ(a.pick.flags, ECUIO_FLASH_PICK_NO_READ_BACK)
-        << "a plugin lists no dump plan, so nothing reads the flash back";
+        << "a format 4 dump plan is lowered but not listed yet, so no listed "
+           "plan reads the flash back, whatever the manifest declares";
     EXPECT_EQ(a.pick.file_bytes, kWindow);
     EXPECT_EQ(a.pick.write_bytes, 8192u);
     ecuio_plugin_operation_sector_t s{};
@@ -194,6 +195,18 @@ TEST(PluginFormat4PickTest, AMapWithNoMarksIsNeverPickedBesideAMapThatHasThem)
     const Picked held = pick(plugin, window_file("AB"));
     ASSERT_EQ(held.status, ECUIO_OK) << held.words;
     EXPECT_EQ(held.pick.map, 1u);
+}
+
+TEST(PluginFormat4PickTest, AMapWithNoMarksIsPickedBySizeAndSaysSo)
+{
+    const conversation_test::Plugin plugin = load(unmarked(1));
+    ASSERT_NE(plugin, nullptr);
+    const Picked held = pick(plugin, window_file("ZZ"));
+    ASSERT_EQ(held.status, ECUIO_OK) << held.words;
+    EXPECT_NE(held.pick.flags & ECUIO_FLASH_PICK_BY_SIZE, 0u);
+    const Picked marked = pick(load(Package{}), window_file("AB"));
+    ASSERT_EQ(marked.status, ECUIO_OK) << marked.words;
+    EXPECT_EQ(marked.pick.flags & ECUIO_FLASH_PICK_BY_SIZE, 0u);
 }
 
 TEST(PluginFormat4PickTest,

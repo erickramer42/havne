@@ -1,7 +1,10 @@
 #include "../../../core/src/operation/operation_journal.h"
 #include "session_flash_map_support.h"
 
+#include "conversation_registry.h"
+
 #include <gtest/gtest.h>
+#include <ecuio/profile.h>
 
 #include <cstdint>
 #include <string>
@@ -79,6 +82,50 @@ TEST(SessionFlashMapTest,
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
     EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionFlashMapTest, AMapPickedBySizeAloneSaysSoWhereTheFlashEnds)
+{
+    Rig r;
+    arm(r.b);
+    Package p;
+    p.maps.resize(1);
+    p.maps[0].marks = " ";
+    ASSERT_NO_FATAL_FAILURE(bind(&r, p));
+    const Bytes file = window_file("ZZ");
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(std::string(v.words).find("picked by size"), std::string::npos)
+        << v.words;
+}
+
+TEST(SessionFlashMapTest, ARegisteredPluginsPartIsTheOneTheSessionFlashesFrom)
+{
+    Rig r;
+    arm(r.b);
+    Flash f = identified_flash();
+    ASSERT_NO_FATAL_FAILURE(r.b.start(flash_made(f)));
+    r.plugin = load(Package{});
+    ASSERT_NE(r.plugin, nullptr);
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(r.plugin.get(), 0, name, sizeof name),
+              ECUIO_OK);
+    const ecuio_signal_set_t* set = nullptr;
+    ASSERT_EQ(ecuio_profile_lookup(name, &set), ECUIO_OK);
+    r.b.s->conversation = ecuio_conversation_of(set);
+    ASSERT_NE(r.b.s->conversation, nullptr);
+    const Bytes file = window_file("AB");
+    const std::string path = raw_of(r.b, file);
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
 }
 
 TEST(SessionFlashMapTest, AFileOfOneMapOnAModuleOfAnotherSendsNoErase)

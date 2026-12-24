@@ -10,7 +10,7 @@ From `schema/plugin-manifest-4.schema.json`.
 
 A Havne plugin's manifest of format 4 (ADR-0077): one module family and one protocol, in a folder's manifest.json or a packed plugin. The manifest states the family's memory maps, the security levels its key module computes a key for, and plans that name regions of the maps; core derives each request, as ISO 14229-1 gives it, and lowers a plan for each map. Formats 1 to 3 keep their own schema, plugin-manifest.schema.json, whose definitions this one refers to by name. A folder's data files take that schema's #/$defs/dataFile. The loader refuses a "$schema" key, as it refuses every key it doesn't know.
 
-- `havne_plugin` (Format): always `4`, required. The manifest format's version, and the manifest's first key: 4 for this schema. A plugin names a core that reads it in requires.core (format 4: 0.9.3 or later).
+- `havne_plugin` (Format): always `4`, required. The manifest format's version, and the manifest's first key: 4 for this schema. A core that does not know format 4 refuses it as an unknown format, so requires.core can stay lower.
 - `id`: as in [formats 1 to 3](plugin-manifest.md), required
 - `name`: as in [formats 1 to 3](plugin-manifest.md), required
 - `version`: [version](plugin-manifest.md#version), required. The plugin's own version, X.Y.Z: each 0 to 65535 with no leading zero, 15 characters at most.
