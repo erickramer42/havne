@@ -4,6 +4,7 @@ and is called likely in its bootloader; the whole car answers its reads;
 the shared text holds no VIN; a plugin's expected module the car lacks is
 named as a gap."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ TIMEOUT_S = 180
 
 EXPECTING_PLUGIN = {
     "havne_plugin": 1, "id": "gaps", "name": "Gaps", "version": "1.0.0",
-    "requires": {"core": "0.9.0"}, "source": {"name": "t"},
+    "requires": {"core": "0.10.0"}, "source": {"name": "t"},
     "tiers": ["data"],
     "ecus": [{"id": "pcm", "rx": "7E8"}, {"id": "ghost", "rx": "7EA"}],
     "expected": ["pcm", "ghost"],
@@ -30,12 +31,22 @@ EXPECTING_PLUGIN = {
                      "field": {"byte": 0}}]}}}
 
 
-def run(cli, sim_uri, *args, uri=""):
+NO_JOURNAL = ("havne-cli: no flash journal was checked: the settings "
+              "folder has no backups folder")
+
+
+def this_core(cli):
+    p = subprocess.run([cli, "--version"], capture_output=True,
+                       timeout=TIMEOUT_S)
+    return p.stdout.decode("utf-8").split()[1].split("-")[0]
+
+
+def run(cli, sim_uri, *args, uri="", env=None):
     sim = Emulator(cli, sim_uri, TIMEOUT_S)
     try:
         p = subprocess.run(
             [cli, "triage", f"elm327://127.0.0.1:{sim.port}{uri}", *args],
-            capture_output=True, timeout=TIMEOUT_S)
+            capture_output=True, timeout=TIMEOUT_S, env=env)
     finally:
         sim.end()
     return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
@@ -73,6 +84,9 @@ def main():
         failed += 1
     else:
         print("ok    text: no VIN")
+    core = this_core(cli)
+    if tuple(map(int, core.split("."))) < (0, 10, 0):
+        EXPECTING_PLUGIN["requires"]["core"] = core
     with tempfile.TemporaryDirectory() as tmp:
         pkg = Path(tmp) / "gaps.havne-plugin.json"
         pkg.write_text(json.dumps(EXPECTING_PLUGIN), "utf-8")
@@ -80,7 +94,7 @@ def main():
         code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
                              "--timeout", "5", uri=uri)
         gaps = [json.loads(l) for l in out.splitlines()
-                if '"triage-gap"' in l]
+                if '"triage_gap"' in l]
         if code != 0 or [g["words"] for g in gaps] != \
                 ["expected at 0x7EA, silent"]:
             print(f"FAIL  gap: exit {code}, {out}, {err}")
@@ -99,7 +113,7 @@ def main():
         sessions = [json.loads(l) for l in out.splitlines()
                     if '"type":"session"' in l]
         if code != 0 or [s["profile"] for s in sessions] != \
-                ["plugin.gaps.base"] or '"triage-gap"' not in out:
+                ["plugin.gaps.base"] or '"triage_gap"' not in out:
             print(f"FAIL  one variant, no profile=: exit {code}, {out}, {err}")
             failed += 1
         else:
@@ -110,11 +124,15 @@ def main():
         declaring["publisher"] = {"name": "n", "contact": "c",
                                   "license": "MIT", "terms": "t"}
         pkg.write_text(json.dumps(declaring), "utf-8")
+        settings = Path(tmp) / "settings"
+        settings.mkdir()
         code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
-                             "--timeout", "5", uri=uri)
+                             "--timeout", "5", uri=uri,
+                             env=dict(os.environ,
+                                      HAVNE_SETTINGS_DIR=str(settings)))
         engine = engine_of(out)
         live = "havne-cli: module ghost: expected at 0x7EA, silent"
-        if code != 0 or live not in err.splitlines() or \
+        if code != 0 or err.splitlines() != [NO_JOURNAL, live] or \
                 engine.get("state") != "answering" or engine.get("reasons"):
             print(f"FAIL  declared session: exit {code}, {out}, {err}")
             failed += 1

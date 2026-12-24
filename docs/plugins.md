@@ -74,7 +74,7 @@ the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is
 A plugin for one kind of vehicle may list the modules that vehicle should have, as `"expected": ["pcm", "tcm"]`:
 1 to 32 of the manifest's module ids, each once (a core older than 0.10.0 refuses the key). Havne asks nothing
 for the list. `havne-cli triage <uri> --plugin <package>` (the URI's `profile=` names one of the plugin's variants)
-writes a `triage-gap` line for each expected module that isn't asked in the session or doesn't answer, in words
+writes a `triage_gap` line for each expected module that isn't asked in the session or doesn't answer, in words
 such as "expected at 0x7E9, silent", and with `--text` a line for each in the shared text.
 
 A session whose plugin lists expected modules says the same live: `ecuio_session_expected_count` and

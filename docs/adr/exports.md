@@ -122,7 +122,7 @@ is beyond any read.
 id, the modules a vehicle of the plugin's kind should have (core 0.10.0; an older core refuses the key; the
 getters are `ecuio_plugin_expected_count` and `ecuio_plugin_expected`). Core asks nothing for the list:
 `havne-cli triage --plugin <package>` names each expected module the session doesn't ask or that doesn't answer
-as a `triage-gap` line ("expected at 0x7E9, silent"), and `--text` adds a line for each. The app's own display
+as a `triage_gap` line ("expected at 0x7E9, silent"), and `--text` adds a line for each. The app's own display
 of the gaps and a vehicle manifest apart from the plugin's are not part of this note.
 
 ## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics

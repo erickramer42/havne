@@ -414,22 +414,9 @@ struct TriageExpected {
 struct TriageGap {
     std::string id;
     uint32_t rx_id = 0;
-    const char* state = "silent";
+    const char* state = "not_answering";
+    const char* words = "silent";
 };
-
-inline const char* triage_gap_state(TriageState s)
-{
-    switch (s) {
-    case TriageState::bootloader:
-        return "in its bootloader";
-    case TriageState::refusing:
-        return "refusing every read";
-    case TriageState::unprobed:
-        return "not probed";
-    default:
-        return "silent";
-    }
-}
 
 inline std::vector<TriageGap>
 triage_gaps(const std::vector<TriageExpected>& expected,
@@ -443,12 +430,14 @@ triage_gaps(const std::vector<TriageExpected>& expected,
             found = m.rx_id == e.rx_id ? &m : found;
         }
         if (found == nullptr) {
-            gaps.push_back({e.id, e.rx_id, "not asked"});
+            gaps.push_back({e.id, e.rx_id, "not_asked", "not asked"});
             continue;
         }
         const TriageState s = triage_judge(*found, lost).state;
-        if (s != TriageState::answering) {
-            gaps.push_back({e.id, e.rx_id, triage_gap_state(s)});
+        if (s == TriageState::silent) {
+            gaps.push_back({e.id, e.rx_id, triage_state_word(s), "silent"});
+        } else if (s == TriageState::unprobed) {
+            gaps.push_back({e.id, e.rx_id, triage_state_word(s), "not probed"});
         }
     }
     return gaps;
@@ -456,7 +445,7 @@ triage_gaps(const std::vector<TriageExpected>& expected,
 
 inline std::string triage_gap_words(const TriageGap& g)
 {
-    return "expected at " + triage_hex(g.rx_id) + ", " + g.state;
+    return "expected at " + triage_hex(g.rx_id) + ", " + g.words;
 }
 
 inline std::string triage_gaps_text(const std::vector<TriageGap>& gaps)
@@ -470,7 +459,7 @@ inline std::string triage_gaps_text(const std::vector<TriageGap>& gaps)
 
 inline void triage_gap_line(Line& l, const TriageGap& g)
 {
-    l.raw("{\"type\":\"triage-gap\"");
+    l.raw("{\"type\":\"triage_gap\"");
     l.key("ecu");
     l.string(g.id.c_str(), SIZE_MAX);
     l.key("rx");
