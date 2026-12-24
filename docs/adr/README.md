@@ -90,6 +90,7 @@ Session recordings, the shared writer and reader, the session clock, reply timin
 - Reply timing per request (0042)
 - Recordings in core (0049)
 - One store (0064)
+- Session-time signal labels (0083)
 
 ## [releases](releases.md)
 
