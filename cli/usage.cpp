@@ -402,8 +402,9 @@ void usage_monitors(FILE* to)
         "         (partial) or tests were left out (truncated). --ecu names\n"
         "         the module (the first unless given); --timeout is seconds\n"
         "         (30). A read is many requests, so it is asked for and never\n"
-        "         part of the connect. Reads only. Exit 1 unless the read\n"
-        "         ran through.\n");
+        "         part of the connect. Reads only. No module at the --ecu\n"
+        "         ID is exit 2, a read the core refuses is exit 3, and any\n"
+        "         other read that did not run through is exit 1.\n");
 }
 
 std::string usage_text()

@@ -255,8 +255,9 @@ monitors reads a module's on-board monitor results (SAE J1979
          (partial) or tests were left out (truncated). --ecu names
          the module (the first unless given); --timeout is seconds
          (30). A read is many requests, so it is asked for and never
-         part of the connect. Reads only. Exit 1 unless the read
-         ran through.
+         part of the connect. Reads only. No module at the --ecu
+         ID is exit 2, a read the core refuses is exit 3, and any
+         other read that did not run through is exit 1.
 ```
 
 ## dump

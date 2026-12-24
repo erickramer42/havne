@@ -1,6 +1,7 @@
 #include "test_obd2_support.h"
 #include "../../test_paths.h"
 #include "../../../core/src/monitors.h"
+#include "../../../core/src/request/request_monitor_read.h"
 #include "../../../core/src/request/request_talk.h"
 
 #include <iterator>
@@ -241,4 +242,88 @@ TEST(MonitorReadTest, TheMockListsFourMonitorsAndOneTestFailsItsLimits)
     EXPECT_EQ(ecuio_session_read_monitors(s, 9, nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_session_destroy(s);
+}
+
+TEST(MonitorReadTest, TheSimulatedEcuAnswersTheBitmapsATestAndBothRefusals)
+{
+    ecuio_sim_ecu e;
+    EXPECT_EQ(ask(e, {0x06, 0x00}),
+              (std::vector<uint8_t>{0x46, 0x00, 0x80, 0x00, 0x00, 0x01}));
+    EXPECT_EQ(ask(e, {0x06, 0x20}),
+              (std::vector<uint8_t>{0x46, 0x20, 0x80, 0x00, 0x00, 0x81}));
+    EXPECT_EQ(ask(e, {0x06, 0x21}),
+              (std::vector<uint8_t>{0x46, 0x21, 0x01, 0x2F, 0x13, 0x88, 0x00,
+                                    0x00, 0x0B, 0xB8}));
+    EXPECT_EQ(ask(e, {0x06, 0x05}), (std::vector<uint8_t>{0x7F, 0x06, 0x31}));
+    EXPECT_EQ(ask(e, {0x06, 0x21, 0x00}),
+              (std::vector<uint8_t>{0x7F, 0x06, 0x13}));
+}
+
+TEST(MonitorReadTest, OnlyTheMonitorsOwnTalkIsSettledOrKept)
+{
+    const auto s = std::make_unique<ecuio_session_t>();
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot& m = s->monitors;
+    m.running = true;
+    m.out.store(true);
+    ecuio_engine_talk_state& t = e.chans[0].talk;
+    t.kind = ecuio_talk_kind::plain;
+    t.len = 2;
+    t.pdu[0] = 0x06;
+    t.pdu[1] = 0x00;
+    t.result.end = ecuio_talk_end::answered;
+
+    const uint8_t frame[] = {0x46, 0x00, 0x80, 0x00, 0x00, 0x01};
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame, sizeof frame);
+    EXPECT_FALSE(m.kept);
+    ecuio_monitor_settle(m, &e);
+    EXPECT_EQ(m.report.state, ECUIO_MONITOR_READ_DONE);
+    EXPECT_EQ(m.report.outcome, ECUIO_MONITOR_UNSENT);
+    EXPECT_EQ(t.result.end, ecuio_talk_end::answered);
+
+    m.running = true;
+    m.out.store(true);
+    m.report.state = ECUIO_MONITOR_READ_WAITING;
+    t.kind = ecuio_talk_kind::monitors;
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame, sizeof frame);
+    EXPECT_TRUE(m.kept);
+    ecuio_monitor_settle(m, &e);
+    EXPECT_TRUE(m.running);
+    EXPECT_EQ(m.walk.count, 1u);
+    EXPECT_EQ(t.result.end, ecuio_talk_end::none);
+}
+
+TEST(MonitorReadTest, AReplyPastTheRoomKeepsTheWholeRecordsThatFit)
+{
+    const auto s = std::make_unique<ecuio_session_t>();
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot& m = s->monitors;
+    m.running = true;
+    m.walk.listing = false;
+    m.walk.count = 1;
+    m.walk.mids[0] = 0x21;
+    m.out.store(true);
+    ecuio_engine_talk_state& t = e.chans[0].talk;
+    t.kind = ecuio_talk_kind::monitors;
+    t.len = 2;
+    t.pdu[0] = 0x06;
+    t.pdu[1] = 0x21;
+    t.result.end = ecuio_talk_end::answered;
+
+    std::vector<uint8_t> frame(1 + 9 * 60, 0);
+    frame[0] = 0x46;
+    for (size_t at = 1; at < frame.size(); at += 9) {
+        frame[at] = 0x21;
+    }
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame.data(),
+                             static_cast<uint32_t>(frame.size()));
+    EXPECT_TRUE(m.kept);
+    EXPECT_EQ(m.reply_len, 1u + 9u * 56u);
+    EXPECT_NE(m.report.flags & ECUIO_MONITORS_TRUNCATED, 0u);
+    ecuio_monitor_settle(m, &e);
+    EXPECT_EQ(m.report.mids_read, 1u);
+    EXPECT_EQ(m.report.count, 56u);
+    EXPECT_EQ(m.report.flags & ECUIO_MONITORS_PARTIAL, 0u);
 }

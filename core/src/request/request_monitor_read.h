@@ -33,12 +33,22 @@ inline uint8_t ecuio_monitor_outcome_of(ecuio_talk_end end)
     }
 }
 
+inline bool ecuio_monitor_owns(const ecuio_monitor_slot& m,
+                               const ecuio_engine_talk_state& t)
+{
+    uint8_t request[2];
+    ecuio_monitors::request_of(m.walk, request);
+    return t.kind == ecuio_talk_kind::monitors && t.len == 2 &&
+           t.pdu[0] == request[0] && t.pdu[1] == request[1];
+}
+
 inline void ecuio_monitor_settle(ecuio_monitor_slot& m, ecuio_request_engine* e)
 {
     ecuio_engine_talk_state& t = e->chans[m.channel].talk;
     ecuio_talk_result res;
-    if (!ecuio_engine_talk_take(t, &res)) {
-        if (t.offered || t.out) {
+    const bool own = ecuio_monitor_owns(m, t);
+    if (!own || !ecuio_engine_talk_take(t, &res)) {
+        if (own && (t.offered || t.out)) {
             return;
         }
         res.end = ecuio_talk_end::unsent;
@@ -143,15 +153,22 @@ inline void ecuio_monitor_read_frame(ecuio_session_t* s,
     if (!m.out.load() || m.kept || c != m.channel || c >= e->chan_count) {
         return;
     }
-    const ecuio_talk_end end = e->chans[c].talk.result.end;
-    if (end != ecuio_talk_end::answered && end != ecuio_talk_end::refused) {
+    const ecuio_engine_talk_state& t = e->chans[c].talk;
+    if (!ecuio_monitor_owns(m, t) ||
+        (t.result.end != ecuio_talk_end::answered &&
+         t.result.end != ecuio_talk_end::refused)) {
         return;
     }
+    m.reply_len = 0;
     if (len <= ECUIO_MONITOR_REPLY_MAX) {
         std::memcpy(m.reply, bytes, len);
         m.reply_len = len;
-    } else {
-        m.reply_len = 0;
+    } else if (!m.walk.listing && (len - 1) % ecuio_monitors::kRecordLen == 0) {
+        const uint32_t whole =
+            (ECUIO_MONITOR_REPLY_MAX - 1) / ecuio_monitors::kRecordLen;
+        m.reply_len = 1 + whole * ecuio_monitors::kRecordLen;
+        std::memcpy(m.reply, bytes, m.reply_len);
+        m.report.flags |= ECUIO_MONITORS_TRUNCATED;
     }
     m.kept = true;
 }

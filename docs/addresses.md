@@ -62,7 +62,8 @@ cycle with a diagnostic report. `diagnose=0` turns off the simulated trouble cod
 (default on). Under `profile=obd2`, or a file or plugin that extends it, the car answers the OBD-II PIDs its
 drive cycle gives; the rest of `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a
 signal file or plugin, `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all;
-those ECUs answer no OBD-II PID.
+those ECUs answer no OBD-II PID. The engine ECU also answers Service 06 (`havne-cli monitors`): four
+monitors, one of whose tests fails its limits.
 
 ### replay://
 
@@ -258,6 +259,7 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
 
 - `vin=` is 17 characters of the VIN alphabet, upper case, no I, O or Q;
   left out, a made-up VIN is used.
+- The simulated car answers Service 06 for the bitmaps and the same four monitors as `mock://`.
 - `faults=` takes `<kind>:<n>` (every n-th reply, n 1 to 10000) joined
   by `,`: `silent`, `late`, `pending` (a "response pending" first),
   `bad_sequence` and `stalled` (the last two only on multi-frame
