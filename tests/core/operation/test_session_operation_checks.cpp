@@ -145,7 +145,11 @@ CASE_ROW(checks_judge, a_speed_unread_asked_twice_ends_the_run_unsent, fixture)
         const ecuio_operation_state_t v = b.until_ended();
         ecuio_test_operation_write_class(0);
         EXPECT_EQ(v.end, row.end) << v.words;
-        EXPECT_NE(std::string(v.words).find("asked twice"), std::string::npos)
+        EXPECT_NE(std::string(v.words).find(row.unsent ? "01 0C, never sent"
+                                            : row.unread == kRpm
+                                                ? "01 0C, sent 2 times"
+                                                : "01 0D, sent 2 times"),
+                  std::string::npos)
             << v.words;
         EXPECT_EQ(run_sent(b, from), row.sent);
         EXPECT_TRUE(b.files().empty());
@@ -212,6 +216,8 @@ CASE_ROW(checks_judge,
     b.pending_entry(24, ECUIO_OPERATION_PHASE_PRECONDITIONS);
     const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_NO_ENGINE_SPEED) << v.words;
+    EXPECT_NE(std::string(v.words).find("never sent"), std::string::npos)
+        << v.words;
     EXPECT_EQ(v.checks & kSpeeds, 0u);
     EXPECT_EQ(b.count(0x01, from), 0u);
     EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);

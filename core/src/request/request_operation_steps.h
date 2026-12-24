@@ -573,6 +573,9 @@ inline void take_settled(session_run& o, ecuio_engine_talk_state& t)
         o.own_end = res;
         return;
     }
+    if (o.checking && res.end != ecuio_talk_end::unsent) {
+        check_went_out(o.k);
+    }
     const bool told = o.fed || o.orphan;
     o.fed = false;
     o.orphan = false;
@@ -786,6 +789,7 @@ inline void check_step(ecuio_session_t* s, session_run& o,
             o.out = true;
             o.talk_at = q.module;
             o.sid = q.bytes[0];
+            k.out_pid = q.bytes[1];
             return;
         }
         if (a == ecuio_talk_offer::busy) {

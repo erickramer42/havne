@@ -254,7 +254,7 @@ inline void ecuio_setup_channels(ecuio_request_engine* e,
     for (uint32_t c = 0; c < chan_count; ++c) {
         e->chans[c].functional = isotp_functional_id(tx_ids[c]);
         e->chans[c].unpaired = !isotp_physical_pair(rx_ids[c], tx_ids[c]);
-        if (e->engine_reply_chan == UINT32_MAX && !e->chans[c].functional &&
+        if (e->engine_reply_chan == UINT32_MAX && !e->chans[c].unpaired &&
             (rx_ids[c] == ECUIO_OBD2_ECU_ARB_ID ||
              rx_ids[c] == ECUIO_OBD2_ECU_ARB_ID_29BIT)) {
             e->engine_reply_chan = c;

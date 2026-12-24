@@ -653,6 +653,7 @@ CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
                 {false, 0x18DAF110, 0x7E9, 0x7E0, 0},
                 {false, 0x760, 0x7E9, 0x7E0, kNone},
                 {false, 0x7E8, 0x7E9, 0x7DF, kNone},
+                {false, 0x7E8, 0x7E9, 0x7E1, kNone},
                 {false, 0x7E8, 0x7E8, 0x7E0, 0},
                 {true, 0x760, 0x7E8, 0x7E0, 0}};
     for (const auto& row : rows) {

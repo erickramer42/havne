@@ -161,7 +161,8 @@ struct Bench {
         for (uint32_t c = 0; c < e->chan_count && c < s->module_rx.size();
              ++c) {
             if (e->engine_reply_chan == UINT32_MAX &&
-                s->module_rx[c] == ECUIO_OBD2_ECU_ARB_ID) {
+                s->module_rx[c] == ECUIO_OBD2_ECU_ARB_ID &&
+                s->module_tx[c] == ECUIO_OBD2_ECU_ARB_ID - 8) {
                 e->engine_reply_chan = c;
             }
         }

@@ -99,6 +99,24 @@ inline const char* untouched(const session_run& o)
     return writes(o) ? "nothing was written" : "nothing was read";
 }
 
+inline void unread_speed_words(const session_run& o, bool rpm, char* out,
+                               size_t cap)
+{
+    const uint32_t n = rpm ? o.k.rpm_sent : o.k.kmh_sent;
+    char sent[24];
+    if (n == 0) {
+        std::snprintf(sent, sizeof sent, "never sent");
+    } else {
+        std::snprintf(sent, sizeof sent, "sent %u time%s",
+                      static_cast<unsigned>(n), n == 1 ? "" : "s");
+    }
+    std::snprintf(out, cap,
+                  "no module read the %s speed (%s, %s): a %s needs it read "
+                  "as stopped; %s",
+                  rpm ? "engine's" : "vehicle's", rpm ? "01 0C" : "01 0D", sent,
+                  rpm ? "run" : "write", untouched(o));
+}
+
 /* An end's words with what the checks read */
 inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
 {
@@ -132,16 +150,10 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
     } else if (end == ECUIO_OPERATION_END_MOVING) {
         std::snprintf(out, cap, "the vehicle is moving (%u km/h): %s",
                       static_cast<unsigned>(o.k.kmh), untouched(o));
-    } else if (end == ECUIO_OPERATION_END_NO_ENGINE_SPEED) {
-        std::snprintf(out, cap,
-                      "no module read the engine's speed (01 0C), asked "
-                      "twice: a run needs it read as stopped; %s",
-                      untouched(o));
-    } else if (end == ECUIO_OPERATION_END_NO_VEHICLE_SPEED) {
-        std::snprintf(out, cap,
-                      "no module read the vehicle's speed (01 0D), asked "
-                      "twice: a write needs it read as stopped; %s",
-                      untouched(o));
+    } else if (end == ECUIO_OPERATION_END_NO_ENGINE_SPEED ||
+               end == ECUIO_OPERATION_END_NO_VEHICLE_SPEED) {
+        unread_speed_words(o, end == ECUIO_OPERATION_END_NO_ENGINE_SPEED, out,
+                           cap);
     } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write &&
                !o.v.has) {
         std::snprintf(out, cap,

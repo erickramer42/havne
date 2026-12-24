@@ -117,6 +117,11 @@ struct checks {
     bool stops_moving = true;
     bool retried = false;
     uint32_t erased = UINT32_MAX;
+    bool rpm_refused = false;
+    bool kmh_refused = false;
+    uint8_t out_pid = 0;
+    uint32_t rpm_sent = 0;
+    uint32_t kmh_sent = 0;
     bool moving_seen = false;
     bool has_rpm = false;
     bool has_kmh = false;
@@ -143,17 +148,33 @@ inline void check_begin(checks& k, uint32_t engine, uint32_t target,
     k.modules[k.module_count++] = target;
 }
 
+inline bool check_rpm_off(const checks& k)
+{
+    return k.has_rpm || k.rpm_refused;
+}
+
+inline bool check_kmh_still(const checks& k)
+{
+    return k.has_kmh || k.kmh_refused;
+}
+
+inline void check_went_out(checks& k)
+{
+    k.rpm_sent += k.out_pid == 0x0C ? 1u : 0u;
+    k.kmh_sent += k.out_pid == 0x0D ? 1u : 0u;
+}
+
 inline void check_stage_unread(checks& k)
 {
     k.at_module = 0;
     k.retried = false;
     switch (k.at) {
     case check_stage::rpm:
-        k.result = k.has_rpm ? k.result : check_end::no_engine_speed;
-        k.at = k.has_rpm ? check_stage::kmh : check_stage::done;
+        k.result = check_rpm_off(k) ? k.result : check_end::no_engine_speed;
+        k.at = check_rpm_off(k) ? check_stage::kmh : check_stage::done;
         break;
     case check_stage::kmh:
-        if (k.stops_moving && !k.has_kmh) {
+        if (k.stops_moving && !check_kmh_still(k)) {
             k.result = check_end::no_vehicle_speed;
             k.at = check_stage::done;
             break;
@@ -208,11 +229,11 @@ inline check_end check_verdict(const checks& k)
     if (k.result != check_end::none) {
         return k.result;
     }
-    if (!k.has_rpm) {
+    if (!check_rpm_off(k)) {
         return check_end::no_engine_speed;
     }
-    return k.stops_moving && !k.has_kmh ? check_end::no_vehicle_speed
-                                        : check_end::none;
+    return k.stops_moving && !check_kmh_still(k) ? check_end::no_vehicle_speed
+                                                 : check_end::none;
 }
 
 inline void check_silence(checks& k)
@@ -236,10 +257,12 @@ inline void check_reply(checks& k, const uint8_t* d, size_t n)
     }
     if (n >= 1 && d[0] == 0x41 && k.modules[k.at_module] == k.erased) {
         k.erased = UINT32_MAX;
+        k.rpm_refused = false;
+        k.kmh_refused = false;
     }
     if (check_erased_refusal(k, d, n)) {
-        k.has_rpm = k.has_rpm || k.at == check_stage::rpm;
-        k.has_kmh = k.has_kmh || k.at == check_stage::kmh;
+        k.rpm_refused = k.rpm_refused || k.at == check_stage::rpm;
+        k.kmh_refused = k.kmh_refused || k.at == check_stage::kmh;
         check_stage_unread(k);
         return;
     }

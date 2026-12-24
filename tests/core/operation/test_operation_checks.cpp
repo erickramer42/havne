@@ -199,6 +199,14 @@ CASE_ROW(engine_module, only_a_held_engine_modules_refusal_reads_stopped, k)
     EXPECT_EQ(next_of(k).second, 0x0D);
     reply(k, {0x7F, 0x01, 0x11});
     EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::none);
+    EXPECT_FALSE(k.has_rpm || k.has_kmh) << "a refusal is no reading";
+    EXPECT_TRUE(k.rpm_refused && k.kmh_refused);
+    check_begin(k, UINT32_MAX, 0, false);
+    k.erased = 0;
+    reply(k, {0x7F, 0x01, 0x11});
+    reply(k, {0x41, 0x0D, 0x00});
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::no_engine_speed)
+        << "its program answered after: the refusal reads nothing";
     check_begin(k, UINT32_MAX, 0, false);
     k.erased = 0;
     reply(k, {0x7F, 0x01, 0x78});
