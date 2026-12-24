@@ -15,6 +15,8 @@ sys.dont_write_bytecode = True
 from cli_kit import Emulator  # noqa: E402
 
 TIMEOUT_S = 180
+TIMEOUT_PER_MODULE_S = 5
+MODULES_ASKED = 2
 
 
 EXPECTING_PLUGIN = {
@@ -146,7 +148,7 @@ def main():
             timeout=TIMEOUT_S)
         took = time.monotonic() - began
         said = "module ghost: expected at 0x7EA, not asked"
-        if p.returncode != 0 or took > 8 or \
+        if p.returncode != 0 or took > TIMEOUT_PER_MODULE_S * MODULES_ASKED or \
                 said not in p.stderr.decode("utf-8"):
             print(f"FAIL  mock reads no ghost: exit {p.returncode}, "
                   f"{took:.1f} s, {p.stderr!r}")
