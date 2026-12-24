@@ -58,16 +58,7 @@ journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a brick
 writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
 `ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder.
 
-**Note (2026-12-14):** a dfi=00 flash is read back. Once the module's check passes, core reads every written sector of a
-`dfi=00` step again through a read the plugin declares for the module (a dump plan's `23` or `35` step in the programming
-session at the flash's level, since the run is already there) and compares it byte for byte with the image. A differing
-byte, a refused or unanswered read, or a wrong answer ends RECOVERY_NEEDED with the first differing or unread address
-in the words; the module is held and the journal stays `writing`. Only a run whose every written sector was read back
-equal sets `ECUIO_OPERATION_CHECK_READ_BACK` (the phase stays VERIFYING meanwhile); a plugin that declares no such read keeps the `31` check as the
-verification, without the bit. Past the check the gate passes reads of the run's sectors alone, so a read stays inside the memory map's flash
-ranges and out of boot (ADR-0072); `WireInMap` covers the reads. `FlashSequence.tla`
-adds the read-back and a block the module takes wrong while its check passes; TLC proves `WrittenIsWhole`. Constant
-change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
+**Note (2026-12-14):** a dfi=00 flash is read back. Once the module's check passes, core reads every written sector of a `dfi=00` step again through a read the plugin declares for the module (a dump plan's `23` or `35` step in the programming session at the flash's level, since the run is already there) and compares it byte for byte with the image. A differing byte, a refused or unanswered read, or a wrong answer ends RECOVERY_NEEDED with the first differing or unread address in the words; the module is held and the journal stays `writing`. Only a run whose every written sector was read back equal sets `ECUIO_OPERATION_CHECK_READ_BACK` (the phase stays VERIFYING meanwhile); a plugin that declares no such read keeps the `31` check as the verification, without the bit. Past the check the gate passes reads of the run's sectors alone, so a read stays inside the memory map's flash ranges and out of boot (ADR-0072); `WireInMap` covers the reads. `FlashSequence.tla` adds the read-back and a block the module takes wrong while its check passes; TLC proves `WrittenIsWhole`. Constant change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
 
 **Note (2026-12-16):** the CLI shows a phase row from the state it polls, so an erase or write that ended between two polls (a fast fake DLL) left no row. Two sticky checks, `ECUIO_OPERATION_CHECK_ERASED` 0x800000 and `ECUIO_OPERATION_CHECK_WROTE` 0x1000000, rise when the run is past each phase and stay; the CLI prints the missed row before the phase it sees. Both are new and not warnings.
 
@@ -223,29 +214,7 @@ at a value the map lists. A journal whose only binding was a software-role part 
 IDENTITY_UNMATCHED; a journaled value the map doesn't list still is. The VIN and a serial never bind, as for a
 restore. A journal of an unread VIN is still recovered only where the bootloader answers a pinned id.
 
-**Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool
-downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM,
-`31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`).
-A flash may now carry a `"kernel"` (`"stays": true`) whose two steps, the download and the start routine, come first
-in its steps, one grammar with a kernel read's; its images follow. The run is ident, quiet, `10 02` and `27`, the
-helper through `wire_ok`'s helper gate, the start, the journal's `writing`, then the flash's gate as before. Once an
-erase went, `wire_ok` withholds any `34`, `36`, `37` and any start routine, so nothing is downloaded or started
-again past the floor. A failure before the erase ends as the existing pre-floor end, the journal never having said
-`writing`, and the leave runs (the application is whole; the helper sits in RAM). A failure after it holds the
-module: no leave, no reset, no keep-alive, no clear, no read. A recovery replays the whole entry: quiet, `10 02`,
-`27`, the helper downloaded and started again (it never survives a restart), then the journal's sectors; it is
-proved on the desk fake only. The new leave `"functional_reset"` (a flash's alone) sends the suppressed `11 81` to
-every module once the check passed, then waits for the module's restart as `"routine"` does. The check's pass bytes
-are a prefix (`"10"` passes a `71 01 <check> 10 02`). Load refusals: a kernel whose two steps don't lead, `"stays"`
-false, a start routine that is the flash's check or one of the map's erase ids, and a helper window outside the
-map's `ram` ranges (which meet no `flash` range). No VIN binds the recovery beyond the journal's own rules.
-`FlashSequence.tla` gives the module a helper flag that every reset, session entry and power loss clears, without
-which an erase or a write is refused, and proves `HelperBeforeFloor` and `PreFloorClean`; `FlashRecovery.tla` puts
-the helper before every run's erase and proves `RecoveryCompletes` (`FlashRecoveryLiveClean.cfg`). Mutants:
-helper-after-floor, start-id-is-erase, recovery-skips-helper, reset-before-check, prefloor-fail-marks-writing.
-Constant change: `ECUIO_OPERATION_FLASH_HELPER` 0x8 (derived, `ecuio_plugin_operation_flash_t.flags`) and
-`ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET` 4, both new; no struct grows. A flash's `step_count` counts the helper's two
-steps, `image_bytes` the images alone, and `ecuio_plugin_operation_kernel` answers for it.
+**Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM, `31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`). A flash may now carry a `"kernel"` (`"stays": true`) whose two steps, the download and the start routine, come first in its steps, one grammar with a kernel read's; its images follow. The run is ident, quiet, `10 02` and `27`, the helper through `wire_ok`'s helper gate, the start, the journal's `writing`, then the flash's gate as before. Once an erase went, `wire_ok` withholds any `34`, `36`, `37` and any start routine, so nothing is downloaded or started again past the floor. A failure before the erase ends as the existing pre-floor end, the journal never having said `writing`, and the leave runs (the application is whole; the helper sits in RAM). A failure after it holds the module: no leave, no reset, no keep-alive, no clear, no read. A recovery replays the whole entry: quiet, `10 02`, `27`, the helper downloaded and started again (it never survives a restart), then the journal's sectors; it is proved on the desk fake only. The new leave `"functional_reset"` (a flash's alone) sends the suppressed `11 81` to every module once the check passed, then waits for the module's restart as `"routine"` does. The check's pass bytes are a prefix (`"10"` passes a `71 01 <check> 10 02`). Load refusals: a kernel whose two steps don't lead, `"stays"` false, a start routine that is the flash's check or one of the map's erase ids, and a helper window outside the map's `ram` ranges (which meet no `flash` range). No VIN binds the recovery beyond the journal's own rules. `FlashSequence.tla` gives the module a helper flag that every reset, session entry and power loss clears, without which an erase or a write is refused, and proves `HelperBeforeFloor` and `PreFloorClean`; `FlashRecovery.tla` puts the helper before every run's erase and proves `RecoveryCompletes` (`FlashRecoveryLiveClean.cfg`). Mutants: helper-after-floor, start-id-is-erase, recovery-skips-helper, reset-before-check, prefloor-fail-marks-writing. Constant change: `ECUIO_OPERATION_FLASH_HELPER` 0x8 (derived, `ecuio_plugin_operation_flash_t.flags`) and `ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET` 4, both new; no struct grows. A flash's `step_count` counts the helper's two steps, `image_bytes` the images alone, and `ecuio_plugin_operation_kernel` answers for it.
 
 **Note (2026-12-15), the helper that starts is the plan's blob, whole:** the start routine jumps into RAM with the
 module unlocked, the one request whose effect the map cannot bound, so `wire_ok` now holds it to the fingerprinted
@@ -259,13 +228,9 @@ or power loss, and lets a start on RAM that does not hold it write any address; 
 helper-window-by-plan break `NoProtectedWrite`. `FlashRecovery.tla` is unchanged: it abstracts the helper as one
 step before each run's erase. Constant change: none.
 
-**Note (2026-12-17), a helper flash's end words:** a flash through a helper is never read back: its plugin's only read
-is a kernel read, which `verify_step_for` skips, so `ECUIO_OPERATION_CHECK_READ_BACK` never rises, and the reference
-tool reads nothing back either (owner, 2026-12-16). Its check routine answers its pass bytes at once, the same after a
-run that wrote nothing or a cancel, so the pass verifies nothing. A WRITTEN or RECOVERED end without the bit now says
-the sectors were written and the image wasn't read back (`havne-cli`: "every sector written; the image wasn't read
-back"; core's words: "written, not read back"); a flash that was read back keeps "and the module's check passed".
-Words only: no wire, end or constant change.
+**Note (2026-12-17), a helper flash's end words:** a flash through a helper is never read back: its plugin's only read is a kernel read, which `verify_step_for` skips, so `ECUIO_OPERATION_CHECK_READ_BACK` never rises, and the reference tool reads nothing back either (owner, 2026-12-16). Its check routine answers its pass bytes at once, the same after a run that wrote nothing or a cancel, so the pass verifies nothing. A WRITTEN or RECOVERED end without the bit now says the sectors were written and the image wasn't read back (`havne-cli`: "every sector written; the image wasn't read back"; core's words: "written, not read back"); a flash that was read back keeps "and the module's check passed". Words only: no wire, end or constant change.
+
+**Note (2026-12-24), the read-back is declared:** a format 4 flash names its dump plan in `read_back` and declares its check; a module-routine check with no read-back ends WRITTEN-unverified (ADR-0085).
 
 ## ADR-0081: Recovering a module another tool left part-written
 
@@ -292,3 +257,23 @@ What commercial tools do (their own pages, 2026-12-22): none proves the module's
 **Sources:** EcuTek (<https://ecutek.atlassian.net/wiki/spaces/SUPPORT/pages/1114114>); Hondata (<https://www.hondata.com/help/flashpro/ecu_recovery_mode.htm>); Cobb (<https://cobbtuning.atlassian.net/wiki/spaces/PRS/pages/62357753/How+To+Get+Out+Of+Recovery+Mode>); VersaTuner (<https://forum.versatuner.com/forum/viewtopic.php?p=16214>); the dealer tool's manual entry mode (<https://static.nhtsa.gov/odi/tsbs/2020/MC-10180792-0001.pdf>). The reference tool publishes no recovery procedure.
 
 **Assumptions:** the label is the module's (a swapped case or a wrong label passes a typed id, on a silent bootloader under a plan that takes the label alone: `ProtectedButForLabel`); a typed slip that lands on another listed value of one map changes nothing, the map being one layout; the other tool left the bootloader whole; a bootloader that answers an identifier answers its own hardware's; ADR-0072's.
+
+## ADR-0085: A format 4 flash declares its check, and may name a dump plan to read back
+
+**Status:** Accepted as a design; nothing of it is built. Built, it amends ADR-0077's "Services are derived" (the check's id default) and the 2026-12-14 note of ADR-0066 (which read-back a plugin declares); every gate of ADR-0066 and ADR-0072 stands.
+
+**Context:** ADR-0077 lets a format 4 flash leave `check` out, so ISO 14229-1's `FF01` applies and only the `pass` bytes are written. A module with no routine there refuses it, and a module's routine may answer its pass bytes at once, whatever was written (the 2026-12-17 note: a helper flash's check passes after a run that wrote nothing). Nor does every module upload what it holds: a read-back that is required would refuse every module that can't, and one that is guessed would read a range the plan never wrote.
+
+**Decision:**
+
+- **A check is required.** A format 4 flash plan declares one of two, and the loader refuses a flash plan with neither ("`<plan>`: a flash declares no check after the write"), as it refuses any plan of its kind before a request:
+  - the **module's check routine**: its id and the `pass` bytes it answers when the image is good, as format 3's `check` and `pass`, now both written for each flash (no default id: `FF01` is not assumed present); or
+  - a **helper CRC**: a routine of the plan's helper (ADR-0066's RAM window and start routines) that answers the CRC of each written region, which core compares with the CRC it computes from the file's bytes for that region. A differing or unanswered CRC ends RECOVERY_NEEDED as a failed check does.
+- **The check is the verification, and only a helper CRC is a proof.** It runs after the last sector and before the close, exactly where format 3's does, and a run that wrote nothing or was canceled never reaches it as a pass. A helper CRC is judged by core's own CRC, never by pass bytes the module chose. A plan whose check is a module routine and that has no `read_back` ends WRITTEN-unverified, not WRITTEN: the routine may answer pass whatever was written (Context), so the end's words say the module's check passed and the image wasn't read back, and never that the image was verified. A module-routine check with a `read_back`, or a helper CRC, ends WRITTEN.
+- **`read_back` is optional.** A flash plan may name a dump plan of the same plugin and map in `read_back`, where the module can upload. The loader accepts it only where that plan reads by `read` or `upload` (never a kernel read) and its regions cover every region the flash writes; any other is refused at load. Where named, core reads each written region after the check as the 2026-12-14 note says and compares it byte for byte; only then does `ECUIO_OPERATION_CHECK_READ_BACK` rise. A module that can't upload names no dump plan and ends WRITTEN-unverified (or WRITTEN on a helper CRC); no key is `read_back: false`.
+- **Both run inside the gate.** The read-back's requests are the dump plan's, passed by ADR-0072's `WireInMap` on the bound map; a helper CRC's start and its answer are the plan's declared requests under the protocol's ceiling. Neither adds a service no format 4 plan could already name.
+- **Order of the build.** The loader's refusal and the schema, the simulated ECU's check with a module that passes at once, then `FlashSequence.tla`'s abstraction (the check step before the close; mutants: no check, and WRITTEN on a module-routine check alone). Constant change: none; the ABI appends the plan's check, its `read_back` name and the WRITTEN-unverified end with the build.
+
+**Why:** A flash that ends on a check the module may answer without looking is the one an owner can't tell from a good one; a required check keeps the end's words true, WRITTEN-unverified says so where nothing proves the image, and a helper CRC gives a module with no routine of its own a check core computes itself. An optional read-back keeps what a dump gives where a module uploads and costs a module that doesn't nothing. Refused: a default `FF01` check (a module without it passes or fails by its answer to a request nobody declared); a required read-back (modules that can't upload would be unflashable); a `read_back` of a plan from another plugin (its map isn't this one's); a bit set by a check alone (ADR-0066's CHECK_READ_BACK means the bytes were read); WRITTEN on a module-routine check alone.
+
+**Assumptions:** the module's check routine, where declared, looks at what was written (the plugin author's word, shown by a bench run), which is why it alone never earns WRITTEN; a helper's CRC code is the author's and runs under ADR-0066's helper gates, and core's own CRC of the file is the reference.
