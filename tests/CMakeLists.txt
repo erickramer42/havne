@@ -91,7 +91,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_battery.cpp core/operation/test_session_operation_write.cpp
     core/operation/test_session_operation_kernel.cpp core/operation/test_session_operation_session.cpp
     core/operation/test_session_operation_flash.cpp core/operation/test_session_flash_kernel.cpp
-    core/operation/test_session_recovery.cpp
+    core/operation/test_session_recovery.cpp core/operation/test_session_recovery_car.cpp
     core/operation/test_session_recovery_image.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
