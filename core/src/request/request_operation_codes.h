@@ -775,17 +775,24 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
                       seen[1] == 0 ? "none" : "unknown");
     static const char* const heads[4] = {"; read ", "; not read after ",
                                          "; silent ", "; not asked "};
+    constexpr size_t kAddress = 8;
+    constexpr size_t kTail = sizeof "; not read after +32 more";
+    uint32_t left = seen[0] + seen[1] + seen[2] + seen[3];
     for (uint32_t k = 0; k < 4; ++k) {
         const char* sep = heads[k];
-        uint32_t left = seen[k];
         for (size_t m = 0; m < n && left != 0; ++m) {
             if (group(m) != k) {
                 continue;
             }
-            if (at + 24 > cap && left > 1) {
-                ecuio_append_text(out, cap, at, "%s+%u more", sep,
-                                  static_cast<unsigned>(left));
-                break;
+            const size_t head = std::strlen(sep);
+            if (at + head + kAddress + (left > 1 ? kTail : 0) >= cap) {
+                char tail[16];
+                std::snprintf(tail, sizeof tail, "+%u more",
+                              static_cast<unsigned>(left));
+                if (at + head + std::strlen(tail) < cap) {
+                    ecuio_append_text(out, cap, at, "%s%s", sep, tail);
+                }
+                return;
             }
             ecuio_append_text(out, cap, at, "%s%X", sep,
                               static_cast<unsigned>(s->module_rx[m]));

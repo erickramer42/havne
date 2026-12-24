@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 using engine_talk_test::Bytes;
@@ -642,5 +644,63 @@ TEST(SessionOperationTest, ACleanCodesRunWithManyModulesCutsNoAddress)
     EXPECT_LT(w.size(), 120u);
     EXPECT_NE(w.find("+"), std::string::npos) << w;
     EXPECT_EQ(w.compare(w.size() - 5, 5, " more"), 0) << w;
+}
+TEST(SessionOperationTest, ACleanCodesRunEndsInAWholeAddressOrACountAtAnyCap)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    std::vector<std::string> ids;
+    for (uint32_t m = 0; m < 12; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        char id[16];
+        std::snprintf(id, sizeof id, "%X", 0x18DA0000 + m);
+        ids.push_back(id);
+        module_codes& d = o->cmods[m];
+        d.before_read = m < 9;
+        d.after_read = m < 3;
+        d.before_silent = m == 9 || m == 10;
+    }
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        SCOPED_TRACE(w);
+        const size_t cut = w.find_last_of(' ');
+        const std::string last = cut == std::string::npos ? w : w.substr(cut + 1);
+        EXPECT_TRUE(last == "more" ||
+                    std::find(ids.begin(), ids.end(), last) != ids.end());
+        EXPECT_LT(w.size(), cap);
+    }
+}
+TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
+{
+    using namespace ecuio_operation;
+    const auto at_cap = [](const ecuio_session_t& s, const session_run& o,
+                           size_t cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(&s, o, buf.data(), cap);
+        return std::string(buf.c_str());
+    };
+    bool one_more_byte_changes_it = false;
+    for (const uint32_t base : {0x7E0u, 0x18DA0000u}) {
+        for (uint32_t n = 6; n <= 30; ++n) {
+            ecuio_session_t s;
+            const auto o = std::make_unique<session_run>();
+            o->codes = codes_stage::done;
+            for (uint32_t m = 0; m < n; ++m) {
+                s.module_rx.push_back(base + m);
+                o->cmods[m].before_read = o->cmods[m].after_read = true;
+            }
+            SCOPED_TRACE(n);
+            const std::string at120 = at_cap(s, *o, 120);
+            EXPECT_EQ(at_cap(s, *o, 121), at120);
+            EXPECT_EQ(at_cap(s, *o, 400), at120);
+            one_more_byte_changes_it =
+                one_more_byte_changes_it || at_cap(s, *o, 119) != at120;
+        }
+    }
+    EXPECT_TRUE(one_more_byte_changes_it);
 }
 } // namespace
