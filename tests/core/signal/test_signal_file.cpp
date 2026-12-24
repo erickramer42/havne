@@ -329,3 +329,25 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
         EXPECT_NE(g, nullptr) << ecuio_last_error_detail();
     }
 }
+
+TEST(SignalFileTest, AFileThatExtendsObd2KeepsTheBasesLabels)
+{
+    File f = load(kExample);
+    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+    ASSERT_EQ(ecuio_validate_signal_set(set, nullptr), 0);
+    const auto label_of = [set](const char* name, uint32_t raw) {
+        for (uint32_t i = 0; i < set->count; ++i) {
+            if (std::strcmp(set->defs[i].name, name) == 0) {
+                const char* l = ecuio_enum_label(set, &set->defs[i], raw);
+                return std::string(l != nullptr ? l : "none");
+            }
+        }
+        return std::string("no def");
+    };
+    EXPECT_EQ(label_of("OBD Standard", 6), "EOBD (Europe)");
+    EXPECT_EQ(label_of("Fuel Type", 4), "Diesel");
+    EXPECT_EQ(label_of("O2 B2S2 Present (4 banks)", 1), "Yes");
+    EXPECT_EQ(label_of("Fuel System 1", 4), "Open loop, load")
+        << "the file's own enum, after the base's";
+}

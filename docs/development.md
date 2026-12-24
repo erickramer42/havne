@@ -67,21 +67,20 @@ fakes the cross-arch tests load; the app tree copies it next to `havne.exe`,
 beside its own x64 surrogate. Visual Studio and Ninja Multi-Config are
 multi-config: `--config` and `-C` are required.
 
-**Ninja Multi-Config and sccache (Windows, optional)** share one job count
-and one compiler cache across checkouts: configure inside the MSVC
-environment `scripts/msvc_env.sh` prints, with `-G "Ninja Multi-Config"`, both
-`-DCMAKE_<C|CXX>_COMPILER_LAUNCHER=<sccache>` and
-`-DHAVNE_EMBEDDED_DEBUG_INFO=ON` (sccache can't cache `/Zi`).
-`scripts/verify.sh` then has the sccache server list every worktree in
-`SCCACHE_BASEDIRS` (read only at server start; without it a file compiled in
-another checkout never hits) and fails when a tree records another checkout's
-headers as dependencies (`scripts/ninja_deps.py check <tree>` by hand).
-`HAVNE_BUILD_JOBS` and `HAVNE_LINK_JOBS` (default 4: a `/Z7` link takes
-gigabytes) set the parallelism. `HAVNE_REPRODUCIBLE` (on by default, MSVC
-Release) makes two builds of one commit match byte for byte
-([ADR-0035](adr/releases.md)); spell any new MSVC compile option with a dash,
-because sccache reads a `/` spelling as a second input file and caches
-nothing.
+**Ninja Multi-Config and sccache (Windows, optional)** share one job count and one compiler cache
+across checkouts: configure inside the MSVC environment `scripts/msvc_env.sh` prints, with `-G
+"Ninja Multi-Config"`, both `-DCMAKE_<C|CXX>_COMPILER_LAUNCHER=<sccache>` and
+`-DHAVNE_EMBEDDED_DEBUG_INFO=ON` (sccache can't cache `/Zi`), or let `scripts/configure_tree.sh
+<tree> x64|x86 [cmake args]` do it (`SCCACHE=none` or no sccache: cmake's default generator;
+`--build <tree> <arch> <target>...` builds in the same environment). `scripts/verify.sh` then has
+the sccache server list every worktree in `SCCACHE_BASEDIRS` (read only at server start; without it
+a file compiled in another checkout never hits) and fails when a tree records another checkout's
+headers as dependencies (`scripts/ninja_deps.py check <tree>` by hand); a new worktree then compiles
+from the cache its siblings filled, and its build lines add the hits. `HAVNE_BUILD_JOBS` (default:
+the cores divided by `HAVNE_BUILD_SLOTS`, 2) and `HAVNE_LINK_JOBS` (default 4: a `/Z7` link takes
+gigabytes) set the parallelism. `HAVNE_REPRODUCIBLE` (on by default, MSVC Release) makes two builds
+of one commit match byte for byte ([ADR-0035](adr/releases.md)); spell any new MSVC compile option
+with a dash, because sccache reads a `/` spelling as a second input file and caches nothing.
 
 **How the app tree finds the surrogates.** The x64 one is the app tree's own
 `ecuio-j2534-surrogate` target. For the x86 one, with

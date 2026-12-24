@@ -1,0 +1,3 @@
+### Fixed
+
+- Settings: a J2534 vendor that ships x86 and x64 DLLs (the OBDX VX) now lists two rows with distinct addresses, so a click selects and opens that DLL alone.

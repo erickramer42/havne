@@ -1,0 +1,2 @@
+### Changed
+- A release freeze: while the repository variable `MERGE_FREEZE` is set, a pull request's required `ci-result` check fails with the release's name, so nothing merges until the variable is unset and that job is rerun.
