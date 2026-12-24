@@ -360,6 +360,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MsvcEnvTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
     set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    add_test(NAME ConfigureTreeTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/configure_tree_selftest.py)
+    set_tests_properties(ConfigureTreeTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     add_test(NAME ShellScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
     set_tests_properties(ShellScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)

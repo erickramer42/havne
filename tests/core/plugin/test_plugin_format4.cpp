@@ -244,7 +244,10 @@ TEST(PluginFormat4Test, TheKeyModuleIsGuestAbiTwoOnTheTarget)
     ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
     ASSERT_NE(p->conversation, nullptr);
     EXPECT_TRUE(p->conversation->key_module);
-    EXPECT_TRUE(p->conversation->services.empty());
+    ASSERT_EQ(p->conversation->services.size(), 2u);
+    EXPECT_EQ(p->conversation->services[0].sid, 0x27);
+    EXPECT_EQ(p->conversation->services[0].sub_count, 2u);
+    EXPECT_EQ(p->conversation->services[1].sid, 0x10);
     ASSERT_EQ(p->conversation->levels.size(), 1u);
     EXPECT_EQ(p->conversation->levels[0].rx_id, 0x7E8u);
     EXPECT_EQ(p->conversation->levels[0].level, 1);
@@ -337,6 +340,31 @@ TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)
         const std::string words = refusal_of(swap(good, c.from, c.to));
         EXPECT_NE(words.find(c.words), std::string::npos) << words;
     }
+}
+
+TEST(PluginFormat4Test, ARegionNeverSharesAHelperStepsName)
+{
+    for (const char* step : {"helper-download", "helper-routine"}) {
+        SCOPED_TRACE(step);
+        std::string text = Pack().json();
+        const std::string from = R"("app")";
+        for (size_t at = text.find(from); at != std::string::npos;
+             at = text.find(from, at)) {
+            text.replace(at, from.size(), std::string("\"") + step + "\"");
+        }
+        const std::string words = refusal_of(text);
+        EXPECT_NE(words.find("a step is given twice"), std::string::npos)
+            << words;
+    }
+}
+
+TEST(PluginFormat4Test, AFormat4FingerprintIsPinned)
+{
+    const Plugin p = conversation_test::load_packed(Pack().json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(fingerprint_of(p.get()),
+              "71741d312e760c59c33e71641bfa5329c2932dddd5c22f283a11a19fe1d07dd"
+              "6");
 }
 
 TEST(PluginFormat4Test, ATierWithoutItsPartnerIsRefused)

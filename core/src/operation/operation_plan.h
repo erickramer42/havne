@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,35 @@ struct ident {
     std::vector<std::vector<uint8_t>> values;
 };
 
+class blob_ref {
+public:
+    blob_ref& operator=(std::vector<uint8_t> bytes)
+    {
+        held_ = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
+        return *this;
+    }
+    const uint8_t* data() const { return held_ ? held_->data() : nullptr; }
+    size_t size() const { return held_ ? held_->size() : 0; }
+    uint8_t* data() { return own().data(); }
+    void resize(size_t n) { own().resize(n); }
+    void assign(size_t n, uint8_t value) { own().assign(n, value); }
+    void push_back(uint8_t value) { own().push_back(value); }
+    uint8_t& operator[](size_t at) { return own()[at]; }
+
+private:
+    std::vector<uint8_t>& own()
+    {
+        if (!held_) {
+            held_ = std::make_shared<std::vector<uint8_t>>();
+        } else if (held_.use_count() > 1) {
+            held_ = std::make_shared<std::vector<uint8_t>>(*held_);
+        }
+        return *held_;
+    }
+
+    std::shared_ptr<std::vector<uint8_t>> held_;
+};
+
 /* A kernel read's helper and how it is downloaded and started */
 struct kernel {
     uint64_t ram_address = 0;
@@ -97,7 +127,7 @@ struct kernel {
     uint8_t dfi = 0;
     uint8_t option[ECUIO_PLUGIN_MAX_OPTION] = {};
     uint8_t option_len = 0;
-    std::vector<uint8_t> blob;
+    blob_ref blob;
     uint8_t sha256[32] = {};
 };
 

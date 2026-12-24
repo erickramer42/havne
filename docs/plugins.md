@@ -103,6 +103,21 @@ and `offset` turn it into the unit. A `gauge` gives the Dashboard its range. `ex
 OBD-II signals beside yours. [signal-files.md](signal-files.md) covers every key: text and enumerated signals,
 computed ones, units and gauges.
 
+A computed signal has no `read`; core works it out from other signals. `signals expr` tries an expression against
+a plugin's signals with values you give it, so you needn't run a car:
+
+```sh
+havne-cli signals expr --plugin plugins/example-car "pcm_oil_temp - obd2.coolant" --value pcm_oil_temp=100 --value obd2.coolant=90
+```
+
+```output
+{"type":"expr"..."ok":true...}
+{"type":"value","value":10...}
+```
+
+`havne_signals` is the file's format, 1 to 3: 2 lets a computed signal read another computed one, 3 is for files
+a variant reads together (`needs` names keys another file defines; [signal-files.md](signal-files.md#format-3)).
+
 ### 4. The variants
 
 ```json
@@ -145,14 +160,16 @@ what you meant, and they travel only in a folder, never in a packed plugin.
 and every fixture. It names each signal without a gauge, so you know what the Dashboard will guess.
 
 ```sh
-havne-cli plugins check plugins/example-sim
+havne-cli plugins check plugins/example-car
 ```
 
 ```output
-{"type":"plugin"..."id":"example-sim"..."fixtures":1...}
-{"type":"variant","id":"base"...}
-{"type":"variant","id":"my2019"...}
+{"type":"plugin"..."id":"example-car"...}
+{"type":"variant","id":"whole"..."signals":...}
+{"type":"signal_def"..."name":"Engine Oil Pressure"..."unit":"kPa"...}
 ```
+
+The variant line's `signals` counts what the variant merges from its files, so it changes with the files you list.
 
 On Linux, `--on <vcan>` goes further: the simulated ECU answers each fixture on that CAN interface and `check`
 decodes it back through the same path a car's replies take (`havne-cli sim` runs that ECU for the app too).
@@ -160,11 +177,11 @@ decodes it back through the same path a car's replies take (`havne-cli sim` runs
 variants a VIN's manufacturer code and model year fall in.
 
 ```sh
-havne-cli plugins match plugins/example-sim --vin ZZZFAKE11K0000001
+havne-cli plugins match plugins/example-car --vin ZZZFAKE11L0000001
 ```
 
 ```output
-{"type":"match","wmi":"ZZZ","model_year":2019...}
+{"type":"match","wmi":"ZZZ","model_year":2020..."id":"whole"...}
 ```
 
 A refusal names the file, line and column. The loader refuses a whole package for one bad file, so a plugin is
@@ -175,12 +192,15 @@ never half loaded.
 A session takes a plugin with `--plugin <package>` and picks a variant with the URI's `?profile=`:
 
 ```sh
-havne-cli stream "mock://x?profile=plugin.example-sim.base" --plugin plugins/example-sim --values --count 6
+havne-cli stream "mock://x?profile=plugin.example-car.whole" --plugin plugins/example-car --values --count 6
 ```
 
 ```output
-{...}
+{"type":"session"..."profile":"plugin.example-car.whole"...}
 ```
+
+On a car, replace `mock://x` with the adapter's address ([the command reference](reference/cli.md)), with the
+ignition on and the car parked.
 
 ## Make one from a signal file
 
@@ -212,8 +232,8 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
   something a newer core added (a newer manifest format, a signal file feature). An older core refuses the
   plugin and says which version it needs.
 - **`havne_plugin`** is the manifest's format, 1 to 4. A format a reader doesn't know is refused, so a plugin
-  needing the conversation tier is format 2 or later and the publisher is format 3. Format 4 is one module
-  family and one protocol ([ADR-0077](adr/writes.md)); [Format 4](#format-4) says what a core reads of it.
+  needing the conversation tier is format 2 or later and the publisher is format 3. [Format 4](#format-4) is
+  built in part ([ADR-0077](adr/writes.md), [ADR-0078](adr/requests.md)).
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two
@@ -222,28 +242,11 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
 
 ## Format 4
 
-A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later: the first release after 0.9.2, which a
-build of this tree reports until its version bump) names one `protocol` and one `target` ECU, states the family's memory maps
-once, and lists plans that name regions of the maps, never a service, an address or a map. Its keys are in
-[the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep their own and load as they always did.
-
-- **Tiers are derived.** A format 4 manifest has no `tiers`: it holds the conversation tier when it holds
-  `conversation`, and the operation tier when it holds `operations`, which need `conversation` and `memory`.
-- **Protocol.** `uds` loads. `kwp2000` is refused at load ("this Havne runs no kwp2000 plan"), as is a manifest
-  a core doesn't read. `ecuio_plugin_protocol` reports the format and the protocol of a loaded plugin.
-- **Key module.** `conversation.code` is a guest ABI 2 module (`ecuio_abi`, `ecuio_buffer`, `key`): load checks the
-  exports and the bind that `ecuio_abi()` answers 2. A folder's manifest may leave out the `sha256` of the module and a helper.
-- **Memory maps.** Each map is one hardware layout, picked by the identifier `did` and its `values`; two maps
-  never share a value. Ranges are named, and each plan's `regions` must name a range of every map. A map's
-  `file` window and `marks` say where a file the person picks lies and what it holds; a map holds at most 8
-  marks of at most 16 values of at most 32 bytes, each inside one flash range and the window.
-- **Plans.** A `dump`, `kernel_read` or `flash` plan is lowered for every map to the plan a format 3 manifest
-  spells out, and every check a format 3 plan meets applies to each. Left-out keys take the defaults of the
-  reference (a dump in session `10 03`, a kernel read and a flash in `10 02`, erase `FF00`, check `FF01`, data
-  format `00`, a flash left by `11 01`).
-- **Flash.** `flash --file <image> --image <sha256>` takes the one map the file's size and marks fit, else refuses
-  naming them; a run waits for dump plans to read it back, so for now it prints the plan only (ADR-0077). Not run
-  yet: `dump` and `kernel_read` plans, a folder scan.
+A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later; a build of this tree reports 0.9.2
+until its version bump) names one `protocol` and one `target` ECU, states the family's memory maps once and lists
+plans that name regions of them ([keys](reference/plugin-manifest-4.md)). Tiers are derived and `kwp2000` is
+refused. Load checks the key module's exports and the bind that `ecuio_abi()` answers 2 (`ECUIO_GUEST_KEY_ABI`).
+Once the person consents, a core runs the key module at the security-access step. `flash --file <image> --image <sha256>` takes the one map the file size and marks fit, else refuses naming them; it runs once dump plans read the flash back, so for now it prints the plan only.
 
 ## Share one
 
@@ -283,12 +286,9 @@ and its packed file have one, and a changed byte anywhere asks again.
 [The user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows what the person sees.
 
 A plugin that only computes a security-access key can ship a key module: a WebAssembly module that exports
-`ecuio_abi` (answering 2), `ecuio_buffer` (the offset of a 4,096-byte buffer in its memory) and
-`key(level, seed_len)`, and imports nothing. Havne writes the seed at the buffer and calls `key` with the seed
-request's sub-function; the module writes the key at the buffer and answers its length, which must be the
-level's `key_bytes`. Havne sends every request itself, so the module never sees a reply or causes a request. A
-trap, a spent budget or a key of another length refuses that unlock, sends no key and stops the module for the
-session.
+`ecuio_abi` (2), `ecuio_buffer` and `key(level, seed_len)` and imports nothing. Havne writes the seed at the
+buffer; the module writes the key there and answers its length, the level's `key_bytes`. A trap, a spent budget
+or another length refuses that unlock and stops the module for the session.
 
 ## Where to go next
 

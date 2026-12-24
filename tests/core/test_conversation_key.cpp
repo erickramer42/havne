@@ -9,6 +9,7 @@ using conversation_session::Bench;
 using conversation_session::Bound;
 using conversation_session::DoorOpen;
 using conversation_session::make_session;
+using conversation_session::make_session_of;
 using engine_talk_test::Bytes;
 
 enum class KeyShape {
@@ -261,4 +262,45 @@ TEST(ConversationKeyTest, AKeyModuleRunsOnlyWhereConsentAndItsMapAllow)
                  "plugin talker's module answers no guest ABI this core "
                  "speaks (ecuio_abi() must answer 2)");
     EXPECT_EQ(b.session->talk, nullptr);
+}
+
+TEST(ConversationKeyTest, AFormat4KeyModuleDeclaresItsServicesAndUnlocks)
+{
+    const conversation_test::bytes code = key_guest().build();
+    const std::string package =
+        R"({"havne_plugin": 4, "id": "talker", "name": "Talker", )"
+        R"("version": "1.2.0", "requires": {"core": "0.1.0"}, )"
+        R"("source": {"name": "t"}, "protocol": "uds", "target": "pcm", )"
+        R"("publisher": {"name": "Made-up Tools", "contact": "c", )"
+        R"("license": "MIT", "terms": "t"}, )"
+        R"("ecus": [{"id": "pcm", "rx": "7E8"}], )"
+        R"("variants": [{"id": "base", "files": ["a.json"]}], )"
+        R"("files": {"a.json": )" +
+        std::string(conversation_test::kData) +
+        R"(, "key.wasm": {"kind": "wasm", "base64": ")" +
+        conversation_test::base64(code) +
+        R"("}}, "conversation": {"code": {"file": "key.wasm", "sha256": ")" +
+        conversation_test::sha_of(code) +
+        R"("}, "security": [{"level": "01", "seed_bytes": 4, )"
+        R"("key_bytes": 4, "delay_ms": 1000, "key_window_ms": 1000}]}})";
+    DoorOpen open;
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(make_session_of(&b, package));
+    const ecuio_conversation_part_ref part =
+        ecuio_conversation_of(b.session->active_signal_set);
+    ASSERT_NE(part, nullptr);
+    ASSERT_EQ(part->services.size(), 2u);
+    EXPECT_EQ(part->services[0].sid, 0x27);
+    ASSERT_EQ(part->services[0].sub_count, 2u);
+    EXPECT_EQ(part->services[0].subs[0], 0x01);
+    EXPECT_EQ(part->services[0].subs[1], 0x02);
+    EXPECT_EQ(part->services[1].sid, 0x10);
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    ASSERT_NO_FATAL_FAILURE(unlock(bench, b.session.get()));
+    EXPECT_EQ(bench.sent.front(), engine_talk_test::kEnter);
+    EXPECT_EQ(keys_sent(bench.sent), 1u);
+    EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
 }

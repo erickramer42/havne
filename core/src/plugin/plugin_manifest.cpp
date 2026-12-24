@@ -227,6 +227,7 @@ void loader::read_manifest(ecuio_plugin& p)
         read_target(root);
         read_conversation4(root, p);
         read_operations4(root, p);
+        declare_session4(p);
     } else {
         read_conversation(root, p);
         read_operations(root, p);

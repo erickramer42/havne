@@ -247,6 +247,12 @@ void read_regions(const Value& op, const std::vector<memory_map>& maps,
             s.regions.end()) {
             refuse(v, what + " names region " + q(name) + " twice");
         }
+        if (out.has_kernel && (name == out.helper.download_name ||
+                               name == out.helper.routine_name)) {
+            refuse(v, what + " names region " + q(name) +
+                          ", which is also a step of its helper: a step is "
+                          "given twice");
+        }
         for (const memory_map& m : maps) {
             if (region_of(m, name) == nullptr) {
                 refuse(v, what + "'s region " + q(name) +

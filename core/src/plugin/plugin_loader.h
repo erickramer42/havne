@@ -221,6 +221,7 @@ private:
     void read_conversation4(const Value& root, ecuio_plugin& p);
     void read_operations4(const Value& root, ecuio_plugin& p);
     static void list_flashes(ecuio_plugin& p);
+    static void declare_session4(ecuio_plugin& p);
     const helper_file& helper_at(const Value& file, const std::string& path,
                                  const Value* sha, ecuio_plugin& p);
     void fill_hashes(Value& manifest) const;
