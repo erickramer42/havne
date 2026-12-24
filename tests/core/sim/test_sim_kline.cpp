@@ -670,4 +670,21 @@ TEST(SimKlineTest, AModuleNotArmedIsOffAndSilentWithEveryFieldAtRest)
     uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX] = {};
     EXPECT_EQ(ecuio_sim_kline_answer(k, 0, request, 2, out), 0u);
 }
+
+TEST(SimKlineTest, TheCodeRegionStartsAsTheMemoryFillAtItsOwnAddresses)
+{
+    Module m;
+    for (uint32_t i = 0; i < ECUIO_SIM_MEMORY_CODE_BYTES; ++i) {
+        ASSERT_EQ(m.k.code[i], ecuio_sim_memory_fill(kCode + i)) << i;
+    }
+}
+
+TEST(SimKlineTest, EndingTheSessionClearsTheRateTheProgrammingRequestSet)
+{
+    Module m;
+    ASSERT_EQ(m.ask({0x10, 0x85, 0x05}), kProgrammingOn);
+    ASSERT_EQ(m.k.rate, uint8_t{5});
+    ASSERT_EQ(m.ask({0x10, 0x81}), (Bytes{0x50, 0x81}));
+    EXPECT_EQ(m.k.rate, uint8_t{0});
+}
 }

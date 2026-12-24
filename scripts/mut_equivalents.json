@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "core/src/sim/sim_kline.h",
+    "line": "return false;",
+    "mutant": "return true;",
+    "reason": "the catch of the code image's resize: std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
+  }
+]
