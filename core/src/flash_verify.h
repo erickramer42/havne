@@ -61,7 +61,7 @@ inline const step* verify_step_for(const std::vector<plan>& ops,
 inline void verify_plan(flash_verify& v, const std::vector<plan>& ops,
                         const plan& flash, const sector* sectors,
                         const uint8_t* const* images, uint32_t n,
-                        uint32_t written_before = 0)
+                        uint32_t written_before)
 {
     v = flash_verify{};
     v.written = written_before;

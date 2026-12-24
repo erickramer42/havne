@@ -380,14 +380,10 @@ ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
                : ECUIO_OK;
 }
 
-bool session_ran_past(const ecuio_session* s, uint32_t c,
-                      const std::string& folder, const journal_head& h)
+bool slots_ran_past(const std::vector<ecuio_recovery_slot>& slots,
+                    const std::string& folder, const journal_head& h)
 {
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
-    if (c >= ECUIO_MAX_CHANNELS) {
-        return false;
-    }
-    for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+    for (const ecuio_recovery_slot& slot : slots) {
         const uint32_t latest = slot.claimed.utc == slot.past_floor.utc
                                     ? slot.claimed.recoveries
                                     : slot.past_floor.recoveries;
@@ -399,6 +395,13 @@ bool session_ran_past(const ecuio_session* s, uint32_t c,
         }
     }
     return false;
+}
+
+bool session_ran_past(const ecuio_session* s, uint32_t c,
+                      const std::string& folder, const journal_head& h)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
