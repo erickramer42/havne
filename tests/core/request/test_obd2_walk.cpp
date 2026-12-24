@@ -72,6 +72,13 @@ TEST(RequestEngineTest, TheBudgetEndsTheWalk)
                 << "the same bitmap again";
             EXPECT_EQ(answer_bitmap(&e, 0, 0x00, 0xBE1FA812u, now + 4 * kMs),
                       ecuio_reply::positive);
+            now += ECUIO_ENGINE_WAIT_US;
+            EXPECT_EQ(send_any(&e, 0, now), 0x13u)
+                << "the walk ended with the chain: the label probe is next";
+            const uint8_t sensors[3] = {0x41, 0x13, 0x0F};
+            EXPECT_EQ(ecuio_engine_on_frame(&e, 0, sensors, sizeof(sensors),
+                                            now + 4 * kMs, nullptr),
+                      ecuio_reply::positive);
             EXPECT_EQ(send_next(&e, 0, now + ECUIO_ENGINE_WAIT_US), 0x0Cu)
                 << "the walk ended with the chain, and dropped 0x0B";
             ecuio_channel_support_t s;

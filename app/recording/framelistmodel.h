@@ -13,6 +13,7 @@
 #include <QtGlobal>
 
 #include <deque>
+#include <functional>
 #include <set>
 #include <vector>
 
@@ -62,6 +63,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     // len is the frame's data_length, already clamped to its buffer
     void appendFrame(const ecuio_frame_t& frame, uint16_t len);
+    void appendFrames(size_t n,
+                      const std::function<uint16_t(size_t, ecuio_frame_t*)>& get);
     void clear();
     // The rows shown: every frame held, or those the filter passes
     int count() const;
@@ -176,6 +179,7 @@ private:
         }
     };
 
+    Row& storeRow(int ahead, const ecuio_frame_t& frame, uint16_t len);
     const Row& rowAt(int row) const;
     // The view row of the frame that arrived seq-th; -1 when it's gone
     // or the filter doesn't show it

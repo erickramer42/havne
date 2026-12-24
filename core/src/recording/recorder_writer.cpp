@@ -320,6 +320,33 @@ void ecuio_recorder::take_sessions(const uint8_t* body, size_t size)
     }
 }
 
+void ecuio_recorder::take_labels(const uint8_t* body, size_t size)
+{
+    if (size < sizeof(labels_body)) {
+        return;
+    }
+    labels_body lb;
+    std::memcpy(&lb, body, sizeof lb);
+    if (lb.channel >= channels || lb.channel >= ECUIO_MAX_CHANNELS) {
+        return;
+    }
+    const uint32_t c = lb.channel;
+    if (lb.layout == written_label_layout[c] &&
+        lb.mask == written_label_mask[c]) {
+        return;
+    }
+    const std::string lines =
+        ecuio_label_lines(label_defs, rx_ids[c], lb.layout, lb.mask);
+    written_label_layout[c] = lb.layout;
+    written_label_mask[c] = lb.mask;
+    size_t at = 0;
+    while (!lines.empty() && at <= lines.size()) {
+        const size_t end = (std::min)(lines.find('\0', at), lines.size());
+        event_line(lb.host_us, "named", lines.substr(at, end - at));
+        at = end + 1;
+    }
+}
+
 void ecuio_recorder::take_operation(const uint8_t* body, size_t size)
 {
     if (size < sizeof(operation_body)) {
@@ -351,6 +378,12 @@ void ecuio_recorder::take_carried()
     if (sessions_pending) {
         take_sessions(reinterpret_cast<const uint8_t*>(&pending_sessions),
                       sizeof pending_sessions);
+    }
+    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
+        if ((labels_pending & (1u << c)) != 0) {
+            take_labels(reinterpret_cast<const uint8_t*>(&pending_labels[c]),
+                        sizeof pending_labels[c]);
+        }
     }
     for (uint32_t i = 0; i < operations_pending; ++i) {
         take_operation(reinterpret_cast<const uint8_t*>(&pending_operations[i]),
@@ -557,6 +590,9 @@ bool ecuio_recorder::drain_ring()
         case kRecordSessions:
             take_sessions(scratch.data(), body);
             break;
+        case kRecordLabels:
+            take_labels(scratch.data(), body);
+            break;
         default:
             break;
         }
@@ -630,6 +666,7 @@ void ecuio_recorder::begin_rows()
 void ecuio_recorder::write_item(const item& it)
 {
     switch (it.kind) {
+    case item_kind::named:
     case item_kind::focus: {
         size_t at = 0;
         while (at <= it.bytes.size()) {

@@ -57,6 +57,19 @@ them end to end, or try `obd2`, diagnostics and the inspection line on Linux, wi
   `7F 22 31`; anything else `7F <service> 11`. Requests use core's ISO-TP receiver, replies its sender.
 - `havne-cli sim <uri> --on <interface> [--seconds N]` (section 5) writes `start`, `sim`, `sim_stats` and
   `end` lines; a failed create is an `error` line, exit 3. The app connects to the sim like any bus.
+- The oracle log: `ecuio_sim_set_log(sim, callback, user_data)` gives every whole request an ECU heard (a
+  functional one once), every reply when its last frame went (an ask's: when due) with its `ECUIO_SIM_REPLY_*`,
+  each `7F <service> 78` and, on a bus, each of the tester's Flow Control frames, as a 32-byte
+  `ecuio_sim_log_event_t` (`t_us` since create, `kind`, `id`, `flags`, `length`) and the bytes, on the worker's
+  thread (an unbound sim: inside the ask). On a bus `t_us` never goes back, and `ecuio_sim_create_logged` sets
+  the log before the first answer (the CLI's way), since a sim on a bus answers from create on; the callback
+  runs under the log's lock, so a set from another thread returns once it is out and the callback may end or
+  change its own log, but never destroy or ask its sim. A silent reply and one never flowed have no event. `havne-cli sim
+  --log <file>` writes each as a JSON line (`request`, `reply`, `flow`; the file emptied first, a lost line exit
+  1) and adds `check` where the tester broke a rule the lines show (`cli/sim/sim_log.h`): `stmin-reserved`,
+  `flow-status`, `flow-short`, `tester-present-form`, `s3-lapsed` (over 5 s between requests in a session a `50`
+  opened, followed for the whole car, so it can miss a lapse and never invents one). The page for other
+  projects is [docs/simulator.md](../simulator.md).
 - A recording as the ECU (section 7): `replay://<absolute path>[?loop=][&vin=][&faults=][&from=][&to=]`, read
   as `replay://` reads it (`core/src/frames_csv.h`). It keeps the engine ECU's whole positive replies under
   the request each answers; a request gets the last reply at or before the simulated time since create (the
@@ -80,4 +93,16 @@ ISO-TP and mock car. Refused: the kernel's `can-isotp` as the ECU (cannot break 
 (a sim on a car's bus talks over its ECU); canned values only (none move); a recording replayed frame for
 frame (replies out of step with the session's requests); obeying a recording's clear (it would invent state
 the recording never saw); a `?desk=1` URI key (the permission would travel with a saved URI);
-resuming after yielding (an ECU on the bus does not leave).
+resuming after yielding (an ECU on the bus does not leave); core writing the log's file (core writes no
+JSON; the CLI does); the checks in core (they judge the tester, not the ECU, and need only the log).
+
+**Note (2026-12-22), the ECU's time and S3 behind a 78:** the simulated ECU's time is its ticks (`ECUIO_SIM_TICK_US`,
+50 ms each), never the wall clock: its session, security delay and drive cycle read only that count. An unbound
+ask ticks it to the time the caller gives; the bus worker and `mock://`'s transport tick it once per 50 ms of wall
+time. A build with `ECUIO_TEST_SEAMS` lets a test move the mock's clock through the environment:
+`ECUIO_MOCK_INTERVAL_MS` (1 to 49) is the wall time of a tick, and `ECUIO_MOCK_START_TICK` (up to 1,000,000) is the
+ticks the car has behind it when the session starts, so a case that needs the drive cycle's limiter starts beside
+it. A release build reads neither. S3 stands still while a reply waits behind `7F <service> 78` and runs again from
+that reply (`ecuio_sim_session_answers_after_pending`), as ISO 14229-2 times a server's S3; a request heard meanwhile never moves
+it back, and a functional request's 78 never moves it. Why: S3 counted from the request lapsed the session under a key answered after 6 s of 78s, so the codes
+read that followed met the default session, which no car does.

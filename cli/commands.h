@@ -288,6 +288,7 @@ struct SimArgs {
     const char* signals = nullptr; /* --signals' file */
     const char* plugin = nullptr;  /* --plugin's package */
     const char* elm327 = nullptr;  /* --elm327's tcp:[<address>:]<port> */
+    const char* log = nullptr;
     cli::Elm327Address elm327_at;
     Together together;
 };
@@ -348,6 +349,14 @@ struct DidsArgs {
 };
 int run_dids(const DidsArgs& args);
 int cmd_dids(int argc, char** argv);
+struct MonitorsArgs {
+    const char* uri = nullptr;
+    bool has_ecu = false;
+    uint32_t ecu = 0;
+    uint64_t timeout_s = 30;
+};
+int run_monitors(const MonitorsArgs& args);
+int cmd_monitors(int argc, char** argv);
 int run_vin(const char* typed);
 int run_dtc(const char* typed);
 int run_devices();

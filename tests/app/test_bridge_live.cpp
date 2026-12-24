@@ -313,9 +313,11 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
         live.filter()->setText(QStringLiteral("temp"));
         EXPECT_EQ(names(), (QStringList{QStringLiteral("Coolant Temp"),
                                         QStringLiteral("Intake Air Temp"),
-                                        QStringLiteral("Engine Oil Temp")}));
+                                        QStringLiteral("Engine Oil Temp"),
+                                        QStringLiteral("Ambient Air Temp")}));
         live.filter()->toggleGroup(ECUIO_SIGNAL_GROUP_AIR);
-        EXPECT_EQ(names(), QStringList{QStringLiteral("Intake Air Temp")});
+        EXPECT_EQ(names(), (QStringList{QStringLiteral("Intake Air Temp"),
+                                        QStringLiteral("Ambient Air Temp")}));
         live.filter()->clear();
         EXPECT_EQ(live.rowCount(), rows);
 

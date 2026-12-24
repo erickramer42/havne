@@ -63,10 +63,13 @@ def main():
     refused = {os.path.normpath(os.path.join(fixtures, p)) for p in REFUSED}
 
     for pattern in ("tests/fixtures/signal-files/*.json", "tests/fixtures/signals/*.json",
-                    "tests/golden/obdb/*.json", "docs/examples/*.json"):
+                    "tests/golden/obdb/*.json"):
         for path in sorted(glob.glob(os.path.join(root, pattern))):
             if os.path.normpath(path) not in refused:
                 validate("signal-file", path)
+
+    for path in sorted(glob.glob(os.path.join(root, "docs/examples/*.json"))):
+        validate("condition-file" if "havne_conditions" in load(path) else "signal-file", path)
 
     for path in sorted(glob.glob(os.path.join(fixtures, "conditions", "*.json"))):
         if os.path.normpath(path) not in refused:
