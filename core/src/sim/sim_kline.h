@@ -140,7 +140,10 @@ inline uint32_t session(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
     if (len < 2 || len > 3) {
         return refuse(0x10, ECUIO_SIM_NRC_LENGTH, out);
     }
-    if (req[1] == 0x81 && len == 2) {
+    if (req[1] == 0x81) {
+        if (len != 2) {
+            return refuse(0x10, ECUIO_SIM_NRC_LENGTH, out);
+        }
         end_session(k);
     } else if (req[1] == 0x85) {
         end_session(k);
@@ -456,8 +459,14 @@ inline uint32_t ecuio_sim_kline_answer(ecuio_sim_kline& k, int64_t now_us,
         ecuio_sim_security_between(k.security);
     }
     if (sid == 0x3E) {
-        if (len != 1) {
+        if (len > 2) {
             return detail::refuse(sid, ECUIO_SIM_NRC_LENGTH, out);
+        }
+        if (len == 2 && req[1] != 0x01 && req[1] != 0x02) {
+            return detail::refuse(sid, ECUIO_SIM_NRC_SUBFUNCTION, out);
+        }
+        if (len == 2 && req[1] == 0x02) {
+            return 0;
         }
         out[0] = 0x7E;
         return 1;

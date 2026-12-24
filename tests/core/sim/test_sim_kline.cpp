@@ -536,4 +536,21 @@ TEST(SimKlineTest,
     EXPECT_EQ(m.ask({0x10, 0x86}), refused(0x10, ECUIO_SIM_NRC_SUBFUNCTION));
 }
 
+TEST(SimKlineTest, TesterPresentTakesTheKwpSubFunctionsAndRefusesOtherLengths)
+{
+    ecuio_sim_kline_config c;
+    Module m(c);
+    EXPECT_EQ(m.ask({0x3E}), (Bytes{0x7E}));
+    EXPECT_EQ(m.ask({0x3E, 0x01}), (Bytes{0x7E}));
+    EXPECT_TRUE(m.ask({0x3E, 0x02}).empty());
+    EXPECT_EQ(m.ask({0x3E, 0x01, 0x00}), refused(0x3E, ECUIO_SIM_NRC_LENGTH));
+}
+
+TEST(SimKlineTest, TheEndSessionRequestRefusesARateByte)
+{
+    ecuio_sim_kline_config c;
+    Module m(c);
+    EXPECT_EQ(m.ask({0x10, 0x81, 0x05}), refused(0x10, ECUIO_SIM_NRC_LENGTH));
+    EXPECT_TRUE(m.k.running);
+}
 }
