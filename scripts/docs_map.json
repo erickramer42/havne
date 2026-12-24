@@ -69,6 +69,9 @@
     {"paths": ["schema/signal-file.schema.json"], "docs": ["docs/signal-files.md"]},
     {"paths": ["schema/condition-file.schema.json"], "docs": ["docs/condition-files.md#the-schema"]},
     {"paths": ["schema/plugin-manifest.schema.json", "schema/plugin-fixtures.schema.json"], "docs": ["docs/guides/plugins.md", "docs/reference/plugin-manifest.md"]},
+    {"paths": ["core/src/guest_abi.h", "core/src/wasm_check.h", "core/src/tier2_ceiling.h",
+               "core/src/plugin/plugin_conversation.cpp", "cli/conversation_lines.h", "plugins/example-conversation/*"],
+     "docs": ["docs/guides/plugins.md#a-plugin-that-talks-to-a-module"]},
     {"paths": ["scripts/docs_size.py"], "docs": ["docs/adr/releases.md"]}
   ]
 }

@@ -20,7 +20,8 @@ sc=${SCCACHE:-$(command -v sccache sccache.exe 2> /dev/null | head -n 1)}
 [ "$sc" != none ] || sc=
 
 msvc() {
-    eval "$(scripts/msvc_env.sh "$arch")" || { echo "configure_tree: no MSVC environment" >&2; exit 1; }
+    local env
+    env=$(scripts/msvc_env.sh "$arch") && eval "$env" || { echo "configure_tree: no MSVC environment" >&2; exit 1; }
     unset _CL_ CL
 }
 
