@@ -1,0 +1,20 @@
+{
+  "havne_conditions": 1,
+  "name": "Lean under boost",
+  "notes": "A wideband reading leaner than a boosted engine should run. Boost is the demo's id:13001, or the boost signal of docs/examples/boost-ratio.json on a car (--signals); lambda is the demo's id:10001 alone, so on a car add your wideband's reference to that term's list, with the unit its signal has. A rev limiter that cuts fuel reads lean on boost as well, so the demo fires this on its limiter. Levels are a starting point. With no car: havne-cli stream mock://demo --conditions docs/examples/lean-under-boost.json",
+  "conditions": [
+    {
+      "key": "lean_under_boost",
+      "name": "Lean under boost",
+      "when": { "all": [
+        { "signal": ["id:13001", "key:boost"], "unit": "kPa",
+          "above": 40, "clear": 30 },
+        { "signal": ["id:10001"], "unit": "λ", "above": 0.95, "clear": 0.9 }
+      ] },
+      "for": 0.3,
+      "alert": { "level": "danger", "sound": true, "banner": true },
+      "record": { "before": 5, "after": 5 },
+      "mark": true
+    }
+  ]
+}

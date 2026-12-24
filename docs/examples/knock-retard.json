@@ -1,0 +1,24 @@
+{
+  "havne_conditions": 1,
+  "name": "Knock retard",
+  "notes": "The knock control pulling spark, for a turbo engine. The demo carries the retard as id:16001; a car reports it through its maker's own request, so a signal file or a plugin names it knock_retard in degrees, pulled spark counting up. Levels are a starting point: a tune's own limits replace them. With no car: havne-cli stream mock://demo --conditions docs/examples/knock-retard.json",
+  "conditions": [
+    {
+      "key": "knock_retard",
+      "name": "Knock retard",
+      "when": { "signal": ["id:16001", "key:knock_retard"], "unit": "°",
+                "above": 2, "clear": 0.5 },
+      "alert": { "level": "warning", "banner": true },
+      "record": { "before": 5, "after": 5 },
+      "mark": true
+    },
+    {
+      "key": "knock_retard_heavy",
+      "name": "Knock retard heavy",
+      "when": { "signal": ["id:16001", "key:knock_retard"], "unit": "°",
+                "above": 5, "clear": 2 },
+      "alert": { "level": "danger", "sound": true, "banner": true },
+      "mark": true
+    }
+  ]
+}

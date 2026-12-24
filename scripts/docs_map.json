@@ -13,8 +13,9 @@
      "docs": ["docs/j2534.md", "docs/surrogate.md", "docs/addresses.md#j2534-windows"]},
     {"paths": ["core/src/uri_*", "core/src/request/request_params.h", "core/src/request/request_setup.h"],
      "docs": ["docs/addresses.md#request-options"]},
-    {"paths": ["core/src/sim/*", "cli/sim/cmd_sim.cpp", "cli/sim/sim_line.h"], "covers": ["havne-cli sim"],
-     "docs": ["docs/addresses.md#the-simulated-ecu-havne-cli-sim"]},
+    {"paths": ["core/src/sim/*", "cli/sim/cmd_sim.cpp", "cli/sim/sim_line.h", "cli/sim/sim_log.h",
+               "python/examples/sim_vin.py"], "covers": ["havne-cli sim"],
+     "docs": ["docs/addresses.md#the-simulated-ecu-havne-cli-sim", "docs/simulator.md"]},
 
     {"covers": ["havne-cli stream", "havne-cli log", "havne-cli devices"],
      "paths": ["cli/stream/cmd_stream.cpp", "cli/log/cmd_log.cpp", "cli/session_lines.*", "cli/log/log_lines.h"],
