@@ -5,6 +5,7 @@
 
 #include <iterator>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace {
