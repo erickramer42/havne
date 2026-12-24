@@ -537,3 +537,35 @@ TEST(SessionRecoveryTest, AJournalTheVinCantPlaceIsPickedAndPinned)
 {
     CASE_ROWS_RUN(unplaced);
 }
+
+CASE_ROW(unplaced, a_picked_journal_that_is_gone_is_not_swapped_for_another,
+         no_fixture)
+{
+    const ecuio_operation::journal_record named =
+        record_after(silent(), pinned_flash(), kCarA);
+    ecuio_operation::journal_record unnamed = named;
+    unnamed.head.vin = "";
+    Bench b;
+    b.journals = true;
+    put_journal(b, unnamed.head, unnamed.mark);
+    ASSERT_NO_FATAL_FAILURE(bricked(b, named));
+    uint32_t at = UINT32_MAX;
+    for (uint32_t k = 0; k < 2; ++k) {
+        ecuio_recovery_candidate_t c;
+        ASSERT_EQ(candidate(b, k, &c), ECUIO_OK) << k;
+        if (std::strcmp(c.vin, kCarA) == 0) {
+            at = k;
+        }
+    }
+    ASSERT_NE(at, UINT32_MAX);
+    ASSERT_EQ(std::remove(ecuio_operation::journal_path(
+                              b.folder.str(), 0x7E8,
+                              ecuio_operation::journal_key(kCarA))
+                              .c_str()),
+              0);
+    const size_t from = b.sent.size();
+    EXPECT_EQ(pick(b, at), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_FALSE(erased_after(b, from)) << "nothing erased";
+    EXPECT_NE(journal_file(b).find("\"state\": \"writing\""), std::string::npos)
+        << "the unread VIN's journal is left as it was";
+}

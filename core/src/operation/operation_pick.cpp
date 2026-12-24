@@ -89,11 +89,9 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
                                    ? q.candidate
                                    : UINT32_MAX;
     if ((flags & ECUIO_OPERATION_RECOVER) != 0) {
-        std::string map;
-        const plan* began =
-            flash_journal_map(s, (*p)->rx_id, folder, channel, candidate, &map)
-                ? ecuio_part_plan_in(part, operation, map)
-                : nullptr;
+        const plan* began = ecuio_part_plan_in(
+            part, operation,
+            flash_journal_map(s, (*p)->rx_id, folder, channel, candidate));
         if (began == nullptr) {
             return refuse("the journal names no map this plugin has: "
                           "recovery needs the map the flash began with, and "

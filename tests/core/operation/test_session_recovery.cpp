@@ -379,6 +379,9 @@ CASE_ROW(recovery_writes, the_journals_pins_must_be_the_sessions, no_fixture)
         {"the flash was begun by another plan: recover the module with the "
          "plan that began it",
          [](ecuio_operation::journal_head& h) { h.operation = "other"; }},
+        {"the flash was begun on another memory map: recover the module on "
+         "the map that began it",
+         [](ecuio_operation::journal_head& h) { h.map = "map-a"; }},
         {"the journal's sectors aren't this plan's",
          [](ecuio_operation::journal_head& h) {
              h.sectors[0].address = 0x00010000;

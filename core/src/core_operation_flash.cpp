@@ -757,22 +757,21 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     return ECUIO_OK;
 }
 
-bool flash_journal_map(const ecuio_session* s, uint32_t rx,
-                       const std::string& folder, uint32_t channel,
-                       uint32_t candidate, std::string* map)
+std::string flash_journal_map(const ecuio_session* s, uint32_t rx,
+                              const std::string& folder, uint32_t channel,
+                              uint32_t candidate)
 {
     std::vector<std::string> keys;
     if (recovery_keys(s, channel, candidate, &keys) != ECUIO_OK) {
-        return false;
+        return std::string();
     }
     for (const std::string& k : keys) {
         const journal_view v = journal_judge(folder, rx, k);
         if (v.found == journal_found::unfinished) {
-            *map = v.record.head.map;
-            return true;
+            return v.record.head.map;
         }
     }
-    return false;
+    return std::string();
 }
 
 } // namespace ecuio_operation

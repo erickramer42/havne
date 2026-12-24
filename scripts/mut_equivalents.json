@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "file": "core/src/conversation_bind.cpp",
+    "line": "const uint32_t args[2] = {buffer[0], seed_len};",
+    "mutant": "const uint32_t args[3] = {buffer[0], seed_len};",
+    "reason": "call_of reads the two arguments its count names; the array's size past them is never read"
+  },
+  {
+    "file": "core/src/conversation_bind.h",
+    "line": "int32_t key_module_session = 0;",
+    "mutant": "int32_t key_module_session = 1;",
+    "reason": "ops_for writes the field before key_module_begin, its only reader, is set as the begin call"
+  },
+  {
+    "file": "core/src/core_operation_flash.cpp",
+    "line": "channel < ECUIO_MAX_CHANNELS",
+    "mutant": "channel <= ECUIO_MAX_CHANNELS",
+    "reason": "the channel is a session channel index, always below the support count, so ECUIO_MAX_CHANNELS itself is never asked; the bound only guards the recovery array"
+  }
+]

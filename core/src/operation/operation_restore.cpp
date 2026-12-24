@@ -54,10 +54,11 @@ bool cut_regions(const plan& p, std::vector<uint8_t>* bytes)
             s.bytes > bytes->size() - (s.address - p.memory.window_address)) {
             return false;
         }
-        const size_t from =
-            static_cast<size_t>(s.address - p.memory.window_address);
+        const auto from =
+            static_cast<std::ptrdiff_t>(s.address - p.memory.window_address);
         cut.insert(cut.end(), bytes->begin() + from,
-                   bytes->begin() + from + static_cast<size_t>(s.bytes));
+                   bytes->begin() + from +
+                       static_cast<std::ptrdiff_t>(s.bytes));
     }
     bytes->swap(cut);
     return true;

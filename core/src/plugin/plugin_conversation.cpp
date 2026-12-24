@@ -509,12 +509,13 @@ void loader::read_code(const Value& code, conversation& c)
                      "64 hex digits");
     }
     const std::string& path = path_of(file, "the conversation's code");
-    const std::string want = sha == nullptr
-                                 ? std::string()
-                                 : text_of(*sha, 64, 64, "the code's sha256");
-    for (const char ch : want) {
-        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
-            refuse(*sha, "the code's sha256 takes 64 of 0-9 and a-f");
+    std::string want;
+    if (sha != nullptr) {
+        want = text_of(*sha, 64, 64, "the code's sha256");
+        for (const char ch : want) {
+            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
+                refuse(*sha, "the code's sha256 takes 64 of 0-9 and a-f");
+            }
         }
     }
     const std::string name = "file " + q(path);

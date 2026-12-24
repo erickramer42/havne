@@ -241,7 +241,7 @@ void read_regions(const Value& op, const std::vector<memory_map>& maps,
     const Value& list = required(op, "regions", what);
     expect(list, Type::array, what + "'s regions");
     const size_t most =
-        out.has_flash ? ECUIO_PLUGIN_MAX_SECTORS : ECUIO_PLUGIN_MAX_STEPS;
+        std::min<size_t>(ECUIO_PLUGIN_MAX_SECTORS, ECUIO_PLUGIN_MAX_STEPS);
     if (list.items.empty() || list.items.size() > most) {
         refuse(list, what + "'s regions lists 1 to " + std::to_string(most));
     }
