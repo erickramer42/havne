@@ -24,7 +24,7 @@ def run(bash, sccache, arch, extra=()):
         os.makedirs(shutil_bin)
         with open(os.path.join(shutil_bin, "cmake"), "w", newline="\n") as f:
             f.write('#!/bin/sh\necho "probe=$HAVNE_MSVC_ENV_PROBE"\nfor a in "$@"; do echo "arg $a"; done\n')
-        env = dict(os.environ, HAVNE_VS_DIR=posix(os.path.join(d, "vs")), SCCACHE=sccache,
+        env = dict(os.environ, HAVNE_VS_DIR=posix(os.path.join(d, "vs")), SCCACHE=sccache, MSYS_NO_PATHCONV="1",
                    PATH=posix(shutil_bin) + os.pathsep + os.environ["PATH"])
         cmd = [bash, posix(SCRIPT)] + list(extra) + ["build", arch]
         p = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True, timeout=120)
