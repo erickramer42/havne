@@ -262,8 +262,13 @@ usage, the manifest's fields from `schema/`) are the next step and clear the com
 usage text, split by command) and `docs/reference/plugin-manifest.md` (every key of the plugin manifest and the
 fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a committed page differs from what the
 code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so
-`docs_size.py` exempts that folder from its caps. The plugin guide, `docs/plugins.md`, runs its shell blocks as
+`docs_size.py` exempts that folder from its caps. The plugin guide, `docs/guides/plugins.md`, runs its shell blocks as
 README.md's and the user guide's do; a repository path in a block is read from where it is.
+
+**Note (2026-12-24):** The reader guides, `docs/guides/user-guide.md` and `docs/guides/plugins.md`, moved into their
+own folder, and `docs_size.py` caps that folder at 500 lines while every other Markdown file stays at 300. A guide is
+read top to bottom, so splitting it by size hurts the reader; ADRs and reference-style pages are looked things up in
+and still split at 300.
 
 ## ADR-0076: A fast required lane and sharded long jobs
 
