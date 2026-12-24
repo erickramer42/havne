@@ -257,8 +257,10 @@ bool send_reply(ecuio_sim* s, sim_node& n, const isotp_message& m, int64_t now)
                                s->ecu.config.pending_us,
                                s->ecu.config.pending_service, m.data[0]);
         r.service = m.data[0];
-        ecuio_sim_session_answers_after_pending(
-            n.session, s->ecu.time_us + (r.start_us - now));
+        if (m.id != ECUIO_SIM_FUNCTIONAL_ID) {
+            ecuio_sim_session_answers_after_pending(
+                n.session, s->ecu.time_us + (r.start_us - now));
+        }
         return pend(s, n, now);
     case ecuio_sim_fate::bad_sequence:
     case ecuio_sim_fate::stalled:

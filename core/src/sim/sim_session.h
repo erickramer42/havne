@@ -135,7 +135,7 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
         return 0;
     }
     *handled = true;
-    s.heard_us = now_us;
+    ecuio_sim_session_heard(s, now_us);
     ecuio_sim_restart_begin(r, now_us);
     std::memcpy(out, req, len);
     out[0] = static_cast<uint8_t>(req[0] + 0x40);

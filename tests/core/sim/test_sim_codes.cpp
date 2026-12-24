@@ -83,6 +83,16 @@ TEST(SimAskTest, S3RunsFromALongKeysAnswerNotThroughIts78s)
         << "S3 after the list's answer";
 }
 
+TEST(SimAskTest, AFunctionalReadBehind78sDoesNotHoldTheSessionOpen)
+{
+    Sim s("mock://a?codes=extended&faults=pending:1&pending_ms=6000:01");
+    ASSERT_EQ(s.ask(0x7E0, {0x10, 0x03}).at(0), 0x50);
+    s.ask(0x7DF, {0x01, 0x0C});
+    s.t += ECUIO_SIM_S3_US;
+    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x7F, 0x19, 0x7F}))
+        << "S3 of the 10 03, not of the functional read's answer";
+}
+
 TEST(SimEcuTest, ACodesKeyRefusalNamesTheKeys)
 {
     for (const char* uri : {"mock://a?codes=loud", "mock://a?codes=refused@",
