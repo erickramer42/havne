@@ -99,7 +99,10 @@ struct Package {
                R"("title": "Flash", "level": "01", "ident": [{"did": )"
                R"("D220", "role": "hardware"}], "flash": {"pass": "00"}, )"
                R"("regions": )" +
-               regions + "}]}";
+               regions +
+               R"(}, {"id": "read-all", "kind": "dump", "title": "Read", )"
+               R"("level": "01", "session": "programming", "regions": )" +
+               regions + R"(, "method": "upload"}]})";
     }
 };
 
@@ -126,14 +129,21 @@ inline conversation_test::Plugin load(const Package& p)
     return plugin;
 }
 
-inline void bind_format4(Bench& b, const conversation_test::Plugin& plugin)
+inline void bind_format4(Bench& b, const conversation_test::Plugin& plugin,
+                         bool read_back = true)
 {
     char name[64] = {};
     ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
               ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_NE(plugin->conversation_part, nullptr);
-    b.s->conversation = plugin->conversation_part;
+    auto part =
+        std::make_shared<ecuio_conversation_part>(*plugin->conversation_part);
+    ASSERT_EQ(plugin->lowered[0].size(), 2u);
+    if (read_back) {
+        part->operations.push_back(plugin->lowered[0][1]);
+    }
+    b.s->conversation = part;
 }
 }
 

@@ -14,13 +14,13 @@ struct Rig {
     conversation_test::Plugin plugin;
 };
 
-void bind(Rig* r, const Package& p = Package{})
+void bind(Rig* r, const Package& p = Package{}, bool read_back = true)
 {
     Flash f = identified_flash();
     ASSERT_NO_FATAL_FAILURE(r->b.start(flash_made(f)));
     r->plugin = load(p);
     ASSERT_NE(r->plugin, nullptr);
-    ASSERT_NO_FATAL_FAILURE(bind_format4(r->b, r->plugin));
+    ASSERT_NO_FATAL_FAILURE(bind_format4(r->b, r->plugin, read_back));
 }
 
 Bytes wrote(const Bench& b)
@@ -57,9 +57,28 @@ TEST(SessionFlashMapTest,
     EXPECT_EQ(r.b.region(kCode + 2 * kSector, 2 * kSector), outside)
         << "no byte past the plan's regions is written";
     EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_READ_BACK, 0u);
     const std::string text = journal_file(r.b);
     EXPECT_NE(text.find("\"map\": \"map-a\""), std::string::npos) << text;
     EXPECT_NE(text.find(sha_of(file)), std::string::npos) << text;
+}
+
+TEST(SessionFlashMapTest,
+     AFlashNoReadBackPlanVerifiesIsRefusedBeforeAnythingIsSent)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r, Package{}, false));
+    const Bytes file = window_file("AB");
+    const std::string path = raw_of(r.b, file);
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
 }
 
 TEST(SessionFlashMapTest, AFileOfOneMapOnAModuleOfAnotherSendsNoErase)

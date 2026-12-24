@@ -1,5 +1,6 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
+#include "flash_verify.h"
 #include "folder_files.h"
 #include "operation_flash_start.h"
 #include "operation_pick.h"
@@ -24,6 +25,20 @@ struct file_closer {
     void operator()(FILE* f) const { std::fclose(f); }
 };
 
+bool read_back_held(const plan& p, const std::vector<plan>& ops)
+{
+    for (const step& t : p.steps) {
+        if (t.dfi != 0) {
+            return false;
+        }
+    }
+    for (const sector& c : p.writes.sectors) {
+        if (verify_step_for(ops, p, c.address, c.bytes) == nullptr) {
+            return false;
+        }
+    }
+    return !p.writes.sectors.empty();
+}
 }
 
 ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out)
@@ -90,6 +105,10 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
         return refuse(found.words);
     }
     *p = &part.picks[found.map][operation];
+    if (!read_back_held(**p, part.operations)) {
+        return refuse("no read-back plan yet (format 4 dump plans): the "
+                      "flash would end unverified, and nothing was sent");
+    }
     return ECUIO_OK;
 }
 

@@ -249,8 +249,9 @@ their own and load as they always did.
   each of the map's `marks` at its address. No map or several refuse, naming them, before anything is sent; a map
   that states no marks holds any file of its size. Only the bytes inside the plan's regions are written, the
   module's identifier must still list a value of the picked map, and a recovery runs on the map the journal names.
-- **Not run yet.** The key module's runtime, so a session can't yet unlock a format 4 plugin's level; `dump` and
-  `kernel_read` plans, which wait for the pick by the identifier the module answers; a folder scan.
+  A run is refused ("no read-back plan yet") until format 4 dump plans read back every sector; until then
+  `flash --file` picks the map and prints the plan. Not run yet: the key module (no session unlocks a level),
+  `dump` and `kernel_read` plans (they wait for the pick by identifier), a folder scan.
 
 ## Share one
 
