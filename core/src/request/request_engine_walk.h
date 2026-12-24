@@ -18,6 +18,11 @@
  * duplicate pairs on what the answers listed. */
 void ecuio_engine_end_walk(ecuio_request_engine* e, uint32_t c);
 
+void ecuio_engine_label_begin(ecuio_request_engine* e, uint32_t c);
+bool ecuio_engine_label_next(ecuio_request_engine* e, uint32_t c);
+void ecuio_engine_label_take(ecuio_request_engine* e, uint32_t c,
+                             const uint8_t* data, uint16_t len);
+
 /* A bitmap reply to the walk on channel c: 41 <PID> b0 b1 b2 b3, PID
  * 0x20 * i covering PIDs 0x20 * i + 1 to 0x20 * i + 0x20, the last of
  * them the next bitmap. A clear last bit ends the chain, and with it
