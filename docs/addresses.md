@@ -290,6 +290,7 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
   frames share the bus, each 111 bits; `havne-cli sim --elm327` refuses
   it. With none of these keys a reply starts at once and a busy module
   ignores another request.
+- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/requests.md)); no address reaches it yet.
 
 ## Why
 
