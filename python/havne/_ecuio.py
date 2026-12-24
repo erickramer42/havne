@@ -3022,6 +3022,7 @@ FUNCTIONS = {
     'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
     'ecuio_session_get_recovery_candidate': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, POINTER(ecuio_recovery_candidate_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
+    'ecuio_session_get_signal_label': (c_int, [POINTER(ecuio_session_t), c_uint16, c_char_p, c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unsplit_replies': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint64)]),  # profile.h

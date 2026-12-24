@@ -72,6 +72,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
     core/recording/test_recorder_modules.cpp
     core/recording/test_recorder_sessions.cpp
+    core/recording/test_recorder_labels.cpp
     core/recording/test_armed_recorder.cpp core/request/test_pick_only.cpp
     core/test_key_window_setup.cpp core/test_security_store.cpp
     core/test_security_store_file.cpp core/test_security_store_lock.cpp
@@ -187,6 +188,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_obd2_clear.cpp
     core/request/test_obd2_packing.cpp
     core/request/test_obd2_pid_support.cpp
+    core/request/test_signal_labels.cpp
     core/request/test_obd2_sim_ecu.cpp
     core/request/test_obd2_sim_dids.cpp
     core/request/test_obd2_sim_ask.cpp
