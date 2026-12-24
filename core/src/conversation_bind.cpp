@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <new>
 #include <string>
@@ -65,7 +66,8 @@ ecuio_conversation_call op_begin(void* ctx, uint32_t rx, uint32_t tx)
 {
     const uint32_t args[2] = {rx, tx};
     return call_of(static_cast<ecuio_bound_channel*>(ctx),
-                   ECUIO_GUEST_EXPORT_BEGIN, args, 2);
+                   ECUIO_GUEST_EXPORT_BEGIN, args,
+                   static_cast<uint32_t>(std::size(args)));
 }
 
 /* A length is judged against the buffer before a byte is read */
@@ -92,7 +94,8 @@ ecuio_conversation_call op_accept(void* ctx, int32_t kind, uint8_t* buffer,
         return c;
     }
     const uint32_t args[2] = {static_cast<uint32_t>(kind), len};
-    c = call_of(b, ECUIO_GUEST_EXPORT_ACCEPT, args, 2);
+    c = call_of(b, ECUIO_GUEST_EXPORT_ACCEPT, args,
+                static_cast<uint32_t>(std::size(args)));
     if (kind == ECUIO_GUEST_SEED && c.fault == ecuio_guest_fault::none &&
         c.value > 0 &&
         static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&
@@ -137,7 +140,8 @@ ecuio_conversation_call key_module_accept(void* ctx, int32_t kind,
         return c;
     }
     const uint32_t args[2] = {buffer[0], seed_len};
-    c = call_of(b, ECUIO_GUEST_KEY_EXPORT_KEY, args, 2);
+    c = call_of(b, ECUIO_GUEST_KEY_EXPORT_KEY, args,
+                static_cast<uint32_t>(std::size(args)));
     if (c.fault == ecuio_guest_fault::none && c.value > 0 &&
         static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&
         !copy_guest(b, buffer, static_cast<uint32_t>(c.value), false)) {
