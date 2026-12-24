@@ -237,13 +237,13 @@ once, and lists plans that name regions of the maps, never a service, an address
 - **Memory maps.** Each map is one hardware layout, picked by the identifier `did` and its `values`; two maps
   never share a value. Ranges are named, and each plan's `regions` must name a range of every map. A map's
   `file` window and `marks` say where a file the person picks lies and what it holds; a map holds at most 8
-  marks of at most 16 values of at most 32 bytes, each inside one flash range.
+  marks of at most 16 values of at most 32 bytes, each inside one flash range and the window.
 - **Plans.** A `dump`, `kernel_read` or `flash` plan is lowered for every map to the plan a format 3 manifest
   spells out, and every check a format 3 plan meets applies to each. Left-out keys take the defaults of the
   reference (a dump in session `10 03`, a kernel read and a flash in `10 02`, erase `FF00`, check `FF01`, data
   format `00`, a flash left by `11 01`).
-- **Not run yet.** A core loads and checks a format 4 plugin, but lists no operation of it: choosing the map a
-  module answers for, `flash --file`, a folder scan and the key module's runtime come later.
+- **Not run yet.** Once the person consents, a core runs the key module at the security-access step, but lists
+  no operation: choosing the map a module answers for, `flash --file` and a folder scan come later.
 
 ## Share one
 

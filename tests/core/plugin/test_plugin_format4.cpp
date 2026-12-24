@@ -315,6 +315,10 @@ TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)
          "outside every flash range"},
         {R"("bytes": 12288})", R"("bytes": 4096})",
          "outside the map's file window"},
+        {R"("file": {"address": "00071000")",
+         R"("file": {"address": "00071100")",
+         "the file mark at 00071010 has a value outside the map's file "
+         "window"},
         {R"("values": ["0102030405060708"])",
          R"("values": ["4841564E4553494D2D53572D30303031"])",
          "both list one value"},
