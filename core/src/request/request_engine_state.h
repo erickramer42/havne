@@ -312,6 +312,12 @@ struct ecuio_engine_channel {
     bool probed = false;        /* a walk has started */
     bool walked = false;        /* the chain was answered to its end */
     bool walk_ended = false;    /* a walk has ended, answered or not */
+    bool labeling = false;
+    uint8_t label_asked = 0;
+    uint8_t label_have = 0;
+    uint8_t label_masks[2] = {};
+    uint8_t label_layout = 0;
+    uint8_t label_mask = 0;
     uint8_t ranges = 0;         /* bit i: the bitmap at 0x20 * i answered */
     uint8_t known[32] = {};     /* PIDs whose support the ECU stated */
     uint8_t supported[32] = {}; /* of those, the ones it supports */

@@ -58,11 +58,13 @@ mock://<label>[?profile=<name>][&did=<entries>][&diagnose=0|1]
 ```
 
 A simulated vehicle that needs no hardware; the label is free text. The default profile `mock` is a drive
-cycle with a diagnostic report. `diagnose=0` turns off the simulated trouble codes, readiness and freeze frame
-(default on). Under `profile=obd2`, or a file or plugin that extends it, the car answers the OBD-II PIDs its
-drive cycle gives; the rest of `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a
-signal file or plugin, `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all;
-those ECUs answer no OBD-II PID.
+cycle with a diagnostic report; its signals include `Ambient Air Temp` (`id:15001`, the cold start's outside
+air) and `Knock Retard` (`id:16001`, degrees of spark pulled now and then on full boost). `diagnose=0`
+turns off the simulated trouble codes, readiness and freeze frame (default on). Under `profile=obd2`,
+or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
+`obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
+`uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all; those ECUs answer no
+OBD-II PID.
 
 ### replay://
 
@@ -227,7 +229,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `filter` | a CAN ID, 1 to 0x1FFFFFFF | the profile's | The receive ID. Replaces the profile's ECUs with this one. |
 | `txid` | a CAN ID, 1 to 0x1FFFFFFF | the profile's, else 0x7E0 | The transmit ID. With no `filter`, every ECU of the profile asks on it. |
 | `poll` | a PID, 0x00 to 0xFF | none | Asks this one Service 01 PID, over and over, instead of the profile's rotation. `0x00` asks the supported-PID bitmap. Needs a channel, from `filter` or the profile. On `raw` over `elm327://`, `dvi://` or `j2534://` it makes the session ask; `socketcan://` refuses it with `raw`. |
-| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. |
+| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. A car that answers exactly one of PID 13 and PID 1D also has its O2 sensor signals labeled by bank and sensor (`O2 B1S1 Voltage`); otherwise the static names stay. |
 | `identify` | `0` or `1` | 1 | Read the VIN, calibration IDs and other identification at the start. Off with `poll`; only in a session that asks. |
 | `diagnose` | `0` or `1` | 1 | Read trouble codes, readiness and freeze frame at the start. Off with `poll`; only in a session that asks. |
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |

@@ -225,6 +225,12 @@ struct ecuio_session {
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     uint32_t support_count = 0;
+    struct label_state {
+        uint32_t rx = 0;
+        uint8_t layout = 0;
+        uint8_t mask = 0;
+    };
+    label_state labels[ECUIO_MAX_CHANNELS] = {};
     /* ecuio_session_read_diagnostics's count, from any thread; a worker
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */
