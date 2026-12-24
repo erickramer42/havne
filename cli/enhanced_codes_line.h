@@ -7,6 +7,7 @@
 #include "ecuio/core.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace cli {
 
@@ -180,9 +181,24 @@ inline void enhanced_codes_line(Line& l, const ecuio_module_codes_t& r,
     l.ch('}');
 }
 
-// {"type":"enhanced_codes_end", modules, read, no_response, not_reached}
-inline void enhanced_codes_end_line(Line& l, uint32_t modules, uint32_t read,
-                                    uint32_t no_response, uint32_t not_reached)
+inline void codes_id_array(Line& l, const char* key,
+                           const std::vector<uint32_t>& ids)
+{
+    l.key(key);
+    l.ch('[');
+    for (size_t i = 0; i < ids.size(); ++i) {
+        l.raw(i ? "," : "");
+        l.hex_id(ids[i]);
+    }
+    l.ch(']');
+}
+
+inline void
+enhanced_codes_end_line(Line& l, uint32_t modules, uint32_t read,
+                        uint32_t no_response, uint32_t not_reached,
+                        const std::vector<uint32_t>& read_ids,
+                        const std::vector<uint32_t>& silent_ids,
+                        const std::vector<uint32_t>& not_reached_ids)
 {
     l.raw("{\"type\":\"enhanced_codes_end\"");
     l.key("modules");
@@ -193,6 +209,9 @@ inline void enhanced_codes_end_line(Line& l, uint32_t modules, uint32_t read,
     l.u64(no_response);
     l.key("not_reached");
     l.u64(not_reached);
+    codes_id_array(l, "read_ids", read_ids);
+    codes_id_array(l, "no_response_ids", silent_ids);
+    codes_id_array(l, "not_reached_ids", not_reached_ids);
     l.ch('}');
 }
 

@@ -745,6 +745,41 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
     }
 }
 
+inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
+                           char* out, size_t cap)
+{
+    out[0] = '\0';
+    if (o.codes != codes_stage::done || o.codes_n != 0 || o.codes_over != 0 ||
+        o.codes_withheld || o.codes_unkept) {
+        return;
+    }
+    const size_t n = (std::min)(s->module_rx.size(),
+                                static_cast<size_t>(ECUIO_MAX_CHANNELS));
+    bool asked = false;
+    for (size_t m = 0; m < n; ++m) {
+        asked = asked || o.cmods[m].before_read || o.cmods[m].before_silent;
+    }
+    if (!asked) {
+        return;
+    }
+    size_t at = 0;
+    ecuio_append_text(out, cap, at, "codes the run caused: none");
+    static const char* const heads[3] = {"; read ", "; silent ",
+                                         "; not asked "};
+    for (uint32_t k = 0; k < 3; ++k) {
+        const char* sep = heads[k];
+        for (size_t m = 0; m < n; ++m) {
+            const module_codes& d = o.cmods[m];
+            const uint32_t is = d.before_read ? 0u : d.before_silent ? 1u : 2u;
+            if (is == k) {
+                ecuio_append_text(out, cap, at, "%s%X", sep,
+                                  static_cast<unsigned>(s->module_rx[m]));
+                sep = ", ";
+            }
+        }
+    }
+}
+
 } // namespace ecuio_operation
 
 #endif /* ECUIO_REQUEST_OPERATION_CODES_H */

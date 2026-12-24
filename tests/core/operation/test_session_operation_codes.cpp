@@ -134,7 +134,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "run codes  608  14 FF FF FF  answered"},
         {kind::pended_edge, "RRCRR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  14 FF FF FF  answered"},
-        {kind::untouched, "RRR", 0, 0, 0, true, "", 0, 0,
+        {kind::untouched, "RRR", 0, 0, 0, true,
+         "codes the run caused: none; read 7E8, 608", 0, 0,
          "run codes  608  19 02 AF  again: U0402-00"},
     };
     for (const Row& row : rows) {
@@ -598,5 +599,26 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
     codes_summary(*o, words, sizeof words);
     EXPECT_EQ(std::string(words),
               std::string("codes the run caused: 1 more not kept; ") + kept);
+}
+TEST(SessionOperationTest,
+     ACleanCodesRunNamesWhoAnsweredWhoWasSilentAndWhoWasNot)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x608, 0x618, 0x7E8};
+    const auto o = std::make_unique<session_run>();
+    char words[256];
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words, "");
+    o->codes = codes_stage::done;
+    o->cmods[0].before_read = true;
+    o->cmods[1].before_silent = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words,
+                 "codes the run caused: none; read 608; silent 618; not asked "
+                 "7E8");
+    o->codes_withheld = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words, "");
 }
 } // namespace

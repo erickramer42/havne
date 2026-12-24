@@ -263,7 +263,7 @@ CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
     EXPECT_EQ(b.state().sectors, 2u);
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_STREQ(v.words, "");
+    EXPECT_STREQ(v.words, "codes the run caused: none; read 7E8");
     EXPECT_EQ(count_routine(b, 0xFF00), 2u) << "the erase included, each";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
