@@ -271,6 +271,8 @@ TEST(ConversationKeyTest, AFormat4KeyModuleDeclaresItsServicesAndUnlocks)
         R"({"havne_plugin": 4, "id": "talker", "name": "Talker", )"
         R"("version": "1.2.0", "requires": {"core": "0.1.0"}, )"
         R"("source": {"name": "t"}, "protocol": "uds", "target": "pcm", )"
+        R"("publisher": {"name": "Made-up Tools", "contact": "c", )"
+        R"("license": "MIT", "terms": "t"}, )"
         R"("ecus": [{"id": "pcm", "rx": "7E8"}], )"
         R"("variants": [{"id": "base", "files": ["a.json"]}], )"
         R"("files": {"a.json": )" +
