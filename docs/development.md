@@ -206,7 +206,7 @@ alone counts as a fifth upload. Script cases run one at a time per tool, in
 `COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side.
 
 **The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's script tests run under the Python the configure found (`-DPython3_EXECUTABLE=<venv python>`); a 32-bit Python 3.11+ with pytest given to `build-win32` adds the cross-arch package test.
-A missing package fails them, never skips: in a venv, `pip install -r .github/jsonschema-requirements.txt pytest`. A test's environment lists optional packages in `ECUIO_OPTIONAL_PACKAGES` (`jsonschema,pytest`); none does today.
+A missing pytest or jsonschema fails them, never skips: in a venv, `pip install -r .github/jsonschema-requirements.txt pytest`. A test's environment lists optional packages in `ECUIO_OPTIONAL_PACKAGES` (`jsonschema,pytest`); none does today.
 
 ## The command-line client
 
