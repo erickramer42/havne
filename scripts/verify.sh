@@ -44,12 +44,6 @@
 #               registers them; the line adds "x86 core N/M", M being
 #               ComputedTest's cases, plus 2 and those with the shared core.
 #
-# A Ninja Multi-Config tree builds in its arch's MSVC environment
-# (scripts/msvc_env.sh), HAVNE_BUILD_JOBS compilers at a time (Ninja's
-# default when unset), and through one sccache server for every worktree
-# when the tree's launcher is sccache (SCCACHE_DIR, default
-# ~/.cache/havne-sccache); its line adds the cache hits.
-#
 # --build-only runs win32 and build and stops: fresh binaries without the
 # suite, for a machine that only runs them (the laptop at the car).
 #
@@ -360,26 +354,7 @@ ctest_failed() {
 
 cache_value() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" | tr -d '\r'; }
 
-# One server for every worktree; it reads SCCACHE_BASEDIRS only when it starts
-sccache_server() {
-    local sc=$1 roots root stats missing=0
-    export SCCACHE_DIR=${SCCACHE_DIR:-$HOME/.cache/havne-sccache}
-    export SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-30G}
-    roots=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r root; do cygpath -m "$root"; done)
-    SCCACHE_BASEDIRS=$(printf '%s\n' "$roots" | paste -sd';' -)
-    export SCCACHE_BASEDIRS
-    stats=$("$sc" --show-stats 2>/dev/null | tr 'A-Z\\' 'a-z/')
-    while read -r root; do
-        grep -qF "$(printf '%s/' "$root" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
-    done <<< "$roots"
-    grep -qF "$(cygpath -m "$SCCACHE_DIR" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
-    # a running cl is another tree's build, whose compiles a restart would fail
-    if [ "$missing" = 1 ] && ! tasklist //FI "IMAGENAME eq cl.exe" //NH 2>/dev/null | grep -qi '^cl\.exe'; then
-        "$sc" --stop-server > /dev/null 2>&1
-        "$sc" --start-server || return 1
-    fi
-    "$sc" --zero-stats > /dev/null
-}
+. scripts/sccache_server.sh
 
 # A Ninja tree on Windows builds in its arch's MSVC environment, through
 # sccache when it is the tree's launcher; _CL_'s /MP cap means nothing there
@@ -403,8 +378,7 @@ build_tree() {
         case "$sc" in *sccache*) sccache_server "$sc" || exit 1 ;; *) sc="" ;; esac
         py=$(python_cmd) || py=""
         [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py purge "$tree"
-        # shellcheck disable=SC2086
-        cmake --build "$tree" --config Release --parallel ${HAVNE_BUILD_JOBS:-} "$@" || exit 1
+        cmake --build "$tree" --config Release --parallel "$(build_jobs)" "$@" || exit 1
         [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py check "$tree" || exit 1
         [ -z "$sc" ] || "$sc" --show-stats | sed -nE 's/^Cache (hits|misses) +([0-9]+)$/sccache \1 \2/p'
     )
