@@ -710,6 +710,35 @@ TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
     EXPECT_TRUE(crossed);
     EXPECT_TRUE(in_group);
 }
+TEST(SessionOperationTest, TheRoomForAnAddressAndATailIsPinnedAtTheCapEdge)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    std::vector<std::string> ids;
+    for (uint32_t m = 0; m < 20; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        char id[16];
+        std::snprintf(id, sizeof id, "%X", 0x18DA0000 + m);
+        ids.push_back(id);
+        o->cmods[m].before_read = o->cmods[m].after_read = true;
+    }
+    const struct {
+        size_t cap;
+        size_t kept;
+    } rows[] = {{117, 5}, {118, 6}};
+    for (const auto& row : rows) {
+        std::string want = "codes the run caused: none; read ";
+        for (size_t i = 0; i < row.kept; ++i) {
+            want += (i == 0 ? "" : ", ") + ids[i];
+        }
+        want += ", +" + std::to_string(20 - row.kept) + " more";
+        std::string buf(row.cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), row.cap);
+        EXPECT_STREQ(buf.c_str(), want.c_str()) << row.cap;
+    }
+}
 TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
 {
     using namespace ecuio_operation;

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace ecuio_operation {
 
@@ -763,7 +764,9 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
         return d.before_read ? (d.after_read ? 0u : 1u)
                              : (d.before_silent ? 2u : 3u);
     };
-    uint32_t seen[4] = {};
+    static const char* const heads[] = {"; read ", "; not read after ",
+                                        "; silent ", "; not asked "};
+    uint32_t seen[std::size(heads)] = {};
     for (size_t m = 0; m < n; ++m) {
         ++seen[group(m)];
     }
@@ -773,12 +776,10 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
     size_t at = 0;
     ecuio_append_text(out, cap, at, "codes the run caused: %s",
                       seen[1] == 0 ? "none" : "unknown");
-    static const char* const heads[4] = {"; read ", "; not read after ",
-                                         "; silent ", "; not asked "};
     constexpr size_t kAddress = 8;
     constexpr size_t kTail = sizeof "; not read after +32 more";
     uint32_t left = seen[0] + seen[1] + seen[2] + seen[3];
-    for (uint32_t k = 0; k < 4; ++k) {
+    for (uint32_t k = 0; k < std::size(heads); ++k) {
         const char* sep = heads[k];
         for (size_t m = 0; m < n && left != 0; ++m) {
             if (group(m) != k) {
@@ -787,7 +788,7 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
             const size_t head = std::strlen(sep);
             if (at + head + kAddress + (left > 1 ? kTail : 0) >= cap) {
                 const bool here = left == seen[k];
-                char tail[48];
+                char tail[sizeof "; not read after +4294967295 more modules"];
                 if (here) {
                     std::snprintf(tail, sizeof tail, "%s+%u more", sep,
                                   static_cast<unsigned>(left));
