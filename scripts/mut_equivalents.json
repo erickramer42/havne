@@ -4,5 +4,11 @@
     "line": "static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&",
     "mutant": "static_cast<uint32_t>(c.value) < ECUIO_GUEST_BUFFER_BYTES &&",
     "reason": "A key of exactly the buffer size only skips copying bytes that security_access key() rejects unread, since a declared key_bytes is at most ECUIO_PLUGIN_KEY_MAX, far below the buffer, so the attempt ends the same way."
+  },
+  {
+    "file": "core/src/sim/sim_kline.h",
+    "line": "return k.on;",
+    "mutant": "return true;",
+    "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
   }
 ]
