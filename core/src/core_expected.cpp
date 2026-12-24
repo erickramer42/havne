@@ -41,6 +41,9 @@ uint8_t judge(const ecuio_session_t* s, uint32_t channel)
     if (answered) {
         return ECUIO_EXPECTED_ANSWERED;
     }
+    if ((d.flags & ECUIO_DIAG_ASKED) == 0 && id.items == 0) {
+        return ECUIO_EXPECTED_NOT_ASKED;
+    }
     return ran_out ? ECUIO_EXPECTED_SILENT : ECUIO_EXPECTED_WAITING;
 }
 

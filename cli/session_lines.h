@@ -41,7 +41,6 @@ void say_unfinished_flashes(const ecuio_session_t* session);
 constexpr auto kNoticeWait = std::chrono::seconds(10);
 struct UnfinishedNotice {
     bool said = false;
-    bool expected_said = false;
     std::chrono::steady_clock::time_point until =
         std::chrono::steady_clock::now() + kNoticeWait;
 };

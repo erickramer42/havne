@@ -140,7 +140,7 @@ Standing standing_of(const ecuio_session_t* s, const char* id)
 
 }
 
-TEST(PluginExpectedTest, AMockSessionAnswersForItsEngineEcuAndWaitsOnTheRest)
+TEST(PluginExpectedTest, AMockSessionAnswersForItsEngineEcuAndNamesTheRestNotAsked)
 {
     const std::string head =
         R"("id": "p", "name": "P", "version": "1.0.0", )"
@@ -176,9 +176,9 @@ TEST(PluginExpectedTest, AMockSessionAnswersForItsEngineEcuAndWaitsOnTheRest)
     }
     EXPECT_EQ(pcm.state, ECUIO_EXPECTED_ANSWERED);
     EXPECT_EQ(pcm.words, "");
-    EXPECT_EQ(tcm.state, ECUIO_EXPECTED_WAITING)
+    EXPECT_EQ(tcm.state, ECUIO_EXPECTED_NOT_ASKED)
         << "the mock reads nothing of a module but its engine ECU";
-    EXPECT_EQ(tcm.words, "");
+    EXPECT_EQ(tcm.words, "expected at 0x7E9, not asked");
     ecuio_session_expected_t small{};
     small.struct_size = 8;
     EXPECT_EQ(ecuio_session_get_expected(s, 0, &small),

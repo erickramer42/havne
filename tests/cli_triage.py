@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -119,6 +120,21 @@ def main():
             failed += 1
         else:
             print("ok    declared session: no consent applied, default session")
+        pkg.write_text(json.dumps(EXPECTING_PLUGIN), "utf-8")
+        began = time.monotonic()
+        p = subprocess.run(
+            [cli, "triage", "mock://x?profile=plugin.gaps.base", "--plugin",
+             str(pkg), "--timeout", "5"], capture_output=True,
+            timeout=TIMEOUT_S)
+        took = time.monotonic() - began
+        said = "module ghost: expected at 0x7EA, not asked"
+        if p.returncode != 0 or took > 8 or \
+                said not in p.stderr.decode("utf-8"):
+            print(f"FAIL  mock reads no ghost: exit {p.returncode}, "
+                  f"{took:.1f} s, {p.stderr!r}")
+            failed += 1
+        else:
+            print("ok    mock reads no ghost: named, no wait")
     for label, args, want in (
             ("bad timeout", ["mock://demo", "--timeout", "0"], 2),
             ("unknown option", ["mock://demo", "--nope"], 2),
