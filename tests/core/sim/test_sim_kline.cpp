@@ -320,6 +320,19 @@ TEST(SimKlineTest, ADownloadWritesOnlyErasedSectorsAndOnlyWhatItNamed)
     EXPECT_EQ(m.bytes(kCode + 60, 4), Bytes(4, 0xFF));
 }
 
+TEST(SimKlineTest, TheBlockLimitIsDataAloneUnlessThePlanSaysOtherwise)
+{
+    Module m;
+    m.unlock();
+    ASSERT_EQ(m.ask(erase_sector(0)), kErased);
+    ASSERT_EQ(m.ask(open_of(kCode, kSector)),
+              (Bytes{0x74, ECUIO_SIM_KLINE_BLOCK}));
+    EXPECT_EQ(m.ask(cat({0x36}, Bytes(ECUIO_SIM_KLINE_BLOCK + 1, 1))),
+              refused(0x36, ECUIO_SIM_NRC_LENGTH));
+    EXPECT_EQ(m.ask(cat({0x36}, Bytes(ECUIO_SIM_KLINE_BLOCK, 1))),
+              (Bytes{0x76}));
+}
+
 TEST(SimKlineTest, TheBlockLimitCountsTheServiceByteWhereThePlanSaysSo)
 {
     ecuio_sim_kline_config c = Module::booted();
