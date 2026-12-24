@@ -3,14 +3,14 @@
 A plugin is how you give Havne the signals of a car it doesn't know: one package holding the cars it is for, the
 modules to ask, and the signals to read from them. This guide is for the person writing one. It builds a small
 plugin step by step from `plugins/example-car/`, then shows how to test, version and share it. Every key's
-rules are in [the field reference](reference/plugin-manifest.md), and `havne-cli`'s commands are in
-[its reference](reference/cli.md).
+rules are in [the field reference](../reference/plugin-manifest.md), and `havne-cli`'s commands are in
+[its reference](../reference/cli.md).
 
 ## What a plugin is, and isn't
 
 - **A package of data.** One `manifest.json` names the plugin, the cars it matches, the modules its files read and
   its variants; each variant is an ordered list of signal files
-  ([signal-files.md](signal-files.md)) merged by signal key. Nothing in a data plugin runs.
+  ([signal-files.md](../signal-files.md)) merged by signal key. Nothing in a data plugin runs.
 - **Read-only.** A data plugin makes Havne read a module and decode what it answers. It sends no write, and it
   can't reach the network.
 - **Chosen, never guessed.** Each variant registers the profile `plugin.<id>.<variant>`, which a URI's
@@ -100,7 +100,7 @@ the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is
 
 `read` is the request (service 22, data identifier `4A10`), `field` where the value sits in the answer, `scale`
 and `offset` turn it into the unit. A `gauge` gives the Dashboard its range. `extends: "obd2"` keeps the standard
-OBD-II signals beside yours. [signal-files.md](signal-files.md) covers every key: text and enumerated signals,
+OBD-II signals beside yours. [signal-files.md](../signal-files.md) covers every key: text and enumerated signals,
 computed ones, units and gauges.
 
 A computed signal has no `read`; core works it out from other signals. `signals expr` tries an expression against
@@ -116,7 +116,7 @@ havne-cli signals expr --plugin plugins/example-car "pcm_oil_temp - obd2.coolant
 ```
 
 `havne_signals` is the file's format, 1 to 3: 2 lets a computed signal read another computed one, 3 is for files
-a variant reads together (`needs` names keys another file defines; [signal-files.md](signal-files.md#format-3)).
+a variant reads together (`needs` names keys another file defines; [signal-files.md](../signal-files.md#format-3)).
 
 ### 4. The variants
 
@@ -199,7 +199,7 @@ havne-cli stream "mock://x?profile=plugin.example-car.whole" --plugin plugins/ex
 {"type":"session"..."profile":"plugin.example-car.whole"...}
 ```
 
-On a car, replace `mock://x` with the adapter's address ([the command reference](reference/cli.md)), with the
+On a car, replace `mock://x` with the adapter's address ([the command reference](../reference/cli.md)), with the
 ignition on and the car parked.
 
 ## Make one from a signal file
@@ -221,7 +221,7 @@ havne-cli plugins drop boost2.havne-plugin.json --variant my2022 --out boost3.ha
 ```
 
 `signals import obdb --plugin` writes an OBDb conversion as a plugin, its variant named for the model year you
-give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](signal-files.md)).
+give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../signal-files.md)).
 
 ## Versions
 
@@ -233,7 +233,8 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
   plugin and says which version it needs.
 - **`havne_plugin`** is the manifest's format, 1 to 3. A format a reader doesn't know is refused, so a plugin
   needing the conversation tier is format 2 or later and the publisher is format 3.
-  Format 4 is designed and not built ([ADR-0077](adr/writes.md), [ADR-0078](adr/requests.md)).
+  Format 4 is designed and not built ([ADR-0077](../adr/writes.md), [ADR-0078](../adr/requests.md)). Its flash plan
+  must declare a check after the write and may name a dump plan to read back ([ADR-0085](../adr/flash.md)).
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two
@@ -268,7 +269,7 @@ picks the session each one needs, computes the key when the person asks to unloc
 reads of its own; the data tier decodes what that opens. This part builds `plugins/example-conversation/` and runs
 it on the simulated ECU; [the user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows
 what the person sees. The operation tier (plans that copy, flash or restore a module, each write confirmed, behind
-core's write link gate: on a car, J2534 only) will get a guide of its own; [ADR-0066](adr/writes.md) has the design.
+core's write link gate: on a car, J2534 only) will get a guide of its own; [ADR-0066](../adr/writes.md) has the design.
 
 ### What the tier allows, and never will
 
@@ -390,7 +391,7 @@ again. The key algorithm is the publisher's; Havne carries no manufacturer's.
 
 The example's module enters the simulated engine's extended session, where DID `D200` answers, and computes the
 key for level `01`, which opens DID `D210`; once unlocked it reads `D210` itself. You need `havne-cli` (a release,
-or [built from source](development.md#the-command-line-client)) and LLVM's `clang` with its WebAssembly linker,
+or [built from source](../development.md#the-command-line-client)) and LLVM's `clang` with its WebAssembly linker,
 `wasm-ld`.
 
 `src/guest.c` keeps the buffer in a static array that `ecuio_buffer` names. `begin` asks the engine's extended
@@ -478,7 +479,7 @@ events show the session `entering` and `entered` and a `cut` line for each seed 
 seed or key, and names the SHA-256 of a cut of 16 bytes or more.
 
 **Before a car,** run the module on the simulated ECU with faults
-([the simulated ECU](addresses.md#the-simulated-ecu-havne-cli-sim)): `mock://sim?faults=late:3` answers every third
+([the simulated ECU](../addresses.md#the-simulated-ecu-havne-cli-sim)): `mock://sim?faults=late:3` answers every third
 reply late (a late seed ends the unlock, nothing counted), `sessionlost:5` drops the session before every fifth
 request (an open level locks again), and `sessionrefused:1` refuses each `10 03` (the seed is then refused in the
 default session). Replay a recording with `replay://` to check the data tier's decoding offline: it binds no
@@ -487,10 +488,10 @@ with the car parked and the ignition on, before an unlock.
 
 ## Where to go next
 
-- [The field reference](reference/plugin-manifest.md): every key of the manifest and of a fixtures file,
+- [The field reference](../reference/plugin-manifest.md): every key of the manifest and of a fixtures file,
   generated from the schemas in `schema/`, which an editor can map to your files for completion.
-- [signal-files.md](signal-files.md): the signal files a plugin's data tier holds.
-- [The command reference](reference/cli.md): every `havne-cli` command and option.
+- [signal-files.md](../signal-files.md): the signal files a plugin's data tier holds.
+- [The command reference](../reference/cli.md): every `havne-cli` command and option.
 - `plugins/example-sim/` (two modules, an enumeration, a computed signal, two variants),
   `plugins/example-car/` (eighteen modules, one variant, a gauge on every number) and
   `plugins/example-conversation/` (a module that unlocks the simulated engine): copy one and change it.

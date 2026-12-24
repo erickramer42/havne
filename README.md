@@ -46,7 +46,7 @@ For users:
 
 ![The Recordings viewer on a minute of the simulated car: rpm, throttle, lambda and boost through two pulls, each marked by a band](docs/images/viewer.png)
 
-Every page, on a desktop and on the phone: [docs/user-guide.md](docs/user-guide.md).
+Every page, on a desktop and on the phone: [docs/guides/user-guide.md](docs/guides/user-guide.md).
 
 Dark is the default look; Light and Night (amber or red) are chosen in **Settings, Display**. All are
 `mock://demo` on the Windows app or the test phone.
@@ -142,10 +142,10 @@ These numbers are stable IDs that code and docs cite.
 
 | Document | What's in it |
 |---|---|
-| [user-guide.md](docs/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
+| [user-guide.md](docs/guides/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
 | [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md), [roadmap.md](docs/roadmap.md) | How the parts fit and why; the decision records; where Havne is going |
 | [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
-| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/plugins.md) | Writing your own signals, conditions and plugins |
+| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/guides/plugins.md) | Writing your own signals, conditions and plugins |
 | [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
 | [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md) | Each transport and platform |
 | [development.md](docs/development.md), [ci.md](docs/ci.md), [mobile-build.md](docs/mobile-build.md), [packaging.md](docs/packaging.md) | Builds, tests, CI, mobile builds, packages and releases |

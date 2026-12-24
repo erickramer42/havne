@@ -1,6 +1,6 @@
 # Plugins
 
-This folder holds the three examples a plugin author starts from. [The plugin guide](../docs/plugins.md) says what a
+This folder holds the three examples a plugin author starts from. [The plugin guide](../docs/guides/plugins.md) says what a
 plugin is and isn't, builds one from `example-car/` step by step, and covers fixtures, `plugins check`, versions and
 sharing one; [the field reference](../docs/reference/plugin-manifest.md) lists every manifest key.
 
@@ -17,6 +17,6 @@ platform) read them in CI.
 
 `example-conversation/` adds the conversation tier: a WebAssembly module, built from `src/guest.c` by `build.sh`,
 that enters the simulated engine's extended session and unlocks its level 01, so two DIDs behind those locks
-read. [The plugin guide](../docs/plugins.md#a-plugin-that-talks-to-a-module) builds it step by step.
+read. [The plugin guide](../docs/guides/plugins.md#a-plugin-that-talks-to-a-module) builds it step by step.
 
 A real make's plugin stays with its author, never here.
