@@ -1,2 +1,2 @@
 ### Added
-- `uds-generic` core can now list the response IDs the common conventions give a request ID (request + 8, + 1 on some ECUs, 29-bit `18DAxxF1` answered on `18DAF1xx`); the URI and the probe that confirms a pair follow.
+- `uds-generic` entries can be keyed by the request ID, `did=tx=7E0:F190`: the response ID follows the common convention (request + 8, `18DAxxF1` answered on `18DAF1xx`), and `rx=` overrides it for an ECU that breaks it (`tx=7E0:rx=7E1:F190`).

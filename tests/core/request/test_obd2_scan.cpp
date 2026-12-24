@@ -198,6 +198,62 @@ TEST(UdsGenericTest, ResponseCandidatesFollowTheCommonConventions)
     EXPECT_EQ(0u, ecuio_uds_rx_candidates(0x18DB33F1u, c));
 }
 
+TEST(UdsGenericTest, RequestKeyedEntriesOfferTheConventionAndTakeAnOverride)
+{
+    ecuio_uds_session u;
+    ASSERT_EQ(ECUIO_OK,
+              build_uds("did=tx=7E0:F190,tx=7E2:rx=7EA:F190:text,"
+                        "tx=18DA10F1:1E1C-1E1D,7E9:1E1C",
+                        &u));
+    ASSERT_EQ(4u, u.channels.size());
+    EXPECT_EQ(0x7E8u, u.channels[0].rx_id);
+    EXPECT_EQ(0x7E0u, u.channels[0].tx_id);
+    EXPECT_EQ(0x7EAu, u.channels[1].rx_id);
+    EXPECT_EQ(0x7E2u, u.channels[1].tx_id);
+    EXPECT_EQ(0x18DAF110u, u.channels[2].rx_id);
+    EXPECT_EQ(0x18DA10F1u, u.channels[2].tx_id);
+    EXPECT_EQ(0x7E1u, u.channels[3].tx_id);
+    for (const char* bad : {"did=tx=7E0", "did=tx=0:F190", "did=tx=7F8:F190",
+                            "did=tx=7E0:rx=7E0:F190", "did=tx=7E0:rx=:F190",
+                            "did=tx=7E0:7E8:F190",
+                            "did=tx=7E0:F190,tx=7E1:rx=7E8:F191"}) {
+        EXPECT_NE(ECUIO_OK, build_uds(bad, &u)) << bad;
+    }
+}
+
+namespace {
+struct FakeBus {
+    uint32_t answers = 0;
+    uint32_t asked = 0;
+};
+bool fake_probe(void* ctx, uint32_t, uint32_t rx)
+{
+    auto* b = static_cast<FakeBus*>(ctx);
+    ++b->asked;
+    return rx == b->answers;
+}
+}
+
+TEST(UdsGenericTest, PickRxConfirmsTheFirstCandidateThatAnswers)
+{
+    uint32_t rx = 0;
+    FakeBus bus{0x7E8, 0};
+    ASSERT_TRUE(ecuio_uds_pick_rx(0x7E0, fake_probe, &bus, &rx));
+    EXPECT_EQ(0x7E8u, rx);
+    EXPECT_EQ(1u, bus.asked);
+    bus = FakeBus{0x7E1, 0};
+    ASSERT_TRUE(ecuio_uds_pick_rx(0x7E0, fake_probe, &bus, &rx));
+    EXPECT_EQ(0x7E1u, rx);
+    EXPECT_EQ(2u, bus.asked);
+    bus = FakeBus{0x7EA, 0};
+    EXPECT_FALSE(ecuio_uds_pick_rx(0x7E0, fake_probe, &bus, &rx));
+    EXPECT_EQ(2u, bus.asked);
+    bus = FakeBus{0x18DAF110u, 0};
+    EXPECT_TRUE(ecuio_uds_pick_rx(0x18DA10F1u, fake_probe, &bus, &rx));
+    EXPECT_FALSE(ecuio_uds_pick_rx(0, fake_probe, &bus, &rx));
+    EXPECT_FALSE(ecuio_uds_pick_rx(0x7E0, nullptr, &bus, &rx));
+}
+
 TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
 {
     {

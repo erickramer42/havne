@@ -45,12 +45,17 @@ const char* const kTypeNames =
     "a type of hex, text, u8, u16, u24, u32, i8, i16, i24 or i32";
 const char* const kEcuShape =
     "an ECU response ID of 9 to 7FF, or 29-bit 18DAxxyy";
+const char* const kTxShape =
+    "a request ID of 1 to 7F7, or 29-bit 18DAxxyy, after tx=";
+const char* const kRxShape =
+    "a response ID in hex, other than the request ID, after rx=";
 const char* const kRangeOrder = "a range whose end isn't before its start";
 
 /* One entry as listed: a DID, or the range first..last (a range of one
  * is still scanned, not polled). */
 struct entry {
     uint32_t rx = 0;
+    uint32_t tx = 0;
     uint16_t first = 0;
     uint16_t last = 0;
     bool range = false;
@@ -60,6 +65,7 @@ struct entry {
 /* One DID of the set after dedupe. */
 struct item {
     uint32_t rx;
+    uint32_t tx;
     uint16_t did;
     const type_spec* type;
     bool scan;
@@ -124,9 +130,60 @@ void refuse(const refusal& r)
     ecuio_detail_set("?did= needs %s, not '%.*s'", r.wanted, shown, r.shown.s);
 }
 
-/* [<ecu>:]<DID>[-<DID>][:<type>] into *out; false with *why set. */
-bool parse_entry(view v, entry* out, refusal* why)
+bool has_prefix(view v, const char* prefix)
 {
+    const size_t n = strlen(prefix);
+    return v.n >= n && strncmp(v.s, prefix, n) == 0;
+}
+
+bool parse_request_key(view* v, bool* keyed, uint32_t* tx, uint32_t* rx,
+                       refusal* why)
+{
+    *keyed = has_prefix(*v, "tx=");
+    if (!*keyed) {
+        return true;
+    }
+    view head, tail;
+    const view whole = *v;
+    if (!cut(*v, ':', &head, &tail)) {
+        *why = {kShape, whole};
+        return false;
+    }
+    const view id = {head.s + 3, head.n - 3};
+    uint32_t cands[ECUIO_UDS_RX_CANDIDATES] = {};
+    if (!parse_hex(id, 8, tx) || ecuio_uds_rx_candidates(*tx, cands) == 0) {
+        *why = {kTxShape, id};
+        return false;
+    }
+    *rx = cands[0];
+    *v = tail;
+    if (has_prefix(tail, "rx=")) {
+        view rid, after;
+        if (!cut(tail, ':', &rid, &after)) {
+            *why = {kShape, whole};
+            return false;
+        }
+        const view rv = {rid.s + 3, rid.n - 3};
+        if (!parse_hex(rv, 8, rx) || *rx == 0 || *rx == *tx ||
+            *rx > 0x1FFFFFFFu) {
+            *why = {kRxShape, rv};
+            return false;
+        }
+        *v = after;
+    }
+    return true;
+}
+
+/* [<ecu>:]<DID>[-<DID>][:<type>] into *out; false with *why set. */
+bool parse_entry(view whole, entry* out, refusal* why)
+{
+    bool keyed = false;
+    uint32_t key_tx = 0;
+    uint32_t key_rx = 0;
+    view v = whole;
+    if (!parse_request_key(&v, &keyed, &key_tx, &key_rx, why)) {
+        return false;
+    }
     view tok[3];
     size_t n = 0;
     view rest = v;
@@ -176,7 +233,14 @@ bool parse_entry(view v, entry* out, refusal* why)
         }
     }
 
-    if (ecu.s != nullptr) {
+    if (keyed) {
+        if (ecu.s != nullptr) {
+            *why = {kShape, whole};
+            return false;
+        }
+        out->tx = key_tx;
+        out->rx = key_rx;
+    } else if (ecu.s != nullptr) {
         uint32_t rx = 0;
         uint32_t tx = 0;
         if (!parse_hex(ecu, 8, &rx) || !ecuio_uds_tx_for_rx(rx, &tx)) {
@@ -184,8 +248,10 @@ bool parse_entry(view v, entry* out, refusal* why)
             return false;
         }
         out->rx = rx;
+        out->tx = tx;
     } else {
         out->rx = ECUIO_OBD2_ECU_ARB_ID;
+        out->tx = ECUIO_OBD2_ECU_ARB_ID - 8;
     }
 
     view first = did;
@@ -209,7 +275,7 @@ bool parse_entry(view v, entry* out, refusal* why)
 
 /* Adds one DID, polled or scanned, keeping a repeat once: a DID both
  * alone and in a range is polled. polled and scanned count the items. */
-void add_item(std::vector<item>& items, uint32_t rx, uint16_t did,
+void add_item(std::vector<item>& items, uint32_t rx, uint32_t tx, uint16_t did,
               const type_spec* type, bool scan, uint32_t& polled,
               uint32_t& scanned)
 {
@@ -224,7 +290,7 @@ void add_item(std::vector<item>& items, uint32_t rx, uint16_t did,
             return;
         }
     }
-    items.push_back(item{rx, did, type, scan});
+    items.push_back(item{rx, tx, did, type, scan});
     if (scan) {
         ++scanned;
     } else {
@@ -313,7 +379,7 @@ ecuio_status_t parse_dids(const ecuio_uri_query& query,
                 return ECUIO_ERR_BAD_URI;
             }
             for (uint32_t did = en.first; did <= en.last; ++did) {
-                add_item(items, en.rx, static_cast<uint16_t>(did), en.type,
+                add_item(items, en.rx, en.tx, static_cast<uint16_t>(did), en.type,
                          en.range, polled, scanned);
             }
             if (polled > ECUIO_PROFILE_MAX_REQUESTS) {
@@ -346,12 +412,17 @@ ecuio_status_t fill_session(const std::vector<item>& items, uint32_t polled,
     for (const item& it : items) {
         bool known = false;
         for (const ecuio_channel_decl_t& c : out->channels) {
+            if (c.rx_id == it.rx && c.tx_id != it.tx) {
+                ecuio_detail_set("?did= asks response ID %X on two request "
+                                 "IDs",
+                                 static_cast<unsigned>(it.rx));
+                return ECUIO_ERR_BAD_URI;
+            }
             known = known || c.rx_id == it.rx;
         }
         if (!known) {
-            uint32_t tx = 0;
-            (void)ecuio_uds_tx_for_rx(it.rx, &tx);
-            out->channels.push_back(ecuio_channel_decl_t{it.rx, tx, 0, 0, {}});
+            out->channels.push_back(
+                ecuio_channel_decl_t{it.rx, it.tx, 0, 0, {}});
         }
     }
     if (out->channels.size() > ECUIO_MAX_CHANNELS) {
@@ -414,6 +485,20 @@ uint32_t ecuio_uds_rx_candidates(uint32_t tx, uint32_t* out)
         return 1;
     }
     return 0;
+}
+
+bool ecuio_uds_pick_rx(uint32_t tx, ecuio_uds_probe_fn probe, void* ctx,
+                       uint32_t* out_rx)
+{
+    uint32_t c[ECUIO_UDS_RX_CANDIDATES] = {};
+    const uint32_t n = ecuio_uds_rx_candidates(tx, c);
+    for (uint32_t i = 0; probe != nullptr && i < n; ++i) {
+        if (probe(ctx, tx, c[i])) {
+            *out_rx = c[i];
+            return true;
+        }
+    }
+    return false;
 }
 
 bool ecuio_uds_query_has_did(const ecuio_uri_query& query)

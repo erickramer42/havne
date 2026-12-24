@@ -199,9 +199,12 @@ with any other.
 
 ```
 entry := [<ecu>:]<DID>[-<DID>][:<type>]
+      |  tx=<id>[:rx=<id>]:<DID>[-<DID>][:<type>]
 ```
 
 - A DID is 1 to 4 hexadecimal digits, with no prefix.
+- `tx=<id>` keys the entry by the request ID and takes no `<ecu>`: `7E0` is answered on `7E8`, `18DA10F1` on
+  `18DAF110`; `rx=<id>` overrides that (`tx=7E0:rx=7E1:F190`). No probe confirms the pair yet.
 - `<ecu>` is the ECU's response ID in bare hex (`7E9`). An 11-bit ID
   from `9` to `7FF` is asked on the ID 8 below it (`7E9` on `7E1`); a
   29-bit `18DA<a><b>` on `18DA<b><a>`. With no ECU, `7E8` is used, asked
