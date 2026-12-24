@@ -1,5 +1,8 @@
 #include "test_plugin_support.h"
 
+#include "conversation_bind.h"
+#include "session.h"
+
 #include <chrono>
 #include <cstring>
 #include <string>
@@ -188,4 +191,42 @@ TEST(PluginExpectedTest, AMockSessionAnswersForItsEngineEcuAndNamesTheRestNotAsk
     EXPECT_EQ(ecuio_session_get_expected(s, 2, &e), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_session_destroy(s), ECUIO_OK);
     EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+}
+
+TEST(PluginExpectedTest, ADataOnlyExpectedPartTalksToNothingAndRefusesNoSet)
+{
+    const std::string text = with_expected(R"(["pcm", "tcm"])");
+    const Plugin p = load_packed(text);
+    const Plugin twin = load_packed(text);
+    ASSERT_NE(twin, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
+    ecuio_merge_options_t options{};
+    options.struct_size = sizeof options;
+    ecuio_signal_file_t* merged = nullptr;
+    ASSERT_EQ(ecuio_signal_file_merge(&variant, 1, &options, &merged), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_plugin_register_merged(p.get(), merged, "expect-a"),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_plugin_register_merged(twin.get(), merged, "expect-b"),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://x?profile=expect-b", &s), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(s->conversation, nullptr);
+    EXPECT_FALSE(ecuio_session_may_talk(s));
+    EXPECT_FALSE(s->conversation_consent);
+    uint32_t count = 0;
+    ecuio_plugin_expected_t small{};
+    EXPECT_EQ(ecuio_plugin_expected(p.get(), 0, &small),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    ASSERT_EQ(ecuio_session_expected_count(s, &count), ECUIO_OK);
+    EXPECT_STREQ(ecuio_last_error_detail(), "");
+    EXPECT_EQ(count, 2u);
+    EXPECT_EQ(ecuio_session_destroy(s), ECUIO_OK);
+    EXPECT_EQ(ecuio_profile_unregister("expect-a"), ECUIO_OK);
+    EXPECT_EQ(ecuio_profile_unregister("expect-b"), ECUIO_OK);
+    ecuio_signal_file_free(merged);
 }

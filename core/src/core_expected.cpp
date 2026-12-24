@@ -44,7 +44,11 @@ uint8_t judge(const ecuio_session_t* s, uint32_t channel)
     if ((d.flags & ECUIO_DIAG_ASKED) == 0 && id.items == 0) {
         return ECUIO_EXPECTED_NOT_ASKED;
     }
-    return ran_out ? ECUIO_EXPECTED_SILENT : ECUIO_EXPECTED_WAITING;
+    const bool out =
+        (id.items != 0 && (id.flags & ECUIO_IDENTITY_COMPLETE) == 0) ||
+        ((d.flags & ECUIO_DIAG_ASKED) != 0 &&
+         (d.flags & ECUIO_DIAG_COMPLETE) == 0);
+    return ran_out && !out ? ECUIO_EXPECTED_SILENT : ECUIO_EXPECTED_WAITING;
 }
 
 }
@@ -54,6 +58,7 @@ extern "C" {
 ecuio_status_t ecuio_session_expected_count(const ecuio_session_t* session,
                                             uint32_t* count)
 {
+    ecuio_detail_clear();
     if (session == nullptr || count == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }

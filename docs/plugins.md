@@ -80,8 +80,10 @@ such as "expected at 0x7E9, silent", and with `--text` a line for each in the sh
 A session whose plugin lists expected modules says the same live: `ecuio_session_expected_count` and
 `ecuio_session_get_expected` give each one's state (waiting, answered, silent, not asked) and, for a silent or
 unasked one, the words "expected at 0x7E9, silent". The state comes from the reads the session already makes of the
-module's channel (identity, diagnostics, PID support), so nothing more is sent. `havne-cli` commands that wait for
-identification say each such module on standard error once the session has settled.
+module's channel (identity, diagnostics, PID support), so nothing more is sent; a module is silent only once none of
+its reads is still out. `havne-cli` commands that wait for identification say each such module on standard error
+once the session has settled, and when that wait runs out first, each one still waiting as "expected at 0x7E9, no
+answer yet".
 
 ### 3. A data file
 

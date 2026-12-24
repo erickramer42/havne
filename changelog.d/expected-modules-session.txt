@@ -1,2 +1,2 @@
 ### Added
-- A session whose plugin lists expected modules says live which one stays silent ("expected at 0x7E9, silent"): `havne-cli` prints it on standard error once the session has settled. The C ABI gains `ecuio_session_expected_count` and `ecuio_session_get_expected`.
+- A session whose plugin lists expected modules says live which one stays silent ("expected at 0x7E9, silent"): `havne-cli` prints it on standard error once the session has settled, or one still waiting as "no answer yet" when that wait runs out. The C ABI gains `ecuio_session_expected_count` and `ecuio_session_get_expected`.
