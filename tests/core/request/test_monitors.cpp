@@ -327,3 +327,120 @@ TEST(MonitorReadTest, AReplyPastTheRoomKeepsTheWholeRecordsThatFit)
     EXPECT_EQ(m.report.count, 56u);
     EXPECT_EQ(m.report.flags & ECUIO_MONITORS_PARTIAL, 0u);
 }
+
+namespace {
+void own_talk(ecuio_request_engine& e, uint8_t mid, ecuio_talk_end end)
+{
+    ecuio_engine_talk_state& t = e.chans[0].talk;
+    t.kind = ecuio_talk_kind::monitors;
+    t.len = 2;
+    t.pdu[0] = 0x06;
+    t.pdu[1] = mid;
+    t.result.end = end;
+}
+}
+
+TEST(MonitorSettleTest, EachWayATalkEndsNamesItsOutcome)
+{
+    EXPECT_EQ(ecuio_monitor_outcome_of(ecuio_talk_end::answered),
+              ECUIO_MONITOR_NOT_PARSED);
+    EXPECT_EQ(ecuio_monitor_outcome_of(ecuio_talk_end::refused),
+              ECUIO_MONITOR_REFUSED);
+    EXPECT_EQ(ecuio_monitor_outcome_of(ecuio_talk_end::unanswered),
+              ECUIO_MONITOR_UNANSWERED);
+    EXPECT_EQ(ecuio_monitor_outcome_of(ecuio_talk_end::unsent),
+              ECUIO_MONITOR_UNSENT);
+}
+
+TEST(MonitorSettleTest, ALaterBitmapThatFailsEndsTheListingAsPartial)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot m;
+    m.running = true;
+    m.out.store(true);
+    m.walk.base = 0x20;
+    own_talk(e, 0x20, ecuio_talk_end::unsent);
+    ecuio_monitor_settle(m, &e);
+    EXPECT_NE(m.report.flags & ECUIO_MONITORS_PARTIAL, 0u);
+    EXPECT_FALSE(m.walk.listing);
+    EXPECT_TRUE(m.running);
+}
+
+TEST(MonitorSettleTest, ATestsReplyNotKeptIsPartialAndTheWalkMovesOn)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot m;
+    m.running = true;
+    m.out.store(true);
+    m.walk.listing = false;
+    m.walk.count = 1;
+    m.walk.mids[0] = 0x21;
+    own_talk(e, 0x21, ecuio_talk_end::answered);
+    ecuio_monitor_settle(m, &e);
+    EXPECT_NE(m.report.flags & ECUIO_MONITORS_PARTIAL, 0u);
+    EXPECT_EQ(m.walk.next, 1u);
+    EXPECT_EQ(m.report.mids_read, 0u);
+}
+
+TEST(MonitorSettleTest, AFrameWithoutAnEndedOwnTalkKeepsNothing)
+{
+    const auto s = std::make_unique<ecuio_session_t>();
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot& m = s->monitors;
+    m.running = true;
+    m.out.store(true);
+    own_talk(e, 0x00, ecuio_talk_end::none);
+    const uint8_t frame[] = {0x46, 0x00, 0x80, 0x00, 0x00, 0x01};
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame, sizeof frame);
+    EXPECT_FALSE(m.kept);
+    ecuio_monitor_read_frame(s.get(), &e, 1, frame, sizeof frame);
+    EXPECT_FALSE(m.kept);
+}
+
+TEST(MonitorSettleTest, AnOfferEndsOnAMissingChannelAndWaitsOnABusyOne)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ecuio_monitor_slot m;
+    m.running = true;
+    m.channel = 3;
+    ecuio_monitor_offer(m, &e, 0);
+    EXPECT_EQ(m.report.state, ECUIO_MONITOR_READ_DONE);
+    EXPECT_EQ(m.report.outcome, ECUIO_MONITOR_UNANSWERED);
+
+    ecuio_monitor_slot b;
+    b.running = true;
+    b.channel = 0;
+    b.report.state = ECUIO_MONITOR_READ_WAITING;
+    e.chans[0].talk.offered = true;
+    ecuio_monitor_offer(b, &e, 0);
+    EXPECT_FALSE(b.out.load());
+    EXPECT_NE(b.report.state, ECUIO_MONITOR_READ_DONE);
+}
+
+TEST(MonitorReadTest, AReadIsRefusedForASessionThatCannotAskOrIsBusyOrClosed)
+{
+    uint32_t id = 0;
+    EXPECT_EQ(ecuio_session_read_monitors(nullptr, 0, &id),
+              ECUIO_ERR_NULL_ARGUMENT);
+    const auto s = std::make_unique<ecuio_session_t>();
+    EXPECT_EQ(ecuio_session_read_monitors(s.get(), 0, &id),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    s->codes.askable = true;
+    s->support_count = 1;
+    s->support.resize(1);
+    EXPECT_EQ(ecuio_session_read_monitors(s.get(), 0, &id), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_read_monitors(s.get(), 0, &id),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    s->closed.store(true);
+    EXPECT_EQ(ecuio_session_read_monitors(s.get(), 0, &id),
+              ECUIO_ERR_SESSION_CLOSED);
+    ecuio_monitor_report_t r{};
+    r.struct_size = sizeof r;
+    EXPECT_EQ(ecuio_session_get_monitors(nullptr, &r), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_session_get_monitors(s.get(), nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+}

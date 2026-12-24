@@ -406,7 +406,7 @@ if(TARGET havne-cli)
         cli/test_cli_expr.cpp cli/test_cli_pages.cpp
         cli/test_cli_summary.cpp cli/test_cli_sim.cpp
         cli/test_cli_unlock.cpp cli/test_cli_dump.cpp cli/test_cli_enhanced_codes.cpp
-        cli/test_cli_write.cpp cli/test_cli_triage.cpp)
+        cli/test_cli_write.cpp cli/test_cli_triage.cpp cli/test_cli_monitors.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
@@ -511,6 +511,11 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> monitors mock://golden)
         app_cli_golden(MonitorsReadsTheMock monitors-no-ecu.jsonl --exit 2
             -- $<TARGET_FILE:havne-cli> monitors mock://golden --ecu 0x5)
+        app_cli_golden(MonitorsReadsTheMock monitors-ecu.jsonl
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden --ecu 7E8
+               --timeout 60)
+        app_cli_golden(MonitorsReadsTheMock monitors-replay-refused.jsonl --exit 3
+            -- $<TARGET_FILE:havne-cli> monitors "${_cli_replay}")
         add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
                     roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
@@ -1330,6 +1335,15 @@ if(TARGET havne-cli)
         "stream|mock://x|--together|obd2|--plugin"
         "--plugin takes a package")
     app_cli_usage_says(DumpWithoutAUriIsUsage "dump" "dump needs a URI")
+    app_cli_usage_says(MonitorsWithoutAUriIsUsage "monitors" "monitors needs a URI")
+    app_cli_usage_says(MonitorsEcuNotHexIsUsage "monitors|mock://x|--ecu|zz"
+        "--ecu takes a CAN ID in hex")
+    app_cli_usage_says(MonitorsTimeoutOfZeroIsUsage "monitors|mock://x|--timeout|0"
+        "--timeout takes seconds")
+    app_cli_usage_says(MonitorsUnknownOptionIsUsage "monitors|mock://x|--bogus"
+        "unexpected '--bogus'")
+    app_cli_usage_says(MonitorsTwoUrisIsUsage "monitors|mock://a|mock://b"
+        "monitors takes one URI")
     app_cli_usage_says(DumpWithoutAPluginIsUsage "dump|mock://x|--out|d"
         "--plugin <pkg>")
     app_cli_usage_says(DumpYesTwiceIsUsage
