@@ -12,7 +12,7 @@
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
 #include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */
-#include "signal_labels.h"
+#include "signal/signal_labels.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

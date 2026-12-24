@@ -4,7 +4,7 @@
 #include <thread>
 
 #include "../../../core/src/request/request_setup.h"
-#include "../../../core/src/signal_labels.h"
+#include "../../../core/src/signal/signal_labels.h"
 
 namespace {
 uint16_t id_of(const ecuio_session_t* s, const char* name)

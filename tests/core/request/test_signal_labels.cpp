@@ -1,7 +1,7 @@
 
 #include "test_obd2_support.h"
 
-#include "../../../core/src/signal_labels.h"
+#include "../../../core/src/signal/signal_labels.h"
 
 namespace {
 const ecuio_signal_def_t* def_named(const char* name)

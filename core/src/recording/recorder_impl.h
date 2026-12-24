@@ -19,7 +19,7 @@
 #include "recorder.h"
 #include "recording_lines.h" /* csv_quoted */
 #include "session_focus.h"
-#include "signal_labels.h"
+#include "signal/signal_labels.h"
 
 #include "ecuio/signals.h"
 

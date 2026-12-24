@@ -227,7 +227,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `filter` | a CAN ID, 1 to 0x1FFFFFFF | the profile's | The receive ID. Replaces the profile's ECUs with this one. |
 | `txid` | a CAN ID, 1 to 0x1FFFFFFF | the profile's, else 0x7E0 | The transmit ID. With no `filter`, every ECU of the profile asks on it. |
 | `poll` | a PID, 0x00 to 0xFF | none | Asks this one Service 01 PID, over and over, instead of the profile's rotation. `0x00` asks the supported-PID bitmap. Needs a channel, from `filter` or the profile. On `raw` over `elm327://`, `dvi://` or `j2534://` it makes the session ask; `socketcan://` refuses it with `raw`. |
-| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. |
+| `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. A car that answers exactly one of PID 13 and PID 1D also has its O2 sensor signals labeled by bank and sensor (`O2 B1S1 Voltage`); otherwise the static names stay. |
 | `identify` | `0` or `1` | 1 | Read the VIN, calibration IDs and other identification at the start. Off with `poll`; only in a session that asks. |
 | `diagnose` | `0` or `1` | 1 | Read trouble codes, readiness and freeze frame at the start. Off with `poll`; only in a session that asks. |
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |
