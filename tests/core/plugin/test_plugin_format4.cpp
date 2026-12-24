@@ -236,7 +236,10 @@ TEST(PluginFormat4Test, TheKeyModuleIsGuestAbiTwoOnTheTarget)
     ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
     ASSERT_NE(p->conversation, nullptr);
     EXPECT_TRUE(p->conversation->key_module);
-    EXPECT_TRUE(p->conversation->services.empty());
+    ASSERT_EQ(p->conversation->services.size(), 2u);
+    EXPECT_EQ(p->conversation->services[0].sid, 0x27);
+    EXPECT_EQ(p->conversation->services[0].sub_count, 2u);
+    EXPECT_EQ(p->conversation->services[1].sid, 0x10);
     ASSERT_EQ(p->conversation->levels.size(), 1u);
     EXPECT_EQ(p->conversation->levels[0].rx_id, 0x7E8u);
     EXPECT_EQ(p->conversation->levels[0].level, 1);

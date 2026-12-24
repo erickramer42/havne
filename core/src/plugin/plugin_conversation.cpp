@@ -190,6 +190,29 @@ bool declares_27(const conversation& c, uint8_t sub)
     return false;
 }
 
+void declare_27(conversation& c, uint8_t sub, const Value& at,
+                const std::string& what)
+{
+    ecuio_plugin_service_t* found = nullptr;
+    for (ecuio_plugin_service_t& s : c.services) {
+        if (s.sid == kSecurityAccess) {
+            found = &s;
+        }
+    }
+    if (found == nullptr) {
+        ecuio_plugin_service_t added{};
+        added.sid = kSecurityAccess;
+        c.services.push_back(added);
+        found = &c.services.back();
+    }
+    if (found->sub_count >= ECUIO_PLUGIN_MAX_SUBS) {
+        refuse(at, what + " is past the " +
+                       std::to_string(ECUIO_PLUGIN_MAX_SUBS / 2) +
+                       " levels a conversation's service 27 can declare");
+    }
+    found->subs[found->sub_count++] = sub;
+}
+
 /* "security": each level the module computes a key for, on one of the
  * conversation's ECUs, with the lengths and waits core holds it to */
 const std::string& level_ecu(const Value& l, const conversation& c,
@@ -274,8 +297,11 @@ void read_security(const Value& conv, conversation& c, bool format4)
                                       *window, kKeyWindowMsMin, kKeyWindowMsMax,
                                       what + "'s key_window_ms"));
         const auto key_sub = static_cast<uint8_t>(out.level + 1);
-        if (!format4 &&
-            (!declares_27(c, out.level) || !declares_27(c, key_sub))) {
+        if (format4) {
+            declare_27(c, out.level, l, what);
+            declare_27(c, key_sub, l, what);
+        }
+        if (!declares_27(c, out.level) || !declares_27(c, key_sub)) {
             refuse(l, what + " needs service 27 declared with sub-functions " +
                           hex2(out.level) + " and " + hex2(key_sub));
         }
@@ -333,6 +359,27 @@ void loader::read_conversation(const Value& root, ecuio_plugin& p)
                          "and SHA-256"),
                   *c);
         p.conversation = std::move(c);
+    }
+}
+
+void loader::declare_session4(ecuio_plugin& p)
+{
+    if (p.conversation == nullptr) {
+        return;
+    }
+    bool extended = p.lowered.empty();
+    for (const auto& plans : p.lowered) {
+        for (const ecuio_operation::plan& plan : plans) {
+            for (const ecuio_operation::step& s : plan.steps) {
+                extended = extended || s.session == ECUIO_STEP_SESSION_EXTENDED;
+            }
+        }
+    }
+    if (extended) {
+        ecuio_plugin_service_t session{};
+        session.sid = 0x10;
+        session.subs[session.sub_count++] = ECUIO_STEP_SESSION_EXTENDED;
+        p.conversation->services.push_back(session);
     }
 }
 
