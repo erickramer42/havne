@@ -24,9 +24,9 @@ std::string label(const char* name, uint8_t layout, uint8_t mask)
                : std::string("none");
 }
 
-constexpr uint32_t kBoth = 0x00002008u;
-constexpr uint32_t kOnly13 = 0x00002000u;
-constexpr uint32_t kOnly1D = 0x00000008u;
+constexpr uint32_t kBoth = 0x00102008u;
+constexpr uint32_t kOnly13 = 0x00102000u;
+constexpr uint32_t kOnly1D = 0x00100008u;
 
 struct Walked {
     ecuio_request_engine e;
