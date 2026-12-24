@@ -777,7 +777,7 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
     ecuio_append_text(out, cap, at, "codes the run caused: %s",
                       seen[1] == 0 ? "none" : "unknown");
     constexpr size_t kAddress = 8;
-    constexpr size_t kTail = sizeof "; not read after +32 more";
+    constexpr size_t kTail = 26;
     uint32_t left = seen[0] + seen[1] + seen[2] + seen[3];
     for (uint32_t k = 0; k < std::size(heads); ++k) {
         const char* sep = heads[k];
