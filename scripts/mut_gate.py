@@ -151,13 +151,50 @@ def survival_reason(p, e):
     return "no case cites this file"
 
 
+EQUIVALENTS = Path(__file__).resolve().parent / "mut_equivalents.json"
+
+
+def file_lines(root, path):
+    try:
+        return (Path(root) / path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+
+
+def sort_survivors(survived, entries, root):
+    real, listed = [], []
+    for p, e in survived:
+        lines = file_lines(root, p["file"])
+        text = lines[p["line"] - 1].strip() if 0 < p["line"] <= len(lines) else None
+        hit = next((q for q in entries if q["file"] == p["file"] and q["line"].strip() == text
+                    and q["mutant"].strip() == (e["mutant"] or "").strip()), None)
+        if hit:
+            listed.append((p, e, hit))
+        else:
+            real.append((p, e))
+    return real, listed
+
+
+def stale_entries(entries, root):
+    return [q for q in entries
+            if q["line"].strip() not in (t.strip() for t in file_lines(root, q["file"]))]
+
+
 def judge_cmd(a):
     plan = json.load(open(a.plan))
+    entries = json.load(open(a.equivalents))
+    root = a.root
     try:
         res = json.load(open(a.out))
     except FileNotFoundError:
         res = {}
     survived, unjudged = verdicts(plan, res)
+    survived, listed = sort_survivors(survived, entries, root)
+    stale = stale_entries(entries, root)
+    for p, e, q in listed:
+        print(f"equivalent (listed): {q['reason']} ({p['file']}:{p['line']}: {e['mutant']})")
+    for q in stale:
+        print(f"::error file={q['file']}::stale equivalent entry: remove it ({q['line'].strip()})")
     for p in unjudged:
         print(f"::warning file={p['file']},line={p['line']}::not judged inside the gate's time cap")
     for p, e in survived:
@@ -165,11 +202,11 @@ def judge_cmd(a):
         print(f"::error file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
         print(f"SURVIVED {p['file']}:{p['line']}: {e['mutant']}")
     print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, "
-          f"{len(unjudged)} unjudged, {len(survived)} survived")
+          f"{len(unjudged)} unjudged, {len(survived)} survived, {len(listed)} listed equivalent")
     if plan and len(unjudged) == len(plan):
         print(f"::error::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
         return 1
-    return 1 if survived else 0
+    return 1 if survived or stale else 0
 
 
 def selftest():
@@ -205,18 +242,37 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         pf, of = os.path.join(d, "plan.json"), os.path.join(d, "out.json")
 
-        def judged(plan_, res_):
+        ef = os.path.join(d, "eq.json")
+
+        def judged(plan_, res_, entries=(), root=d):
+            json.dump(list(entries), open(ef, "w"))
             json.dump(plan_, open(pf, "w"))
             if res_ is not None:
                 json.dump(res_, open(of, "w"))
             elif os.path.exists(of):
                 os.remove(of)
             with contextlib.redirect_stdout(io.StringIO()):
-                return judge_cmd(argparse.Namespace(plan=pf, out=of))
+                return judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=root))
         assert judged(plan, None) == 1, "a plan with no verdicts fails"
         assert judged(plan, {}) == 1, "a plan none of whose lines was judged fails"
         assert judged(plan, {"f:1": res["f:1"]}) == 0, "a line past the caps alone warns"
         assert judged([], None) == 0, "an empty plan passes"
+        (Path(d) / "f").write_text("a\n    if (i <= n)\n    if (i <= m)\n")
+        one = [{"file": "f", "line": 2, "cands": ["T"], "remaining": []}]
+        sv = {"f:2": {"mutant": "if (i < n)", "cand_kills": []}}
+        eq = {"file": "f", "line": "if (i <= n)", "mutant": "if (i < n)", "reason": "bounded"}
+        kill = {"f:2": {"mutant": "x", "cand_kills": ["T.a"]}}
+        cases = [
+            ("unlisted survivor fails", [], one, sv, 1),
+            ("listed survivor passes", [eq], one, sv, 0),
+            ("listed line changed fails", [dict(eq, line="if (i <= m)")], one, sv, 1),
+            ("listed other mutation fails", [dict(eq, mutant="if (i > n)")], one, sv, 1),
+            ("stale entry fails", [dict(eq, line="gone()")], one, kill, 1),
+            ("entry for a missing file fails", [dict(eq, file="none")], one, kill, 1),
+            ("live entry on a killed line passes", [eq], one, kill, 0),
+        ]
+        for name, ents, pl, rs, want in cases:
+            assert judged(pl, rs, ents) == want, name
     print("mut_gate selftest: ok")
     return 0
 
@@ -232,6 +288,8 @@ def main(argv):
     j = sub.add_parser("judge")
     j.add_argument("plan")
     j.add_argument("out")
+    j.add_argument("--equivalents", default=str(EQUIVALENTS))
+    j.add_argument("--root", default=".")
     sub.add_parser("selftest")
     a = ap.parse_args(argv[1:])
     if a.cmd == "selftest":

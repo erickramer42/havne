@@ -55,16 +55,6 @@
 # --suite Bridge,Qml,c_abi runs the named suites: BridgeTest.*, QmlTest.*
 # and c_abi, a single test. A name that matches no test fails.
 #
-# --changed [base] picks the steps from what changed since base (default
-# the merge-base with origin/main), uncommitted and untracked files
-# included, by scripts/verify_scope.py's table: docs and markdown only run
-# nothing, scripts and workflows with their own self-test run those self-tests
-# alone (no build), QML only runs build and QmlTest.* (only the files that read a
-# changed tests/qml file, when that is all that changed), a change the table
-# maps to areas (core/src's families, cli/, app/'s C++, a test file, seven public headers) runs the
-# suites that read those areas, and anything else, or a change it can't
-# read, is the full run. The x86 steps run when core or the surrogate changed.
-#
 # --changed with --build-only or --tests-only runs one half of its plan, the
 # two halves scripts/verify-turn.sh runs apart (the build outside its lock).
 #
@@ -135,6 +125,8 @@ if [ "$cross_only" = 1 ] && [ "$have_win32" = 0 ]; then
     usage_error "--cross-only needs Windows and a configured build-win32"
 fi
 
+cache_value() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" 2> /dev/null | tr -d '\r'; }
+
 python_cmd() {
     local p
     for p in python python3; do
@@ -161,6 +153,7 @@ classify() {
             tidy_why) tidy_why=$value ;;
             regex) plan_regex=$value ;;
             cross) plan_cross=$value ;;
+            app) plan_app=$value ;;
         esac
     done <<< "$out"
     [ -n "$plan" ]
@@ -181,11 +174,13 @@ do_build=1
 do_tests=1
 do_cross=1
 do_main=1
+do_app=1
 scope=""
 plan=""
 plan_reason=""
 plan_regex=""
 plan_cross=""
+plan_app=""
 tidy=""
 tidy_why=""
 add_scope() { scope="${scope:+$scope, }$1"; }
@@ -219,6 +214,7 @@ if [ "$changed" = 1 ]; then
         areas)
             regex=$plan_regex
             if [ "$plan_cross" != yes ]; then do_win32=0; do_cross=0; fi
+            [ "$plan_app" = no ] && [ "$(cache_value build HAVNE_BUILD_CORE_ONLY)" = OFF ] && do_app=0
             add_scope "$plan_reason"
             ;;
     esac
@@ -247,6 +243,7 @@ elif [ -n "$regex" ]; then
     add_skipped "the suite outside $regex"
 fi
 [ "$have_win32" = 1 ] && [ "$do_cross" = 0 ] && add_skipped cross-arch
+[ "$do_build" = 1 ] && [ "$do_app" = 0 ] && add_skipped "the app build and QmlTest"
 [ "$windows" = 1 ] && [ "$devices" = 0 ] && [ "$cross_only" = 0 ] && add_skipped "the J2534 device check"
 
 note() { printf '%-11s %s\n' "$1" "$2"; }
@@ -268,11 +265,17 @@ if [ "$changed" = 1 ]; then
 elif [ -n "$scope" ]; then
     note scope "$scope"
 fi
+if [ "$plan" = areas ]; then
+    [ "$have_win32" = 1 ] && [ "$plan_cross" != yes ] && note skip \
+        "win32 and cross-arch: no surrogate/, core/src/transports/j2534*, core/include/ecuio/j2534* or tests/*j2534* path changed"
+    [ "$do_build" = 1 ] && [ "$do_app" = 0 ] && note skip \
+        "the app build and QmlTest: nothing under app/ or core/include/ changed (builds verify_no_app)"
+fi
 
 if [ "$dry" = 1 ]; then
     run_or_skip() { if [ "$2" = 1 ]; then note "$1" "run${3:+: $3}"; else note "$1" skip; fi; }
     [ "$have_win32" = 1 ] && run_or_skip win32 "$do_win32"
-    run_or_skip build "$do_build"
+    run_or_skip build "$do_build" "$([ "$do_app" = 0 ] && echo "verify_no_app (no app)")"
     run_or_skip ctest "$((do_main * do_tests))" "${regex:-the whole suite}"
     [ "$have_win32" = 1 ] && run_or_skip cross-arch "$do_cross"
     { [ -n "$scope" ] || [ "$changed" = 1 ]; } && tidy_line
@@ -352,8 +355,6 @@ ctest_failed() {
     exit 1
 }
 
-cache_value() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" | tr -d '\r'; }
-
 . scripts/sccache_server.sh
 
 # A Ninja tree on Windows builds in its arch's MSVC environment, through
@@ -378,7 +379,9 @@ build_tree() {
         case "$sc" in *sccache*) sccache_server "$sc" || exit 1 ;; *) sc="" ;; esac
         py=$(python_cmd) || py=""
         [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py purge "$tree"
-        cmake --build "$tree" --config Release --parallel "$(build_jobs)" "$@" || exit 1
+        j=$(build_jobs)
+        echo "build jobs $j"
+        cmake --build "$tree" --config Release --parallel "$j" "$@" || exit 1
         [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py check "$tree" || exit 1
         [ -z "$sc" ] || "$sc" --show-stats | sed -nE 's/^Cache (hits|misses) +([0-9]+)$/sccache \1 \2/p'
     )
@@ -386,10 +389,12 @@ build_tree() {
 
 # "<hits>/<hits + misses> cached" from a Ninja tree's log, else nothing
 cached() {
-    local hits misses
+    local hits misses jobs
     hits=$(sed -n 's/^sccache hits //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
     misses=$(sed -n 's/^sccache misses //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
-    grep -q '^sccache hits ' "$LOGDIR/$1.log" && echo ", $hits/$((hits + misses)) cached"
+    jobs=$(sed -n 's/^build jobs \([0-9]*\)$/\1/p' "$LOGDIR/$1.log" | paste -sd'+' -)
+    grep -q '^sccache hits ' "$LOGDIR/$1.log" && printf ', %s/%s cached' "$hits" "$((hits + misses))"
+    [ -z "$jobs" ] || printf ', %s jobs' "$jobs"
 }
 
 if [ "$do_build" = 1 ]; then
@@ -419,13 +424,15 @@ if [ "$do_build" = 1 ]; then
         fi
         line win32 ok "$dur" "$(warnings win32) warnings$(cached win32)"
     fi
-    run build build_tree build x64
+    build_args=()
+    [ "$do_app" = 1 ] || build_args=(--target verify_no_app)
+    run build build_tree build x64 ${build_args[@]+"${build_args[@]}"}
     [ "$rc" = 0 ] || build_failed build
     line build ok "$dur" "$(warnings build) warnings$(cached build)"
 fi
 [ "$do_tests" = 0 ] && exit 0
 
-jobs=${HAVNE_VERIFY_JOBS:-8}
+jobs=$(jobs_for "${HAVNE_VERIFY_JOBS:-8}" "${HAVNE_TEST_JOB_MB:-400}")
 if [ "$do_main" = 1 ]; then
     if [ "$windows" = 1 ] && [ "$devices" = 1 ]; then
         export ECUIO_EXPECT_J2534_DEVICES=1
@@ -442,7 +449,7 @@ if [ "$do_main" = 1 ]; then
         run ctest ctest --test-dir build -C Release -j "$jobs" --output-on-failure --no-tests=error
     fi
     [ "$rc" = 0 ] || ctest_failed ctest
-    line ctest ok "$dur" "$(ctest_summary "$LOGDIR/ctest.log")"
+    line ctest ok "$dur" "$(ctest_summary "$LOGDIR/ctest.log"), $jobs at a time"
 fi
 
 if [ "$do_cross" = 1 ] && [ "$have_win32" = 1 ]; then

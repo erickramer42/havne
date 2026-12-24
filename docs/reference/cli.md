@@ -198,6 +198,7 @@ enhanced-codes
 
 ```text
        havne-cli triage <uri> [--timeout <s>] [--text]
+                      [--plugin <pkg>]
 ```
 
 ```text
@@ -213,6 +214,10 @@ triage   tells whether each module is alive, as after another
          and its codes. --text writes the same as a text to share
          in a support thread, alone on standard output, never the
          VIN or a serial. --timeout is seconds a wait (10).
+         --plugin loads a plugin, whose "expected" modules each
+         get a triage_gap line ("expected at 0x7E9, silent") when
+         they are not asked or don't answer; the URI's profile=
+         names one of its variants.
 ```
 
 ## dids
@@ -376,10 +381,12 @@ recover  writes again what a module left part-written needs, as
 
 ```text
        havne-cli sim <uri> --on <vcan> [--desk-bus] [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
        havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+                      [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
@@ -409,6 +416,12 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          elm327://127.0.0.1:<port> connects Havne to it; so do
          python-OBD and other ELM327 apps. Ends at Ctrl+C or
          after S seconds.
+         --log <file> writes every request and reply to a file as
+         JSON lines (the file is emptied first), each with its
+         microseconds since the sim began, CAN ID and bytes, and
+         with --on the tester's Flow Control frames; a line has
+         "check" where the tester broke a rule: docs/
+         simulator.md.
 ```
 
 ## view

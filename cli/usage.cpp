@@ -282,6 +282,23 @@ void usage_operations_synopsis(FILE* to)
         "<label>]\n");
 }
 
+void usage_sim_synopsis(FILE* to)
+{
+    std::fprintf(
+        to, "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
+            "[--seconds S]\n"
+            "                      [--log <file>]\n"
+            "                      [--signals <file> | --plugin <pkg>]\n"
+            "                      [--together <profiles> [--plugin <pkg>]...\n"
+            "                      [--signals <file>]...]\n"
+            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
+            "[--seconds S]\n"
+            "                      [--log <file>]\n"
+            "                      [--signals <file> | --plugin <pkg>]\n"
+            "                      [--together <profiles> [--plugin <pkg>]...\n"
+            "                      [--signals <file>]...]\n");
+}
+
 void usage_operations(FILE* to)
 {
     std::fprintf(
@@ -495,19 +512,10 @@ void usage(FILE* to)
         "                      [--yes] [--engine-running [--moving]]\n"
         "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
         "                      [--timeout <s>]\n"
-        "       havne-cli triage <uri> [--timeout <s>] [--text]\n");
+        "       havne-cli triage <uri> [--timeout <s>] [--text]\n"
+        "                      [--plugin <pkg>]\n");
     usage_operations_synopsis(to);
-    std::fprintf(
-        to, "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
-            "[--seconds S]\n"
-            "                      [--signals <file> | --plugin <pkg>]\n"
-            "                      [--together <profiles> [--plugin <pkg>]...\n"
-            "                      [--signals <file>]...]\n"
-            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
-            "[--seconds S]\n"
-            "                      [--signals <file> | --plugin <pkg>]\n"
-            "                      [--together <profiles> [--plugin <pkg>]...\n"
-            "                      [--signals <file>]...]\n");
+    usage_sim_synopsis(to);
     usage_recordings_synopsis(to);
     std::fprintf(
         to,
@@ -569,6 +577,12 @@ void usage(FILE* to)
         "         elm327://127.0.0.1:<port> connects Havne to it; so do\n"
         "         python-OBD and other ELM327 apps. Ends at Ctrl+C or\n"
         "         after S seconds.\n"
+        "         --log <file> writes every request and reply to a file as\n"
+        "         JSON lines (the file is emptied first), each with its\n"
+        "         microseconds since the sim began, CAN ID and bytes, and\n"
+        "         with --on the tester's Flow Control frames; a line has\n"
+        "         \"check\" where the tester broke a rule: docs/\n"
+        "         simulator.md.\n"
         "clear    clears each ECU's trouble codes, freeze frame and\n"
         "         readiness through core's gate: every ECU's report is "
         "written\n"
@@ -609,7 +623,11 @@ void usage(FILE* to)
         "         refusing; unprobed; not_answering), the reasons, its ids\n"
         "         and its codes. --text writes the same as a text to share\n"
         "         in a support thread, alone on standard output, never the\n"
-        "         VIN or a serial. --timeout is seconds a wait (10).\n");
+        "         VIN or a serial. --timeout is seconds a wait (10).\n"
+        "         --plugin loads a plugin, whose \"expected\" modules each\n"
+        "         get a triage_gap line (\"expected at 0x7E9, silent\") when\n"
+        "         they are not asked or don't answer; the URI's profile=\n"
+        "         names one of its variants.\n");
     usage_dids(to);
     usage_operations(to);
     std::fprintf(

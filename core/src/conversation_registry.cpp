@@ -50,9 +50,18 @@ ecuio_status_t ecuio_conversation_keep(const ecuio_signal_set_t* set,
     if (set == nullptr || part == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    ecuio_conversation_part_ref last;
     std::lock_guard<std::mutex> lock(table_mutex());
     if (kept_part* k = find(set)) {
-        return k->part == part ? ECUIO_OK : ECUIO_ERR_IN_USE;
+        if (k->part == part || !part->tier) {
+            return ECUIO_OK;
+        }
+        if (!k->part->tier) {
+            last = std::move(k->part);
+            k->part = std::move(part);
+            return ECUIO_OK;
+        }
+        return ECUIO_ERR_IN_USE;
     }
     try {
         table().push_back(kept_part{set, std::move(part)});
@@ -80,6 +89,14 @@ void ecuio_conversation_forget(const ecuio_signal_set_t* set) noexcept
 
 ecuio_conversation_part_ref
 ecuio_conversation_of(const ecuio_signal_set_t* set) noexcept
+{
+    std::lock_guard<std::mutex> lock(table_mutex());
+    const kept_part* k = find(set);
+    return k == nullptr || !k->part->tier ? nullptr : k->part;
+}
+
+ecuio_conversation_part_ref
+ecuio_conversation_expected_of(const ecuio_signal_set_t* set) noexcept
 {
     std::lock_guard<std::mutex> lock(table_mutex());
     const kept_part* k = find(set);

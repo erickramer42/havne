@@ -154,31 +154,14 @@ TEST(RecordingExportTest, AStopMidExportEndsItsWorkersAndLeavesNoCopy)
             QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
             QStringList());
     }
-    {
+    for (const auto& [hold, through] : {std::pair{Hold::FirstAsk, false},
+                                        std::pair{Hold::BeforeCopy, true}}) {
         QTemporaryDir dir;
         QElapsedTimer t;
         {
             RecordingExport e;
-            e.setHoldForTesting(Hold::FirstAsk, kHoldMs);
-            Options o;
-            o.format = RecordingExport::Folder;
-            ASSERT_TRUE(e.start(asMap(fixture("pull-early"), o),
-                                QUrl::fromLocalFile(dir.path())));
-            ASSERT_TRUE(waitUntil([&e] { return e.heldForTesting() == 1; }));
-            t.start();
-        }
-        EXPECT_LT(t.elapsed(), kHoldMs / 4);
-        EXPECT_EQ(
-            QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
-            QStringList());
-    }
-    {
-        QTemporaryDir dir;
-        QElapsedTimer t;
-        {
-            RecordingExport e;
-            e.setThroughProviderForTesting(true);
-            e.setHoldForTesting(Hold::BeforeCopy, kHoldMs);
+            e.setThroughProviderForTesting(through);
+            e.setHoldForTesting(hold, kHoldMs);
             Options o;
             o.format = RecordingExport::Folder;
             ASSERT_TRUE(e.start(asMap(fixture("pull-early"), o),
