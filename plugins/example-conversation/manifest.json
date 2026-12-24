@@ -1,0 +1,30 @@
+{
+  "havne_plugin": 3,
+  "id": "example-conversation",
+  "name": "Example: a module that unlocks the simulated engine",
+  "version": "1.0.0",
+  "requires": { "core": "0.9.2" },
+  "source": { "name": "Written for Havne's simulated ECU", "license": "MIT" },
+  "tiers": ["data", "conversation"],
+  "publisher": {
+    "name": "Example Publisher",
+    "contact": "https://example.com/contact",
+    "license": "MIT",
+    "terms": "A made-up example for Havne's simulated ECU.\nIts key is the simulator's made-up transform and opens nothing on a car."
+  },
+  "match": [ { "wmi": ["ZZZ"], "years": [2020, 2030] } ],
+  "ecus": [ { "id": "pcm", "rx": "7E8" } ],
+  "variants": [ { "id": "base", "files": ["data/pcm.json"] } ],
+  "fixtures": ["fixtures/values.json"],
+  "conversation": {
+    "code": { "file": "code/guest.wasm", "sha256": "ed3db40ce903b4cbc37ef3d4b449917e52341fa5afc2ba56c05a98acb1b8b7bc" },
+    "ecus": ["pcm"],
+    "services": [
+      { "sid": "22" },
+      { "sid": "27", "sub": ["01", "02"] }
+    ],
+    "security": [
+      { "ecu": "pcm", "level": "01", "seed_bytes": 4, "key_bytes": 4 }
+    ]
+  }
+}

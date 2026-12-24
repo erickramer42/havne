@@ -1,0 +1,7 @@
+{
+  "havne_fixtures": 1,
+  "values": [
+    { "variant": "base", "signal": "pcm_extended", "value": 6700 },
+    { "variant": "base", "signal": "pcm_unlocked", "value": 19245 }
+  ]
+}

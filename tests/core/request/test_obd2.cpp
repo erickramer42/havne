@@ -64,6 +64,16 @@ std::vector<PidRow> load_table(std::string* why)
     return rows;
 }
 
+bool shown_as_text(unsigned pid)
+{
+    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u}) {
+        if (p == pid) {
+            return true;
+        }
+    }
+    return false;
+}
+
 class Obd2TableTest : public ::testing::Test
 {
 protected:
@@ -143,6 +153,14 @@ protected:
             ASSERT_EQ(d.mux_key >> 8, 0x41u) << "a Service 01 reply";
             const unsigned pid = d.mux_key & 0xFFu;
             ASSERT_GE(d.start_byte, 2u);
+            if (d.kind == ECUIO_VALUE_ENUM) {
+                EXPECT_TRUE(shown_as_text(pid)) << "no row says it is text";
+                EXPECT_LE(d.start_byte - 2u +
+                              (d.byte_length != 0 ? d.byte_length : 1u),
+                          bytes_of(pid))
+                    << "inside the PID's data";
+                continue;
+            }
             const PidRow* r = linear(pid, d.start_byte - 2u);
             ASSERT_NE(r, nullptr) << "no linear row for PID " << pid;
             EXPECT_EQ(d.bit_offset, 0u);
@@ -174,7 +192,11 @@ protected:
                     ++defs;
                 }
             }
-            EXPECT_EQ(defs, r.kind == "linear" ? 1u : 0u);
+            if (shown_as_text(r.pid)) {
+                EXPECT_GE(defs, 1u);
+            } else {
+                EXPECT_EQ(defs, r.kind == "linear" ? 1u : 0u);
+            }
         }
     }
 
@@ -301,4 +323,84 @@ TEST_F(Obd2TableTest, EveryObd2DefMatchesItsRow)
         SCOPED_TRACE("the fakes' values inside each def's range");
         the_fakes_values_are_inside_their_defs_ranges();
     }
+}
+
+TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)
+{
+    struct Want {
+        const char* name;
+        const char* text;
+    };
+    static const Want kWants[] = {
+        {"Fuel System 1 Status", "Closed loop"},
+        {"Fuel System 2 Status", "Off"},
+        {"Secondary Air Status", "Outside air or off"},
+        {"O2 B1S1 Present (2 banks)", "Yes"},
+        {"O2 B1S2 Present (2 banks)", "Yes"},
+        {"O2 B1S3 Present (2 banks)", "No"},
+        {"O2 B1S4 Present (2 banks)", "No"},
+        {"O2 B2S1 Present (2 banks)", "Yes"},
+        {"O2 B2S2 Present (2 banks)", "Yes"},
+        {"O2 B2S3 Present (2 banks)", "No"},
+        {"O2 B2S4 Present (2 banks)", "No"},
+        {"OBD Standard", "EOBD (Europe)"},
+        {"O2 B1S1 Present (4 banks)", "Yes"},
+        {"O2 B1S2 Present (4 banks)", "Yes"},
+        {"O2 B2S1 Present (4 banks)", "Yes"},
+        {"O2 B2S2 Present (4 banks)", "Yes"},
+        {"O2 B3S1 Present (4 banks)", "No"},
+        {"O2 B3S2 Present (4 banks)", "No"},
+        {"O2 B4S1 Present (4 banks)", "No"},
+        {"O2 B4S2 Present (4 banks)", "No"},
+        {"Power Take-Off", "Inactive"},
+        {"Fuel Type", "Gasoline"},
+    };
+    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+    ASSERT_EQ(ecuio_validate_signal_set(set, nullptr), 0);
+    for (const Want& w : kWants) {
+        SCOPED_TRACE(w.name);
+        const ecuio_signal_def_t* d = nullptr;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            if (std::strcmp(set->defs[i].name, w.name) == 0) {
+                d = &set->defs[i];
+            }
+        }
+        ASSERT_NE(d, nullptr);
+        const unsigned char req[2] = {0x01,
+                                      static_cast<unsigned char>(d->mux_key)};
+        unsigned char out[fake_ecu::kReplyMax] = {};
+        size_t n = 0;
+        ASSERT_TRUE(fake_ecu::answer(req, sizeof req, -1, out, &n));
+        const auto len = static_cast<uint16_t>(n);
+        ASSERT_EQ(d->kind, ECUIO_VALUE_ENUM);
+        double v = -1.0;
+        ASSERT_EQ(ecuio_decode_signal(d, out, len, &v), ECUIO_DECODE_OK);
+        const char* label = ecuio_enum_label(set, d, static_cast<uint32_t>(v));
+        ASSERT_NE(label, nullptr);
+        EXPECT_STREQ(label, w.text);
+    }
+}
+
+TEST(Obd2WordsTest, TheReservedAndUnlistedValuesHaveNoWord)
+{
+    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+    const auto def_named = [set](const char* name) {
+        for (uint32_t i = 0; i < set->count; ++i) {
+            if (std::strcmp(set->defs[i].name, name) == 0) {
+                return &set->defs[i];
+            }
+        }
+        return static_cast<const ecuio_signal_def_t*>(nullptr);
+    };
+    const ecuio_signal_def_t* standard = def_named("OBD Standard");
+    ASSERT_NE(standard, nullptr);
+    for (const uint32_t reserved : {0u, 16u, 22u, 36u, 250u}) {
+        EXPECT_EQ(ecuio_enum_label(set, standard, reserved), nullptr)
+            << reserved;
+    }
+    EXPECT_STREQ(ecuio_enum_label(set, standard, 35), "OBDBr-3");
+    const ecuio_signal_def_t* status = def_named("Fuel System 1 Status");
+    ASSERT_NE(status, nullptr);
+    EXPECT_EQ(ecuio_enum_label(set, status, 3), nullptr) << "not one bit";
+    EXPECT_STREQ(ecuio_enum_label(set, status, 16), "Closed, feedback fault");
 }

@@ -72,6 +72,18 @@ ecuio_signal_def_t pid_def(uint32_t pid, uint32_t field, uint8_t start,
     return d;
 }
 
+ecuio_signal_def_t word_def(uint32_t pid, uint32_t field, uint8_t start,
+                            uint8_t bit_offset, uint8_t bit_length,
+                            const char* name, uint16_t first, uint16_t count)
+{
+    ecuio_signal_def_t d = pid_def(pid, field, start, name, ECUIO_VALUE_ENUM,
+                                   bit_length, 1.0, 0.0, "", 0);
+    d.bit_offset = bit_offset;
+    d.table_first = first;
+    d.table_count = count;
+    return d;
+}
+
 /* A computed def (ADR-0051): no frame of its own, its value
  * worked out by the program kObd2Computed[program] from other defs'. The
  * validator wants the decode block plain: message 0, UINT, LE, every bit
@@ -107,6 +119,89 @@ constexpr double kWideV = 8.0 / 65536.0;
 #define U      ECUIO_VALUE_UINT
 #define S      ECUIO_VALUE_INT
 
+const ecuio_enum_entry_t kObd2Enums[] = {
+    {0, "Off"},
+    {1, "Open, engine cold"},
+    {2, "Closed loop"},
+    {4, "Open, load or decel"},
+    {8, "Open, system failure"},
+    {16, "Closed, feedback fault"},
+    {1, "Upstream"},
+    {2, "Downstream of catalyst"},
+    {4, "Outside air or off"},
+    {8, "Pump on for diagnostics"},
+    {0, "No"},
+    {1, "Yes"},
+    {0, "Inactive"},
+    {1, "Active"},
+    {1, "OBD-II (CARB)"},
+    {2, "OBD (EPA)"},
+    {3, "OBD and OBD-II"},
+    {4, "OBD-I"},
+    {5, "Not OBD compliant"},
+    {6, "EOBD (Europe)"},
+    {7, "EOBD and OBD-II"},
+    {8, "EOBD and OBD"},
+    {9, "EOBD, OBD and OBD-II"},
+    {10, "JOBD (Japan)"},
+    {11, "JOBD and OBD-II"},
+    {12, "JOBD and EOBD"},
+    {13, "JOBD, EOBD and OBD-II"},
+    {14, "OBD, EOBD and KOBD"},
+    {15, "OBD, OBD-II, EOBD, KOBD"},
+    {17, "EMD"},
+    {18, "EMD+"},
+    {19, "HD OBD-C"},
+    {20, "HD OBD"},
+    {21, "WWH OBD"},
+    {23, "HD EOBD-I"},
+    {24, "HD EOBD-I N"},
+    {25, "HD EOBD-II"},
+    {26, "HD EOBD-II N"},
+    {27, "Heavy Duty ZEV"},
+    {28, "OBDBr-1"},
+    {29, "OBDBr-2"},
+    {30, "KOBD"},
+    {31, "IOBD I"},
+    {32, "IOBD II"},
+    {33, "HD EOBD-IV"},
+    {34, "OBD, OBD-II and HD OBD"},
+    {35, "OBDBr-3"},
+    {0, "Not available"},
+    {1, "Gasoline"},
+    {2, "Methanol"},
+    {3, "Ethanol"},
+    {4, "Diesel"},
+    {5, "LPG"},
+    {6, "CNG"},
+    {7, "Propane"},
+    {8, "Electric"},
+    {9, "Bifuel running Gasoline"},
+    {10, "Bifuel running Methanol"},
+    {11, "Bifuel running Ethanol"},
+    {12, "Bifuel running LPG"},
+    {13, "Bifuel running CNG"},
+    {14, "Bifuel running Propane"},
+    {15, "Bifuel running Electricity"},
+    {16, "Bifuel electric and engine"},
+    {17, "Hybrid gasoline"},
+    {18, "Hybrid Ethanol"},
+    {19, "Hybrid Diesel"},
+    {20, "Hybrid Electric"},
+    {21, "Hybrid electric and engine"},
+    {22, "Hybrid Regenerative"},
+    {23, "Bifuel running diesel"},
+};
+constexpr uint16_t kFuelStatusAt = 0, kFuelStatusN = 6;
+constexpr uint16_t kAirStatusAt = 6, kAirStatusN = 4;
+constexpr uint16_t kPresentAt = 10, kPresentN = 2;
+constexpr uint16_t kPtoAt = 12, kPtoN = 2;
+constexpr uint16_t kStandardAt = 14, kStandardN = 33;
+constexpr uint16_t kFuelTypeAt = 47, kFuelTypeN = 24;
+static_assert(kFuelTypeAt + kFuelTypeN ==
+                  sizeof kObd2Enums / sizeof kObd2Enums[0],
+              "each enum run is counted");
+
 /* Ranked and grouped below (kPlotOrder, kPidGroups), so not const */
 ecuio_signal_def_t kObd2Defs[] = {
     obd2_def(ECUIO_OBD2_SIG_ENGINE_LOAD_ID, "Engine Load", ECUIO_VALUE_UINT, 8,
@@ -136,6 +231,10 @@ ecuio_signal_def_t kObd2Defs[] = {
              1.0, -40.0, DEG_C, 0, 0x5C, ECUIO_BYTE_ORDER_LE),
     /* The rest of the table, in PID order (ADR-0039): pid, field,
      * start, name, kind, bits, scale, offset, unit, decimals */
+    word_def(0x03, 0, 0, 0, 8, "Fuel System 1 Status", kFuelStatusAt,
+             kFuelStatusN),
+    word_def(0x03, 1, 1, 0, 8, "Fuel System 2 Status", kFuelStatusAt,
+             kFuelStatusN),
     pid_def(0x06, 0, 0, "Short Term Fuel Trim B1", U, 8, kTrim, -100.0, "%", 1),
     pid_def(0x07, 0, 0, "Long Term Fuel Trim B1", U, 8, kTrim, -100.0, "%", 1),
     pid_def(0x08, 0, 0, "Short Term Fuel Trim B2", U, 8, kTrim, -100.0, "%", 1),
@@ -143,6 +242,24 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x0A, 0, 0, "Fuel Pressure", U, 8, 3.0, 0.0, "kPa", 0),
     pid_def(0x0B, 0, 0, "Intake Manifold Pressure", U, 8, 1.0, 0.0, "kPa", 0),
     pid_def(0x0E, 0, 0, "Timing Advance", U, 8, 0.5, -64.0, DEG, 1),
+    word_def(0x12, 0, 0, 0, 8, "Secondary Air Status", kAirStatusAt,
+             kAirStatusN),
+    word_def(0x13, 0, 0, 0, 1, "O2 B1S1 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 1, 0, 1, 1, "O2 B1S2 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 2, 0, 2, 1, "O2 B1S3 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 3, 0, 3, 1, "O2 B1S4 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 4, 0, 4, 1, "O2 B2S1 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 5, 0, 5, 1, "O2 B2S2 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 6, 0, 6, 1, "O2 B2S3 Present (2 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x13, 7, 0, 7, 1, "O2 B2S4 Present (2 banks)", kPresentAt,
+             kPresentN),
     pid_def(0x14, 0, 0, "O2 S1 Voltage", U, 8, 0.005, 0.0, "V", 3),
     pid_def(0x14, 1, 1, "O2 S1 Short Term Trim", U, 8, kTrim, -100.0, "%", 1),
     pid_def(0x15, 0, 0, "O2 S2 Voltage", U, 8, 0.005, 0.0, "V", 3),
@@ -159,6 +276,24 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x1A, 1, 1, "O2 S7 Short Term Trim", U, 8, kTrim, -100.0, "%", 1),
     pid_def(0x1B, 0, 0, "O2 S8 Voltage", U, 8, 0.005, 0.0, "V", 3),
     pid_def(0x1B, 1, 1, "O2 S8 Short Term Trim", U, 8, kTrim, -100.0, "%", 1),
+    word_def(0x1C, 0, 0, 0, 8, "OBD Standard", kStandardAt, kStandardN),
+    word_def(0x1D, 0, 0, 0, 1, "O2 B1S1 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 1, 0, 1, 1, "O2 B1S2 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 2, 0, 2, 1, "O2 B2S1 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 3, 0, 3, 1, "O2 B2S2 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 4, 0, 4, 1, "O2 B3S1 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 5, 0, 5, 1, "O2 B3S2 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 6, 0, 6, 1, "O2 B4S1 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1D, 7, 0, 7, 1, "O2 B4S2 Present (4 banks)", kPresentAt,
+             kPresentN),
+    word_def(0x1E, 0, 0, 0, 1, "Power Take-Off", kPtoAt, kPtoN),
     pid_def(0x1F, 0, 0, "Run Time Since Start", U, 16, 1.0, 0.0, "s", 0),
     pid_def(0x21, 0, 0, "Distance with MIL On", U, 16, 1.0, 0.0, "km", 0),
     pid_def(0x22, 0, 0, "Fuel Rail Pressure (Rel)", U, 16, 0.079, 0.0, "kPa",
@@ -226,6 +361,7 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x4F, 2, 2, "Max O2 Current", U, 8, 1.0, 0.0, "mA", 0),
     pid_def(0x4F, 3, 3, "Max Intake Pressure", U, 8, 10.0, 0.0, "kPa", 0),
     pid_def(0x50, 0, 0, "Max MAF", U, 8, 10.0, 0.0, "g/s", 0),
+    word_def(0x51, 0, 0, 0, 8, "Fuel Type", kFuelTypeAt, kFuelTypeN),
     pid_def(0x52, 0, 0, "Ethanol Fuel", U, 8, kPct, 0.0, "%", 1),
     pid_def(0x53, 0, 0, "Evap Vapor Pressure (Abs)", U, 16, 0.005, 0.0, "kPa",
             3),
@@ -306,29 +442,31 @@ struct pid_group {
 #define G_ELEC   ECUIO_SIGNAL_GROUP_ELECTRICAL
 #define G_DIAG   ECUIO_SIGNAL_GROUP_DIAGNOSTICS
 const pid_group kPidGroups[] = {
-    {0x04, G_ENGINE}, {0x05, G_ENGINE}, {0x06, G_FUEL},   {0x07, G_FUEL},
-    {0x08, G_FUEL},   {0x09, G_FUEL},   {0x0A, G_FUEL},   {0x0B, G_AIR},
-    {0x0C, G_ENGINE}, {0x0D, G_CAR},    {0x0E, G_ENGINE}, {0x0F, G_AIR},
-    {0x10, G_AIR},    {0x11, G_AIR},    {0x14, G_O2},     {0x15, G_O2},
-    {0x16, G_O2},     {0x17, G_O2},     {0x18, G_O2},     {0x19, G_O2},
-    {0x1A, G_O2},     {0x1B, G_O2},     {0x1F, G_ENGINE}, {0x21, G_DIAG},
-    {0x22, G_FUEL},   {0x23, G_FUEL},   {0x24, G_O2},     {0x25, G_O2},
-    {0x26, G_O2},     {0x27, G_O2},     {0x28, G_O2},     {0x29, G_O2},
-    {0x2A, G_O2},     {0x2B, G_O2},     {0x2C, G_EMIT},   {0x2D, G_EMIT},
-    {0x2E, G_EMIT},   {0x2F, G_FUEL},   {0x30, G_DIAG},   {0x31, G_DIAG},
-    {0x32, G_EMIT},   {0x33, G_AIR},    {0x34, G_O2},     {0x35, G_O2},
-    {0x36, G_O2},     {0x37, G_O2},     {0x38, G_O2},     {0x39, G_O2},
-    {0x3A, G_O2},     {0x3B, G_O2},     {0x3C, G_EMIT},   {0x3D, G_EMIT},
-    {0x3E, G_EMIT},   {0x3F, G_EMIT},   {0x42, G_ELEC},   {0x43, G_ENGINE},
-    {0x44, G_FUEL},   {0x45, G_AIR},    {0x46, G_AIR},    {0x47, G_AIR},
-    {0x48, G_AIR},    {0x49, G_AIR},    {0x4A, G_AIR},    {0x4B, G_AIR},
-    {0x4C, G_AIR},    {0x4D, G_DIAG},   {0x4E, G_DIAG},   {0x4F, G_O2},
-    {0x50, G_AIR},    {0x52, G_FUEL},   {0x53, G_EMIT},   {0x54, G_EMIT},
-    {0x55, G_O2},     {0x56, G_O2},     {0x57, G_O2},     {0x58, G_O2},
-    {0x59, G_FUEL},   {0x5A, G_AIR},    {0x5B, G_ELEC},   {0x5C, G_ENGINE},
-    {0x5D, G_FUEL},   {0x5E, G_FUEL},   {0x61, G_ENGINE}, {0x62, G_ENGINE},
-    {0x63, G_ENGINE}, {0x64, G_ENGINE}, {0x66, G_AIR},    {0x67, G_ENGINE},
-    {0x68, G_AIR},    {0x8E, G_ENGINE}, {0xA2, G_FUEL},   {0xA6, G_CAR},
+    {0x03, G_FUEL},   {0x04, G_ENGINE}, {0x05, G_ENGINE}, {0x06, G_FUEL},
+    {0x07, G_FUEL},   {0x08, G_FUEL},   {0x09, G_FUEL},   {0x0A, G_FUEL},
+    {0x0B, G_AIR},    {0x0C, G_ENGINE}, {0x0D, G_CAR},    {0x0E, G_ENGINE},
+    {0x0F, G_AIR},    {0x10, G_AIR},    {0x11, G_AIR},    {0x12, G_EMIT},
+    {0x13, G_O2},     {0x14, G_O2},     {0x15, G_O2},     {0x16, G_O2},
+    {0x17, G_O2},     {0x18, G_O2},     {0x19, G_O2},     {0x1A, G_O2},
+    {0x1B, G_O2},     {0x1C, G_DIAG},   {0x1D, G_O2},     {0x1E, G_ENGINE},
+    {0x1F, G_ENGINE}, {0x21, G_DIAG},   {0x22, G_FUEL},   {0x23, G_FUEL},
+    {0x24, G_O2},     {0x25, G_O2},     {0x26, G_O2},     {0x27, G_O2},
+    {0x28, G_O2},     {0x29, G_O2},     {0x2A, G_O2},     {0x2B, G_O2},
+    {0x2C, G_EMIT},   {0x2D, G_EMIT},   {0x2E, G_EMIT},   {0x2F, G_FUEL},
+    {0x30, G_DIAG},   {0x31, G_DIAG},   {0x32, G_EMIT},   {0x33, G_AIR},
+    {0x34, G_O2},     {0x35, G_O2},     {0x36, G_O2},     {0x37, G_O2},
+    {0x38, G_O2},     {0x39, G_O2},     {0x3A, G_O2},     {0x3B, G_O2},
+    {0x3C, G_EMIT},   {0x3D, G_EMIT},   {0x3E, G_EMIT},   {0x3F, G_EMIT},
+    {0x42, G_ELEC},   {0x43, G_ENGINE}, {0x44, G_FUEL},   {0x45, G_AIR},
+    {0x46, G_AIR},    {0x47, G_AIR},    {0x48, G_AIR},    {0x49, G_AIR},
+    {0x4A, G_AIR},    {0x4B, G_AIR},    {0x4C, G_AIR},    {0x4D, G_DIAG},
+    {0x4E, G_DIAG},   {0x4F, G_O2},     {0x50, G_AIR},    {0x51, G_FUEL},
+    {0x52, G_FUEL},   {0x53, G_EMIT},   {0x54, G_EMIT},   {0x55, G_O2},
+    {0x56, G_O2},     {0x57, G_O2},     {0x58, G_O2},     {0x59, G_FUEL},
+    {0x5A, G_AIR},    {0x5B, G_ELEC},   {0x5C, G_ENGINE}, {0x5D, G_FUEL},
+    {0x5E, G_FUEL},   {0x61, G_ENGINE}, {0x62, G_ENGINE}, {0x63, G_ENGINE},
+    {0x64, G_ENGINE}, {0x66, G_AIR},    {0x67, G_ENGINE}, {0x68, G_AIR},
+    {0x8E, G_ENGINE}, {0xA2, G_FUEL},   {0xA6, G_CAR},
 };
 
 /* A field placed apart from its PID: 4F's largest intake pressure
@@ -410,6 +548,9 @@ const ecuio_signal_set_t kObd2Set = [] {
     s.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     s.count = static_cast<uint32_t>(sizeof(kObd2Defs) / sizeof(kObd2Defs[0]));
     s.defs = kObd2Defs;
+    s.enum_count =
+        static_cast<uint32_t>(sizeof(kObd2Enums) / sizeof(kObd2Enums[0]));
+    s.enums = kObd2Enums;
     s.channel_count = static_cast<uint32_t>(sizeof(kObd2Channels) / sizeof(kObd2Channels[0]));
     s.channels = kObd2Channels;
     s.computed_count = static_cast<uint32_t>(sizeof(kObd2Computed) / sizeof(kObd2Computed[0]));

@@ -359,6 +359,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MsvcEnvTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
     set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    add_test(NAME ConfigureTreeTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/configure_tree_selftest.py)
+    set_tests_properties(ConfigureTreeTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     add_test(NAME ShellScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
     set_tests_properties(ShellScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
@@ -954,6 +957,12 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
         set_tests_properties(CliPluginConversationTest.AFolderReadsAsItsPackedForm
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_example_conversation.py
+                    $<TARGET_FILE:havne-cli> ${CMAKE_SOURCE_DIR}/plugins/example-conversation)
+        set_tests_properties(CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+            PROPERTIES TIMEOUT 180)
         app_cli_golden(PluginsCheckReadsTheExample plugins-terms.jsonl
             -- $<TARGET_FILE:havne-cli> plugins terms
                ${_cli_plugins}/talker3.json --json)
