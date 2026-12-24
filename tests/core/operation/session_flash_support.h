@@ -272,6 +272,18 @@ inline ecuio_sim_flash_faults silent()
     return f;
 }
 
+inline Bench::Script parked_speeds()
+{
+    return [](const Bytes& q, size_t, Answer* a) {
+        if (q == Bytes{0x01, 0x0C} || q == Bytes{0x01, 0x0D}) {
+            a->frames = {q[1] == 0x0C ? Bytes{0x41, 0x0C, 0x00, 0x00}
+                                      : Bytes{0x41, 0x0D, 0x00}};
+            return true;
+        }
+        return false;
+    };
+}
+
 inline void put_journal(const Bench& b, const std::string& text,
                         const std::string& vin = {})
 {

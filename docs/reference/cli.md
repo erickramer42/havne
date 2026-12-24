@@ -62,10 +62,10 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          in the store (--consent-store names another than the
          app's), and the session line says it. Without one a
          terminal shows the terms and asks, recording your yes;
-         a script gives --consent <fingerprint> (the 64 digits,
-         or 8 or more of its first) or runs plugins consent
-         first. log, dump, flash, restore and recover take it
-         the same way.
+         a script runs plugins consent first, and may name the
+         version with --consent <fingerprint> (the 64 digits),
+         which records nothing. log, dump, flash, restore and
+         recover take it the same way.
          --together reads profiles as one set, merged in the
          order named: obd2 (its signals) or obd2-modules (its
          modules alone, so the emissions codes are still read),

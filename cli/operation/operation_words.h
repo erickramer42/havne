@@ -42,7 +42,9 @@ inline const char* dump_end_word(uint32_t end)
                                         "recovery_needed",
                                         "recovered",
                                         "identity_unmatched",
-                                        "outside_plan"};
+                                        "outside_plan",
+                                        "no_engine_speed",
+                                        "no_vehicle_speed"};
     return end < sizeof words / sizeof words[0] ? words[end] : "unknown";
 }
 

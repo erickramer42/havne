@@ -17,6 +17,8 @@
 #define HAVNE_CLI_CLEAR_REQUEST_H
 
 #include "ecuio/core.h"
+#include "ecuio/profile.h"
+#include "ecuio/signals.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +49,25 @@ inline bool clear_settled(const ecuio_channel_diagnostics_t& d, uint32_t asked)
     return d.generation > asked && d.clear != ECUIO_CLEAR_NONE;
 }
 
+constexpr bool one_module_ids(uint32_t rx, uint32_t tx)
+{
+    const bool obd =
+        tx <= 0x7FFu && rx <= 0x7FFu &&
+        ((tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu));
+    const bool fixed = (tx & 0xFFFF0000u) == 0x18DA0000u;
+    const uint32_t swap =
+        0x18DA0000u | ((tx & 0xFFu) << 8) | ((tx >> 8) & 0xFFu);
+    return tx != 0x7DFu && (tx & 0xFFFF0000u) != 0x18DB0000u && tx != rx &&
+           (!obd || rx == tx + 8) && (!fixed || rx == swap);
+}
+
+inline bool one_module(ecuio_session_t* s, uint32_t channel)
+{
+    ecuio_channel_decl_t m{};
+    return ecuio_session_get_module(s, channel, &m) == ECUIO_OK &&
+           one_module_ids(m.rx_id, m.tx_id);
+}
+
 /* One clear request (ADR-0038) for targets under flags; each target's
  * status, in their order, OK when taken. Core refuses the whole request
  * when one target's report moved, so those targets are left out
@@ -57,10 +78,17 @@ ask_clears(ecuio_session_t* s, std::vector<ecuio_clear_target_t> targets,
            uint32_t flags)
 {
     std::vector<ecuio_status_t> st(targets.size(), ECUIO_ERR_REPORT_CHANGED);
-    std::vector<size_t> at(targets.size());
-    for (size_t k = 0; k < at.size(); ++k) {
-        at[k] = k;
+    std::vector<size_t> at;
+    std::vector<ecuio_clear_target_t> paired;
+    for (size_t k = 0; k < targets.size(); ++k) {
+        if (one_module(s, targets[k].channel)) {
+            at.push_back(k);
+            paired.push_back(targets[k]);
+        } else {
+            st[k] = ECUIO_ERR_INVALID_ARGUMENT;
+        }
     }
+    targets.swap(paired);
     while (!targets.empty()) {
         const ecuio_status_t rc = ecuio_session_clear_diagnostics_set(
             s, targets.data(), static_cast<uint32_t>(targets.size()), flags);

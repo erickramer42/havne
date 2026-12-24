@@ -1330,9 +1330,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpYesTwiceIsUsage
         "dump|mock://x|--yes|--yes" "--yes is given once")
     app_cli_usage_says(DumpAConsentNotHexIsUsage
-        "dump|mock://x|--consent|0123456z" "its first 8 or more digits")
+        "dump|mock://x|--consent|0123456z" "the 64-digit fingerprint")
     app_cli_usage_says(StreamAConsentTooShortIsUsage
-        "stream|mock://x|--consent|0123456" "its first 8 or more digits")
+        "stream|mock://x|--consent|0123456" "the 64-digit fingerprint")
     app_cli_usage_says(DumpAnOptionTwiceIsUsage
         "dump|mock://x|--out|a|--out|b" "--out takes one folder")
     app_cli_usage_says(DumpSeveralPlansNoneNamedIsUsage

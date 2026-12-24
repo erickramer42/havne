@@ -72,6 +72,8 @@ enum class run_end : uint8_t {
     voltage_low,
     voltage_high,
     outside_plan,
+    no_engine_speed,
+    no_vehicle_speed,
 };
 
 enum class block_fault : uint8_t {

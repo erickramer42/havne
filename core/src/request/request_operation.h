@@ -333,6 +333,8 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     if (o->p->has_flash) {
         flash_read_back_plan(o->f, s->conversation->operations);
     }
+    const bool held = (o->recover && o->recover_before.mark.erased != 0) ||
+                      e->chans[o->channel].part_written;
     if (o->recover) {
         e->chans[o->channel].part_written = false;
     }
@@ -342,6 +344,9 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->identity_judged = false;
     o->unlisted = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
+    o->k.erased = held && ecuio_engine_clear_rpm_module(e) == o->channel
+                      ? o->channel
+                      : UINT32_MAX;
     o->k.stops_moving = o->write;
     o->checking = true;
     o->talk_at = o->channel;

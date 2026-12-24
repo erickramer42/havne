@@ -99,7 +99,13 @@ inline void volts_take(volts& v, uint32_t mv, bool running)
 }
 
 enum class check_stage : uint8_t { rpm, kmh, volts_listed, volts, done };
-enum class check_end : uint8_t { none, engine_running, moving };
+enum class check_end : uint8_t {
+    none,
+    engine_running,
+    moving,
+    no_engine_speed,
+    no_vehicle_speed,
+};
 
 struct checks {
     uint32_t modules[2] = {};
@@ -109,6 +115,8 @@ struct checks {
     check_end result = check_end::none;
     bool want_volts = false;
     bool stops_moving = true;
+    bool retried = false;
+    uint32_t erased = UINT32_MAX;
     bool moving_seen = false;
     bool has_rpm = false;
     bool has_kmh = false;
@@ -138,11 +146,18 @@ inline void check_begin(checks& k, uint32_t engine, uint32_t target,
 inline void check_stage_unread(checks& k)
 {
     k.at_module = 0;
+    k.retried = false;
     switch (k.at) {
     case check_stage::rpm:
-        k.at = check_stage::kmh;
+        k.result = k.has_rpm ? k.result : check_end::no_engine_speed;
+        k.at = k.has_rpm ? check_stage::kmh : check_stage::done;
         break;
     case check_stage::kmh:
+        if (k.stops_moving && !k.has_kmh) {
+            k.result = check_end::no_vehicle_speed;
+            k.at = check_stage::done;
+            break;
+        }
         k.at = k.want_volts ? check_stage::volts_listed : check_stage::done;
         break;
     default:
@@ -156,9 +171,17 @@ inline void check_next_module(checks& k)
     if (k.at == check_stage::volts) {
         k.at = check_stage::volts_listed;
     }
-    if (++k.at_module >= k.module_count) {
-        check_stage_unread(k);
+    if (++k.at_module < k.module_count) {
+        return;
     }
+    const bool speed = k.at == check_stage::rpm ||
+                       (k.at == check_stage::kmh && k.stops_moving);
+    if (speed && !k.retried) {
+        k.retried = true;
+        k.at_module = 0;
+        return;
+    }
+    check_stage_unread(k);
 }
 
 inline bool check_next(const checks& k, check_request& out)
@@ -180,6 +203,18 @@ inline void check_give_up(checks& k)
     k.at = check_stage::done;
 }
 
+inline check_end check_verdict(const checks& k)
+{
+    if (k.result != check_end::none) {
+        return k.result;
+    }
+    if (!k.has_rpm) {
+        return check_end::no_engine_speed;
+    }
+    return k.stops_moving && !k.has_kmh ? check_end::no_vehicle_speed
+                                        : check_end::none;
+}
+
 inline void check_silence(checks& k)
 {
     if (k.at != check_stage::done) {
@@ -187,9 +222,25 @@ inline void check_silence(checks& k)
     }
 }
 
+inline bool check_erased_refusal(const checks& k, const uint8_t* d, size_t n)
+{
+    return (k.at == check_stage::rpm || k.at == check_stage::kmh) &&
+           k.modules[k.at_module] == k.erased && n >= 3 && d[0] == 0x7F &&
+           d[1] == 0x01 && d[2] != 0x78;
+}
+
 inline void check_reply(checks& k, const uint8_t* d, size_t n)
 {
     if (k.at == check_stage::done) {
+        return;
+    }
+    if (n >= 1 && d[0] == 0x41 && k.modules[k.at_module] == k.erased) {
+        k.erased = UINT32_MAX;
+    }
+    if (check_erased_refusal(k, d, n)) {
+        k.has_rpm = k.has_rpm || k.at == check_stage::rpm;
+        k.has_kmh = k.has_kmh || k.at == check_stage::kmh;
+        check_stage_unread(k);
         return;
     }
     const bool ours = n >= 3 && d[0] == 0x41;

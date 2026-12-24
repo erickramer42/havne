@@ -150,5 +150,20 @@ TEST(EngineTalkTest, NoTesterPresentGoesBeforeAnUnansweredWriteIsTaken)
         e.chans[0].functional = true;
         EXPECT_EQ(fresh(block(1, 3), 2), ecuio_talk_offer::refused)
             << "a functional channel's";
+        e.chans[0].functional = false;
+        const Bytes programming = {0x10, 0x02};
+        const auto session = [&] {
+            ecuio_engine_talk_state saved = e.chans[0].talk;
+            const ecuio_talk_offer r = ecuio_engine_offer_talk(
+                &e, 0, request(programming, 2, ecuio_talk_kind::session, 0), 0);
+            e.chans[0].talk = saved;
+            return r;
+        };
+        EXPECT_EQ(session(), ecuio_talk_offer::taken);
+        e.chans[0].unpaired = true;
+        EXPECT_EQ(session(), ecuio_talk_offer::refused)
+            << "an unpaired channel's session";
+        EXPECT_EQ(fresh(block(1, 3), 2), ecuio_talk_offer::refused)
+            << "an unpaired channel's write";
     }
 }

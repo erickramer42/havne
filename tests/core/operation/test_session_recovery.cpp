@@ -443,6 +443,7 @@ CASE_ROW(recovery_writes,
         ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, faults));
         const ecuio_module_recovery_t at_connect = recovery_of(b);
         ASSERT_NE(at_connect.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
+        b.script = parked_speeds();
         ASSERT_EQ(restore(b, raw_of(b, other), nullptr,
                           kFlags | ECUIO_OPERATION_RECOVER |
                               ECUIO_OPERATION_RAW_IMAGE),

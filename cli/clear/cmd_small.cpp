@@ -43,8 +43,7 @@ void say_no_engine_speed(ecuio_session_t* session, bool uds)
     for (uint32_t c = 0; ecuio_session_get_module(session, c, &m) == ECUIO_OK;
          ++c) {
         wide = wide || m.rx_id > 0x7FFu;
-        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
-        if (engine == 0 && !functional &&
+        if (engine == 0 && cli::one_module_ids(m.rx_id, m.tx_id) &&
             (m.rx_id == ECUIO_OBD2_ECU_ARB_ID ||
              m.rx_id == ECUIO_OBD2_ECU_ARB_ID_29BIT)) {
             engine = m.rx_id;
@@ -195,9 +194,8 @@ int run_module_clear_command(const ModuleClearArgs& args)
         if (ecuio_session_get_module(session, c, &m) != ECUIO_OK) {
             continue;
         }
-        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
         const bool named = args.ecus.empty()
-                               ? !functional
+                               ? cli::one_module_ids(m.rx_id, m.tx_id)
                                : std::find(args.ecus.begin(), args.ecus.end(),
                                            m.rx_id) != args.ecus.end();
         if (named) {

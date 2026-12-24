@@ -285,15 +285,30 @@ bool make_leaf(const std::string& path, bool* taken, std::string* why)
 std::string operation_text(const char* id, uint32_t rx, uint64_t bytes,
                            uint32_t end)
 {
-    static const char* const kEnds[] = {
-        "started",          "saved",          "canceled",
-        "refused",          "no-answer",      "differ",
-        "identity-changed", "unlock-refused", "session-lost",
-        "link-lost",        "file",           "bad-reply",
-        "engine-running",   "moving",         "voltage-low",
-        "voltage-high",     "written",        "check-failed",
-        "recovery-needed",  "recovered",      "identity-unmatched",
-        "outside-plan"};
+    static const char* const kEnds[] = {"started",
+                                        "saved",
+                                        "canceled",
+                                        "refused",
+                                        "no-answer",
+                                        "differ",
+                                        "identity-changed",
+                                        "unlock-refused",
+                                        "session-lost",
+                                        "link-lost",
+                                        "file",
+                                        "bad-reply",
+                                        "engine-running",
+                                        "moving",
+                                        "voltage-low",
+                                        "voltage-high",
+                                        "written",
+                                        "check-failed",
+                                        "recovery-needed",
+                                        "recovered",
+                                        "identity-unmatched",
+                                        "outside-plan",
+                                        "no-engine-speed",
+                                        "no-vehicle-speed"};
     char text[64];
     std::snprintf(text, sizeof text, ",0x%X,%llu,", rx,
                   static_cast<unsigned long long>(bytes));

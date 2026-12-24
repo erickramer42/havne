@@ -125,6 +125,28 @@ TEST(IsoTpTest, TheReceiverCountsWhatItDropsAndWhatItCantParse)
     }
 }
 
+TEST(IsoTpTest, OnlyOneModulesPairIsPhysical)
+{
+    for (const uint32_t tx : {0x7DFu, 0x18DB33F1u, 0x18DB10F1u, 0x18DBFEF1u}) {
+        EXPECT_TRUE(isotp_functional_id(tx)) << std::hex << tx;
+        EXPECT_FALSE(isotp_physical_pair(0x18DAF110u, tx)) << std::hex << tx;
+    }
+    for (const uint32_t tx : {0x7E0u, 0x18DA10F1u, 0x18DB33F2u, 0x18DC33F1u}) {
+        EXPECT_FALSE(isotp_functional_id(tx)) << std::hex << tx;
+    }
+    EXPECT_TRUE(isotp_physical_pair(0x7E8, 0x7E0));
+    EXPECT_TRUE(isotp_physical_pair(0x641, 0x241)) << "not OBD's IDs";
+    EXPECT_TRUE(isotp_physical_pair(0x18DAF110u, 0x18DA10F1u));
+    EXPECT_FALSE(isotp_physical_pair(0x18DAF111u, 0x18DA10F1u))
+        << "another module's reply";
+    EXPECT_FALSE(isotp_physical_pair(0x7E8, 0x7E8));
+    EXPECT_FALSE(isotp_physical_pair(0x7E9, 0x7E0)) << "?txid= on another rx";
+    EXPECT_FALSE(isotp_physical_pair(0x7E8, 0x700));
+    EXPECT_FALSE(isotp_physical_pair(0x18DAF110u, 0x18DB10F2u))
+        << "18DB from another tester";
+    EXPECT_EQ(isotp_flow_control_id(0x18DAF110u, 0x18DB10F1u), 0x18DA10F1u);
+}
+
 TEST(IsoTpTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
 {
     EXPECT_EQ(isotp_flow_control_id(0x7E8, 0x7DF), 0x7E0u);

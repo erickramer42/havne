@@ -353,7 +353,8 @@ uint32_t ecuio_engine_rpm_module_of(const ecuio_request_engine* e)
 uint32_t ecuio_engine_clear_rpm_module(const ecuio_request_engine* e)
 {
     const uint32_t m = ecuio_engine_rpm_module_of(e);
-    return m != UINT32_MAX ? m : e->engine_reply_chan;
+    return m < e->chan_count && !e->chans[m].functional ? m
+                                                        : e->engine_reply_chan;
 }
 
 bool ecuio_engine_clear_gate(ecuio_request_engine* e, uint32_t c,
@@ -364,7 +365,8 @@ bool ecuio_engine_clear_gate(ecuio_request_engine* e, uint32_t c,
     }
     ecuio_engine_channel& ch = e->chans[c];
     ecuio_channel_diagnostics_t& d = ch.diag;
-    if (ch.diag_count == 0 || ch.part_written || ecuio_engine_clear_on(ch)) {
+    if (ch.diag_count == 0 || ch.part_written || ch.functional || ch.unpaired ||
+        ecuio_engine_clear_on(ch)) {
         return false;
     }
     d.clear_nrc = 0;
@@ -408,7 +410,7 @@ bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
     ++r.generation;
     if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
         r.generation != generation + 1 || ch.codes.again || ch.part_written ||
-        ch.functional || group > ECUIO_MODULE_CLEAR_ALL) {
+        ch.functional || ch.unpaired || group > ECUIO_MODULE_CLEAR_ALL) {
         r.clear = ECUIO_CLEAR_REPORT_CHANGED;
         ch.codes.after_clear = ch.codes.again;
         return false;

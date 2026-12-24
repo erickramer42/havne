@@ -1,0 +1,7 @@
+### Changed
+- A dump, a kernel read and a flash now start only after a module reads the engine at 0 rpm, and a write only after one reads the vehicle at 0 km/h: the engine module is asked even when no row asks its speed, each speed is asked twice, and no answer, a refusal or a request that couldn't be sent ends the run with nothing past the checks sent (`ECUIO_OPERATION_END_NO_ENGINE_SPEED`, `ECUIO_OPERATION_END_NO_VEHICLE_SPEED`; `no_engine_speed`, `no_vehicle_speed` on havne-cli's end line). Before, an unanswered speed let the run go on. A recovery of the engine module itself takes the erased module's own refusal as stopped, since it runs no engine; silence still refuses.
+- `havne-cli`'s `--consent` on a run takes the full 64-digit fingerprint and never records a consent: it names the version a script expects, and a run with no record is refused with the `plugins consent --give` words.
+
+### Fixed
+- A 29-bit functional request ID of any `18DBxxF1` form is treated as functional, not only `18DB33F1`, and a channel whose request ID is functional or isn't its reply ID's pair gets no unlock, dump, flash, reset or trouble-code clear (OBD `04` included); a clear's engine check never asks `01 0C` on a functional channel.
+- The refusal of a plan's clear to every module while one is part-written says to recover it first, not to reconnect: the hold is the session's, and a reconnect would only drop it.

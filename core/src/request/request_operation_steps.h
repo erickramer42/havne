@@ -803,10 +803,21 @@ inline void check_step(ecuio_session_t* s, session_run& o,
     }
     log_envelope(s, o);
     log_dfi(s, o);
-    if (k.result == check_end::engine_running) {
+    switch (check_verdict(k)) {
+    case check_end::engine_running:
         stop(o.r, run_end::engine_running);
-    } else if (k.result == check_end::moving && k.stops_moving) {
+        break;
+    case check_end::moving:
         stop(o.r, run_end::moving);
+        break;
+    case check_end::no_engine_speed:
+        stop(o.r, run_end::no_engine_speed);
+        break;
+    case check_end::no_vehicle_speed:
+        stop(o.r, run_end::no_vehicle_speed);
+        break;
+    case check_end::none:
+        break;
     }
 }
 

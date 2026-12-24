@@ -264,7 +264,7 @@ CASE_ROW(all_modules, a_clear_to_every_module_meets_a_part_written_one_at_start,
         EXPECT_EQ(x.begin(kMayClear), ECUIO_ERR_IN_USE);
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "a module was left part-written: a clear sent to every "
-                     "module would reach it; reconnect to recover it");
+                     "module would reach it; recover it first");
         EXPECT_EQ(count_of(x.beside[0], kClear), 0u);
         EXPECT_EQ(std::count(x.sent.begin(), x.sent.end(), kClear), 0);
     }

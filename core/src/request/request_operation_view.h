@@ -40,6 +40,10 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_VOLTAGE_HIGH;
     case run_end::outside_plan:
         return ECUIO_OPERATION_END_OUTSIDE_PLAN;
+    case run_end::no_engine_speed:
+        return ECUIO_OPERATION_END_NO_ENGINE_SPEED;
+    case run_end::no_vehicle_speed:
+        return ECUIO_OPERATION_END_NO_VEHICLE_SPEED;
     case run_end::none:
     case run_end::complete:
     case run_end::file:
@@ -128,6 +132,16 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
     } else if (end == ECUIO_OPERATION_END_MOVING) {
         std::snprintf(out, cap, "the vehicle is moving (%u km/h): %s",
                       static_cast<unsigned>(o.k.kmh), untouched(o));
+    } else if (end == ECUIO_OPERATION_END_NO_ENGINE_SPEED) {
+        std::snprintf(out, cap,
+                      "no module read the engine's speed (01 0C), asked "
+                      "twice: a run needs it read as stopped; %s",
+                      untouched(o));
+    } else if (end == ECUIO_OPERATION_END_NO_VEHICLE_SPEED) {
+        std::snprintf(out, cap,
+                      "no module read the vehicle's speed (01 0D), asked "
+                      "twice: a write needs it read as stopped; %s",
+                      untouched(o));
     } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write &&
                !o.v.has) {
         std::snprintf(out, cap,
@@ -158,7 +172,7 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
  * functional one; UINT32_MAX for none */
 inline uint32_t check_engine_of(const ecuio_request_engine* e, uint32_t target)
 {
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    const uint32_t m = ecuio_engine_clear_rpm_module(e);
     return m < e->chan_count && m != target && !e->chans[m].functional &&
                    ecuio_engine_module_hears(e->chans[m])
                ? m

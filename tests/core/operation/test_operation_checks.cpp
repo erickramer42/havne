@@ -131,6 +131,8 @@ TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsFourRequestsAlone)
             check_begin(k, engine, 1, false);
             EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0C}));
             check_silence(k);
+            EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0C}));
+            reply(k, {0x41, 0x0C, 0x00, 0x00});
             EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0D}));
         }
     }
@@ -138,20 +140,95 @@ TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsFourRequestsAlone)
 
 CASE_ROWS(engine_module, checks);
 
-CASE_ROW(engine_module, the_engine_module_is_asked_before_the_target, k)
+CASE_ROW(engine_module, a_speed_no_module_reads_asked_twice_refuses, k)
 {
     check_begin(k, 3, 1, false);
-    EXPECT_EQ(next_of(k), std::make_pair(3u, uint8_t{0x0C}));
+    std::vector<std::pair<uint32_t, uint8_t>> asked;
+    for (int i = 0; i < 4; ++i) {
+        asked.push_back(next_of(k));
+        if (i % 2 == 0) {
+            check_silence(k);
+        } else {
+            reply(k, {0x7F, 0x01, 0x12});
+        }
+    }
+    const std::vector<std::pair<uint32_t, uint8_t>> want{
+        {3u, 0x0C}, {1u, 0x0C}, {3u, 0x0C}, {1u, 0x0C}};
+    EXPECT_EQ(asked, want) << "the engine module first, each asked twice";
+    EXPECT_EQ(next_of(k).second, 0xFF) << "nothing past the rpm";
+    EXPECT_EQ(k.result, check_end::no_engine_speed);
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::no_engine_speed);
+
+    check_begin(k, UINT32_MAX, 0, false);
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
     check_silence(k);
-    EXPECT_EQ(next_of(k), std::make_pair(1u, uint8_t{0x0C}));
-    reply(k, {0x7F, 0x01, 0x12});
-    EXPECT_EQ(next_of(k), std::make_pair(3u, uint8_t{0x0D}))
-        << "neither answered: no rpm, the speed next";
-    EXPECT_FALSE(k.has_rpm);
+    EXPECT_EQ(next_of(k), std::make_pair(0u, uint8_t{0x0D}));
+    check_silence(k);
+    EXPECT_EQ(k.result, check_end::no_vehicle_speed) << "a write's";
+    check_begin(k, UINT32_MAX, 0, false);
+    k.stops_moving = false;
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
+    check_silence(k);
+    EXPECT_EQ(next_of(k).second, 0xFF) << "a dump's speed is asked once";
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::none);
+}
+
+CASE_ROW(engine_module, the_second_ask_reads_and_the_checks_give_up_unread, k)
+{
+    check_begin(k, UINT32_MAX, 0, false);
+    check_silence(k);
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
+    EXPECT_TRUE(k.has_rpm);
+    EXPECT_EQ(next_of(k).second, 0x0D);
     reply(k, {0x41, 0x0D, 0x00});
-    EXPECT_TRUE(k.has_kmh);
-    EXPECT_EQ(next_of(k).second, 0xFF);
-    EXPECT_EQ(k.result, check_end::none);
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::none);
+    check_begin(k, UINT32_MAX, 0, false);
+    ecuio_operation::check_give_up(k);
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::no_engine_speed);
+    check_begin(k, UINT32_MAX, 0, false);
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
+    ecuio_operation::check_give_up(k);
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::no_vehicle_speed);
+}
+
+CASE_ROW(engine_module, only_a_held_engine_modules_refusal_reads_stopped, k)
+{
+    check_begin(k, UINT32_MAX, 0, false);
+    k.erased = 0;
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_EQ(next_of(k).second, 0x0D);
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_EQ(ecuio_operation::check_verdict(k), check_end::none);
+    check_begin(k, UINT32_MAX, 0, false);
+    k.erased = 0;
+    reply(k, {0x7F, 0x01, 0x78});
+    check_silence(k);
+    check_silence(k);
+    EXPECT_EQ(k.result, check_end::no_engine_speed) << "silence, held or not";
+    check_begin(k, 3, 0, false);
+    k.erased = 3;
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_EQ(next_of(k), std::make_pair(3u, uint8_t{0x0D}));
+    check_begin(k, 3, 0, false);
+    reply(k, {0x7F, 0x01, 0x11});
+    reply(k, {0x7F, 0x01, 0x11});
+    reply(k, {0x7F, 0x01, 0x11});
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_EQ(k.result, check_end::no_engine_speed) << "an unheld one's";
+    check_begin(k, 3, 0, false);
+    k.erased = 0;
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_EQ(next_of(k), std::make_pair(0u, uint8_t{0x0C}))
+        << "another module's refusal is no reading";
+    check_begin(k, UINT32_MAX, 0, false);
+    k.erased = 0;
+    reply(k, {0x7F, 0x22, 0x11});
+    EXPECT_FALSE(k.has_rpm) << "another service's refusal";
+    check_begin(k, UINT32_MAX, 0, false);
+    k.erased = 0;
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
+    reply(k, {0x7F, 0x01, 0x11});
+    EXPECT_FALSE(k.has_kmh) << "a program that answers may drive";
 }
 
 CASE_ROW(engine_module, any_engine_speed_above_zero_is_running, k)
@@ -174,10 +251,12 @@ CASE_ROW(engine_module, an_answer_of_the_wrong_shape_is_no_reading, k)
     check_begin(k, UINT32_MAX, 0, false);
     reply(k, {0x41, 0x0C, 0x05});
     EXPECT_FALSE(k.has_rpm);
-    EXPECT_EQ(next_of(k).second, 0x0D);
+    EXPECT_EQ(next_of(k).second, 0x0C);
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
     reply(k, {0x41, 0x0C, 0x05});
+    reply(k, {0x41, 0x0D});
     EXPECT_FALSE(k.has_kmh);
-    EXPECT_EQ(k.result, check_end::none);
+    EXPECT_EQ(k.result, check_end::no_vehicle_speed);
 }
 
 CASE_ROW(engine_module, the_ecus_voltage_is_asked_only_where_it_is_listed, k)

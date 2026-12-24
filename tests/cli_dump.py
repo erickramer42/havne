@@ -256,10 +256,10 @@ def with_store(args, store):
 
 def clear_case(cli, writer, d):
     """A plan that ends by clearing the module's codes. A script: without
-    --yes refused before any connection, and a --consent prefix that isn't
-    the plugin's exit 2. A terminal with no record: one yes gives the
-    consent and a second covers the run, parked and the clear, which goes
-    after the copy is kept"""
+    --yes refused before any connection, and a --consent that isn't the
+    plugin's, or is with no record, exit 2 with no store written. A
+    terminal with no record: one yes gives the consent and a second covers
+    the run, parked and the clear, which goes after the copy is kept"""
     package = os.path.join(d, "clear.json")
     done = subprocess.run([writer, "--clear", package], capture_output=True)
     if done.returncode != 0:
@@ -273,12 +273,18 @@ def clear_case(cli, writer, d):
         return f"no --yes: exit {code} {out!r} {err!r}"
     fresh = os.path.join(d, "fresh.json")
     print_ = fingerprint_of(cli, package)
-    wrong = ("1" if print_[0] == "0" else "0") + print_[1:8]
+    wrong = ("1" if print_[0] == "0" else "0") + print_[1:]
     code, out, err = run(cli, with_store(dump_args(nowhere, package, d,
                                                    ["--consent", wrong]),
                                          fresh))
     if code != 2 or out or "does not match" not in err:
         return f"a wrong --consent: exit {code} {out!r} {err!r}"
+    code, out, err = run(cli, with_store(dump_args(nowhere, package, d,
+                                                   ["--consent", print_]),
+                                         fresh))
+    if (code != 2 or out or "plugins consent" not in err
+            or os.path.exists(fresh)):
+        return f"--consent gave a consent: exit {code} {out!r} {err!r}"
     logs = tempfile.mkdtemp(prefix="wire-", dir=d)
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
                HAVNE_CLI_ASK_TERMINAL="1")

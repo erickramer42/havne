@@ -398,6 +398,7 @@ struct ecuio_engine_channel {
      * channel's window is open, and never a seed, a key or a talk longer
      * than a frame. Set once, by ecuio_build_requests. */
     bool functional = false;
+    bool unpaired = false;
     /* A run's own session (ecuio_engine_session_handed): kept, never
      * entered again by the engine */
     bool handed = false;
