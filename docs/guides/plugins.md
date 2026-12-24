@@ -272,19 +272,229 @@ Once the person consents, a core runs the key module at the security-access step
 
 ## A plugin that talks to a module
 
-A plugin whose code talks to a car's module (the conversation tier), or that carries plans Havne runs against
-one (the operation tier), names its publisher in the manifest, format 3: `publisher` with `name` (up to 127
-bytes), `contact` (255), `license` (63) and `terms` (up to 64 KiB), all UTF-8 plain text with no control
-character but line feeds and tabs in the terms. The terms are shown whole, as you wrote them, before anyone
-consents; Havne's own lines come first and your terms change none of them. A plugin that reads signals only may
-name a publisher or not, and needs no consent.
+A plugin's conversation tier carries a small WebAssembly module that talks to a car's modules through Havne: it
+picks the session each one needs, computes the key when the person asks to unlock a security level, and may send
+reads of its own; the data tier decodes what that opens. This part builds `plugins/example-conversation/` and runs
+it on the simulated ECU; [the user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows
+what the person sees. The operation tier (plans that copy, flash or restore a module, each write confirmed, behind
+core's write link gate: on a car, J2534 only) will get a guide of its own; [ADR-0066](../adr/writes.md) has the design.
 
-Nothing of the plugin's module runs against a car until the person has given consent to that version, in the
-app's dialog or with `havne-cli plugins consent <package> --give <fingerprint>` after
-`havne-cli plugins terms <package>` has printed the terms and the fingerprint. The fingerprint is the SHA-256 of
-the plugin's contents (the manifest less `files` and `fixtures`, then each file's path and hash), so a folder
-and its packed file have one, and a changed byte anywhere asks again.
-[The user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows what the person sees.
+### What the tier allows, and never will
+
+- **A module in a sandbox.** Havne runs the module in its WebAssembly interpreter, one instance for each ECU it
+  talks to. It imports nothing (no clock, file, network or call into Havne), its memory is one fixed size, and each
+  call into it has an instruction budget. Bytes cross only through a 4096-byte buffer in its memory.
+- **Core keeps every gate.** Nothing of the module runs against a car until the person consents to that exact
+  version. It talks only to the ECUs its manifest lists, on channels the session already has, and each request
+  must be a service the manifest declares, one the tier allows, and short enough for the adapter. Core sends the
+  module's requests, and the session changes, keep-alives, seed requests and keys are its own; an unlock happens
+  only on the person's word.
+- **Doors and reads, never writes.** For this tier core sends only `10 03`, `3E 00`, `27` with a sub-function from
+  `01` to `7E` (not `5F` or `60`, never with bit 7 set), `22`, `19`, `2A`, `2C 01` and `2C 03`, and the module's
+  own requests may carry `22`, `19`, `2C 01` and `2C 03`. The ceiling is compiled into core, and no manifest, key
+  or consent widens it: nothing of this tier sends `23`, `2E`, `2F`, `31`, `34` to `37`, `3D`, `14`, `04`, `11`,
+  `28`, `85`, `10 02` or `2C 02`, so no write, transfer, routine, reset, clear, memory read by address or
+  programming session.
+
+### The module
+
+The module exports one memory and six functions at these types (ABI 1, `core/src/guest_abi.h`):
+
+| Export | Type | Core calls it | It answers |
+|---|---|---|---|
+| `ecuio_abi` | `() -> i32` | once, as the session starts | `1` |
+| `ecuio_buffer` | `() -> i32` | once, as the session starts | the offset of its 4096-byte buffer |
+| `begin` | `(rx, tx) -> i32` | once, before anything else on that ECU | `0` the default session, `3` the extended one, negative to decline the ECU |
+| `next_request` | `() -> i32` | when nothing of its own is out | a request's length, the request at the buffer; `0` for none |
+| `accept` | `(kind, len) -> i32` | with `len` bytes at the buffer | for a seed, the key's length; ignored for the rest |
+| `end` | `() -> ()` | at the close | nothing |
+
+- **`accept` kind 1, a reply** to the module's own request: the whole reply, a negative one (`7F <sid> <code>`) too.
+- **Kind 2, a timeout**: no reply came, or its write failed. `len` is 0.
+- **Kind 3, a seed**: the level at `buffer[0]`, then the seed. Write the key at the buffer from offset 0 and answer
+  its length, which must be the level's `key_bytes`.
+- **Kind 4, an unlock's end**: three bytes, the level, the result (0 unlocked, 1 refused, 2 ended before any key
+  was sent) and the ECU's negative response code (0 for none). A seed of zeroes means the level is open already:
+  the unlock ends as unlocked and no seed reaches the module.
+
+After a `0` from `next_request` core asks again 50 ms later. One request of the module's is out at a time, and
+none while an unlock runs. Each ECU has its own instance, so a static variable holds one ECU's state. The limits:
+
+- **No imports, no start.** The module has no import, no start function and no export of `__wasm_call_ctors`,
+  `_initialize` or `__post_instantiate`, which a runtime would call by itself.
+- **One memory of one fixed size,** 1 to 16 pages of 64 KiB, its maximum equal to its minimum, never shared or
+  64-bit. The C stack, the data and the buffer all live in it.
+- **WebAssembly 1.0.** The interpreter is built without bulk memory, reference types, SIMD and tail calls, and a
+  module with a data count or tag section is refused.
+- **Size.** The file is at most 1 MiB, each function's code at most 64 KiB, at most 1024 function types.
+- **Budget.** Each call may run 1,000,000 instructions, or fewer if the conversation's `budget` says so. A call
+  that spends its budget or traps ends that ECU's conversation for the session: core never calls its instance
+  again, not even `end`.
+
+### The conversation keys
+
+A conversation plugin is format 3: it lists `"tiers": ["data", "conversation"]` and adds a `publisher` and a
+`conversation` (format 2 reads a conversation, but with no publisher its module never runs). The example's
+manifest, in part:
+
+```json
+"publisher": {"name": "Example Publisher", "contact": "https://example.com/contact", "license": "MIT", "terms": "..."},
+"conversation": {
+  "code": {"file": "code/guest.wasm", "sha256": "<the module's SHA-256>"},
+  "ecus": ["pcm"], "services": [{"sid": "22"}, {"sid": "27", "sub": ["01", "02"]}],
+  "security": [{"ecu": "pcm", "level": "01", "seed_bytes": 4, "key_bytes": 4}]
+}
+```
+
+- **`publisher`**: `name` (up to 127 bytes), `contact` (255), `license` (63) and `terms` (64 KiB), plain text; the
+  terms may hold line feeds and tabs. The person reads them whole, after Havne's own lines, before consenting.
+- **`code`**: the module's `file` in the package and its `sha256`, 64 lower-case hex digits.
+- **`ecus`**: 1 to 32 ids from the manifest's `ecus`, each once. The module talks to these and no other.
+- **`services`**: 1 to 16, each `sid` two upper-case hex digits. `10`, `27`, `2C` and `3E` are declared by
+  sub-function (`sub`, 1 to 14 of them); the rest take no `sub`. Declare what the module's own requests carry and
+  `27` with each level's two sub-functions; the session `begin` asks and the keep-alive need no entry.
+- **`security`**: up to 32 entries, one per ecu and level, with at most 7 distinct levels (service `27` holds 14
+  sub-functions, two per level). Each has `ecu`, `level` (odd, `01` to `7D`, never `5F`), `seed_bytes` (1 to 255),
+  `key_bytes` (1 to 58), and optionally `delay_ms` (the wait after a refused key, 1000 to 3600000, 10000 when left
+  out) and `key_window_ms` (the time the module has to give the key, 50 to 4000, 1000 when left out).
+- **`budget`** (1 to 1000000) lowers each call's instruction budget, and `notes` is yours.
+
+The loader's refusals for these keys, with their fixes:
+
+| The refusal says | The fix |
+|---|---|
+| `"publisher" is format 3's...` | start the manifest with `"havne_plugin": 3` |
+| `"conversation" is the conversation tier's, which "tiers" doesn't list` | add `"conversation"` to `tiers` |
+| `a plugin with the conversation tier names its publisher...` | add `publisher` with its four keys |
+| `file 'code/guest.wasm' has SHA-256 <have>, and the manifest says <want>` | put `<have>` in `code.sha256` after each build |
+| `service 27 is declared by sub-function: it needs "sub"` | list the sub-functions |
+| `service 2E isn't one the conversation tier may send` | none: the tier never sends it |
+| `security level 01 needs service 27 declared with sub-functions 01 and 02` | add both to the `27` entry |
+| `service 27's sub lists 1 to 14 sub-functions` | at most 7 distinct levels; the same level on another ECU adds none |
+| `the conversation's ecu 'tcm' isn't one "ecus" lists` | add the ECU to the manifest's `ecus` first |
+| `file '...' isn't a module this Havne runs: <why>` | the module breaks a limit above; `<why>` names it |
+
+### Consent and the fingerprint
+
+`plugins terms <package>` prints the terms and fingerprint, and `plugins consent <package> --give <fingerprint>`
+records the person's yes. A run may instead give `--consent` with 8 or more of the fingerprint's first digits,
+and a terminal with no consent shows the terms and asks; the app asks in a dialog. No consent is needed on
+`vcan`, where nothing reaches a car; `elm327://` asks for it even when the adapter is the simulated one.
+
+The fingerprint is the SHA-256 of the manifest without `files` and `fixtures`, then each data file, page and the
+module by path and hash, so a folder and its packed file (the module inlined under `files` as `wasm` in base64)
+have one. Reformatting a JSON file changes nothing; any other change does (a value, the version, a note, the terms,
+a data file, one byte of the module), and consent is asked again. The fixtures are no part of it.
+
+### Seed and key
+
+An unlock starts only with the person's word: the app's Unlock on Diagnostics, or `stream --unlock <ecu>:<level>`,
+once in a run. Core marks the attempt in the security store, asks the seed (`27` and the level), hands it to the
+module (kind 3), and sends the key the module answers (`27` and the level plus one) once, inside the level's key
+window; kind 4 then tells the module how it ended. A refused key counts as a failed attempt, and no seed is asked
+for that level until its `delay_ms` has run, the count kept in the store between sessions. A key longer than one
+request carries is refused before any seed; an ELM327 sends one 7-byte frame, so 5 key bytes at most:
+`level 03's key of 16 bytes doesn't fit one request on this adapter (7 bytes)`. A lost session locks every level
+again. The key algorithm is the publisher's; Havne carries no manufacturer's.
+
+### Build example-conversation
+
+The example's module enters the simulated engine's extended session, where DID `D200` answers, and computes the
+key for level `01`, which opens DID `D210`; once unlocked it reads `D210` itself. You need `havne-cli` (a release,
+or [built from source](../development.md#the-command-line-client)) and LLVM's `clang` with its WebAssembly linker,
+`wasm-ld`.
+
+`src/guest.c` keeps the buffer in a static array that `ecuio_buffer` names. `begin` asks the engine's extended
+session and declines any other ECU. `accept` answers a seed with its key and, after an unlock or a timeout of its
+own read, sets `read_due`, so the next `next_request` writes `22 D2 10` at the buffer and answers 3. The key is the
+simulated engine's made-up rule (`core/src/sim/sim_security.h`): the seed's bytes in reverse order, each XORed in
+turn with a letter of `HAVNE`. A real module's key is its publisher's to write.
+
+`sh plugins/example-conversation/build.sh` builds the module with
+`clang --target=wasm32 -mcpu=mvp -O2 -nostdlib -fno-builtin -Wl,--no-entry -Wl,--strip-all` and
+`-Wl,--initial-memory=65536 -Wl,--max-memory=65536 -Wl,-z,stack-size=8192`, and prints its SHA-256 for
+`conversation.code.sha256`:
+
+- `-nostdlib` leaves out the C library, so the module imports nothing. `-fno-builtin` keeps clang from turning a
+  loop into a call to `memcpy` or `memset`, which would be undefined; write such loops yourself.
+- `-mcpu=mvp` keeps to WebAssembly 1.0. clang's default adds bulk memory, which `plugins check` lets through but
+  the session refuses at connect: `the runtime refused the module: WASM module load failed: unsupported opcode`.
+- `--no-entry` builds a module with no `_start`; it needs none, and an exported `_initialize` or
+  `__wasm_call_ctors` is refused.
+- Equal `--initial-memory` and `--max-memory` give one fixed size, here one page. wasm-ld's own stack is 64 KiB,
+  more than that page holds (`initial memory too small`), so `-z stack-size` names a smaller one.
+
+A module built in another language loads the same way when it meets the limits above; only this C build is tested
+here. Check the plugin and read its data tier on `mock://`, as in steps 6 and 7:
+
+```sh
+havne-cli plugins check plugins/example-conversation
+havne-cli stream "mock://x?profile=plugin.example-conversation.base" --plugin plugins/example-conversation --values --count 20
+```
+
+```output
+{"type":"plugin"..."tiers":["data","conversation"]...}
+{"type":"conversation"..."ecus":[{"id":"pcm","rx":"0x7E8","tx":"0x7E0"}]...}
+{"type":"checked","fixtures":2...}
+{"type":"session"..."profile":"plugin.example-conversation.base"...}
+```
+
+`check` reads the module against the shape limits above but doesn't run it, and `mock://` and `replay://` bind no
+module: no `conversation` line. To run the conversation, `havne-cli sim mock://sim --elm327 tcp:0` serves the
+simulated car as a WiFi adapter on every platform and prints its port (on Linux, `sim --on <vcan>` serves it on a
+CAN interface, `socketcan://<vcan>`). In a second terminal, allow the plugin, then stream with an unlock:
+
+<!-- doc-run: skip (needs the sim's port from another terminal, and the fingerprint plugins terms prints) -->
+```sh
+havne-cli plugins terms plugins/example-conversation
+havne-cli plugins consent plugins/example-conversation --give <fingerprint> --consent-store consent.json
+havne-cli stream "elm327://127.0.0.1:<port>?profile=plugin.example-conversation.base" --plugin plugins/example-conversation --consent-store consent.json --unlock pcm:01 --security-store security.json --values --seconds 10
+```
+
+It prints the session line with the consent, `conversation` lines reaching `"state":"talking"`, a `session` line
+asking `03` `"from":"conversation"`, `{"type":"unlock",...,"outcome":"asked"}`, the conversation going through
+`seed` and `key` to `"unlock":"unlocked"` (`Unlocked, level 0x01`), and values for `Extended-Session Reading`
+(6700) and `Unlocked Reading` (19245); `CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine` runs it.
+
+### Debug a module
+
+At connect, a module that can't be bound stops the session (exit 3): `answers no guest ABI this core speaks`
+(`ecuio_abi` must answer 1), a buffer outside its memory, or `can't be run: ...` (built without `-mcpu=mvp`).
+Past that a mistake ends the module's conversation on that ECU, its `conversation` line saying `"state":"faulted"`
+and why:
+
+| `fault` | What the module did | The fix |
+|---|---|---|
+| `trap` | trapped: `unreachable`, a read or write outside its memory, a stack overflow, a division by zero | find it on the sim, with the same input |
+| `budget` | ran a call past its instruction budget, often a loop that never ends | bound every loop |
+| `begin` | `begin` answered something but 0, 3 or a negative number | answer one of them |
+| `length` | `next_request` answered a negative length or more than 4096 | answer the request's length |
+| `bound` | a request longer than the adapter sends at once (7 bytes on an ELM327) | split it into several requests |
+| `service` | a request of a service the module may not send (`10`, `27`, `3E`, a write) | leave sessions and keys to core |
+| `undeclared` | a service or sub-function the manifest doesn't declare | declare it, inside the ceiling |
+| `key` | answered a seed with a negative length or one other than `key_bytes` | write exactly `key_bytes` bytes |
+| `door`, `window`, `channel` | core's own last check refused a request, or a key inside its window, or the channel was gone | report it with the recording |
+
+The session keeps the diagnostic session it entered and its keep-alive, and reads on; only that ECU's conversation
+ends, for the rest of the session, and in the app its Unlock is gone. The `conversation` line's `words` say how an
+unlock went, as `Stopped before the key was sent; level 0x01 was not unlocked` (nothing counted) or
+`The module refused the key for level 0x01: invalid key (0x35). Try again in 10 s` (one failed attempt counted).
+The store counts attempts by the ECU's serial, else the car's VIN, else `--vehicle`: the app's store, or the one
+`--security-store` names.
+
+**Read the recording.** `stream --record <folder>` keeps the exchange. Its `events.log` header names the plugin,
+the `conversation` (the plugin's id and version, the module's SHA-256, the ECU) and the `consent` fingerprint; its
+events show the session `entering` and `entered` and a `cut` line for each seed (`0x7E8 67 01: 4 bytes cut`). In
+`frames.csv` a security access's bytes after the sub-function are zeroes, flagged `0x400`: a recording holds no
+seed or key, and names the SHA-256 of a cut of 16 bytes or more.
+
+**Before a car,** run the module on the simulated ECU with faults
+([the simulated ECU](../addresses.md#the-simulated-ecu-havne-cli-sim)): `mock://sim?faults=late:3` answers every third
+reply late (a late seed ends the unlock, nothing counted), `sessionlost:5` drops the session before every fifth
+request (an open level locks again), and `sessionrefused:1` refuses each `10 03` (the seed is then refused in the
+default session). Replay a recording with `replay://` to check the data tier's decoding offline: it binds no
+module, and a seed it replays is zeroes. Then, on the car, keep the first runs to the default session and reads,
+with the car parked and the ignition on, before an unlock.
 
 A plugin that only computes a security-access key can ship a key module: a WebAssembly module that exports
 `ecuio_abi` (2), `ecuio_buffer` and `key(level, seed_len)` and imports nothing. Havne writes the seed at the
@@ -297,5 +507,6 @@ or another length refuses that unlock and stops the module for the session.
   generated from the schemas in `schema/`, which an editor can map to your files for completion.
 - [signal-files.md](../signal-files.md): the signal files a plugin's data tier holds.
 - [The command reference](../reference/cli.md): every `havne-cli` command and option.
-- `plugins/example-sim/` (two modules, an enumeration, a computed signal, two variants) and
-  `plugins/example-car/` (eighteen modules, one variant, a gauge on every number): copy one and change it.
+- `plugins/example-sim/` (two modules, an enumeration, a computed signal, two variants),
+  `plugins/example-car/` (eighteen modules, one variant, a gauge on every number) and
+  `plugins/example-conversation/` (a module that unlocks the simulated engine): copy one and change it.
