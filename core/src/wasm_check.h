@@ -549,9 +549,9 @@ inline bool exports_name(const uint8_t* bytes, size_t n, const char* name)
         const uint32_t count = body.u32();
         for (uint32_t i = 0; i < count && !body.bad; ++i) {
             const cursor named = body.take(body.u32());
-            (void)body.u8();
+            const uint8_t kind = body.u8();
             (void)body.u32();
-            if (!body.bad && name_is(named, name)) {
+            if (!body.bad && kind == 0x00 && name_is(named, name)) {
                 return true;
             }
         }

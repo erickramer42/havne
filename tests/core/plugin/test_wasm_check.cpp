@@ -6,6 +6,7 @@
 #include <string>
 
 #include "sandbox_cases.h"
+#include "guest_abi.h"
 #include "wasm_builder.h"
 #include "wasm_check.h"
 
@@ -245,5 +246,34 @@ TEST(WasmCheckTest, AFunctionsCodeIsHeldToTheCap)
     bytes code = {0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00};
     section(code, 10, {0x02, 0x02, 0x00, END});
     EXPECT_EQ(refusal(code), "the module is cut short or malformed");
+}
+
+TEST(WasmCheckTest, OnlyAFunctionExportCountsAsTheNamedExport)
+{
+    module key = good();
+    key.funcs.push_back(add_func("key"));
+    const bytes fn = key.build();
+    EXPECT_TRUE(ecuio_wasm::exports_name(fn.data(), fn.size(), "key"));
+    EXPECT_TRUE(ecuio_guest_is_key_module(fn.data(), fn.size()));
+
+    module memory_key = good();
+    memory_key.memory_export = "key";
+    const bytes mk = memory_key.build();
+    EXPECT_FALSE(ecuio_wasm::exports_name(mk.data(), mk.size(), "key"));
+    EXPECT_FALSE(ecuio_guest_is_key_module(mk.data(), mk.size()));
+
+    module memory_begin = good();
+    memory_begin.memory_export = "begin";
+    memory_begin.funcs.push_back(add_func("key"));
+    const bytes mb = memory_begin.build();
+    EXPECT_FALSE(ecuio_wasm::exports_name(mb.data(), mb.size(), "begin"));
+    EXPECT_TRUE(ecuio_guest_is_key_module(mb.data(), mb.size()))
+        << "a begin that isn't a function leaves the key module's ABI";
+
+    module function_begin = good();
+    function_begin.funcs.push_back(add_func("key"));
+    function_begin.funcs.push_back(add_func("begin"));
+    const bytes fb = function_begin.build();
+    EXPECT_FALSE(ecuio_guest_is_key_module(fb.data(), fb.size()));
 }
 } // namespace

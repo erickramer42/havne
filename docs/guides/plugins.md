@@ -389,7 +389,7 @@ the end. A refused key counts as a failed attempt, and no seed is asked for that
 ELM327 sends one 7-byte frame, so 5 key bytes at most: `level 03's key of 16 bytes doesn't fit one request on this
 adapter (7 bytes)`). A lost session locks every level again. A plugin that only computes a key can ship a key module:
 it imports nothing and exports `ecuio_abi` (answering 2), `ecuio_buffer` and `key(level, seed_len)`, which writes the
-key at the buffer and answers its length, the level's `key_bytes`; a trap or another length refuses that unlock.
+key at the buffer and answers its length, the level's `key_bytes`; a trap, a spent budget or a key of another length ends the module's conversation: no key is sent, and every later unlock in the session is refused. A key module whose manifest declares `10 03` needs a physical channel: on a functional one it faults at the start.
 
 ### Build example-conversation
 
