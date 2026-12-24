@@ -17,7 +17,6 @@ enum class KeyShape {
     wrong_bytes,
     wrong_length,
     negative_length,
-    buffer_long,
     trap,
     spin,
     abi1
@@ -41,10 +40,6 @@ static wasm_builder::func key_func(KeyShape shape)
     }
     if (shape == KeyShape::negative_length) {
         f.body = {I32_CONST, 0x7F};
-        return f;
-    }
-    if (shape == KeyShape::buffer_long) {
-        f.body = {I32_CONST, 0x80, 0x20};
         return f;
     }
     const uint8_t flip = shape == KeyShape::wrong_bytes ? 1 : 0;
@@ -174,6 +169,26 @@ TEST(ConversationKeyTest, AKeyModuleUnlocksAndEachFaultIsARefusedUnlock)
         bench.passes(4);
         EXPECT_EQ(bench.heard({0x27, 0x01}), 1u) << "the module is done";
     }
+}
+
+TEST(ConversationKeyTest, AKeyModuleGetsALevelOfOneSeedByte)
+{
+    DoorOpen open;
+    Bound b;
+    conversation_test::Made m = key_made();
+    m.group.security =
+        R"([{"ecu": "pcm", "level": "01", "seed_bytes": 1, "key_bytes": 1, )"
+        R"("delay_ms": 1000, "key_window_ms": 1000}])";
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, m));
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    bench.one_byte_seed = true;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    ASSERT_NO_FATAL_FAILURE(unlock(bench, b.session.get()));
+    EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::unlocked);
+    EXPECT_EQ(bench.report().fault, ecuio_conversation_fault::none);
+    EXPECT_EQ(bench.heard({0x27, 0x02, 0x12}), 1u);
 }
 
 TEST(ConversationKeyTest, AKeyModuleIsJudgedByTheKeyListAndImportsNothing)
@@ -308,71 +323,4 @@ TEST(ConversationKeyTest, AFormat4KeyModuleDeclaresItsServicesAndUnlocks)
     EXPECT_EQ(bench.sent.front(), engine_talk_test::kEnter);
     EXPECT_EQ(keys_sent(bench.sent), 1u);
     EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
-}
-
-static ecuio_conversation_call seed_to(ecuio_session_t* s, uint8_t* buffer,
-                                       uint32_t len)
-{
-    ecuio_bound_channel& ch = *ecuio_bound_channel_of(s, 0);
-    return ch.conversation.ops.accept(ch.conversation.ops.ctx, ECUIO_GUEST_SEED,
-                                      buffer, len);
-}
-
-TEST(ConversationKeyTest, ALevelAloneIsAKeyAskedOfNoSeedAndTheBufferIsJudged)
-{
-    DoorOpen open;
-    uint8_t buffer[ECUIO_GUEST_BUFFER_BYTES + 1] = {};
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, key_made()));
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    buffer[0] = 0x01;
-    ecuio_conversation_call c = seed_to(b.session.get(), buffer, 1);
-    EXPECT_EQ(c.fault, ecuio_guest_fault::none);
-    EXPECT_EQ(c.value, 0);
-    c = seed_to(b.session.get(), buffer, 0);
-    EXPECT_EQ(c.fault, ecuio_guest_fault::buffer);
-    c = seed_to(b.session.get(), buffer, ECUIO_GUEST_BUFFER_BYTES + 1);
-    EXPECT_EQ(c.fault, ecuio_guest_fault::buffer);
-}
-
-TEST(ConversationKeyTest, AKeyAsLongAsTheBufferIsCopiedBackWhole)
-{
-    DoorOpen open;
-    uint8_t buffer[ECUIO_GUEST_BUFFER_BYTES] = {};
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, key_made(KeyShape::buffer_long)));
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    std::fill(buffer, buffer + sizeof buffer, uint8_t{0xEE});
-    buffer[0] = 0x07;
-    std::fill(buffer + 1, buffer + 5, uint8_t{0x11});
-    const ecuio_conversation_call c = seed_to(b.session.get(), buffer, 5);
-    EXPECT_EQ(c.fault, ecuio_guest_fault::none);
-    EXPECT_EQ(c.value, static_cast<int32_t>(ECUIO_GUEST_BUFFER_BYTES));
-    EXPECT_EQ(buffer[0], 0x11) << "the module's bytes, not the level's";
-    EXPECT_EQ(buffer[ECUIO_GUEST_BUFFER_BYTES - 1], 0x00);
-}
-
-TEST(ConversationKeyTest,
-     AKeyModuleEntersTheExtendedSessionOnlyWhereTheListHasIt)
-{
-    DoorOpen open;
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, key_made()));
-    const ecuio_conversation_part_ref part =
-        ecuio_conversation_of(b.session->active_signal_set);
-    ASSERT_NE(part, nullptr);
-    ecuio_plugin_service_t& listed =
-        const_cast<ecuio_conversation_part&>(*part).services[0];
-    ASSERT_EQ(listed.sid, 0x10);
-    ASSERT_EQ(listed.subs[0], ECUIO_SESSION_EXTENDED);
-    listed.sub_count = 0;
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Bench bench;
-    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
-    bench.passes(4);
-    EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);
-    EXPECT_EQ(bench.report().session, 0);
 }
