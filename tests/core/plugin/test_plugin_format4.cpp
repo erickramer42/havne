@@ -1,5 +1,6 @@
 #include "plugin_kernel_support.h"
 
+#include "conversation_registry.h"
 #include "plugin/plugin_loader.h"
 
 #include <gtest/gtest.h>
@@ -242,11 +243,39 @@ TEST(PluginFormat4Test, TheKeyModuleIsGuestAbiTwoOnTheTarget)
     const Plugin p = conversation_test::load_packed(Pack().json());
     ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
     ASSERT_NE(p->conversation, nullptr);
-    EXPECT_EQ(p->conversation->abi, 2u);
+    EXPECT_TRUE(p->conversation->key_module);
     EXPECT_TRUE(p->conversation->services.empty());
     ASSERT_EQ(p->conversation->levels.size(), 1u);
     EXPECT_EQ(p->conversation->levels[0].rx_id, 0x7E8u);
     EXPECT_EQ(p->conversation->levels[0].level, 1);
+}
+
+TEST(PluginFormat4Test, TheRegisteredPartIsAKeyModuleForTheBindsAbiTwoCheck)
+{
+    const Plugin p = conversation_test::load_packed(Pack().json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(p.get(), 0, name, sizeof name), ECUIO_OK);
+    const ecuio_signal_set_t* set = nullptr;
+    ASSERT_EQ(ecuio_profile_lookup(name, &set), ECUIO_OK);
+    const ecuio_conversation_part_ref part = ecuio_conversation_of(set);
+    ASSERT_NE(part, nullptr);
+    EXPECT_TRUE(part->key_module);
+}
+
+TEST(PluginFormat4Test, AModuleWithoutTheKeyExportIsRefusedAtLoad)
+{
+    using namespace wasm_builder;
+    module m;
+    m.memory_max = 1;
+    m.funcs.push_back(plain_func("ecuio_abi", {I32_CONST, 2}));
+    m.funcs.push_back(plain_func("ecuio_buffer", {I32_CONST, 0x80, 0x08}));
+    Pack pack;
+    pack.key = m.build();
+    const std::string words = refusal_of(pack.json());
+    EXPECT_NE(words.find("isn't a module this Havne runs"), std::string::npos)
+        << words;
+    EXPECT_NE(words.find("key"), std::string::npos) << words;
 }
 
 TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)

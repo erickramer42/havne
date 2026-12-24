@@ -222,19 +222,17 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](sign
 
 ## Format 4
 
-A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later) names one `protocol` and one `target`
-ECU, states the family's memory maps once, and lists plans that name regions of the maps, never a service, an
-address or a map. Its keys are in [the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep
-their own and load as they always did.
+A format 4 manifest (`"havne_plugin": 4`, `requires.core` 0.9.3 or later: the first release after 0.9.2, which a
+build of this tree reports until its version bump) names one `protocol` and one `target` ECU, states the family's memory maps
+once, and lists plans that name regions of the maps, never a service, an address or a map. Its keys are in
+[the format 4 reference](reference/plugin-manifest-4.md); formats 1 to 3 keep their own and load as they always did.
 
 - **Tiers are derived.** A format 4 manifest has no `tiers`: it holds the conversation tier when it holds
   `conversation`, and the operation tier when it holds `operations`, which need `conversation` and `memory`.
 - **Protocol.** `uds` loads. `kwp2000` is refused at load ("this Havne runs no kwp2000 plan"), as is a manifest
   a core doesn't read. `ecuio_plugin_protocol` reports the format and the protocol of a loaded plugin.
-- **Key module.** `conversation.code` is a guest ABI 2 module: the exports `ecuio_abi` (answering 2),
-  `ecuio_buffer` and `key`. A folder's manifest may leave out the `sha256` of the module and of a helper file;
-  core takes the file's own and fingerprints the manifest as the packed copy of the folder writes it, so both
-  have one fingerprint.
+- **Key module.** `conversation.code` is a guest ABI 2 module (`ecuio_abi`, `ecuio_buffer`, `key`): load checks the
+  exports and the bind that `ecuio_abi()` answers 2. A folder's manifest may leave out the `sha256` of the module and a helper.
 - **Memory maps.** Each map is one hardware layout, picked by the identifier `did` and its `values`; two maps
   never share a value. Ranges are named, and each plan's `regions` must name a range of every map. A map's
   `file` window and `marks` say where a file the person picks lies and what it holds; a map holds at most 8
@@ -243,15 +241,9 @@ their own and load as they always did.
   spells out, and every check a format 3 plan meets applies to each. Left-out keys take the defaults of the
   reference (a dump in session `10 03`, a kernel read and a flash in `10 02`, erase `FF00`, check `FF01`, data
   format `00`, a flash left by `11 01`).
-- **A flash names its map from the file.** A core lists a format 4 plugin's `flash` plans only, with no step and
-  no sector. `havne-cli flash --file <image> --image <sha256>` reads the file, holds it to the SHA-256, and takes
-  the one map it fills: the size of the map's `file` window (or of the plan's regions end to end) and a value of
-  each of the map's `marks` at its address. No map or several refuse, naming them, before anything is sent; a map
-  that states no marks holds any file of its size. Only the bytes inside the plan's regions are written, the
-  module's identifier must still list a value of the picked map, and a recovery runs on the map the journal names.
-  A run is refused ("no read-back plan yet") until format 4 dump plans read back every sector; until then
-  `flash --file` picks the map and prints the plan. Not run yet: the key module (no session unlocks a level),
-  `dump` and `kernel_read` plans (they wait for the pick by identifier), a folder scan.
+- **Flash.** `flash --file <image> --image <sha256>` takes the one map the file's size and marks fit, else refuses
+  naming them; a run waits for dump plans to read it back, so for now it prints the plan only (ADR-0077). Not run
+  yet: `dump` and `kernel_read` plans, a folder scan.
 
 ## Share one
 
@@ -289,6 +281,14 @@ app's dialog or with `havne-cli plugins consent <package> --give <fingerprint>` 
 the plugin's contents (the manifest less `files` and `fixtures`, then each file's path and hash), so a folder
 and its packed file have one, and a changed byte anywhere asks again.
 [The user guide](user-guide.md#a-plugin-that-talks-to-a-module-consent-and-unlock) shows what the person sees.
+
+A plugin that only computes a security-access key can ship a key module: a WebAssembly module that exports
+`ecuio_abi` (answering 2), `ecuio_buffer` (the offset of a 4,096-byte buffer in its memory) and
+`key(level, seed_len)`, and imports nothing. Havne writes the seed at the buffer and calls `key` with the seed
+request's sub-function; the module writes the key at the buffer and answers its length, which must be the
+level's `key_bytes`. Havne sends every request itself, so the module never sees a reply or causes a request. A
+trap, a spent budget or a key of another length refuses that unlock, sends no key and stops the module for the
+session.
 
 ## Where to go next
 

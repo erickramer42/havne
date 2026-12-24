@@ -39,6 +39,7 @@ struct ecuio_conversation_part {
     std::vector<uint8_t> code;
     uint8_t sha256[32] = {};
     uint32_t budget = 0;
+    bool key_module = false;
     std::vector<ecuio_conversation_part_ecu> ecus;
     std::vector<ecuio_plugin_service_t> services;
     std::vector<ecuio_plugin_security_level_t> levels;
