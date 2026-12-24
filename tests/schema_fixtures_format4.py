@@ -56,6 +56,8 @@ PACKEDF4 = {
     ],
 }
 
+LEVELS = [{"level": "%02X" % (2 * i + 1), "seed_bytes": 4, "key_bytes": 4} for i in range(8)]
+
 F4OP = ["operations", 0]
 F4FL = ["operations", 1]
 F4KR = ["operations", 2]
@@ -83,6 +85,8 @@ FORMAT4 = [
      False),
     ("a conversation with an empty security", PACKEDF4, ["conversation", "security"], [],
      False),
+    ("seven security levels", PACKEDF4, ["conversation", "security"], LEVELS[:7], True),
+    ("eight security levels", PACKEDF4, ["conversation", "security"], LEVELS[:8], False),
     ("a security level with an ecu", PACKEDF4, ["conversation", "security", 0, "ecu"],
      "pcm", False),
     ("a conversation with no publisher", PACKEDF4, ["publisher"], DELETE, False),

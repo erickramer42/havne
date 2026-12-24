@@ -56,7 +56,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 
 - `code`: [code](#code), required
 - `budget`: integer (1 to 1000000). The most instructions one call into the module may run, 1 to 1000000 (the default).
-- `security` (Security levels): array of [securityLevel](#securitylevel) (1 to 32 items), required. The security-access levels the module computes a key for, on the target, 1 to 32, each once.
+- `security` (Security levels): array of [securityLevel](#securitylevel) (1 to 7 items), required. The security-access levels the module computes a key for, on the target, 1 to 7, each once.
 
 - `notes`: free text for people, never read by Havne.
 - A key starting `x-` is kept for tools and ignored by Havne.
