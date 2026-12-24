@@ -100,10 +100,10 @@ int main(int argc, char** argv)
             R"("to": "pcm"}, {"request": "14 FF FF FF", "each": true}], )";
         return write_made(argv[2], session_operation::made({}, p)) ? 0 : 1;
     }
-    if (argc != 4 && argc != 6) {
+    if (argc != 4 && argc != 5) {
         std::fprintf(stderr, "usage: cli_dump_fixture <plain.json> "
                              "<kernel.json> <claimed.json> "
-                             "[<long.json> <bare.json>]\n");
+                             "[<long.json>]\n");
         return 2;
     }
     bool ok =
@@ -111,10 +111,8 @@ int main(int argc, char** argv)
                                 {}, session_operation::one_frame_plan())) &&
         write_made(argv[2], kernel_package(nullptr, "")) &&
         write_made(argv[3], kernel_package(nullptr, nullptr, true));
-    if (argc == 6) {
-        ok = ok && write_made(argv[4], kernel_package("16384")) &&
-             write_made(argv[5],
-                        kernel_package("16384", R"([{"request": "10 82"}])"));
+    if (argc == 5) {
+        ok = ok && write_made(argv[4], kernel_package("16384"));
     }
     if (!ok) {
         std::fprintf(stderr, "cli_dump_fixture: a file didn't write\n");

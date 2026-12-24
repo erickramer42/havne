@@ -64,7 +64,7 @@ turns off the simulated trouble codes, readiness and freeze frame (default on). 
 or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
 `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
 `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all; those ECUs answer no
-OBD-II PID.
+OBD-II PID. The engine ECU also answers Service 06 (`havne-cli monitors`): four monitors, one failing.
 
 ### replay://
 
@@ -260,6 +260,7 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
 
 - `vin=` is 17 characters of the VIN alphabet, upper case, no I, O or Q;
   left out, a made-up VIN is used.
+- The simulated car answers Service 06 for the bitmaps and the same four monitors as `mock://`.
 - `faults=` takes `<kind>:<n>` (every n-th reply, n 1 to 10000) joined
   by `,`: `silent`, `late`, `pending` (a "response pending" first),
   `bad_sequence` and `stalled` (the last two only on multi-frame
@@ -289,6 +290,7 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
   frames share the bus, each 111 bits; `havne-cli sim --elm327` refuses
   it. With none of these keys a reply starts at once and a busy module
   ignores another request.
+- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/requests.md)); no address reaches it yet.
 
 ## Why
 

@@ -349,6 +349,14 @@ struct DidsArgs {
 };
 int run_dids(const DidsArgs& args);
 int cmd_dids(int argc, char** argv);
+struct MonitorsArgs {
+    const char* uri = nullptr;
+    bool has_ecu = false;
+    uint32_t ecu = 0;
+    uint64_t timeout_s = 30;
+};
+int run_monitors(const MonitorsArgs& args);
+int cmd_monitors(int argc, char** argv);
 int run_vin(const char* typed);
 int run_dtc(const char* typed);
 int run_devices();

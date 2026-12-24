@@ -692,6 +692,36 @@ class Session(_Talk, _Run, _Focus):
                 return None
             time.sleep(0.005)
 
+    def read_monitors(self, channel=0):
+        """Starts channel's Service 06 read (the monitors it lists, then
+        each one's tests). Returns the read's id; monitors and
+        wait_monitors give the report"""
+        read_id = ctypes.c_uint32()
+        check(lib.ecuio_session_read_monitors(self._handle(), channel, ctypes.byref(read_id)),
+              "ecuio_session_read_monitors")
+        return read_id.value
+
+    def monitors(self):
+        """The last monitor read's report: core's ecuio_monitor_report_t,
+        its tests the first count of tests"""
+        out = e.ecuio_monitor_report_t()
+        out.struct_size = ctypes.sizeof(out)
+        check(lib.ecuio_session_get_monitors(self._handle(), ctypes.byref(out)),
+              "ecuio_session_get_monitors")
+        return out
+
+    def wait_monitors(self, read_id, timeout_s=30):
+        """The report once the read read_id is done, None when timeout_s
+        seconds pass first"""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            report = self.monitors()
+            if report.read_id == read_id and report.state == e.ECUIO_MONITOR_READ_DONE:
+                return report
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+
     @staticmethod
     def did_records(answer):
         """An answer's records, one (did, bytes) a DID asked in request order;
