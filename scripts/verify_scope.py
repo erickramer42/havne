@@ -57,7 +57,7 @@ def classify_path(path):
     """The steps one repo-relative path needs: FULL, QML or NONE"""
     if is_build_file(path):
         return FULL
-    if path.startswith("docs/"):
+    if path.startswith("docs/") or (path.startswith("changelog.d/") and path.endswith(".txt")):
         return NONE
     # tests/ can hold a fixture that a test reads, whatever its extension
     if path.endswith(".md") and not path.startswith("tests/"):
@@ -95,41 +95,41 @@ INNER = ["engine", "files", "signals", "elm", "j2534", "can", "bridge", "cli", "
 
 # (path pattern, areas) in order, first match wins; an area is (groups, qml)
 # where qml is "all", "none" or a word that a QmlTest's file must mention
-def area(groups, qml="none", cross=False):
-    return {"groups": groups, "qml": qml, "cross": cross}
+def area(groups, qml="none"):
+    return {"groups": groups, "qml": qml}
 
 
-ENGINE_WIDE = area(INNER, "all", True)
-SESSION_WIDE = area(INNER + ["abi"], "all", True)
+ENGINE_WIDE = area(INNER, "all")
+SESSION_WIDE = area(INNER + ["abi"], "all")
 OPERATION_GROUPS = ["engine", "elm", "j2534", "can", "bridge", "cli", "signals", "abi"]
 AREA_TABLE = [
-    (r"core/src/(operation_|dump_|core_operation|core_recovery|journal_list)\w*\.cpp$", area(OPERATION_GROUPS, "operation", True)),
-    (r"core/src/(consent_|core_consent|unlock_line)\w*\.cpp$", area(OPERATION_GROUPS, "consent", True)),
-    (r"core/src/(conversation|core_conversation)\w*\.cpp$", area(OPERATION_GROUPS, "conversation", True)),
-    (r"core/src/store_file\.cpp$", area(OPERATION_GROUPS, "all", True)),
-    (r"core/src/sha256\.(cpp|h)$", area(OPERATION_GROUPS, "all", True)),
-    (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb", True)),
-    (r"core/src/shared_core\.cpp$", area(["abi"], "none", True)),
+    (r"core/src/(operation_|dump_|core_operation|core_recovery|journal_list)\w*\.cpp$", area(OPERATION_GROUPS, "operation")),
+    (r"core/src/(consent_|core_consent|unlock_line)\w*\.cpp$", area(OPERATION_GROUPS, "consent")),
+    (r"core/src/(conversation|core_conversation)\w*\.cpp$", area(OPERATION_GROUPS, "conversation")),
+    (r"core/src/store_file\.cpp$", area(OPERATION_GROUPS, "all")),
+    (r"core/src/sha256\.(cpp|h)$", area(OPERATION_GROUPS, "all")),
+    (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb")),
+    (r"core/src/shared_core\.cpp$", area(["abi"], "none")),
     (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|session_focus|session_listeners|uri_profile)\.cpp$", SESSION_WIDE),
-    (r"core/src/(elm327_|dvi_)|core/src/serial_ports\.", area(["elm", "bridge"], "elm327", True)),
+    (r"core/src/(elm327_|dvi_)|core/src/serial_ports\.", area(["elm", "bridge"], "elm327")),
     (r"core/src/j2534_|core/src/surrogate_log_names\.h|surrogate/[^/]*$",
-     area(["j2534", "bridge"], "j2534", True)),
-    (r"core/src/socketcan_", area(["can"], "none", True)),
+     area(["j2534", "bridge"], "j2534")),
+    (r"core/src/socketcan_", area(["can"], "none")),
     (r"core/src/(recording|recorder|export|import|csv|candump|pcapng|frames|frame_rows|scrub|health"
-     r"|folder_files|dtc_titles)", area(["files", "bridge", "cli"], "all", True)),
-    (r"core/src/(signal|computed|condition|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all", True)),
-    (r"core/src/(wasm_|guest_abi)", area(["sandbox", "signals", "bridge"], "none", True)),
+     r"|folder_files|dtc_titles)", area(["files", "bridge", "cli"], "all")),
+    (r"core/src/(signal|computed|condition|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all")),
+    (r"core/src/(wasm_|guest_abi)", area(["sandbox", "signals", "bridge"], "none")),
     (r"core/src/(request_|obd2|uds_|pid_support|refused_signals|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
      r"|security_|tier2|profile_|diagnostics|vin|health|host_clock|queue|pull_queue|precise_wait)",
      ENGINE_WIDE),
-    (r"core/include/ecuio/(internal|j2534)\.h$", area(INNER + ["abi"], "all", True)),
+    (r"core/include/ecuio/(internal|j2534)\.h$", area(INNER + ["abi"], "all")),
     (r"core/include/ecuio/(j2534_surrogate|surrogate_protocol)\.h$",
-     area(["j2534", "bridge", "abi"], "j2534", True)),
-    (r"core/include/ecuio/stream\.h$", area(["elm", "bridge", "qml", "abi"], "all", True)),
-    (r"core/include/ecuio/serial\.h$", area(["elm", "bridge", "cli", "qml", "abi"], "all", True)),
-    (r"core/include/ecuio/socketcan\.h$", area(["can", "bridge", "cli", "qml", "abi"], "all", True)),
-    (r"cli/[^/]*\.(cpp|h)$", area(["cli"], "none", False)),
-    (r"app/[^/]*\.(cpp|h|mm)$", area(["bridge", "qml"], "all", False)),
+     area(["j2534", "bridge", "abi"], "j2534")),
+    (r"core/include/ecuio/stream\.h$", area(["elm", "bridge", "qml", "abi"], "all")),
+    (r"core/include/ecuio/serial\.h$", area(["elm", "bridge", "cli", "qml", "abi"], "all")),
+    (r"core/include/ecuio/socketcan\.h$", area(["can", "bridge", "cli", "qml", "abi"], "all")),
+    (r"cli/[^/]*\.(cpp|h)$", area(["cli"], "none")),
+    (r"app/[^/]*\.(cpp|h|mm)$", area(["bridge", "qml"], "all")),
     (r"tests/test_(elm327|dvi)|tests/fake_dvi", area(["elm"])),
     (r"tests/test_cli_elm327|tests/fake_elm327", area(["elm", "bridge"])),
     (r"tests/(test_j2534|fake_j2534)", area(["j2534"])),
@@ -144,6 +144,15 @@ AREA_TABLE = [
     (r"tests/test_(obd2|pacing|request|sim_|session_control|security|key_window|engine_talk|scan_retry|tier2|pick_only)",
      area(["engine"])),
 ]
+
+
+CROSS = re.compile(r"^(surrogate/|core/src/(transports/j2534|surrogate_|access_cut)|core/include/ecuio/(j2534|surrogate_protocol)"
+                   r"|(python/)?tests/.*j2534)")
+APP = re.compile(r"^(app/|core/include/|tests/qml/|tests/app/test_qml)")
+
+
+def needs(pattern, paths):
+    return any(pattern.match(p) for p in paths)
 
 
 FOLDER = re.compile(r"^(core/src|cli)/\w+/(?=[^/]+$)"
@@ -185,7 +194,7 @@ def includers(root):
 def test_area(path, root):
     """The area of a test source the table doesn't name: the groups of its own suites"""
     suites = re.findall(r"^\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,", read(root, path), re.M)
-    return area(sorted({group_of(s) for s in suites}), "none", True) if suites else None
+    return area(sorted({group_of(s) for s in suites}), "none") if suites else None
 
 
 def header_areas(path, users, seen=(), root=None):
@@ -259,12 +268,13 @@ def qml_files(root, word):
                   and word.lower() in text(fn).lower())
 
 
-def areas_regex(root, specs):
-    """(ctest -R regex, suite count, needs cross) for the union of the areas"""
-    groups, qml_all, words, cross = set(), False, set(), False
+def areas_regex(root, specs, app=True):
+    """The ctest -R regex for the union of the areas; QmlTest only with app"""
+    groups, qml_all, words = set(), False, set()
     for spec in specs:
         groups.update(spec["groups"])
-        cross = cross or spec["cross"]
+        if not app:
+            continue
         if spec["qml"] == "all":
             qml_all = True
         elif spec["qml"] != "none":
@@ -279,11 +289,11 @@ def areas_regex(root, specs):
     if whole:
         parts.append("(" + "|".join(whole) + ")$")
     qml = sorted({s for w in words for s in qml_files(root, w)})
-    if "qml" in groups or qml_all:
+    if app and ("qml" in groups or qml_all):
         parts.append(r"QmlTest\.")
     elif qml:
         parts.append(r"QmlTest\.(" + "|".join(qml) + ")$")
-    return "^(" + "|".join(parts) + ")", cross
+    return "^(" + "|".join(parts) + ")"
 
 
 def qml_tests_named(root, paths):
@@ -402,16 +412,21 @@ def plan(paths, root=None):
                 if derived:
                     specs += derived
                     continue
+            if spec is None and p.startswith("tests/") and p.endswith(".cpp"):
+                try:
+                    spec = test_area(p, root or ROOT)
+                except OSError:
+                    spec = None
             if spec is None:
                 return FULL, p + " is outside the table of areas", "", False
             specs.append(spec)
         elif k == QML:
             specs.append(area(["qml"], "all"))
     try:
-        regex, cross = areas_regex(root or ROOT, specs)
+        regex = areas_regex(root or ROOT, specs, needs(APP, paths))
     except OSError:
         return FULL, "the suites can't be read from the tests", "", False
-    return AREAS, "areas of " + plural(len(paths), "changed file"), regex, cross
+    return AREAS, "areas of " + plural(len(paths), "changed file"), regex, needs(CROSS, paths)
 
 
 def tidy(paths):
@@ -509,7 +524,8 @@ def classify_text(text, root=None):
     applies, why = tidy(paths)
     extra = ""
     if kind == AREAS:
-        extra = f"regex={regex}\ncross={'yes' if cross else 'no'}\n"
+        app = "yes" if needs(APP, paths) else "no"
+        extra = f"regex={regex}\ncross={'yes' if cross else 'no'}\napp={app}\n"
     elif kind in (QML, SCRIPTS) and regex:
         extra = f"regex={regex}\n"
     return f"plan={kind}\nreason={reason}\n{extra}tidy={applies}\ntidy_why={why}\n"
@@ -637,6 +653,8 @@ def selftest():
         ("docs/bench-sessions/2026-10-20/wire.log", NONE),
         ("docs/CMakeLists.txt", FULL),
         ("README.md", NONE),
+        ("changelog.d/a-branch.txt", NONE),
+        ("changelog.d/CMakeLists.txt", FULL),
         ("plugins/README.md", NONE),
         ("core/notes.md", NONE),
         ("tests/fixtures/sample.md", FULL),
@@ -686,15 +704,27 @@ def selftest():
     check("elm327 runs the bridge", bool(re.search(regex, "BridgeTest.X")), True)
     check("elm327 skips j2534", bool(re.search(regex, "J2534HealthTest.X")), False)
     check("elm327 skips python", bool(re.search(regex, "PythonTest.x")), False)
-    check("elm327 takes the cross-arch steps", cross, True)
-    check("elm327 takes only the QML that names it", bool(re.search(regex, "QmlTest.dashboard")), False)
+    check("elm327 skips the cross-arch steps and every QmlTest", (cross, bool(re.search(regex, "QmlTest.elm327"))),
+          (False, False))
+    check("a public header takes only the QML that names its word",
+          [bool(re.search(areas("core/include/ecuio/j2534_surrogate.h")[1], "QmlTest." + n))
+           for n in qml_files(root, "j2534")[:1] + ["dashboard"]], [True, False])
+    for paths, want in [(["surrogate/surrogate_win.cpp"], True), (["core/src/transports/j2534_client.cpp"], True),
+                        (["core/include/ecuio/j2534_ptypes.h"], True), (["core/src/surrogate_log_names.h"], True),
+                        (["tests/core/transports/test_j2534_health.cpp"], True), (["tests/fakes/fake_j2534.cpp"], True),
+                        (["core/src/transports/elm327_worker.cpp", "app/bridge/x.cpp"], False)]:
+        check(f"cross {paths}", needs(CROSS, paths), want)
+    for paths, want in [(["app/bridge/x.cpp"], True), (["core/include/ecuio/core.h"], True), (["tests/qml/tst_a.qml"], True),
+                        (["core/src/sim/sim.cpp", "cli/main.cpp", "tests/app/test_bridge.cpp"], False)]:
+        check(f"app {paths}", needs(APP, paths), want)
+    check("the text names the app", classify_text("cli/log/cmd_log.cpp\n", root).split("\n")[4], "app=no")
     kind, regex, cross = areas("cli/log/cmd_log.cpp")
     check("cli is areas without cross", (kind, cross), (AREAS, False))
     check("cli runs the cli", bool(re.search(regex, "CliLogRunTest.x")), True)
     check("cli skips the bridge", bool(re.search(regex, "BridgeTest.x")), False)
     kind, regex, cross = areas("core/src/request/request_engine.h")
-    check("the engine runs the bridge and QML", all(re.search(regex, n) for n in
-          ["BridgeTest.x", "QmlTest.home", "Elm327SessionTest.x", "RequestEngineTest.x"]), True)
+    check("the engine runs the bridge and skips QML", (all(re.search(regex, n) for n in
+          ["BridgeTest.x", "Elm327SessionTest.x", "RequestEngineTest.x"]), bool(re.search(regex, "QmlTest.home"))), (True, False))
     check("the engine skips python and the sandbox", any(re.search(regex, n) for n in
           ["PythonTest.x", "SandboxTest.x", "c_abi"]), False)
     mapped = {"internal.h", "j2534.h", "j2534_surrogate.h", "surrogate_protocol.h", "stream.h",
@@ -706,7 +736,8 @@ def selftest():
         if h in mapped:
             check("header " + h + " reaches the ABI suites",
                   all(re.search(got[1], n) for n in ["c_abi", "ExportsTest.x", "PythonTest.x"]), True)
-            check("header " + h + " takes the cross-arch steps", got[2], True)
+            check("header " + h + " takes the cross-arch steps only for J2534", got[2], h.startswith(("j2534", "surrogate")))
+            check("header " + h + " runs QmlTest", bool(re.search(got[1], "QmlTest.home")), True)
     with tempfile.TemporaryDirectory() as tmp:
         for rel, text in [("core/src/elm327_a.cpp", '#include "mine.h"\n#include "chain.h"'),
                           ("cli/cmd_a.cpp", '#include "mine.h"'), ("core/src/unlisted.cpp", '#include "bare.h"\n#include "loop_a.h"'),
@@ -758,6 +789,10 @@ def selftest():
            bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "Elm327SessionTest.x"))), (True, False))
     check("an unlisted core file is full", areas("core/src/not_listed.cpp")[0], FULL)
     check("an unlisted test file is full", areas("tests/fakes/fake_ecu.h")[0], FULL)
+    got = areas("tests/core/test_core_replay.cpp", "changelog.d/x.txt")
+    check("an unlisted test source runs its own suites", (got[0], bool(re.search(got[1], "CoreTest.x")),
+          bool(re.search(got[1], "CliLogRunTest.x"))), (AREAS, True, False))
+    check("a test source that is gone is full", areas("tests/core/test_gone.cpp")[0], FULL)
     check("one unlisted path makes it full", areas("cli/log/cmd_log.cpp", "core/src/not_listed.cpp")[0], FULL)
     check("a build file makes it full", areas("cli/log/cmd_log.cpp", "cli/CMakeLists.txt")[0], FULL)
     kind, regex, cross = areas("app/bridge/sessionbridge.cpp", "app/qml/A.qml")

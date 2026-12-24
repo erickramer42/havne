@@ -59,6 +59,7 @@ ecuio_status_t take_profile(ecuio_session_t* s, const char* chosen,
         return found;
     }
     s->conversation = ecuio_conversation_of(*set);
+    s->expected_part = ecuio_conversation_expected_of(*set);
     s->conversation_consent =
         s->conversation != nullptr && ecuio_plugin_code_may_run(s);
     if (!ecuio_declared_prints_of(*set, &s->declared_prints)) {

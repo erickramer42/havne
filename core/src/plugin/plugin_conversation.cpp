@@ -77,7 +77,6 @@ void read_ecus(const Value& root, const Value& conv, conversation& c)
     if (ecus.items.empty() || ecus.items.size() > ECUIO_MAX_CHANNELS) {
         refuse(ecus, "the conversation's ecus lists 1 to 32 of the manifest's");
     }
-    const Value* declared = root.find("ecus");
     for (const Value& e : ecus.items) {
         const std::string& id = text_of(e, 1, 31, "a conversation ECU");
         for (const conversation_ecu& known : c.ecus) {
@@ -85,17 +84,7 @@ void read_ecus(const Value& root, const Value& conv, conversation& c)
                 refuse(e, "the conversation's ecus lists " + q(id) + " twice");
             }
         }
-        const Value* found = nullptr;
-        if (declared != nullptr && declared->type == Type::array) {
-            for (const Value& d : declared->items) {
-                const Value* did =
-                    d.type == Type::object ? d.find("id") : nullptr;
-                if (did != nullptr && did->type == Type::string &&
-                    did->text == id && d.find("rx") != nullptr) {
-                    found = &d;
-                }
-            }
-        }
+        const Value* found = declared_ecu(root, id);
         if (found == nullptr) {
             refuse(e, "the conversation's ecu " + q(id) +
                           " isn't one \"ecus\" lists");
@@ -280,6 +269,23 @@ std::string printable(const char* words)
 }
 
 } // namespace
+
+const Value* declared_ecu(const Value& root, const std::string& id)
+{
+    const Value* declared = root.find("ecus");
+    if (declared == nullptr || declared->type != Type::array) {
+        return nullptr;
+    }
+    const Value* found = nullptr;
+    for (const Value& d : declared->items) {
+        const Value* did = d.type == Type::object ? d.find("id") : nullptr;
+        if (did != nullptr && did->type == Type::string && did->text == id &&
+            d.find("rx") != nullptr) {
+            found = &d;
+        }
+    }
+    return found;
+}
 
 /* "conversation": the tier's group, there exactly when "tiers" lists the
  * tier; and every binary file of a packed package named by something */

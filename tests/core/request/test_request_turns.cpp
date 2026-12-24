@@ -31,7 +31,8 @@ TEST(RequestTurnsTest, TheWalksSecondStartsAtItsFirstBitmap)
         const Bytes r = answer({0x01, 0x40});
         (void)ecuio_engine_on_frame(
             &a->e, 0, r.data(), static_cast<uint16_t>(r.size()), late, nullptr);
-        EXPECT_FALSE(a->e.chans[0].walking) << "the walk asked past its second";
+        EXPECT_TRUE(a->e.chans[0].walk_ended)
+            << "the walk asked past its second";
         EXPECT_EQ(a->e.chans[0].ranges, 0x7u);
     }
     {

@@ -146,6 +146,9 @@ void ecuio_record_modules(ecuio_record_link* link, uint32_t closed,
 void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
                           uint8_t state, uint8_t nrc, bool lost);
 
+void ecuio_record_labels(ecuio_record_link* link, uint32_t channel,
+                         uint8_t layout, uint8_t mask);
+
 /* Never names the copy: its name is the contents' checksum, and recordings get shared */
 void ecuio_record_operation(ecuio_record_link* link, const char* id,
                             uint32_t rx, uint64_t bytes, uint32_t end);

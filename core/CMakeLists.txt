@@ -5,6 +5,7 @@ add_library(ecuio-core STATIC
     src/core_detail.cpp
     src/core_did_read.cpp
     src/core_getters.cpp
+    src/core_monitors.cpp
     src/core_dispatch.cpp
     src/core_pick.cpp
     src/session_focus.cpp
@@ -113,6 +114,7 @@ add_library(ecuio-core STATIC
     src/plugin/plugin_operation_getters.cpp
     src/plugin/plugin_memory.cpp
     src/plugin/plugin_conversation.cpp
+    src/plugin/plugin_expected.cpp
     src/plugin/plugin_fingerprint.cpp
     src/plugin/plugin_publisher.cpp
     src/plugin/plugin_merge.cpp
@@ -136,6 +138,7 @@ add_library(ecuio-core STATIC
     src/operation/operation_identity.cpp
     src/operation/operation_restore.cpp
     src/core_recovery.cpp
+    src/core_expected.cpp
     src/journal_list.cpp
     src/core_consent.cpp
     src/security_store_owner.cpp

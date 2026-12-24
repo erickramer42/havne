@@ -18,8 +18,25 @@ sccache_server() {
     "$sc" --zero-stats > /dev/null
 }
 
+free_mb() {
+    local kb
+    kb=$(sed -n 's/^MemAvailable: *\([0-9]*\) kB$/\1/p' /proc/meminfo 2> /dev/null)
+    [ -n "$kb" ] || kb=$(sed -n 's/^MemFree: *\([0-9]*\) kB$/\1/p' /proc/meminfo 2> /dev/null)
+    [ -z "$kb" ] || echo $((kb / 1024))
+}
+
+jobs_for() {
+    local most=$1 each=$2 free fit
+    free=$(free_mb)
+    [ -n "$free" ] || { echo "$most"; return; }
+    fit=$(( (free - ${HAVNE_MEM_RESERVE_MB:-1024}) / each ))
+    [ "$fit" -lt "$most" ] || fit=$most
+    [ "$fit" -ge 1 ] || fit=1
+    echo "$fit"
+}
+
 build_jobs() {
     local slots=${HAVNE_BUILD_SLOTS:-2} cores
     cores=$(nproc 2> /dev/null || echo 4)
-    echo "${HAVNE_BUILD_JOBS:-$(( (cores + slots - 1) / slots ))}"
+    echo "${HAVNE_BUILD_JOBS:-$(jobs_for $(( (cores + slots - 1) / slots )) "${HAVNE_BUILD_JOB_MB:-800}")}"
 }

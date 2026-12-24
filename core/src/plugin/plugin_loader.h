@@ -103,6 +103,8 @@ struct conversation_ecu {
     uint32_t tx = 0;
 };
 
+const Value* declared_ecu(const Value& root, const std::string& id);
+
 /* A manifest's "publisher" (format 3) */
 struct publisher {
     std::string name;
@@ -143,6 +145,7 @@ struct ecuio_plugin {
     /* The operation tier's plans (plugin_operations.cpp); none without it */
     std::vector<ecuio_operation::plan> operations;
     std::vector<ecuio_operation::memory_map> maps;
+    std::vector<ecuio_plugin_loader::conversation_ecu> expected;
     /* conversation's copy for the registry, made at the first register */
     std::shared_ptr<const ecuio_conversation_part> conversation_part;
     std::vector<ecuio_plugin_loader::match_rule> match;
@@ -217,6 +220,7 @@ private:
     bool is_page(const std::string& path) const;
     void read_conversation(const Value& root, ecuio_plugin& p);
     static void read_operations(const Value& root, ecuio_plugin& p);
+    static void read_expected(const Value& root, ecuio_plugin& p);
     void read_blobs(const Value& root, ecuio_plugin& p);
     void read_blob(const Value& file, const std::string& path,
                    const uint8_t* sha256, std::vector<uint8_t>& blob);
