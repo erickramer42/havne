@@ -51,9 +51,9 @@ inline void ecuio_monitor_settle(ecuio_monitor_slot& m, ecuio_request_engine* e)
         if (got && ecuio_monitors::take_bitmap(m.walk, m.reply, m.reply_len)) {
             m.report.mids_listed = m.walk.count;
         } else if (first) {
-            ecuio_monitor_finish(m, ecuio_monitor_outcome_of(res.end),
-                                 res.end == ecuio_talk_end::refused ? res.nrc
-                                                                    : 0u);
+            const uint8_t nrc =
+                res.end == ecuio_talk_end::refused ? res.nrc : uint8_t{0};
+            ecuio_monitor_finish(m, ecuio_monitor_outcome_of(res.end), nrc);
         } else {
             m.report.flags |= ECUIO_MONITORS_PARTIAL;
             ecuio_monitors::bitmap_failed(m.walk);

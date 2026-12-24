@@ -179,9 +179,9 @@ ISO 15031-5 define it, and paywall the tables; the public ones are manufacturers
   row for row). An ID in one source only, or on which they differ, is not in it: the test reports its raw words
   and its ID, `ECUIO_MONITOR_TEST_SCALED` clear, and no guessed unit.
 - `havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]` writes one `monitor` line per test (MID, TID, ID, raw
-  words, scaled value and unit where known, verdict) and an `end` line; Python's `Session.read_monitors` returns
+  words, scaled value and unit where known, verdict) and a closing `monitors` line; Python's `Session.read_monitors` returns
   the same fields. No app screen yet.
-- The simulated ECU answers `06` for the bitmaps and three MIDs, one of them failing its limits, so the CLI,
+- The simulated ECU answers `06` for the bitmaps and four MIDs, one of them failing its limits, so the CLI,
   Python and tests read the same results as the fakes give.
 
 **Why:** A walk in core keeps every front end from parsing frames and from keeping its own
