@@ -270,9 +270,41 @@ void say_unfinished_flashes(const ecuio_session_t* session)
     }
 }
 
+static bool say_expected_gaps(const ecuio_session_t* session, bool final)
+{
+    uint32_t count = 0;
+    if (ecuio_session_expected_count(session, &count) != ECUIO_OK) {
+        return true;
+    }
+    bool waiting = false;
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_session_expected_t e{};
+        e.struct_size = sizeof e;
+        waiting = waiting || (ecuio_session_get_expected(session, i, &e) ==
+                                  ECUIO_OK &&
+                              e.state == ECUIO_EXPECTED_WAITING);
+    }
+    if (waiting && !final) {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_session_expected_t e{};
+        e.struct_size = sizeof e;
+        if (ecuio_session_get_expected(session, i, &e) == ECUIO_OK &&
+            e.words[0] != '\0') {
+            std::fprintf(stderr, "havne-cli: module %s: %s\n", e.id, e.words);
+        }
+    }
+    return true;
+}
+
 void poll_unfinished_flashes(const ecuio_session_t* session,
                              UnfinishedNotice& n)
 {
+    if (!n.expected_said) {
+        n.expected_said = say_expected_gaps(
+            session, std::chrono::steady_clock::now() >= n.until);
+    }
     if (n.said) {
         return;
     }
@@ -294,7 +326,8 @@ void poll_unfinished_flashes(const ecuio_session_t* session,
 void await_unfinished_flashes(const ecuio_session_t* session)
 {
     UnfinishedNotice n;
-    for (poll_unfinished_flashes(session, n); !n.said && !g_interrupted.load();
+    for (poll_unfinished_flashes(session, n);
+         !(n.said && n.expected_said) && !g_interrupted.load();
          poll_unfinished_flashes(session, n)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }

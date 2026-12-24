@@ -83,6 +83,14 @@ ecuio_conversation_of(const ecuio_signal_set_t* set) noexcept
 {
     std::lock_guard<std::mutex> lock(table_mutex());
     const kept_part* k = find(set);
+    return k == nullptr || !k->part->tier ? nullptr : k->part;
+}
+
+ecuio_conversation_part_ref
+ecuio_conversation_expected_of(const ecuio_signal_set_t* set) noexcept
+{
+    std::lock_guard<std::mutex> lock(table_mutex());
+    const kept_part* k = find(set);
     return k == nullptr ? nullptr : k->part;
 }
 

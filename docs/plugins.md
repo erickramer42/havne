@@ -77,6 +77,12 @@ for the list. `havne-cli triage <uri> --plugin <package>` (the URI's `profile=` 
 writes a `triage-gap` line for each expected module that isn't asked in the session or doesn't answer, in words
 such as "expected at 0x7E9, silent", and with `--text` a line for each in the shared text.
 
+A session whose plugin lists expected modules says the same live: `ecuio_session_expected_count` and
+`ecuio_session_get_expected` give each one's state (waiting, answered, silent, not asked) and, for a silent or
+unasked one, the words "expected at 0x7E9, silent". The state comes from the reads the session already makes of the
+module's channel (identity, diagnostics, PID support), so nothing more is sent. `havne-cli` commands that wait for
+identification say each such module on standard error once the session has settled.
+
 ### 3. A data file
 
 `data/pcm.json` holds the engine's signals. A data file starts with `havne_signals` and a name and has no

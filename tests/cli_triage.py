@@ -112,8 +112,9 @@ def main():
         code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
                              "--timeout", "5", uri=uri)
         engine = engine_of(out)
-        if code != 0 or err or engine.get("state") != "answering" or \
-                engine.get("reasons"):
+        live = "havne-cli: module ghost: expected at 0x7EA, silent"
+        if code != 0 or live not in err.splitlines() or \
+                engine.get("state") != "answering" or engine.get("reasons"):
             print(f"FAIL  declared session: exit {code}, {out}, {err}")
             failed += 1
         else:

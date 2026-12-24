@@ -1,7 +1,9 @@
 #include "test_plugin_support.h"
 
+#include <chrono>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -112,4 +114,78 @@ TEST(PluginExpectedTest,
     uint32_t count = 0;
     ASSERT_EQ(ecuio_plugin_expected_count(p.get(), &count), ECUIO_OK);
     EXPECT_EQ(count, 2u);
+}
+
+namespace {
+
+struct Standing {
+    uint8_t state = 255;
+    std::string words;
+};
+
+Standing standing_of(const ecuio_session_t* s, const char* id)
+{
+    uint32_t count = 0;
+    EXPECT_EQ(ecuio_session_expected_count(s, &count), ECUIO_OK);
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_session_expected_t e{};
+        e.struct_size = sizeof e;
+        EXPECT_EQ(ecuio_session_get_expected(s, i, &e), ECUIO_OK);
+        if (std::strcmp(e.id, id) == 0) {
+            return {e.state, e.words};
+        }
+    }
+    return {};
+}
+
+}
+
+TEST(PluginExpectedTest, AMockSessionAnswersForItsEngineEcuAndWaitsOnTheRest)
+{
+    const std::string head =
+        R"("id": "p", "name": "P", "version": "1.0.0", )"
+        R"("requires": {"core": "0.1.0"}, "source": {"name": "t"}, )"
+        R"("tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}, )"
+        R"({"id": "tcm", "rx": "7E9"}], "expected": ["pcm", "tcm"])";
+    const std::string other =
+        R"({"havne_signals": 1, "signals": [{"key": "gear", "name": "Gear", )"
+        R"("ecu": "tcm", "read": {"service": "22", "number": "F40E"}, )"
+        R"("field": {"byte": 0}}]})";
+    const Plugin p = load_packed(packed(
+        head, kData, R"([{"id": "base", "files": ["a.json", "b.json"]}])",
+        R"(, "b.json": )" + other));
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    char name[ECUIO_PROFILE_NAME_MAX + 1] = {};
+    ASSERT_EQ(ecuio_plugin_register(p.get(), 0, name, sizeof name), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const std::string uri = std::string("mock://x?profile=") + name;
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Standing pcm;
+    Standing tcm;
+    const auto until =
+        std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (std::chrono::steady_clock::now() < until) {
+        pcm = standing_of(s, "pcm");
+        tcm = standing_of(s, "tcm");
+        if (pcm.state != ECUIO_EXPECTED_WAITING) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    EXPECT_EQ(pcm.state, ECUIO_EXPECTED_ANSWERED);
+    EXPECT_EQ(pcm.words, "");
+    EXPECT_EQ(tcm.state, ECUIO_EXPECTED_WAITING)
+        << "the mock reads nothing of a module but its engine ECU";
+    EXPECT_EQ(tcm.words, "");
+    ecuio_session_expected_t small{};
+    small.struct_size = 8;
+    EXPECT_EQ(ecuio_session_get_expected(s, 0, &small),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    ecuio_session_expected_t e{};
+    e.struct_size = sizeof e;
+    EXPECT_EQ(ecuio_session_get_expected(s, 2, &e), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_session_destroy(s), ECUIO_OK);
+    EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
 }
