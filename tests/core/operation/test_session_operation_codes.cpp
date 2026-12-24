@@ -684,13 +684,14 @@ TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
         return std::string(buf.c_str());
     };
     bool one_more_byte_changes_it = false;
-    for (const uint32_t base : {0x7E0u, 0x18DA0000u}) {
+    for (const uint32_t base : {0x7E0u, 0x18DA0000u, 0u}) {
         for (uint32_t n = 6; n <= 30; ++n) {
             ecuio_session_t s;
             const auto o = std::make_unique<session_run>();
             o->codes = codes_stage::done;
             for (uint32_t m = 0; m < n; ++m) {
-                s.module_rx.push_back(base + m);
+                s.module_rx.push_back(base != 0 ? base + m
+                                                : 1u << (4 * (m % 8)));
                 o->cmods[m].before_read = o->cmods[m].after_read = true;
             }
             SCOPED_TRACE(n);
