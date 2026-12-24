@@ -38,9 +38,79 @@ bool link_holds(uint8_t test, int32_t state)
 
 } // namespace
 
-std::unique_ptr<ecuio_condition_eval> ecuio_condition_eval::make(
-    const ecuio_condition_set_t* set, const ecuio_signal_set_t* signal_set,
-    const ecuio_signal_file_t* file, uint32_t generation, bool link)
+static uint32_t why_unbound(const ecuio_condition_set::condition& from,
+                            bool link, uint32_t checks)
+{
+    for (uint32_t k = 0; k < from.info.term_count; ++k) {
+        const ecuio_condition_term_t& t = from.terms[k];
+        if (t.kind == ECUIO_TERM_LINK && !link) {
+            return ECUIO_CONDITION_WHY_NO_LINK;
+        }
+        if (t.kind == ECUIO_TERM_CHECK &&
+            (t.test >= 32 || (checks & (1u << t.test)) == 0)) {
+            return ECUIO_CONDITION_WHY_NO_CHECK;
+        }
+    }
+    return ECUIO_CONDITION_WHY_NONE;
+}
+
+static void bind_terms(eval& e, const ecuio_condition_set::condition& from,
+                       uint32_t i, const ecuio_condition_binding_t& b)
+{
+    using term = eval::term;
+    using signal = eval::signal;
+    constexpr uint16_t kEmpty = eval::kEmpty;
+    auto& terms = e.terms;
+    auto& signals = e.signals;
+    auto& hash = e.hash;
+    for (uint32_t k = 0; k < from.info.term_count; ++k) {
+        const ecuio_condition_term_t& t = from.terms[k];
+        term out;
+        out.level = t.level;
+        out.clear = t.clear;
+        out.has_clear = (t.flags & ECUIO_TERM_HAS_CLEAR) != 0 ? 1 : 0;
+        out.max_age_us = t.max_age_us;
+        out.condition = i;
+        out.test = static_cast<uint8_t>(t.test);
+        if (t.kind == ECUIO_TERM_LINK || t.kind == ECUIO_TERM_CHECK) {
+            const uint16_t at = static_cast<uint16_t>(terms.size());
+            out.signal = kEmpty;
+            if (t.kind == ECUIO_TERM_LINK) {
+                out.link = 1;
+                e.link_terms.push_back(at);
+            } else {
+                out.check = 1;
+                e.check_terms.push_back(at);
+                e.check_kinds |= 1u << t.test;
+            }
+            terms.push_back(out);
+            continue;
+        }
+        const uint16_t id = static_cast<uint16_t>(b.signal_id[k]);
+        uint32_t s = slot_of(id);
+        while (hash[s] != kEmpty && signals[hash[s]].id != id) {
+            s = (s + 1) & (eval::kHashSlots - 1);
+        }
+        if (hash[s] == kEmpty) {
+            hash[s] = static_cast<uint16_t>(signals.size());
+            signal fresh;
+            fresh.id = id;
+            signals.push_back(fresh);
+        }
+        signal& of = signals[hash[s]];
+        out.signal = hash[s];
+        out.next = of.first_term;
+        of.first_term = static_cast<uint16_t>(terms.size());
+        ++of.unjudged;
+        terms.push_back(out);
+    }
+}
+
+std::unique_ptr<ecuio_condition_eval>
+ecuio_condition_eval::make(const ecuio_condition_set_t* set,
+                           const ecuio_signal_set_t* signal_set,
+                           const ecuio_signal_file_t* file, uint32_t generation,
+                           bool link, uint32_t checks)
 {
     std::unique_ptr<ecuio_condition_eval> e(new ecuio_condition_eval());
     e->generation = generation;
@@ -62,16 +132,9 @@ std::unique_ptr<ecuio_condition_eval> ecuio_condition_eval::make(
             c.why = ECUIO_CONDITION_WHY_NO_SIGNAL;
             continue;
         }
-        c.why = b.why;
-        for (uint32_t k = 0;
-             c.why == ECUIO_CONDITION_WHY_NONE && k < from.info.term_count;
-             ++k) {
-            if (from.terms[k].kind == ECUIO_TERM_LINK && !link) {
-                c.why = ECUIO_CONDITION_WHY_NO_LINK;
-            } else if (from.terms[k].kind == ECUIO_TERM_CHECK) {
-                c.why = ECUIO_CONDITION_WHY_NO_CHECK;
-            }
-        }
+        c.why = b.why != ECUIO_CONDITION_WHY_NONE
+                    ? b.why
+                    : why_unbound(from, link, checks);
         if (c.why != ECUIO_CONDITION_WHY_NONE) {
             continue;
         }
@@ -79,40 +142,7 @@ std::unique_ptr<ecuio_condition_eval> ecuio_condition_eval::make(
         ++available;
         c.first_term = static_cast<uint32_t>(e->terms.size());
         c.term_count = from.info.term_count;
-        for (uint32_t k = 0; k < from.info.term_count; ++k) {
-            const ecuio_condition_term_t& t = from.terms[k];
-            term out;
-            out.level = t.level;
-            out.clear = t.clear;
-            out.has_clear = (t.flags & ECUIO_TERM_HAS_CLEAR) != 0 ? 1 : 0;
-            out.max_age_us = t.max_age_us;
-            out.condition = i;
-            out.test = static_cast<uint8_t>(t.test);
-            if (t.kind == ECUIO_TERM_LINK) {
-                out.link = 1;
-                out.signal = kEmpty;
-                e->link_terms.push_back(static_cast<uint16_t>(e->terms.size()));
-                e->terms.push_back(out);
-                continue;
-            }
-            const uint16_t id = static_cast<uint16_t>(b.signal_id[k]);
-            uint32_t s = slot_of(id);
-            while (e->hash[s] != kEmpty && e->signals[e->hash[s]].id != id) {
-                s = (s + 1) & (kHashSlots - 1);
-            }
-            if (e->hash[s] == kEmpty) {
-                e->hash[s] = static_cast<uint16_t>(e->signals.size());
-                signal fresh;
-                fresh.id = id;
-                e->signals.push_back(fresh);
-            }
-            signal& of = e->signals[e->hash[s]];
-            out.signal = e->hash[s];
-            out.next = of.first_term;
-            of.first_term = static_cast<uint16_t>(e->terms.size());
-            ++of.unjudged;
-            e->terms.push_back(out);
-        }
+        bind_terms(*e, from, i, b);
     }
     /* Each signal's points: its terms' levels and clears, in order */
     e->points.reserve(e->terms.size() * 2);
@@ -132,9 +162,21 @@ std::unique_ptr<ecuio_condition_eval> ecuio_condition_eval::make(
         std::sort(e->points.begin() + s.first_point, e->points.end(),
                   [](const point& a, const point& b) { return a.at < b.at; });
     }
-    e->events.resize(size_t{available} * kEventsPerCondition);
+    const size_t calls = e->check_terms.empty() ? 1 : 1 + kCheckCalls;
+    e->events.resize(size_t{available} * kEventsPerCondition * calls);
     e->dirty.resize(available);
     return e;
+}
+
+bool ecuio_condition_eval::has_check(uint32_t index) const
+{
+    const condition& c = conditions[index];
+    for (uint32_t k = 0; c.available != 0 && k < c.term_count; ++k) {
+        if (terms[c.first_term + k].check != 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 size_t ecuio_condition_eval::bytes() const
@@ -145,7 +187,8 @@ size_t ecuio_condition_eval::bytes() const
            conditions.capacity() * sizeof(condition) +
            events.capacity() * sizeof(ecuio_condition_event_t) +
            dirty.capacity() * sizeof(uint32_t) +
-           link_terms.capacity() * sizeof(uint16_t);
+           link_terms.capacity() * sizeof(uint16_t) +
+           check_terms.capacity() * sizeof(uint16_t);
 }
 
 ecuio_condition_eval::joined
@@ -170,7 +213,7 @@ ecuio_condition_eval::join(const condition& c) const
 /* The time past which term t's sample can't be judged */
 uint64_t ecuio_condition_eval::expiry(const term& t) const
 {
-    if (t.link != 0) {
+    if (t.link != 0 || t.check != 0) {
         return UINT64_MAX;
     }
     const signal& s = signals[t.signal];
@@ -194,7 +237,7 @@ void ecuio_condition_eval::changed(uint32_t index, uint64_t at_us,
     c.since_us = at_us;
     c.changed_term = decider;
     const term& by = terms[c.first_term + decider];
-    c.value = by.link != 0 ? 0.0 : signals[by.signal].value;
+    c.value = by.link != 0 || by.check != 0 ? 0.0 : signals[by.signal].value;
     ecuio_condition_event_t* e = nullptr;
     if (c.event_frame == frame && events[c.last_event].timestamp_us == at_us) {
         e = &events[c.last_event];
@@ -219,7 +262,11 @@ void ecuio_condition_eval::changed(uint32_t index, uint64_t at_us,
                (at_link != 0 ? ECUIO_CONDITION_LINK : 0u);
     e->term = decider;
     e->value = c.value;
-    e->code = by.link != 0 ? link_state : 0;
+    e->code = by.link != 0    ? link_state
+              : by.check != 0 ? static_cast<int32_t>(by.test)
+                              : 0;
+    e->arbitration_id = by.check != 0 ? by.check_id : 0;
+    e->reserved0 = by.check != 0 ? by.check_flags : 0u;
     e->generation = generation;
 }
 
@@ -429,8 +476,11 @@ void ecuio_condition_eval::settle(uint64_t now_us, bool hold_at_now)
  * deadline before it settled */
 uint64_t ecuio_condition_eval::begin(uint64_t time_us)
 {
-    event_count = 0;
-    ++frame;
+    if (batch == 0) {
+        event_count = 0;
+        ++frame;
+        batch = 1;
+    }
     time_us = std::max(time_us, newest_us);
     newest_us = time_us;
     if (next_check_us < time_us) {
@@ -464,6 +514,51 @@ uint32_t ecuio_condition_eval::judge_link(uint64_t time_us, int32_t state)
     return n;
 }
 
+void ecuio_condition_eval::mark(uint16_t index)
+{
+    const term& t = terms[index];
+    condition& c = conditions[t.condition];
+    c.changed_term = uint32_t{index} - c.first_term;
+    if (c.dirty == 0) {
+        c.dirty = 1;
+        dirty[dirty_count++] = t.condition;
+    }
+}
+
+void ecuio_condition_eval::judge_check(uint64_t time_us, uint32_t kind, bool on,
+                                       uint32_t id, uint32_t flags)
+{
+    if ((check_kinds & (kind < 32 ? 1u << kind : 0u)) == 0) {
+        return;
+    }
+    time_us = begin(time_us);
+    for (const uint16_t k : check_terms) {
+        term& t = terms[k];
+        if (t.test != kind) {
+            continue;
+        }
+        t.check_id = id;
+        t.check_flags = static_cast<uint8_t>(flags);
+        if ((t.truth != 0) == on && t.judged != 0) {
+            continue;
+        }
+        t.truth = on ? 1 : 0;
+        t.judged = 1;
+        mark(k);
+    }
+    rejoin_dirty(time_us);
+}
+
+void ecuio_condition_eval::set_checks(uint32_t truth)
+{
+    for (const uint16_t k : check_terms) {
+        term& t = terms[k];
+        t.truth = (truth >> t.test & 1u) != 0 ? 1 : 0;
+        t.judged = 1;
+        mark(k);
+    }
+}
+
 void ecuio_condition_eval::set_link(int32_t state)
 {
     link_state = state;
@@ -486,7 +581,7 @@ void ecuio_condition_eval::set_link(int32_t state)
 
 /* A judge call's end: the conditions its inputs changed joined again,
  * then the holds ending at its time; the events in order */
-uint32_t ecuio_condition_eval::finish(uint64_t time_us)
+void ecuio_condition_eval::rejoin_dirty(uint64_t time_us)
 {
     for (uint32_t i = 0; i < dirty_count; ++i) {
         condition& c = conditions[dirty[i]];
@@ -497,6 +592,12 @@ uint32_t ecuio_condition_eval::finish(uint64_t time_us)
     if (next_check_us <= time_us) {
         settle(time_us, true);
     }
+}
+
+uint32_t ecuio_condition_eval::finish(uint64_t time_us)
+{
+    rejoin_dirty(time_us);
+    batch = 0;
     /* By time, then the set's order; a condition's own are in order */
     for (uint32_t i = 1; i < event_count; ++i) {
         const ecuio_condition_event_t e = events[i];
@@ -518,7 +619,7 @@ uint8_t ecuio_condition_eval::sampled_terms(uint32_t index) const
     uint8_t bits = 0;
     for (uint32_t k = 0; k < c.term_count && k < 8; ++k) {
         const term& t = terms[c.first_term + k];
-        if (t.link != 0 || signals[t.signal].sampled != 0) {
+        if (t.link != 0 || t.check != 0 || signals[t.signal].sampled != 0) {
             bits = static_cast<uint8_t>(bits | (1u << k));
         }
     }

@@ -30,6 +30,7 @@ from collections import namedtuple
 from . import _ecuio as e
 from ._core import check, lib, text, utf8, with_profile
 from ._conversation import _Talk
+from ._checks import _Checks, finding
 from ._focus import TEXT_KINDS, _Focus
 from ._operation import _Run, drop_session, hold_to_end, keep_after, own_session
 from .conditions import _WHYS, ConditionEvent, ConditionState
@@ -95,6 +96,7 @@ _KINDS = {
     e.ECUIO_QUEUE_VALUES: (e.ecuio_queue_value_t, "ecuio_queue_read_values", "values"),
     e.ECUIO_QUEUE_CONDITIONS: (e.ecuio_condition_event_t, "ecuio_queue_read_conditions",
                                "condition events"),
+    e.ECUIO_QUEUE_CHECKS: (e.ecuio_check_finding_t, "ecuio_queue_read_checks", "findings"),
 }
 
 
@@ -194,6 +196,8 @@ class Stream:
         if self.kind == e.ECUIO_QUEUE_FRAMES:
             return Frame(c.timestamp_us, c.arbitration_id, c.channel_id, c.flags,
                          ctypes.string_at(c.data, c.data_length))
+        if self.kind == e.ECUIO_QUEUE_CHECKS:
+            return finding(c)
         if self.kind == e.ECUIO_QUEUE_CONDITIONS:
             keys = self._session._condition_keys.get(c.generation, ())
             return ConditionEvent(
@@ -318,7 +322,7 @@ class Recorder:
             return self._closed_state
 
 
-class Session(_Talk, _Run, _Focus):
+class Session(_Talk, _Run, _Focus, _Checks):
     """A session on uri (core.h): mock://, replay://, elm327://,
     socketcan:// (Linux), j2534:// (Windows). signals: a SignalFile whose
     profile decodes it; plugin and variant: a Plugin's variant to decode
@@ -398,17 +402,17 @@ class Session(_Talk, _Run, _Focus):
 
     def frames(self, capacity=1024, batch=Stream.BATCH):
         """A stream of the session's frames, before start()"""
-        s = Stream(self, e.ECUIO_QUEUE_FRAMES, capacity, batch)
+        return self._stream(e.ECUIO_QUEUE_FRAMES, capacity, batch)
+
+    def _stream(self, kind, capacity, batch):
+        s = Stream(self, kind, capacity, batch)
         self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
     def values(self, capacity=4096, batch=Stream.BATCH):
         """A stream of the session's decoded values, before start()"""
-        s = Stream(self, e.ECUIO_QUEUE_VALUES, capacity, batch)
-        self._streams.add(s)
-        self._queues.append(s._queue)
-        return s
+        return self._stream(e.ECUIO_QUEUE_VALUES, capacity, batch)
 
     #: How many attaches' keys a session keeps for the events still unread
     KEPT_GENERATIONS = 64
@@ -416,10 +420,13 @@ class Session(_Talk, _Run, _Focus):
     def conditions(self, capacity=1024, batch=Stream.BATCH):
         """A stream of the events of the conditions attached
         (set_conditions), each a ConditionEvent; before start()"""
-        s = Stream(self, e.ECUIO_QUEUE_CONDITIONS, capacity, batch)
-        self._streams.add(s)
-        self._queues.append(s._queue)
-        return s
+        return self._stream(e.ECUIO_QUEUE_CONDITIONS, capacity, batch)
+
+    def checks(self, capacity=1024, batch=Stream.BATCH):
+        """A stream of the session's frames check findings, each a Finding,
+        while the check runs (set_checks, or a set attached with a check
+        term); before start()"""
+        return self._stream(e.ECUIO_QUEUE_CHECKS, capacity, batch)
 
     def set_conditions(self, conditions):
         """Attaches a ConditionSet (ADR-0063), judged from the next frame

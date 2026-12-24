@@ -38,7 +38,7 @@ from .signals import (Evaluation, ExprCheck, Gauge, Plugin, Publisher, PutVarian
                       Source, expr_names)
 from ._merge import Module, Note, Part
 from .conditions import (Alert, Binding, Checks, Condition, ConditionEvent, ConditionSet,
-                         ConditionState, Record, Resolved, Term)
+                         ConditionState, Finding, Record, Resolved, Term)
 from . import _ecuio as c
 
 __all__ = [
@@ -60,5 +60,5 @@ __all__ = [
     "consent_fill", "consent_title", "consent_path",
     "Conversation", "Operation", "OperationCode", "OperationState", "Recovery",
     "ConditionSet", "Condition", "Term", "Alert", "Record", "Checks", "Binding", "Resolved",
-    "ConditionEvent", "ConditionState",
+    "ConditionEvent", "ConditionState", "Finding",
 ]

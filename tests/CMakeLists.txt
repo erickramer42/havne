@@ -69,6 +69,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/signal/test_frames_read.cpp core/test_csv_guess.cpp core/test_csv_guess_rows.cpp
     core/test_csv_guess_call.cpp core/recording/test_recording_aids.cpp
     core/test_condition_session.cpp core/test_condition_session_link.cpp
+    core/test_condition_check.cpp core/recording/test_frame_check.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
     core/recording/test_recorder_modules.cpp
     core/recording/test_recorder_sessions.cpp
@@ -292,7 +293,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    core/transports/test_vcan_requests_simbus.cpp core/transports/test_vcan_isotp.cpp
                    core/transports/test_vcan_talk.cpp core/transports/test_vcan_turns.cpp core/transports/test_vcan_car.cpp
                    core/transports/test_vcan_conversation.cpp core/transports/test_vcan_gateway.cpp
-                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp)
+                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp
+                   core/transports/test_vcan_checks.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)

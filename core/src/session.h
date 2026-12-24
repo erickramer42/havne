@@ -181,6 +181,7 @@ struct ecuio_session {
     ecuio_session_listeners listeners;
     ecuio_condition_states condition_states;
     using condition_read = ecuio_condition_read;
+    ecuio_session_checks checks;
     /* A bit for each channel whose declared session a consent allows
      * (apply's, before start) */
     uint32_t declared_allowed = 0;
@@ -217,6 +218,8 @@ struct ecuio_session {
      * (link_health.h: J2534, ELM327, SocketCAN), before create returns:
      * the conditions' link terms bind only then */
     bool judges_link = false;
+    bool wire_frames = false;
+    std::vector<std::pair<uint64_t, uint64_t>> replay_sleeps;
     /* Written once by the transport's attach, then the profile by
      * create, before create returns; read-only afterwards, so
      * ecuio_session_get_info needs no lock. */

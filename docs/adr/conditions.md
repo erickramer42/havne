@@ -4,10 +4,9 @@ Conditions: named tests of a session that core judges on the worker, for alerts,
 
 ## ADR-0063: Conditions: one model in core, stored as data and judged on the worker
 
-**Status:** Accepted. Built: the loader, evaluator, signal and link terms, recording, replay, the armed recorder,
-the focus keeping a condition's inputs, and the app's Alerts. A check term (the frames check run live, the note
-of 2026-12-24) and `ecuio_recording_evaluate` are designed and not built: a check term binds
-`ECUIO_CONDITION_WHY_NO_CHECK`.
+**Status:** Accepted. Built: the loader, evaluator, signal, link and check terms (the frames check run live, the
+note of 2026-12-24), recording, replay, the armed recorder, the focus keeping a condition's inputs, and the app's
+Alerts. `ecuio_recording_evaluate` is designed and not built.
 
 **Context:** Triggered logging, alerts and markers all ask "does this hold". The UI sees coalesced values and
 `havne-cli` has no gauges, so judging belongs in core once. A worker allocates nothing per frame; signals arrive
@@ -178,3 +177,16 @@ task, and a check sends nothing.
   instant as ON and OFF at one time (the evaluator joins changes at one time into one event, so nothing would
   fire); a clock tick for a silent bus; a threshold or an ID of a term's own (a file format step); a table that
   grows on the worker; a receive timeout as a new ISO-TP rule (the check has none).
+
+**Note (2026-12-24), the live checks built.** Built as the note above gives them, with these choices of the build:
+- A drop under way when a gap or a sleep opens settles at the quiet's start, so a recording check gives a drop
+  before the gap that ends it, where it gave it after; a drop that never returns ends at the last frame of the
+  bus with a count of 0. The recording check passes on settled findings alone; its goldens kept their lines.
+- A replay's sleeps are not read yet: a replay judges its `asleep` stretch as a gap, as it did before.
+- `stream --anomalies` writes an `anomalies` line with the thresholds in force (`source` says whether the set's
+  checks or the defaults), then an `anomaly` line a finding with `info --check`'s keys and `open`; the `end`
+  line's `anomalies_dropped` counts those with no line.
+- The vcan cases are `CheckTermBusTest`'s (`rate_drop` through `late:20@7E9`, `isotp` through `bad_sequence`
+  and the requesting session's `NO_CHECK`); the detector's own cases are `LiveCheckTest`'s and the session's
+  `ConditionCheckTest`'s, on frames dispatched with their own times. The armed recorder, gap and late-ID vcan
+  cases and the three-way equality are not built.

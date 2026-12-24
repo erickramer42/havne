@@ -9,6 +9,7 @@
 #include "request/request_setup.h"    /* the unpicked check's interval */
 #include "signal/computed.h"        /* a computed pick's leaves, for a focus */
 #include "condition_eval.h"
+#include "core_checks.h"
 #include "condition_file.h" /* the set's bytes and keys, for a recording */
 #include "sha256.h"
 #include "probes.h"
@@ -186,10 +187,15 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
     /* The signals the conditions read, for the focus: the evaluator holds
      * only those of the conditions it judges */
     std::vector<uint8_t> watched;
+    bool check_terms = false;
+    ecuio_check_options_t set_checks{};
+    ecuio_check_choice check;
+    std::unique_ptr<ecuio_live_check> next_check;
     try {
         if (set != nullptr) {
             next = ecuio_condition_eval::make(set, signals, file, 0,
-                                              session->judges_link);
+                                              session->judges_link,
+                                              ecuio_check_kinds(session));
             /* A recorder takes this under the locks by pointer, so the
              * hash and the copies are made here */
             auto made = std::make_shared<ecuio_condition_record>();
@@ -212,12 +218,12 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                 states.push_back(next->state_of(i));
                 const ecuio_condition_eval::condition& c = next->conditions[i];
                 reads[i].any = c.any;
+                reads[i].checks = next->has_check(i) ? 1 : 0;
                 for (uint32_t k = 0; c.available != 0 && k < c.term_count &&
                                      k < ECUIO_CONDITION_MAX_TERMS;
                      ++k) {
                     const auto& t = next->terms[c.first_term + k];
-                    if (t.link != 0) {
-                        /* The link's state is always received */
+                    if (t.link != 0 || t.check != 0) {
                         reads[i].sampled =
                             static_cast<uint8_t>(reads[i].sampled | 1u << k);
                     } else {
@@ -250,6 +256,12 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                 return fits;
             }
         }
+        check_terms = next != nullptr && !next->check_terms.empty();
+        if (set != nullptr) {
+            (void)ecuio_condition_set_checks(set, &set_checks);
+        }
+        check =
+            ecuio_check_choose(session, check_terms, set_checks, next_check);
     } catch (const std::bad_alloc&) {
         ecuio_detail_set("out of memory");
         return ECUIO_ERR_OUT_OF_MEMORY;
@@ -258,6 +270,8 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
      * outside the lock; the set it holds stays its own */
     std::unique_ptr<ecuio_condition_eval> retired;
     std::unique_ptr<ecuio_condition_eval> untaken;
+    std::unique_ptr<ecuio_live_check> check_retired;
+    std::unique_ptr<ecuio_live_check> check_untaken;
     {
         /* The recorder's attach takes the link's mutex too, so the check
          * and the handover are one step to it (session.h's lock order) */
@@ -267,9 +281,18 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                              "of conditions for its whole length");
             return ECUIO_ERR_IN_USE;
         }
+        if (check.change) {
+            session->listeners.hand_over_check(next_check, check_retired,
+                                               check_untaken);
+        }
         session->listeners.hand_over(next, record, states, reads,
                                      session->condition_states, retired,
                                      untaken);
+    }
+    session->checks.set_terms = check_terms;
+    session->checks.set_options = set_checks;
+    if (check.change) {
+        ecuio_check_chosen(session, check);
     }
     session->focus.watch(focus_scope(session), watched);
     g_after_conditions_handover.call();
@@ -398,7 +421,10 @@ ecuio_status_t ecuio_session_get_condition_states(
     /* Before start the session has received nothing to judge by */
     bool unjudged = false;
     const bool ran = session->ran.load();
-    count = session->condition_states.copy(out, capacity, ran, reads, unjudged);
+    const bool ids_full =
+        (session->checks.summary.flags.load() & ECUIO_CHECK_IDS_FULL) != 0;
+    count = session->condition_states.copy(out, capacity, ran, ids_full, reads,
+                                           unjudged);
     *out_count = count;
     if (unjudged) {
         try {

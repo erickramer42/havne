@@ -462,6 +462,7 @@ ecuio_status_t load_recording(ecuio_session_t* session, const char* body,
             return ECUIO_ERR_BAD_URI;
         }
         session->source_frame_flags = source_frame_flags(path);
+        session->wire_frames = session->source_frame_flags == "complete";
         impl->session = session;
         impl->speed_milli = speed;
         impl->loop = loop;

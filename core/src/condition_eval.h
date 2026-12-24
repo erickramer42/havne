@@ -58,6 +58,7 @@ struct ecuio_condition_eval {
      * age bound, and the frame's own judgment. Changes at one time are
      * one event. */
     static constexpr uint32_t kEventsPerCondition = 3;
+    static constexpr uint32_t kCheckCalls = 16;
     /* Twice the most watched signals (ECUIO_CONDITION_MAX_CONDITIONS x
      * ECUIO_CONDITION_MAX_TERMS), so a probe is short */
     static constexpr uint32_t kHashSlots = 512;
@@ -85,6 +86,9 @@ struct ecuio_condition_eval {
         uint8_t judged = 0; /* its signal's sample is within its bound */
         uint8_t link = 0;   /* a link term: test is ECUIO_TERM_LINK_*,
                                signal unused */
+        uint8_t check = 0;
+        uint8_t check_flags = 0;
+        uint32_t check_id = 0;
     };
     /* A signal some term reads: its newest sample, its terms, and their
      * levels and clears in order */
@@ -149,6 +153,9 @@ struct ecuio_condition_eval {
     /* judge_link's call under way: its events are flagged
      * ECUIO_CONDITION_LINK */
     uint8_t at_link = 0;
+    uint8_t batch = 0;
+    std::vector<uint16_t> check_terms;
+    uint32_t check_kinds = 0;
     /* No later than any condition's check_us */
     uint64_t next_check_us = UINT64_MAX;
     uint64_t frame = 0;
@@ -164,13 +171,19 @@ struct ecuio_condition_eval {
 
     /* The set bound to signal_set (and file, for key: references), as
      * ecuio_condition_set_resolve binds it; a condition with a check
-     * term is unavailable, and one with a link term unless link (the
      * session has link health). Every state starts OFF and stale.
      * Throws bad_alloc. */
     static std::unique_ptr<ecuio_condition_eval>
     make(const ecuio_condition_set_t* set, const ecuio_signal_set_t* signal_set,
          const ecuio_signal_file_t* file, uint32_t generation,
-         bool link = false);
+         bool link = false, uint32_t checks = 0);
+
+    void judge_check(uint64_t time_us, uint32_t kind, bool on, uint32_t id,
+                     uint32_t flags);
+
+    void set_checks(uint32_t truth);
+
+    bool has_check(uint32_t index) const;
 
     /* Judges one frame: its time and the values it decoded. Returns the
      * events, in `events`, valid until the next call. Allocates
@@ -208,7 +221,9 @@ private:
     void rejoin(uint32_t index, uint64_t at_us, uint32_t decider);
     void settle(uint64_t now_us, bool hold_at_now);
     uint64_t begin(uint64_t time_us);
+    void rejoin_dirty(uint64_t time_us);
     uint32_t finish(uint64_t time_us);
+    void mark(uint16_t index);
     void settle_one(uint32_t index, uint64_t now_us, bool hold_at_now);
     void changed(uint32_t index, uint64_t at_us, uint32_t decider, bool fired);
     void watch(uint32_t index, uint64_t deadline_us);

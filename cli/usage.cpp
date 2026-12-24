@@ -59,7 +59,14 @@ void usage_stream(FILE* to)
         "         received, or arrives after all. A replay:// with no\n"
         "         --conditions judges by its recording's own conditions.json\n"
         "         when its hash still matches (the line's source says\n"
-        "         recording).\n");
+        "         recording).\n"
+        "         --anomalies runs the frames check on the session's frames:\n"
+        "         an anomalies line gives its thresholds (a --conditions\n"
+        "         set's checks when it has a check term), then an anomaly\n"
+        "         line each finding, on the session's time, open while a\n"
+        "         gap, rate drop or overflow is under way and again when it\n"
+        "         settles; the end line's anomalies_dropped counts those\n"
+        "         with no line.\n");
     usage_stream_plugins(to);
 }
 
@@ -150,8 +157,9 @@ void usage_stream_log_synopsis(FILE* to)
         "                         [--signals <file> | --plugin <pkg>]\n"
         "                         [--together <profiles> [--plugin <pkg>]...\n"
         "                         [--signals <file>]...]\n"
-        "                         [--conditions <file>] [--pick ranked]\n"
-        "                         [--allow-sleep] [--consent-store <path>]\n"
+        "                         [--conditions <file>] [--anomalies]\n"
+        "                         [--pick ranked] [--allow-sleep]\n"
+        "                         [--consent-store <path>]\n"
         "                         [--consent <fingerprint>]\n"
         "                         [--unlock <ecu>:<level> [--security-store "
         "<path>]\n"
