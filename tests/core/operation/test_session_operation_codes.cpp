@@ -719,25 +719,35 @@ TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
         codes_coverage(&s, o, buf.data(), cap);
         return std::string(buf.c_str());
     };
-    bool one_more_byte_changes_it = false;
-    for (const uint32_t base : {0x7E0u, 0x18DA0000u, 0u}) {
-        for (uint32_t n = 6; n <= 30; ++n) {
-            ecuio_session_t s;
-            const auto o = std::make_unique<session_run>();
-            o->codes = codes_stage::done;
-            for (uint32_t m = 0; m < n; ++m) {
-                s.module_rx.push_back(base != 0 ? base + m
-                                                : 1u << (4 * (m % 8)));
-                o->cmods[m].before_read = o->cmods[m].after_read = true;
-            }
-            SCOPED_TRACE(n);
-            const std::string at120 = at_cap(s, *o, 120);
-            EXPECT_EQ(at_cap(s, *o, 121), at120);
-            EXPECT_EQ(at_cap(s, *o, 400), at120);
-            one_more_byte_changes_it =
-                one_more_byte_changes_it || at_cap(s, *o, 119) != at120;
+    bool one_less_byte_changes_it = false;
+    uint32_t seed = 12345;
+    const auto next = [&seed](uint32_t below) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % below;
+    };
+    for (uint32_t trial = 0; trial < 4000; ++trial) {
+        ecuio_session_t s;
+        const auto o = std::make_unique<session_run>();
+        o->codes = codes_stage::done;
+        const uint32_t n = 2 + next(31);
+        for (uint32_t m = 0; m < n; ++m) {
+            const uint32_t digits = 1 + next(8);
+            s.module_rx.push_back((1u << (4 * (digits - 1))) + next(8));
+            module_codes& d = o->cmods[m];
+            const uint32_t group = next(4);
+            d.before_read = group < 2;
+            d.after_read = group == 0;
+            d.before_silent = group == 2;
         }
+        SCOPED_TRACE(trial);
+        const std::string at120 = at_cap(s, *o, 120);
+        for (const size_t cap : {121u, 122u, 400u}) {
+            EXPECT_EQ(at_cap(s, *o, cap), at120) << cap;
+        }
+        EXPECT_LT(at120.size(), 120u);
+        one_less_byte_changes_it =
+            one_less_byte_changes_it || at_cap(s, *o, 119) != at120;
     }
-    EXPECT_TRUE(one_more_byte_changes_it);
+    EXPECT_TRUE(one_less_byte_changes_it);
 }
 } // namespace
