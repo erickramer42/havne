@@ -104,6 +104,15 @@ TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
         EXPECT_NE(ecuio_signal_file_find(modules.file.get(), "half_rpm"),
                   nullptr);
         EXPECT_EQ(text_of(modules.file.get()), text_of(whole.file.get()));
+        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+        File back = read_back(whole.file.get());
+        ASSERT_TRUE(back);
+        for (const ecuio_signal_file_t* f : {whole.file.get(), back.get()}) {
+            EXPECT_EQ(std::memcmp(ecuio_signal_file_set(f)->defs, obd2->defs,
+                                  obd2->count * sizeof *obd2->defs),
+                      0)
+                << "obd2's defs as obd2 holds them, table indexes too";
+        }
     }
     {
         SCOPED_TRACE("a merged set with no part is refused as a part");
