@@ -254,7 +254,7 @@
         "file": { "$ref": "#/$defs/fileWindow" },
         "marks": {
           "title": "Marks",
-          "description": "Where a file the person picks must hold what this map's module takes, 1 to 8: an address inside a flash range and the byte strings allowed there, such as a part number in the calibration. A flash takes the one map whose file window or regions the file fills and whose marks it holds; none or several refuse, naming them. Where the map states none, the person's word alone binds the file to the module and the map holds any file of its size, so it is never picked beside another map of that size.",
+          "description": "Where a file the person picks must hold what this map's module takes, 1 to 8: an address inside a flash range and the byte strings allowed there, such as a part number in the calibration. A flash takes the one map whose file window or regions the file fills and whose marks it holds; none or several refuse, naming them. Where the map states none, the person's word alone binds the file to the module and the map holds any file of its size, so a flash picks it only when it is the plugin's one map of that size and no map has marks.",
           "type": "array",
           "minItems": 1,
           "maxItems": 8,

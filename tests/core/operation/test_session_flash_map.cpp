@@ -238,6 +238,40 @@ TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
     }
 }
 
+TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    r.b.node.s.flash.faults.silent = false;
+    r.b.node.s.flash.dead = false;
+    const size_t sent = r.b.sent.size();
+    EXPECT_EQ(restore(r.b, "copy.havnedump", nullptr,
+                      kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("never from a copy"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    auto without =
+        std::make_shared<ecuio_conversation_part>(*r.b.s->conversation);
+    without->operations.pop_back();
+    r.b.s->conversation = without;
+    EXPECT_EQ(
+        restore(r.b, "", nullptr,
+                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+}
+
 TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
 {
     Rig r;

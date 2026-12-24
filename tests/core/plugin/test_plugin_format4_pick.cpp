@@ -179,6 +179,23 @@ TEST(PluginFormat4PickTest, AMapThatStatesNoMarksHoldsAnyFileOfItsSizeAlone)
         << both.words;
 }
 
+TEST(PluginFormat4PickTest, AMapWithNoMarksIsNeverPickedBesideAMapThatHasThem)
+{
+    Package p = unmarked(2);
+    p.maps[0].marks.clear();
+    const conversation_test::Plugin plugin = load(p);
+    ASSERT_NE(plugin, nullptr);
+    const Picked other = pick(plugin, window_file("ZZ"));
+    EXPECT_EQ(other.status, ECUIO_ERR_INVALID_ARGUMENT)
+        << "a file that fails the marked map's marks is not the unmarked one's";
+    EXPECT_NE(other.words.find("states no marks beside a map that does"),
+              std::string::npos)
+        << other.words;
+    const Picked held = pick(plugin, window_file("AB"));
+    ASSERT_EQ(held.status, ECUIO_OK) << held.words;
+    EXPECT_EQ(held.pick.map, 1u);
+}
+
 TEST(PluginFormat4PickTest,
      AFileWithNoWindowIsTheRegionsEndToEndAndItsMarkIsInOne)
 {

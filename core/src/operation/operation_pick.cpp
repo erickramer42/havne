@@ -27,6 +27,10 @@ struct file_closer {
 
 }
 
+constexpr const char* kNoReadBack =
+    "no read-back plan yet (format 4 dump plans): the flash would end "
+    "unverified, and nothing was sent";
+
 bool read_back_held(const plan& p, const std::vector<plan>& ops)
 {
     for (const step& t : p.steps) {
@@ -95,6 +99,9 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
                           "recovery needs the map the flash began with, and "
                           "nothing was sent");
         }
+        if (!read_back_held(*began, part.operations)) {
+            return refuse(kNoReadBack);
+        }
         *p = began;
         return ECUIO_OK;
     }
@@ -119,8 +126,7 @@ ecuio_status_t flash_plan_picked(const ecuio_session* s,
     }
     *p = &part.picks[found.map][operation];
     if (!read_back_held(**p, part.operations)) {
-        return refuse("no read-back plan yet (format 4 dump plans): the "
-                      "flash would end unverified, and nothing was sent");
+        return refuse(kNoReadBack);
     }
     return ECUIO_OK;
 }

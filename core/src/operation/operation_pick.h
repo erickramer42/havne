@@ -84,9 +84,17 @@ inline pick pick_map(const std::vector<std::vector<plan>>& picks, size_t at,
     std::string held;
     std::string refused;
     size_t count = 0;
+    bool marked = false;
+    for (const std::vector<plan>& each : picks) {
+        marked = marked || !each[at].memory.marks.empty();
+    }
     for (size_t m = 0; m < picks.size(); ++m) {
         const plan& p = picks[m][at];
-        const char* fault = file_fault(p, file);
+        const char* fault =
+            marked && p.memory.marks.empty()
+                ? "it states no marks beside a map that does, so no file "
+                  "tells it from the others"
+                : file_fault(p, file);
         const std::string id = "'" + p.memory.id + "'";
         if (fault == nullptr) {
             held += (held.empty() ? "" : ", ") + id;

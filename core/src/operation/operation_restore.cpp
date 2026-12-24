@@ -109,6 +109,10 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
                          const std::string& folder, const char* name,
                          restore_source* out)
 {
+    if (p.by_file) {
+        return refuse("a format 4 flash is restored from a file the person "
+                      "picks, never from a copy: nothing was sent");
+    }
     ecuio_dump_info_t& info = out->record;
     info = ecuio_dump_info_t{};
     info.struct_size = sizeof info;
