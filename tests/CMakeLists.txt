@@ -157,6 +157,7 @@ add_executable(test_signals core/signal/test_signals.cpp core/signal/test_signal
     core/plugin/test_plugin_least_core.cpp core/plugin/test_plugin_conversation.cpp core/plugin/test_plugin_pages.cpp
     core/plugin/test_plugin_conversation_rules.cpp core/plugin/test_plugin_conversation_gate.cpp core/test_base64.cpp
     core/plugin/test_plugin_fingerprint.cpp core/plugin/test_plugin_publisher.cpp
+    core/plugin/test_plugin_expected.cpp
     core/test_condition_file.cpp core/test_condition_file_resolve.cpp
     core/test_condition_eval.cpp)
 
@@ -1524,6 +1525,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(LogTwoConsentStoresIsUsage
         "log|mock://x|f|--consent-store|a|--consent-store|b"
         "--consent-store takes one file")
+    app_cli_usage_says(TriageTwoPluginsIsUsage
+        "triage|mock://x|--plugin|a|--plugin|b" "--plugin takes one package")
     app_cli_usage_says(PluginsListAnOptionIsUsage "plugins|list|x|--fast"
         "unexpected '--fast'")
     app_cli_usage_says(PluginsCheckAnEmptyInterfaceIsUsage "plugins|check|x|--on|"

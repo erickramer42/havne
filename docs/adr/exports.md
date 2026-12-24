@@ -118,6 +118,22 @@ default session refuses; 3E 00 is the least such request and changes nothing. Co
 bootloader ignores 3E 00 and every read reads `not_answering`; a module that answers nothing in any session
 is beyond any read.
 
+**Note (2026-12-23): expected modules.** A plugin manifest's optional `expected` lists 1 to 32 of its `ecus` by
+id, the modules a vehicle of the plugin's kind should have (core 0.10.0; an older core refuses the key; the
+getters are `ecuio_plugin_expected_count` and `ecuio_plugin_expected`). Core asks nothing for the list:
+`havne-cli triage --plugin <package>` names each expected module the session doesn't ask or that doesn't answer
+as a `triage_gap` line ("expected at 0x7E9, silent"), and `--text` adds a line for each. The app's own display
+of the gaps and a vehicle manifest apart from the plugin's are not part of this note.
+
+**Note (2026-12-24): expected modules live.** A session on such a plugin's set judges each expected module from
+the reads it already makes of the module's channel (identity, diagnostics, PID support), sending nothing more:
+`ecuio_session_expected_count` and `ecuio_session_get_expected` give its state (waiting, answered, silent, not
+asked) and, when silent or not asked, the words. A module is silent only once none of its reads is still out.
+`havne-cli` commands that wait for identification say each such module on standard error once the session has
+settled, and when that wait runs out first, each one still waiting as "expected at 0x7E9, no answer yet". A plugin
+without the conversation tier keeps its list in a part that never talks, never needs consent and never refuses a
+signal set another plugin's part holds.
+
 ## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics
 
 **Status:** Accepted.

@@ -335,6 +335,7 @@ struct TriageArgs {
     const char* uri = nullptr;
     uint64_t timeout_s = 10;
     bool text = false;
+    const char* plugin = nullptr;
 };
 int run_triage(const TriageArgs& args);
 int cmd_triage(int argc, char** argv);

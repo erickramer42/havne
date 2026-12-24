@@ -221,6 +221,7 @@ void loader::read_manifest(ecuio_plugin& p)
     /* After the variants: the manifest's "ecus" are judged by then */
     read_conversation(root, p);
     read_operations(root, p);
+    read_expected(root, p);
     read_blobs(root, p);
     check_binaries();
     read_fingerprint(root, p);
@@ -258,7 +259,7 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
               {"havne_plugin", "id", "name", "version", "requires", "lineage",
                "source", "tiers", "match", "ecus", "variants", "fixtures",
                "files", "conversation", "pages", "publisher", "operations",
-               "memory"},
+               "memory", "expected"},
               "the manifest");
 }
 
