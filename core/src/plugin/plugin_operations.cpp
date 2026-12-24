@@ -849,8 +849,10 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
         const Value& at = root.find("operations")->items[i];
         const Value& steps = *at.find("steps");
         if (op.has_kernel) {
+            std::vector<uint8_t> bytes;
             read_blob(*steps.items[0].find("file"), op.helper.file,
-                      op.helper.sha256, op.helper.blob);
+                      op.helper.sha256, bytes);
+            op.helper.blob = std::move(bytes);
         }
         const size_t lead = op.has_kernel ? 2u : 0u;
         for (size_t s = 0; op.has_flash && !ecuio_operation::restore_only(op) &&

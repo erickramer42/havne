@@ -334,6 +334,29 @@ TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)
     }
 }
 
+TEST(PluginFormat4Test, ARegionNeverSharesAHelperStepsName)
+{
+    for (const char* step : {"helper-download", "helper-routine"}) {
+        SCOPED_TRACE(step);
+        std::string text = Pack().json();
+        const std::string from = R"("app")";
+        for (size_t at = text.find(from); at != std::string::npos;
+             at = text.find(from, at)) {
+            text.replace(at, from.size(), std::string("\"") + step + "\"");
+        }
+        const std::string words = refusal_of(text);
+        EXPECT_NE(words.find("a step is given twice"), std::string::npos)
+            << words;
+    }
+}
+
+TEST(PluginFormat4Test, AFormat4FingerprintIsPinned)
+{
+    const Plugin p = conversation_test::load_packed(Pack().json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(fingerprint_of(p.get()), "0");
+}
+
 TEST(PluginFormat4Test, ATierWithoutItsPartnerIsRefused)
 {
     const Pack pack;

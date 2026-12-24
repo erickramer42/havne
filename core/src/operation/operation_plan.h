@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,20 @@ struct ident {
     std::vector<std::vector<uint8_t>> values;
 };
 
+class blob_ref {
+public:
+    blob_ref& operator=(std::vector<uint8_t> bytes)
+    {
+        held_ = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+        return *this;
+    }
+    const uint8_t* data() const { return held_ ? held_->data() : nullptr; }
+    size_t size() const { return held_ ? held_->size() : 0; }
+
+private:
+    std::shared_ptr<const std::vector<uint8_t>> held_;
+};
+
 /* A kernel read's helper and how it is downloaded and started */
 struct kernel {
     uint64_t ram_address = 0;
@@ -97,7 +112,7 @@ struct kernel {
     uint8_t dfi = 0;
     uint8_t option[ECUIO_PLUGIN_MAX_OPTION] = {};
     uint8_t option_len = 0;
-    std::vector<uint8_t> blob;
+    blob_ref blob;
     uint8_t sha256[32] = {};
 };
 
