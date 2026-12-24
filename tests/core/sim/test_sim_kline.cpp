@@ -639,4 +639,35 @@ TEST(SimKlineTest,
     EXPECT_EQ(longest.size(), size_t{ECUIO_SIM_KLINE_REPLY_MAX});
     EXPECT_EQ(longest.at(0), 0x63);
 }
+
+TEST(SimKlineTest, AModuleNotArmedIsOffAndSilentWithEveryFieldAtRest)
+{
+    ecuio_sim_kline k;
+    EXPECT_FALSE(k.on);
+    EXPECT_FALSE(k.programming);
+    EXPECT_TRUE(k.running);
+    EXPECT_TRUE(k.valid);
+    EXPECT_EQ(k.rate, uint8_t{0});
+    EXPECT_FALSE(k.downloading);
+    EXPECT_FALSE(k.erasing);
+    EXPECT_FALSE(k.boot_struck);
+    EXPECT_EQ(k.open_from + k.cursor + k.left + k.first_sector + k.last_sector,
+              0u);
+    EXPECT_EQ(k.erase_at + k.polls_left, 0u);
+    EXPECT_EQ(k.heard_us, int64_t{0});
+    EXPECT_EQ(k.erases + k.downloads + k.blocks + k.checks + k.resets, 0u);
+    for (uint32_t i = 0; i < ECUIO_SIM_FLASH_SECTORS; ++i) {
+        EXPECT_EQ(k.sectors[i], ecuio_sim_sector::kept);
+        EXPECT_FALSE(k.touched[i]);
+    }
+    const ecuio_sim_kline_config c;
+    EXPECT_FALSE(c.boot);
+    EXPECT_FALSE(c.block_counts_sid);
+    EXPECT_EQ(c.block, ECUIO_SIM_KLINE_BLOCK);
+    EXPECT_EQ(c.erase_polls, 0u);
+    EXPECT_EQ(c.boot_erased, uint32_t{ECUIO_SIM_FLASH_SECTORS});
+    const uint8_t request[] = {0x1A, ECUIO_SIM_KLINE_ID_STATUS};
+    uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX] = {};
+    EXPECT_EQ(ecuio_sim_kline_answer(k, 0, request, 2, out), 0u);
+}
 }
