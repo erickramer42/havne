@@ -43,7 +43,7 @@ struct Walked {
     uint8_t ask()
     {
         now += ECUIO_ENGINE_WAIT_US;
-        return send_next(&e, 0, now);
+        return send_any(&e, 0, now);
     }
     void answer(uint8_t pid, uint8_t mask)
     {
