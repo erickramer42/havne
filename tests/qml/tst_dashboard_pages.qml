@@ -398,13 +398,18 @@ DashboardKit {
         compare(g.dangerFrom, 115)
         connect("mock://demo")
         const rpm = hub.lookup(["id:1001"])
-        compare(g.note, "waiting for data (expected °C)")
         compare(g.from, rpm.rangeLow)
         compare(g.to, rpm.rangeHigh)
         verify(isNaN(g.dangerFrom), "no zones under another unit")
         compare(g.unit, "RPM")
         tryVerify(() => g.hasValue, 3000, "the value shows")
         compare(g.note, "")
+        try {
+            Harness.markUnasked([rpm.name])
+            tryCompare(g, "note", "not asked (expected °C)", 1000)
+        } finally {
+            Harness.markUnasked([])
+        }
         compare(hub.lookup(["constructor"]), null, "a ref that names an inherited key is no signal")
         compare(hub.lookup(["toString", "__proto__"]), null)
     }
