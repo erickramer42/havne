@@ -1,0 +1,2 @@
+### Added
+- A plugin manifest's `expected` lists the modules a vehicle of its kind should have, each one of its `ecus`; `havne-cli triage --plugin <package>` writes a `triage_gap` line ("expected at 0x7E9, silent") for each that isn't asked or doesn't answer, and the shared text a line for each. The C ABI gains `ecuio_plugin_expected_count` and `ecuio_plugin_expected`.
