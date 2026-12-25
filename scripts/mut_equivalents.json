@@ -16,5 +16,11 @@
     "line": "for (uint32_t k = 0; k < s.sub_count; ++k) {",
     "mutant": "for (uint32_t k = 0; k <= s.sub_count; ++k) {",
     "reason": "At sub_count 14 the extra read is subs[14], the first byte of flags inside the struct, and flags is ABI-zero and zero-filled by every builder, so it never equals ECUIO_SESSION_EXTENDED (0x03); below 14 it reads a zero-filled slot."
+  },
+  {
+    "file": "core/src/core_operation_flash.cpp",
+    "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
   }
 ]

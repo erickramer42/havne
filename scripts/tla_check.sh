@@ -26,7 +26,6 @@ cost() {
         FlashSequenceRoutine) echo 193 ;;
         FlashRecovery) echo 115 ;;
         FlashRecoveryForeign) echo 83 ;;
-        whole-goes-back) echo 66 ;;
         reset-before-check) echo 43 ;;
         FlashSequenceSplitBoot) echo 40 ;;
         FlashRecoveryLive) echo 38 ;;

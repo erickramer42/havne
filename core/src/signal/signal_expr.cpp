@@ -712,18 +712,60 @@ const char* const kReplacedFormat =
 const char* const kReplacedAged =
     " with an age bound: a computed input's ages are its own inputs'";
 
-std::string too_deep_words(const std::string& name, uint32_t depth)
+std::string chain_words(const std::vector<std::string>& chain)
+{
+    std::string words;
+    for (size_t k = 0; k < chain.size(); ++k) {
+        words += (k == 0 ? "" : ", which reads ") + q(chain[k]);
+    }
+    return words;
+}
+
+std::vector<std::string> deepest_chain(const std::vector<chain_node>& nodes,
+                                       const std::vector<std::string>& names,
+                                       const std::vector<uint32_t>& depth,
+                                       size_t from)
+{
+    std::vector<std::string> chain;
+    size_t at = from;
+    while (at != kNoNode) {
+        chain.push_back(names[at]);
+        size_t next = kNoNode;
+        const ecuio_computed_t* p = nodes[at].program;
+        for (uint32_t k = 0; p != nullptr && k < p->input_count &&
+                             k < ECUIO_COMPUTED_MAX_INPUTS;
+             ++k) {
+            for (size_t j = 0; j < nodes.size(); ++j) {
+                if (nodes[j].id == p->input_ids[k] &&
+                    nodes[j].program != nullptr && depth[j] + 1 == depth[at]) {
+                    next = j;
+                    break;
+                }
+            }
+            if (next != kNoNode) {
+                break;
+            }
+        }
+        at = next;
+    }
+    return chain;
+}
+
+std::string too_deep_words(const std::string& name, uint32_t depth,
+                           const std::vector<std::string>& chain)
 {
     return ": that puts " + q(name) + " " + std::to_string(depth) +
            " computed signals deep: a chain goes " +
-           std::to_string(ECUIO_COMPUTED_MAX_DEPTH) + " deep at most";
+           std::to_string(ECUIO_COMPUTED_MAX_DEPTH) +
+           " deep at most, through " + chain_words(chain);
 }
 
-std::string reads_deep_base_words(const std::string& base, uint32_t depth)
+std::string reads_deep_base_words(const std::vector<std::string>& chain,
+                                  uint32_t depth)
 {
-    return "the program reads " + q(base) + ", which sits " +
-           std::to_string(depth - 1) +
-           " computed signals deep: that puts the program " +
+    const std::string words = "the program reads " + chain_words(chain);
+    return words + " (" + std::to_string(depth - 1) +
+           " computed signals deep): that puts the program " +
            std::to_string(depth) + " deep, and a chain goes " +
            std::to_string(ECUIO_COMPUTED_MAX_DEPTH) + " deep at most";
 }
