@@ -4,5 +4,11 @@
     "line": "return k.on;",
     "mutant": "return true;",
     "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
+  },
+  {
+    "file": "core/src/core_operation_flash.cpp",
+    "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
   }
 ]
