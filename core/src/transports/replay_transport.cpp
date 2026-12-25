@@ -273,6 +273,42 @@ struct end_queues_at_exit {
     }
 };
 
+// trap: false drops the row, which still takes the paced wait and stop check
+bool apply_faults(ecuio_replay_transport* t, uint32_t* draws,
+                  uint64_t* stalled_us, bool* overflow_pending)
+{
+    ecuio_session_t* s = t->session;
+    ecuio_frame_t* frame = t->frame.get();
+    const replay_fault_verdict v =
+        replay_fault_draw(t->faults, *draws, frame->data_length);
+    if (v.stall_ms != 0) {
+        *stalled_us += static_cast<uint64_t>(v.stall_ms) * 1000;
+        s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.drop) {
+        (v.overflow ? s->replay_overflowed : s->replay_dropped)
+            .fetch_add(1, std::memory_order_relaxed);
+        *overflow_pending = *overflow_pending || v.overflow;
+        return false;
+    }
+    if (v.corrupt) {
+        frame->data[v.corrupt_bit / 8] ^=
+            static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
+        s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.truncate) {
+        std::memset(frame->data + v.truncate_to, 0,
+                    frame->data_length - v.truncate_to);
+        frame->data_length = v.truncate_to;
+        s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (*overflow_pending) {
+        frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
+        *overflow_pending = false;
+    }
+    return true;
+}
+
 /* Sends the file's frames, paced by their session time over the speed;
  * on loop=1 again from the top, its stamps carried on past the last */
 void replay_worker(ecuio_replay_transport* t)
@@ -321,35 +357,9 @@ void replay_worker(ecuio_replay_transport* t)
             first = false;
             prev = cur;
             s->replay_frames_read.fetch_add(1, std::memory_order_relaxed);
-            if (t->faults.any) {
-                const replay_fault_verdict v =
-                    replay_fault_draw(t->faults, draws, frame->data_length);
-                if (v.stall_ms != 0) {
-                    stalled_us += static_cast<uint64_t>(v.stall_ms) * 1000;
-                    s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.drop) {
-                    (v.overflow ? s->replay_overflowed : s->replay_dropped)
-                        .fetch_add(1, std::memory_order_relaxed);
-                    overflow_pending = overflow_pending || v.overflow;
-                    continue;
-                }
-                if (v.corrupt) {
-                    frame->data[v.corrupt_bit / 8] ^=
-                        static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
-                    s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.truncate) {
-                    std::memset(frame->data + v.truncate_to, 0,
-                                frame->data_length - v.truncate_to);
-                    frame->data_length = v.truncate_to;
-                    s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (overflow_pending) {
-                    frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-                    overflow_pending = false;
-                }
-            }
+            const bool sent =
+                !t->faults.any ||
+                apply_faults(t, &draws, &stalled_us, &overflow_pending);
             const uint64_t now_us = base_us + pass_us + stalled_us;
             frame->timestamp_us = now_us;
             {
@@ -365,7 +375,9 @@ void replay_worker(ecuio_replay_transport* t)
                     return;
                 }
             }
-            ecuio_session_dispatch_callbacks(t->session, frame);
+            if (sent) {
+                ecuio_session_dispatch_callbacks(t->session, frame);
+            }
         }
         std::fclose(f);
         if (n != t->rows) {
