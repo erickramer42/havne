@@ -53,7 +53,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    second. A signal the ECU doesn't send is hidden, and a line under the list counts them. On a profile too
    large to ask whole, nothing is asked until you tick signals or place gauges.
 2. Tick a row to plot it; untick it to take it off. **Find a signal** narrows the list by name or unit,
-   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**).
+   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**). Where the car
+   says which bank and sensor an O2 reading belongs to, its row and gauges read "O2 B1S1 Voltage" in place of
+   "O2 S1 Voltage", and the search matches either.
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
