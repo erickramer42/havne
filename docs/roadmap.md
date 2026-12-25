@@ -78,7 +78,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 ## K-line and other transports
 
 - A raw K-line transport.
-- KWP2000 dumps and flashes with the same journal, recovery and formal specifications CAN has.
+- KWP2000 dumps and flashes with the same journal, recovery and formal specifications CAN has: each write held to the plugin's memory map, and a K-line journal an older Havne refuses to read ([ADR-0096](adr/flash.md)).
 - Legacy and other transports beyond the ones that ship today.
 - Time-synchronized capture across several interfaces at once, on one timeline.
 - High-rate ECU measurement over XCP or CCP, read side only.
