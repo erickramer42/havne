@@ -161,6 +161,7 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 - The conversation tier and the write gates (0066)
 - Plugin format 4 and the plugins folder (0077)
+- Tier 2's gateway routes, 2C and 2A, and a functional ask more than one module answers (0095)
 
 ## [flash](flash.md)
 
