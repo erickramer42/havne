@@ -710,6 +710,26 @@ TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
     EXPECT_TRUE(crossed);
     EXPECT_TRUE(in_group);
 }
+TEST(SessionOperationTest, ACapThatNamesAndCountsNoModuleGivesNoWords)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 4; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        o->cmods[m].before_read = m < 2;
+        o->cmods[m].after_read = m < 2;
+        o->cmods[m].before_silent = m == 2;
+    }
+    const size_t lead = std::strlen("codes the run caused: none");
+    for (size_t cap = lead + 1; cap < lead + 8; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        SCOPED_TRACE(cap);
+        EXPECT_STREQ(buf.c_str(), "");
+    }
+}
 TEST(SessionOperationTest, TheCoverageWordsFitWhatTheEndsOtherWordsLeave)
 {
     using namespace ecuio_operation;

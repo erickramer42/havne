@@ -814,6 +814,8 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
                 }
                 if (at + std::strlen(tail) < cap) {
                     ecuio_append_text(out, cap, at, "%s", tail);
+                } else if (at == std::strlen(lead)) {
+                    out[0] = '\0';
                 }
                 return;
             }
