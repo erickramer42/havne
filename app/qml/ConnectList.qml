@@ -84,7 +84,9 @@ Rectangle {
     }
     function strongerFirst(a, b) {
         const known = r => typeof r.rssi === "number" && r.rssi < 0
-        return known(a) && known(b) ? b.rssi - a.rssi : 0
+        if (known(a) !== known(b))
+            return known(a) ? -1 : 1
+        return known(a) ? b.rssi - a.rssi : 0
     }
     readonly property var likelyAdapters: adapters.filter(a => notRecent(a) && !folded(a))
         .sort(strongerFirst)
