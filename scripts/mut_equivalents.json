@@ -22,5 +22,11 @@
     "line": "uint32_t rx = 0;",
     "mutant": "uint32_t rx = 1;",
     "reason": "struct placing's rx default is never read: placings_under_lock is the only code that makes a placing, and it sets every member, rx from s->module_rx[c], so no input reaches the default"
+  },
+  {
+    "file": "core/src/core_recovery.cpp",
+    "line": "uint32_t latest = 0;",
+    "mutant": "uint32_t latest = 1;",
+    "reason": "struct placing's latest default is never read: placings_under_lock is the only code that makes a placing, and it sets every member, latest from the slot's claimed or past-floor recoveries, so no input reaches the default"
   }
 ]

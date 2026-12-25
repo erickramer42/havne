@@ -222,11 +222,7 @@ void ecuio_recovery_place(ecuio_session* s) noexcept
 {
     char car[ECUIO_VIN_TEXT_LEN] = "";
     std::vector<placing> all;
-    try {
-        if (!placings_under_lock(s, car, sizeof car, all)) {
-            return;
-        }
-    } catch (const std::exception&) {
+    if (!placings_under_lock(s, car, sizeof car, all)) {
         return;
     }
     for (const placing& p : all) {
