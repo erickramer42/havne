@@ -1,3 +1,4 @@
+#include "ecuio/conditions.h"
 #include "frame_check.h"
 #include "recording/recording_check.h"
 

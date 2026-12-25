@@ -125,14 +125,10 @@ state but OK), `timeout`, `request_failed` or `hard_failure`.
 ```
 
 True while a finding of one of the frames check's rules is under way on
-the live frames: `gap` from the bus's deadline to its next frame,
-`rate_drop` while any ID is overdue, `overflow` from the first frame the
-adapter flagged to the first it didn't. `late_id` and `isotp` are
-instants and hold for one second. A change found at a deadline is stamped
-at the deadline, earlier than the frame that settled it. `isotp` is judged only on frames as they crossed the bus (a
-listening SocketCAN session, a replay of such a recording). The file's
-`checks` sets thresholds for every check term, and while it has one
-they are the session's frames check's:
+the live frames: `gap` and `overflow` while open, `rate_drop` while an
+ID is overdue; `late_id` and `isotp` hold one second. `isotp` is judged
+only on frames as they crossed the bus. The file's `checks` sets the
+session's thresholds while it has a check term:
 
 | Key | | Default |
 |---|---|---|
@@ -207,9 +203,8 @@ havne-cli stream <uri> --conditions <file>
 
 After its `session` line, `stream` writes a `conditions` line: each
 condition with whether this session can judge it and why not (`no_link`
-on a transport that publishes no link health, `no_check` for an `isotp`
-term where no frames cross as they did on the bus). A `condition` line
-follows each change:
+on a transport with no link health, `no_check` for `isotp` with no wire
+frames). A `condition` line follows each change:
 
 ```json
 {"type":"condition","t_us":3806218,"key":"running","state":"on","fired":true,"stale":false,"value":943.25,"term":0}

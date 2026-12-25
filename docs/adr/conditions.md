@@ -186,6 +186,7 @@ task, and a check sends nothing.
 - `stream --anomalies` writes an `anomalies` line with the thresholds in force (`source` says whether the set's
   checks or the defaults), then an `anomaly` line a finding with `info --check`'s keys and `open`; the `end`
   line's `anomalies_dropped` counts those with no line.
+- The unregister is `ecuio_unregister_checks_callback`, idempotent as the other unregisters are.
 - The vcan cases are `CheckTermBusTest`'s (`rate_drop` through `late:20@7E9`, `isotp` through `bad_sequence`
   and the requesting session's `NO_CHECK`); the detector's own cases are `LiveCheckTest`'s and the session's
   `ConditionCheckTest`'s, on frames dispatched with their own times. The armed recorder, gap and late-ID vcan
