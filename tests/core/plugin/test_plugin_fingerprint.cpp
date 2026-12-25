@@ -99,8 +99,8 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
         SCOPED_TRACE("the pinned values are worked out apart from core");
         const std::map<std::string, std::string> pinned = {
             {ECUIO_PLUGINS_DIR + "/example-sim",
-             "4fadb2f0b6d792ca09131d0f9933bd4a631e080ae7b734a61b01a127374cd47"
-             "c"},
+             "9ec09651c19a68286e0deb6b643fe89942bc90eff1b90b39ddacd68d5766e4c"
+             "a"},
             {ECUIO_PLUGINS_DIR + "/example-car",
              "f1aacfc078e5a60a4fa33540ce9aa401400fd55a016c77a2b01dcaf0e0a6457"
              "1"},

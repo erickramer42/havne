@@ -10,5 +10,11 @@
     "line": "return used < cap ? cap - used : 0;",
     "mutant": "return used <= cap ? cap - used : 0;",
     "reason": "at used == cap both forms return 0, and the branches agree everywhere else, so no input tells them apart"
+  },
+  {
+    "file": "core/src/core_operation_flash.cpp",
+    "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
+    "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
   }
 ]

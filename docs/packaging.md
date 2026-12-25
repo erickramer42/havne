@@ -149,7 +149,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   ([The release job's CI gate](#the-release-jobs-ci-gate)).
 - **`windows`: build.** Qt 6.12.0 as `win-build` installs it, then `build-win32` (the surrogate
   only) and `build` (the app only), both with `BUILD_TESTING=OFF`, in the usual order so the app's
-  build copies the x86 surrogate beside `havne.exe`.
+  build copies the x86 surrogate beside `havne.exe`. Dated by the commit (`SOURCE_DATE_EPOCH`); the
+  `repro` job fails unless its zip is this job's, byte for byte.
 - **`windows`: stage, check and zip:** `packaging/windows/stage.ps1`, which also runs locally
   against a built tree (`pwsh packaging/windows/stage.ps1 -Version X.Y.Z-local -OutDir dist`). It
   copies the deployed app without its `.pdb`, `.lib`, `.exp` and `.ilk` files, adds the x64 CRT from
@@ -170,14 +171,14 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   builds with `LINK=/PDBALTPATH:%_PDB%` in the environment; a local stage needs the same), or if
   `dumpbin /pdbpath:verbose` doesn't find a PDB whose signature and age match beside its exe. A
   local dry run of trees built without `LINK` passes `-AllowBuildPath`.
-- **`android`: build and sign.** The kit, NDK and JDK as `android-build`, but a Release build:
-  optimized, not debuggable, unsigned. Only this job names the `release` environment, whose secrets
-  hold the release key; the keystore exists on the runner for the signing step only.
-  `packaging/android/sign-apk.sh` checks the unsigned APK (package, version name and code, not
+- **`android`: build; `android-sign`: sign.** A Release build as `android-build`, unsigned, no secret;
+  it uploads the APK and its component list (`sbom.py apk`). Only `android-sign` names the `release`
+  environment (its keystore exists on the runner for the signing step only), with no Qt, Gradle or
+  cache: it downloads only the unsigned APK. `packaging/android/sign-apk.sh` checks it (package, version name and code, not
   debuggable, arm64-v8a only, no `qmltooling`, no `QT_QML_DEBUG`), aligns it, signs it with APK
   Signature Scheme v3, and fails unless the signer's certificate SHA-256 is the one pinned in
-  `packaging/android/release-cert.sha256`. Locally, `HAVNE_CERT_SHA256` overrides the pin, so a
-  throwaway key runs the same checks. A last step writes the APK's component list (`sbom.py apk`).
+  `packaging/android/release-cert.sha256`. Locally, `HAVNE_CERT_SHA256` overrides the pin (a
+  throwaway key).
 - **`linux`: the AppImage** (Ubuntu 22.04 on x86_64, 24.04 on the ARM runner) and **`linux-core`:
   the packages** (22.04 on both, no Qt): the same scripts and checks CI ran on the commit, dated by
   it, with `GLIBC_MAX` set.
@@ -209,7 +210,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   havne-X.Y.Z.intoto.jsonl`.
 - **`publish`: the release.** `gh release create` with the downloads, the provenance bundle, the
   SBOM, `SHA256SUMS.txt` and the notes. A manual run for an existing tag (`gh workflow run
-  release.yml -f tag=vX.Y.Z`) rebuilds it and replaces the release's files.
+  release.yml -f tag=vX.Y.Z`) rebuilds it and uploads only to a release with none of its files,
+  else refuses (delete the assets first). `gate` resolves `refs/tags/<tag>` to one SHA for all jobs.
 
 The exe isn't code-signed, so SmartScreen warns on first run; the zip's `README.txt` and the release
 notes say how to get past it.
