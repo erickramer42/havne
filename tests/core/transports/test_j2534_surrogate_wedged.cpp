@@ -298,8 +298,7 @@ TEST(J2534SurrogateTest, ABrokenPipeLeavesTheHandleUnresponsive)
               ECUIO_OK);
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-    ASSERT_TRUE(
-        fake_control::set(scope.page, "ECUIO_FAKE_EXIT_ON_READ", "1"));
+    ASSERT_TRUE(fake_control::set(scope.page, "ECUIO_FAKE_EXIT_ON_READ", "1"));
 
     ecuio_pt_rx_t f = {};
     bool got = false;

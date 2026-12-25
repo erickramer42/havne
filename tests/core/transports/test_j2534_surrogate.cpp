@@ -55,8 +55,7 @@ TEST(J2534SurrogateTest, RequestIdsSkipZeroOnWrap)
         unsigned char out[8] = {};
         uint32_t out_len = 0;
         EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
-                                        nullptr, 0, out, sizeof(out),
-                                        &out_len),
+                                        nullptr, 0, out, sizeof(out), &out_len),
                   ECUIO_OK)
             << i;
     }
