@@ -1,0 +1,2 @@
+### Changed
+- Tests: a missing jsonschema or pytest now fails SchemaFixturesTest and PythonTest.* instead of skipping them, unless the test sets ECUIO_OPTIONAL_PACKAGES; docs/development.md says how to install both.
