@@ -155,7 +155,8 @@ a module.
   trying). The whole bytes go to the answer, and to the bus queue where the declaration has `listen`; the tool
   picks their home, never a shared log. Marks add to core's own cuts (ADR-0066's `27`, a memory read's `63` and
   `76`) and to ADR-0054's scrub, and never lift one. A declaration that adds no service, functional request,
-  `can_send` or `listen` applies without consent: it only narrows what is written.
+  `can_send`, `listen` or override applies without consent: it only narrows what is written. Any override needs
+  consent, which shows the entry's words.
 - **The net with no plugin loaded.** Core ships `data/hazards/iso14229.json` in ADR-0086's `hazards` format,
   loaded beside every plugin's: ISO 14229's own hazards whatever the make (`31 01 FF 00`, `3D`, `34` to `37`,
   `2E F1 90` to `F1 9F`, `11`, `28 01` to `03`, `85 82`, `10 02`, a functional `14`, `2F` with `03`). Its entry
@@ -180,7 +181,8 @@ a module.
   link that wants consent, or a cut frame, sends nothing. A `78` answer's row holds `first_us` at the `78`. A
   private `22 F18C` reply reaches the answer whole, and the recording folder and a PCAP export hold no byte of
   it. A declared `31` sends `31 01 0203` and `31 01 FF 00` is `denied`; a dry run's `10 02` is not checked
-  against the file. A `27` declaration is refused on a link that wants consent.
+  against the file. A `27` declaration is refused on a link that wants consent, and so is a declaration holding
+  only `private` marks and an override until its consent is given.
 
 **Why:** Each piece sits at the wire for ADR-0086's reason: no script can skip it. A sender that waits STmin
 first is never wrong, so one rule serves every door. Core owning a burst's undo keeps a raised script from
