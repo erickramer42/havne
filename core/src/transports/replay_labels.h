@@ -96,7 +96,7 @@ inline void resolve(ecuio_session_t* session, std::vector<named_line>& lines)
     lines.swap(kept);
 }
 
-inline void apply(ecuio_session_t* session, const named_line& n) noexcept
+inline void apply(ecuio_session_t* session, const named_line& n)
 {
     std::lock_guard<std::mutex> lock(session->support_mutex);
     const auto at = session->replay_labels.find(n.id);

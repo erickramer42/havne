@@ -258,6 +258,15 @@ void stop_early(ecuio_replay_transport* t)
                             ECUIO_ERR_RECORDING_CHANGED, episodes);
 }
 
+void apply_named_due(ecuio_session_t* s,
+                     const std::vector<ecuio_replay_labels::named_line>& named,
+                     size_t* next, uint64_t host_us)
+{
+    for (; *next < named.size() && named[*next].host_us <= host_us; ++*next) {
+        ecuio_replay_labels::apply(s, named[*next]);
+    }
+}
+
 /* A replay that ends its pass or stops early ends its session's pull
  * queues (queue.h, "the stream's end"); one stopped by the session's close
  * leaves them to the close */
@@ -315,12 +324,8 @@ void replay_worker(ecuio_replay_transport* t)
                 stop_early(t);
                 return;
             }
-            for (; next_named < t->named.size() &&
-                   t->named[next_named].host_us <= cur.host_us;
-                 ++next_named) {
-                ecuio_replay_labels::apply(s, t->named[next_named]);
-            }
             if (n <= t->skip) {
+                apply_named_due(s, t->named, &next_named, cur.host_us);
                 continue; /* before the stretch: read, never sent */
             }
             if (!first) {
@@ -373,6 +378,7 @@ void replay_worker(ecuio_replay_transport* t)
                     return;
                 }
             }
+            apply_named_due(s, t->named, &next_named, cur.host_us);
             ecuio_session_dispatch_callbacks(t->session, frame);
         }
         std::fclose(f);
