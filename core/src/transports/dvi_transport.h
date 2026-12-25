@@ -52,6 +52,7 @@ struct ecuio_dvi_transport {
 
     bool configured = false;
     bool binary = false;
+    bool handed = false;
 
     bool listen_only = false;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};

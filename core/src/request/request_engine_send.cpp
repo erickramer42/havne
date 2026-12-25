@@ -20,6 +20,14 @@ ecuio_talk_offer ecuio_engine_offer_talk(ecuio_request_engine* e,
     if (ch.functional && q.kind != ecuio_talk_kind::plain) {
         return ecuio_talk_offer::refused;
     }
+    const bool changes = q.kind == ecuio_talk_kind::seed ||
+                         q.kind == ecuio_talk_kind::key ||
+                         q.kind == ecuio_talk_kind::write ||
+                         q.kind == ecuio_talk_kind::session ||
+                         q.kind == ecuio_talk_kind::closing;
+    if (ch.unpaired && changes) {
+        return ecuio_talk_offer::refused;
+    }
     if (q.kind == ecuio_talk_kind::seed && ecuio_engine_functional_session(e)) {
         return ecuio_talk_offer::refused;
     }

@@ -1,0 +1,3 @@
+### Fixed
+- ELM327: an adapter that resets on its own mid-session (a brownout at cranking) now gets its setup again even when the reset's banner or LV RESET comes in the answer to a header switch, a filter or a battery reading, or while nothing is asked, not only inside a request's reply. BUFFER FULL in a reply flags the next frame as having lost data. A reply whose lines never go quiet ends without its prompt after six times the quiet timeout. A reply cut by the count digit also holds every other channel whose message was cut, and the message under way after a listen is ended at its prompt.
+- SocketCAN: the start probe waits for its frame's echo and watches for error frames before it sends a second probe frame, so a wrong bus rate stops it after one.

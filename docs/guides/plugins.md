@@ -382,13 +382,12 @@ a data file, one byte of the module), and consent is asked again. The fixtures a
 
 An unlock starts only with the person's word: the app's Unlock on Diagnostics, or `stream --unlock <ecu>:<level>`,
 once in a run. Core marks the attempt in the security store, asks the seed (`27`), hands it to the module (kind 3),
-and sends the key it answers (`27` and the level plus one) once, inside the level's key window; kind 4 then reports
-the end. A refused key counts as a failed attempt, and no seed is asked for that level until its `delay_ms` has run
-(the store keeps the count between sessions). A key longer than one request carries is refused before any seed (an
-ELM327 sends one 7-byte frame, so 5 key bytes at most: `level 03's key of 16 bytes doesn't fit one request on this
-adapter (7 bytes)`). A lost session locks every level again. A plugin that only computes a key can ship a key module:
-it imports nothing and exports `ecuio_abi` (answering 2), `ecuio_buffer` and `key(level, seed_len)`, which writes the
-key at the buffer and answers its length, the level's `key_bytes`; a trap or another length refuses that unlock.
+and sends the key it answers (`27` and the level plus one) once, inside the level's key window. A refused key counts
+as a failed attempt, and no seed is asked for that level until its `delay_ms` has run. A key longer than one request
+carries is refused before any seed (an ELM327 sends one 7-byte frame, so 5 key bytes at most: `level 03's key of 16
+bytes doesn't fit one request on this adapter (7 bytes)`). A lost session locks every level again. A key module (no
+import; `ecuio_abi` answering 2, `ecuio_buffer`, `key(level, seed_len)`) writes the key at the buffer and answers its
+length. A trap, a spent budget or another length ends its conversation: no key is sent, later unlocks are refused.
 
 ### Build example-conversation
 

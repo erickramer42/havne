@@ -161,12 +161,51 @@ def file_lines(root, path):
         return []
 
 
+DEF = re.compile(r"^[A-Za-z_][^;{}=]*?([A-Za-z_~][\w:~]*)\s*\(")
+NOT_DEF = ("return ", "if ", "if(", "for ", "for(", "while ", "while(", "switch ", "switch(", "else ",
+           "catch ", "catch(", "do ", "do{", "try ", "try{", "namespace ", "class ", "struct ", "case ")
+
+
+def brace_next(lines, i):
+    """True when the next non-blank line after lines[i] is a lone "{"."""
+    for t in lines[i + 1:]:
+        if t.strip():
+            return t.strip() == "{"
+    return False
+
+
+def enclosing(lines, n):
+    """Name of the nearest function-looking line at or above line n (1-based).
+
+    A line at column 0 counts as written; an indented one (a method in a class or namespace)
+    counts only when it opens a body, with "{" at its end or alone on the next non-blank line
+    (this repo's style), so an indented call is not mistaken for one.
+    """
+    for i in range(min(n, len(lines)) - 1, -1, -1):
+        raw = lines[i]
+        text = raw.strip()
+        if raw[:1].isspace() and not text.endswith("{") and not brace_next(lines, i):
+            continue
+        m = DEF.match(text)
+        if m and not text.startswith(NOT_DEF):
+            return m.group(1).split("::")[-1]
+    return None
+
+
+def ambiguous_entries(entries, root):
+    """Entries whose line text occurs more than once in the file and that name no anchor."""
+    return [q for q in entries if not q.get("anchor")
+            and sum(t.strip() == q["line"].strip() for t in file_lines(root, q["file"])) > 1]
+
+
 def sort_survivors(survived, entries, root):
     real, listed = [], []
     for p, e in survived:
         lines = file_lines(root, p["file"])
         text = lines[p["line"] - 1].strip() if 0 < p["line"] <= len(lines) else None
+        where = enclosing(lines, p["line"])
         hit = next((q for q in entries if q["file"] == p["file"] and q["line"].strip() == text
+                    and (not q.get("anchor") or q["anchor"] == where)
                     and q["mutant"].strip() == (e["mutant"] or "").strip()), None)
         if hit:
             listed.append((p, e, hit))
@@ -191,6 +230,10 @@ def judge_cmd(a):
     survived, unjudged = verdicts(plan, res)
     survived, listed = sort_survivors(survived, entries, root)
     stale = stale_entries(entries, root)
+    vague = ambiguous_entries(entries, root)
+    for q in vague:
+        print(f"::error file={q['file']}::ambiguous equivalent entry: its line occurs more than once; "
+              f"add an \"anchor\" (enclosing function name): {q['line'].strip()}")
     for p, e, q in listed:
         print(f"equivalent (listed): {q['reason']} ({p['file']}:{p['line']}: {e['mutant']})")
     for q in stale:
@@ -206,7 +249,7 @@ def judge_cmd(a):
     if plan and len(unjudged) == len(plan):
         print(f"::error::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
         return 1
-    return 1 if survived or stale else 0
+    return 1 if survived or stale or vague else 0
 
 
 def selftest():
@@ -257,6 +300,13 @@ def selftest():
         assert judged(plan, {}) == 1, "a plan none of whose lines was judged fails"
         assert judged(plan, {"f:1": res["f:1"]}) == 0, "a line past the caps alone warns"
         assert judged([], None) == 0, "an empty plan passes"
+        os.remove(pf)
+        try:
+            judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=d))
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("a missing plan fails")
         (Path(d) / "f").write_text("a\n    if (i <= n)\n    if (i <= m)\n")
         one = [{"file": "f", "line": 2, "cands": ["T"], "remaining": []}]
         sv = {"f:2": {"mutant": "if (i < n)", "cand_kills": []}}
@@ -273,6 +323,21 @@ def selftest():
         ]
         for name, ents, pl, rs, want in cases:
             assert judged(pl, rs, ents) == want, name
+        (Path(d) / "f").write_text("int g() {\n    if (i <= n)\n}\nint h() {\n    if (i <= n)\n}\n")
+        twin = {"file": "f", "line": "if (i <= n)", "mutant": "if (i < n)", "reason": "bounded"}
+        at = lambda n: [{"file": "f", "line": n, "cands": ["T"], "remaining": []}]
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 5) == "h"
+        assert judged(at(2), {"f:2": sv["f:2"]}, [twin]) == 1, "a twin line without an anchor fails"
+        assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor="g")]) == 0, "an anchored twin passes"
+        assert judged(at(5), {"f:5": sv["f:2"]}, [dict(twin, anchor="g")]) == 1, "the other twin stays masked-free"
+        for empty in ("", None):
+            assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor=empty)]) == 1, "an empty anchor is unanchored"
+        (Path(d) / "f").write_text("class C {\n  void m() {\n    foo(x);\n    if (i <= n)\n  }\n};\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 4) == "m", "an indented method is found"
+        (Path(d) / "f").write_text("class C {\n  std::string own() const\n\n  {\n    foo(x);\n    if (i <= n)\n  }\n};\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 6) == "own", "a brace on the next line counts"
+        (Path(d) / "f").write_text("void k() {\n    foo(x);\n    bar(y);\n    if (i <= n)\n}\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 4) == "k", "an indented call is not a definition"
     print("mut_gate selftest: ok")
     return 0
 

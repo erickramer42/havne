@@ -1,6 +1,9 @@
 #include "../conversation_session_support.h"
 #include "core_test_support.h"
 
+#include "conversation_registry.h"
+#include "plugin/plugin_loader.h"
+
 #include <gtest/gtest.h>
 
 #include <string>
@@ -275,6 +278,29 @@ TEST(ConversationKeyTest, AKeyModuleRunsOnlyWhereConsentAndItsMapAllow)
         EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
         EXPECT_EQ(bench.report().session, 0);
     }
+    {
+        Bound b;
+        ASSERT_NO_FATAL_FAILURE(make_session(&b, key_made()));
+        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+        Bench bench;
+        ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+        bench.passes(4);
+        EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 1u);
+        EXPECT_EQ(bench.report().session, ECUIO_SESSION_EXTENDED);
+    }
+    {
+        conversation_test::Made m = key_made();
+        m.group.services = R"([{"sid": "22"}, )"
+                           R"({"sid": "27", "sub": ["01", "02", "03"]}])";
+        Bound b;
+        ASSERT_NO_FATAL_FAILURE(make_session(&b, m));
+        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+        Bench bench;
+        ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+        bench.passes(4);
+        EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);
+        EXPECT_EQ(bench.report().session, 0);
+    }
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, key_made(KeyShape::abi1)));
     EXPECT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_ERR_LOAD_FAILED);
@@ -323,4 +349,10 @@ TEST(ConversationKeyTest, AFormat4KeyModuleDeclaresItsServicesAndUnlocks)
     EXPECT_EQ(bench.sent.front(), engine_talk_test::kEnter);
     EXPECT_EQ(keys_sent(bench.sent), 1u);
     EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
+}
+
+TEST(ConversationKeyTest, APartAndALoadedConversationAreNotKeyModulesByDefault)
+{
+    EXPECT_FALSE(ecuio_conversation_part{}.key_module);
+    EXPECT_FALSE(ecuio_plugin_loader::conversation{}.key_module);
 }

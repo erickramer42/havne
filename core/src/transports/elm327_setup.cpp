@@ -55,6 +55,12 @@ setup_answer contract(transport* t, const char* cmd)
                 quote(r, a.first);
             }
         });
+        if (reset && t->configured && a.io == elm327_io::prompt) {
+            adapter_reset(t, "in a setup command's answer");
+            a.ok = false;
+            a.io = elm327_io::reset;
+            break;
+        }
         a.ok = a.ok && a.io == elm327_io::prompt;
         if (a.ok || a.io != elm327_io::prompt || !reset) {
             break;
@@ -345,13 +351,20 @@ bool reading(transport* t, const char* cmd, char* out, size_t cap,
              Match&& match)
 {
     bool found = false;
+    bool reset = false;
     const elm327_io io = command(t, cmd, false, [&](const elm327_reader& r) {
         if (!found && match(r)) {
             ecuio_copy_text(out, cap, r.line);
             found = true;
+        } else if (elm327_classify(r, t->ext29, nullptr) ==
+                   elm327_line::reset) {
+            reset = true;
         }
     });
-    return io == elm327_io::prompt && found;
+    if (reset && io == elm327_io::prompt) {
+        adapter_reset(t, "in a reading's answer");
+    }
+    return io == elm327_io::prompt && found && !reset;
 }
 
 } // namespace

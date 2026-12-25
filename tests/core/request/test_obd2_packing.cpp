@@ -166,6 +166,7 @@ CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
     EXPECT_EQ(nrc, 0x78);
     EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US + kMs))
         << "the pending wait";
+    EXPECT_TRUE(ecuio_engine_pending_out(&e)) << "a close waits it out";
     EXPECT_EQ(e.chans[0].pack_failures, 0u);
 }
 

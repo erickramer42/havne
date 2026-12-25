@@ -193,6 +193,94 @@ TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
     EXPECT_EQ(episodes, 0u);
 }
 
+TEST_F(Elm327SessionTest, ABannerCutShortAfterAReplyGetsItsSetupAgain)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+    const uint32_t before = fake_resets();
+    set_knobs([](fake_elm327::knobs& k) { k.banner_cut_after = "010C"; });
+    ASSERT_TRUE(wait_for([&] { return fake_resets() > before; }, 3000))
+        << "a banner with no line end yet was dropped";
+    const size_t heard = s.cap.count("41 0C");
+    EXPECT_TRUE(
+        wait_for([&] { return s.cap.count("41 0C") > heard + 2; }, 3000));
+    uint32_t episodes = 99;
+    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+    EXPECT_EQ(episodes, 0u);
+}
+
+TEST_F(Elm327SessionTest, BufferFullInAReplyFlagsTheNextFrame)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+    {
+        std::lock_guard<std::mutex> g(s.cap.m);
+        for (const Capture::Frame& f : s.cap.frames) {
+            ASSERT_EQ(f.flags & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
+        }
+    }
+    set_knobs([](fake_elm327::knobs& k) { k.buffer_full_on = "010C"; });
+    EXPECT_TRUE(wait_for(
+        [&] {
+            std::lock_guard<std::mutex> g(s.cap.m);
+            for (const Capture::Frame& f : s.cap.frames) {
+                if ((f.flags & ECUIO_FRAME_FLAG_OVERFLOW) != 0) {
+                    return true;
+                }
+            }
+            return false;
+        },
+        3000));
+}
+
+TEST_F(Elm327SessionTest, LinesThatNeverGoQuietEndTheReplyAtItsTotalBound)
+{
+    const LogDir logs("elm327-chatter");
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+        const ShortTimeouts timeouts(200, 0);
+        set_knobs([](fake_elm327::knobs& k) { k.chatter_on = "010C"; });
+        ASSERT_TRUE(wait_for(
+            [] {
+                return on_fake<bool>(
+                    [](fake_elm327::adapter& a) { return a.k.chatter_on == nullptr; });
+            },
+            3000));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1800));
+    }
+    const std::string log = logs.only_log();
+    EXPECT_NE(log.find("no prompt for 1200 ms in all, lines still coming"),
+              std::string::npos)
+        << log;
+}
+
+TEST_F(Elm327SessionTest, PendingRepliesKeepAReplyOpenPastTheTotalBound)
+{
+    const LogDir logs("elm327-pending-long");
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+        const ShortTimeouts timeouts(200, 0);
+        set_knobs([](fake_elm327::knobs& k) {
+            k.pending = true;
+            k.pending_count = 120;
+            k.pending_gap_ms = 20;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(2600));
+    }
+    const std::string log = logs.only_log();
+    EXPECT_EQ(log.find("lines still coming"), std::string::npos) << log;
+}
+
 TEST_F(Elm327SessionTest, ARecoveryResumesAWalkThatTimedOut)
 {
     set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });

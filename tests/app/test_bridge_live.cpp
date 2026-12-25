@@ -345,3 +345,45 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
                   model.rowCount() - static_cast<int>(diag.size()));
     }
 }
+TEST(BridgeTest, ARowsSettledLabelIsItsRoleAndTheFilterMatchesItAndTheName)
+{
+    SignalListModel model;
+    ecuio_signal_def_t defs[2];
+    ecuio_signal_set_t set;
+    buildTestSignalSet(defs, set);
+    model.setSignalSet(&set);
+    LiveSignalModel live(&model);
+    const QModelIndex first = model.index(0);
+    const QString name = model.data(first, SignalListModel::NameRole).toString();
+    EXPECT_EQ(model.data(first, SignalListModel::SignalLabelRole).toString(),
+              name);
+
+    int changed = 0;
+    QObject::connect(&model, &QAbstractItemModel::dataChanged,
+                     [&changed](const QModelIndex&, const QModelIndex&,
+                                const QList<int>& roles) {
+                         changed += roles.contains(SignalListModel::SignalLabelRole);
+                     });
+    const uint16_t id = model.data(first, SignalListModel::IdRole).toUInt();
+    const auto ask = [id](const QString& label) {
+        return [id, label](uint16_t asked) {
+            return asked == id ? label : QString();
+        };
+    };
+    model.refreshLabels(ask(QStringLiteral("Bank 1 Sensor 1")));
+    EXPECT_EQ(model.data(first, SignalListModel::SignalLabelRole).toString(),
+              QStringLiteral("Bank 1 Sensor 1"));
+    EXPECT_EQ(model.data(first, SignalListModel::NameRole).toString(), name)
+        << "the name stays the identity";
+    EXPECT_EQ(changed, 1);
+    model.refreshLabels(ask(QStringLiteral("Bank 1 Sensor 1")));
+    EXPECT_EQ(changed, 1) << "an unchanged label notifies nothing";
+
+    live.filter()->setText(QStringLiteral("bank 1"));
+    EXPECT_EQ(live.rowCount(), 1) << "the label is matched";
+    live.filter()->setText(name.left(3));
+    EXPECT_GE(live.rowCount(), 1) << "and the name";
+    model.refreshLabels(ask(name));
+    EXPECT_EQ(model.data(first, SignalListModel::SignalLabelRole).toString(),
+              name);
+}

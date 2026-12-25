@@ -74,6 +74,6 @@
     {"paths": ["core/src/guest_abi.h", "core/src/wasm_check.h", "core/src/tier2_ceiling.h",
                "core/src/plugin/plugin_conversation.cpp", "cli/conversation_lines.h", "plugins/example-conversation/*"],
      "docs": ["docs/guides/plugins.md#a-plugin-that-talks-to-a-module"]},
-    {"paths": ["scripts/docs_size.py"], "docs": ["docs/adr/releases.md"]}
+    {"paths": ["scripts/docs_size.py"], "docs": ["docs/adr/gates.md"]}
   ]
 }

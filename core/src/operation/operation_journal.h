@@ -116,6 +116,9 @@ struct journal_view {
 journal_view journal_judge(const std::string& folder, uint32_t rx,
                            const std::string& key = {});
 
+bool journal_since(const std::string& folder, uint32_t rx,
+                   const std::string& key, int64_t utc);
+
 /* An unfinished journal read whole; one whose fields don't read is failed */
 inline journal_found journal_load(const std::string& folder, uint32_t rx,
                                   journal_record* out, std::string* why,
