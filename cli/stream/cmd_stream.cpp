@@ -153,15 +153,38 @@ void on_checks(const ecuio_check_finding_t* findings, uint32_t count,
     }
 }
 
+struct SetChecks {
+    bool in_force = false;
+    ecuio_check_options_t options{};
+};
+
+SetChecks set_checks_of(const ecuio_condition_set_t* conditions)
+{
+    SetChecks c;
+    if (conditions != nullptr) {
+        c.in_force = cli::set_checks_in_force(conditions);
+        (void)ecuio_condition_set_checks(conditions, &c.options);
+    }
+    return c;
+}
+
+void end_anomalies(cli::Line& l, bool on, const Stream& stream)
+{
+    if (on) {
+        l.key("anomalies_dropped");
+        l.u64(stream.anomalies_dropped.load());
+    }
+}
+
 void start_anomalies(Output& out, ecuio_session_t* session, Stream* stream,
-                     bool set_in_force, const ecuio_check_options_t& set)
+                     const SetChecks& set)
 {
     const ecuio_check_options_t none{};
     ecuio_session_set_checks(session, &none);
     char buf[cli::kAnomalyLineBytes];
     cli::Line l(buf, sizeof buf);
-    cli::anomalies_line(l, set_in_force ? "conditions" : "options",
-                        set_in_force ? set : none);
+    cli::anomalies_line(l, set.in_force ? "conditions" : "options",
+                        set.in_force ? set.options : none);
     write_line(out, l);
     ecuio_register_checks_callback(session, on_checks, stream);
 }
@@ -401,12 +424,7 @@ int run_stream(const StreamArgs& args)
         return ended(out, kExitConnect);
     }
     ShownConditions shown;
-    const bool set_in_force =
-        conditions != nullptr && cli::set_checks_in_force(conditions);
-    ecuio_check_options_t set_checks{};
-    if (conditions != nullptr) {
-        (void)ecuio_condition_set_checks(conditions, &set_checks);
-    }
+    const SetChecks set_checks = set_checks_of(conditions);
     if (conditions != nullptr) {
         if (!attach_conditions(out, session, conditions, conditions_source,
                                &shown)) {
@@ -421,7 +439,7 @@ int run_stream(const StreamArgs& args)
                                            stream.get());
     }
     if (args.anomalies) {
-        start_anomalies(out, session, stream.get(), set_in_force, set_checks);
+        start_anomalies(out, session, stream.get(), set_checks);
     }
     pick_for_stream(out, session, args.pick_ranked);
     ecuio_recorder_t* recorder = nullptr;
@@ -615,10 +633,7 @@ int run_stream(const StreamArgs& args)
             l.key("conditions_dropped");
             l.u64(stream->conditions_dropped.load());
         }
-        if (args.anomalies) {
-            l.key("anomalies_dropped");
-            l.u64(stream->anomalies_dropped.load());
-        }
+        end_anomalies(l, args.anomalies, *stream);
         if (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) {
             write_faults(l, session);
         }
