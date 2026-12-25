@@ -179,6 +179,47 @@ bool parse_request_key(view* v, bool* keyed, uint32_t* tx, uint32_t* rx,
     return true;
 }
 
+bool split_entry_tokens(view v, view* tok, size_t* n, refusal* why)
+{
+    view rest = v;
+    *n = 0;
+    for (;;) {
+        view head, tail;
+        const bool more = cut(rest, ':', &head, &tail);
+        if (*n == 3) {
+            *why = {kShape, v};
+            return false;
+        }
+        tok[(*n)++] = more ? head : rest;
+        if (!more) {
+            return true;
+        }
+        rest = tail;
+    }
+}
+
+bool resolve_entry_ids(bool keyed, view ecu, uint32_t key_tx, uint32_t key_rx,
+                       entry* out, refusal* why)
+{
+    if (keyed) {
+        out->tx = key_tx;
+        out->rx = key_rx;
+    } else if (ecu.s != nullptr) {
+        uint32_t rx = 0;
+        uint32_t tx = 0;
+        if (!parse_hex(ecu, 8, &rx) || !ecuio_uds_tx_for_rx(rx, &tx)) {
+            *why = {kEcuShape, ecu};
+            return false;
+        }
+        out->rx = rx;
+        out->tx = tx;
+    } else {
+        out->rx = ECUIO_OBD2_ECU_ARB_ID;
+        out->tx = ECUIO_OBD2_ECU_ARB_ID - 8;
+    }
+    return true;
+}
+
 /* [<ecu>:]<DID>[-<DID>][:<type>] into *out; false with *why set. */
 bool parse_entry(view whole, entry* out, refusal* why)
 {
@@ -191,23 +232,8 @@ bool parse_entry(view whole, entry* out, refusal* why)
     }
     view tok[3];
     size_t n = 0;
-    view rest = v;
-    for (;;) {
-        view head, tail;
-        if (!cut(rest, ':', &head, &tail)) {
-            if (n == 3) {
-                *why = {kShape, v};
-                return false;
-            }
-            tok[n++] = rest;
-            break;
-        }
-        if (n == 3) {
-            *why = {kShape, v};
-            return false;
-        }
-        tok[n++] = head;
-        rest = tail;
+    if (!split_entry_tokens(v, tok, &n, why)) {
+        return false;
     }
 
     view ecu = {nullptr, 0};
@@ -238,25 +264,12 @@ bool parse_entry(view whole, entry* out, refusal* why)
         }
     }
 
-    if (keyed) {
-        if (ecu.s != nullptr) {
-            *why = {kShape, whole};
-            return false;
-        }
-        out->tx = key_tx;
-        out->rx = key_rx;
-    } else if (ecu.s != nullptr) {
-        uint32_t rx = 0;
-        uint32_t tx = 0;
-        if (!parse_hex(ecu, 8, &rx) || !ecuio_uds_tx_for_rx(rx, &tx)) {
-            *why = {kEcuShape, ecu};
-            return false;
-        }
-        out->rx = rx;
-        out->tx = tx;
-    } else {
-        out->rx = ECUIO_OBD2_ECU_ARB_ID;
-        out->tx = ECUIO_OBD2_ECU_ARB_ID - 8;
+    if (keyed && ecu.s != nullptr) {
+        *why = {kShape, whole};
+        return false;
+    }
+    if (!resolve_entry_ids(keyed, ecu, key_tx, key_rx, out, why)) {
+        return false;
     }
 
     view first = did;
@@ -490,20 +503,6 @@ uint32_t ecuio_uds_rx_candidates(uint32_t tx, uint32_t* out)
         return 1;
     }
     return 0;
-}
-
-bool ecuio_uds_pick_rx(uint32_t tx, ecuio_uds_probe_fn probe, void* ctx,
-                       uint32_t* out_rx)
-{
-    uint32_t c[ECUIO_UDS_RX_CANDIDATES] = {};
-    const uint32_t n = ecuio_uds_rx_candidates(tx, c);
-    for (uint32_t i = 0; probe != nullptr && i < n; ++i) {
-        if (probe(ctx, tx, c[i])) {
-            *out_rx = c[i];
-            return true;
-        }
-    }
-    return false;
 }
 
 bool ecuio_uds_query_has_did(const ecuio_uri_query& query)
