@@ -24,6 +24,7 @@
 #include "operation/operation_session.h"
 #include "recording/recorder.h"
 #include "request/request_engine_ident.h"
+#include "module_pair.h"
 #include "part_written.h"
 #include "recovery_open.h"
 #include "session.h"
@@ -266,7 +267,7 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
     if (every && s->part_written.load() != 0) {
         return refuse(ECUIO_ERR_IN_USE,
                       "a module was left part-written: a clear sent to every "
-                      "module would reach it; reconnect to recover it");
+                      "module would reach it; recover it first");
     }
     if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -290,8 +291,8 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
                            const plan& p, bool write)
 {
     const ecuio_status_t link = write ? judge_link(s) : ECUIO_OK;
-    if (link != ECUIO_OK) {
-        return link;
+    if (link != ECUIO_OK || ecuio_refuse_unpaired(s, channel) != ECUIO_OK) {
+        return link != ECUIO_OK ? link : ECUIO_ERR_INVALID_ARGUMENT;
     }
     /* A kernel read writes only to RAM: the flash's gates aren't its */
     const bool flash = write && !ecuio_operation::kernel_read(p);

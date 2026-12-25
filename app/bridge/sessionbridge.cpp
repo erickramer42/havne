@@ -127,6 +127,7 @@ void SessionBridge::onCoalesceTick()
     pollAbsentSignals();
     pollDefaultPick();
     pollUnaskedSignals();
+    pollSignalLabels();
     pollChannelIdentity();
     pollChannelDiagnostics();
     pollModuleCodes();

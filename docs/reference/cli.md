@@ -44,6 +44,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          A replay:// with neither reads with its recording's own
          signals.json when its hash still matches and the URI
          selects the recorded profile or none.
+         --values also writes a label line (id, key, label, t_us)
+         when the session settles a signal's label (an O2 sensor's
+         "O2 B1S1 Voltage", from the car's own answer) or changes
+         it, t_us the newest frame's; a signal's name in the signals
+         line stays its identity. A replay:// shows the label its
+         recording's named line gave from that line's time on, the
+         label line coming with the first poll after it.
          --conditions attaches a condition file: a conditions
          line says which of its conditions the session can judge,
          and a condition line follows each change, at its own time;
@@ -62,10 +69,10 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          in the store (--consent-store names another than the
          app's), and the session line says it. Without one a
          terminal shows the terms and asks, recording your yes;
-         a script gives --consent <fingerprint> (the 64 digits,
-         or 8 or more of its first) or runs plugins consent
-         first. log, dump, flash, restore and recover take it
-         the same way.
+         a script runs plugins consent first, and may name the
+         version with --consent <fingerprint> (the 64 digits),
+         which records nothing. log, dump, flash, restore and
+         recover take it the same way.
          --together reads profiles as one set, merged in the
          order named: obd2 (its signals) or obd2-modules (its
          modules alone, so the emissions codes are still read),
@@ -191,7 +198,9 @@ enhanced-codes
          that ID is exit 2. --timeout is seconds a module, and a
          module still reading (it answered pending, or its own
          timeout hasn't ended) gets up to 60 s more. Exit 1, with
-         a line on stderr, when a module was not reached.
+         a line on stderr, when a module was not reached. The end
+         line names the modules that answered, the silent ones and
+         the ones not reached, by address.
 ```
 
 ## triage
@@ -411,7 +420,8 @@ recover  writes again what a module left part-written needs, as
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
-       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+       havne-cli sim <uri> --elm327 pty|tcp:[<address>:]<port>
+                      [--seconds S]
                       [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
@@ -440,8 +450,11 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          127.0.0.1 unless an address is named (one the LAN can
          reach is your choice), port 0 for one the system picks.
          elm327://127.0.0.1:<port> connects Havne to it; so do
-         python-OBD and other ELM327 apps. Ends at Ctrl+C or
-         after S seconds.
+         python-OBD and other ELM327 apps. --elm327 pty (Linux
+         and macOS) serves a pseudo-terminal instead, for a tool
+         that takes only a serial port: the elm327 line's
+         "listen" is the slave's path (/dev/pts/3), which is the
+         tool's port. Ends at Ctrl+C or after S seconds.
          --log <file> writes every request and reply to a file as
          JSON lines (the file is emptied first), each with its
          microseconds since the sim began, CAN ID and bytes, and

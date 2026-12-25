@@ -5,6 +5,7 @@
 #include <ecuio/recording.h>
 #include <ecuio/signal_sets.h>
 #include "session.h"
+#include "signal/signal_labels.h"
 #include "../../temp_name.h"
 
 #include <algorithm>
@@ -701,4 +702,30 @@ TEST(ArmedRecorderTest, ALinkLineLongAfterTheLastFrameOpensItsWindow)
     const std::vector<std::string> links = kind_lines(w, "link");
     ASSERT_EQ(links.size(), 2u);
     EXPECT_EQ(links[0], "vehicle not responding (state 8, 1 episode)");
+}
+
+TEST(ArmedRecorderTest, AWindowSaysTheLabelsInForceAtItsStartAndWhenTheyMove)
+{
+    Armed a(set_of(
+        rpm_above("high", 2000, R"(,"record":{"before":1,"after":0.5})")));
+    a.clock.at(0);
+    ecuio_record_labels(a.s->record_link.get(), 0, ECUIO_LABEL_PID1D, 0xFF);
+    for (uint64_t k = 0; k <= 32; ++k) {
+        a.rpm(k * 100 * kMs, k >= 30 ? 3000 : 1000);
+    }
+    a.clock.at(3200 * kMs);
+    ecuio_record_labels(a.s->record_link.get(), 0, ECUIO_LABEL_PID13, 0x0F);
+    for (uint64_t k = 33; k <= 60; ++k) {
+        a.rpm(k * 100 * kMs, k <= 34 ? 3000 : 1000);
+    }
+    const std::vector<fs::path> folders = a.finish_windows(61, 1);
+    ASSERT_EQ(folders.size(), 1u);
+    std::string named;
+    for (const std::string& l : kind_lines(folders[0], "named")) {
+        if (l.find("Voltage") != std::string::npos) {
+            named += l + "|";
+        }
+    }
+    EXPECT_NE(named.find("O2 B2S1 Voltage"), std::string::npos) << named;
+    EXPECT_NE(named.find("O2 B1S3 Voltage"), std::string::npos) << named;
 }

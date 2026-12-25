@@ -1,0 +1,3 @@
+### Fixed
+
+- J2534: a vendor that leaves a read's count as asked under `ERR_TIMEOUT` or `ERR_BUFFER_OVERFLOW` no longer replays the previous read's message; a late read reply's dropped frames now mark the next frame as a loss; a long segmented write gets a deadline by its length; and a surrogate whose pipe fails stops taking requests at once.

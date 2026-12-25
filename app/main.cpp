@@ -16,6 +16,7 @@
 #include <QStyleHints>
 #include <QWindow>
 
+#include <memory>
 #include <utility>
 
 #ifdef Q_OS_ANDROID
@@ -27,6 +28,8 @@
 #include "bluetooth/bluetoothdevices.h"
 #include "bridge/bridgesingleton.h"
 #include "bridge/carryover.h"
+#include "operation/operationflow.h"
+#include "platform/sessionendguard.h"
 #include "recording/recording_frameset.h"
 #include "recording/recordingexport.h"
 #include "bluetooth/refusing_network.h"
@@ -82,6 +85,49 @@ static bool loadMainWindow(RefusingEngine& engine)
     return true;
 }
 
+// Barlow (bundled; Theme loads the same files) is the application's
+// font, since a Text takes no family from a window; if Regular fails
+// to load the platform's font stays, as in Theme.fontFamily
+static void useBarlow()
+{
+    bool barlow = false;
+    for (const char *file : {"Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "Barlow-Bold"}) {
+        const QString path = QStringLiteral(":/qt/qml/App/fonts/%1.ttf").arg(QLatin1String(file));
+        const bool loaded = QFontDatabase::addApplicationFont(path) >= 0;
+        if (QLatin1String(file) == QLatin1String("Barlow-Regular")) {
+            barlow = loaded;
+        }
+    }
+    if (barlow) {
+        QFont font = QGuiApplication::font();
+        font.setFamily(QStringLiteral("Barlow"));
+        QGuiApplication::setFont(font);
+    }
+}
+
+// trap: the guard holds the main window, so it must go before the engine
+static std::unique_ptr<SessionEndGuard> guardSessionEnd(
+    QGuiApplication& app, SessionBridge& bridge, RefusingEngine& engine)
+{
+    auto* operation = qobject_cast<OperationFlow*>(
+        bridge.property("operation").value<QObject*>());
+    if (operation == nullptr) {
+        bridge.logEvent(QStringLiteral(
+            "The session-end guard is off: the bridge has no operation flow"));
+    }
+    auto guard = std::make_unique<SessionEndGuard>(
+        [operation] { return operation != nullptr && operation->writing(); },
+        qobject_cast<QWindow*>(engine.rootObjects().constFirst()));
+    if (operation != nullptr) {
+        QObject::connect(operation, &OperationFlow::stateChanged, guard.get(),
+                         &SessionEndGuard::refresh);
+    }
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, guard.get(),
+                     &SessionEndGuard::commitData, Qt::DirectConnection);
+    app.installNativeEventFilter(guard.get());
+    return guard;
+}
+
 int main(int argc, char *argv[])
 {
     // Qt 6.12's incremental collector can crash sweeping a QVariantMap's JS
@@ -109,22 +155,7 @@ int main(int argc, char *argv[])
     // WindowTheme follows the look from then on
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
-    // Barlow (bundled; Theme loads the same files) is the application's
-    // font, since a Text takes no family from a window; if Regular fails
-    // to load the platform's font stays, as in Theme.fontFamily
-    bool barlow = false;
-    for (const char *file : {"Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "Barlow-Bold"}) {
-        const QString path = QStringLiteral(":/qt/qml/App/fonts/%1.ttf").arg(QLatin1String(file));
-        const bool loaded = QFontDatabase::addApplicationFont(path) >= 0;
-        if (QLatin1String(file) == QLatin1String("Barlow-Regular")) {
-            barlow = loaded;
-        }
-    }
-    if (barlow) {
-        QFont font = QGuiApplication::font();
-        font.setFamily(QStringLiteral("Barlow"));
-        QGuiApplication::setFont(font);
-    }
+    useBarlow();
 
     // HAVNE_SETTINGS_DIR puts this instance's preferences in an ini file
     // there, so a scripted run neither reads nor changes the user's (the
@@ -198,6 +229,7 @@ int main(int argc, char *argv[])
     for (const QString& line : std::as_const(storesMoved)) {
         bridge.logEvent(line);
     }
+    const auto sessionEnd = guardSessionEnd(app, bridge, engine);
     // On Linux the color scheme alone: never the window's frame
 #if defined(Q_OS_ANDROID) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (auto *window =

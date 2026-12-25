@@ -1,14 +1,82 @@
 [
   {
+    "file": "core/src/conversation_bind.cpp",
+    "line": "static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&",
+    "anchor": "key_module_accept",
+    "mutant": "static_cast<uint32_t>(c.value) < ECUIO_GUEST_BUFFER_BYTES &&",
+    "reason": "A key of exactly the buffer size only skips copying bytes that security_access key() rejects unread, since a declared key_bytes is at most ECUIO_PLUGIN_KEY_MAX, far below the buffer, so the attempt ends the same way."
+  },
+  {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t count = 0;",
+    "mutant": "uint32_t count = 1;",
+    "reason": "ecuio_journal_count writes count on every OK return, the only path that reads it"
+  },
+  {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t skipped = 0;",
+    "mutant": "uint32_t skipped = 1;",
+    "reason": "ecuio_journal_count writes skipped on every OK return, the only path that reads it"
+  },
+  {
     "file": "core/src/sim/sim_kline.h",
     "line": "return k.on;",
     "mutant": "return true;",
     "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
   },
   {
+    "file": "core/src/conversation_bind.cpp",
+    "line": "for (uint32_t k = 0; k < s.sub_count; ++k) {",
+    "mutant": "for (uint32_t k = 0; k <= s.sub_count; ++k) {",
+    "reason": "At sub_count 14 the extra read is subs[14], the first byte of flags inside the struct, and flags is ABI-zero and zero-filled by every builder, so it never equals ECUIO_SESSION_EXTENDED (0x03); below 14 it reads a zero-filled slot."
+  },
+  {
+    "file": "core/src/request/request_operation_codes.h",
+    "line": "return used < cap ? cap - used : 0;",
+    "mutant": "return used <= cap ? cap - used : 0;",
+    "reason": "at used == cap both forms return 0, and the branches agree everywhere else, so no input tells them apart"
+  },
+  {
     "file": "core/src/core_operation_flash.cpp",
     "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
+  },
+  {
+    "file": "core/src/conversation_bind.h",
+    "line": "int32_t key_module_session = 0;",
+    "mutant": "int32_t key_module_session = 1;",
+    "reason": "the member's default is never read: its only read is key_module_begin, and ops_for sets it to extended_if_declared(p) before it installs the key module's ops"
+  },
+  {
+    "file": "core/src/guest_abi.h",
+    "line": "\"a key module's ecuio_abi and ecuio_buffer keep their places in \"",
+    "mutant": "\"a key module's ecuio_abi and ecuio_buffer keep their places inQ\"",
+    "reason": "the text of a static_assert's message: the compiler prints it on a failure and nothing else reads it"
+  },
+  {
+    "file": "core/src/guest_abi.h",
+    "line": "\"ECUIO_GUEST_EXPORTS, so the bind calls both by one index\");",
+    "mutant": "\"ECUIO_GUEST_EXPORTS, so the bind calls both by one indeQ\");",
+    "reason": "the text of a static_assert's message: the compiler prints it on a failure and nothing else reads it"
+  },
+  {
+    "file": "core/src/guest_abi.h",
+    "line": "sizeof ECUIO_GUEST_KEY_EXPORTS[0] ==",
+    "mutant": "sizeof ECUIO_GUEST_KEY_EXPORTS[1] ==",
+    "reason": "every element of the array has the same size, so element 1 divides it as element 0 does; a static_assert, so no test sees it either way"
+  },
+  {
+    "file": "core/src/guest_abi.h",
+    "line": "\"an export added to the key ABI takes its place in the enum\");",
+    "mutant": "\"an export added to the key ABI takes its place in the enuQ\");",
+    "reason": "the text of a static_assert's message: the compiler prints it on a failure and nothing else reads it"
+  },
+  {
+    "file": "core/src/wasm_check.h",
+    "line": "while (all.at < all.end) {",
+    "anchor": "exports_name",
+    "mutant": "while (all.at <= all.end) {",
+    "reason": "at the end the cursor's first read sets bad, the take after it stays bad, and the check after that returns false, the same as leaving the loop"
   }
 ]

@@ -53,7 +53,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    second. A signal the ECU doesn't send is hidden, and a line under the list counts them. On a profile too
    large to ask whole, nothing is asked until you tick signals or place gauges.
 2. Tick a row to plot it; untick it to take it off. **Find a signal** narrows the list by name or unit,
-   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**).
+   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**). Where the car
+   says which bank and sensor an O2 reading belongs to, its row and gauges read "O2 B1S1 Voltage" in place of
+   "O2 S1 Voltage", and the search matches either.
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
@@ -185,10 +187,12 @@ To clear the codes:
 2. Press **Clear codes...**. Havne says what a clear erases and asks first; **Clear codes** goes ahead,
    **Cancel** sends nothing.
 3. Havne saves the report to the recordings folder, then clears. If the report can't be saved, nothing is
-   sent. The page then shows what the ECU reports after the clear.
+   sent. The page then shows what the ECU reports after the clear. A module asked on a functional ID (`0x7DF`, `18DBxxF1`) or on a request ID that isn't its reply ID's pair is never cleared: `havne-cli clear` leaves it out.
+
+**Clear codes...** stays off while a copy or write runs on a module.
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
-some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
+some driving completes them. `havne-cli enhanced-codes <uri>` ends with the modules that answered, the silent ones and the ones not reached, by address. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
 request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)). `havne-cli monitors <uri>` reads what a module's on-board monitors measured against their limits (Service 06): one line a test with its raw and scaled value, its limits and pass or fail, and the raw words with the unit-and-scaling ID where core has no source for the ID ([ADR-0084](../adr/exports.md)). It reads only, and the app has no screen for it yet.
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](../images/desktop-diagnostics.png)
@@ -244,7 +248,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   fingerprint, the publisher's name and the date; nothing of the car.
 - **Withdraw it** in Settings, Signals, under Plugins. `havne-cli plugins` prints the terms, gives, lists
   and withdraws consent ([cli.md, plugins](../reference/cli.md#plugins)); with no consent a `stream` or `log`
-  sends nothing, and the app and `havne-cli` share one consent file.
+  sends nothing, and the app and `havne-cli` share one consent file. A run's `--consent <fingerprint>` (all 64 digits) only names the version a script expects: it records nothing, so give consent first with `plugins consent --give`.
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
@@ -254,7 +258,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 ## Copy, flash and recover a module
 
 A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
-**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car.
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.

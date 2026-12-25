@@ -113,6 +113,7 @@
  ],
  "core/src/conversation_bind.cpp": [
   "ConversationSessionTest",
+  "ConversationKeyTest",
   "CoreConversationTest",
   "ConsentSessionTest",
   "SessionOperationTest",

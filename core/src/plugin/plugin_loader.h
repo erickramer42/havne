@@ -120,6 +120,7 @@ struct conversation {
     std::vector<uint8_t> code;
     uint8_t sha256[32] = {};
     uint32_t budget = ECUIO_PLUGIN_BUDGET_MAX;
+    bool key_module = false;
     std::vector<conversation_ecu> ecus;
     std::vector<ecuio_plugin_service_t> services;
     std::vector<ecuio_plugin_security_level_t> levels;
