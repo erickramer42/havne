@@ -88,15 +88,20 @@ read_result ov_read(HANDLE pipe, HANDLE event, void* buf, DWORD len,
                 *out_err = GetLastError();
                 res = RD_OS_ERROR;
             }
-        } else if (wr == WAIT_TIMEOUT) {
+        } else {
+            const DWORD wait_err = GetLastError();
             CancelIoEx(pipe, &ov);
             DWORD done = 0;
             GetOverlappedResult(pipe, &ov, &done, TRUE);
             *out_got = done;
-            res = RD_TIMEOUT;
-        } else {
-            *out_err = GetLastError();
-            res = RD_OS_ERROR;
+            if (done == len) {
+                res = RD_OK;
+            } else if (wr == WAIT_TIMEOUT) {
+                res = RD_TIMEOUT;
+            } else {
+                *out_err = wait_err;
+                res = RD_OS_ERROR;
+            }
         }
     } else {
         *out_err = GetLastError();
@@ -185,6 +190,7 @@ bool drain_pending(ecuio_j2534_sur_handle_t* h, uint32_t timeout_ms)
     switch (sur_drop_reply(read, h->pending_response_id, &stale, &scratch)) {
     case sur_reply::whole:
         if (stale.num_frames > 0) {
+            h->batch.loss_pending = true;
             SUR_LOG(h,
                     "drain_pending: dropped %u frame(s) from the late "
                     "reply to req_id=%u\n",
@@ -375,7 +381,7 @@ bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
     if (r == sur_reply::timeout) {
         h->pending_response_id = req.request_id;
     }
-    if (sur_reply_out_of_step(r)) {
+    if (sur_reply_out_of_step(r) || r == sur_reply::failed) {
         h->unresponsive = true;
     }
     log_refused_reply(h, req, *out_resp, r, read);
@@ -389,7 +395,7 @@ void fetch_vendor_text(ecuio_j2534_sur_handle_t* h, char* out)
 {
     out[0] = '\0';
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_GET_LAST_ERROR;
     ecuio_sur_response_t resp = {};
     if (!transact(h, req, &resp, h->transact_ms) ||

@@ -249,6 +249,54 @@ TEST(J2534SurrogateTest, HardErrorUntouchedCountDeliversNoFrames)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
+class StaleBatchTest : public ::testing::TestWithParam<const char*> {};
+
+TEST_P(StaleBatchTest, AnUntouchedCountReplaysNoEarlierMessage)
+{
+    EnvArm spec("ECUIO_FAKE_SPEC_READ_SEMANTICS", "1");
+    PageScope scope;
+    ASSERT_NE(scope.page, nullptr);
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+
+    const unsigned char first[8] = {0x41, 0x0C, 0x1F, 0x40, 0, 0, 0, 0};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, first, 8, 4242, 0),
+              ECUIO_OK);
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    ASSERT_EQ(ecuio_j2534_sur_read_msg(h, 0, &f, 50, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+
+    ASSERT_TRUE(fake_control::set(scope.page,
+                                  "ECUIO_FAKE_UNTOUCHED_COUNT_STATUS",
+                                  GetParam()));
+    for (int i = 0; i < 3; ++i) {
+        got = false;
+        (void)ecuio_j2534_sur_read_msg(h, 0, &f, 50, &got);
+        EXPECT_FALSE(got) << "read " << i << " replayed the earlier message";
+    }
+    ASSERT_TRUE(fake_control::set(scope.page,
+                                  "ECUIO_FAKE_UNTOUCHED_COUNT_STATUS",
+                                  nullptr));
+
+    const unsigned char next[8] = {0x41, 0x0D, 0x20, 0, 0, 0, 0, 0};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, next, 8, 4343, 0),
+              ECUIO_OK);
+    got = false;
+    ASSERT_EQ(ecuio_j2534_sur_read_msg(h, 0, &f, 50, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(memcmp(f.data, next, 8), 0);
+    EXPECT_EQ(f.timestamp, 4343u);
+
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
+INSTANTIATE_TEST_SUITE_P(J2534SurrogateTest, StaleBatchTest,
+                         ::testing::Values("0x09", "0x12"));
+
 TEST(J2534SurrogateTest, TheFakeFollowsTheSpecOnFiltersAndFlags)
 {
     EnvArm delay("ECUIO_FAKE_REPLY_DELAY_MS", "250");

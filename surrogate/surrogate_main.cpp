@@ -74,6 +74,23 @@ static PASSTHRU_MSG s_read_batch[kReadCallRoom];
 /* The messages a READ's reply carries after the response, as the wire
  * sends them (surrogate_protocol.h): a read ends at its first frame. */
 static ecuio_pt_rx_t s_read_frames[ECUIO_SUR_MAX_FRAMES_PER_READ];
+
+// trap: under TIMEOUT/BUFFER_OVERFLOW take only the messages the vendor wrote; a count left as asked replays the last read
+static unsigned long written_count(long call_rc, unsigned long reported)
+{
+    unsigned long num = ecuio_trusted_count(call_rc, reported);
+    if (call_rc == ECUIO_PT_STATUS_NOERROR) {
+        return num;
+    }
+    if (num > kReadCallRoom) {
+        num = kReadCallRoom;
+    }
+    unsigned long filled = 0;
+    while (filled < num && s_read_batch[filled].DataSize != 0) {
+        ++filled;
+    }
+    return filled;
+}
 /* A loss seen after a read's last frame: the next frame carries it */
 static bool s_lost_carry = false;
 
@@ -285,14 +302,7 @@ static int handle_op_read(unsigned long channel, uint32_t timeout_ms,
      * messages left in s_read_batch. Returns the messages taken. */
     const auto take = [&](long call_rc, unsigned long num,
                           unsigned long asked) -> unsigned long {
-        /* Trust the count only under the status allowlist
-           (ecuio_trusted_count). A vendor may leave pNumMsgs untouched
-           on error; the VX reports "status 7, written 1" on a failed
-           write. A dirty count is
-           doubly dangerous here: s_read_batch is static and never
-           cleared, so it would replay the PREVIOUS read's frames as
-           phantoms. */
-        num = ecuio_trusted_count(call_rc, num);
+        num = written_count(call_rc, num);
         /* More than the call asked (J2534-1 forbids it): the messages
          * past the count left the vendor's queue and are lost, so the
          * frame after this call's carries the loss */
@@ -348,16 +358,19 @@ static int handle_op_read(unsigned long channel, uint32_t timeout_ms,
      * out, since the worker makes one every slice between requests) */
     const auto call = [&](unsigned long* num, uint32_t wait_ms) -> long {
         const unsigned long asked = *num;
+        for (PASSTHRU_MSG& m : s_read_batch) {
+            m.DataSize = 0;
+        }
         const auto from = std::chrono::steady_clock::now();
         const long call_rc = g_read_msgs(g_channel, s_read_batch, num, wait_ms);
-        if (g_log_frames && ecuio_trusted_count(call_rc, *num) > 0) {
+        if (g_log_frames && written_count(call_rc, *num) > 0) {
             const long long us =
                 std::chrono::duration_cast<std::chrono::microseconds>(
                     std::chrono::steady_clock::now() - from)
                     .count();
             stage("OP_READ call: timeout %u ms, asked %lu, got %lu, "
                   "status %ld, held %lld.%03lld ms",
-                  wait_ms, asked, ecuio_trusted_count(call_rc, *num), call_rc,
+                  wait_ms, asked, written_count(call_rc, *num), call_rc,
                   us / 1000, us % 1000);
         }
         return call_rc;
