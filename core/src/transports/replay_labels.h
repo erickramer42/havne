@@ -15,9 +15,9 @@ namespace ecuio_replay_labels {
 
 struct named_line {
     uint64_t host_us = 0;
-    uint16_t id = 0;
     std::string key;
     std::string label;
+    uint16_t id = 0;
 };
 
 constexpr size_t kLinesMax = 4096;
