@@ -108,6 +108,7 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Signed Android releases (0030)
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
+- Updates: an opt-in check, provenance before any offer, no installer while unsigned (0093)
 
 ## [gates](gates.md)
 
