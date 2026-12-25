@@ -331,7 +331,8 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         return;
     }
     if (o->p->has_flash) {
-        flash_read_back_plan(o->f, s->conversation->operations);
+        flash_read_back_plan(o->f, s->conversation->operations,
+                             o->recover ? o->journal_base : 0);
     }
     if (o->recover) {
         e->chans[o->channel].part_written = false;

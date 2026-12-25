@@ -1,0 +1,3 @@
+### Changed
+
+- A run's clean codes result names the modules that answered, the silent ones and the ones not asked, by address, and `enhanced-codes` ends with the same three lists.

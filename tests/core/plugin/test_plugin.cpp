@@ -1,4 +1,5 @@
 
+#include "least_core.h"
 #include "test_plugin_support.h"
 
 TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
@@ -225,6 +226,21 @@ TEST(PluginTest, RequiresCoreGivesTheManifestsVersion)
     EXPECT_EQ(major, 9u);
     EXPECT_EQ(minor, 9u);
     EXPECT_EQ(patch, 9u);
+}
+
+TEST(PluginTest, ExampleSimDeclaresTheOldestCoreThatReadsIt)
+{
+    Folder f = example_folder();
+    Plugin p = load_folder(f);
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    uint16_t declared[3] = {};
+    ASSERT_EQ(ecuio_plugin_requires_core(p.get(), &declared[0], &declared[1],
+                                         &declared[2]),
+              ECUIO_OK);
+    const ecuio_least::version needs = ecuio_least::of_plugin(p.get());
+    EXPECT_EQ(std::to_string(declared[0]) + "." + std::to_string(declared[1]) +
+                  "." + std::to_string(declared[2]),
+              ecuio_least::text(needs));
 }
 
 TEST(PluginTest, TheAccessorsRefuseWhatTheyCantFill)
