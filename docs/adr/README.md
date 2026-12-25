@@ -74,13 +74,14 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 
 ## [exports](exports.md)
 
-How a recording is viewed, what leaves the program and what comes in: the viewer, scrubbed exports, PCAP, candump and CSV.
+How a recording or a copy is viewed, what leaves the program and what comes in: the viewer, calibration tables, scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
 - On-board monitor results, Service 06, read only (0084)
 - A survey of a car's diagnostic interface, read only (0087)
+- Calibration tables, read side (0089)
 
 ## [j2534](j2534.md)
 

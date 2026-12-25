@@ -98,7 +98,7 @@ The read side comes first. The write side follows behind the same gates as a fla
 
 ### Read side
 
-- A table definition format and a view of a dumped image, with a live cursor at the operating point.
+- A table definition format and a view of a dumped image, with a live cursor at the operating point, drawn only where the running calibration's CVN proves it is the image ([ADR-0089](adr/exports.md)).
 - Suggested table corrections from logged data.
 - Table usage maps showing where a drive spent its time.
 - Ready-made safety alerts for tuned vehicles.
