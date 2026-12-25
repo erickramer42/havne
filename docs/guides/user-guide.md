@@ -189,6 +189,8 @@ To clear the codes:
 3. Havne saves the report to the recordings folder, then clears. If the report can't be saved, nothing is
    sent. The page then shows what the ECU reports after the clear.
 
+**Clear codes...** stays off while a copy or write runs on a module.
+
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
 some driving completes them. `havne-cli enhanced-codes <uri>` ends with the modules that answered, the silent ones and the ones not reached, by address. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
 request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)). `havne-cli monitors <uri>` reads what a module's on-board monitors measured against their limits (Service 06): one line a test with its raw and scaled value, its limits and pass or fail, and the raw words with the unit-and-scaling ID where core has no source for the ID ([ADR-0084](../adr/exports.md)). It reads only, and the app has no screen for it yet.
