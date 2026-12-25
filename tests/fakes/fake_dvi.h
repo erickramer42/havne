@@ -40,6 +40,7 @@ struct knobs {
     bool atz_question = false;
     std::string dx_says;
     uint32_t also_answers = 0;
+    uint32_t frame_at_adc = 0;
     uint8_t pending_sid = 0;
     uint32_t pending_ms = 0;
     uint32_t mute_exits = 0;
@@ -507,6 +508,11 @@ private:
             break;
         }
         case DVI_ADC: {
+            const uint8_t heard[8] = {0x03, 0x41, 0x0D, 0x20,
+                                      0xAA, 0xAA, 0xAA, 0xAA};
+            if (k.frame_at_adc != 0) {
+                bus(k.frame_at_adc, heard, sizeof heard);
+            }
             const uint8_t mv[4] = {0x00, 0xFE, kVbattMv >> 8, kVbattMv & 0xFF};
             reply(reply_cmd(DVI_ADC), mv, sizeof mv);
             break;

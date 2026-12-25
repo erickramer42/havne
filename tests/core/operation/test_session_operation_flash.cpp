@@ -72,7 +72,7 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
         << "ready: nothing written yet";
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_STREQ(v.words, "");
+    EXPECT_STREQ(v.words, "codes the run caused: none; read 7E8");
     EXPECT_EQ(v.sectors_done, 2u);
     EXPECT_EQ(v.bytes_done, 2u * kSector);
     EXPECT_EQ(v.checks & kRan, kRan)

@@ -6,6 +6,12 @@
     "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
   },
   {
+    "file": "core/src/request/request_operation_codes.h",
+    "line": "return used < cap ? cap - used : 0;",
+    "mutant": "return used <= cap ? cap - used : 0;",
+    "reason": "at used == cap both forms return 0, and the branches agree everywhere else, so no input tells them apart"
+  },
+  {
     "file": "core/src/core_operation_flash.cpp",
     "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",

@@ -72,6 +72,31 @@ TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
         << "the filter never followed the pick";
 }
 
+TEST_F(Elm327ModulesTest, AResetAnsweringAHeaderSwitchGetsItsSetupAgain)
+{
+    ThreeModules modules;
+    Session s;
+    ASSERT_EQ(s.create(uri(kThreeModules)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const uint16_t picks[2] = {ECUIO_UDS_GENERIC_SIG_ID_BASE + 1,
+                               ECUIO_UDS_GENERIC_SIG_ID_BASE + 2};
+    ASSERT_EQ(ecuio_session_set_focus(s.s, picks, 2), ECUIO_OK);
+    s.start();
+    ASSERT_TRUE(states_reach(s.s, {0, 0, 0}));
+    ASSERT_TRUE(wait_for([] { return fake_count("ATSH7B") >= 4; }, 5000))
+        << "the two modules' headers switch";
+    const auto resets = [] {
+        return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.resets; });
+    };
+    const uint32_t before = resets();
+    set_knobs([](fake_elm327::knobs& k) { k.reset_on = "ATSH7B"; });
+    EXPECT_TRUE(wait_for([&] { return resets() > before; }, 5000))
+        << "a reset in a header's answer left the adapter unset up";
+    uint32_t episodes = 99;
+    EXPECT_TRUE(wait_for([&] { return s.state(&episodes) == ECUIO_OK; }, 5000));
+    EXPECT_EQ(episodes, 0u) << "not a hard failure";
+}
+
 TEST_F(Elm327ModulesTest, AnUndeclaredAnswererJoinsTheTable)
 {
     ThreeModules modules;

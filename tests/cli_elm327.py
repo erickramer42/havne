@@ -1,5 +1,6 @@
 import json
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -292,6 +293,47 @@ def gateway(cli):
     expect(len(end) == 1 and end[0]["reason"] == "seconds", "end: %r" % end)
 
 
+def pty_port(cli):
+    if os.name == "nt":
+        print("a pty needs Linux or macOS: skipped")
+        return SKIP
+    p = subprocess.Popen(
+        [cli, "sim", "mock://emu?values=canned", "--elm327", "pty",
+         "--seconds", "20"], stdout=subprocess.PIPE, text=True)
+    try:
+        path = None
+        for line in p.stdout:
+            j = json.loads(line)
+            if j["type"] == "elm327":
+                path = j["listen"]
+                break
+        expect(path is not None and path.startswith("/dev/"), "listen %r" % path)
+        fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+
+        def send(cmd):
+            os.write(fd, cmd.encode() + b"\r")
+            buf = b""
+            end = time.monotonic() + 5
+            while not buf.endswith(b">") and time.monotonic() < end:
+                if select.select([fd], [], [], 0.2)[0]:
+                    buf += os.read(fd, 4096)
+            return buf.decode()
+
+        try:
+            out = send("ATZ")
+            expect(out == "ATZ\r\r\rELM327 v1.4b\r\r>", "the banner: %r" % out)
+            expect(send("AT E0") == "AT E0\rOK\r\r>", "echo off")
+            expect(send("ATL0") == "OK\r\r>", "linefeeds off")
+            expect(send("ATSP6") == "OK\r\r>", "protocol")
+            out = send("010C")
+            expect(out == "41 0C 1F 40\r\r>", "the canned 2000 rpm: %r" % out)
+        finally:
+            os.close(fd)
+    finally:
+        p.terminate()
+        p.wait(timeout=30)
+
+
 def python_obd(cli):
     try:
         import obd  # noqa: F401
@@ -338,6 +380,26 @@ def codes_silent(cli):
            "no response: %r" % by_rx["0x7E9"])
     expect(end[0]["read"] == 1 and end[0]["no_response"] == 1 and
            end[0]["not_reached"] == 0, "end: %r" % end)
+    expect(end[0]["read_ids"] == ["0x7E8"] and
+           end[0]["no_response_ids"] == ["0x7E9"] and
+           end[0]["not_reached_ids"] == [], "end ids: %r" % end)
+
+
+def codes_many(cli):
+    ids = ["0x7E%X" % n for n in range(8, 14)]
+    emu = Emulator(cli, "mock://emu?modules=2")
+    try:
+        lines, _ = cli_rows(cli, ["enhanced-codes",
+                                  uri_of(emu, "?profile=uds-generic&did=" +
+                                         ",".join(i[2:] + ":D101"
+                                                  for i in ids)),
+                                  "--timeout", "2"], 0, timeout=240)
+    finally:
+        emu.end()
+    end = [l for l in lines if l["type"] == "enhanced_codes_end"][0]
+    named = end["read_ids"] + end["no_response_ids"] + end["not_reached_ids"]
+    expect(end["modules"] == 6 and sorted(named) == sorted(ids),
+           "every module past the fourth named by address: %r" % end)
 
 
 def slow_adapter(cli):
@@ -463,9 +525,10 @@ def main():
     spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
     modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
              "modules": modules, "gateway": gateway, "journal-note": journal_note,
-             "codes-silent": codes_silent, "slow-adapter": slow_adapter,
+             "codes-silent": codes_silent, "codes-many": codes_many, "slow-adapter": slow_adapter,
              "interrupt": interrupt,
-             "clear-keeps": clear_keeps, "python-obd": python_obd, "log": log}
+             "clear-keeps": clear_keeps, "python-obd": python_obd, "log": log,
+             "pty": pty_port}
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)
     modes["car"] = lambda: car(cli, package)
