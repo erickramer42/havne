@@ -122,16 +122,20 @@ bool placings_under_lock(ecuio_session* s, char* car, size_t cap,
         ecuio_operation::vin_state::in) {
         return false;
     }
-    for (size_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
-        for (const ecuio_recovery_slot& slot : s->recovery[c]) {
-            if (slot.key.empty() && slot.past_floor.utc != 0 &&
-                !slot.run_folder.empty()) {
-                out.push_back(placing{
-                    slot.run_folder, s->module_rx.at(c), slot.past_floor,
-                    slot.claimed.utc == slot.past_floor.utc
-                        ? slot.claimed.recoveries
-                        : slot.past_floor.recoveries});
+    for (size_t c = 0; c < ECUIO_MAX_CHANNELS && c < s->module_rx.size(); ++c) {
+        try {
+            for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+                if (slot.key.empty() && slot.past_floor.utc != 0 &&
+                    !slot.run_folder.empty()) {
+                    out.push_back(placing{
+                        slot.run_folder, s->module_rx[c], slot.past_floor,
+                        slot.claimed.utc == slot.past_floor.utc
+                            ? slot.claimed.recoveries
+                            : slot.past_floor.recoveries});
+                }
             }
+            // NOLINTNEXTLINE(bugprone-empty-catch): the channel stays unplaced
+        } catch (const std::exception&) {
         }
     }
     return true;

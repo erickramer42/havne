@@ -192,6 +192,26 @@ CASE_ROW(close_after, a_flash_closed_mid_write_places_its_journal_by_the_vin, b)
               std::string::npos);
 }
 
+CASE_ROW(close_after, a_channel_that_cant_be_placed_leaves_the_others_placed, b)
+{
+    constexpr char kCar[] = "ZZZFAKE11M0000001";
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return !q.empty() && q[0] == 0x36; }, true));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCar));
+    ecuio_conversations_end(b.s, b.e.get());
+    const size_t past = b.s->module_rx.size();
+    ASSERT_LT(past, size_t{ECUIO_MAX_CHANNELS});
+    ecuio_recovery_slot& slot = b.s->recovery[past].emplace_back();
+    slot.past_floor.utc = 1;
+    slot.run_folder = "no-such-folder";
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_NE(journal_file(b, kCar).find("\"state\": \"writing\""),
+              std::string::npos);
+}
+
 CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
 {
     const auto written = [](const Bench& b) {
