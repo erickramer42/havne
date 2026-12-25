@@ -25,6 +25,7 @@ The clients over the C ABI: the command-line client, the plugin framework, Pytho
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
+- Python as a library for security research tools (0086)
 
 ## [conditions](conditions.md)
 
@@ -73,6 +74,7 @@ How a recording is viewed, what leaves the program and what comes in: the viewer
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
 - On-board monitor results, Service 06, read only (0084)
+- A survey of a car's diagnostic interface, read only (0087)
 
 ## [j2534](j2534.md)
 
