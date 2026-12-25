@@ -141,7 +141,10 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
     EXPECT_EQ(keys_of(nine.file.get()).size(), 9u);
     EXPECT_EQ(sentences(nine.file.get()),
               (Words{"8: 'C c9' (Ninth) is left out: it sits 9 computed "
-                     "signals deep: a chain goes 8 deep at most"}));
+                     "signals deep: a chain goes 8 deep at most, through "
+                     "'C c9', which reads 'C c8', which reads 'C c7', which "
+                     "reads 'C c6', which reads 'C c5', which reads 'C c4', "
+                     "which reads 'C c3', wh..."}));
 
     File aged =
         load(doc("Aged", num("n", "D100") + "," +
