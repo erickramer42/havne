@@ -260,7 +260,13 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     with[1] = named("e", "E", "x + 1");
     EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(c.detail, load_words(file_of(2, with, head)));
-    EXPECT_NE(c.detail.find("that puts 'Boost' 9 computed signals deep"),
+    const std::string through =
+        "'" + std::string(map->name) +
+        "', which reads 'N e5', which reads 'N e4', which reads 'N e3', "
+        "which reads 'N e2', which reads 'N e1', which reads 'E'";
+    EXPECT_NE(c.detail.find("that puts 'Boost' 9 computed signals deep: a "
+                            "chain goes 8 deep at most, through " +
+                            through + ", which reads 'X'"),
               std::string::npos)
         << c.detail;
 
@@ -273,8 +279,9 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     EXPECT_EQ(ecuio_signal_file_expr_leaves(f.get(), &over_boost, ids, 8, &count),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the program reads 'Boost', which sits 8 computed signals deep: "
-              "that puts the program 9 deep, and a chain goes 8 deep at most");
+              "the program reads 'Boost', which reads " + through +
+                  " (8 computed signals deep): that puts the program 9 "
+                  "deep, and a chain goes 8 deep at most");
     c = check(f.get(), nullptr, "obd2.boost + 1");
     EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_NE(c.detail.find("which isn't one of obd2's keys"),

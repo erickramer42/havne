@@ -359,7 +359,7 @@ CASE_ROW(close_after,
     }
 }
 
-CASE_ROW(close_after, a_recovery_with_nothing_left_closed_late_keeps_done,
+CASE_ROW(close_after, a_whole_journals_recovery_closed_late_keeps_done,
          no_fixture)
 {
     Flash f = sim_flash();
@@ -403,7 +403,9 @@ CASE_ROW(close_after, a_recovery_with_nothing_left_closed_late_keeps_done,
                             : q == Bytes{0x31, 0x01, 0xFF, 0x02};
         };
         ASSERT_TRUE(until_out(b, stop, false));
-        ASSERT_EQ(count_routine(b, 0xFF00), 0u) << "nothing left to write";
+        ASSERT_EQ(count_routine(b, 0xFF00), 2u)
+            << "a journal naming every sector written ended at a failed "
+               "check: every one is written again";
         ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
         const ecuio_operation_state_t v = b.state();
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
