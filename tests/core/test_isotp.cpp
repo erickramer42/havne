@@ -1,10 +1,13 @@
 
 #include "isotp.h"
+#include "module_pair.h"
+#include "session.h"
 
 #include <gtest/gtest.h>
 
 #include <cstring>
 #include <initializer_list>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -221,5 +224,20 @@ TEST(IsoTpTest, TheSenderRefusesWhatItCantCarryAndKeepsItsPaceAndWaitCount)
     ASSERT_EQ(isotp_tx_next(t, 0, &f), isotp_tx_step::frame);
     EXPECT_EQ(isotp_tx_flow(t, can(0x7E0, {0x31, 0, 0}), 0),
               isotp_flow_result::wait);
+}
+
+TEST(IsoTpTest, ModuleIndexAtTheEdgeOfTheListsIsRefused)
+{
+    const auto s = std::make_unique<ecuio_session>();
+    s->module_rx = {0x7E8u};
+    s->module_tx = {0x7E0u, 0x7E1u};
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 0), ECUIO_OK);
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 1), ECUIO_ERR_INVALID_ARGUMENT)
+        << "index equal to the reply list's size";
+    s->module_rx = {0x7E8u, 0x7E9u};
+    s->module_tx = {0x7E0u};
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 1), ECUIO_ERR_INVALID_ARGUMENT)
+        << "index equal to the request list's size";
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 2), ECUIO_ERR_INVALID_ARGUMENT);
 }
 } // namespace
