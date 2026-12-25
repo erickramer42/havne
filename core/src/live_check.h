@@ -44,7 +44,11 @@ struct ecuio_live_check {
     make(const ecuio_check_options_t& options, bool isotp,
          ecuio_check::sleep_list sleeps, uint64_t min_sweep_us);
 
-    void clear() { finding_count = 0; }
+    void clear()
+    {
+        finding_count = 0;
+        change_count = 0;
+    }
 
     void frame(const ecuio_frame_t& f, uint64_t slept_us);
 

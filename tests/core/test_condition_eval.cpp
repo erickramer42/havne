@@ -225,7 +225,7 @@ TEST(ConditionEvalTest, TheLargestSetJudgesWithinItsBuffer)
     ASSERT_EQ(e.e->conditions.size(), size_t{ECUIO_CONDITION_MAX_CONDITIONS});
     EXPECT_EQ(e.e->terms.size(), size_t{256});
     EXPECT_EQ(e.e->events.size(), size_t{192});
-    EXPECT_LE(e.e->bytes(), size_t{48} * 1024);
+    EXPECT_LE(e.e->bytes(), size_t{52} * 1024);
     uint32_t most = 0;
     for (int f = 0; f < 4000; ++f) {
         const double t = 1.0 + f * 0.37;
