@@ -30,6 +30,36 @@ TEST(CoreTest, ReplayFaultsStallThePace)
     ecuio_session_destroy(session);
 }
 
+TEST(CoreTest, ReplayLoopDroppingEveryRowStillCloses)
+{
+    for (const char* q :
+         {"?loop=1&faults=drop:100", "?loop=1&faults=overflow:100"}) {
+        SCOPED_TRACE(q);
+        TempRecording rec(paced_rows(3, 10000));
+        ReplayCapture capture;
+        ecuio_session_t* session = start_replay(rec.uri(q), &capture);
+        ASSERT_NE(session, nullptr);
+        ecuio_replay_faults_t counts{};
+        EXPECT_TRUE(wait_for(
+            [&] {
+                return ecuio_session_get_replay_faults(session, &counts) ==
+                           ECUIO_OK &&
+                       counts.frames > 3;
+            },
+            5000))
+            << "a second pass began";
+        const auto t0 = std::chrono::steady_clock::now();
+        ecuio_session_close(session);
+        const auto spent =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0)
+                .count();
+        EXPECT_LT(spent, 1000) << "close stops a worker that sends nothing";
+        EXPECT_EQ(capture.count(), 0u);
+        ecuio_session_destroy(session);
+    }
+}
+
 TEST(CoreTest, ReplayJudgesItsPathAndQuery)
 {
     {
