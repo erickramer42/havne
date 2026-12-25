@@ -320,6 +320,19 @@ bool apply_faults(ecuio_replay_transport* t, uint32_t* draws,
     return true;
 }
 
+bool wait_until_due(ecuio_replay_transport* t,
+                    std::chrono::steady_clock::time_point start,
+                    uint64_t now_us)
+{
+    std::unique_lock<std::mutex> lock(t->mutex);
+    if (t->speed_milli != 0) {
+        const auto due = start + std::chrono::microseconds(
+                                     now_us * 1000 / t->speed_milli);
+        t->wake.wait_until(lock, due, [t] { return t->stop; });
+    }
+    return !t->stop;
+}
+
 /* Sends the file's frames, paced by their session time over the speed;
  * on loop=1 again from the top, its stamps carried on past the last */
 void replay_worker(ecuio_replay_transport* t)
@@ -376,18 +389,9 @@ void replay_worker(ecuio_replay_transport* t)
                 apply_faults(t, &draws, &stalled_us, &overflow_pending);
             const uint64_t now_us = base_us + pass_us + stalled_us;
             frame->timestamp_us = now_us;
-            {
-                std::unique_lock<std::mutex> lock(t->mutex);
-                if (t->speed_milli != 0) {
-                    const auto due =
-                        start + std::chrono::microseconds(now_us * 1000 /
-                                                          t->speed_milli);
-                    t->wake.wait_until(lock, due, [t] { return t->stop; });
-                }
-                if (t->stop) {
-                    std::fclose(f);
-                    return;
-                }
+            if (!wait_until_due(t, start, now_us)) {
+                std::fclose(f);
+                return;
             }
             apply_named_due(s, t->named, &next_named, cur.host_us);
             if (sent) {
