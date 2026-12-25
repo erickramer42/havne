@@ -333,6 +333,14 @@ TEST(SocketCanTest, StatesAndModesHaveIpLinksNames)
     EXPECT_STREQ(ecuio_can_mode_name(0x0A), "") << "two bits";
 }
 
+TEST(SocketCanTest, AProbeFrameFollowsOnlyAnEchoWithNoErrorFrame)
+{
+    EXPECT_TRUE(socketcan_probe_goes_on(true, false));
+    EXPECT_FALSE(socketcan_probe_goes_on(false, false)) << "never echoed";
+    EXPECT_FALSE(socketcan_probe_goes_on(true, true)) << "an error frame";
+    EXPECT_FALSE(socketcan_probe_goes_on(false, true));
+}
+
 TEST(SocketCanTest, AnEchoThenAReplyOrQuietProvesTheRateAndAnErrorHalts)
 {
     constexpr int64_t quiet = SOCKETCAN_PROOF_QUIET_US;

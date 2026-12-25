@@ -137,8 +137,18 @@ elm327_io drain(transport* t, uint32_t timeout_ms)
         }
         wait = 0;
     }
+    const bool banner_cut_short =
+        t->reader.len > 0 &&
+        elm327_classify(t->reader, t->ext29, nullptr) == elm327_line::reset;
+    reset = reset || banner_cut_short;
     t->reader = elm327_reader{};
     return reset ? elm327_io::reset : elm327_io::prompt;
+}
+
+void note_overflow(transport* t)
+{
+    t->overflow_pending = true;
+    elm327_log_write(t->log, "BUFFER FULL: frames were lost");
 }
 
 setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
