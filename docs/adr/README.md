@@ -108,6 +108,11 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Signed Android releases (0030)
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
+
+## [gates](gates.md)
+
+What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer, the docs map and the fast lane.
+
 - A changed-line mutation gate on safety pull requests (0073)
 - A change updates its docs or CI refuses it (0075)
 - A fast required lane and sharded long jobs (0076)
