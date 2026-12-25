@@ -334,7 +334,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         bool saved = false;
         QObject::connect(
             bridge.conditionModel(), &QAbstractItemModel::dataChanged,
-            [&](const QModelIndex& at, const QModelIndex&,
+            [&](const QModelIndex&, const QModelIndex&,
                 const QList<int>& roles) {
                 if (!roles.contains(ConditionModel::UnitRole)) {
                     return;
