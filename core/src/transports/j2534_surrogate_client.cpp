@@ -36,6 +36,7 @@
 using ecuio_sur_client::child_exited;
 using ecuio_sur_client::child_kill;
 using ecuio_sur_client::fetch_vendor_text;
+using ecuio_sur_client::take_request_id;
 using ecuio_sur_client::transact;
 
 namespace {
@@ -542,7 +543,7 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     }
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_OPEN;
     req.u.open.fingerprint = ECUIO_SUR_FINGERPRINT;
     ecuio_sur_response_t resp = {};

@@ -158,7 +158,7 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
  * functional one; UINT32_MAX for none */
 inline uint32_t check_engine_of(const ecuio_request_engine* e, uint32_t target)
 {
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    const uint32_t m = ecuio_engine_clear_rpm_module(e);
     return m < e->chan_count && m != target && !e->chans[m].functional &&
                    ecuio_engine_module_hears(e->chans[m])
                ? m
@@ -223,6 +223,9 @@ inline uint32_t checks_of(const session_run& o)
     return o.start_checks | o.codes_checks |
            (o.k.has_rpm ? ECUIO_OPERATION_CHECK_RPM : 0u) |
            (o.k.has_kmh ? ECUIO_OPERATION_CHECK_KMH : 0u) |
+           (o.k.at == check_stage::done && !o.k.has_rpm
+                ? ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED
+                : 0u) |
            (o.k.moving_seen ? ECUIO_OPERATION_CHECK_MOVING : 0u) |
            (v.has ? ECUIO_OPERATION_CHECK_VOLTS : 0u) |
            (v.from_ecu ? ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU : 0u) |
@@ -237,8 +240,7 @@ inline uint32_t checks_of(const session_run& o)
            (o.f.verified ? ECUIO_OPERATION_CHECK_READ_BACK : 0u) |
            (o.f.erased ? ECUIO_OPERATION_CHECK_ERASED : 0u) |
            (o.f.wrote ? ECUIO_OPERATION_CHECK_WROTE : 0u) |
-           ((o.restore || o.current_expect.on) &&
-                    o.identity_judged &&
+           ((o.restore || o.current_expect.on) && o.identity_judged &&
                     o.verdict == identity::unchecked
                 ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                 : 0u);

@@ -155,6 +155,7 @@ ecuio_status_t make_part(ecuio_plugin& p)
                 part->code = c.code;
                 std::memcpy(part->sha256, c.sha256, sizeof part->sha256);
                 part->budget = c.budget;
+                part->key_module = c.key_module;
                 for (const ecuio_plugin_loader::conversation_ecu& e : c.ecus) {
                     part->ecus.push_back({e.id, e.rx, e.tx});
                 }
