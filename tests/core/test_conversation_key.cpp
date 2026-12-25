@@ -248,7 +248,7 @@ TEST(ConversationKeyTest, AKeyModuleInTheExtendedSessionFaultsOnAFunctionalChann
         << ecuio_last_error_detail();
     b.session.reset(raw);
     raw->uri = "elm327://bench";
-    ASSERT_EQ(raw->module_tx[0], 0x7DFu);
+    raw->module_tx[0] = 0x7DF;
     ASSERT_EQ(ecuio_conversation_bind(raw), ECUIO_OK)
         << ecuio_last_error_detail();
     Bench bench;

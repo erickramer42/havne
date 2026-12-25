@@ -387,9 +387,9 @@ and sends the key it answers (`27` and the level plus one) once, inside the leve
 the end. A refused key counts as a failed attempt, and no seed is asked for that level until its `delay_ms` has run
 (the store keeps the count between sessions). A key longer than one request carries is refused before any seed (an
 ELM327 sends one 7-byte frame, so 5 key bytes at most: `level 03's key of 16 bytes doesn't fit one request on this
-adapter (7 bytes)`). A lost session locks every level again. A plugin that only computes a key can ship a key module:
-it imports nothing and exports `ecuio_abi` (answering 2), `ecuio_buffer` and `key(level, seed_len)`, which writes the
-key at the buffer and answers its length, the level's `key_bytes`; a trap, a spent budget or a key of another length ends the module's conversation: no key is sent, and every later unlock in the session is refused. A key module whose manifest declares `10 03` needs a physical channel: on a functional one it faults at the start.
+adapter (7 bytes)`). A lost session locks every level again. A key module (no import; `ecuio_abi` answering 2,
+`ecuio_buffer`, `key(level, seed_len)`) writes the key at the buffer and answers its length, the level's `key_bytes`.
+A trap, a spent budget or another length ends the module's conversation: no key is sent, later unlocks are refused.
 
 ### Build example-conversation
 
