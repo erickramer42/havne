@@ -62,7 +62,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/recording/test_recording_frames.cpp core/test_candump_import.cpp core/test_export.cpp
     core/test_export_csv.cpp core/test_export_folder.cpp core/test_export_range.cpp
     core/test_export_frames.cpp core/test_export_cancel.cpp core/test_scrub_mask.cpp
-    core/test_export_mask.cpp core/test_export_vin_messages.cpp
+    core/test_export_mask.cpp core/test_export_vin_messages.cpp core/test_export_asc.cpp
     core/recording/test_recording_keys.cpp
     core/test_sha256.cpp core/test_queue.cpp core/test_health.cpp core/test_health_recording.cpp
     core/test_health_baseline.cpp core/test_csv_import.cpp core/test_csv_import_recording.cpp
