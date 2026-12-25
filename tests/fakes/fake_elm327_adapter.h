@@ -448,6 +448,11 @@ private:
         ++commands;
     }
 
+    static bool starts(const char* cmd, const char* prefix)
+    {
+        return prefix != nullptr && strncmp(cmd, prefix, strlen(prefix)) == 0;
+    }
+
     void run(int64_t now)
     {
         char cmd[64];
@@ -469,6 +474,18 @@ private:
             return;
         }
         record(cmd);
+        if (starts(cmd, k.reset_on)) {
+            k.reset_on = nullptr;
+            spontaneous_reset(now);
+            return;
+        }
+        if (starts(cmd, k.chatter_on)) {
+            k.chatter_on = nullptr;
+            for (int64_t i = 1; i <= 150; ++i) {
+                text_line("SEARCHING...", now + i * 20000);
+            }
+            return;
+        }
         if (k.stopped_once != nullptr && strcmp(cmd, k.stopped_once) == 0) {
             k.stopped_once = nullptr;
             reply("STOPPED", now);
@@ -917,6 +934,10 @@ private:
             settings_defaults();
             end_line(end);
             text_line(k.version, end);
+        }
+        if (starts(cmd, k.buffer_full_on)) {
+            k.buffer_full_on = nullptr;
+            text_line("BUFFER FULL", end);
         }
         end_line(end);
         if (!k.no_prompt) {

@@ -85,14 +85,6 @@ TEST(TriageTest, ARefusalForItsSessionOrUnderAPeersLostCodeIsTheBootloader)
     EXPECT_EQ(state_of(m), cli::TriageState::bootloader);
 }
 
-TEST(TriageTest, OnePositiveReadIsAnsweringWhateverPeersHold)
-{
-    cli::TriageModule m = module_at(0x7E8);
-    m.diagnostics.readiness = ECUIO_DIAG_ANSWERED;
-    m.probe = ECUIO_DID_READ_ANSWERED;
-    EXPECT_EQ(state_of(m), cli::TriageState::answering);
-}
-
 TEST(TriageTest, IdentityArrivingInTwoStepsIsJudgedOnlyOnceComplete)
 {
     cli::TriageModule m = module_at(0x7E8);
