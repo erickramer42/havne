@@ -277,7 +277,7 @@ rotating module slots, and merging by name (names repeat across modules) were re
 
 **Why:** Height is what the bars take; a rule on it gives the landscape phone its height back without a platform test, and a desktop window made short gets the same drawer. The tab bar stays for an upright phone, where a thumb reaches the bottom edge.
 
-## ADR-0088: Connecting without hunting: grouped adapters and a reconnect on open
+## ADR-0097: Connecting without hunting: grouped adapters and a reconnect on open
 
 **Status:** Accepted.
 
