@@ -771,7 +771,7 @@ inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
     }
     const size_t n = (std::min)(s->module_rx.size(),
                                 static_cast<size_t>(ECUIO_MAX_CHANNELS));
-    const auto group = [&o, n](size_t m) {
+    const auto group = [&o](size_t m) {
         const module_codes& d = o.cmods[m];
         return d.before_read ? (d.after_read ? 0u : 1u)
                              : (d.before_silent ? 2u : 3u);
