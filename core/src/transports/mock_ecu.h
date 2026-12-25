@@ -15,6 +15,7 @@
 
 #include "ecuio/signals.h"
 #include "mock_drive_cycle.h"
+#include "mock_monitors.h"
 #include "request/request_engine.h"
 
 #include <cstdint>
@@ -295,15 +296,18 @@ inline void ecuio_mock_ecu_read(ecuio_request_engine* e, ecuio_mock_ecu* ecu,
                           ? ECUIO_MOCK_REPLY_MAX
                           : ECUIO_MOCK_DID_REPLY_MAX];
         const bool talk = r == ECUIO_ENGINE_ONCE && ch.talk.out;
+        const bool monitors = talk && ch.talk.pdu[0] == 0x06;
         const uint32_t n =
-            talk ? ecuio_mock_did_reply(ch.talk.pdu, ch.talk.len, reply)
-                 : ecuio_mock_ecu_reply(ecu, ecuio_engine_request_of(e, 0, r),
-                                        reply);
+            monitors ? ecuio_mock_monitor_reply(ch.talk.pdu, ch.talk.len, reply)
+            : talk ? ecuio_mock_did_reply(ch.talk.pdu, ch.talk.len, reply)
+                   : ecuio_mock_ecu_reply(ecu, ecuio_engine_request_of(e, 0, r),
+                                          reply);
         ecuio_engine_sent(e, 0, r, true, *now_us);
         if (n > 0) {
-            (void)ecuio_engine_on_frame(e, 0, reply, static_cast<uint16_t>(n),
-                                        *now_us, nullptr);
-            on_reply(reply, n);
+            const uint32_t held = n < sizeof reply ? n : sizeof reply;
+            (void)ecuio_engine_on_frame(
+                e, 0, reply, static_cast<uint16_t>(held), *now_us, nullptr);
+            on_reply(reply, held);
         } else {
             *now_us += ECUIO_ENGINE_WAIT_US;
         }

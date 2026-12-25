@@ -3,6 +3,7 @@ import json
 import os
 import re
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -538,8 +539,39 @@ class BusSim:
         self.p.wait(timeout=10)
 
 
+class KeepAlives:
+    """The 3E 80 frames on a vcan interface, counted from a raw socket"""
+
+    def __init__(self, iface):
+        self.count = 0
+        self.sock = socket.socket(socket.AF_CAN, socket.SOCK_RAW,
+                                  socket.CAN_RAW)
+        self.sock.bind((iface,))
+        self.sock.settimeout(0.2)
+        self.stop = False
+        self.thread = threading.Thread(target=self.read, daemon=True)
+        self.thread.start()
+
+    def read(self):
+        while not self.stop:
+            try:
+                frame = self.sock.recv(16)
+            except socket.timeout:
+                continue
+            if len(frame) == 16 and frame[4] >= 3 \
+                    and frame[8:11] == b"\x02\x3e\x80":
+                self.count += 1
+
+    def end(self):
+        self.stop = True
+        self.thread.join()
+        self.sock.close()
+        return self.count
+
+
 def held_run(cli, package, iface, d, out):
     sim = BusSim(cli, HELD_SIM, iface)
+    keeps = KeepAlives(iface)
     try:
         uri = (f"socketcan://{iface}?profile=plugin.talker.base"
                "&identify=0&diagnose=0")
@@ -547,33 +579,26 @@ def held_run(cli, package, iface, d, out):
                                              out))
     finally:
         sim.end()
-    return code, of_type(rows_of(text), "dump"), err, sim.stats
+        sent = keeps.end()
+    return code, of_type(rows_of(text), "dump"), err, sim.stats, sent
 
 
-def held_case(cli, long_read, bare, d):
+def held_case(cli, long_read, d):
     """A programming session over an upload whose blocks wait 6 s each
-    now and then, past the module's S3: kept by the 3E 80 alone, and
-    lost without it"""
+    now and then, past the module's S3: S3 stands still behind each 78,
+    so the read saves whole, and the CLI still sends its 3E 80"""
     iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
     if not os.path.exists(f"/sys/class/net/{iface}"):
         if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
             return f"no {iface}"
         print(f"skipped: no {iface}")
         sys.exit(77)
-    code, dumps, err, stats = held_run(cli, long_read, iface, d, "held")
+    code, dumps, err, stats, keeps = held_run(cli, long_read, iface, d, "held")
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
-            or dumps[0].get("bytes") != 16384 or stats.get("pending", 0) < 2:
-        return f"held: exit {code} {dumps!r} {stats!r} {err!r}"
-    why = read_back(cli, dumps[0]["path"])
-    if why:
-        return why
-    code, dumps, err, stats = held_run(cli, bare, iface, d, "bare")
-    folder = os.path.join(d, "bare")
-    left = os.listdir(folder) if os.path.isdir(folder) else []
-    if code != 4 or len(dumps) != 1 or dumps[0].get("end") == "saved" \
-            or left:
-        return f"bare: exit {code} {dumps!r} {left!r} {stats!r} {err!r}"
-    return None
+            or dumps[0].get("bytes") != 16384 or stats.get("pending", 0) < 2 \
+            or keeps < 1:
+        return f"held: exit {code} {dumps!r} {stats!r} {keeps} {err!r}"
+    return read_back(cli, dumps[0]["path"])
 
 
 def sim_code(n):
@@ -702,7 +727,7 @@ def fixtures(writer, d, held=False):
     plain = os.path.join(d, "plain.json")
     kernel = os.path.join(d, "kernel.json")
     claimed = os.path.join(d, "claimed.json")
-    more = [os.path.join(d, "long.json"), os.path.join(d, "bare.json")]         if held else []
+    more = [os.path.join(d, "long.json")] if held else []
     done = subprocess.run([writer, plain, kernel, claimed] + more,
                           capture_output=True)
     if done.returncode != 0:
@@ -737,7 +762,7 @@ def one_mode(case, cli, writer, dll):
         if case == "kernel":
             return kernel_case(cli, kernel, claimed, dll, d)
         if case == "held":
-            return held_case(cli, packages[3], packages[4], d)
+            return held_case(cli, packages[3], d)
         if case == "clear":
             if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
                 if os.environ.get("ECUIO_SEAMS_REQUIRED") == "1":

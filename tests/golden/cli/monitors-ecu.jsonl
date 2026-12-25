@@ -1,0 +1,8 @@
+{"schema": 1, "type": "start"}
+{"backend": "mock", "baud": 0, "channels": [{"rx": "0x7E8", "tx": "0x7E0"}], "profile": "mock", "protocol_id": 0, "type": "session"}
+{"max": 800, "max_scaled": 0.8, "mid": "0x01", "min": 0, "min_scaled": 0, "read": 1, "rx": "0x7E8", "tid": "0x01", "type": "monitor", "uas": "0x0B", "unit": "V", "value": 450, "value_scaled": 0.45, "verdict": "pass"}
+{"max": 600, "max_scaled": 0.6, "mid": "0x01", "min": 100, "min_scaled": 0.1, "read": 1, "rx": "0x7E8", "tid": "0x02", "type": "monitor", "uas": "0x0B", "unit": "V", "value": 300, "value_scaled": 0.3, "verdict": "pass"}
+{"max": 3000, "max_scaled": 30, "mid": "0x21", "min": 0, "min_scaled": 0, "read": 1, "rx": "0x7E8", "tid": "0x01", "type": "monitor", "uas": "0x2F", "unit": "%", "value": 5000, "value_scaled": 50, "verdict": "fail"}
+{"max": 512, "mid": "0x39", "min": 0, "read": 1, "rx": "0x7E8", "tid": "0x01", "type": "monitor", "uas": "0x3A", "value": 256, "verdict": "pass"}
+{"max": 10, "max_scaled": 10, "mid": "0xA1", "min": 65526, "min_scaled": -10, "read": 1, "rx": "0x7E8", "tid": "0x01", "type": "monitor", "uas": "0x81", "unit": "", "value": 65534, "value_scaled": -2, "verdict": "pass"}
+{"mids_listed": 4, "mids_read": 4, "outcome": "ok", "partial": false, "read": 1, "rx": "0x7E8", "tests": 5, "truncated": false, "type": "monitors"}

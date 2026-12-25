@@ -18,10 +18,11 @@ try:
 except ImportError:
     fcntl = termios = None
 
-COUNT = 1250
+START_TICK = 950
+COUNT = 1250 - START_TICK
 SECONDS = 150
 TICK_MS = 10
-STALL_AT_FRAMES = 1000
+STALL_AT_FRAMES = 1000 - START_TICK
 STALL_MAX_S = 25.0
 POLL_S = 0.05
 FILL_BYTES = 2 * (32 * 1024 + 256)
@@ -104,7 +105,8 @@ def main():
         root = os.path.join(scratch, "recordings")
         os.mkdir(root)
         env = dict(os.environ, HAVNE_CLI_RING_BYTES="1",
-                   ECUIO_MOCK_INTERVAL_MS=str(TICK_MS))
+                   ECUIO_MOCK_INTERVAL_MS=str(TICK_MS),
+                   ECUIO_MOCK_START_TICK=str(START_TICK))
         pipe_cut = fcntl is not None and hasattr(fcntl, "F_SETPIPE_SZ")
         ours = theirs = None
         if os.name == "posix" and not pipe_cut:

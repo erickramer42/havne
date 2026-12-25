@@ -196,7 +196,7 @@ To clear the codes:
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
 some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
-request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)).
+request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)). `havne-cli monitors <uri>` reads what a module's on-board monitors measured against their limits (Service 06): one line a test with its raw and scaled value, its limits and pass or fail, and the raw words with the unit-and-scaling ID where core has no source for the ID ([ADR-0084](../adr/exports.md)). It reads only, and the app has no screen for it yet.
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](../images/desktop-diagnostics.png)
 
@@ -281,7 +281,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
    plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
-   Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
+   Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte; `read_back` (`ECUIO_OPERATION_CHECK_READ_BACK`) says so only when every sector was, never after a recovery that went on from its written sectors or with a step's data packed.
 7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module is
    whole; Home lists it. Recover now: tick that the key is on and the engine off (a charger is advised, not required); keep
    the adapter and battery connected to the end. With no VIN read it asks **Is this the car connected now?**, nothing
