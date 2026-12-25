@@ -1535,6 +1535,7 @@ jobs:
         env:
           HAVNE_COVERAGE_NINJA: '1'
           HAVNE_LOGS: ${{ runner.temp }}/havne-logs
+          ECUIO_OPTIONAL_PACKAGES: jsonschema
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
