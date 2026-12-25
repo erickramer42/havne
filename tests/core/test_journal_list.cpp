@@ -245,6 +245,10 @@ TEST(JournalListTest, AnExportIsRefusedBeforeItWritesAnything)
     }
 }
 
+const std::string kKeptCopyDetail =
+    "a write that didn't finish, or a journal that can't be read, may still "
+    "need this copy to recover its module";
+
 TEST(JournalListTest, ACopyAnUnfinishedJournalNamesIsNotRemoved)
 {
     Folder f;
@@ -258,7 +262,7 @@ TEST(JournalListTest, ACopyAnUnfinishedJournalNamesIsNotRemoved)
 
     EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), copy.c_str()),
               ECUIO_ERR_IN_USE);
-    EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), kKeptCopyDetail);
     EXPECT_TRUE(dump_file_test::fs::exists(f.path / copy));
     EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), other.c_str()), ECUIO_OK);
     EXPECT_FALSE(dump_file_test::fs::exists(f.path / other));
@@ -277,6 +281,7 @@ TEST(JournalListTest, AJournalThatCantBeReadKeepsEveryCopy)
 
     EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), copy.c_str()),
               ECUIO_ERR_IN_USE);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), kKeptCopyDetail);
     EXPECT_TRUE(dump_file_test::fs::exists(f.path / copy));
 }
 

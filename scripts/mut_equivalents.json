@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t count = 0;",
+    "mutant": "uint32_t count = 1;",
+    "reason": "ecuio_journal_count writes count on every OK return, the only path that reads it"
+  },
+  {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t skipped = 0;",
+    "mutant": "uint32_t skipped = 1;",
+    "reason": "ecuio_journal_count writes skipped on every OK return, the only path that reads it"
+  }
+]

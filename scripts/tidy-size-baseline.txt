@@ -15,7 +15,7 @@ app/bridge/bridge_store.cpp	readImport	85	-
 app/bridge/bridge_support.cpp	channelSupportText	94	-
 app/recording/framefilter.cpp	matches	83	59
 app/recording/framelistmodel.cpp	refresh	91	-
-app/main.cpp	main	131	-
+app/main.cpp	main	117	-
 app/plugins/pluginstore_import.cpp	wrap	96	46
 app/bridge/readonce.cpp	requestFrom	95	-
 app/recording/recordingimport.cpp	run	135	60
