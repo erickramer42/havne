@@ -84,6 +84,9 @@ void take_message(transport* t, const dvi_message& m)
     case DVI_RX:
     case DVI_RX_LONG: {
         dvi_can_frame f;
+        if (!t->handed) {
+            break;
+        }
         if (dvi_can_read(m, &f)) {
             take_can(t, f);
         } else {

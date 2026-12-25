@@ -47,6 +47,8 @@ constexpr unsigned long ELM327_CAN_BAUD_DEFAULT = 500000;
  * wait (an STN listening past 7F xx 78) never runs into it. */
 constexpr uint32_t ELM327_PROMPT_TIMEOUT_MS = 5000;
 
+constexpr int64_t ELM327_REPLY_TOTAL_FACTOR = 6;
+
 /* A reply's wait that ends with the machine's slept count up this much
  * since its command was typed says the sleep in the wire log. The baseline
  * is the send, not the last line: a sleep mid-reply followed by 5 s awake
@@ -199,6 +201,7 @@ struct ecuio_elm327_transport {
     /* BUFFER FULL came: the next frame dispatched carries
      * ECUIO_FRAME_FLAG_OVERFLOW */
     bool overflow_pending = false;
+    bool pending_reply_seen = false;
 
     ecuio_elm327_transport() = default;
     ecuio_elm327_transport(const ecuio_elm327_transport&) = delete;
@@ -236,6 +239,16 @@ void log_line(transport* t, const char* sent, const elm327_reader& r);
 void log_prompt(transport* t, const char* sent);
 void cut_command(transport* t, const char* sent);
 elm327_io drain(transport* t, uint32_t timeout_ms);
+void note_overflow(transport* t);
+
+inline void adapter_reset(transport* t, const char* where)
+{
+    if (t->configured) {
+        elm327_log_write(t->log, "the adapter reset (%s): the setup runs again",
+                         where);
+        t->configured = false;
+    }
+}
 
 /* Feeds what has been read to the reader, calling on_line for each line
  * that isn't an echo of sent (nullptr: no echo expected), until the
@@ -282,12 +295,71 @@ inline bool say_sleep(transport* t, const char* sent, const char* then)
     return true;
 }
 
+struct reply_wait {
+    bool ended = false;
+    uint32_t left_ms = 0;
+};
+
+using clock_point = std::chrono::steady_clock::time_point;
+
+inline reply_wait leaving_wait(transport* t, const char* sent, clock_point now)
+{
+    const uint32_t ms = (prompt_timeout_ms() < ELM327_LEAVE_MS)
+                            ? prompt_timeout_ms()
+                            : ELM327_LEAVE_MS;
+    auto by = t->sent_at + std::chrono::milliseconds(ms);
+    by = (by < t->close_by) ? by : t->close_by;
+    if (now >= by) {
+        elm327_log_write(t->log, "no prompt for %s by the close's wait",
+                         said(t, sent));
+        return {true, 0};
+    }
+    return {false, static_cast<uint32_t>(
+                       std::chrono::duration_cast<std::chrono::milliseconds>(
+                           by - now)
+                           .count() +
+                       1)};
+}
+
+inline reply_wait open_wait(transport* t, const char* sent, clock_point now,
+                            clock_point began, clock_point last)
+{
+    const auto quiet =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now - last)
+            .count();
+    const uint32_t timeout = prompt_timeout_ms();
+    if (quiet >= timeout) {
+        if (!say_sleep(t, sent, "its reply is lost")) {
+            elm327_log_write(t->log, "no line and no prompt for %s (%s)",
+                             words_of(timeout).text, said(t, sent));
+        }
+        return {true, 0};
+    }
+    const int64_t total = int64_t{timeout} * ELM327_REPLY_TOTAL_FACTOR;
+    const int64_t spent =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now - began)
+            .count();
+    if (spent >= total) {
+        elm327_log_write(t->log,
+                         "no prompt for %s in all, lines still coming (%s)",
+                         words_of(static_cast<uint32_t>(total)).text,
+                         said(t, sent));
+        return {true, 0};
+    }
+    const uint32_t left = timeout - static_cast<uint32_t>(quiet);
+    return {false, (left < total - spent)
+                       ? left
+                       : static_cast<uint32_t>(total - spent)};
+}
+
 /* Reads the reply to sent (sent without its CR) to the prompt, calling
  * on_line for each line but its echo; a stop first leaves it owed. */
 template <typename OnLine>
 elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
 {
-    auto last = std::chrono::steady_clock::now();
+    auto began = std::chrono::steady_clock::now();
+    auto last = began;
+    t->pending_reply_seen = false;
     for (;;) {
         bool line = false;
         if (take_bytes(t, sent, on_line, &line)) {
@@ -297,47 +369,25 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
         if (line) {
             last = now;
         }
+        if (t->pending_reply_seen) {
+            t->pending_reply_seen = false;
+            began = now;
+        }
         if (t->stop.requested() && !t->leaving) {
             t->prompt_owed = true;
             ecuio_copy_text(t->owed_cmd, sizeof(t->owed_cmd), sent);
             return elm327_io::stopped;
         }
-        uint32_t left = 0;
-        if (t->leaving) {
-            /* At the close a reply's wait runs from its send, lines or none */
-            const uint32_t ms = (prompt_timeout_ms() < ELM327_LEAVE_MS)
-                                    ? prompt_timeout_ms()
-                                    : ELM327_LEAVE_MS;
-            auto by = t->sent_at + std::chrono::milliseconds(ms);
-            by = (by < t->close_by) ? by : t->close_by;
-            if (now >= by) {
-                elm327_log_write(t->log, "no prompt for %s by the close's wait",
-                                 said(t, sent));
-                return elm327_io::silent;
-            }
-            left = static_cast<uint32_t>(
-                std::chrono::duration_cast<std::chrono::milliseconds>(by - now)
-                    .count() +
-                1);
-        } else {
-            const auto quiet =
-                std::chrono::duration_cast<std::chrono::milliseconds>(now -
-                                                                      last)
-                    .count();
-            const uint32_t timeout = prompt_timeout_ms();
-            if (quiet >= timeout) {
-                if (!say_sleep(t, sent, "its reply is lost")) {
-                    elm327_log_write(t->log,
-                                     "no line and no prompt for %s (%s)",
-                                     words_of(timeout).text, said(t, sent));
-                }
-                return elm327_io::silent;
-            }
-            left = timeout - static_cast<uint32_t>(quiet);
+        const reply_wait wait = t->leaving
+                                    ? leaving_wait(t, sent, now)
+                                    : open_wait(t, sent, now, began, last);
+        if (wait.ended) {
+            return elm327_io::silent;
         }
         const int32_t n = t->port.ops->read(
             t->port.impl, t->rx_buf, sizeof(t->rx_buf),
-            (left < ELM327_READ_SLICE_MS) ? left : ELM327_READ_SLICE_MS);
+            (wait.left_ms < ELM327_READ_SLICE_MS) ? wait.left_ms
+                                                  : ELM327_READ_SLICE_MS);
         if (n < 0) {
             if (!say_sleep(t, sent, "the port failed on the wake")) {
                 elm327_log_write(t->log,
@@ -363,6 +413,9 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     if (before == elm327_io::failed ||
         (watch_reset && before == elm327_io::reset)) {
         return before;
+    }
+    if (before == elm327_io::reset) {
+        adapter_reset(t, "before a command");
     }
     char sent[ELM327_CMD_MAX];
     bare_command(cmd, sent);
