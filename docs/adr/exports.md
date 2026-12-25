@@ -48,9 +48,7 @@ file should not need to know what to look for.
   is `ECUIO_ERR_INVALID_ARGUMENT`. Writers are deterministic. Output goes to `<out>.partial-<pid>-<n>` made
   with an exclusive create, renamed without replacing where the file system allows, removed on any failure; an
   existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
-  rules, and (note 2026-12-25) leave out a security access's seed or key and a module's memory that no capture
-  cut (ADR-0066's `27`, `67`, `63`, `76` and `36`, `ECUIO_EXPORT_LEFT_OUT_ACCESS`); a frame core already cut is
-  kept. A bound channel's such frame reaches frame callbacks and queues cut, as its recording keeps it.
+  rules, and (note 2026-12-25) leave out a seed, key or memory no capture cut (ADR-0066's `27`, `67`, `63`, `76`, `36`; `ECUIO_EXPORT_LEFT_OUT_ACCESS`); one core cut is kept. On a bound channel such a frame reaches frame callbacks and queues cut, as its recording keeps it.
   Constant change: `ECUIO_EXPORT_LEFT_OUT_ACCESS` 6 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 7. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
 - **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, 227; `if_tsresol` 6), FD flag kept, times the UTC
   start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and

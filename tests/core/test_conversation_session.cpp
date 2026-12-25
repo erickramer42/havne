@@ -521,6 +521,7 @@ CASE_ROW(mark_goes2, a_word_still_waiting_at_the_close_counts_nothing, open)
     EXPECT_EQ(bench.heard(kSeed01), 0u);
     EXPECT_EQ(bench.report().words_ended, before + 1);
     EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::ended);
+    EXPECT_EQ(bench.report().level, 0x01);
     b.session.reset();
     const ecuio_security::store_entry left = entry_on_disk(file.path);
     EXPECT_EQ(left.failed, 0u) << text_of(file.path);
