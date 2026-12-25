@@ -210,8 +210,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   havne-X.Y.Z.intoto.jsonl`.
 - **`publish`: the release.** `gh release create` with the downloads, the provenance bundle, the
   SBOM, `SHA256SUMS.txt` and the notes. A manual run for an existing tag (`gh workflow run
-  release.yml -f tag=vX.Y.Z`) rebuilds it and adds the files the release lacks, never replacing a
-  published one. `gate` resolves `refs/tags/<tag>` to one SHA, which every job checks out.
+  release.yml -f tag=vX.Y.Z`) rebuilds it and uploads only to a release with none of its files,
+  else refuses (delete the assets first). `gate` resolves `refs/tags/<tag>` to one SHA for all jobs.
 
 The exe isn't code-signed, so SmartScreen warns on first run; the zip's `README.txt` and the release
 notes say how to get past it.

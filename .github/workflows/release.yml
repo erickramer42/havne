@@ -24,8 +24,10 @@ name: Release
 #
 #   git tag v0.3.1 && git push origin v0.3.1
 #
-# A manual run rebuilds an existing tag and adds the files its release
-# lacks; it refuses to replace one already published:
+# A manual run rebuilds an existing tag and uploads to its release only if
+# the release holds none of the files it would publish (SHA256SUMS.txt and
+# the .intoto.jsonl among them); it refuses otherwise, so delete the
+# release's assets by hand first:
 #   gh workflow run release.yml -f tag=v0.3.1
 #
 # A dry run (a nightly schedule, or: gh workflow run release.yml -f
@@ -940,8 +942,9 @@ jobs:
             "$SBOM" "$FUSE_SOURCE" "$RUNTIME_SOURCE" dist/SHA256SUMS.txt "dist/havne-$VERSION.intoto.jsonl")
           if gh release view "$TAG" > /dev/null 2>&1; then
             # A published file is never replaced (its checksum and
-            # attestation were handed out): a rerun finishes a release
-            # that lacks files, and refuses one that has any of them
+            # attestation were handed out): a rerun uploads only to a
+            # release with none of these files, and refuses one that has
+            # any of them
             have=$(gh release view "$TAG" --json assets --jq '.assets[].name')
             clash=
             for f in "${files[@]}"; do
