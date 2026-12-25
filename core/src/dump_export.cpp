@@ -14,6 +14,7 @@
 
 #include "error_detail.h"
 #include "folder_files.h"
+#include "ecuio/operation.h"
 #include "frames_csv.h"
 #include "scrub.h"
 #include "sha256.h"
@@ -512,6 +513,26 @@ ecuio_status_t remove_at(const std::string& utf8, std::string* why)
 #endif
 }
 
+bool named_by_open_journal(const char* folder, const std::string& leaf)
+{
+    uint32_t count = 0;
+    uint32_t skipped = 0;
+    if (ecuio_journal_count(folder, &count, &skipped) != ECUIO_OK) {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_journal_entry_t e{};
+        e.struct_size = sizeof e;
+        if (ecuio_journal_get(folder, i, &e) == ECUIO_OK &&
+            e.state != ECUIO_JOURNAL_DONE &&
+            leaf == std::string(e.image,
+                                strnlen(e.image, sizeof e.image))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 namespace ecuio_dump_handle {
@@ -682,6 +703,11 @@ ecuio_status_t ecuio_dump_remove(const char* folder_utf8, const char* name)
         if (!removable_name(leaf)) {
             ecuio_detail_set("the name isn't a dump file's");
             return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        if (named_by_open_journal(folder_utf8, leaf)) {
+            ecuio_detail_set("a write that didn't finish still needs this "
+                             "copy to recover its module");
+            return ECUIO_ERR_IN_USE;
         }
         std::string why;
         const ecuio_status_t s =

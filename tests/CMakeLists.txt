@@ -1946,6 +1946,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/bluetooth/blepicker.cpp
         ../app/bluetooth/btconnect.cpp
         ../app/bluetooth/adapterrelay.cpp
+        ../app/platform/sessionendguard.cpp
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h

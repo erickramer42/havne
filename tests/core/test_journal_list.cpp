@@ -3,6 +3,7 @@
 #include "sha256.h"
 
 #include "ecuio/core.h"
+#include "ecuio/dump.h"
 #include "ecuio/operation.h"
 
 #include <gtest/gtest.h>
@@ -242,6 +243,29 @@ TEST(JournalListTest, AnExportIsRefusedBeforeItWritesAnything)
         EXPECT_NE(detail_no_path(x.f), "") << r.name;
         EXPECT_FALSE(dump_file_test::fs::exists(x.dest)) << r.name;
     }
+}
+
+TEST(JournalListTest, ACopyAnUnfinishedJournalNamesIsNotRemoved)
+{
+    Folder f;
+    const std::string copy = "20261211-7E8-aa.havnedump";
+    const std::string other = "20261211-7E8-bb.havnedump";
+    put(f.path / copy, "a copy");
+    put(f.path / other, "another copy");
+    journal_head h = head(kCarA);
+    h.restore = copy;
+    put_journal(f, h, mark(journal_state::writing, 1));
+
+    EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), copy.c_str()),
+              ECUIO_ERR_IN_USE);
+    EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+    EXPECT_TRUE(dump_file_test::fs::exists(f.path / copy));
+    EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), other.c_str()), ECUIO_OK);
+    EXPECT_FALSE(dump_file_test::fs::exists(f.path / other));
+
+    put_journal(f, h, mark(journal_state::done, 2));
+    EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), copy.c_str()), ECUIO_OK);
+    EXPECT_FALSE(dump_file_test::fs::exists(f.path / copy));
 }
 
 }

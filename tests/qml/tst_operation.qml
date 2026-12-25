@@ -162,6 +162,8 @@ TestCase {
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
         const p = panel({ kind: "restore", fileOffered: true,
+                          lines: [{ key: "no-undo", words: "A saved copy's words.", action: false }],
+                          fileLines: [{ key: "own-file", words: "The image is your own file.", action: true }],
                           copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },
                                    { name: "b.havnedump", copy: true, ecu: "0x7E0" },
                                    { name: "c.havnedump", copy: false, ecu: "0x7E8" }] })
@@ -175,8 +177,12 @@ TestCase {
         verify(!find(p, "operationStart").enabled, "a row showing is not a pick")
         box.activated(0)
         verify(find(p, "operationStart").enabled)
+        verify(find(p, "operationLine_no-undo").visible, "a saved copy shows the copy's lines")
+        verify(findChild(p, "operationLine_own-file") === null)
         p.pickedFile = "C:/x/own.bin"
         box.currentIndex = 1
+        verify(find(p, "operationLine_own-file").visible, "a file shows the raw image's lines, its own-file line too")
+        verify(findChild(p, "operationLine_no-undo") === null)
         verify(!p.sourceReady, "the row showing must be the row picked")
         box.currentIndex = 0
         p.pickedFile = ""
@@ -356,11 +362,18 @@ TestCase {
         verify(!find(p, "operationCancel").visible, "a recover past the floor hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
-        p.runState = { phase: "ignition_off", pastFloor: true }
+        p.runState = { phase: "ignition_off", pastFloor: true, sectors: 4, sectorsDone: 4 }
         verify(find(p, "operationIgnitionCancel").visible, "the ignition-off prompt offers Cancel beside it, past the floor too")
         verify(!find(p, "operationCancel").visible, "one Cancel at a time")
         verify(find(p, "operationWriteWhole").visible)
         compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
+        p.runState = { phase: "ignition_off", pastFloor: true, sectors: 4, sectorsDone: 2 }
+        verify(find(p, "operationWriteWhole").text.startsWith("The write did not finish"), "a cut write isn't called whole")
+        p.running = false
+        p.running = true
+        p.runState = { phase: "ignition_off", sectors: 4, sectorsDone: 0 }
+        compare(find(p, "operationWriteWhole").text, "Nothing was written to the module. Canceling now to close is safe.")
+        p.pastFloor = true
         verify(!find(p, "operationNoInterrupt").visible)
         spy.target = p
         spy.signalName = "cancelChosen"

@@ -520,6 +520,9 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
     m_cancelAsked = false;
     m_startStop->store(false);
     m_since.start();
+    m_last = ecuio_operation_state_t{};
+    m_state.clear();
+    m_warned = 0;
     emit stateChanged();
     launch(ask, m_sessions);
     return answer(true, QStringLiteral("Starting"));

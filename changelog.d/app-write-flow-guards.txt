@@ -1,0 +1,6 @@
+### Fixed
+- A write past its first erase now refuses the operating system's sign-out or shutdown (Windows' shutdown screen names why; other desktops' session managers are told to cancel) until the write ends, so the module is never left half written by a restart.
+- The ignition-off prompt of a flash, restore or recovery says "The write is whole" only when every sector was written; a run that ended before its first erase says nothing was written, and a cut one says it did not finish.
+- Restoring from "A file..." shows the raw image's warnings, including that the image is your own file, not the saved copy's.
+- Removing a saved copy that a flash or restore which didn't finish still needs to recover its module is refused.
+- Clear codes is off while a flash, restore or recovery runs, and a clear core refuses no longer says "The report was saved before the clear"; the last run's end and words are cleared when a new run starts.

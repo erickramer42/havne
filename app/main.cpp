@@ -27,6 +27,8 @@
 #include "bluetooth/bluetoothdevices.h"
 #include "bridge/bridgesingleton.h"
 #include "bridge/carryover.h"
+#include "operation/operationflow.h"
+#include "platform/sessionendguard.h"
 #include "recording/recording_frameset.h"
 #include "recording/recordingexport.h"
 #include "bluetooth/refusing_network.h"
@@ -198,6 +200,17 @@ int main(int argc, char *argv[])
     for (const QString& line : std::as_const(storesMoved)) {
         bridge.logEvent(line);
     }
+    auto* operation = bridge.property("operation").value<OperationFlow*>();
+    SessionEndGuard sessionEnd(
+        [operation] { return operation != nullptr && operation->writing(); },
+        qobject_cast<QWindow*>(engine.rootObjects().constFirst()));
+    if (operation != nullptr) {
+        QObject::connect(operation, &OperationFlow::stateChanged, &sessionEnd,
+                         &SessionEndGuard::refresh);
+    }
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, &sessionEnd,
+                     &SessionEndGuard::commitData, Qt::DirectConnection);
+    app.installNativeEventFilter(&sessionEnd);
     // On Linux the color scheme alone: never the window's frame
 #if defined(Q_OS_ANDROID) || defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     if (auto *window =
