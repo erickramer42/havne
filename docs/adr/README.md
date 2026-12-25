@@ -73,7 +73,7 @@ How a recording is viewed, what leaves the program and what comes in: the viewer
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
 - On-board monitor results, Service 06, read only (0084)
-- A survey of a car's diagnostic interface, read only (0086)
+- A survey of a car's diagnostic interface, read only (0087)
 
 ## [j2534](j2534.md)
 

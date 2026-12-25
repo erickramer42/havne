@@ -205,7 +205,7 @@ scaling table. Costs: a read is dozens of requests on a slow adapter, so it is a
 connect; a car's own Service 06 form was not available to check the nine-byte record against (the form is the
 open-source readers' and the manufacturers' published tables'), so the first car run is the test of it.
 
-## ADR-0086: A survey of a car's diagnostic interface, read only, as one shareable file
+## ADR-0087: A survey of a car's diagnostic interface, read only, as one shareable file
 
 **Status:** Proposed. Nothing is built.
 
