@@ -736,6 +736,8 @@ TEST(SessionOperationTest, TheCoverageWordsFitWhatTheEndsOtherWordsLeave)
     EXPECT_EQ(words_room(160, {"", "", ""}), 160u);
     EXPECT_EQ(words_room(160, {"abc", "", "de"}), 160u - 5 - 4);
     EXPECT_EQ(words_room(10, {"abcdefgh", "", ""}), 0u);
+    EXPECT_EQ(words_room(10, {"abcdefghijkl", "", ""}), 0u);
+    EXPECT_EQ(words_room(10, {"abcdefg", "", ""}), 1u);
     const auto s = std::make_unique<ecuio_session_t>();
     const auto o = std::make_unique<session_run>();
     o->codes = codes_stage::done;
