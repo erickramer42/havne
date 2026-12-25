@@ -25,7 +25,6 @@ The clients over the C ABI: the command-line client, the plugin framework, Pytho
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
-- Python as a library for security research tools (0086)
 
 ## [conditions](conditions.md)
 
@@ -138,6 +137,13 @@ The request engine, protocol profiles, session info, declared sessions and KWP20
 - A module's session declared by its signals (0067)
 - KWP2000 on the K-line, a plan's second protocol (0078)
 
+## [research](research.md)
+
+What a security research tool may send through core and the checks core holds at the wire for it.
+
+- Python as a library for security research tools (0086)
+- The research library's wire: STmin, functional bursts, sweeps, replay, private bytes (0090)
+
 ## [signals](signals.md)
 
 Signal definitions, decoding, units, coverage, signal files and computed signals.
@@ -155,6 +161,7 @@ Signal definitions, decoding, units, coverage, signal files and computed signals
 The simulated ECU as a product.
 
 - The simulated ECU as a product (0046)
+- ECU definition files for the simulator (0094)
 
 ## [transports](transports.md)
 

@@ -52,7 +52,7 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 
 The line-based stream interface gains a clock anchor on its start line (the UTC time at time zero and the clock it counts on), so another program aligns Havne's lines and a Havne packet capture merges with another capture on one timeline. Bus anomalies (a new ID, a rate change, malformed ISO-TP) arrive as lines of their own, driven by conditions.
 
-The Python package becomes a library for security research tools ([ADR-0086](adr/clients.md)): a raw request to any address pair with core's ISO-TP and timing, a declared and consented scope beyond the read-only services, sessions held open with a `10 01` at close, discovery, a hazard deny-list in a plugin's data, and the raw bus where the adapter allows.
+The Python package becomes a library for security research tools ([ADR-0086](adr/research.md)): a raw request to any address pair with core's ISO-TP and timing, a declared and consented scope beyond the read-only services, sessions held open with a `10 01` at close, discovery, a hazard deny-list in a plugin's data, and the raw bus where the adapter allows. For bench unlock work it gains functional suppressed requests inside a conversation with core undoing them, a responder sweep, frame replay, each request's timing in the recording, private bytes kept out of shared logs and a hazard net of ISO 14229's own with no plugin loaded ([ADR-0090](adr/research.md)).
 
 ## Whole-vehicle discovery
 
@@ -124,7 +124,7 @@ Every write keeps the journaled sequence, recovery after an interruption, protec
 ## The simulator
 
 - Shared test infrastructure: a clock the test controls, so an hour's scenario runs in seconds and a timing fault lands on the same instant every run.
-- A product of its own: an installable simulated J2534 driver, ECU definitions as files, scripted fault scenarios, and checks of another tool's protocol behavior.
+- A product of its own: an installable simulated J2534 driver, ECU definitions as files (one JSON file per ECU, designed in [ADR-0094](adr/simulator.md)), scripted fault scenarios, and checks of another tool's protocol behavior.
 - A test seam that starts the simulated drive cycle at a chosen point.
 
 ## Analysis
