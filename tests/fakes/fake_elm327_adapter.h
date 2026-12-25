@@ -4,6 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_ecus.h"
+#include "fake_elm327_frames.h"
 #include "fake_elm327_knobs.h"
 #include "fake_elm327_legacy.h"
 
@@ -57,6 +58,8 @@ public:
     int64_t first_stop_us = 0;
     int64_t monitor_after_stop_us = 0;
     int64_t second_stop_us = 0;
+    int64_t cut_us = 0;
+    int64_t stamped_us = 0;
 
     void clear()
     {
@@ -74,6 +77,8 @@ public:
         monitor_us = stop_us = first_stop_us = monitor_after_stop_us = 0;
         second_stop_us = 0;
         held_ = late_reset_ = owe_late_ = false;
+        split_.len = 0;
+        cut_us = stamped_us = 0;
         busy_until_ = 0;
         k = knobs{};
     }
@@ -238,6 +243,8 @@ private:
     static constexpr size_t kLateDepth = 4;
     late_reply late_[kLateDepth];
     bool owe_late_ = false;
+    late_reply split_;
+    uint32_t split_from_ = 0;
 
     bool searched_ = false;
     bool bus_init_ = false;
@@ -474,6 +481,9 @@ private:
             return;
         }
         record(cmd);
+        if (cut_us != 0 && stamped_us == 0 && starts(cmd, k.stamp_on)) {
+            stamped_us = now;
+        }
         if (starts(cmd, k.reset_on)) {
             k.reset_on = nullptr;
             spontaneous_reset(now);
@@ -503,6 +513,17 @@ private:
             request(cmd, n, now);
         } else {
             reply("?", now);
+        }
+        if (starts(cmd, k.banner_after)) {
+            k.banner_after = nullptr;
+            spontaneous_reset(now);
+        }
+        if (starts(cmd, k.banner_cut_after)) {
+            k.banner_cut_after = nullptr;
+            settings_defaults();
+            end_line(now);
+            end_line(now);
+            put(k.version, strlen(k.version), now);
         }
     }
 
@@ -749,7 +770,16 @@ private:
             if (!quiet || next == nullptr || next->due > end) {
                 return heard;
             }
-            message(next->rx, next->bytes, next->len, next->due);
+            if (k.late_cut_lines > 0 && next->len > 7) {
+                split_ = *next;
+                split_from_ = k.late_cut_lines;
+                k.late_cut_lines = 0;
+                lines_left_ = split_from_;
+                message(next->rx, next->bytes, next->len, next->due);
+                lines_left_ = kNoCount;
+            } else {
+                message(next->rx, next->bytes, next->len, next->due);
+            }
             heard = next->due;
             next->len = 0;
             ++lates_heard;
@@ -852,8 +882,16 @@ private:
             reply("NO DATA", at + int64_t{st_ms_} * 1000);
             return;
         }
-        const int64_t heard = hear_late(now, quiet_window(req, len));
+        int64_t heard = hear_late(now, quiet_window(req, len));
         if (len == 2 && req[0] == 0x3E && req[1] == 0x80) {
+            if (split_.len != 0 && heard == 0) {
+                consecutive_frames(split_.bytes, split_.len, split_from_,
+                                   [&](const uint8_t* f) {
+                                       frame_line(split_.rx, f, now);
+                                   });
+                split_.len = 0;
+                heard = now;
+            }
             unanswered(now, heard);
             return;
         }
@@ -875,6 +913,15 @@ private:
         }
         if (k.can_error) {
             reply("CAN ERROR", at);
+            return;
+        }
+        if (starts(cmd, k.other_ff_on)) {
+            k.other_ff_on = nullptr;
+            cut_us = now;
+            const uint8_t ff[8] = {0x1F, 0xA0, 0x62, 0xF1, 0, 0, 0, 0};
+            frame_line(k.other_ff_rx, ff, at);
+            end_line(at);
+            prompt(at);
             return;
         }
         const uint32_t tx = ext29() ? (uint32_t{cp_} << 24) | (sh_ & 0xFFFFFFu)

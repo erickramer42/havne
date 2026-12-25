@@ -193,6 +193,24 @@ TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
     EXPECT_EQ(episodes, 0u);
 }
 
+TEST_F(Elm327SessionTest, ABannerCutShortAfterAReplyGetsItsSetupAgain)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+    const uint32_t before = fake_resets();
+    set_knobs([](fake_elm327::knobs& k) { k.banner_cut_after = "010C"; });
+    ASSERT_TRUE(wait_for([&] { return fake_resets() > before; }, 3000))
+        << "a banner with no line end yet was dropped";
+    const size_t heard = s.cap.count("41 0C");
+    EXPECT_TRUE(
+        wait_for([&] { return s.cap.count("41 0C") > heard + 2; }, 3000));
+    uint32_t episodes = 99;
+    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+    EXPECT_EQ(episodes, 0u);
+}
+
 TEST_F(Elm327SessionTest, BufferFullInAReplyFlagsTheNextFrame)
 {
     Session s;
