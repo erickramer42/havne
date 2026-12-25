@@ -191,7 +191,9 @@ enhanced-codes
          that ID is exit 2. --timeout is seconds a module, and a
          module still reading (it answered pending, or its own
          timeout hasn't ended) gets up to 60 s more. Exit 1, with
-         a line on stderr, when a module was not reached.
+         a line on stderr, when a module was not reached. The end
+         line names the modules that answered, the silent ones and
+         the ones not reached, by address.
 ```
 
 ## triage

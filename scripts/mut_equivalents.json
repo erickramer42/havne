@@ -18,6 +18,12 @@
     "reason": "At sub_count 14 the extra read is subs[14], the first byte of flags inside the struct, and flags is ABI-zero and zero-filled by every builder, so it never equals ECUIO_SESSION_EXTENDED (0x03); below 14 it reads a zero-filled slot."
   },
   {
+    "file": "core/src/request/request_operation_codes.h",
+    "line": "return used < cap ? cap - used : 0;",
+    "mutant": "return used <= cap ? cap - used : 0;",
+    "reason": "at used == cap both forms return 0, and the branches agree everywhere else, so no input tells them apart"
+  },
+  {
     "file": "core/src/core_operation_flash.cpp",
     "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",

@@ -7,9 +7,11 @@
 
 #include "ecuio/core.h"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <thread>
+#include <vector>
 
 namespace cmd {
 
@@ -32,13 +34,23 @@ bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
     return true;
 }
 
+uint32_t module_rx(const ecuio_session_t* session, uint32_t c)
+{
+    ecuio_channel_decl_t d;
+    std::memset(&d, 0, sizeof d);
+    return ecuio_session_get_module(session, c, &d) == ECUIO_OK ? d.rx_id : 0u;
+}
+
 struct Tally {
     uint32_t read = 0;
     uint32_t silent = 0;
     uint32_t not_reached = 0;
+    std::vector<uint32_t> read_ids;
+    std::vector<uint32_t> silent_ids;
+    std::vector<uint32_t> not_reached_ids;
 };
 
-ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
+ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c, uint32_t rx,
                             const EnhancedCodesArgs& args,
                             std::vector<char>& text, Output& out, Tally& t)
 {
@@ -61,6 +73,7 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
         ecuio_session_read_module_codes(session, c, args.mask, &read_id);
     if (st != ECUIO_OK) {
         ++t.not_reached;
+        t.not_reached_ids.push_back(rx);
         return st;
     }
     const auto deadline = clock::now() + std::chrono::seconds(args.timeout_s);
@@ -84,6 +97,7 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
     }
     if (!done) {
         ++t.not_reached;
+        t.not_reached_ids.push_back(rx);
         return ECUIO_OK;
     }
     cli::Line l(text.data(), text.size());
@@ -92,10 +106,13 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
     out.flush();
     if ((codes.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
         ++t.not_reached;
+        t.not_reached_ids.push_back(rx);
     } else if (cli::codes_answered_nothing(codes)) {
         ++t.silent;
+        t.silent_ids.push_back(rx);
     } else {
         ++t.read;
+        t.read_ids.push_back(rx);
     }
     return ECUIO_OK;
 }
@@ -117,7 +134,7 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     std::vector<uint32_t> channels;
     const uint32_t count = module_count(info);
     for (uint32_t c = 0; c < count; ++c) {
-        if (!args.has_ecu || info.rx_ids[c] == args.ecu) {
+        if (!args.has_ecu || module_rx(session, c) == args.ecu) {
             channels.push_back(c);
         }
     }
@@ -140,7 +157,8 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
             ecuio_session_destroy(session);
             return ended_interrupted(out);
         }
-        const ecuio_status_t st = visit_module(session, c, args, text, out, t);
+        const ecuio_status_t st = visit_module(
+            session, c, module_rx(session, c), args, text, out, t);
         if (st != ECUIO_OK && first) {
             write_error(out, st);
             ecuio_session_destroy(session);
@@ -158,9 +176,9 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     if (visited < modules) {
         t.not_reached += modules - visited;
     }
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
-    cli::enhanced_codes_end_line(l, modules, t.read, t.silent, t.not_reached);
+    cli::Line l(text.data(), text.size());
+    cli::enhanced_codes_end_line(l, modules, t.read, t.silent, t.not_reached,
+                                 t.read_ids, t.silent_ids, t.not_reached_ids);
     write_line(out, l);
     out.flush();
     if (!out.ok()) {
