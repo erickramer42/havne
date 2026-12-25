@@ -362,16 +362,16 @@ TestCase {
         verify(!find(p, "operationCancel").visible, "a recover past the floor hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
-        p.runState = { phase: "ignition_off", pastFloor: true, sectors: 4, sectorsDone: 4 }
+        p.runState = { phase: "ignition_off", pastFloor: true, sectorsWhole: true }
         verify(find(p, "operationIgnitionCancel").visible, "the ignition-off prompt offers Cancel beside it, past the floor too")
         verify(!find(p, "operationCancel").visible, "one Cancel at a time")
         verify(find(p, "operationWriteWhole").visible)
         compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
-        p.runState = { phase: "ignition_off", pastFloor: true, sectors: 4, sectorsDone: 2 }
+        p.runState = { phase: "ignition_off", pastFloor: true, sectorsWhole: false }
         verify(find(p, "operationWriteWhole").text.startsWith("The write did not finish"), "a cut write isn't called whole")
         p.running = false
         p.running = true
-        p.runState = { phase: "ignition_off", sectors: 4, sectorsDone: 0 }
+        p.runState = { phase: "ignition_off", sectorsWhole: false }
         compare(find(p, "operationWriteWhole").text, "Nothing was written to the module. Canceling now to close is safe.")
         p.pastFloor = true
         verify(!find(p, "operationNoInterrupt").visible)

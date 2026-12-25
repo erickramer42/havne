@@ -268,4 +268,16 @@ TEST(JournalListTest, ACopyAnUnfinishedJournalNamesIsNotRemoved)
     EXPECT_FALSE(dump_file_test::fs::exists(f.path / copy));
 }
 
+TEST(JournalListTest, AJournalThatCantBeReadKeepsEveryCopy)
+{
+    Folder f;
+    const std::string copy = "20261211-7E8-aa.havnedump";
+    put(f.path / copy, "a copy");
+    put(f.path / "7E8.havnejournal", "{}");
+
+    EXPECT_EQ(ecuio_dump_remove(f.str().c_str(), copy.c_str()),
+              ECUIO_ERR_IN_USE);
+    EXPECT_TRUE(dump_file_test::fs::exists(f.path / copy));
+}
+
 }

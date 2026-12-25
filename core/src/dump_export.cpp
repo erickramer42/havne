@@ -513,24 +513,33 @@ ecuio_status_t remove_at(const std::string& utf8, std::string* why)
 #endif
 }
 
-bool named_by_open_journal(const char* folder, const std::string& leaf)
+ecuio_status_t copy_kept_by_journals(const char* folder, const std::string& leaf)
 {
     uint32_t count = 0;
     uint32_t skipped = 0;
-    if (ecuio_journal_count(folder, &count, &skipped) != ECUIO_OK) {
-        return false;
+    const ecuio_status_t counted = ecuio_journal_count(folder, &count, &skipped);
+    if (counted == ECUIO_ERR_OUT_OF_MEMORY) {
+        return counted;
+    }
+    if (counted != ECUIO_OK || skipped != 0) {
+        return ECUIO_ERR_IN_USE;
     }
     for (uint32_t i = 0; i < count; ++i) {
         ecuio_journal_entry_t e{};
         e.struct_size = sizeof e;
-        if (ecuio_journal_get(folder, i, &e) == ECUIO_OK &&
-            e.state != ECUIO_JOURNAL_DONE &&
-            leaf == std::string(e.image,
-                                strnlen(e.image, sizeof e.image))) {
-            return true;
+        const ecuio_status_t got = ecuio_journal_get(folder, i, &e);
+        if (got == ECUIO_ERR_OUT_OF_MEMORY) {
+            return got;
+        }
+        if (got != ECUIO_OK) {
+            return ECUIO_ERR_IN_USE;
+        }
+        if (e.state != ECUIO_JOURNAL_DONE &&
+            leaf == std::string(e.image, strnlen(e.image, sizeof e.image))) {
+            return ECUIO_ERR_IN_USE;
         }
     }
-    return false;
+    return ECUIO_OK;
 }
 
 } // namespace
@@ -704,10 +713,14 @@ ecuio_status_t ecuio_dump_remove(const char* folder_utf8, const char* name)
             ecuio_detail_set("the name isn't a dump file's");
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
-        if (named_by_open_journal(folder_utf8, leaf)) {
-            ecuio_detail_set("a write that didn't finish still needs this "
-                             "copy to recover its module");
-            return ECUIO_ERR_IN_USE;
+        const ecuio_status_t kept = copy_kept_by_journals(folder_utf8, leaf);
+        if (kept != ECUIO_OK) {
+            if (kept == ECUIO_ERR_IN_USE) {
+                ecuio_detail_set("a write that didn't finish, or a journal "
+                                 "that can't be read, may still need this "
+                                 "copy to recover its module");
+            }
+            return kept;
         }
         std::string why;
         const ecuio_status_t s =

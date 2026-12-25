@@ -200,7 +200,12 @@ int main(int argc, char *argv[])
     for (const QString& line : std::as_const(storesMoved)) {
         bridge.logEvent(line);
     }
-    auto* operation = bridge.property("operation").value<OperationFlow*>();
+    auto* operation = qobject_cast<OperationFlow*>(
+        bridge.property("operation").value<QObject*>());
+    if (operation == nullptr) {
+        bridge.logEvent(QStringLiteral(
+            "The session-end guard is off: the bridge has no operation flow"));
+    }
     SessionEndGuard sessionEnd(
         [operation] { return operation != nullptr && operation->writing(); },
         qobject_cast<QWindow*>(engine.rootObjects().constFirst()));

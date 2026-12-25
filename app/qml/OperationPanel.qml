@@ -100,8 +100,7 @@ Rectangle {
                                             && (source.key !== "file" || (pickedFile !== "" && pickedSha !== "")))
     readonly property bool asking: !running && !done && refusal === ""
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
-    readonly property bool writeWhole: beyondFloor && (runState.sectors ?? 0) > 0
-                                       && (runState.sectorsDone ?? 0) >= runState.sectors
+    readonly property bool writeWhole: beyondFloor && runState.sectorsWhole === true
     readonly property string writeStateWords: writeWhole
         ? qsTr("The write is whole. Canceling now to close is safe.")
         : beyondFloor

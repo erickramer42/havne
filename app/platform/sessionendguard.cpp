@@ -36,6 +36,8 @@ void SessionEndGuard::refresh()
 void SessionEndGuard::commitData(QSessionManager& manager)
 {
     if (m_writing && m_writing()) {
+        // trap: XSMP honors cancel() only once interaction is granted
+        (void)manager.allowsInteraction();
         manager.cancel();
     }
 }
