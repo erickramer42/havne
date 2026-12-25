@@ -468,9 +468,10 @@ void loader::read_code(const Value& code, conversation& c)
         refuse(sha, name + " has SHA-256 " + have + ", and the manifest says " +
                         want);
     }
-    const ecuio_wasm::check_result check =
-        ecuio_wasm::check_module(c.code.data(), c.code.size(),
-                                 ECUIO_GUEST_EXPORTS, ECUIO_GUEST_EXPORT_COUNT);
+    c.key_module = ecuio_guest_is_key_module(c.code.data(), c.code.size());
+    const ecuio_guest_export_list wants = ecuio_guest_exports_of(c.key_module);
+    const ecuio_wasm::check_result check = ecuio_wasm::check_module(
+        c.code.data(), c.code.size(), wants.wants, wants.count);
     if (!check.ok) {
         refuse(file, name + " isn't a module this Havne runs: " +
                          printable(check.why));
