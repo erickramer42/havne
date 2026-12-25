@@ -191,7 +191,9 @@ enhanced-codes
          that ID is exit 2. --timeout is seconds a module, and a
          module still reading (it answered pending, or its own
          timeout hasn't ended) gets up to 60 s more. Exit 1, with
-         a line on stderr, when a module was not reached.
+         a line on stderr, when a module was not reached. The end
+         line names the modules that answered, the silent ones and
+         the ones not reached, by address.
 ```
 
 ## triage
@@ -411,7 +413,8 @@ recover  writes again what a module left part-written needs, as
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
-       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+       havne-cli sim <uri> --elm327 pty|tcp:[<address>:]<port>
+                      [--seconds S]
                       [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
@@ -440,8 +443,11 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          127.0.0.1 unless an address is named (one the LAN can
          reach is your choice), port 0 for one the system picks.
          elm327://127.0.0.1:<port> connects Havne to it; so do
-         python-OBD and other ELM327 apps. Ends at Ctrl+C or
-         after S seconds.
+         python-OBD and other ELM327 apps. --elm327 pty (Linux
+         and macOS) serves a pseudo-terminal instead, for a tool
+         that takes only a serial port: the elm327 line's
+         "listen" is the slave's path (/dev/pts/3), which is the
+         tool's port. Ends at Ctrl+C or after S seconds.
          --log <file> writes every request and reply to a file as
          JSON lines (the file is emptied first), each with its
          microseconds since the sim began, CAN ID and bytes, and

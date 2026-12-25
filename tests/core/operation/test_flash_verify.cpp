@@ -167,6 +167,30 @@ TEST(FlashVerifyTest, TheFirstDifferingByteEndsTheRunAtItsAddress)
     }
 }
 
+TEST(FlashVerifyTest, OnlyEverySectorReadBackEqualVerifies)
+{
+    Wire resumed({flash_plan(), dump_plan(ECUIO_STEP_READ)});
+    ecuio_operation::flash_read_back_plan(resumed.r, resumed.ops, 1);
+    resumed.write_and_check();
+    resumed.read_all();
+    EXPECT_EQ(resumed.r.result, flash_end::written);
+    EXPECT_FALSE(resumed.r.verified)
+        << "a sector an earlier run wrote wasn't read again";
+    plan mixed = flash_plan();
+    mixed.steps[0].bytes = kSector;
+    mixed.steps[0].blob.resize(kSector);
+    ecuio_operation::step packed = mixed.steps[0];
+    packed.address = kBase + kSector;
+    packed.dfi = 0x11;
+    mixed.steps.push_back(packed);
+    Wire w({mixed, dump_plan(ECUIO_STEP_READ)});
+    ASSERT_EQ(w.r.v.count, 1u) << "the plain sector alone is read";
+    w.write_and_check();
+    w.read_all();
+    EXPECT_EQ(w.r.result, flash_end::written);
+    EXPECT_FALSE(w.r.verified) << "the packed sector wasn't compared";
+}
+
 TEST(FlashVerifyTest, AnUnreadBlockEndsTheRunUnverified)
 {
     for (int how = 0; how < 4; ++how) {

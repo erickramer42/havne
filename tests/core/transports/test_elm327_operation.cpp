@@ -285,6 +285,20 @@ TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
     EXPECT_GT(v.volts_mv, 0u);
 }
 
+TEST_F(Elm327OperationTest, AResetAnsweringTheBatteryReadGetsItsSetupAgain)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.reset_on = "STVR"; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        EXPECT_EQ(a.k.reset_on, nullptr) << "the battery read was asked";
+        EXPECT_GE(a.resets, 2u) << "the setup ran again after the reset";
+    });
+}
+
 TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
 {
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });

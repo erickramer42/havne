@@ -192,6 +192,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `cancel-past-erase`: a cancel is taken after the erase went out | `CancelBeforeFloor` | `FlashSequence` |
 | `cancel-past-gate`: a cancel is taken at any gate but a canceled one, not only an open one | `CancelBeforeFloor` | `FlashRecovery` |
 | `check-ends-unread`: a passed check ends the run written, with no read-back | `WrittenIsWhole` | `FlashSequence` |
+| `check-fail-resumes`: a recovery goes on from a journal that names every sector written, past a failed check | `ResumeSkipsNoCheckedSector` | `FlashRecovery` |
 | `checks-after-unlock`: a flash runs its checks after the burst, the entry and the unlock, not first | `UnmatchedFirstSendsNothing` | `FlashSequence` |
 | `checks-from-place`: an end judges the erase by where the run stands, not by the erase's positive answer | `EndsTellTruth` | `FlashRecovery` |
 | `clear-at-first-answer`: the close goes to the clear at the first answer while it asks for the key-off | `ClearAfterKeyOff` | `FlashSequence` |
@@ -242,6 +243,5 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `start-before-download`: the helper's start passes the gate before its download | `NoProtectedWrite` | `FlashSequence` |
 | `start-id-is-erase`: the erase routine's id counts as a start id | `NoProtectedWrite` | `FlashSequence` |
 | `wake-never-gives-up`: the close never gives up on a silent module | `CloseEndsWhenSilent` | `FlashSequenceLive` |
-| `whole-goes-back`: a recovery of a whole module before its floor goes back | `WrittenEndsDone` | `FlashRecovery` |
 
 `scripts/tla_check.sh --shard=K/N` deals the checks and mutants among N jobs by its `cost` table (each one's seconds on CI; one not in it counts 3 s), so every one runs in one job; a check that takes 10 s or more on CI gets a row.

@@ -1,0 +1,5 @@
+### Changed
+- A signal file or an expression check refused for a chain of computed signals too deep through a base program now names the chain, not only the signal it starts at: "that puts 'Boost' 9 computed signals deep: a chain goes 8 deep at most, through 'Intake Manifold Pressure', which reads 'N e5', which reads ...", and "the program reads 'Boost', which reads 'Intake Manifold Pressure', which reads ... (8 computed signals deep): that puts the program 9 deep, and a chain goes 8 deep at most". A merged set's note for a signal left out for the same reason names it too, cut to the note's length.
+
+### Fixed
+- The example plugin `example-sim` declared `requires.core` 0.4.1, though it replaces a base signal by name, which a core reads only from 0.7.3. It now declares 0.7.3, and a test pins that it names the oldest core that reads it. Its fingerprint changes with it.
