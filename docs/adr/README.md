@@ -25,6 +25,7 @@ The clients over the C ABI: the command-line client, the plugin framework, Pytho
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
+- Python as a library for security research tools (0086)
 
 ## [conditions](conditions.md)
 
