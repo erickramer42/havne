@@ -1,0 +1,14 @@
+expect: NoBlockPastUnacked FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -608,7 +608,8 @@
+     /\ faults < MaxFaults
+     /\ faults' = faults + 1
+     /\ wire' = NoWire
+-    /\ UNCHANGED <<fixed, closed, jmatch, mod, run, gate, disk, runs, hist>>
++    /\ gate' = [gate EXCEPT !.acked = @ + 1]
++    /\ UNCHANGED <<fixed, closed, jmatch, mod, run, disk, runs, hist>>
+ 
+ CheckFails ==
+     /\ wire.st = "req"
