@@ -715,6 +715,24 @@ session_run* run_of(ecuio_session_t* s)
     return o;
 }
 
+uint32_t run_checks(ecuio_session_t* s, const ecuio_operation_request_t& q,
+                    const plan& p, bool write,
+                    const ecuio_operation::restore_source& src, bool* held)
+{
+    uint32_t checks = take_envelope(s, held);
+    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
+                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
+                  : 0u;
+    checks |= write && !ecuio_operation::kernel_read(p) &&
+                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
+                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
+                  : 0u;
+    checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
+                                ? ECUIO_OPERATION_CHECK_OWN_RESTORE
+                                : 0u);
+    return checks;
+}
+
 ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
@@ -762,17 +780,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     bool held = false;
-    uint32_t checks = take_envelope(s, &held);
-    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
-                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
-                  : 0u;
-    checks |= write && !ecuio_operation::kernel_read(*p) &&
-                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
-                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
-                  : 0u;
-    checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
-                                ? ECUIO_OPERATION_CHECK_OWN_RESTORE
-                                : 0u);
+    uint32_t checks = run_checks(s, q, *p, write, src, &held);
     awake_claim claim{s, held};
     session_run* o = run_of(s);
     o->restore = restore;
