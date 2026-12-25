@@ -11,6 +11,7 @@
 #include "ecuio/queue.h"
 #include "ecuio/internal.h" /* ecuio_queue_test_waiting */
 
+#include "error_detail.h"
 #include "pull_queue.h"
 #include "session.h"
 
@@ -229,6 +230,7 @@ extern "C" {
 ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
                                 uint32_t capacity, ecuio_queue_t** out)
 {
+    ecuio_detail_clear();
     if (out != nullptr) {
         *out = nullptr;
     }
