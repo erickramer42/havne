@@ -165,5 +165,24 @@ TEST(EngineTalkTest, NoTesterPresentGoesBeforeAnUnansweredWriteIsTaken)
             << "an unpaired channel's session";
         EXPECT_EQ(fresh(block(1, 3), 2), ecuio_talk_offer::refused)
             << "an unpaired channel's write";
+        for (const ecuio_talk_kind kind :
+             {ecuio_talk_kind::seed, ecuio_talk_kind::key,
+              ecuio_talk_kind::closing}) {
+            ecuio_engine_talk_state saved = e.chans[0].talk;
+            EXPECT_EQ(ecuio_engine_offer_talk(
+                          &e, 0, request(programming, 2, kind, 0), 0),
+                      ecuio_talk_offer::refused)
+                << "an unpaired channel's kind " << static_cast<int>(kind);
+            e.chans[0].talk = saved;
+        }
+        ecuio_engine_talk_state saved = e.chans[0].talk;
+        EXPECT_EQ(ecuio_engine_offer_talk(
+                      &e, 0,
+                      request(Bytes{0x22, 0xF1, 0x90}, 3,
+                              ecuio_talk_kind::plain, 0),
+                      0),
+                  ecuio_talk_offer::taken)
+            << "an unpaired channel's read";
+        e.chans[0].talk = saved;
     }
 }
