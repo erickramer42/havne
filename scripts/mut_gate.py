@@ -162,14 +162,23 @@ def file_lines(root, path):
 
 
 DEF = re.compile(r"^[A-Za-z_][^;{}=]*?([A-Za-z_~][\w:~]*)\s*\(")
-NOT_DEF = ("return ", "if ", "if(", "for ", "for(", "while ", "while(", "switch ", "switch(", "else ")
+NOT_DEF = ("return ", "if ", "if(", "for ", "for(", "while ", "while(", "switch ", "switch(", "else ",
+           "catch ", "catch(", "do ", "do{", "try ", "try{", "namespace ", "class ", "struct ", "case ")
 
 
 def enclosing(lines, n):
-    """Name of the nearest function-looking line at column 0 at or above line n (1-based)."""
+    """Name of the nearest function-looking line at or above line n (1-based).
+
+    A line at column 0 counts as written; an indented one (a method in a class or namespace)
+    counts only when it opens a body (ends in "{") so an indented call is not mistaken for one.
+    """
     for i in range(min(n, len(lines)) - 1, -1, -1):
-        m = DEF.match(lines[i])
-        if m and not lines[i].startswith(NOT_DEF):
+        raw = lines[i]
+        text = raw.strip()
+        if raw[:1].isspace() and not text.endswith("{"):
+            continue
+        m = DEF.match(text)
+        if m and not text.startswith(NOT_DEF):
             return m.group(1).split("::")[-1]
     return None
 
@@ -187,7 +196,7 @@ def sort_survivors(survived, entries, root):
         text = lines[p["line"] - 1].strip() if 0 < p["line"] <= len(lines) else None
         where = enclosing(lines, p["line"])
         hit = next((q for q in entries if q["file"] == p["file"] and q["line"].strip() == text
-                    and q.get("anchor", where) == where
+                    and (not q.get("anchor") or q["anchor"] == where)
                     and q["mutant"].strip() == (e["mutant"] or "").strip()), None)
         if hit:
             listed.append((p, e, hit))
@@ -305,6 +314,10 @@ def selftest():
         assert judged(at(2), {"f:2": sv["f:2"]}, [twin]) == 1, "a twin line without an anchor fails"
         assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor="g")]) == 0, "an anchored twin passes"
         assert judged(at(5), {"f:5": sv["f:2"]}, [dict(twin, anchor="g")]) == 1, "the other twin stays masked-free"
+        for empty in ("", None):
+            assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor=empty)]) == 1, "an empty anchor is unanchored"
+        (Path(d) / "f").write_text("class C {\n  void m() {\n    foo(x);\n    if (i <= n)\n  }\n};\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 4) == "m", "an indented method is found"
     print("mut_gate selftest: ok")
     return 0
 
