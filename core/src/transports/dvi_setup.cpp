@@ -294,7 +294,7 @@ ecuio_status_t set_channel_filters(transport* t)
         df.kind = t->listen_only ? DVI_FILTER_PASS : DVI_FILTER_FLOW;
         df.id = t->rx_ids[c];
         df.mask = t->ext29 ? 0x1FFFFFFFu : 0x7FFu;
-        df.flow = t->tx_ids[c];
+        df.flow = isotp_flow_control_id(t->rx_ids[c], t->tx_ids[c]);
         n = dvi_filter_command(df, f, sizeof f);
         char what[48];
         snprintf(what, sizeof what, "34 11 00 %02X (the filter for %X)",
@@ -417,6 +417,8 @@ dvi_io read_into_reader(transport* t, uint32_t ms)
     }
     if (n > 0) {
         t->reader.put(t->rx_buf, static_cast<size_t>(n));
+    } else {
+        t->reader.idle(ms);
     }
     return t->stop.requested() ? dvi_io::stopped : dvi_io::ok;
 }

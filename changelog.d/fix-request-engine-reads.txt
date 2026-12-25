@@ -1,0 +1,7 @@
+### Fixed
+- A DID read, a probe's `3E 00` or a monitor read that a module answers `7F xx 78` without end is now given up at the 25.25 s bound the scan's DIDs have, so it no longer holds its channel's rotation, scan and diagnostics for as long as the 78s come.
+- A DID read is now answered only by a `62` naming a DID it asked (or one too short to name any), so a late reply to an earlier `22` that timed out no longer becomes its answer.
+- `dvi://` with a functional request ID (`?txid=0x7DF`) now sends Flow Control on the module's physical request ID (0x7E0 for 0x7E8), as SocketCAN and J2534 do, so a reply longer than one frame can arrive.
+- `dvi://` no longer hands the request engine CAN frames heard during its setup, whose times were in another clock and could keep a silent module from ever being judged quiet.
+- `dvi://` drops a false frame start once nothing has arrived for 50 ms, so a corrupt byte no longer holds the next reply until later traffic fills the false frame.
+- A close now waits out a pack that a module answered `7F 01 78`, as it does for any other request.
