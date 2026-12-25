@@ -128,6 +128,7 @@ The request engine, protocol profiles, session info, declared sessions and KWP20
 What a security research tool may send through core and the checks core holds at the wire for it.
 
 - Python as a library for security research tools (0086)
+- The research library's wire: STmin, functional bursts, sweeps, replay, private bytes (0090)
 
 ## [signals](signals.md)
 
