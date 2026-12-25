@@ -7,7 +7,7 @@ import havne
 from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials
 
 CLASSES = ("identification", "unattributable", "text_values", "activity", "vin_shaped",
-           "vin_masked")
+           "vin_masked", "access")
 
 def tree(root):
     if os.path.isfile(root):

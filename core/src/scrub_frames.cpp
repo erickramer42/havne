@@ -14,6 +14,7 @@
 // and for VIN-shaped tokens. Nothing is re-segmented: the caller writes
 // the frames as they are.
 
+#include "access_cut.h"
 #include "error_detail.h"
 #include "frame_reassembly.h"
 #include "scrub.h"
@@ -38,6 +39,13 @@ constexpr uint32_t kIdentification = ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION;
 constexpr uint32_t kUnattributable = ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE;
 constexpr uint32_t kTextValues = ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES;
 constexpr uint32_t kVinShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED;
+constexpr uint32_t kAccess = ECUIO_EXPORT_LEFT_OUT_ACCESS;
+
+bool uncut_access(uint32_t flags, const uint8_t* data, size_t n)
+{
+    return (flags & ECUIO_FRAME_FLAG_ACCESS_CUT) == 0 &&
+           ecuio_capture_kept(data, n) != 0;
+}
 
 /* The two passes; a false return has set the detail and status_ */
 class scrubber
@@ -85,7 +93,10 @@ public:
                 continue;
             }
             if ((f.flags & ECUIO_FRAME_FLAG_REASSEMBLED) != 0 &&
-                scrub::identification(f.data, f.data_length)) {
+                uncut_access(f.flags, f.data, f.data_length)) {
+                left_out(i, kAccess);
+            } else if ((f.flags & ECUIO_FRAME_FLAG_REASSEMBLED) != 0 &&
+                       scrub::identification(f.data, f.data_length)) {
                 if (!add_identity(f.data, f.data_length)) {
                     return false;
                 }
@@ -270,7 +281,10 @@ private:
         for (const fr::message_end& e : ends) {
             uint32_t cls = ECUIO_EXPORT_LEFT_OUT_COUNT;
             if (e.whole) {
-                if (scrub::identification(e.data.data(), e.data.size())) {
+                if (uncut_access(0, e.data.data(), e.data.size())) {
+                    cls = kAccess;
+                } else if (scrub::identification(e.data.data(),
+                                                 e.data.size())) {
                     if (!add_identity(e.data.data(), e.data.size())) {
                         return false;
                     }

@@ -37,7 +37,7 @@ file should not need to know what to look for.
 
   | Struct | Layout |
   |---|---|
-  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (the check's alone, so 0), VIN_MASKED 5 (tokens); `failed_class` 80 (class plus one, 0 none), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
+  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (the check's alone, so 0), VIN_MASKED 5 (tokens), ACCESS 6 (frames in memory alone: a seed, key or memory no capture cut); `failed_class` 80 (class plus one, 0 none), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
   | `ecuio_import_report_t`, 80 bytes | `values` 48, `rows_no_time` 64 |
   | `ecuio_export_options_t`, 56 + 2 pointers | `layout` 24 + 2 pointers, `columns_utf8` 40 + 2 pointers |
   | `ecuio_csv_guess_t`, 48 bytes | `map_offset` 16, `reserved` 24 |
@@ -48,7 +48,10 @@ file should not need to know what to look for.
   is `ECUIO_ERR_INVALID_ARGUMENT`. Writers are deterministic. Output goes to `<out>.partial-<pid>-<n>` made
   with an exclusive create, renamed without replacing where the file system allows, removed on any failure; an
   existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
-  rules. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
+  rules, and (note 2026-12-25) leave out a security access's seed or key and a module's memory that no capture
+  cut (ADR-0066's `27`, `67`, `63`, `76` and `36`, `ECUIO_EXPORT_LEFT_OUT_ACCESS`); a frame core already cut is
+  kept. A bound channel's such frame reaches frame callbacks and queues cut, as its recording keeps it.
+  Constant change: `ECUIO_EXPORT_LEFT_OUT_ACCESS` 6 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 7. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
 - **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, 227; `if_tsresol` 6), FD flag kept, times the UTC
   start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and
   Consecutive Frames, each with a packet comment that it was made up; a frame stored as it arrived is written

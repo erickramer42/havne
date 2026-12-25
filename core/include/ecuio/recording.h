@@ -1224,7 +1224,8 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
                                                    a folder copy writes as
                                                    '*', one each; never a
                                                    failed check's class */
-#define ECUIO_EXPORT_LEFT_OUT_COUNT          6u
+#define ECUIO_EXPORT_LEFT_OUT_ACCESS         6u
+#define ECUIO_EXPORT_LEFT_OUT_COUNT          7u
 
 /* ecuio_export_options_t.layout, the CSV's (ADR-0056) */
 #define ECUIO_CSV_WIDE 0u /* a column a signal, a row a sweep or a grid */

@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "access_cut.h"
 #include "conversation_bind.h"
 #include "session.h"
 #include "core_callbacks.h"
@@ -147,6 +148,37 @@ void deliver_condition_events(ecuio_session_t* session,
     }
 }
 
+void hand_out_frame(ecuio_session_t* session, const ecuio_frame_t* frame,
+                    const snapshot_of<ecuio_frame_callback_t>& frames,
+                    bool frames_taken)
+{
+    if (frames_taken) {
+        for (size_t i = 0; i < frames.size(); ++i) {
+            frames[i].first(frame, frames[i].second);
+        }
+    }
+    for (uint32_t i = 0; i < session->queue_count; ++i) {
+        ecuio_queue_link& q = *session->queues[i];
+        if (q.kind == ECUIO_QUEUE_FRAMES) {
+            if (ecuio_queue_t* queue = ecuio_queue_pin(q)) {
+                ecuio_queue_put_frame(queue, frame);
+                ecuio_queue_unpin(q);
+            }
+        }
+    }
+}
+
+void hand_out_cut(ecuio_session_t* session, const ecuio_frame_t* frame,
+                  const snapshot_of<ecuio_frame_callback_t>& frames,
+                  bool frames_taken)
+{
+    ecuio_frame_t cut = *frame;
+    const size_t kept = ecuio_capture_kept(cut.data, cut.data_length);
+    std::fill(cut.data + kept, cut.data + cut.data_length, uint8_t{0});
+    cut.flags |= ECUIO_FRAME_FLAG_ACCESS_CUT;
+    hand_out_frame(session, &cut, frames, frames_taken);
+}
+
 } // namespace
 
 void ecuio_session_dispatch_callbacks(
@@ -186,21 +218,11 @@ void ecuio_session_dispatch_callbacks(
     }
     g_after_dispatch_takes.call();
 
-    if (frames_taken) {
-        for (size_t i = 0; i < frames.size(); ++i) {
-            frames[i].first(frame, frames[i].second);
-        }
-    }
-    /* The pull queues' copies, after the callbacks (ecuio/queue.h); the
-     * links are set before start and kept until the session is freed */
-    for (uint32_t i = 0; i < session->queue_count; ++i) {
-        ecuio_queue_link& q = *session->queues[i];
-        if (q.kind == ECUIO_QUEUE_FRAMES) {
-            if (ecuio_queue_t* queue = ecuio_queue_pin(q)) {
-                ecuio_queue_put_frame(queue, frame);
-                ecuio_queue_unpin(q);
-            }
-        }
+    const bool cut = ecuio_session_cuts_frame(session, frame);
+    if (cut) {
+        hand_out_cut(session, frame, frames, frames_taken);
+    } else {
+        hand_out_frame(session, frame, frames, frames_taken);
     }
 
     /* Then the frame's values (ADR-0024), decoded for a values consumer,
@@ -229,8 +251,7 @@ void ecuio_session_dispatch_callbacks(
         ecuio_recorder_put_frame(
             recorder, host_us, frame, session->decoder.values.data(), count,
             changed > 0 ? conditions->events.data() : nullptr, changed,
-            conditions != nullptr ? conditions->generation : 0,
-            ecuio_session_cuts_frame(session, frame));
+            conditions != nullptr ? conditions->generation : 0, cut);
         ecuio_record_unpin(*link);
     }
     if (want_values && count > 0) {

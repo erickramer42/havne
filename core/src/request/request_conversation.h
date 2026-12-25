@@ -169,6 +169,16 @@ inline void ecuio_conversations_end(ecuio_session_t* s, ecuio_request_engine* e)
         b.ended_in_session =
             c < e->chan_count &&
             e->chans[c].session_step == ECUIO_SESSION_STATE_ENTERED;
+        const uint32_t seq = b.word_seq.load(std::memory_order_acquire);
+        if (seq != b.word_seen) {
+            b.word_seen = seq;
+            b.word_taken = b.word_level.load(std::memory_order_relaxed);
+            ecuio_conversation_report& r = b.conversation.report;
+            r.level = b.word_taken;
+            r.unlock = ecuio_unlock_state::ended;
+            r.nrc = 0;
+            ++r.words_ended;
+        }
         ecuio_conversation_end(&b.conversation);
         if (b.conversation.report.words_ended != b.ends_seen) {
             /* a word a run owed and dropped at the close: its settle */

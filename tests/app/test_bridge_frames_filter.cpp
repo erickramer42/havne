@@ -619,7 +619,8 @@ std::string csvHead(int written, const char* filter, int held, int ident,
                   "written%s; left out of the %d held: %d frames of "
                   "identification replies, %d of text signals' messages, 0 "
                   "segments of messages that couldn't be reassembled, %d "
-                  "frames of messages holding a VIN-shaped token\n"
+                  "frames of messages holding a VIN-shaped token, 0 frames "
+                  "of seeds, keys or memory\n"
                   "time_s,id,ext,dir,dlc,flags,data\n",
                   ecuio_version_string(), written, filter, held, ident, text,
                   vin);
