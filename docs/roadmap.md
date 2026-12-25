@@ -170,7 +170,7 @@ Every write keeps the journaled sequence, recovery after an interruption, protec
 
 ## Releases and trust
 
-- Signed executables, an installer, and updates that verify provenance before they apply ([ADR-0093](adr/releases.md): the check is off until turned on, and the person installs).
+- Signed executables, an installer, and updates that verify provenance before they apply.
 - Provenance and a software bill of materials on every release, as today.
 
 ## Safety and verification
