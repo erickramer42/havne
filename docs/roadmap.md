@@ -123,7 +123,7 @@ Every write keeps the journaled sequence, recovery after an interruption, protec
 ## The simulator
 
 - Shared test infrastructure: a clock the test controls, so an hour's scenario runs in seconds and a timing fault lands on the same instant every run.
-- A product of its own: an installable simulated J2534 driver, ECU definitions as files, scripted fault scenarios, and checks of another tool's protocol behavior.
+- A product of its own: an installable simulated J2534 driver, ECU definitions as files (one JSON file per ECU, designed in [ADR-0094](adr/simulator.md)), scripted fault scenarios, and checks of another tool's protocol behavior.
 - A test seam that starts the simulated drive cycle at a chosen point.
 
 ## Analysis

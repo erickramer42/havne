@@ -141,6 +141,7 @@ Signal definitions, decoding, units, coverage, signal files and computed signals
 The simulated ECU as a product.
 
 - The simulated ECU as a product (0046)
+- ECU definition files for the simulator (0094)
 
 ## [transports](transports.md)
 
