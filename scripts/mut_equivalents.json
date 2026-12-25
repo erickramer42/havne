@@ -10,5 +10,11 @@
     "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
+  },
+  {
+    "file": "core/src/core_recovery.cpp",
+    "line": "uint32_t rx = 0;",
+    "mutant": "uint32_t rx = 1;",
+    "reason": "struct placing's rx default is never read: placings_under_lock is the only code that makes a placing, and it sets every member, rx from s->module_rx[c], so no input reaches the default"
   }
 ]
