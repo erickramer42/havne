@@ -10,5 +10,11 @@
     "line": "return k.on;",
     "mutant": "return true;",
     "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
+  },
+  {
+    "file": "core/src/conversation_bind.cpp",
+    "line": "for (uint32_t k = 0; k < s.sub_count; ++k) {",
+    "mutant": "for (uint32_t k = 0; k <= s.sub_count; ++k) {",
+    "reason": "At sub_count 14 the extra read is subs[14], the first byte of flags inside the struct, and flags is ABI-zero and zero-filled by every builder, so it never equals ECUIO_SESSION_EXTENDED (0x03); below 14 it reads a zero-filled slot."
   }
 ]
