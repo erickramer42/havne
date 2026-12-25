@@ -91,7 +91,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_conversation_registry.cpp
     core/test_consent_store.cpp core/test_consent_lines.cpp core/test_consent_session.cpp
     core/test_consent_again.cpp core/transports/test_mock_declared.cpp
-    core/test_conversation_session.cpp core/test_core_conversation.cpp
+    core/test_conversation_session.cpp core/test_conversation_key.cpp core/test_core_conversation.cpp
     core/test_access_cut.cpp core/test_core_awake.cpp core/test_dump_file.cpp
     core/test_dump_record.cpp core/test_dump_export.cpp core/plugin/test_plugin_operations.cpp
     core/plugin/test_plugin_kernel.cpp core/plugin/test_plugin_flash.cpp core/plugin/test_plugin_memory.cpp
@@ -227,7 +227,8 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/operation/test_operation_checks.cpp core/sim/test_sim_programming.cpp
     core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
     core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
-    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp)
+    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp
+    core/operation/test_identity_render.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -349,6 +350,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/bridge_tsan_pairs.py selftest)
     app_py_add_test(NAME PrTextCheckTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py
         selftest)
+    add_test(NAME ClangSyntaxTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/clang_syntax.py selftest)
     app_py_add_test(NAME TestSizeTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
     app_py_add_test(NAME CiResultTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
     app_py_add_test(NAME MutSchemaTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
@@ -640,6 +643,12 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
+        add_test(NAME CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_label.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
@@ -1252,9 +1261,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpYesTwiceIsUsage
         "dump|mock://x|--yes|--yes" "--yes is given once")
     app_cli_usage_says(DumpAConsentNotHexIsUsage
-        "dump|mock://x|--consent|0123456z" "its first 8 or more digits")
+        "dump|mock://x|--consent|0123456z" "the 64-digit fingerprint")
     app_cli_usage_says(StreamAConsentTooShortIsUsage
-        "stream|mock://x|--consent|0123456" "its first 8 or more digits")
+        "stream|mock://x|--consent|0123456" "the 64-digit fingerprint")
     app_cli_usage_says(DumpAnOptionTwiceIsUsage
         "dump|mock://x|--out|a|--out|b" "--out takes one folder")
     app_cli_usage_says(DumpSeveralPlansNoneNamedIsUsage
@@ -1842,6 +1851,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/bluetooth/blepicker.cpp
         ../app/bluetooth/btconnect.cpp
         ../app/bluetooth/adapterrelay.cpp
+        ../app/platform/sessionendguard.cpp
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h

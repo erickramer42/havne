@@ -280,11 +280,74 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
     EXPECT_EQ(cap.count.load(), 1);
     EXPECT_EQ(memcmp(cap.payloads[0], next, 8), 0)
         << "the late reply's frame was delivered";
+    EXPECT_NE(cap.rx_status[0] & ECUIO_PT_BUFFER_OVERFLOW, 0u)
+        << "the dropped frame's loss went unmarked";
 
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     const std::string log = read_session_log(path);
     EXPECT_NE(log.find("drain_pending: dropped 1 frame(s) from the late reply"),
               std::string::npos) << log;
+}
+
+TEST(J2534SurrogateTest, ALateQuietLossMarksTheNextFrame)
+{
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    EnvArm lenient("ECUIO_FAKE_LENIENT_READ", "1");
+    PageScope scope;
+    ASSERT_NE(scope.page, nullptr);
+    {
+        EnvArm arm("ECUIO_FAKE_READ_DELAY_MS", "1500");
+        ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
+    }
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    ASSERT_TRUE(fake_control::set(scope.page, "ECUIO_FAKE_READ_STATUS", "0x12"));
+
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    EXPECT_EQ(ecuio_j2534_sur_read_msg(h, 0, &f, 50, &got),
+              ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1800));
+    ASSERT_TRUE(fake_control::set(scope.page, "ECUIO_FAKE_READ_STATUS", nullptr));
+
+    const unsigned char next[8] = {0xB2, 1, 2, 3, 4, 5, 6, 7};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, next, 8, 200, 0), ECUIO_OK);
+    SurCapture cap;
+    ASSERT_TRUE(wait_until(
+        [&]() { drain_sur_frames(h, &cap); return cap.count.load() >= 1; },
+        5000, 50));
+    EXPECT_NE(cap.rx_status[0] & ECUIO_PT_BUFFER_OVERFLOW, 0u)
+        << "a late reply that dropped no frame but reported a loss went unmarked";
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
+TEST(J2534SurrogateTest, ABrokenPipeLeavesTheHandleUnresponsive)
+{
+    PageScope scope;
+    ASSERT_NE(scope.page, nullptr);
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    ASSERT_TRUE(fake_control::set(scope.page, "ECUIO_FAKE_EXIT_ON_READ", "1"));
+
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    EXPECT_EQ(ecuio_j2534_sur_read_msg(h, 0, &f, 50, &got),
+              ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    EXPECT_TRUE(h->unresponsive);
+    const auto from = std::chrono::steady_clock::now();
+    unsigned char out[8] = {};
+    uint32_t out_len = 0;
+    EXPECT_NE(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                    nullptr, 0, out, sizeof(out), &out_len),
+              ECUIO_OK);
+    EXPECT_LT(std::chrono::steady_clock::now() - from,
+              std::chrono::milliseconds(100));
+    ASSERT_TRUE(
+        fake_control::set(scope.page, "ECUIO_FAKE_EXIT_ON_READ", nullptr));
+    (void)ecuio_j2534_sur_close(h);
 }
 
 TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)

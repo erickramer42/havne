@@ -133,11 +133,7 @@ inline bool parse_unlock(const char* text, std::string* ecu, uint8_t* level)
     }
     unsigned v = 0;
     for (size_t i = 0; i < digits; ++i) {
-        const char c = hex[i];
-        const int d = (c >= '0' && c <= '9')   ? c - '0'
-                      : (c >= 'a' && c <= 'f') ? c - 'a' + 10
-                      : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                                               : -1;
+        const int d = hex_value(hex[i]);
         if (d < 0) {
             return false;
         }

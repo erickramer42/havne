@@ -42,6 +42,12 @@ struct knobs {
     const char* reset_on = nullptr;
     const char* chatter_on = nullptr;
     const char* buffer_full_on = nullptr;
+    const char* banner_after = nullptr;
+    const char* banner_cut_after = nullptr;
+    const char* other_ff_on = nullptr;
+    uint32_t other_ff_rx = 0;
+    const char* stamp_on = nullptr;
+    uint32_t late_cut_lines = 0;
     bool stop_resets = false;
     bool no_prompt = false;
     const char* vbatt = nullptr;
