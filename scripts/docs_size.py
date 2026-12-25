@@ -12,7 +12,7 @@
 import subprocess
 import sys
 
-FILES = 46
+FILES = 47
 LINES = 300
 GUIDE_LINES = 500
 GUIDES = "docs/guides/"
