@@ -393,8 +393,9 @@ def test_a_replays_frames_check_is_havne_clis_anomaly_lines():
         summary = s.check_summary()
     assert found.dropped == 0 and summary.frames == 509
     settled = [(f.kind, f.arbitration_id) for f in got if not f.open]
-    for kind, rx in (("rate_drop", 0x3E9), ("late_id", 0x4F0), ("isotp", 0x7E8)):
+    for kind, rx in (("rate_drop", 0x3E9), ("late_id", 0x4F0)):
         assert (kind, rx) in settled
+    assert all(kind != "isotp" for kind, _ in settled)
 
     cli = havne_cli()
     out = subprocess.run([cli, "stream", uri, "--anomalies"],

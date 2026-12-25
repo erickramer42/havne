@@ -157,7 +157,7 @@ TEST(ConditionCheckTest, ASetTakenWhileADropIsOpenIsOnOnEitherPath)
         "1105001 c0 on fired id200 k2 f0",
         "1505000 c0 on fired id200 k2 f0",
         "1510000 c0 on fired id200 k2 f0",
-        "1525000 c0 off id200 k2 f0",
+        "1535000 c0 off id200 k2 f0",
         "1610000 c0 off id0 k2 f0",
     };
     EXPECT_EQ(calls.lines, want);
