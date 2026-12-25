@@ -48,7 +48,8 @@ const char* const kEcuShape =
 const char* const kTxShape =
     "a request ID of 1 to 7F7, or 29-bit 18DAxxyy, after tx=";
 const char* const kRxShape =
-    "a response ID in hex, other than the request ID, after rx=";
+    "a response ID in hex, other than the request ID and of its width "
+    "(11-bit or 29-bit), after rx=";
 const char* const kRangeOrder = "a range whose end isn't before its start";
 
 /* One entry as listed: a DID, or the range first..last (a range of one
@@ -165,7 +166,7 @@ bool parse_request_key(view* v, bool* keyed, uint32_t* tx, uint32_t* rx,
         }
         const view rv = {rid.s + 3, rid.n - 3};
         if (!parse_hex(rv, 8, rx) || *rx == 0 || *rx == *tx ||
-            *rx > 0x1FFFFFFFu) {
+            *rx > 0x1FFFFFFFu || (*rx > 0x7FFu) != (*tx > 0x7FFu)) {
             *why = {kRxShape, rv};
             return false;
         }

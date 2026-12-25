@@ -218,7 +218,9 @@ TEST(UdsGenericTest, RequestKeyedEntriesOfferTheConventionAndTakeAnOverride)
                             "did=tx=7E0:7E8:F190",
                             "did=tx=7E0:F190,tx=7E1:rx=7E8:F191",
                             "did=tx=7E0:F190,tx=7E1:rx=7E8:F190",
-                            "did=tx=18DA1010:F190"}) {
+                            "did=tx=18DA1010:F190",
+                            "did=tx=7E0:rx=18DAF110:F190",
+                            "did=tx=18DA10F1:rx=7E8:F190"}) {
         EXPECT_NE(ECUIO_OK, build_uds(bad, &u)) << bad;
     }
     ASSERT_EQ(ECUIO_OK, build_uds("did=tx=18DA1010:rx=18DA2010:F190", &u));
