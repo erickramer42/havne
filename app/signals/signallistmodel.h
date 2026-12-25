@@ -14,6 +14,7 @@
 #include <QStringList>
 #include <QtGlobal>
 
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -148,6 +149,7 @@ public:
         ModuleNameRole,
         TagRole, // what tells apart the rows of one name, "" for a name one row has
         UnitFlippedRole,
+        SignalLabelRole,
         UnaskedWhyRole // "pick" (unasked), "room" (wanted, its module has no room) or ""
     };
 
@@ -234,6 +236,7 @@ public:
     // (ecuio_session_get_unasked_signals): those rows say "not asked".
     // Each call judges every row afresh; a new set leaves none unasked.
     void applyUnasked(const std::vector<uint16_t>& ids);
+    void refreshLabels(const std::function<QString(uint16_t)>& labelOf);
     // The modules whose report says ECUIO_SUPPORT_NO_ROOM
     void applyNoRoom(const std::vector<int>& modules);
     int noRoomCount() const { return m_noRoomCount; }
@@ -361,6 +364,7 @@ private:
         int module = -1;
         QString moduleName;
         QString tag;
+        QString signalLabel;
         // The user's tick or untick; Default follows plotDefault
         PlotChoice choice = PlotChoice::Default;
         bool plotDefault = false; // judgePlotted's default for the row

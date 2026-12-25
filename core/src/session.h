@@ -25,6 +25,7 @@
 
 #include <array>
 #include <atomic>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -248,6 +249,7 @@ struct ecuio_session {
         uint8_t mask = 0;
     };
     label_state labels[ECUIO_MAX_CHANNELS] = {};
+    std::map<uint16_t, std::string> replay_labels;
     /* ecuio_session_read_diagnostics's count, from any thread; a worker
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */

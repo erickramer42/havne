@@ -478,9 +478,7 @@ bool typed_form(const char* text)
         return false;
     }
     for (size_t i = 0; i < n; ++i) {
-        const char c = text[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-              (c >= 'A' && c <= 'F'))) {
+        if (cli::hex_value(text[i]) < 0) {
             return false;
         }
     }
