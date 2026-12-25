@@ -161,12 +161,33 @@ def file_lines(root, path):
         return []
 
 
+DEF = re.compile(r"^[A-Za-z_][^;{}=]*?([A-Za-z_~][\w:~]*)\s*\(")
+NOT_DEF = ("return ", "if ", "if(", "for ", "for(", "while ", "while(", "switch ", "switch(", "else ")
+
+
+def enclosing(lines, n):
+    """Name of the nearest function-looking line at column 0 at or above line n (1-based)."""
+    for i in range(min(n, len(lines)) - 1, -1, -1):
+        m = DEF.match(lines[i])
+        if m and not lines[i].startswith(NOT_DEF):
+            return m.group(1).split("::")[-1]
+    return None
+
+
+def ambiguous_entries(entries, root):
+    """Entries whose line text occurs more than once in the file and that name no anchor."""
+    return [q for q in entries if not q.get("anchor")
+            and sum(t.strip() == q["line"].strip() for t in file_lines(root, q["file"])) > 1]
+
+
 def sort_survivors(survived, entries, root):
     real, listed = [], []
     for p, e in survived:
         lines = file_lines(root, p["file"])
         text = lines[p["line"] - 1].strip() if 0 < p["line"] <= len(lines) else None
+        where = enclosing(lines, p["line"])
         hit = next((q for q in entries if q["file"] == p["file"] and q["line"].strip() == text
+                    and q.get("anchor", where) == where
                     and q["mutant"].strip() == (e["mutant"] or "").strip()), None)
         if hit:
             listed.append((p, e, hit))
@@ -191,6 +212,10 @@ def judge_cmd(a):
     survived, unjudged = verdicts(plan, res)
     survived, listed = sort_survivors(survived, entries, root)
     stale = stale_entries(entries, root)
+    vague = ambiguous_entries(entries, root)
+    for q in vague:
+        print(f"::error file={q['file']}::ambiguous equivalent entry: its line occurs more than once; "
+              f"add an \"anchor\" (enclosing function name): {q['line'].strip()}")
     for p, e, q in listed:
         print(f"equivalent (listed): {q['reason']} ({p['file']}:{p['line']}: {e['mutant']})")
     for q in stale:
@@ -206,7 +231,7 @@ def judge_cmd(a):
     if plan and len(unjudged) == len(plan):
         print(f"::error::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
         return 1
-    return 1 if survived or stale else 0
+    return 1 if survived or stale or vague else 0
 
 
 def selftest():
@@ -273,6 +298,13 @@ def selftest():
         ]
         for name, ents, pl, rs, want in cases:
             assert judged(pl, rs, ents) == want, name
+        (Path(d) / "f").write_text("int g() {\n    if (i <= n)\n}\nint h() {\n    if (i <= n)\n}\n")
+        twin = {"file": "f", "line": "if (i <= n)", "mutant": "if (i < n)", "reason": "bounded"}
+        at = lambda n: [{"file": "f", "line": n, "cands": ["T"], "remaining": []}]
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 5) == "h"
+        assert judged(at(2), {"f:2": sv["f:2"]}, [twin]) == 1, "a twin line without an anchor fails"
+        assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor="g")]) == 0, "an anchored twin passes"
+        assert judged(at(5), {"f:5": sv["f:2"]}, [dict(twin, anchor="g")]) == 1, "the other twin stays masked-free"
     print("mut_gate selftest: ok")
     return 0
 
