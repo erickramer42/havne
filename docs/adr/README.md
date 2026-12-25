@@ -111,6 +111,7 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - A changed-line mutation gate on safety pull requests (0073)
 - A change updates its docs or CI refuses it (0075)
 - A fast required lane and sharded long jobs (0076)
+- Updates: an opt-in check, provenance before any offer, no installer while unsigned (0093)
 
 ## [requests](requests.md)
 

@@ -1,7 +1,7 @@
 # Platforms and releases decisions
 
 How the Android app runs a session in the background, and what a release ships and how it is signed, symbolized,
-inventoried and reproduced.
+inventoried, reproduced and found by an update check.
 
 ## ADR-0029: Android background sessions, the GUI thread keeps running, a foreground service keeps the process, one Bluetooth connect at a time
 
@@ -200,36 +200,24 @@ aarch64 would split toolchains for one architecture; users on older systems upgr
 **Context:** A safety PR's tests can pass while pinning nothing the change does. `mutants.yml` judges a plan
 by hand, hours long, and runs on no PR.
 
-**Decision:** CI's `mutation-gate` job runs on a PR with the `safety` label, or a manual
-run given a base commit; never on `main`.
-`scripts/mut_gate.py` plans the PR's changed lines in `core/src`, each with the cases its file's `Testing:`
+**Decision:** CI's `mutation-gate` job runs on a PR with the `safety` label, or a manual run given a base commit;
+never on `main`. `scripts/mut_gate.py` plans the PR's changed lines in `core/src`, each with the cases its file's `Testing:`
 header and the PR's changed test files name (else the suites of the tests that include its header);
 `scripts/mut_lines.py` makes one mutant per line and runs those cases. A mutant no case kills fails the job,
-named `file:line` with its text. A case that times out counts as a kill. Bounded: 40 lines, no new line after
-35 minutes, a 60-minute job; a line past a cap is a warning, not a pass.
+named `file:line` with its text. A case that times out counts as a kill. Bounded: 40 lines, the
+time caps per runner in the 2026-12-16 note; a line past a cap is a warning, not a pass.
 
 **Why:** Mutating only the changed lines and only their cases keeps the gate inside one PR's CI cycle.
 A whole-tree run would take hours, and `agent_tools affected` lives outside the repository. Diff coverage,
 property tests and a TSan PR job are separate gates.
 
-**Note (2026-12-15):** The other gates. `diff-coverage` fails a PR or a manual run when fewer than 90% of its changed
-product lines that a coverage report measures ran (`scripts/diff_cover.py`). `win-coverage` stays off pull requests,
-so the PR's counts come from `core-sanitizers` built with `--coverage`: a `safety` or `abi` PR is judged on core and
-`havne-cli` lines, and `main` warns on every merge with the app's too. `core-tsan` moves ThreadSanitizer from the nightly
-run into CI for the same PRs and `main`. The tree is not clean (a re-armed run in `core_operation.cpp` races the
-worker's read of the ended one, and two tests read their captures unsynchronized), so it starts report-only with those
-races in `scripts/tsan-waivers.txt`; it fails on a race outside the list once that core race is fixed. Property tests
-need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP round trip, a recording that reads
-twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package
-is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
+**Note (2026-12-15):** The other gates. `diff-coverage` fails a PR or a manual run when fewer than 90% of its changed product lines that a coverage report measures ran (`scripts/diff_cover.py`). `win-coverage` stays off pull requests, so the PR's counts come from `core-sanitizers` built with `--coverage`: a `safety` or `abi` PR is judged on core and `havne-cli` lines, and `main` warns on every merge with the app's too. `core-tsan` moves ThreadSanitizer from the nightly run into CI for the same PRs and `main` (blocking, the next note). Property tests need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP round trip, a recording that reads twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
 
 **Note (2026-12-15):** `core-tsan` is blocking: the test captures are published through an atomic count written after the data, `scripts/tsan-waivers.txt` holds no race, and a race or a failed case fails the job.
 
 **Note (2026-12-15):** The suites a line's mutant runs come first from `scripts/mut_suite_map.json`, a map from each core file to the suites that execute it, written by `scripts/mut_suite_map.py gen` from a `--coverage` core build (each suite run alone, ranked by lines of the file it hit), then from the file's `Testing:` header and the PR's changed tests. A suite that reaches a file only through the public API (`SessionIdentityTest` for `operation_identity.cpp`) is picked without a header. At most 12 suites per file, so a line's runtime stays bounded; a file absent from the map keeps the header and include rules. Regenerate the map when suites move.
 
-**Note (2026-12-16):** The caps per runner. `mutation-gate` runs four shards over the plan's files (ADR-0076), each
-stopping new lines after 20 minutes in a 45-minute job; `mutation-judge` merges their verdicts and fails on a
-surviving mutant. The 40-line plan cap is unchanged.
+**Note (2026-12-16):** The caps per runner. `mutation-gate` runs four shards over the plan's files (ADR-0076), each stopping new lines after 20 minutes in a 45-minute job; `mutation-judge` merges their verdicts and fails on a surviving mutant. The 40-line plan cap is unchanged.
 
 **Note (2026-12-24):** Equivalent mutants no input can kill are listed in `scripts/mut_equivalents.json` (file, exact line, mutated line, reason); `mutation-judge` prints a match as `equivalent (listed)` and passes it only while the line text is unchanged, and fails an entry whose line is gone, so a suppression cannot outlive its code.
 
@@ -255,22 +243,11 @@ no user doc at all.
   and ABI functions no doc names, and feat or fix fragments none of whose code spans a user doc holds. CI fails a
   new gap and a baseline line that is no longer one (`scripts/docs-gaps-baseline.txt`, which only shrinks).
 
-**Why:** The change that alters a surface is the one that knows its doc; a waiver in words keeps a refactor
-cheap and leaves the reason in the PR. A file-level touch is a weak proof but never refuses a right change; the
-spans' check and the run blocks catch a doc that names what no longer exists. Generated references (the CLI's
-usage, the manifest's fields from `schema/`) are the next step and clear the command gaps.
+**Why:** The change that alters a surface is the one that knows its doc; a waiver in words keeps a refactor cheap and leaves the reason in the PR. A file-level touch is a weak proof but never refuses a right change; the spans' check and the run blocks catch a doc that names what no longer exists. The generated references of the 2026-12-15 note clear the command gaps.
 
-**Note (2026-12-15):** The generated references landed. `scripts/docs_ref.py` writes `docs/reference/cli.md` (the
-usage text, split by command) and `docs/reference/plugin-manifest.md` (every key of the plugin manifest and the
-fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a committed page differs from what the
-code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so
-`docs_size.py` exempts that folder from its caps. The plugin guide, `docs/guides/plugins.md`, runs its shell blocks as
-README.md's and the user guide's do; a repository path in a block is read from where it is.
+**Note (2026-12-15):** The generated references landed. `scripts/docs_ref.py` writes `docs/reference/cli.md` (the usage text, split by command) and `docs/reference/plugin-manifest.md` (every key of the plugin manifest and the fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a committed page differs from what the code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so `docs_size.py` exempts that folder from its caps. The plugin guide, `docs/guides/plugins.md`, runs its shell blocks as README.md's and the user guide's do; a repository path in a block is read from where it is.
 
-**Note (2026-12-24):** The reader guides, `docs/guides/user-guide.md` and `docs/guides/plugins.md`, moved into their
-own folder, and `docs_size.py` caps that folder at 500 lines while every other Markdown file stays at 300. A guide is
-read top to bottom, so splitting it by size hurts the reader; ADRs and reference-style pages are looked things up in
-and still split at 300.
+**Note (2026-12-24):** The reader guides, `docs/guides/user-guide.md` and `docs/guides/plugins.md`, moved into their own folder, and `docs_size.py` caps that folder at 500 lines while every other Markdown file stays at 300. A guide is read top to bottom, so splitting it by size hurts the reader; ADRs and reference-style pages are looked things up in and still split at 300.
 
 ## ADR-0076: A fast required lane and sharded long jobs
 
@@ -294,7 +271,26 @@ and the evictions left the compiler caches 0 to 60% warm on PRs.
 
 **Why:** A red build or case now reads in about ten minutes, and the long jobs end near 20. The fast lane is a
 signal, not the gate: the merge waits for the full run, which the shards bring near 20 minutes, and the name the
-ruleset and `train.sh` require keeps its meaning. Refused: running the full matrix after the fast
+ruleset requires keeps its meaning. Refused: running the full matrix after the fast
 lane (it would add the fast lane's ten minutes to every run) and a merge queue (one PR at a time lands anyway).
 
-*Note, 2026-12-21:* `scripts/train.sh` is gone; the train and the board moved to LLMOrc's `agent_tools`. *Note, 2026-12-24:* local builds are sized by memory (low memory stopped lanes); see `docs/development.md` and `docs/ci.md`.
+*Note, 2026-12-21:* the train and the board are LLMOrc's `agent_tools`. *Note, 2026-12-24:* local builds are sized by memory (low memory stopped lanes); see `docs/development.md` and `docs/ci.md`.
+
+## ADR-0093: Updates, a check the person turns on, provenance verified before any offer, and no installer while the builds are unsigned
+
+**Status:** Accepted as a design; nothing of it is built. Built, it changes DISCLAIMER.md's sentence that Havne sends nothing over the network except to the adapter.
+
+**Context:** A person learns of a release only by opening the releases page, so a fix to a write path reaches nobody who does not look. Each release carries `SHA256SUMS.txt` and one signed build provenance over every download (ADR-0035), and nothing in the app reads them. The Windows zip is not code-signed (SmartScreen warns on first run), the macOS app is ad hoc signed and not notarized, and the app opens no connection but the adapter's: the QML engine's `RefusingNetworkManager` refuses every remote request.
+
+**Decision:**
+- **The check is the person's.** A **Check for updates** button in Settings (one press, one check) and a setting, off by default, that checks at start and at most once a day. No check runs while a session is open. A build that is not a release download (a local build, CI's debug APK) has none, and `havne-cli`, core and the Python package never check.
+- **What it sends.** One HTTPS `GET` of GitHub's latest-release record for this repository (a pre-release is never in it), then that release's `SHA256SUMS.txt` and `havne-X.Y.Z.intoto.jsonl`: no cookie, no token, no identifier, and a fixed `User-Agent` of `Havne` with no version or platform. GitHub sees the address and the time, as it does for a browser, and the setting's text says so. The requests go through a manager of their own in the app layer, https only, to GitHub's API and the hosts its redirects name; `RefusingNetworkManager` is unchanged.
+- **Verify, then offer.** Nothing is shown until all of this holds: the tag's version is greater than the running one (ADR-0048, never a downgrade); the bundle's certificate chains to the Sigstore root pinned in the app and names this repository's `release.yml` at `refs/tags/vX.Y.Z` with GitHub Actions as the issuer; its transparency-log entry verifies against the pinned log key; the signature covers the statement; and the statement and `SHA256SUMS.txt` give one SHA-256 for this platform's download. Then the app names the version and links its notes. A failure says a release was found and did not verify, with no link and no download; a pinned root that has gone stale fails the same way, so each release refreshes the pin. The verifier is a Qt-free library beside the app (bytes in, a verdict out, no socket), with X.509, ECDSA and SHA-2 from one pinned library under `third_party/`.
+- **Download on the person's word; the person installs.** **Download** fetches that one file, deletes it unless its SHA-256 is the attested one, and shows it in its folder. Windows and macOS: the zip in Downloads, unpacked by the person beside the old folder, which stays as the way back (settings and recordings live outside both). Linux: the new AppImage beside the running one (`$APPIMAGE`), marked executable. Havne never replaces its own files, never starts an installer and never asks for elevation.
+- **Android, iOS and the core packages.** On a phone the app only tells: the offer opens the APK's link in the browser, and Android installs it over the last release only when it carries the pinned release key (ADR-0030) and after its own prompt, so the manifest gains no `REQUEST_INSTALL_PACKAGES`. A phone on an adapter's WiFi has no route: a pressed check says so and a check at start says nothing. The sideloaded `.ipa` gets the notice alone. The core deb and tarball have no check and no apt repository (a second signing key and a host).
+- **Windows packaging: the zip stays.** MSIX installs only with a signature the machine trusts, so it costs a certificate or a Store account before its first user; packaged, the app's reads of the vendors' J2534 registry entries and its surrogate processes run under the package's rules, validated on no adapter, and App Installer's own updater applies updates without this check. An installer (per user, no elevation) is one more download to build, check, attest and list in the SBOM, shows the same SmartScreen warning while unsigned, and buys a Start menu entry and replacement in place. It waits for signing.
+- **Code signing** is a later step of `release.yml`'s `windows` job, on the executables before `stage.ps1` zips them, so the checksums and the provenance cover the signed bytes and `repro-compare.ps1` compares with the signatures stripped. It costs a yearly fee, a key held in hardware or by a signing service, and a proven legal identity printed as the publisher, against ADR-0030's nameless certificate; a new certificate may still be warned about until it earns reputation. An open-source signing foundation that signs CI builds under its own name removes the fee and the name, and is the first choice when the owner takes signing up. macOS notarization needs Apple's paid developer program and the same identity. Until then the provenance check carries the trust and the first-run warnings stay documented.
+
+**Why:** Refused: a check that is on by default (it ends "sends nothing" without a choice), an updater that replaces the program (code that rewrites the program is what an attacker wants, and the zip's folder may be anywhere), trusting TLS and the release page alone (a stolen token replaces a release's files; the provenance ties the bytes to the workflow at the tag), a project key over `SHA256SUMS.txt` (little code, but a second key to keep offline, ADR-0030's liability again), a feed of our own, Sparkle, WinSparkle and AppImageUpdate (each a feed or a key outside the provenance), TUF (roles and keys for one maintainer), and the Microsoft Store or Google Play (an account, an identity and a review per release). Not covered: GitHub withholding a newer release reads as up to date.
+
+**Test plan:** The verifier's unit cases run over committed bundles: a real release's verifies, and refused are another repository, another workflow, a branch ref, a digest that differs from `SHA256SUMS.txt`, a missing subject, a root or log key that is not the pinned one, and an equal or lower version; a fuzz harness covers the bundle and release-record parsers. App cases run against a listener the case owns (as `QmlTest.dashedit`'s does): no connection with the setting off, one record request with the fixed headers per press, none while a session is open, no offer after a failed verification, and a download with a wrong digest deleted. Only a test build takes the endpoint from the environment. The check of a published release gains a step: the release before it, on each desktop platform, offers the new one.
