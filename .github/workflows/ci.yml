@@ -550,14 +550,14 @@ jobs:
           REPO_ID: ${{ github.repository_id }}
         run: scripts/ci_sccache.sh seed sccache-core-sanitizers-seed
 
-      # can-utils: candump, which CliTransferRunTest.candump logs vcan0
-      # with (ECUIO_VCAN_REQUIRED fails it without one)
       - name: Install pytest and jsonschema
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/py"
           "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/pytest-requirements.txt
           "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
 
+      # can-utils: candump, which CliTransferRunTest.candump logs vcan0
+      # with (ECUIO_VCAN_REQUIRED fails it without one)
       - name: Build core + tests with ASan and UBSan
         id: build
         run: |
