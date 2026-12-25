@@ -12,6 +12,9 @@ QT_FREE_DIRS = ("core", "cli", "surrogate", "fuzz")
 PRODUCT_DIRS = ("core", "cli", "surrogate", "app")
 EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
 
+FLOW_ASSIGN = re.compile(r"(?<![\w])[\w\]\)]*\.flow\s*=(?!=)([^;]*);")
+SHELL_DIRS = ("scripts", "tests", ".github")
+EVAL_STATUS = re.compile(r"""\beval\s+"\$\((?:[^()]|\([^()]*\))*\)"\s*(?:\|\||&&)""")
 QT_INCLUDE = re.compile(r"Qt\w*(/|$)|Q[A-Z]\w*$")
 HEX = "0123456789abcdefABCDEF"
 
@@ -92,6 +95,11 @@ FIX = {
               "std::from_chars for integers): the app's Qt sets the process's locale",
     "append-text": "an offset that adds up snprintf's returns runs past the buffer once a write truncates: "
                    "append with ecuio_append_text (core/src/bounded_text.h)",
+    "eval-status": "eval \"$(cmd)\" || ... tests eval's status, which is 0 when cmd printed nothing and failed: "
+                   "assign first (out=$(cmd) || fail), test that status, then eval \"$out\"",
+    "flow-id": "a transport's Flow Control ID is the request's physical ID paired with the response ID "
+               "(ISO 15765-4 6.3.2.1): assign it from isotp_flow_control_id(rx, tx) in isotp.h, "
+               "never from a tx ID directly",
     "a-api": "call the W form with a UTF-16 path (win_utf8.h): an A call reads the "
              "ANSI code page",
 }
@@ -193,6 +201,21 @@ class Tree:
                 for name in sorted(names):
                     if name.endswith(EXTENSIONS):
                         yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
+
+
+    def shell_scripts(self):
+        for top in SHELL_DIRS:
+            for base, dirs, names in os.walk(self.path(top)):
+                dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "android-build")
+                for name in sorted(names):
+                    if name.endswith(".sh"):
+                        yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
+
+
+def check_shell(tree, rel, found):
+    for n, line in enumerate(tree.read(rel).splitlines(), 1):
+        if not line.lstrip().startswith("#") and EVAL_STATUS.search(line):
+            found.append((rel, n, "eval-status", line.strip()))
 
 
 def resolve(tree, rel, target, quoted=True):
@@ -316,6 +339,10 @@ def check_file(tree, rel, found):
         check_append(bare, rel, found)
     if top != "core":
         return
+    if rel.startswith(TRANSPORTS):
+        for m in FLOW_ASSIGN.finditer(bare):
+            if "isotp_flow_control_id(" not in m.group(1):
+                found.append((rel, line_of(bare, m.start()), "flow-id", m.group(0).strip()))
     if rel not in LOCALE_FREE:
         for m in re.finditer(r"(?<![\w.>])(?:std::)?(strtod|strtof|strtold|atof|stod|stof|stold|sscanf|swscanf)\s*\(",
                              bare):
@@ -620,6 +647,8 @@ def check(root=ROOT):
     check_lists(tree, found)
     for rel in tree.sources():
         check_file(tree, rel, found)
+    for rel in tree.shell_scripts():
+        check_shell(tree, rel, found)
     return found
 
 
@@ -683,6 +712,12 @@ SELFTEST_CLEAN = {
         '    const size_t len = 1 + snprintf(nullptr, 0, "x");\n    const int need = 1 + std::snprintf(nullptr, 0, "x");\n'
         '    for (int i = 0; i < w; ++i) at = at + 1;\n    if (at + 1 > cap) return;\n'
         '    at += (std::min)(static_cast<size_t>(w), cap);\n}\n'),
+    "core/src/transports/dvi_clean.cpp": (
+        'void f() {\n    df.flow = isotp_flow_control_id(t->rx_ids[c], t->tx_ids[c]);\n'
+        '    ok = a.flow == b;\n    // df.flow = t->tx_ids[c];\n    w.flow = isotp_flow_control_id(\n        r, t);\n}\n'),
+    "scripts/clean.sh": ('# eval "$(scripts/msvc_env.sh x64)" || exit 1\n'
+                         'env=$(scripts/msvc_env.sh "$arch") && eval "$env" || exit 1\n'
+                         'eval "$(scripts/msvc_env.sh x64)"\n'),
     "cli/notes.txt": 'n += snprintf(out + n, cap - n, "x");\n',
     "app/elsewhere.cpp": 'n += snprintf(out + n, cap - n, "x");\n',
     "tests/clean.cpp": '#include "../core/src/sha256.h"\nqputenv("QT_FORCE_STDERR_LOGGING", "1");\n',
@@ -730,6 +765,11 @@ SELFTEST_BROKEN = {
     "core/src/held.cpp": ('void k(char* t, size_t cap, size_t at) {\n    const int w = snprintf(t, cap, "x");\n'
                           '    at += static_cast<size_t>(w);\n    at = at + w;\n    at = w + at;\n'
                           '    at += (w > 0) ? w : 0;\n    a[i] + snprintf(t, cap, "y");\n}\n', ["append-text"] * 5),
+    "core/src/transports/dvi_flow.cpp": (
+        'void f() {\n    df.flow = t->tx_ids[c];\n    g.flow=0x7DF;\n    h[2].flow = tx;\n}\n', ["flow-id"] * 3),
+    "core/src/flow_outside.cpp": ("void f() { df.flow = 1; }\n", []),
+    "scripts/bad.sh": ('eval "$(scripts/msvc_env.sh "$arch")" || { exit 1; }\n'
+                       '  eval "$(a $(b))" && echo ok\n', ["eval-status"] * 2),
     "core/include/ecuio/stray.h": ("", ["header-list"]),
     "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
 }

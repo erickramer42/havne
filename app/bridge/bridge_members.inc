@@ -181,6 +181,8 @@
     // Live's "not asked" rows, read each tick into m_unaskedRead (sized at
     // connect), handed to the model when the list changes
     void pollUnaskedSignals();
+    // Each row's label as the session settled it (ADR-0083), each tick
+    void pollSignalLabels();
     // What each channel's ECU said it is (ADR-0021), logged once complete
     void pollChannelIdentity();
     // Channel 0's VIN into m_vin once core has it in (ECUIO_IDENTITY_VIN)

@@ -53,7 +53,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    second. A signal the ECU doesn't send is hidden, and a line under the list counts them. On a profile too
    large to ask whole, nothing is asked until you tick signals or place gauges.
 2. Tick a row to plot it; untick it to take it off. **Find a signal** narrows the list by name or unit,
-   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**).
+   **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**). Where the car
+   says which bank and sensor an O2 reading belongs to, its row and gauges read "O2 B1S1 Voltage" in place of
+   "O2 S1 Voltage", and the search matches either.
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
@@ -186,6 +188,8 @@ To clear the codes:
    **Cancel** sends nothing.
 3. Havne saves the report to the recordings folder, then clears. If the report can't be saved, nothing is
    sent. The page then shows what the ECU reports after the clear.
+
+**Clear codes...** stays off while a copy or write runs on a module.
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
 some driving completes them. `havne-cli enhanced-codes <uri>` ends with the modules that answered, the silent ones and the ones not reached, by address. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one

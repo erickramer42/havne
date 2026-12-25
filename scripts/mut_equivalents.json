@@ -7,6 +7,18 @@
     "reason": "A key of exactly the buffer size only skips copying bytes that security_access key() rejects unread, since a declared key_bytes is at most ECUIO_PLUGIN_KEY_MAX, far below the buffer, so the attempt ends the same way."
   },
   {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t count = 0;",
+    "mutant": "uint32_t count = 1;",
+    "reason": "ecuio_journal_count writes count on every OK return, the only path that reads it"
+  },
+  {
+    "file": "core/src/dump_export.cpp",
+    "line": "uint32_t skipped = 0;",
+    "mutant": "uint32_t skipped = 1;",
+    "reason": "ecuio_journal_count writes skipped on every OK return, the only path that reads it"
+  },
+  {
     "file": "core/src/sim/sim_kline.h",
     "line": "return k.on;",
     "mutant": "return true;",

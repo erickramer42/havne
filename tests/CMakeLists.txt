@@ -227,7 +227,8 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/operation/test_operation_checks.cpp core/sim/test_sim_programming.cpp
     core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
     core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
-    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp)
+    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp
+    core/operation/test_identity_render.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -349,6 +350,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/bridge_tsan_pairs.py selftest)
     app_py_add_test(NAME PrTextCheckTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py
         selftest)
+    add_test(NAME ClangSyntaxTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/clang_syntax.py selftest)
     app_py_add_test(NAME TestSizeTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
     app_py_add_test(NAME CiResultTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
     app_py_add_test(NAME MutSchemaTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
@@ -640,6 +643,12 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
+        add_test(NAME CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_label.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
@@ -1842,6 +1851,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/bluetooth/blepicker.cpp
         ../app/bluetooth/btconnect.cpp
         ../app/bluetooth/adapterrelay.cpp
+        ../app/platform/sessionendguard.cpp
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h
