@@ -106,7 +106,7 @@ What each area pins; the tests are the rows.
 - **Recording, exports and imports.** The recorder, the reader and its frames, the frames check, the CSV, wide CSV and folder exports with scrubbing, the health report, candump and CSV imports with a guessed column map, cancels, and the Recordings page.
 - **Viewer.** The model and chart (markers, findings, cursor, labels that fit at 200 to 600 px), statistics, stretches by their rules, comparisons of two recordings on their UTC starts, the frames table, cancels and Export.
 - **Live and Dashboard.** Live's list, strip chart and pause; the Dashboard's layout file, gauges, colors and holds; the Activity page; Home; and the look (theme, type, controls, zoom, accessibility). The QML tests fail on a binding error.
-- **Conditions and alerts** ([ADR-0063](adr/clients.md)). The loader's every refusal with its line, a focus keeping an attached condition's signals asked, and a recording's lost condition events counted by the reader, `view` and `info`, Python and the viewer.
+- **Conditions and alerts** ([ADR-0063](adr/conditions.md)). The loader's every refusal with its line, a focus keeping an attached condition's signals asked, and a recording's lost condition events counted by the reader, `view` and `info`, Python and the viewer.
 - **havne-cli** ([ADR-0031](adr/app.md)). Its lines, ring and exit codes (a usage error exits 2, a missed connect deadline 3, a stop from outside 0), `log`, `stream --record`, `view`, `info`, `signals check`, `plugins`, `diagnostics`, `vin`, `clear`, paths outside any one code page, and the golden-output comparator.
 - **Python bindings and the wheel.** The shared core exports exactly what the public headers declare, in the x64 tree and the x86 one; the `havne` package's declarations are the headers' byte for byte; the wheel is built and installed in a fresh venv; offline lookups match `havne-cli` field for field.
 - **Builds and the release zip.** The full app builds and ctest passes on Windows (MSVC 2022), macOS (AppleClang) and Linux (GCC). Pinned: the Linux AppImage, the core packages and their reproducibility, the SBOM, the downloads' notices, a release's PDBs, the CLI beside `havne.exe`, and the release zip as a user gets it.
@@ -192,6 +192,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `cancel-past-erase`: a cancel is taken after the erase went out | `CancelBeforeFloor` | `FlashSequence` |
 | `cancel-past-gate`: a cancel is taken at any gate but a canceled one, not only an open one | `CancelBeforeFloor` | `FlashRecovery` |
 | `check-ends-unread`: a passed check ends the run written, with no read-back | `WrittenIsWhole` | `FlashSequence` |
+| `check-fail-resumes`: a recovery goes on from a journal that names every sector written, past a failed check | `ResumeSkipsNoCheckedSector` | `FlashRecovery` |
 | `checks-after-unlock`: a flash runs its checks after the burst, the entry and the unlock, not first | `UnmatchedFirstSendsNothing` | `FlashSequence` |
 | `checks-from-place`: an end judges the erase by where the run stands, not by the erase's positive answer | `EndsTellTruth` | `FlashRecovery` |
 | `clear-at-first-answer`: the close goes to the clear at the first answer while it asks for the key-off | `ClearAfterKeyOff` | `FlashSequence` |
@@ -242,6 +243,5 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `start-before-download`: the helper's start passes the gate before its download | `NoProtectedWrite` | `FlashSequence` |
 | `start-id-is-erase`: the erase routine's id counts as a start id | `NoProtectedWrite` | `FlashSequence` |
 | `wake-never-gives-up`: the close never gives up on a silent module | `CloseEndsWhenSilent` | `FlashSequenceLive` |
-| `whole-goes-back`: a recovery of a whole module before its floor goes back | `WrittenEndsDone` | `FlashRecovery` |
 
 `scripts/tla_check.sh --shard=K/N` deals the checks and mutants among N jobs by its `cost` table (each one's seconds on CI; one not in it counts 3 s), so every one runs in one job; a check that takes 10 s or more on CI gets a row.

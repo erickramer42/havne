@@ -170,6 +170,10 @@ bool parse_request_key(view* v, bool* keyed, uint32_t* tx, uint32_t* rx,
             return false;
         }
         *v = after;
+    } else if (*rx == *tx) {
+        // trap: 18DAxxxx with equal address bytes swaps to the request ID itself
+        *why = {kTxShape, id};
+        return false;
     }
     return true;
 }
@@ -280,7 +284,7 @@ void add_item(std::vector<item>& items, uint32_t rx, uint32_t tx, uint16_t did,
               uint32_t& scanned)
 {
     for (item& it : items) {
-        if (it.rx == rx && it.did == did) {
+        if (it.rx == rx && it.tx == tx && it.did == did) {
             if (it.scan && !scan) {
                 it.scan = false;
                 it.type = type;

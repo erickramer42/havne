@@ -172,6 +172,14 @@ typedef char abi_did_answer_channel_check
     [(offsetof(ecuio_did_answer_t, channel) == 64) ? 1 : -1];
 typedef char abi_did_answer_reply_check
     [(offsetof(ecuio_did_answer_t, reply) == 72) ? 1 : -1];
+typedef char
+    abi_monitor_test_size_check[(sizeof(ecuio_monitor_test_t) == 56) ? 1 : -1];
+typedef char abi_monitor_test_unit_check
+    [(offsetof(ecuio_monitor_test_t, unit) == 40) ? 1 : -1];
+typedef char abi_monitor_report_size_check
+    [(sizeof(ecuio_monitor_report_t) == 10816) ? 1 : -1];
+typedef char abi_monitor_report_tests_check
+    [(offsetof(ecuio_monitor_report_t, tests) == 64) ? 1 : -1];
 typedef char abi_display_size_check[(sizeof(ecuio_display_value_t) == 32) ? 1 : -1];
 typedef char abi_display_unit_check[(offsetof(ecuio_display_value_t, unit) == 8) ? 1 : -1];
 typedef char abi_display_decimals_check[(offsetof(ecuio_display_value_t, decimal_places) == 24) ? 1 : -1];

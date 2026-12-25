@@ -69,6 +69,7 @@ template <class W> void ecuio_turn_take(W& w)
     ecuio_take_codes_requests(s, e);
     ecuio_take_test_talk(s, e, w.now());
     ecuio_take_did_read(s, e, w.now());
+    ecuio_take_monitor_read(s, e, w.now());
     ecuio_take_focus(s, e, w.focus_seen);
     (void)ecuio_take_modules(s, e, w.modules_seen, w.now());
     w.follow_modules();

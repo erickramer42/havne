@@ -118,12 +118,16 @@ std::string replaced_words(const std::string& key, const std::string& name,
 extern const char* const kReplacedNotANumber;
 extern const char* const kReplacedFormat;
 extern const char* const kReplacedAged;
-/* ": that puts 'Name' 9 computed signals deep: ..." */
-std::string too_deep_words(const std::string& name, uint32_t depth);
-/* "the program reads 'Boost', which sits 8 computed signals deep: that
- * puts the program 9 deep, ...": a program over a base program's
- * chain, depth being the program's own */
-std::string reads_deep_base_words(const std::string& base, uint32_t depth);
+inline constexpr size_t kNoNode = static_cast<size_t>(-1);
+std::string chain_words(const std::vector<std::string>& chain);
+std::vector<std::string> deepest_chain(const std::vector<chain_node>& nodes,
+                                       const std::vector<std::string>& names,
+                                       const std::vector<uint32_t>& depth,
+                                       size_t from);
+std::string too_deep_words(const std::string& name, uint32_t depth,
+                           const std::vector<std::string>& chain);
+std::string reads_deep_base_words(const std::vector<std::string>& chain,
+                                  uint32_t depth);
 
 } // namespace ecuio_sf
 

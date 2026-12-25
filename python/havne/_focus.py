@@ -115,6 +115,21 @@ class _Focus:
         return self._listed(lib.ecuio_session_get_unsupported_signals,
                             "ecuio_session_get_unsupported_signals")
 
+    def signal_label(self, signal):
+        """A signal's display name in this session
+        (ecuio_session_get_signal_label): the label its car's PID 13 or
+        PID 1D answer settled for an O2 sensor signal ("O2 B1S1 Voltage"),
+        else its static name. signal is an id, a key or a name one signal
+        has; the static name stays the signal's identity, a label is for
+        display. Re-read where the channel support's generation moves."""
+        sid = self._signal_id(signal, "signal_label")
+        buf = ctypes.create_string_buffer(32)
+        length = ctypes.c_uint32()
+        check(lib.ecuio_session_get_signal_label(self._handle(), sid, buf, len(buf),
+                                                 ctypes.byref(length)),
+              "ecuio_session_get_signal_label")
+        return buf.raw[:length.value].decode("utf-8")
+
     def absent_signals(self):
         """The ids, in the set's order, of the signals the session's frames
         name but don't carry (ecuio_session_get_absent_signals): a field

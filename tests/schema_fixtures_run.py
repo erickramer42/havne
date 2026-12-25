@@ -20,8 +20,10 @@ def main():
         from referencing import Registry, Resource
     except ImportError as e:
         why = f"jsonschema can't be imported ({e}): pip install -r .github/jsonschema-requirements.txt"
-        if os.environ.get("ECUIO_SCHEMA_REQUIRED") == "1":
-            print("FAIL  " + why + ", and ECUIO_SCHEMA_REQUIRED is set")
+        optional = os.environ.get("ECUIO_OPTIONAL_PACKAGES", "").replace(",", " ").split()
+        if "jsonschema" not in optional or os.environ.get("ECUIO_SCHEMA_REQUIRED") == "1":
+            print("FAIL  " + why + " (a test lists a package optional with "
+                  "ECUIO_OPTIONAL_PACKAGES=jsonschema; ECUIO_SCHEMA_REQUIRED=1 overrides)")
             return 1
         print("SKIP  " + why)
         return SKIP
@@ -61,10 +63,13 @@ def main():
     refused = {os.path.normpath(os.path.join(fixtures, p)) for p in REFUSED}
 
     for pattern in ("tests/fixtures/signal-files/*.json", "tests/fixtures/signals/*.json",
-                    "tests/golden/obdb/*.json", "docs/examples/*.json"):
+                    "tests/golden/obdb/*.json"):
         for path in sorted(glob.glob(os.path.join(root, pattern))):
             if os.path.normpath(path) not in refused:
                 validate("signal-file", path)
+
+    for path in sorted(glob.glob(os.path.join(root, "docs/examples/*.json"))):
+        validate("condition-file" if "havne_conditions" in load(path) else "signal-file", path)
 
     for path in sorted(glob.glob(os.path.join(fixtures, "conditions", "*.json"))):
         if os.path.normpath(path) not in refused:

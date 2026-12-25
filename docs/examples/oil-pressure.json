@@ -1,0 +1,21 @@
+{
+  "havne_conditions": 1,
+  "name": "Oil pressure",
+  "notes": "Low oil pressure with the engine working, for a turbo engine. Neither the demo nor obd2 carries oil pressure, so on both the condition is kept and reported unavailable (no_signal): a signal file or a plugin provides it as oil_pressure in kPa. Levels are a starting point: an engine's own figures replace them. With no car: havne-cli conditions check docs/examples/oil-pressure.json --profile mock",
+  "conditions": [
+    {
+      "key": "oil_pressure_low",
+      "name": "Oil pressure low",
+      "when": { "all": [
+        { "signal": ["id:1001", "obd2.rpm"], "unit": "RPM",
+          "above": 3000, "clear": 2500 },
+        { "signal": ["key:oil_pressure"], "unit": "kPa",
+          "below": 170, "clear": 200 }
+      ] },
+      "for": 0.5,
+      "alert": { "level": "danger", "sound": true, "banner": true },
+      "record": { "before": 10, "after": 10 },
+      "mark": true
+    }
+  ]
+}

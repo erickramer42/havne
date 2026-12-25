@@ -76,11 +76,12 @@ across checkouts: configure inside the MSVC environment `scripts/msvc_env.sh` pr
 the sccache server list every worktree in `SCCACHE_BASEDIRS` (read only at server start; without it
 a file compiled in another checkout never hits) and fails when a tree records another checkout's
 headers as dependencies (`scripts/ninja_deps.py check <tree>` by hand); a new worktree then compiles
-from the cache its siblings filled, and its build lines add the hits. `HAVNE_BUILD_JOBS` (default:
-the cores divided by `HAVNE_BUILD_SLOTS`, 2) and `HAVNE_LINK_JOBS` (default 4: a `/Z7` link takes
-gigabytes) set the parallelism. `HAVNE_REPRODUCIBLE` (on by default, MSVC Release) makes two builds
-of one commit match byte for byte ([ADR-0035](adr/releases.md)); spell any new MSVC compile option
-with a dash, because sccache reads a `/` spelling as a second input file and caches nothing.
+from the cache its siblings filled, and its build lines add the hits and the job count. `HAVNE_BUILD_JOBS` (default: the cores
+divided by `HAVNE_BUILD_SLOTS`, 2, fewer when the free memory less `HAVNE_MEM_RESERVE_MB`, 1024, holds fewer jobs of
+`HAVNE_BUILD_JOB_MB`, 800; ctest's `-j` likewise by `HAVNE_TEST_JOB_MB`, 400) and `HAVNE_LINK_JOBS` (4) set the parallelism.
+Outside CI the tests, benches and fakes link without `/DEBUG` (`HAVNE_TEST_PDB=OFF`: no PDB, a fifth of a link's memory).
+`HAVNE_REPRODUCIBLE` (on by default, MSVC Release) makes two builds of one commit match byte for byte ([ADR-0035](adr/releases.md));
+spell any new MSVC compile option with a dash, because sccache reads a `/` spelling as a second input file and caches nothing.
 
 **How the app tree finds the surrogates.** The x64 one is the app tree's own
 `ecuio-j2534-surrogate` target. For the x86 one, with
@@ -124,12 +125,12 @@ Full output goes to a folder per tree under the temp folder
 test and when the env-gated routing case skips in the cross-arch step (the x86
 paths are wrong then). `--cross-only` is the half CI never runs: Windows, a
 configured `build-win32`. `--suite` and `--changed` are for the edit-and-check
-loop; a pull request needs the plain run. `--changed` goes by
-`scripts/verify_scope.py`'s table, which holds the rules (docs alone run
-nothing; a script without a registered self-test, such as `verify.sh`, takes
-the full run; anything it can't read runs everything). A run less than full
-ends with `not a full verify`; a full run writes `full-run.stamp` in the
-tree's git folder, and a failing run removes it.
+loop; a pull request needs the plain run. `--changed` goes by `scripts/verify_scope.py`'s table, which holds the
+rules (docs alone run nothing; a script without a registered self-test, such as `verify.sh`, takes
+the full run; anything it can't read runs everything; a `changelog.d` fragment runs nothing). An areas run takes the
+x86 steps only for `surrogate/`, `core/src/transports/j2534*`, `core/include/ecuio/j2534*` or `tests/*j2534*`, and the
+app and `QmlTest.*` only for `app/` or `core/include/` (else it builds `verify_no_app`); a `skip` line says why. A run
+less than full ends with `not a full verify`; a full run writes `full-run.stamp` in the tree's git folder, and a failing run removes it.
 
 Where several worktrees share a machine, run `scripts/verify-turn.sh` in
 place of `verify.sh` (same flags): builds take one machine-wide build lock
@@ -204,10 +205,8 @@ upload leaves no coverage status until the run is repeated, and a leg rerun
 alone counts as a fifth upload. Script cases run one at a time per tool, in
 `COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side.
 
-**The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's
-script tests run under the Python the configure found: give it pytest and
-jsonschema (`-DPython3_EXECUTABLE=<venv python>`); a 32-bit Python 3.11+ with
-pytest given to `build-win32` adds the cross-arch package test.
+**The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's script tests run under the Python the configure found (`-DPython3_EXECUTABLE=<venv python>`); a 32-bit Python 3.11+ with pytest given to `build-win32` adds the cross-arch package test.
+A missing pytest or jsonschema fails them, never skips: in a venv, `pip install -r .github/jsonschema-requirements.txt pytest`. A test's environment lists optional packages in `ECUIO_OPTIONAL_PACKAGES` (`jsonschema,pytest`); none does today.
 
 ## The command-line client
 

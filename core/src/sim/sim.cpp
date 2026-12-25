@@ -54,6 +54,24 @@ void sent(ecuio_sim* s, const sim_sending& r)
     }
 }
 
+void log_event(ecuio_sim* s, uint32_t kind, uint32_t id, int64_t t_us,
+               uint32_t flags, const uint8_t* data, uint32_t len)
+{
+    if (!s->logging.load(std::memory_order_acquire)) {
+        return;
+    }
+    const std::lock_guard<std::recursive_mutex> lock(s->log_mutex);
+    if (s->log != nullptr) {
+        ecuio_sim_log_event_t e{};
+        e.t_us = t_us;
+        e.kind = kind;
+        e.id = id;
+        e.flags = flags;
+        e.length = len;
+        s->log(&e, data, s->log_user);
+    }
+}
+
 /* n's answer to a whole request, into out: the profile's DIDs, the
  * engine ECU's or modules=2's module's; 0 for none */
 static uint32_t answer_gateway(ecuio_sim* s, sim_node& n, const uint8_t* req,
@@ -215,10 +233,19 @@ namespace {
 
 /* A reply into the caller's entries, counted whether or not it fits: on
  * the node's reply ID, or the module's the gateway answers for */
-void put_reply(ecuio_sim_reply_t* replies, uint32_t capacity, uint32_t* n,
-               const sim_node& node, uint32_t flags, int64_t delay_us,
-               const uint8_t* data, uint32_t len)
+void put_reply(ecuio_sim* sim, int64_t t, ecuio_sim_reply_t* replies,
+               uint32_t capacity, uint32_t* n, const sim_node& node,
+               uint32_t flags, int64_t delay_us, const uint8_t* data,
+               uint32_t len)
 {
+    {
+        const bool gateways = node.r.on_id != 0;
+        const int64_t top = (std::numeric_limits<int64_t>::max)();
+        log_event(sim, ECUIO_SIM_LOG_REPLY,
+                  gateways ? node.r.on_id : node.reply_id,
+                  t > top - delay_us ? top : t + delay_us,
+                  flags | (gateways ? ECUIO_SIM_REPLY_GATEWAY : 0u), data, len);
+    }
     if (*n < capacity) {
         ecuio_sim_reply_t& r = replies[*n];
         std::memset(&r, 0, sizeof r);
@@ -246,7 +273,7 @@ bool ask_busy(ecuio_sim* sim, const sim_node& node, const uint8_t* request,
     }
     if (node.timing.busy == busy_mode::nrc21) {
         const uint8_t refusal[3] = {0x7F, request[0], 0x21};
-        put_reply(replies, capacity, n, node, 0, 0, refusal, sizeof refusal);
+        put_reply(sim, t, replies, capacity, n, node, 0, 0, refusal, sizeof refusal);
         sim->replies.fetch_add(1, std::memory_order_relaxed);
         sim->refused.fetch_add(1, std::memory_order_relaxed);
     }
@@ -257,8 +284,8 @@ bool ask_busy(ecuio_sim* sim, const sim_node& node, const uint8_t* request,
  * decided, into replies at *n (counted past capacity), and its busy
  * window */
 void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
-              uint32_t length, int64_t t, ecuio_sim_reply_t* replies,
-              uint32_t capacity, uint32_t* n)
+              uint32_t length, bool functional, int64_t t,
+              ecuio_sim_reply_t* replies, uint32_t capacity, uint32_t* n)
 {
     sim_sending& r = node.r;
     /* Drawn before the fate, so a fault never moves the next draws */
@@ -272,11 +299,15 @@ void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
         return;
     case ecuio_sim_fate::pending: {
         const uint8_t wait[3] = {0x7F, request[0], 0x78};
-        put_reply(replies, capacity, n, node, ECUIO_SIM_REPLY_PENDING, 0, wait,
+        put_reply(sim, t, replies, capacity, n, node, ECUIO_SIM_REPLY_PENDING, 0, wait,
                   sizeof wait);
         delay = ecuio_sim_pending_wait_us(sim->ecu.config.pending_us,
                                           sim->ecu.config.pending_service,
                                           request[0]);
+        if (!functional) {
+            ecuio_sim_session_answers_after_pending(node.session,
+                                                    sim->ecu.time_us + delay);
+        }
         break;
     }
     case ecuio_sim_fate::late:
@@ -292,7 +323,7 @@ void ask_send(ecuio_sim* sim, sim_node& node, const uint8_t* request,
     case ecuio_sim_fate::intact:
         break;
     }
-    put_reply(replies, capacity, n, node, flags, delay, r.data, r.len);
+    put_reply(sim, t, replies, capacity, n, node, flags, delay, r.data, r.len);
     sent(sim, r);
     /* As the bus holds it: a stalled reply's last frame waits too. Any
      * time from ECUIO_SIM_NOW up is an ask's, so the end saturates */
@@ -324,7 +355,8 @@ bool ask_gateway(ecuio_sim* sim, const sim_node& node, const uint8_t* request,
         !ask_busy(sim, gw, request, t, replies, capacity, n)) {
         std::memcpy(gw.r.data, v.out, sizeof v.out);
         gw.r.len = sizeof v.out;
-        ask_send(sim, gw, request, length, t, replies, capacity, n);
+        ask_send(sim, gw, request, length, functional, t, replies, capacity,
+                 n);
     }
     return true;
 }
@@ -346,7 +378,8 @@ void ask_node(ecuio_sim* sim, sim_node& node, const uint8_t* request,
     }
     node.r.len = answer(sim, node, request, length, functional, node.r.data);
     if (node.r.len != 0) {
-        ask_send(sim, node, request, length, t, replies, capacity, n);
+        ask_send(sim, node, request, length, functional, t, replies, capacity,
+                 n);
     }
 }
 
@@ -471,6 +504,14 @@ ecuio_status_t ecuio_sim_create(const char* uri, const char* ifname,
 ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
                                      uint32_t options, ecuio_sim_t** out)
 {
+    return ecuio_sim_create_logged(uri, ifname, options, nullptr, nullptr, out);
+}
+
+ecuio_status_t ecuio_sim_create_logged(const char* uri, const char* ifname,
+                                       uint32_t options,
+                                       ecuio_sim_log_callback_t callback,
+                                       void* user_data, ecuio_sim_t** out)
+{
     ecuio_detail_clear();
     if (uri == nullptr || ifname == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -487,6 +528,8 @@ ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
         return planned;
     }
 #if !ECUIO_HAVE_SOCKETCAN
+    (void)callback;
+    (void)user_data;
     ecuio_detail_set("the simulated ECU needs Linux, whose vcan is a "
                      "virtual CAN bus");
     return ECUIO_ERR_NO_TRANSPORT;
@@ -496,6 +539,10 @@ ecuio_status_t ecuio_sim_create_with(const char* uri, const char* ifname,
     if (built != ECUIO_OK) {
         return built;
     }
+    // trap: set before open_bus starts the worker, or its first event is lost
+    s->log = callback;
+    s->log_user = callback != nullptr ? user_data : nullptr;
+    s->logging.store(callback != nullptr, std::memory_order_release);
     const ecuio_status_t opened = open_bus(s.get(), ifname, options);
     if (opened != ECUIO_OK) {
         return opened;
@@ -579,11 +626,17 @@ ecuio_status_t ecuio_sim_ask(ecuio_sim_t* sim, uint32_t request_id,
 
     uint32_t n = 0;
     const bool functional = request_id == ECUIO_SIM_FUNCTIONAL_ID;
+    bool heard = false;
     for (int i = 0; i < sim->node_count; ++i) {
         sim_node& node = sim->nodes[i];
         if (functional ? node.role == sim_role::gateway
                        : request_id != node.request_id) {
             continue; /* the gateway hears no functional request */
+        }
+        if (!heard) {
+            heard = true;
+            log_event(sim, ECUIO_SIM_LOG_REQUEST, request_id, t, 0, request,
+                      length);
         }
         ask_node(sim, node, request, length, functional, t, replies, capacity,
                  &n);
@@ -610,6 +663,20 @@ ecuio_status_t ecuio_sim_get_stats(const ecuio_sim_t* sim,
     out->clears = sim->clears.load(std::memory_order_relaxed);
     out->pending = sim->pending.load(std::memory_order_relaxed);
     out->flags = sim->flags.load(std::memory_order_acquire);
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_sim_set_log(ecuio_sim_t* sim,
+                                 ecuio_sim_log_callback_t callback,
+                                 void* user_data)
+{
+    if (sim == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const std::lock_guard<std::recursive_mutex> lock(sim->log_mutex);
+    sim->log = callback;
+    sim->log_user = user_data;
+    sim->logging.store(callback != nullptr, std::memory_order_release);
     return ECUIO_OK;
 }
 

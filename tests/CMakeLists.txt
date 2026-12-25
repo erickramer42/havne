@@ -72,6 +72,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
     core/recording/test_recorder_modules.cpp
     core/recording/test_recorder_sessions.cpp
+    core/recording/test_recorder_labels.cpp
     core/recording/test_armed_recorder.cpp core/request/test_pick_only.cpp
     core/test_key_window_setup.cpp core/test_security_store.cpp
     core/test_security_store_file.cpp core/test_security_store_lock.cpp
@@ -91,7 +92,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_battery.cpp core/operation/test_session_operation_write.cpp
     core/operation/test_session_operation_kernel.cpp core/operation/test_session_operation_session.cpp
     core/operation/test_session_operation_flash.cpp core/operation/test_session_flash_kernel.cpp
-    core/operation/test_session_recovery.cpp
+    core/operation/test_session_recovery.cpp core/operation/test_session_recovery_car.cpp
     core/operation/test_session_recovery_image.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
@@ -157,6 +158,7 @@ add_executable(test_signals core/signal/test_signals.cpp core/signal/test_signal
     core/plugin/test_plugin_least_core.cpp core/plugin/test_plugin_conversation.cpp core/plugin/test_plugin_pages.cpp
     core/plugin/test_plugin_conversation_rules.cpp core/plugin/test_plugin_conversation_gate.cpp core/test_base64.cpp
     core/plugin/test_plugin_fingerprint.cpp core/plugin/test_plugin_publisher.cpp
+    core/plugin/test_plugin_expected.cpp
     core/test_condition_file.cpp core/test_condition_file_resolve.cpp
     core/test_condition_eval.cpp)
 
@@ -180,11 +182,13 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_obd2_diagnostics.cpp
     core/request/test_dtc_uds.cpp
     core/request/test_module_codes.cpp
+    core/request/test_monitors.cpp
     core/test_diagnostics_channel.cpp
     core/sim/test_sim_codes.cpp
     core/request/test_obd2_clear.cpp
     core/request/test_obd2_packing.cpp
     core/request/test_obd2_pid_support.cpp
+    core/request/test_signal_labels.cpp
     core/request/test_obd2_sim_ecu.cpp
     core/request/test_obd2_sim_dids.cpp
     core/request/test_obd2_sim_ask.cpp
@@ -193,7 +197,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_session_enter.cpp
     core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
     core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp
-    core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp
+    core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp core/sim/test_sim_kline.cpp
     core/request/test_engine_talk.cpp core/request/test_engine_talk_write.cpp core/request/test_engine_hold.cpp
     core/test_key_window.cpp
     core/request/test_request_turns.cpp
@@ -405,7 +409,7 @@ if(TARGET havne-cli)
         cli/test_cli_expr.cpp cli/test_cli_pages.cpp
         cli/test_cli_summary.cpp cli/test_cli_sim.cpp
         cli/test_cli_unlock.cpp cli/test_cli_dump.cpp cli/test_cli_enhanced_codes.cpp
-        cli/test_cli_write.cpp cli/test_cli_triage.cpp)
+        cli/test_cli_write.cpp cli/test_cli_triage.cpp cli/test_cli_monitors.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
@@ -445,6 +449,10 @@ if(TARGET havne-cli)
                --values)
         app_cli_golden(MockDriveCycle mock.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://golden --values --count 40)
+        app_cli_golden(MockDriveCycle replay-demo-16-byte.jsonl
+            -- $<TARGET_FILE:havne-cli> stream
+               "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/demo-16-byte?profile=mock&speed=max"
+               --values)
         app_cli_golden(MockDriveCycle stream-modules.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream
                "mock://golden?profile=uds-generic&diagnose=0&did=7E8:D100:u8,7E9:D101:u8,7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8"
@@ -481,7 +489,7 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed,log 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
@@ -506,6 +514,15 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> dids mock://golden 1234 F195 F186 --ecu 7E8)
         app_cli_golden(DidsReadsTheMock dids-mock-refused.jsonl
             -- $<TARGET_FILE:havne-cli> dids mock://golden F186 0123)
+        app_cli_golden(MonitorsReadsTheMock monitors-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden)
+        app_cli_golden(MonitorsReadsTheMock monitors-no-ecu.jsonl --exit 2
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden --ecu 0x5)
+        app_cli_golden(MonitorsReadsTheMock monitors-ecu.jsonl
+            -- $<TARGET_FILE:havne-cli> monitors mock://golden --ecu 7E8
+               --timeout 60)
+        app_cli_golden(MonitorsReadsTheMock monitors-replay-refused.jsonl --exit 3
+            -- $<TARGET_FILE:havne-cli> monitors "${_cli_replay}")
         add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
                     roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
@@ -680,7 +697,7 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_drop.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
-            PROPERTIES TIMEOUT 200 COST 15)
+            PROPERTIES TIMEOUT 200 COST 5)
         add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}"
@@ -877,6 +894,17 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        foreach(_pack knock-retard lean-under-boost oil-pressure)
+            app_cli_golden(ConditionsCheckReadsAFile
+                conditions-example-${_pack}.jsonl
+                -- $<TARGET_FILE:havne-cli> conditions check --profile mock
+                   ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json)
+            app_cli_golden(StreamJudgesConditionsOnAReplay
+                stream-example-${_pack}.jsonl --ignore t_us
+                -- $<TARGET_FILE:havne-cli> stream mock://x
+                   --conditions ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json
+                   --count 3)
+        endforeach()
         app_cli_golden(StreamJudgesConditionsOnAReplay
             stream-conditions-signals.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max"
@@ -1331,6 +1359,15 @@ if(TARGET havne-cli)
         "stream|mock://x|--together|obd2|--plugin"
         "--plugin takes a package")
     app_cli_usage_says(DumpWithoutAUriIsUsage "dump" "dump needs a URI")
+    app_cli_usage_says(MonitorsWithoutAUriIsUsage "monitors" "monitors needs a URI")
+    app_cli_usage_says(MonitorsEcuNotHexIsUsage "monitors|mock://x|--ecu|zz"
+        "--ecu takes a CAN ID in hex")
+    app_cli_usage_says(MonitorsTimeoutOfZeroIsUsage "monitors|mock://x|--timeout|0"
+        "--timeout takes seconds")
+    app_cli_usage_says(MonitorsUnknownOptionIsUsage "monitors|mock://x|--bogus"
+        "unexpected '--bogus'")
+    app_cli_usage_says(MonitorsTwoUrisIsUsage "monitors|mock://a|mock://b"
+        "monitors takes one URI")
     app_cli_usage_says(DumpWithoutAPluginIsUsage "dump|mock://x|--out|d"
         "--plugin <pkg>")
     app_cli_usage_says(DumpYesTwiceIsUsage
@@ -1505,6 +1542,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(LogTwoConsentStoresIsUsage
         "log|mock://x|f|--consent-store|a|--consent-store|b"
         "--consent-store takes one file")
+    app_cli_usage_says(TriageTwoPluginsIsUsage
+        "triage|mock://x|--plugin|a|--plugin|b" "--plugin takes one package")
     app_cli_usage_says(PluginsListAnOptionIsUsage "plugins|list|x|--fast"
         "unexpected '--fast'")
     app_cli_usage_says(PluginsCheckAnEmptyInterfaceIsUsage "plugins|check|x|--on|"

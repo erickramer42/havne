@@ -21,7 +21,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <map>
 #include <memory>
 #include <new>
 #include <string>
@@ -152,11 +151,8 @@ void read_file(const Value& root, ecuio_signal_file& f, size_t max_signals)
     build(p, f);
 }
 
-/* Computed signals reading each other (ADR-0062), refused at the first
- * signal of a circle or a chain too deep in the file's order, at its
- * expr. Returns each signal's depth, 0 for one that isn't computed. */
-std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
-                                   const ecuio_signal_file& f)
+std::vector<chain_node> entry_nodes(const std::vector<entry>& entries,
+                                    const ecuio_signal_file& f)
 {
     std::vector<chain_node> nodes(entries.size());
     for (size_t i = 0; i < entries.size(); ++i) {
@@ -166,6 +162,29 @@ std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
                         ? &f.computed[f.defs[e.def].table_first]
                         : nullptr};
     }
+    return nodes;
+}
+
+std::vector<std::string> entry_chain(const std::vector<entry>& entries,
+                                     const ecuio_signal_file& f,
+                                     const std::vector<uint32_t>& depth,
+                                     size_t i)
+{
+    std::vector<std::string> names;
+    names.reserve(entries.size());
+    for (const entry& e : entries) {
+        names.push_back(e.name);
+    }
+    return deepest_chain(entry_nodes(entries, f), names, depth, i);
+}
+
+/* Computed signals reading each other (ADR-0062), refused at the first
+ * signal of a circle or a chain too deep in the file's order, at its
+ * expr. Returns each signal's depth, 0 for one that isn't computed. */
+std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
+                                   const ecuio_signal_file& f)
+{
+    const std::vector<chain_node> nodes = entry_nodes(entries, f);
     try {
         return chain_depths(nodes);
     } catch (const chain_refused& r) {
@@ -205,21 +224,9 @@ void take_base(const parts& in, const ecuio_signal_set_t* base,
         }
     }
     f.computed.clear();
-    f.enums.clear();
-    std::map<std::pair<uint16_t, uint16_t>, uint16_t> runs;
+    f.enums.assign(base->enums, base->enums + base->enum_count);
     for (ecuio_signal_def_t& d : kept) {
         if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
-            if (d.kind == ECUIO_VALUE_ENUM) {
-                const auto run = std::make_pair(d.table_first, d.table_count);
-                const auto at = runs.find(run);
-                if (at == runs.end()) {
-                    const ecuio_enum_entry_t* from =
-                        base->enums + d.table_first;
-                    runs[run] = static_cast<uint16_t>(f.enums.size());
-                    f.enums.insert(f.enums.end(), from, from + d.table_count);
-                }
-                d.table_first = runs[run];
-            }
             continue;
         }
         const ecuio_computed_t p = base->computed[d.table_first];
@@ -522,7 +529,9 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
                     refuse(*e.v, reads + kReplacedAged);
                 }
                 if (base_program && depth[i] + 1 > ECUIO_COMPUTED_MAX_DEPTH) {
-                    refuse(*e.v, reads + too_deep_words(d.name, depth[i] + 1));
+                    refuse(*e.v, reads + too_deep_words(d.name, depth[i] + 1,
+                                                        entry_chain(entries, f,
+                                                                    depth, i)));
                 }
             }
         }

@@ -69,7 +69,8 @@ Unknown keys are refused, except `notes` and keys starting `x-`, which are yours
 ```
 
 The manifest declares each module once, by an id your data files use. `rx` is the address it answers on and `tx`
-the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is left out.
+the one it is asked on; the engine's pair is the standard OBD-II one, so `tx` is left out. `"expected"` lists the
+modules a vehicle should have, and `havne-cli triage --plugin` names each silent one ([ADR-0080](../adr/exports.md)).
 
 ### 3. A data file
 
@@ -481,7 +482,7 @@ events show the session `entering` and `entered` and a `cut` line for each seed 
 seed or key, and names the SHA-256 of a cut of 16 bytes or more.
 
 **Before a car,** run the module on the simulated ECU with faults
-([the simulated ECU](../addresses.md#the-simulated-ecu-havne-cli-sim)): `mock://sim?faults=late:3` answers every third
+([the simulated ECU](../simulator.md#the-simulated-ecu-havne-cli-sim)): `mock://sim?faults=late:3` answers every third
 reply late (a late seed ends the unlock, nothing counted), `sessionlost:5` drops the session before every fifth
 request (an open level locks again), and `sessionrefused:1` refuses each `10 03` (the seed is then refused in the
 default session). Replay a recording with `replay://` to check the data tier's decoding offline: it binds no

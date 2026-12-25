@@ -15,6 +15,7 @@
 #include "security_store_owner.h"
 #include "signal/frame_decoder.h"
 #include "host_awake.h"
+#include "monitors.h"
 #include "operation/operation_journal.h"
 #include "profile_hold.h"
 #include "pull_queue.h"
@@ -102,6 +103,22 @@ struct ecuio_did_read_slot {
     ecuio_did_answer_t answer{};
 };
 
+constexpr uint32_t ECUIO_MONITOR_REPLY_MAX = 512;
+
+struct ecuio_monitor_slot {
+    std::mutex mutex;
+    uint32_t asked = 0;
+    uint32_t taken = 0;
+    uint32_t channel = 0;
+    bool running = false;
+    std::atomic<bool> out{false};
+    bool kept = false;
+    uint32_t reply_len = 0;
+    uint8_t reply[ECUIO_MONITOR_REPLY_MAX] = {};
+    ecuio_monitors::walk walk;
+    ecuio_monitor_report_t report{};
+};
+
 struct ecuio_recovery_slot {
     std::string key;
     ecuio_module_recovery_t r{};
@@ -121,6 +138,7 @@ struct ecuio_session {
     /* The set's plugin's conversation part (conversation_registry.h),
      * taken with the hold; NULL for none */
     ecuio_conversation_part_ref conversation;
+    ecuio_conversation_part_ref expected_part;
     /* The part bound at start (conversation_bind.h): its instances freed
      * at close once the worker joined, its reports at destroy; NULL when
      * nothing is bound */
@@ -224,12 +242,19 @@ struct ecuio_session {
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     uint32_t support_count = 0;
+    struct label_state {
+        uint32_t rx = 0;
+        uint8_t layout = 0;
+        uint8_t mask = 0;
+    };
+    label_state labels[ECUIO_MAX_CHANNELS] = {};
     /* ecuio_session_read_diagnostics's count, from any thread; a worker
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */
     std::atomic<uint32_t> diag_requests{0};
     ecuio_session_codes codes;
     mutable ecuio_did_read_slot did_read;
+    mutable ecuio_monitor_slot monitors;
     /* ecuio_session_clear_diagnostics_set's request, from any thread,
      * under clear_mutex: its targets and flags, the requests made, and
      * the last one the worker has seen to its end

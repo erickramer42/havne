@@ -174,17 +174,19 @@ void RecordingFrames::finished(const std::shared_ptr<Job>& job)
         m_error = job->detail.isEmpty() ? tr("the frames could not be read")
                                         : job->detail;
     } else {
-        ecuio_frame_t f;
-        for (const Row& r : job->rows) {
-            f = ecuio_frame_t{};
-            f.timestamp_us = r.hostUs;
-            f.arbitration_id = r.id;
-            f.flags = r.flags;
-            f.data_length = static_cast<uint16_t>(r.data.size());
-            std::memcpy(f.data, r.data.constData(),
-                        static_cast<size_t>(r.data.size()));
-            m_frames.appendFrame(f, f.data_length);
-        }
+        const auto& rows = job->rows;
+        m_frames.appendFrames(
+            static_cast<size_t>(rows.size()),
+            [&rows](size_t i, ecuio_frame_t* f) {
+                const Row& r = rows[static_cast<decltype(rows.size())>(i)];
+                f->timestamp_us = r.hostUs;
+                f->arbitration_id = r.id;
+                f->flags = r.flags;
+                f->data_length = static_cast<uint16_t>(r.data.size());
+                std::memcpy(f->data, r.data.constData(),
+                            static_cast<size_t>(r.data.size()));
+                return f->data_length;
+            });
         if (job->capped) {
             m_note = tr("The first %1 frames from %2 s: zoom in for the rest")
                          .arg(QLocale(QLocale::English).toString(MaxRows))

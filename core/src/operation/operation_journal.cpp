@@ -592,6 +592,18 @@ journal_view journal_judge(const std::string& folder, uint32_t rx,
     return v;
 }
 
+bool journal_since(const std::string& folder, uint32_t rx,
+                   const std::string& key, int64_t utc)
+{
+    journal_record r;
+    const record_got got = read_record(folder, rx, key, &r);
+    return got == record_got::unread ||
+           (got == record_got::read &&
+            (r.mark.state == journal_state::writing ||
+             (r.mark.state == journal_state::done &&
+              (r.mark.ended == 0 || r.mark.ended >= utc))));
+}
+
 bool journal_read_any(const std::string& bytes, uint32_t rx,
                       const std::string& key, journal_record* out)
 {
