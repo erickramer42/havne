@@ -101,3 +101,9 @@ if the gate asks); frames and values in chunks of their own (a better ratio, but
 rejoin); stored per-second summaries (derived data the freeze would lock; a later kind can add them); a side
 index file (ADR-0049: a second format); fixed-width records (about twice the bytes before LZ4); converting old
 recordings at start (evidence rewritten unasked); keeping both writers (the drift ADR-0049 ended).
+
+**Note (2026-12-25), `channel_id` is the bus:** a frame record's `channel_id` is the index of the bus that
+heard the frame, as `ecuio_frame_t` defines it, and the freeze locks that meaning. It is never a module's or a
+responder's index: ADR-0095 gives each responder of a functional ask a channel of the session's own, a module
+index, and a reader tells responders apart by the frame's arbitration ID alone. A session on one bus writes 0,
+so a field that later meant a module would be a new format number (the reader rule above).
