@@ -128,6 +128,9 @@ void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
     case elm327_line::reset:
         seen.reset = true;
         break;
+    case elm327_line::buffer_full:
+        note_overflow(t);
+        break;
     case elm327_line::no_data:
         /* Left to the engine's wait to judge the request, unless an
          * ECU still sending a cut reply ignored it (learn_reply_length) */
@@ -140,6 +143,17 @@ void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
     }
 }
 
+void hold_cut(transport* t, uint32_t k, uint32_t frames_left)
+{
+    auto& held = t->cut[k];
+    held.hold_us =
+        int64_t{frames_left} * ELM327_CUT_FRAME_US + ELM327_CUT_MARGIN_US;
+    if (held.hold_us > ELM327_CUT_HOLD_MAX_US) {
+        held.hold_us = ELM327_CUT_HOLD_MAX_US;
+    }
+    held.hold_until_us = now_us(t) + held.hold_us;
+}
+
 /* Whether a reply was cut at its prompt; its channel c is held while the
  * ECU sends the rest */
 bool end_cut_reply(transport* t, uint32_t c, elm327_io io)
@@ -147,23 +161,28 @@ bool end_cut_reply(transport* t, uint32_t c, elm327_io io)
     /* A message still under way at the prompt was cut there: the ECU goes
      * on sending it, for as many Consecutive Frames as it had left */
     uint32_t frames_left = 0;
+    uint32_t others[ECUIO_MAX_CHANNELS] = {};
     if (io == elm327_io::prompt) {
         for (const isotp_rx_slot& s : t->isotp.slots) {
             if (s.active && s.expected > s.have) {
                 const uint32_t n = (uint32_t{s.expected} - s.have + 6u) / 7u;
                 frames_left = (n > frames_left) ? n : frames_left;
+                for (uint32_t k = 0; k < t->chan_count; ++k) {
+                    if (k != c && t->rx_ids[k] == s.id && n > others[k]) {
+                        others[k] = n;
+                    }
+                }
             }
         }
     }
     const bool cut = io == elm327_io::prompt && isotp_end_all(t->isotp) > 0;
-    auto& held = t->cut[c];
     if (cut) {
-        held.hold_us =
-            int64_t{frames_left} * ELM327_CUT_FRAME_US + ELM327_CUT_MARGIN_US;
-        if (held.hold_us > ELM327_CUT_HOLD_MAX_US) {
-            held.hold_us = ELM327_CUT_HOLD_MAX_US;
+        hold_cut(t, c, frames_left);
+        for (uint32_t k = 0; k < t->chan_count; ++k) {
+            if (others[k] > 0) {
+                hold_cut(t, k, others[k]);
+            }
         }
-        held.hold_until_us = now_us(t) + held.hold_us;
     }
     return cut;
 }
@@ -513,6 +532,7 @@ elm327_io listen_owed(transport* t, worker_state& w, uint32_t c, int64_t now,
     io = command(t, cmd, true, [&](const elm327_reader& line) {
         take_reply_line(t, line, seen);
     });
+    (void)isotp_end_all(t->isotp);
     if (io == elm327_io::prompt && seen.reset) {
         io = elm327_io::reset;
     } else if (io == elm327_io::prompt) {

@@ -2,11 +2,11 @@ expect: RecoveryCompletes FlashRecoveryLiveClean
 
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -223,6 +223,7 @@
-         LET from == IF c.by = "same" /\ OverwriteSafe THEN disk.w ELSE 0
+@@ -354,6 +354,7 @@
+                     THEN disk.w ELSE 0
              next == [c.rec EXCEPT !.st = "writing", !.w = from]
          IN /\ run' = [Fresh(TRUE, c.img, from, N - from, next) EXCEPT
 +                      !.at = IF N - from = 0 THEN "check" ELSE "erase",
-                       !.hand = c.hand, !.jhash = disk.hash, !.out = disk.out]
-            /\ IF head
-               THEN /\ disk' = disk
+                       !.hand = c.hand, !.jhash = disk.hash, !.out = disk.out,
+                       !.skip = \E i \in 1..from :
+                                    i \in checked /\ mem[i] # c.img]

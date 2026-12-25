@@ -522,9 +522,25 @@ inline void ecuio_publish_support(ecuio_session_t* session,
         session->session_said[c] = s.session_state;
         session->session_lost_said[c] = s.session_lost;
     }
-    std::lock_guard<std::mutex> lock(session->support_mutex);
-    if (c < session->support.size()) {
-        session->support[c] = s;
+    const ecuio_engine_channel& ch = e.chans[c];
+    bool label_moved = false;
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        if (c < session->support.size()) {
+            session->support[c] = s;
+        }
+        if (c < ECUIO_MAX_CHANNELS) {
+            ecuio_session::label_state& said = session->labels[c];
+            said.rx = rx_id;
+            label_moved =
+                said.layout != ch.label_layout || said.mask != ch.label_mask;
+            said.layout = ch.label_layout;
+            said.mask = ch.label_mask;
+        }
+    }
+    if (label_moved) {
+        ecuio_record_labels(session->record_link.get(), c, ch.label_layout,
+                            ch.label_mask);
     }
 }
 

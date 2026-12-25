@@ -256,6 +256,7 @@ void usage_operations_synopsis(FILE* to)
     std::fprintf(
         to,
         "       havne-cli dids <uri> <DID>... [--ecu <rx>] [--timeout <s>]\n"
+        "       havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]\n"
         "       havne-cli dump <uri> --plugin <pkg> [--out <folder>] "
         "[--operation <id>]\n"
         "                      [--parked] [--yes]\n"
@@ -291,8 +292,8 @@ void usage_sim_synopsis(FILE* to)
             "                      [--signals <file> | --plugin <pkg>]\n"
             "                      [--together <profiles> [--plugin <pkg>]...\n"
             "                      [--signals <file>]...]\n"
-            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
-            "[--seconds S]\n"
+            "       havne-cli sim <uri> --elm327 pty|tcp:[<address>:]<port>\n"
+            "                      [--seconds S]\n"
             "                      [--log <file>]\n"
             "                      [--signals <file> | --plugin <pkg>]\n"
             "                      [--together <profiles> [--plugin <pkg>]...\n"
@@ -398,6 +399,29 @@ void usage_dids(FILE* to)
         "         ELM327 sends 7 bytes, so it reads 3 DIDs at most\n"
         "         (too_long). Reads only. Exit 1 unless the module answered\n"
         "         or refused.\n");
+}
+
+void usage_monitors(FILE* to)
+{
+    std::fprintf(
+        to,
+        "monitors reads a module's on-board monitor results (SAE J1979\n"
+        "         Service 06, CAN form): which monitor IDs it lists (06 00,\n"
+        "         06 20 and on), then each one's tests. One monitor line a\n"
+        "         test: the MID, TID and unit-and-scaling ID, the raw value,\n"
+        "         minimum and maximum, pass or fail by the limits (none when\n"
+        "         the ID is unknown and signedness could change the answer),\n"
+        "         and the scaled values with their unit when the ID is one\n"
+        "         core's table holds (an unknown ID shows raw with its ID,\n"
+        "         never a guess); then one monitors line: the outcome\n"
+        "         (ok, or the first request's refusal or silence), how many\n"
+        "         IDs were listed and read, and whether any reply was skipped\n"
+        "         (partial) or tests were left out (truncated). --ecu names\n"
+        "         the module (the first unless given); --timeout is seconds\n"
+        "         (30). A read is many requests, so it is asked for and never\n"
+        "         part of the connect. Reads only. No module at the --ecu\n"
+        "         ID is exit 2, a read the core refuses is exit 3, and any\n"
+        "         other read that did not run through is exit 1.\n");
 }
 
 std::string usage_text()
@@ -575,8 +599,11 @@ void usage(FILE* to)
         "         127.0.0.1 unless an address is named (one the LAN can\n"
         "         reach is your choice), port 0 for one the system picks.\n"
         "         elm327://127.0.0.1:<port> connects Havne to it; so do\n"
-        "         python-OBD and other ELM327 apps. Ends at Ctrl+C or\n"
-        "         after S seconds.\n"
+        "         python-OBD and other ELM327 apps. --elm327 pty (Linux\n"
+        "         and macOS) serves a pseudo-terminal instead, for a tool\n"
+        "         that takes only a serial port: the elm327 line's\n"
+        "         \"listen\" is the slave's path (/dev/pts/3), which is the\n"
+        "         tool's port. Ends at Ctrl+C or after S seconds.\n"
         "         --log <file> writes every request and reply to a file as\n"
         "         JSON lines (the file is emptied first), each with its\n"
         "         microseconds since the sim began, CAN ID and bytes, and\n"
@@ -611,7 +638,9 @@ void usage(FILE* to)
         "         that ID is exit 2. --timeout is seconds a module, and a\n"
         "         module still reading (it answered pending, or its own\n"
         "         timeout hasn't ended) gets up to 60 s more. Exit 1, with\n"
-        "         a line on stderr, when a module was not reached.\n"
+        "         a line on stderr, when a module was not reached. The end\n"
+        "         line names the modules that answered, the silent ones and\n"
+        "         the ones not reached, by address.\n"
         "triage   tells whether each module is alive, as after another\n"
         "         tool's failed flash: reads only (identification, the\n"
         "         emissions reads, UDS 19, and one tester present 3E 00 to\n"
@@ -629,6 +658,7 @@ void usage(FILE* to)
         "         they are not asked or don't answer; the URI's profile=\n"
         "         names one of its variants.\n");
     usage_dids(to);
+    usage_monitors(to);
     usage_operations(to);
     std::fprintf(
         to,

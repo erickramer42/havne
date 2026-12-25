@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <iterator>
 
 namespace ecuio_operation {
 
@@ -269,6 +271,7 @@ inline void codes_after_told(ecuio_session_t* s, session_run& o, uint32_t m,
     char what[100];
     if (r.end == ecuio_talk_end::answered && o.got_read) {
         codes_text(head, o.got_found, o.got_codes, what, sizeof what);
+        d.after_read = true;
         codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead,
                    what);
         d.again = !o.codes_again && d.before_read && !d.before_more &&
@@ -742,6 +745,86 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
                           "%sthe write didn't end whole: its clear of the "
                           "modules' codes wasn't sent",
                           at == 0 ? "" : "; ");
+    }
+}
+
+inline size_t words_room(size_t cap, std::initializer_list<const char*> parts)
+{
+    size_t used = 0;
+    for (const char* part : parts) {
+        if (part[0] != '\0') {
+            used += std::strlen(part) + 2;
+        }
+    }
+    return used < cap ? cap - used : 0;
+}
+
+inline void codes_coverage(const ecuio_session_t* s, const session_run& o,
+                           char* out, size_t cap)
+{
+    constexpr size_t kRoom = 120;
+    cap = (std::min)(cap, kRoom);
+    out[0] = '\0';
+    if (o.codes != codes_stage::done || o.codes_n != 0 || o.codes_over != 0 ||
+        o.codes_withheld || o.codes_unkept) {
+        return;
+    }
+    const size_t n = (std::min)(s->module_rx.size(),
+                                static_cast<size_t>(ECUIO_MAX_CHANNELS));
+    const auto group = [&o, n](size_t m) {
+        const module_codes& d = o.cmods[m];
+        return d.before_read ? (d.after_read ? 0u : 1u)
+                             : (d.before_silent ? 2u : 3u);
+    };
+    static const char* const heads[] = {"; read ", "; not read after ",
+                                        "; silent ", "; not asked "};
+    uint32_t seen[std::size(heads)] = {};
+    for (size_t m = 0; m < n; ++m) {
+        ++seen[group(m)];
+    }
+    if (seen[0] + seen[1] + seen[2] == 0) {
+        return;
+    }
+    const char* const lead = seen[1] == 0 ? "codes the run caused: none"
+                                          : "codes the run caused: unknown";
+    if (std::strlen(lead) >= cap) {
+        return;
+    }
+    size_t at = 0;
+    ecuio_append_text(out, cap, at, "%s", lead);
+    constexpr size_t kAddress = 8;
+    constexpr size_t kTail = 26;
+    uint32_t left = seen[0] + seen[1] + seen[2] + seen[3];
+    for (uint32_t k = 0; k < std::size(heads); ++k) {
+        const char* sep = heads[k];
+        for (size_t m = 0; m < n && left != 0; ++m) {
+            if (group(m) != k) {
+                continue;
+            }
+            const size_t head = std::strlen(sep);
+            if (at + head + kAddress + (left > 1 ? kTail : 0) >= cap) {
+                const bool here = left == seen[k];
+                char tail[sizeof "; not read after +4294967295 more modules"];
+                if (here) {
+                    std::snprintf(tail, sizeof tail, "%s+%u more", sep,
+                                  static_cast<unsigned>(left));
+                } else {
+                    std::snprintf(tail, sizeof tail, "; +%u more modules",
+                                  static_cast<unsigned>(left));
+                }
+                if (at + std::strlen(tail) < cap) {
+                    ecuio_append_text(out, cap, at, "%s", tail);
+                } else if (at == std::strlen(lead)) {
+                    out[0] = '\0';
+                }
+                return;
+            }
+            ecuio_append_text(out, cap, at, "%s%X", sep,
+                              static_cast<unsigned>(s->module_rx[m]));
+            sep = ", ";
+            --left;
+            --seen[k];
+        }
     }
 }
 

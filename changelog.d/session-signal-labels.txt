@@ -1,0 +1,2 @@
+### Added
+- A session names a car's O2 sensors by bank and sensor (ADR-0083): after the supported-PID walk, core asks PID 13 and PID 1D once each where the car lists them, and `ecuio_session_get_signal_label` (Python `Session.signal_label`) gives "O2 B1S1 Voltage" for the car's layout, else the signal's static name, which stays its identity. A recovery judges again, a recording's `events.log` gains a timed `named` line, and `mock://sim?values=canned` answers PID 1D.

@@ -5,7 +5,7 @@ _From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports.
 [![CI](https://github.com/erickramer42/havne/actions/workflows/ci.yml/badge.svg)](https://github.com/erickramer42/havne/actions/workflows/ci.yml) [![Coverage](https://codecov.io/gh/erickramer42/havne/graph/badge.svg)](https://codecov.io/gh/erickramer42/havne) [![Release](https://img.shields.io/github/v/release/erickramer42/havne)](https://github.com/erickramer42/havne/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/erickramer42/havne/badge)](https://scorecard.dev/viewer/?uri=github.com/erickramer42/havne) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15816/badge)](https://www.bestpractices.dev/projects/15816)
 
-Havne reads and logs a car's modules, clears codes and dumps a module's memory, from an app, `havne-cli` or Python. It works through J2534, ELM327 or SocketCAN adapters on Windows, Linux, Android and Apple platforms.
+Havne reads and logs a car's modules, clears codes and dumps a module's memory, and with your consent flashes and restores a module held to that module's declared memory map, from an app, `havne-cli` or Python. It works through J2534, ELM327 or SocketCAN adapters on Windows, Linux, Android and Apple platforms.
 
 [Download](https://github.com/erickramer42/havne/releases/latest) | [Try it](#try-it)
 
@@ -30,7 +30,8 @@ Engineering:
 For users:
 
 - **Live data:** a Dashboard of gauges, a table and chart, Night in amber or red, and a phone's drive view ([ADR-0057](docs/adr/app.md), [ADR-0059](docs/adr/app.md)).
-- **Diagnose:** stored, pending and permanent codes with titles, readiness and the freeze frame; a clear asks first ([ADR-0037](docs/adr/diagnostics.md)).
+- **Diagnose:** stored, pending and permanent codes with titles, readiness and the freeze frame, and every module's own trouble codes; a clear asks first ([ADR-0037](docs/adr/diagnostics.md)).
+- **Unlock, flash and restore:** consented, held to each module's declared memory map, with a journal that recovers an unfinished flash from Home; writes have run on one car's engine module over one adapter ([ADR-0066](docs/adr/writes.md), [ADR-0072](docs/adr/flash.md)).
 - **Your own signals:** signal files and plugins for Service 01 PIDs and Service 22 DIDs, each refused at load with line and column ([signal-files.md](docs/signal-files.md), [ADR-0051](docs/adr/signals.md)).
 - **Alerts and armed recording:** a condition file raises an alert band and records around each firing ([condition-files.md](docs/condition-files.md)).
 - **Record, review, share:** the Recordings page pans, zooms and overlays runs; exports are scrubbed and searched for the VIN before they are written ([ADR-0049](docs/adr/recordings.md), [ADR-0054](docs/adr/exports.md)).

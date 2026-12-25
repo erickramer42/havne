@@ -1,0 +1,105 @@
+# Service 06 (on-board monitor test results): the unit-and-scaling IDs
+# core scales a test's value, minimum and maximum by. A row is here only
+# where both public sources below state the same signedness, scale,
+# offset and unit; an ID in one source only, or stated differently, is
+# left out, and core reports that test raw with its ID (never a guess).
+# SAE J1979 and ISO 15031-5 define the IDs and are not public; the
+# manufacturers' own tables and these two readers follow them.
+#
+# Sources, both read 2026-12-23:
+#   python-OBD, obd/UnitsAndScaling.py, UAS_IDS
+#     https://github.com/brendan-w/python-OBD/blob/master/obd/UnitsAndScaling.py
+#   Scapy, scapy/contrib/automotive/obd/mid/mids.py, _unit_and_scaling_fields
+#     https://github.com/secdev/scapy/blob/master/scapy/contrib/automotive/obd/mid/mids.py
+# Left out on purpose: 2B (the sources name its unit differently), 2E (a
+# truth value, not a scale), and the IDs one source lacks: 3A-41, 87, 99,
+# AD, AE, FC.
+#
+# id      hex; 01-7F read unsigned, 81-FF read as two's complement
+# signed  1 for an ID in the signed range
+# scale   value = raw * scale + offset
+# offset  added after the scale
+# unit    the display string; empty for a count or a ratio
+# note    where a source differs in spelling only (scapy cuts 20's scale
+#         to 0.0039062, which is 1/256 to its digits)
+#
+# core/src/monitor_scaling.h holds these rows; ScalingTableTest checks it
+# against this file row for row.
+id,signed,scale,offset,unit,note
+01,0,1,0,,
+02,0,0.1,0,,
+03,0,0.01,0,,
+04,0,0.001,0,,
+05,0,0.0000305,0,,
+06,0,0.000305,0,,
+07,0,0.25,0,rpm,
+08,0,0.01,0,km/h,
+09,0,1,0,km/h,
+0A,0,0.122,0,mV,
+0B,0,0.001,0,V,
+0C,0,0.01,0,V,
+0D,0,0.00390625,0,mA,
+0E,0,0.001,0,A,
+0F,0,0.01,0,A,
+10,0,1,0,ms,
+11,0,100,0,ms,
+12,0,1,0,s,
+13,0,1,0,mOhm,
+14,0,1,0,Ohm,
+15,0,1,0,kOhm,
+16,0,0.1,-40,degC,
+17,0,0.01,0,kPa,
+18,0,0.0117,0,kPa,
+19,0,0.079,0,kPa,
+1A,0,1,0,kPa,
+1B,0,10,0,kPa,
+1C,0,0.01,0,deg,
+1D,0,0.5,0,deg,
+1E,0,0.0000305,0,,
+1F,0,0.05,0,,
+20,0,0.00390625,0,,scapy: 0.0039062
+21,0,1,0,mHz,
+22,0,1,0,Hz,
+23,0,1,0,kHz,
+24,0,1,0,,
+25,0,1,0,km,
+26,0,0.1,0,mV/ms,
+27,0,0.01,0,g/s,
+28,0,1,0,g/s,
+29,0,0.25,0,Pa/s,
+2A,0,0.001,0,kg/h,
+2C,0,0.01,0,g/cyl,
+2D,0,0.01,0,mg/stroke,
+2F,0,0.01,0,%,
+30,0,0.001526,0,%,
+31,0,0.001,0,L,
+32,0,0.0000305,0,inch,
+33,0,0.00024414,0,,
+34,0,1,0,min,
+35,0,10,0,ms,
+36,0,0.01,0,g,
+37,0,0.1,0,g,
+38,0,1,0,g,
+39,0,0.01,-327.68,%,
+81,1,1,0,,
+82,1,0.1,0,,
+83,1,0.01,0,,
+84,1,0.001,0,,
+85,1,0.0000305,0,,
+86,1,0.000305,0,,
+8A,1,0.122,0,mV,
+8B,1,0.001,0,V,
+8C,1,0.01,0,V,
+8D,1,0.00390625,0,mA,
+8E,1,0.001,0,A,
+90,1,1,0,ms,
+96,1,0.1,0,degC,
+9C,1,0.01,0,deg,
+9D,1,0.5,0,deg,
+A8,1,1,0,g/s,
+A9,1,0.25,0,Pa/s,
+AF,1,0.01,0,%,
+B0,1,0.003052,0,%,
+B1,1,2,0,mV/s,
+FD,1,0.001,0,kPa,
+FE,1,0.25,0,Pa,

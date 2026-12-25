@@ -20,12 +20,23 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 
 ## [clients](clients.md)
 
-The clients over the C ABI: the command-line client, the plugin framework, Python bindings, conditions.
+The clients over the C ABI: the command-line client, the plugin framework, Python bindings.
 
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
+
+## [conditions](conditions.md)
+
+Conditions judged in core: alerts, triggered logging, markers and the live checks.
+
 - Conditions (0063)
+
+## [container](container.md)
+
+The recording container: one indexed, compressed file holding a bus's frames beside their decoded values.
+
+- The recording container (0088)
 
 ## [core](core.md)
 
@@ -62,11 +73,14 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 
 ## [exports](exports.md)
 
-How a recording is viewed, what leaves the program and what comes in: the viewer, scrubbed exports, PCAP, candump and CSV.
+How a recording or a copy is viewed, what leaves the program and what comes in: the viewer, calibration tables, scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
+- On-board monitor results, Service 06, read only (0084)
+- A survey of a car's diagnostic interface, read only (0087)
+- Calibration tables, read side (0089)
 
 ## [j2534](j2534.md)
 
@@ -80,6 +94,7 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 - Single-threaded surrogate child; reads travel over the pipe (0014)
 - One J2534 backend (0025)
 - J2534 on Linux loads a library named by path in a child process (0070)
+- The Windows surrogate under a restricted token, low integrity opt-in (0091, proposed)
 
 ## [recordings](recordings.md)
 
@@ -100,6 +115,12 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Signed Android releases (0030)
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
+- Updates: an opt-in check, provenance before any offer, no installer while unsigned (0093)
+
+## [gates](gates.md)
+
+What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer, the docs map and the fast lane.
+
 - A changed-line mutation gate on safety pull requests (0073)
 - A change updates its docs or CI refuses it (0075)
 - A fast required lane and sharded long jobs (0076)
@@ -115,6 +136,13 @@ The request engine, protocol profiles, session info, declared sessions and KWP20
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
 - KWP2000 on the K-line, a plan's second protocol (0078)
+
+## [research](research.md)
+
+What a security research tool may send through core and the checks core holds at the wire for it.
+
+- Python as a library for security research tools (0086)
+- The research library's wire: STmin, functional bursts, sweeps, replay, private bytes (0090)
 
 ## [signals](signals.md)
 
@@ -133,6 +161,7 @@ Signal definitions, decoding, units, coverage, signal files and computed signals
 The simulated ECU as a product.
 
 - The simulated ECU as a product (0046)
+- ECU definition files for the simulator (0094)
 
 ## [transports](transports.md)
 
@@ -153,6 +182,7 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 - The conversation tier and the write gates (0066)
 - Plugin format 4 and the plugins folder (0077)
+- Tier 2's gateway routes, 2C and 2A, and a functional ask more than one module answers (0095)
 
 ## [flash](flash.md)
 

@@ -18,7 +18,6 @@ BridgePropertyDriverTest.APlantedBreakShrinksToItsShortestSequence 16
 BridgeTest.ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks 15
 QmlTest.driveview 14
 WheelTest.Installed 14
-CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine 13
 ShellScriptsTest.SelfTest 13
 VerifyScopeTest.SelfTest 13
 BridgeTest.ARestoreOfACopyFromAnotherPluginVersionWarns 11
@@ -48,7 +47,7 @@ BridgePropertyTest.AHeldModuleGetsNoReads 6
 BridgePropertyTest.NoClearWithTheKeyOn 6
 BridgePropertyTest.NoEraseOrTransferBeforeConsent 6
 BridgeTest.ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks 6
-CliDidsRunTest.AReadPeriodOverOneSecondPaces 6
+CliDidsRunTest.AReadPeriodOverOneSecondPaces 9
 CliSessionRunTest.TheStreamNamesEachModulesSession 6
 CliViewRunTest.AnInterruptEndsEachSearch 6
 CoreTest.MockFramesDecodeAgainstMockSignalSet 6
@@ -58,6 +57,7 @@ J2534HealthTest.APendingAnswerHoldsTheCloseToItsP2Star 6
 QmlTest.linkhealth 6
 QmlTest.liveview_pause 6
 QmlTest.operation 6
+CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine 5
 BridgePropertyTest.AHeldModuleIsCheckedAgainOnceARecoverRunEnds 5
 BridgePropertyTest.ARecoverStartsWithTheFlashPlansIndex 5
 BridgeTest.ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt 5

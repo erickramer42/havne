@@ -188,6 +188,8 @@ void ecuio_engine_once_answered(ecuio_request_engine* e, uint32_t c,
         ecuio_engine_scan_settle(e, c, ECUIO_SCAN_FOUND, 0, len);
     } else if (ch.talk.out) {
         ecuio_talk_settle(ch.talk, ch.key, ecuio_talk_end::answered, 0, now_us);
+    } else if (ch.labeling) {
+        ecuio_engine_label_take(e, c, data, len);
     } else if (len >= ECUIO_BITMAP_REPLY_LEN) {
         ecuio_engine_take_bitmap(e, c, data, now_us);
     } else {
@@ -381,7 +383,8 @@ ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
             : r.len;
     if (len >= echo && data[0] == static_cast<uint8_t>(r.bytes[0] + 0x40) &&
         (echo < 2 || data[1] == r.bytes[1]) &&
-        (echo < 3 || data[2] == r.bytes[2])) {
+        (echo < 3 || data[2] == r.bytes[2]) &&
+        (!once || !ch.talk.out || ecuio_talk_dids_asked(ch.talk, data, len))) {
         return ecuio_engine_take_positive(e, c, out, r, data, len, now_us);
     }
     ecuio_engine_mark_stray(ch, out, r, data, len);
@@ -400,7 +403,8 @@ ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
     if (code == ECUIO_NRC_RESPONSE_PENDING) {
         ch.pending_heard = true;
         const int64_t wait_us = ecuio_engine_pending_wait_us(ch, out);
-        ch.deadline_us = out == ECUIO_ENGINE_ONCE && ch.talk.out
+        ch.deadline_us = out == ECUIO_ENGINE_ONCE && ch.talk.out &&
+                                 !ecuio_talk_pending_capped(ch.talk.kind)
                              ? now_us + wait_us
                              : ecuio_engine_pending_until(ch, now_us, wait_us);
         return ecuio_reply::pending;

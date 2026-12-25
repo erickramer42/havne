@@ -387,6 +387,11 @@ void merger::settle_chains(const std::vector<size_t>& list)
     try {
         ecuio_sf::chain_depths(nodes);
     } catch (const ecuio_sf::chain_refused& r) {
+        std::vector<std::string> names;
+        names.reserve(list.size());
+        for (const size_t at : list) {
+            names.push_back(items_[at].name);
+        }
         for (size_t k = 0; k < list.size(); ++k) {
             if (nodes[k].program == nullptr) {
                 continue;
@@ -399,7 +404,9 @@ void merger::settle_chains(const std::vector<size_t>& list)
                           "it sits " + std::to_string(r.depths[k]) +
                               " computed signals deep: a chain goes " +
                               std::to_string(ECUIO_COMPUTED_MAX_DEPTH) +
-                              " deep at most");
+                              " deep at most, through " +
+                              ecuio_sf::chain_words(ecuio_sf::deepest_chain(
+                                  nodes, names, r.depths, k)));
             }
         }
     }

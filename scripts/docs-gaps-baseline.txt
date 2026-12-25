@@ -31,7 +31,6 @@ abi ecuio_dump_list
 abi ecuio_dump_open
 abi ecuio_dump_read
 abi ecuio_dump_remove
-abi ecuio_dump_verify
 abi ecuio_j2534_close
 abi ecuio_j2534_free_devices
 abi ecuio_module_code_emissions_lists
