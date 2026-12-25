@@ -582,7 +582,8 @@ inline void flash_checked(flash_run& r, const uint8_t* d, size_t n)
     flash_stop(r, passed ? flash_end::written : flash_end::check_failed);
 }
 
-inline void flash_read_back_plan(flash_run& r, const std::vector<plan>& ops)
+inline void flash_read_back_plan(flash_run& r, const std::vector<plan>& ops,
+                                 uint32_t written_before = 0)
 {
     sector list[ECUIO_PLUGIN_MAX_SECTORS];
     const uint8_t* images[ECUIO_PLUGIN_MAX_SECTORS];
@@ -590,7 +591,7 @@ inline void flash_read_back_plan(flash_run& r, const std::vector<plan>& ops)
         list[i] = sector{r.sectors[i].address, r.sectors[i].bytes};
         images[i] = flash_image(*r.p, r.source, r.sectors[i]);
     }
-    verify_plan(r.v, ops, *r.p, list, images, r.chosen);
+    verify_plan(r.v, ops, *r.p, list, images, r.chosen, written_before);
 }
 
 inline void flash_read_back_taken(flash_run& r, const uint8_t* d, size_t n)

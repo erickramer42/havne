@@ -393,6 +393,9 @@ def selftest():
         listing = apk_components(apk, "6.12.0", "27.3.1", tree, "libhavne_arm64-v8a.so")
         qt = [c for c in listing["components"] if c["name"] == "Qt"][0]
         check(len(qt["files"]) == 2, "the APK's Qt libraries are Qt's")
+        check(set(listing) == {"download", "components"} and "checksum" not in json.dumps(listing).lower(),
+              "an APK's list names the download and its contents, never its digest (the release job "
+              "records the signed file's SHA-256, and the list is made from the unsigned one)")
         with zipfile.ZipFile(apk, "a") as z:
             z.writestr("lib/arm64-v8a/libqttune_arm64-v8a.so", b"x")
         try:

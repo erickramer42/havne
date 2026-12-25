@@ -274,7 +274,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
    plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
-   Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
+   Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte; `read_back` (`ECUIO_OPERATION_CHECK_READ_BACK`) says so only when every sector was, never after a recovery that went on from its written sectors or with a step's data packed.
 7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module is
    whole; Home lists it. Recover now: tick that the key is on and the engine off (a charger is advised, not required); keep
    the adapter and battery connected to the end. With no VIN read it asks **Is this the car connected now?**, nothing
