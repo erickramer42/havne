@@ -75,7 +75,7 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Triage after another tool's failed flash, its shared text (0080)
 - On-board monitor results, Service 06, read only (0084)
 - A survey of a car's diagnostic interface, read only (0087)
-- Calibration tables, read side (0088)
+- Calibration tables, read side (0089)
 
 ## [j2534](j2534.md)
 
