@@ -94,6 +94,7 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 - Single-threaded surrogate child; reads travel over the pipe (0014)
 - One J2534 backend (0025)
 - J2534 on Linux loads a library named by path in a child process (0070)
+- The Windows surrogate under a restricted token, low integrity opt-in (0091, proposed)
 
 ## [recordings](recordings.md)
 
