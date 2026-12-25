@@ -91,7 +91,7 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 
 ## [recordings](recordings.md)
 
-Session recordings, the shared writer and reader, the session clock, reply timing and the one store.
+Session recordings, the shared writer and reader, the container file, the session clock, reply timing and the one store.
 
 - Session recording (0017)
 - Session time counts sleep (0033)
@@ -99,6 +99,7 @@ Session recordings, the shared writer and reader, the session clock, reply timin
 - Recordings in core (0049)
 - One store (0064)
 - Session-time signal labels (0083)
+- The recording container (0088)
 
 ## [releases](releases.md)
 
