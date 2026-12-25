@@ -11,8 +11,10 @@ def main(argv):
     try:
         import pytest
     except ImportError:
-        if os.environ.get("ECUIO_PYTEST_REQUIRED") == "1":
-            print("FAIL  pytest isn't installed for this Python, and ECUIO_PYTEST_REQUIRED is set")
+        optional = os.environ.get("ECUIO_OPTIONAL_PACKAGES", "").replace(",", " ").split()
+        if "pytest" not in optional or os.environ.get("ECUIO_PYTEST_REQUIRED") == "1":
+            print("FAIL  pytest isn't installed for this Python (a test lists a package "
+                  "optional with ECUIO_OPTIONAL_PACKAGES=pytest; ECUIO_PYTEST_REQUIRED=1 overrides)")
             return 1
         print("skipped: pytest isn't installed for this Python")
         return 77

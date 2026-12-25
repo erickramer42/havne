@@ -614,6 +614,7 @@ jobs:
         env:
           UBSAN_OPTIONS: print_stacktrace=1
           ECUIO_VCAN_REQUIRED: '1'
+          ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema
         run: ctest --test-dir build --output-on-failure --no-tests=error -I "${{ matrix.shard }},,2"
 
       - name: Save the tests' cost data
@@ -674,6 +675,7 @@ jobs:
         shell: bash
         env:
           TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 print_suppressions=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
+          ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema
         run: |
           rc=0
           ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || rc=$?
@@ -1064,11 +1066,13 @@ jobs:
       # core, the J2534 case through the fake DLL and the x64 surrogate),
       # in a venv the configure takes as the tests' Python, as
       # core-and-tests does; --system-site-packages, so it still sees
-      # what the runner's Python has (jsonschema, where it does)
-      - name: Install pytest
+      # what the runner's Python has; jsonschema for SchemaFixturesTest
+      - name: Install pytest and jsonschema
         run: |
           python -m venv --system-site-packages "$env:RUNNER_TEMP\py"
           & "$env:RUNNER_TEMP\py\Scripts\python.exe" -m pip install --require-hashes -r .github/pytest-requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\py\Scripts\python.exe" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes. Windows' Visual Studio generator ignores a
@@ -1451,6 +1455,14 @@ jobs:
       - name: Set up Qt 6.12.0
         uses: ./.github/actions/setup-qt-windows
 
+      - name: Install pytest and jsonschema
+        run: |
+          python -m venv --system-site-packages "$env:RUNNER_TEMP\py"
+          & "$env:RUNNER_TEMP\py\Scripts\python.exe" -m pip install --require-hashes -r .github/pytest-requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\py\Scripts\python.exe" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
+          "VIRTUAL_ENV=$env:RUNNER_TEMP\py" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       # From its GitHub release, checked against its SHA-256 (winget's
       # manifest for 0.9.9.0 gives the same), rather than Chocolatey's
       # community feed, whose outages fail the job. The asset URL's host
@@ -1523,6 +1535,7 @@ jobs:
         env:
           HAVNE_COVERAGE_NINJA: '1'
           HAVNE_LOGS: ${{ runner.temp }}/havne-logs
+          ECUIO_OPTIONAL_PACKAGES: jsonschema
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
@@ -1643,13 +1656,14 @@ jobs:
       # pytest for PythonTest.* (the havne package against the shared
       # core), in a venv the configure takes as the tests' Python, as
       # core-and-tests does; --system-site-packages, so it still sees
-      # what the runner's Python has (jsonschema, where it does). The
+      # what the runner's Python has; jsonschema for SchemaFixturesTest. The
       # package needs Python 3.11 or later
-      - name: Install pytest
+      - name: Install pytest and jsonschema
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/py"
           "$RUNNER_TEMP/py/bin/python" -c 'import sys; assert sys.version_info >= (3, 11), sys.version'
           "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/pytest-requirements.txt
+          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as win-build's, with its three tiers (own
@@ -1828,13 +1842,14 @@ jobs:
       # pytest for PythonTest.* (the havne package against the shared
       # core), in a venv the configure takes as the tests' Python, as
       # core-and-tests does; --system-site-packages, so it still sees
-      # what the runner's Python has (jsonschema, where it does). The
+      # what the runner's Python has; jsonschema for SchemaFixturesTest. The
       # package needs Python 3.11 or later
-      - name: Install pytest
+      - name: Install pytest and jsonschema
         run: |
           python3 -m venv --system-site-packages "$RUNNER_TEMP/py"
           "$RUNNER_TEMP/py/bin/python" -c 'import sys; assert sys.version_info >= (3, 11), sys.version'
           "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/pytest-requirements.txt
+          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as win-build's, with its three tiers (own
@@ -2580,6 +2595,7 @@ jobs:
         if: steps.plan.outputs.lines != '0'
         env:
           SHARD: ${{ matrix.shard }}
+          ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema
         run: |
           python3 scripts/mut_lines.py run --tree . --plan "$RUNNER_TEMP/plan.json" --shard "$((SHARD - 1))/4"             --out "$RUNNER_TEMP/mut-gate-$SHARD.json" --timeout 120 --jobs 4 --stop-after 1200
 
