@@ -82,14 +82,13 @@ Rectangle {
     function folded(a) {
         return recents.length > 0 || a.other === true || a.likely === false
     }
-    function strongerFirst(a, b) {
+    function strongerFirst(list) {
         const known = r => typeof r.rssi === "number" && r.rssi < 0
-        if (known(a) !== known(b))
-            return known(a) ? -1 : 1
-        return known(a) ? b.rssi - a.rssi : 0
+        const byStrength = list.filter(known).sort((a, b) => b.rssi - a.rssi)
+        let next = 0
+        return list.map(r => known(r) ? byStrength[next++] : r)
     }
-    readonly property var likelyAdapters: adapters.filter(a => notRecent(a) && !folded(a))
-        .sort(strongerFirst)
+    readonly property var likelyAdapters: strongerFirst(adapters.filter(a => notRecent(a) && !folded(a)))
     readonly property var adapterRows: {
         const rows = likelyAdapters.slice(0, maxAdapterRows)
             .map(a => ({ uri: a.uri, title: a.title, kind: a.kind, adapter: true }))
@@ -98,7 +97,7 @@ Rectangle {
         return rows
     }
     readonly property var otherRows: likelyAdapters.slice(maxAdapterRows)
-        .concat(adapters.filter(a => notRecent(a) && folded(a)).sort(strongerFirst))
+        .concat(strongerFirst(adapters.filter(a => notRecent(a) && folded(a))))
         .map(a => ({ uri: a.uri, title: a.title, kind: a.kind, adapter: true, other: true }))
     function notRecent(a) {
         return recents.map(baseOf).indexOf(a.uri) < 0
