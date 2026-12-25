@@ -163,6 +163,81 @@ TEST(ConditionCheckTest, ASetTakenWhileADropIsOpenIsOnOnEitherPath)
     EXPECT_EQ(calls.lines, want);
 }
 
+TEST(ConditionCheckTest, ADropDueInAQuietWaitsForTheQuietsEndPastALinkChange)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    Calls calls;
+    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
+    two_ids(s.s, 1000000, 1005000);
+    ecuio_session_dispatch_link(s.s, ECUIO_OK, 1500000);
+    EXPECT_EQ(calls.lines.size(), 1u);
+    two_ids(s.s, 1700000, 0, 1600000);
+    ASSERT_GE(calls.lines.size(), 2u);
+    EXPECT_EQ(calls.lines[1], "1500000 c0 on fired id100 k2 f0");
+}
+
+TEST(ConditionCheckTest, AFrameUnderWayWhenFindingsGoOffLeavesNoSummary)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    ecuio_check_options_t o{};
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
+    frame_at(s.s, 0, 0x100);
+    struct Off {
+        static void run(void* user)
+        {
+            ecuio_session_test_after_dispatch_takes(nullptr, nullptr);
+            (void)ecuio_session_set_checks(static_cast<ecuio_session_t*>(user),
+                                           nullptr);
+        }
+    };
+    ecuio_session_test_after_dispatch_takes(Off::run, s.s);
+    frame_at(s.s, 10000, 0x100);
+    ecuio_check_summary_t sum{};
+    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+    EXPECT_EQ(sum.frames, 2u);
+    frame_at(s.s, 20000, 0x100);
+    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+    EXPECT_EQ(sum.frames, 0u);
+}
+
+TEST(ConditionCheckTest, AFullTableOpensAndSettlesEveryDropInOneFrame)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    Findings found;
+    ASSERT_EQ(ecuio_register_checks_callback(s.s, Findings::on, &found),
+              ECUIO_OK);
+    ecuio_check_options_t o{};
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
+    const uint32_t ids = ECUIO_CHECK_SESSION_IDS;
+    uint64_t t = 0;
+    for (int tick = 0; tick < 20; ++tick, t += 10000) {
+        for (uint32_t i = 0; i < ids; ++i) {
+            frame_at(s.s, t + i, 0x100 + i);
+        }
+    }
+    for (; t < 400000; t += 10000) {
+        frame_at(s.s, t, 0x100);
+    }
+    const auto count = [&](bool open) {
+        return std::count_if(found.found.begin(), found.found.end(),
+                             [&](const ecuio_check_finding_t& f) {
+                                 return f.kind == ECUIO_CHECK_RATE_DROP &&
+                                        ((f.flags & ECUIO_CHECK_FINDING_OPEN) !=
+                                         0) == open;
+                             });
+    };
+    EXPECT_EQ(count(true), ids - 1);
+    const uint16_t pick[] = {7001};
+    ASSERT_EQ(ecuio_session_set_focus(s.s, pick, 1), ECUIO_OK);
+    frame_at(s.s, t, 0x100);
+    EXPECT_EQ(count(false), ids - 1);
+}
+
 TEST(ConditionCheckTest, AnInstantHoldsItsTermASecond)
 {
     Session s("mock://x?profile=obd2");
@@ -255,9 +330,14 @@ TEST(ConditionCheckTest, FindingsComeWithNoSetAndTheSummaryCountsThem)
     EXPECT_EQ(sum.counts[ECUIO_CHECK_RATE_DROP], 0u);
     EXPECT_EQ(sum.duration_us, 3000000u);
     ASSERT_EQ(ecuio_session_set_checks(s.s, nullptr), ECUIO_OK);
+    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+    EXPECT_EQ(sum.frames, 0u);
+    EXPECT_EQ(sum.ids, 0u);
     found.found.clear();
     two_ids(s.s, 6000000, 0, 3010000);
     EXPECT_TRUE(found.found.empty());
+    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+    EXPECT_EQ(sum.frames, 0u);
     ecuio_queue_close(q);
 }
 

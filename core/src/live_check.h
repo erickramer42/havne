@@ -17,6 +17,9 @@ struct ecuio_live_check {
                   "the table is the ABI's size");
     static constexpr uint32_t kKinds = ECUIO_CHECK_ISOTP + 1;
     static constexpr uint32_t kFindings = 2 * ECUIO_CHECK_SESSION_IDS + 16;
+    static_assert(kFindings >= 2 * ECUIO_CHECK_SESSION_IDS + kKinds * 2,
+                  "a call settles and opens each ID's drop at most once, "
+                  "and each whole-bus kind at most twice");
     static constexpr uint32_t kChanges = 16;
 
     struct change {
@@ -34,7 +37,6 @@ struct ecuio_live_check {
     uint32_t finding_count = 0;
     std::vector<change> changes;
     uint32_t change_count = 0;
-    uint64_t lost = 0;
     uint64_t newest_us = 0;
     uint64_t slept_seen = 0;
     uint32_t asks_seen = 0;

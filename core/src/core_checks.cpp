@@ -110,6 +110,14 @@ void ecuio_check_chosen(ecuio_session* session, const ecuio_check_choice& c)
     now.running = c.running;
     now.running_options = c.running ? c.options : ecuio_check_options_t{};
     now.running_isotp = c.running && c.isotp;
+    now.summary.put(ecuio_check_summary_t{}, true);
+}
+
+void ecuio_check_taken(ecuio_session* session, const ecuio_live_check* check)
+{
+    if (check == nullptr) {
+        session->checks.summary.put(ecuio_check_summary_t{}, true);
+    }
 }
 
 void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,

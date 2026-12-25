@@ -40,11 +40,10 @@ bool ecuio_live_check::take(const ecuio_check_finding_t& f, uint64_t term_us,
                             void* user)
 {
     ecuio_live_check* c = static_cast<ecuio_live_check*>(user);
+    assert(c->finding_count < c->findings.size() &&
+           "a frame gave more findings than its bound");
     if (c->finding_count < c->findings.size()) {
         c->findings[c->finding_count++] = f;
-    } else {
-        assert(false && "a frame gave more findings than its bound");
-        ++c->lost;
     }
     if (f.kind >= kKinds || f.kind == 0 ||
         c->delta_count_ == c->deltas_.size()) {
