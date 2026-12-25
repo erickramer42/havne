@@ -2,6 +2,7 @@
   {
     "file": "core/src/conversation_bind.cpp",
     "line": "static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&",
+    "anchor": "key_module_accept",
     "mutant": "static_cast<uint32_t>(c.value) < ECUIO_GUEST_BUFFER_BYTES &&",
     "reason": "A key of exactly the buffer size only skips copying bytes that security_access key() rejects unread, since a declared key_bytes is at most ECUIO_PLUGIN_KEY_MAX, far below the buffer, so the attempt ends the same way."
   },
