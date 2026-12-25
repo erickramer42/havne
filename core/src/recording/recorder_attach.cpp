@@ -383,6 +383,30 @@ bool attach_armed_refused(
     return false;
 }
 
+void attach_arm_window(ecuio_recorder_t* recorder, attach_build& b,
+                       const ecuio_condition_record& conditions)
+{
+    const size_t n = conditions.conditions.size();
+    b.armed_cond.resize(n);
+    b.armed_tail.resize(n);
+    for (const ecuio_condition_record::entry& c : conditions.conditions) {
+        if (c.record) {
+            recorder->longest_before =
+                (std::max)(recorder->longest_before, uint64_t{c.before_us});
+        }
+    }
+    recorder->scan_on.swap(b.armed_cond);
+    recorder->tail_cond.swap(b.armed_tail);
+    recorder->armed_core.swap(b.armed_core);
+    recorder->armed_signals.swap(b.armed_signals);
+    recorder->window_json.swap(recorder->signals_json);
+    recorder->win_link_state = b.link_state;
+    recorder->win_link_episodes = b.link_episodes;
+    recorder->win_focus.ids.swap(b.armed_focus.ids);
+    recorder->win_focus.pick = b.armed_focus.pick;
+    recorder->win_focus.min_sweep_ms = b.armed_focus.min_sweep_ms;
+}
+
 /* The recorder takes what was made, under the link's mutex. Its one
  * allocation, the header's text joined, comes before any change, so a
  * throw leaves the recorder ready for the next try. */
@@ -429,27 +453,7 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
         begin.bytes = std::move(recorder->signals_json);
     }
     if (recorder->armed) {
-        /* Room for each state was kept before the lock, so these sizes
-         * take no allocation; conditions is not NULL (the check) */
-        const size_t n = conditions->conditions.size();
-        b.armed_cond.resize(n);
-        b.armed_tail.resize(n);
-        for (const ecuio_condition_record::entry& c : conditions->conditions) {
-            if (c.record) {
-                recorder->longest_before =
-                    (std::max)(recorder->longest_before, uint64_t{c.before_us});
-            }
-        }
-        recorder->scan_on.swap(b.armed_cond);
-        recorder->tail_cond.swap(b.armed_tail);
-        recorder->armed_core.swap(b.armed_core);
-        recorder->armed_signals.swap(b.armed_signals);
-        recorder->window_json.swap(recorder->signals_json);
-        recorder->win_link_state = b.link_state;
-        recorder->win_link_episodes = b.link_episodes;
-        recorder->win_focus.ids.swap(b.armed_focus.ids);
-        recorder->win_focus.pick = b.armed_focus.pick;
-        recorder->win_focus.min_sweep_ms = b.armed_focus.min_sweep_ms;
+        attach_arm_window(recorder, b, *conditions);
     }
     recorder->conditions = std::move(conditions);
     recorder->conditions_generation = generation;
