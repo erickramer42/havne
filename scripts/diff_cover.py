@@ -11,12 +11,15 @@
   selftest
 """
 import argparse
+import contextlib
+import io
 import json
 import os
 import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -122,6 +125,9 @@ def judge_cmd(a):
     hits = {}
     for r in a.reports:
         merge(hits, read_report(r))
+    if not any(hits.values()):
+        print(f"::{'warning' if a.warn_only else 'error'}::the coverage reports measure no line at all")
+        return 0 if a.warn_only else 1
     diff = git("diff", "-U0", "--find-renames", a.base, a.head, "--", *PATHSPECS)
     covered, coverable, missed = verdict(changed_lines(diff), hits)
     level = "warning" if a.warn_only else "error"
@@ -157,6 +163,23 @@ def selftest():
     assert verdict(changed, hits) == (2, 4, {"core/src/a.cpp": [6], "app/b.cpp": [1]})
     assert verdict({"docs/x.md": [1]}, hits) == (0, 0, {})
     assert spans([9, 3, 4, 5, 7]) == "3-5,7,9" and spans([]) == ""
+    with tempfile.TemporaryDirectory() as d:
+        empty = os.path.join(d, "empty.json")
+        Path(empty).write_text("{}", encoding="utf-8")
+
+        def judged(reports, warn_only=False):
+            ns = argparse.Namespace(base="a", head="b", reports=reports, floor=90.0, warn_only=warn_only)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return judge_cmd(ns)
+        assert judged([]) == 1, "no report fails"
+        assert judged([empty]) == 1, "a report that measures nothing fails"
+        assert judged([empty], warn_only=True) == 0, "a report that measures nothing only warns"
+        try:
+            judged([os.path.join(d, "gone.json")])
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("a missing report fails")
     print("diff_cover selftest: ok")
     return 0
 

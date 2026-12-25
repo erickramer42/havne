@@ -15,6 +15,7 @@
 
 #include "bridge/healthreport.h"
 #include "../fakes/fake_theme.h"
+#include "platform/sessionendguard.h"
 #include "platform/windowtheme.h"
 #include "bridge_support.h"
 
@@ -115,6 +116,21 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     for (const QString& line : lines) {
         EXPECT_FALSE(line.contains(out.path())) << line.toStdString();
     }
+}
+
+TEST(BridgeTest, SessionEndGuardRefusesOnlyWhileAWriteIsPastItsFloor)
+{
+    bool writing = false;
+    SessionEndGuard guard([&writing] { return writing; }, nullptr);
+    guard.refresh();
+    EXPECT_FALSE(guard.refusing());
+    writing = true;
+    guard.refresh();
+    EXPECT_TRUE(guard.refusing());
+    writing = false;
+    guard.refresh();
+    EXPECT_FALSE(guard.refusing());
+    EXPECT_FALSE(SessionEndGuard::reasonWords().isEmpty());
 }
 
 namespace {

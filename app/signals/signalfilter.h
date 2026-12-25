@@ -48,7 +48,8 @@ public:
     // A row with no module (-1) passes only while no module is chosen
     Q_INVOKABLE bool matches(const QString& name, const QString& unit,
                              int group, bool plotted, bool asked = true,
-                             int module = -1) const;
+                             int module = -1,
+                             const QString& label = QString()) const;
     Q_INVOKABLE bool chosen(int group) const;
     Q_INVOKABLE void toggleGroup(int group);
     Q_INVOKABLE void toggleModule(int module);

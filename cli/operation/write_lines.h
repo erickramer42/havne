@@ -146,10 +146,7 @@ inline bool is_sha256(const char* text)
 {
     size_t n = 0;
     for (; text[n] != '\0'; ++n) {
-        const char c = text[n];
-        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-                         (c >= 'A' && c <= 'F');
-        if (!hex || n >= 64) {
+        if (hex_value(text[n]) < 0 || n >= 64) {
             return false;
         }
     }

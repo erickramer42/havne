@@ -567,7 +567,8 @@ inline void take_settled(session_run& o, ecuio_engine_talk_state& t)
         o.fed = false;
         o.orphan = false;
         o.closing_stopped =
-            res.end == ecuio_talk_end::unsent && o.ask == closing_ask::none;
+            o.closing_stopped ||
+            (res.end == ecuio_talk_end::unsent && o.ask == closing_ask::none);
         o.closing_end = res;
         o.closing_told = false;
         return;
