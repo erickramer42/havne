@@ -50,16 +50,18 @@ TEST(AscExportTest, FramesAreOneLineEachUnderTheHeader)
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(e.report.frames, 4u);
     const std::vector<std::string> l = e.lines();
-    ASSERT_EQ(l.size(), 8u) << e.bytes;
+    ASSERT_EQ(l.size(), 10u) << e.bytes;
     EXPECT_EQ(l[0], "date Tue Nov 14 10:13:20.250 pm 2023");
     EXPECT_EQ(l[1], "base hex  timestamps absolute");
     EXPECT_EQ(l[2], "no internal events logged");
-    EXPECT_EQ(l[3].rfind("// Havne ", 0), 0u);
-    EXPECT_NE(l[3].find("a scrubbed export"), std::string::npos);
-    EXPECT_EQ(l[4], "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
-    EXPECT_EQ(l[5], "   0.002000 1  18DAF110x       Rx   d 4 03 41 0C 1A");
-    EXPECT_EQ(l[6], "   0.003000 1  123             Rx   r 0");
-    EXPECT_EQ(l[7], "   0.004000 1  7E0             Tx   d 3 02 01 0C");
+    EXPECT_EQ(l[3], "Begin Triggerblock Tue Nov 14 10:13:20.250 pm 2023");
+    EXPECT_EQ(l[4].rfind("// Havne ", 0), 0u);
+    EXPECT_NE(l[4].find("a scrubbed export"), std::string::npos);
+    EXPECT_EQ(l[5], "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
+    EXPECT_EQ(l[6], "   0.002000 1  18DAF110x       Rx   d 4 03 41 0C 1A");
+    EXPECT_EQ(l[7], "   0.003000 1  123             Rx   r 0");
+    EXPECT_EQ(l[8], "   0.004000 1  7E0             Tx   d 3 02 01 0C");
+    EXPECT_EQ(l[9], "End TriggerBlock");
 }
 
 TEST(AscExportTest, FdAndErrorFramesAreLeftOutAsUnattributable)
@@ -77,9 +79,10 @@ TEST(AscExportTest, FdAndErrorFramesAreLeftOutAsUnattributable)
     EXPECT_EQ(e.report.frames, 2u);
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
     const std::vector<std::string> l = e.lines();
-    ASSERT_EQ(l.size(), 6u) << e.bytes;
-    EXPECT_EQ(l[4], "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
-    EXPECT_EQ(l[5], "   0.004000 1  7E0             Rx   d 3 02 01 0C");
+    ASSERT_EQ(l.size(), 8u) << e.bytes;
+    EXPECT_EQ(l[5], "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
+    EXPECT_EQ(l[6], "   0.004000 1  7E0             Rx   d 3 02 01 0C");
+    EXPECT_EQ(l[7], "End TriggerBlock");
 }
 
 TEST(AscExportTest, AScrubbedTraceHoldsNoIdentificationAndMarksMadeUpFrames)
@@ -97,10 +100,27 @@ TEST(AscExportTest, AScrubbedTraceHoldsNoIdentificationAndMarksMadeUpFrames)
     EXPECT_EQ(e.report.made_up, 1u);
     EXPECT_EQ(e.bytes.find(kVin), std::string::npos);
     const std::vector<std::string> l = e.lines();
-    ASSERT_EQ(l.size(), 6u) << e.bytes;
-    EXPECT_EQ(l[4],
+    ASSERT_EQ(l.size(), 8u) << e.bytes;
+    EXPECT_EQ(l[5],
               "// made up by Havne: the adapter delivered this frame's message "
               "whole");
-    EXPECT_EQ(l[5].rfind("   0.002000 1  7E8             Rx   d ", 0), 0u);
-    EXPECT_NE(l[5].find(" 05 62 D8 03 12 34"), std::string::npos) << l[5];
+    EXPECT_EQ(l[6].rfind("   0.002000 1  7E8             Rx   d ", 0), 0u);
+    EXPECT_NE(l[6].find(" 05 62 D8 03 12 34"), std::string::npos) << l[6];
+}
+
+TEST(AscExportTest, ARecordingWithNoStartTimeSaysTheDateIsTheEpochs)
+{
+    Folder f;
+    recording(f, row(1000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}));
+    f.write("rec/events.log",
+            "ecuio session recording, format 2 (ADR-0049)\n"
+            "profile  raw\n"
+            "frame flags  complete\n\n");
+    AscExported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    const std::vector<std::string> l = e.lines();
+    ASSERT_GE(l.size(), 6u) << e.bytes;
+    EXPECT_EQ(l[0], "date Thu Jan  1 12:00:00.000 am 1970");
+    EXPECT_EQ(l[3], "Begin Triggerblock Thu Jan  1 12:00:00.000 am 1970");
+    EXPECT_EQ(l[4].rfind("// the recording holds no start time", 0), 0u);
 }

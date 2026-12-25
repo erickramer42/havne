@@ -542,6 +542,9 @@ bool recording_export::write(const std::string& folder)
                 put(f, host_us, nullptr);
             }
         });
+    if (walked && asc_) {
+        ecuio_asc::tail(buf_);
+    }
     return walked && flush(true) && finish_file(r_.frames);
 }
 

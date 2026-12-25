@@ -38,18 +38,29 @@ inline void head(std::string& out, uint64_t utc_us, const std::string& note)
         static_cast<int64_t>(yoe) + era * 400 + (month <= 2 ? 1 : 0);
     const unsigned hour = in_day / 3600u;
     char buf[160];
-    std::snprintf(buf, sizeof buf,
-                  "date %s %s %2u %02u:%02u:%02u.%03u %s %lld\n",
+    std::snprintf(buf, sizeof buf, "%s %s %2u %02u:%02u:%02u.%03u %s %lld\n",
                   days[(static_cast<uint64_t>(days_since) + 4u) % 7u],
                   months[month - 1], day, hour % 12u == 0 ? 12u : hour % 12u,
                   (in_day / 60u) % 60u, in_day % 60u, ms,
                   hour < 12 ? "am" : "pm", static_cast<long long>(year));
+    out += "date ";
     out += buf;
     out += "base hex  timestamps absolute\n";
     out += "no internal events logged\n";
+    out += "Begin Triggerblock ";
+    out += buf;
+    if (utc_us == 0) {
+        out += "// the recording holds no start time: the date above is the "
+               "epoch's, not when it was made\n";
+    }
     out += "// ";
     out += note;
     out += '\n';
+}
+
+inline void tail(std::string& out)
+{
+    out += "End TriggerBlock\n";
 }
 
 inline void comment(std::string& out, const std::string& text)
