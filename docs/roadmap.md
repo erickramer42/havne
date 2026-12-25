@@ -56,7 +56,7 @@ The line-based stream interface gains a clock anchor on its start line (the UTC 
 
 - Finding every module on a vehicle, including modules that do not answer a broadcast, and naming each.
 - Manifests of the modules a vehicle model should have, so a missing or silent module shows as a gap.
-- A read-only report of how a vehicle's diagnostic interface and gateway respond: which addresses answer, with what timing, and what a gateway refuses.
+- A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/exports.md)).
 
 ## A full-vehicle scan tool
 

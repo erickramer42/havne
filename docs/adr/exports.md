@@ -205,9 +205,9 @@ scaling table. Costs: a read is dozens of requests on a slow adapter, so it is a
 connect; a car's own Service 06 form was not available to check the nine-byte record against (the form is the
 open-source readers' and the manufacturers' published tables'), so the first car run is the test of it.
 
-## ADR-0087: A survey of a car's diagnostic interface, read only, as one shareable file
+## ADR-0087: A survey of a car's diagnostic interface that writes nothing to a module, as one shareable file
 
-**Status:** Proposed. Nothing is built.
+**Status:** Accepted (owner 2026-12-24). Nothing is built.
 
 **Context:** A connection that fails says little: a module that never answers, a gateway that drops a session
 request and a DID refused 31 or 33 look alike from the front ends. A person helping on a support thread needs
@@ -220,18 +220,21 @@ gateway or `27`, and each names a refusal its own way.
 **Decision:**
 - `havne-cli survey <uri> <out> [--ids <list>] [--sweep <from>-<to>] [--dids <ranges>] [--seed [--level <n>]]
   [--signals <file> | --plugin <pkg>] [--timeout <s>]` writes one JSON file (`havne_survey: 1`) and one
-  `survey` line a module. Core runs the walk and writes the file, as it does the health report, so the app can
+  `survey` line a module. The command is `survey`. Core runs the walk and writes the file, as it does the health report, so the app can
   offer it later with the same text; `cli/survey_lines.h` only prints.
 - The modules: the probe's functional walk, the ISO 15765-4 physical pairs, the `ecus` of `--signals` or
   `--plugin`, and `--ids`; each is asked `3E 00` on its request ID. `--sweep` asks `3E 00` on every 11-bit
-  request ID in its range (at most 256), only when named. A module's convention is the reply ID that answered:
+  request ID in its range (at most 256); the walk asks only named IDs unless `--sweep` is given. A module's convention is the reply ID that answered:
   read off the bus where the transport hears every ID (SocketCAN, J2534's CAN with a pass-all filter), else
   tried as ADR-0020's rule (request + 8, the `18DA` swap); `unknown` when neither answered.
 - The walk, one module at a time and one request on the bus at a time: `3E 00`; `22` over ISO 14229-1's
   identification range `F180`-`F19F` plus `--dids` (at most `ECUIO_ENGINE_SCAN_MAX` a module), through
   ADR-0020's scan; `19 01 FF` and `19 02 FF`; `10 03`, then the same reads again in it; `29 08` (the
   authentication configuration, a presence check); with `--seed`, one `27 <level>` (odd, 01 unless `--level`);
-  `10 01` last.
+  `10 01` last. `--seed` is off by default: without it no `27` is sent.
+- What it changes on a module: it writes nothing (no write, routine, reset, clear or key; never `10 02`). It
+  enters the extended session and leaves it with `10 01`. With `--seed` it asks one seed a module, which on
+  some ECUs starts the module's attempt delay, so the seed is opt-in and never repeated.
 - The ceiling is a talk kind of its own, `survey`, with a `static_assert` list (`core/src/survey_ceiling.h`):
   `10 01`, `10 03`, `3E 00`, `22`, `19 01`, `19 02`, `29 08` and `27` with an odd sub-function 01 to 41. Never
   `10 02`, an even `27` (a key), `2E`, `31`, `14`, `11` or anything else; a survey runs no plugin code.
@@ -259,11 +262,12 @@ gateway or `27`, and each names a refusal its own way.
   operation refuses one. The code is `core/src/survey/` (walk, judge, model, writer).
 
 **Why:** One walk in core keeps the CLI and the app from parsing frames and wording refusals twice, and its own
-ceiling makes "read only" a compile-time fact, not a flag. A seed tells open from delayed from locked out and
-counts no attempt on its own; a key is the step that counts one. Refused: building it in the CLI from `dids`
+ceiling makes "no write, routine, reset, clear or key" a compile-time fact, not a flag. A seed tells open from
+delayed from locked out. On ISO 14229 modules a key counts the attempt, and on some a seed alone does; that is
+why the seed is opt-in. Refused: building it in the CLI from `dids`
 and triage's probe (no session control, no shared text); a default sweep of the 11-bit IDs (it sends on IDs a
-car may use for its own traffic); `10 02` or a maker's sessions (a programming or unknown state is not read
-only); keeping DID values (a make's serial DIDs are unknown to the scrub); retrying a refused seed; a make's
+car may use for its own traffic); `10 02` or a maker's sessions (a programming or unknown state can change
+the module); keeping DID values (a make's serial DIDs are unknown to the scrub); retrying a refused seed; a make's
 cues in core.
 
 **Test plan, on the simulated ECU:** `mock://sim?modules=2&gateway=1&behind=7E9` with `route=` set to
