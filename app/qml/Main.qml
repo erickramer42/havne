@@ -326,6 +326,7 @@ ApplicationWindow {
         category: "ui"
         property real zoom: 1.0
         property int unitSystem: 1
+        property string flippedUnits: "[]"
         property bool developerMode: false
         property int minSweepMs: 0
         property bool menuWide: false
@@ -340,9 +341,21 @@ ApplicationWindow {
         menuWide = uiSettings.menuWide
         zoomRestored = true
         Bridge.unitSystem = uiSettings.unitSystem   // anything but 0 or 1 is ignored
+        try {
+            const kept = JSON.parse(uiSettings.flippedUnits)
+            Bridge.signalModel.setFlippedKeys(Array.isArray(kept) ? kept.map(String) : [])
+        } catch (e) {
+            Bridge.signalModel.setFlippedKeys([])
+        }
         Theme.developerMode = uiSettings.developerMode
         Bridge.minSweepMs = uiSettings.minSweepMs   // anything but a choice is ignored
         leaveHomeForTheTabs()
+    }
+    Connections {
+        target: Bridge.signalModel
+        function onFlippedKeysChanged() {
+            uiSettings.flippedUnits = JSON.stringify(Bridge.signalModel.flippedKeys())
+        }
     }
     Connections {
         target: Bridge

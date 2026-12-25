@@ -91,6 +91,12 @@ values (ADR-0001 rule 2). A recording must keep what was decoded and the chart m
 - Recordings keep the decoded value and unit. The choice is a preference in QML `Settings` (category `ui`);
   the app defaults to imperial, the bridge to metric, and the bridge ignores any other value.
 
+**Amended 2026-12-25 (per-signal override):** a signal key can be flipped to the other system than the app's
+(`SignalListModel::toggleUnitFlip`; Live: right-click or long-press the value). The row converts through the same
+`ecuio_display_convert` with the other system, so a unit outside the table still shows as decoded. Flipped keys
+are a preference (QML `Settings`, `ui/flippedUnits`), outlive a signal set and a change of the app's system, and
+change nothing recorded.
+
 **Why:** One place holds the factors. Refused: converting in QML (a second display path); a per-def imperial unit
 field (every set would fill it); converting at decode time (recordings follow the screen, the chart mixes units).
 

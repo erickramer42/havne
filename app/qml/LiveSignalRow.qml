@@ -154,6 +154,15 @@ Rectangle {
             opacity: signalDelegate.hasValue
                      && signalDelegate.ageMs > signalDelegate.host.staleMs
                          ? 0.45 : 1.0
+            TapHandler {
+                objectName: "unitFlipTap"
+                acceptedButtons: Qt.RightButton
+                onTapped: Bridge.signalModel.toggleUnitFlip(signalDelegate.row)
+            }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onLongPressed: Bridge.signalModel.toggleUnitFlip(signalDelegate.row)
+            }
         }
     }
 }

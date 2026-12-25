@@ -133,6 +133,8 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.unasked;
         case KeyRole:
             return QString::fromUtf8(e.key);
+        case UnitFlippedRole:
+            return unitsOf(e) != m_units;
         case ModuleRole:
             return e.module;
         case ModuleNameRole:
@@ -177,7 +179,8 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {ModuleRole, "module"},
             {ModuleNameRole, "moduleName"},
             {TagRole, "tag"},
-            {UnaskedWhyRole, "unaskedWhy"}};
+            {UnaskedWhyRole, "unaskedWhy"},
+            {UnitFlippedRole, "unitFlipped"}};
 }
 
 const char* SignalListModel::whyWords(Entry::Why why)
@@ -485,13 +488,32 @@ QString SignalListModel::labelOf(const Entry& e)
 
 ecuio_display_value_t SignalListModel::shown(const Entry& e, double value) const
 {
-    return displayed(e.unit, e.decimals, value, m_units);
+    return displayed(e.unit, e.decimals, value, unitsOf(e));
 }
 
 std::pair<double, double> SignalListModel::shownRange(const Entry& e) const
 {
     return displayedRange(e.unit, e.decimals, e.facts.rangeLow,
-                          e.facts.rangeHigh, m_units);
+                          e.facts.rangeHigh, unitsOf(e));
+}
+
+uint32_t SignalListModel::unitsOf(const Entry& e) const
+{
+    if (m_flipped.isEmpty() || e.key[0] == '\0' ||
+        !m_flipped.contains(QString::fromUtf8(e.key))) {
+        return m_units;
+    }
+    return m_units == ECUIO_UNITS_METRIC ? ECUIO_UNITS_IMPERIAL
+                                         : ECUIO_UNITS_METRIC;
+}
+
+void SignalListModel::notifyUnitsChanged(int first, int last)
+{
+    emit dataChanged(index(first), index(last),
+                     {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
+                      DecimalsRole, RangeLowRole, RangeHighRole,
+                      UnitFlippedRole});
+    emit valuesUpdated();   // the chart redraws its history in the new units
 }
 
 void SignalListModel::setUnitSystem(uint32_t units)
@@ -499,10 +521,37 @@ void SignalListModel::setUnitSystem(uint32_t units)
     if (units == m_units) return;
     m_units = units;
     if (m_entries.empty()) return;
-    emit dataChanged(index(0), index(static_cast<int>(m_entries.size()) - 1),
-                     {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
-                      DecimalsRole, RangeLowRole, RangeHighRole});
-    emit valuesUpdated();   // the chart redraws its history in the new units
+    notifyUnitsChanged(0, static_cast<int>(m_entries.size()) - 1);
+}
+
+void SignalListModel::toggleUnitFlip(int row)
+{
+    if (row < 0 || row >= static_cast<int>(m_entries.size())) return;
+    const Entry& e = m_entries[static_cast<size_t>(row)];
+    if (e.key[0] == '\0') return;
+    const QString key = QString::fromUtf8(e.key);
+    if (!m_flipped.remove(key)) m_flipped.insert(key);
+    notifyUnitsChanged(row, row);
+    emit flippedKeysChanged();
+}
+
+QStringList SignalListModel::flippedKeys() const
+{
+    QStringList keys(m_flipped.begin(), m_flipped.end());
+    keys.sort();
+    return keys;
+}
+
+void SignalListModel::setFlippedKeys(const QStringList& keys)
+{
+    QSet<QString> next(keys.begin(), keys.end());
+    next.remove(QString());
+    if (next == m_flipped) return;
+    m_flipped = next;
+    if (!m_entries.empty()) {
+        notifyUnitsChanged(0, static_cast<int>(m_entries.size()) - 1);
+    }
+    emit flippedKeysChanged();
 }
 
 // Evict-oldest ring push: bounded memory, and the stream never freezes.
