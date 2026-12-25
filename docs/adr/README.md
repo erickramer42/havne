@@ -33,6 +33,12 @@ Conditions judged in core: alerts, triggered logging, markers and the live check
 
 - Conditions (0063)
 
+## [container](container.md)
+
+The recording container: one indexed, compressed file holding a bus's frames beside their decoded values.
+
+- The recording container (0088)
+
 ## [core](core.md)
 
 The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
@@ -68,13 +74,14 @@ The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter
 
 ## [exports](exports.md)
 
-How a recording is viewed, what leaves the program and what comes in: the viewer, scrubbed exports, PCAP, candump and CSV.
+How a recording or a copy is viewed, what leaves the program and what comes in: the viewer, calibration tables, scrubbed exports, PCAP, candump and CSV.
 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
 - On-board monitor results, Service 06, read only (0084)
 - A survey of a car's diagnostic interface, read only (0087)
+- Calibration tables, read side (0089)
 
 ## [j2534](j2534.md)
 
@@ -88,6 +95,7 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 - Single-threaded surrogate child; reads travel over the pipe (0014)
 - One J2534 backend (0025)
 - J2534 on Linux loads a library named by path in a child process (0070)
+- The Windows surrogate under a restricted token, low integrity opt-in (0091, proposed)
 
 ## [recordings](recordings.md)
 
