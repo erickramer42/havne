@@ -126,7 +126,8 @@ named, and the phone's adapter relay on its own localhost, which only
   the name or look for a leaked handle ([testing.md](testing.md#gaps-in-detail)).
 - **The surrogate isn't sandboxed beyond its process.** A vendor DLL
   runs with the user's rights, as it would in any J2534 tool; the
-  surrogate contains its crashes, not its privileges.
+  surrogate contains its crashes, not its privileges. A restricted
+  token for it is designed, not built ([ADR-0091](adr/j2534.md)).
 - **The client's pipe I/O has no fuzzer.** `fuzz_sur_reply` reaches
   the client's checks on a reply's batch and ioctl lengths
   (`core/src/transports/j2534_sur_reply.h`), but the reads, writes and timeouts
