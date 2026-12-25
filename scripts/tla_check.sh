@@ -22,20 +22,25 @@ done
 
 cost() {
     case $1 in
-        FlashSequence) echo 478 ;;
-        FlashSequenceRoutine) echo 193 ;;
-        FlashRecovery) echo 115 ;;
-        FlashRecoveryForeign) echo 83 ;;
-        reset-before-check) echo 43 ;;
-        FlashSequenceSplitBoot) echo 40 ;;
-        FlashRecoveryLive) echo 38 ;;
-        check-ends-unread | read-back-unjudged) echo 36 ;;
-        FlashSequenceLive) echo 27 ;;
-        FlashRecoveryForeignLive | journal-wait-forever) echo 22 ;;
-        FlashRecoveryForeignLabel) echo 20 ;;
-        FlashRecoveryLiveClean) echo 19 ;;
-        keyoff-two-polls) echo 12 ;;
-        burst-after-unlock) echo 11 ;;
+        FlashRecovery) echo 510 ;;
+        FlashRecoveryLive) echo 418 ;;
+        FlashSequence) echo 348 ;;
+        FlashRecoveryForeign) echo 244 ;;
+        FlashSequenceRoutine) echo 189 ;;
+        FlashRecoveryForeignLive) echo 123 ;;
+        FlashRecoveryLiveClean) echo 117 ;;
+        FlashSequenceLive) echo 62 ;;
+        FlashRecoveryForeignLabel) echo 46 ;;
+        check-fail-resumes) echo 44 ;;
+        read-back-unjudged) echo 42 ;;
+        FlashRecoveryRogueJournal | journal-fail-unexcused) echo 37 ;;
+        reset-before-check | FlashSequenceSplitBoot) echo 35 ;;
+        check-ends-unread) echo 29 ;;
+        burst-after-unlock) echo 15 ;;
+        journal-wait-forever | keyoff-two-polls) echo 11 ;;
+        recovery-skips-helper | wake-never-gives-up) echo 11 ;;
+        FlashSequenceWideUnit | end-skips-close) echo 9 ;;
+        recovery-needs-the-app) echo 9 ;;
         *) echo 3 ;;
     esac
 }
