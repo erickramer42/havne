@@ -128,7 +128,11 @@ field (every set would fill it); converting at decode time (recordings follow th
   checked by `Obd2TableTest`), each decoded as if alone, and learns a PID's length from the ECU's own replies
   (the test car answers 55 and 56 with one byte). A reply that does not split into known-length records, each
   PID once, ending at its end, decodes its first record alone and is counted
-  (`ecuio_session_get_unsplit_replies`). Replay splits the same way (`core/src/obd2_reply.h`).
+  (`ecuio_session_get_unsplit_replies`). Replay splits the same way (`core/src/obd2_reply.h`). **Note
+  (2026-12-25):** a recording begun after the car's single replies has learned no length, so a reply that won't
+  split by the known lengths may split with a record of PIDs 55 to 58 one byte long (bank 1's or 2's trim alone),
+  the known length tried first; no other PID is shortened. A field J1979 marks as holding no reading has no value:
+  an O2 sensor's short-term trim of FF (PIDs 14 to 1B) and a field of PIDs 66 to 68 whose support bit is clear.
 - Live hides what the car lacks, judged in core. `ecuio_session_get_unsupported_signals` lists defs whose PID the
   answered bitmaps leave out (a range never answered judges nothing; once the walk is complete and the last
   answered bitmap's link bit is clear, later ranges count as answered with nothing set).

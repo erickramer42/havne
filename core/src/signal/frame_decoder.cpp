@@ -91,6 +91,12 @@ void decode_frame(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
             if (rc != ECUIO_DECODE_OK) {
                 continue;
             }
+            if (ecuio_service01_keyed(def) &&
+                ecuio_obd2_field_unused(
+                    frame->data, len, def.start_byte,
+                    static_cast<uint16_t>((def.bit_length + 7u) / 8u))) {
+                continue;
+            }
             if (def.kind == ECUIO_VALUE_ENUM) {
                 /* The raw number, and its label from the set's table,
                  * which outlives the call */

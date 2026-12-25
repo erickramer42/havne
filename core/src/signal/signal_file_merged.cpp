@@ -229,7 +229,7 @@ void read_merged_keys(const std::vector<entry>& entries,
                       std::unordered_map<std::string, size_t>& at_key,
                       size_t first_own, ecuio_signal_file& f)
 {
-    const bool merged = !f.parts.empty();
+    const bool merged = is_merged(f);
     if (merged) {
         f.def_part.assign(first_own + entries.size(), ECUIO_SIGNAL_PART_NONE);
     }
