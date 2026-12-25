@@ -99,6 +99,7 @@ struct module_codes {
     bool before_read = false;
     bool before_silent = false;
     bool before_more = false;
+    bool after_read = false;
     bool again = false;
     bool plan_cleared = false;
     uint8_t before_n = 0;
