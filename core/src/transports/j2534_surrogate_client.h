@@ -90,14 +90,17 @@ inline uint32_t write_deadline_ms(uint32_t transact_ms, uint32_t len,
 {
     constexpr uint32_t kFirstFramePayload = 6;
     constexpr uint32_t kConsecutivePayload = 7;
-    if (len <= ECUIO_SUR_MSG_MAX) {
+    constexpr uint32_t kIdBytes = 4;
+    if (len <= kIdBytes + kConsecutivePayload) {
         return transact_ms;
     }
-    const uint32_t payload = len - 4;
+    const uint32_t payload = len - kIdBytes;
     const uint32_t frames =
         (payload - kFirstFramePayload + kConsecutivePayload - 1) /
         kConsecutivePayload;
-    return transact_ms + timeout_ms + frames * kWriteMsPerConsecutiveFrame;
+    const uint64_t total = uint64_t{transact_ms} + timeout_ms +
+                           uint64_t{frames} * kWriteMsPerConsecutiveFrame;
+    return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
 }
 
 /* One request and its reply (the definition says how) */

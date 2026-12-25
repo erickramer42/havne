@@ -189,7 +189,8 @@ bool drain_pending(ecuio_j2534_sur_handle_t* h, uint32_t timeout_ms)
     reply_reader read{h, timeout_ms};
     switch (sur_drop_reply(read, h->pending_response_id, &stale, &scratch)) {
     case sur_reply::whole:
-        if (stale.num_frames > 0) {
+        if (stale.num_frames > 0 ||
+            stale.status == ECUIO_PT_STATUS_BUFFER_OVERFLOW) {
             h->batch.loss_pending = true;
             SUR_LOG(h,
                     "drain_pending: dropped %u frame(s) from the late "

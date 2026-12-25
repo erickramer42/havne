@@ -66,7 +66,15 @@ TEST(J2534SurrogateTest, RequestIdsSkipZeroOnWrap)
 TEST(J2534SurrogateTest, ASegmentedWriteGetsADeadlineByItsLength)
 {
     using ecuio_sur_client::write_deadline_ms;
-    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_MSG_MAX, 1000), 3000u);
+    EXPECT_EQ(write_deadline_ms(3000, 4 + 7, 1000), 3000u);
+    EXPECT_EQ(write_deadline_ms(3000, 4 + 8, 1000),
+              3000u + 1000u + ecuio_sur_client::kWriteMsPerConsecutiveFrame);
+    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_MSG_MAX, 1000),
+              3000u + 1000u +
+                  ((ECUIO_SUR_MSG_MAX - 4 - 6 + 6) / 7) *
+                      ecuio_sur_client::kWriteMsPerConsecutiveFrame);
+    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_LONG_MSG_MAX, UINT32_MAX),
+              UINT32_MAX);
     const uint32_t frames = (4095 - 6 + 6) / 7;
     EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_LONG_MSG_MAX, 1000),
               3000u + 1000u +
