@@ -85,6 +85,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 
 ## Whole-bus decoding
 
+- A recording as one indexed, compressed file that holds a whole bus's frames beside their decoded values; today's recording folders stay readable ([ADR-0088](adr/container.md)).
 - Signal databases for bus messages.
 - CAN FD and 29-bit identifiers.
 - Diagnostics over IP.

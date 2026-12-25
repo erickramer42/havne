@@ -33,6 +33,12 @@ Conditions judged in core: alerts, triggered logging, markers and the live check
 
 - Conditions (0063)
 
+## [container](container.md)
+
+The recording container: one indexed, compressed file holding a bus's frames beside their decoded values.
+
+- The recording container (0088)
+
 ## [core](core.md)
 
 The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
