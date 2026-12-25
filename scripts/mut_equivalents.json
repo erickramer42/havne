@@ -29,5 +29,11 @@
     "line": "return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "mutant": "return c <= ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);",
     "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
+  },
+  {
+    "file": "core/src/conversation_bind.h",
+    "line": "int32_t key_module_session = 0;",
+    "mutant": "int32_t key_module_session = 1;",
+    "reason": "the member's default is never read: its only read is key_module_begin, and ops_for sets it to extended_if_declared(p) before it installs the key module's ops"
   }
 ]
