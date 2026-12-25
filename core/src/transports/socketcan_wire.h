@@ -228,6 +228,11 @@ socketcan_proof_settle(socketcan_proof& p, int64_t now_us, bool answered)
     return socketcan_proof_step::proven;
 }
 
+inline bool socketcan_probe_goes_on(bool echoed, bool error_frame)
+{
+    return echoed && !error_frame;
+}
+
 /* ---- A requesting session's filters ---- */
 
 /* The reply ID (its ECU's frames) and request ID (the echo of its own)

@@ -101,9 +101,15 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     closing_summary(s, o, closing, sizeof closing);
     char caused[sizeof o.view.words];
     codes_summary(o, caused, sizeof caused);
+    const bool whole = end == ECUIO_OPERATION_END_WRITTEN ||
+                       end == ECUIO_OPERATION_END_RECOVERED;
     const char* late = o.word_late ? "the unlock never ended: the module "
                                      "takes no other until it does"
                                    : "";
+    if (caused[0] == '\0' && whole) {
+        codes_coverage(s, o, caused,
+                       words_room(sizeof o.view.words, {words, closing, late}));
+    }
     if (o.held_awake) {
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);

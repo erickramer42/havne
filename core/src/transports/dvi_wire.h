@@ -24,6 +24,8 @@ constexpr uint8_t DVI_REPLY_ADD = 0x10;
 
 constexpr size_t DVI_READ_MAX = 64;
 
+constexpr uint32_t DVI_STALL_MS = 50;
+
 constexpr size_t DVI_RX_CHUNK = 256;
 
 constexpr size_t DVI_WRITE_MAX = 255;
@@ -202,6 +204,7 @@ public:
 
     void put(const uint8_t* data, size_t n)
     {
+        idle_ms_ = n > 0 ? 0 : idle_ms_;
         for (size_t i = 0; i < n; ++i) {
             if (len_ == sizeof buf_) {
                 drop(1);
@@ -225,10 +228,9 @@ public:
             }
             const uint8_t cmd = buf_[0];
             const size_t lb = (cmd == DVI_RX_LONG) ? 2 : 1;
-            if (len_ < 1 + lb) {
-                return false;
-            }
-            const size_t body = (lb == 2) ? (size_t{buf_[1]} << 8) | buf_[2]
+            const bool head = len_ >= 1 + lb;
+            const size_t body = !head     ? 0
+                                : lb == 2 ? (size_t{buf_[1]} << 8) | buf_[2]
                                           : size_t{buf_[1]};
             const size_t total = 1 + lb + body + 1;
             if (total > DVI_READ_MAX) {
@@ -236,8 +238,13 @@ public:
                 ++bad;
                 continue;
             }
-            if (len_ < total) {
-                return false;
+            if (!head || len_ < total) {
+                if (idle_ms_ < DVI_STALL_MS) {
+                    return false;
+                }
+                drop(1);
+                ++bad;
+                continue;
             }
             if (dvi_checksum(buf_, total - 1) != buf_[total - 1]) {
                 drop(1);
@@ -253,10 +260,16 @@ public:
         return false;
     }
 
+    void idle(uint32_t ms)
+    {
+        idle_ms_ = idle_ms_ > DVI_STALL_MS ? idle_ms_ : idle_ms_ + ms;
+    }
+
     void clear()
     {
         len_ = 0;
         used_ = 0;
+        idle_ms_ = 0;
     }
 
 private:
@@ -272,6 +285,7 @@ private:
     uint8_t buf_[DVI_READ_MAX + DVI_RX_CHUNK] = {};
     size_t len_ = 0;
     size_t used_ = 0;
+    uint32_t idle_ms_ = 0;
 };
 
 struct dvi_can_frame {
