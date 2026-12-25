@@ -211,7 +211,7 @@ at the start.
 ## ADR-0086: Python as a library for security research tools
 
 **Status:** Accepted (owner 2026-12-24); nothing of it is built. Built, it amends ADR-0053 ("What is bound"),
-adds a consent record kind to ADR-0066 and lets a declaration's `3D` through ADR-0072's map.
+adds a consent record kind to ADR-0066 and lets a declaration's `3D` through ADR-0072's map. Amended by ADR-0090.
 
 **Context:** `python/havne` reads DIDs and every module's codes, reads identity, keeps a module awake, unlocks
 through a plugin's key module (ADR-0066) and drives the simulated ECU; `python/examples/isotp_fuzz.py` reaches

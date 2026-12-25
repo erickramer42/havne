@@ -148,7 +148,7 @@ hundred lines).
 
 ## ADR-0040: SocketCAN requests: ISO-TP in core, and a controller that sends only after its first request proves the rate
 
-**Status:** Accepted. Amends ADR-0032 sections 2 and 3.
+**Status:** Accepted. Amends ADR-0032 sections 2 and 3. ADR-0090 amends the sender's first Consecutive Frame.
 
 **Context:** A SocketCAN interface is a bare controller: nothing answers a First Frame unless core does.
 ISO 15765-4 sets N_As and N_Ar 25 ms, N_Bs 75 ms, N_Cr 150 ms; Flow Control (ClearToSend, BS 0, STmin 0)

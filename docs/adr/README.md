@@ -161,6 +161,7 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 - The conversation tier and the write gates (0066)
 - Plugin format 4 and the plugins folder (0077)
+- A research tool's wire: STmin, functional bursts, a responder sweep, replay, timing and private fields (0090)
 
 ## [flash](flash.md)
 
