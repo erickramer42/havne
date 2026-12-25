@@ -550,12 +550,6 @@ jobs:
           REPO_ID: ${{ github.repository_id }}
         run: scripts/ci_sccache.sh seed sccache-core-sanitizers-seed
 
-      - name: Install pytest and jsonschema
-        run: |
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/pytest-requirements.txt
-          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
-
       # can-utils: candump, which CliTransferRunTest.candump logs vcan0
       # with (ECUIO_VCAN_REQUIRED fails it without one)
       - name: Build core + tests with ASan and UBSan
@@ -563,7 +557,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev can-utils
           SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer --coverage"
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined --coverage" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
@@ -620,6 +614,7 @@ jobs:
         env:
           UBSAN_OPTIONS: print_stacktrace=1
           ECUIO_VCAN_REQUIRED: '1'
+          ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema
         run: ctest --test-dir build --output-on-failure --no-tests=error -I "${{ matrix.shard }},,2"
 
       - name: Save the tests' cost data
@@ -666,18 +661,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install pytest and jsonschema
-        run: |
-          python3 -m venv --system-site-packages "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/pytest-requirements.txt
-          "$RUNNER_TEMP/py/bin/python" -m pip install --require-hashes -r .github/jsonschema-requirements.txt
-
       - name: Build core + tests with ThreadSanitizer
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
           sudo sysctl -w vm.mmap_rnd_bits=28
           SAN="-fsanitize=thread -fno-omit-frame-pointer"
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
           cmake --build build -j "$(nproc)"
@@ -686,6 +675,7 @@ jobs:
         shell: bash
         env:
           TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 print_suppressions=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
+          ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema
         run: |
           rc=0
           ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || rc=$?
@@ -1545,6 +1535,7 @@ jobs:
         env:
           HAVNE_COVERAGE_NINJA: '1'
           HAVNE_LOGS: ${{ runner.temp }}/havne-logs
+          ECUIO_OPTIONAL_PACKAGES: jsonschema
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
