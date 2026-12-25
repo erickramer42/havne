@@ -187,7 +187,7 @@ To clear the codes:
 2. Press **Clear codes...**. Havne says what a clear erases and asks first; **Clear codes** goes ahead,
    **Cancel** sends nothing.
 3. Havne saves the report to the recordings folder, then clears. If the report can't be saved, nothing is
-   sent. The page then shows what the ECU reports after the clear.
+   sent. The page then shows what the ECU reports after the clear. A module asked on a functional ID (`0x7DF`, `18DBxxF1`) or on a request ID that isn't its reply ID's pair is never cleared: `havne-cli clear` leaves it out.
 
 **Clear codes...** stays off while a copy or write runs on a module.
 
@@ -248,7 +248,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   fingerprint, the publisher's name and the date; nothing of the car.
 - **Withdraw it** in Settings, Signals, under Plugins. `havne-cli plugins` prints the terms, gives, lists
   and withdraws consent ([cli.md, plugins](../reference/cli.md#plugins)); with no consent a `stream` or `log`
-  sends nothing, and the app and `havne-cli` share one consent file.
+  sends nothing, and the app and `havne-cli` share one consent file. A run's `--consent <fingerprint>` (all 64 digits) only names the version a script expects: it records nothing, so give consent first with `plugins consent --give`.
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
@@ -258,7 +258,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 ## Copy, flash and recover a module
 
 A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
-**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car.
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.

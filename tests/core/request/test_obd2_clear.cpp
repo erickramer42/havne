@@ -352,6 +352,19 @@ CASE_ROW(clears_outcome, a_rescan_waits_for_the_clear, fixture)
     EXPECT_EQ(d.lists[ECUIO_DIAG_PENDING].outcome, ECUIO_DIAG_UNANSWERED);
 }
 
+CASE_ROW(clears_outcome,
+         a_clear_past_the_last_channel_goes_to_the_reply_channel, fixture)
+{
+    static ecuio_request_engine e;
+    ecuio_engine_init(&e, 1);
+    e.chans.resize(e.chan_count + 1);
+    e.engine_reply_chan = 0;
+    e.rpm_module = e.chan_count;
+    ASSERT_FALSE(e.chans[e.rpm_module].functional);
+    ASSERT_FALSE(e.chans[e.rpm_module].unpaired);
+    EXPECT_EQ(ecuio_engine_clear_rpm_module(&e), 0u);
+}
+
 TEST(ClearTest, TheClearsOutcomeDecidesWhatIsReadAgain)
 {
     CASE_ROWS_RUN(clears_outcome);

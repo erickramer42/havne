@@ -241,9 +241,8 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `session` | `01` or `03` | `01` | With `uds-generic`: `03` enters the extended session before the reads, keeps it alive and returns to the default at the end; a module that refuses it is read in the default session, the refusal named. `01` sends no session request. `03` is refused with any other profile. `3` and `0x03` are `03`. |
 | `keepalive_ms` | 500 to 4500 | 2000 | Time with nothing sent before a tester-present goes out; a module with readings due sends none. Needs `session=03`. |
 
-Channels, from the profile or from `filter` and `txid`, must all be
-11-bit or all 29-bit. A session with nothing to ask and no channel is
-refused.
+Channels, from the profile or from `filter` and `txid`, must all be 11-bit or all 29-bit. A session with nothing to ask and no channel is refused.
+A channel whose `txid` is functional (`0x7DF`, any `18DBxxF1`) or not its reply ID's pair (both one width; OBD range: the reply 8 above; `18DA`: swapped) only reads: never unlocked, written, reset, cleared or taken as the engine module.
 
 ```
 elm327://COM5?profile=obd2&probe=0&identify=0
