@@ -183,6 +183,20 @@ task, and a check sends nothing.
   before the gap that ends it, where it gave it after; a drop that never returns ends at the last frame of the
   bus with a count of 0. The recording check passes on settled findings alone; its goldens kept their lines.
 - A replay's sleeps are not read yet: a replay judges its `asleep` stretch as a gap, as it did before.
+- `isotp` binds on a listening SocketCAN session alone. A replay's `complete` frame flags say every frame was
+  kept, not that the frames crossed the bus as they were sent (an ELM327 or J2534 recording's replies are
+  reassembled), so a replay binds it `ECUIO_CONDITION_WHY_NO_CHECK`.
+- A set the worker takes, at a frame or at a change of the link, starts its check terms from the detector's
+  state then, its ID and flags included, so a set attached while a gap or a drop is open reads ON at once.
+- The C API's contract. `ecuio_session_set_checks` may be called at any time before the close; NULL switches
+  findings off. While a condition the session can judge has a check term, the set's thresholds run and the
+  call's wait until the set goes. Findings come on the worker, a frame's or a link change's in one call, under
+  the frame callback's contract. `ECUIO_CHECK_SESSION_IDS` is the IDs the session's table judges; an ID past
+  it is counted and not judged, and sets `ECUIO_CHECK_IDS_FULL` on the summary and `ECUIO_CONDITION_IDS_FULL`
+  on each available condition with a check term. A finding with `ECUIO_CHECK_FINDING_OPEN` is a run's open;
+  its settle comes again without it. An event's `code` is a link term's link state or a check term's kind,
+  `arbitration_id` and `reserved0` a check term's finding ID and flags; each is 0 for any other term. A header
+  comment is refused by `comment_check.py`, so the contract lives here.
 - `stream --anomalies` writes an `anomalies` line with the thresholds in force (`source` says whether the set's
   checks or the defaults), then an `anomaly` line a finding with `info --check`'s keys and `open`; the `end`
   line's `anomalies_dropped` counts those with no line.

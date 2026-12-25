@@ -62,11 +62,11 @@ void usage_stream(FILE* to)
         "         recording).\n"
         "         --anomalies runs the frames check on the session's frames:\n"
         "         an anomalies line gives its thresholds (a --conditions\n"
-        "         set's checks when it has a check term), then an anomaly\n"
-        "         line each finding, on the session's time, open while a\n"
-        "         gap, rate drop or overflow is under way and again when it\n"
-        "         settles; the end line's anomalies_dropped counts those\n"
-        "         with no line.\n");
+        "         set's checks when a condition it can judge has a check\n"
+        "         term), then an anomaly line each finding, on the\n"
+        "         session's time, open while a gap, rate drop or overflow\n"
+        "         is under way and again when it settles; the end line's\n"
+        "         anomalies_dropped counts those with no line.\n");
     usage_stream_plugins(to);
 }
 

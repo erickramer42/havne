@@ -149,8 +149,8 @@ ecuio_condition_eval*
 ecuio_session_listeners::take_for_link(ecuio_live_check*& check, bool& took)
 {
     ecuio_sync::lock l(m_);
-    (void)take_conditions();
-    took = take_check();
+    const bool set_took = take_conditions();
+    took = take_check() || set_took;
     check = check_.get();
     return conditions_.get();
 }

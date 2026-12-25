@@ -14,13 +14,13 @@ bool instant(uint32_t kind)
 
 std::unique_ptr<ecuio_live_check>
 ecuio_live_check::make(const ecuio_check_options_t& options, bool isotp,
-                       ecuio_check::sleep_list sleeps, uint64_t min_sweep_us)
+                       uint64_t min_sweep_us)
 {
     std::unique_ptr<ecuio_live_check> c(new ecuio_live_check());
     c->options = options;
     c->isotp = isotp;
-    c->found.reset(new detector(options, isotp, std::move(sleeps), take,
-                                c.get(), min_sweep_us));
+    c->found.reset(
+        new detector(options, isotp, {}, take, c.get(), min_sweep_us));
     c->findings.resize(kFindings);
     c->changes.resize(kChanges);
     c->deltas_.resize(kFindings + kKinds);
@@ -128,6 +128,8 @@ void ecuio_live_check::apply(const delta& d)
     if (d.step > 0) {
         if (open_[k]++ == 0) {
             on_[k] = 1;
+            last_id_[k] = d.id;
+            last_flags_[k] = d.flags;
             push(d.at_us, k, d.id, d.flags, true);
         }
     } else if (open_[k] > 0 && --open_[k] == 0) {

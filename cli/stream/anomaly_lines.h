@@ -55,25 +55,6 @@ inline void anomalies_line(Line& l, const char* source,
     l.ch('}');
 }
 
-inline bool set_checks_in_force(const ecuio_condition_set_t* set)
-{
-    for (uint32_t i = 0; i < ecuio_condition_set_count(set); ++i) {
-        ecuio_condition_info_t info{};
-        if (ecuio_condition_set_get(set, i, &info) != ECUIO_OK ||
-            (info.flags & ECUIO_CONDITION_INFO_DISABLED) != 0) {
-            continue;
-        }
-        for (uint32_t k = 0; k < info.term_count; ++k) {
-            ecuio_condition_term_t t{};
-            if (ecuio_condition_set_get_term(set, i, k, &t) == ECUIO_OK &&
-                t.kind == ECUIO_TERM_CHECK) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 }
 
 #endif

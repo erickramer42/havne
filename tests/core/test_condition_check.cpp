@@ -112,6 +112,57 @@ TEST(ConditionCheckTest, AGapTermsOnAndOffComeTogetherAtTheFrameEndingIt)
     EXPECT_EQ(calls.lines, want);
 }
 
+TEST(ConditionCheckTest, ASetWithTheSameChecksTakenAtALinkChangeMidGapIsOn)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    Calls calls;
+    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s.s, check_condition(0, "gap")), ECUIO_OK);
+    two_ids(s.s, 1000000, 0);
+    ecuio_session_dispatch_link(s.s, ECUIO_OK, 2100000);
+    ASSERT_EQ(attach(s.s, check_condition(0, "gap")), ECUIO_OK);
+    ecuio_session_dispatch_link(s.s, ECUIO_OK, 2200000);
+    const uint16_t ids[] = {7001};
+    ASSERT_EQ(ecuio_session_set_focus(s.s, ids, 1), ECUIO_OK);
+    frame_at(s.s, 2300000, 0x100);
+    const std::vector<std::string> want = {
+        "0 c0 off id0 k1 f0",
+        "2000000 c0 on fired id0 k1 f1",
+        "2200000 c0 on fired id0 k1 f1",
+        "2300000 c0 off id0 k1 f1",
+    };
+    EXPECT_EQ(calls.lines, want);
+}
+
+TEST(ConditionCheckTest, ASetTakenWhileADropIsOpenIsOnOnEitherPath)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    Calls calls;
+    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
+    two_ids(s.s, 1500000, 1005000);
+    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
+    ecuio_session_dispatch_link(s.s, ECUIO_OK, 1505000);
+    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
+    frame_at(s.s, 1510000, 0x100);
+    two_ids(s.s, 1600000, 1605000, 1520000);
+    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
+    frame_at(s.s, 1610000, 0x100);
+    const std::vector<std::string> want = {
+        "0 c0 off id0 k2 f0",
+        "1105001 c0 on fired id200 k2 f0",
+        "1505000 c0 on fired id200 k2 f0",
+        "1510000 c0 on fired id200 k2 f0",
+        "1525000 c0 off id200 k2 f0",
+        "1610000 c0 off id0 k2 f0",
+    };
+    EXPECT_EQ(calls.lines, want);
+}
+
 TEST(ConditionCheckTest, AnInstantHoldsItsTermASecond)
 {
     Session s("mock://x?profile=obd2");

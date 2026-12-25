@@ -187,7 +187,7 @@ void ecuio_session_dispatch_callbacks(
         conditions->set_link(session->last_error.load());
     }
     if ((took || check_took) && conditions != nullptr) {
-        conditions->set_checks(check != nullptr ? check->truth() : 0u);
+        ecuio_check_seed(*conditions, check);
     }
     g_after_dispatch_takes.call();
 
@@ -294,11 +294,11 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
         return;
     }
     ecuio_live_check* check = nullptr;
-    bool check_took = false;
+    bool took = false;
     ecuio_condition_eval* conditions =
-        session->listeners.take_for_link(check, check_took);
-    if (check_took && conditions != nullptr) {
-        conditions->set_checks(check != nullptr ? check->truth() : 0u);
+        session->listeners.take_for_link(check, took);
+    if (took && conditions != nullptr) {
+        ecuio_check_seed(*conditions, check);
     }
     const bool judged = conditions != nullptr &&
                         (!conditions->link_terms.empty() ||

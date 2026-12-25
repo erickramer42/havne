@@ -33,6 +33,9 @@ void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,
 void ecuio_check_link(ecuio_session* session, ecuio_live_check& check,
                       ecuio_condition_eval* conditions, uint64_t t);
 
+void ecuio_check_seed(ecuio_condition_eval& conditions,
+                      const ecuio_live_check* check);
+
 void ecuio_check_deliver(ecuio_session* session, ecuio_live_check& check);
 
 #endif

@@ -830,6 +830,10 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-anomalies-unbound.jsonl
+            --ignore t_us
+            -- $<TARGET_FILE:havne-cli> stream mock://x
+               --conditions ${_cli_conditions}/unbound-checks.json --anomalies --count 1)
         foreach(_pack knock-retard lean-under-boost oil-pressure)
             app_cli_golden(ConditionsCheckReadsAFile
                 conditions-example-${_pack}.jsonl

@@ -219,7 +219,6 @@ struct ecuio_session {
      * the conditions' link terms bind only then */
     bool judges_link = false;
     bool wire_frames = false;
-    std::vector<std::pair<uint64_t, uint64_t>> replay_sleeps;
     /* Written once by the transport's attach, then the profile by
      * create, before create returns; read-only afterwards, so
      * ecuio_session_get_info needs no lock. */

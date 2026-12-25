@@ -127,8 +127,9 @@ state but OK), `timeout`, `request_failed` or `hard_failure`.
 True while a finding of one of the frames check's rules is under way on
 the live frames: `gap` and `overflow` while open, `rate_drop` while an
 ID is overdue; `late_id` and `isotp` hold one second. `isotp` is judged
-only on frames as they crossed the bus. The file's `checks` sets the
-session's thresholds while it has a check term:
+only on frames as they crossed the bus (a listening SocketCAN session).
+The file's `checks` sets the session's thresholds while a condition
+the session can judge has a check term:
 
 | Key | | Default |
 |---|---|---|

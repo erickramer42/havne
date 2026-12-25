@@ -74,7 +74,8 @@ replay://<absolute path>[?speed=<factor>][&loop=0|1][&from=<s>][&to=<s>][&faults
 
 Plays a recording back. The path is a recording's folder or its `frames.csv` (a path ending `.csv`, any case,
 is the file); a relative path is refused. The default profile is `raw` (frames, no decoding); a recording made
-under a profile reads with it through `profile=`.
+under a profile reads with it through `profile=`. A condition's check terms are judged on the replayed frames,
+except `isotp`, which a replay never binds (`no_check`): its frames say nothing of how they crossed the bus.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|

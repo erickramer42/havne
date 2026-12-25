@@ -87,8 +87,6 @@ struct ecuio_condition_eval {
         uint8_t link = 0;   /* a link term: test is ECUIO_TERM_LINK_*,
                                signal unused */
         uint8_t check = 0;
-        uint8_t check_flags = 0;
-        uint32_t check_id = 0;
     };
     /* A signal some term reads: its newest sample, its terms, and their
      * levels and clears in order */
@@ -156,6 +154,9 @@ struct ecuio_condition_eval {
     uint8_t batch = 0;
     std::vector<uint16_t> check_terms;
     uint32_t check_kinds = 0;
+    static constexpr uint32_t kCheckKinds = ECUIO_CHECK_ISOTP + 1;
+    uint32_t check_id[kCheckKinds] = {};
+    uint32_t check_flags[kCheckKinds] = {};
     /* No later than any condition's check_us */
     uint64_t next_check_us = UINT64_MAX;
     uint64_t frame = 0;
@@ -181,7 +182,7 @@ struct ecuio_condition_eval {
     void judge_check(uint64_t time_us, uint32_t kind, bool on, uint32_t id,
                      uint32_t flags);
 
-    void set_checks(uint32_t truth);
+    void set_checks(uint32_t truth, const uint32_t* ids, const uint32_t* flags);
 
     bool has_check(uint32_t index) const;
 

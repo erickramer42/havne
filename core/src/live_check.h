@@ -42,7 +42,7 @@ struct ecuio_live_check {
 
     static std::unique_ptr<ecuio_live_check>
     make(const ecuio_check_options_t& options, bool isotp,
-         ecuio_check::sleep_list sleeps, uint64_t min_sweep_us);
+         uint64_t min_sweep_us);
 
     void clear()
     {
@@ -57,6 +57,8 @@ struct ecuio_live_check {
     void restart(uint64_t t, uint64_t min_sweep_us);
 
     uint32_t truth() const;
+    const uint32_t* ids() const { return last_id_; }
+    const uint32_t* flags() const { return last_flags_; }
 
     size_t bytes() const;
 

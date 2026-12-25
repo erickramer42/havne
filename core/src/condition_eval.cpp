@@ -265,8 +265,8 @@ void ecuio_condition_eval::changed(uint32_t index, uint64_t at_us,
     e->code = by.link != 0    ? link_state
               : by.check != 0 ? static_cast<int32_t>(by.test)
                               : 0;
-    e->arbitration_id = by.check != 0 ? by.check_id : 0;
-    e->reserved0 = by.check != 0 ? by.check_flags : 0u;
+    e->arbitration_id = by.check != 0 ? check_id[by.test] : 0;
+    e->reserved0 = by.check != 0 ? check_flags[by.test] : 0u;
     e->generation = generation;
 }
 
@@ -532,13 +532,13 @@ void ecuio_condition_eval::judge_check(uint64_t time_us, uint32_t kind, bool on,
         return;
     }
     time_us = begin(time_us);
+    check_id[kind] = id;
+    check_flags[kind] = flags;
     for (const uint16_t k : check_terms) {
         term& t = terms[k];
         if (t.test != kind) {
             continue;
         }
-        t.check_id = id;
-        t.check_flags = static_cast<uint8_t>(flags);
         if ((t.truth != 0) == on && t.judged != 0) {
             continue;
         }
@@ -549,8 +549,14 @@ void ecuio_condition_eval::judge_check(uint64_t time_us, uint32_t kind, bool on,
     rejoin_dirty(time_us);
 }
 
-void ecuio_condition_eval::set_checks(uint32_t truth)
+void ecuio_condition_eval::set_checks(uint32_t truth, const uint32_t* ids,
+                                      const uint32_t* flags)
 {
+    for (uint32_t k = 0; k < kCheckKinds; ++k) {
+        const bool on = (truth >> k & 1u) != 0;
+        check_id[k] = on ? ids[k] : 0;
+        check_flags[k] = on ? flags[k] : 0;
+    }
     for (const uint16_t k : check_terms) {
         term& t = terms[k];
         t.truth = (truth >> t.test & 1u) != 0 ? 1 : 0;

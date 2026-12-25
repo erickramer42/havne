@@ -97,9 +97,8 @@ ecuio_check_choice ecuio_check_choose(ecuio_session* session, bool terms,
                (c.running && (!same_options(c.options, now.running_options) ||
                               c.isotp != now.running_isotp));
     if (c.change && c.running) {
-        next =
-            ecuio_live_check::make(c.options, c.isotp, session->replay_sleeps,
-                                   session->focus.min_sweep_us());
+        next = ecuio_live_check::make(c.options, c.isotp,
+                                      session->focus.min_sweep_us());
         next->asks_seen = session->focus.asks();
     }
     return c;
@@ -134,6 +133,17 @@ void ecuio_check_link(ecuio_session* session, ecuio_live_check& check,
     check.advance(t, slept_since(session, check, t));
     feed(check, conditions, calls);
     session->checks.summary.put(check.found->summary(), true);
+}
+
+void ecuio_check_seed(ecuio_condition_eval& conditions,
+                      const ecuio_live_check* check)
+{
+    static_assert(ecuio_live_check::kKinds == ecuio_condition_eval::kCheckKinds,
+                  "a seed is indexed by the evaluator's kinds");
+    static const uint32_t none[ecuio_live_check::kKinds] = {};
+    conditions.set_checks(check != nullptr ? check->truth() : 0u,
+                          check != nullptr ? check->ids() : none,
+                          check != nullptr ? check->flags() : none);
 }
 
 void ecuio_check_deliver(ecuio_session* session, ecuio_live_check& check)
