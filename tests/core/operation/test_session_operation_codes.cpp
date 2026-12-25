@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 using engine_talk_test::Bytes;
@@ -598,5 +600,270 @@ TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
     codes_summary(*o, words, sizeof words);
     EXPECT_EQ(std::string(words),
               std::string("codes the run caused: 1 more not kept; ") + kept);
+}
+TEST(SessionOperationTest,
+     ACleanCodesRunNamesWhoAnsweredWhoWasSilentAndWhoWasNot)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x608, 0x618, 0x7E8, 0x628};
+    const auto o = std::make_unique<session_run>();
+    char words[256];
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words, "");
+    o->codes = codes_stage::done;
+    o->cmods[0].before_read = o->cmods[0].after_read = true;
+    o->cmods[1].before_silent = true;
+    o->cmods[3].before_read = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words,
+                 "codes the run caused: unknown; read 608; not read after "
+                 "628; silent 618; not asked 7E8");
+    o->cmods[3].after_read = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words,
+                 "codes the run caused: none; read 608, 628; silent 618; not "
+                 "asked 7E8");
+    o->codes_withheld = true;
+    codes_coverage(s.get(), *o, words, sizeof words);
+    EXPECT_STREQ(words, "");
+}
+TEST(SessionOperationTest, ACleanCodesRunWithManyModulesCutsNoAddress)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 20; ++m) {
+        s->module_rx.push_back(0x600 + m);
+        o->cmods[m].before_read = o->cmods[m].after_read = true;
+    }
+    char words[160];
+    codes_coverage(s.get(), *o, words, sizeof words);
+    const std::string w = words;
+    EXPECT_LT(w.size(), 120u);
+    EXPECT_NE(w.find("+"), std::string::npos) << w;
+    EXPECT_EQ(w.compare(w.size() - 5, 5, " more"), 0) << w;
+}
+TEST(SessionOperationTest, ACleanCodesRunEndsInAWholeAddressOrACountAtAnyCap)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    std::vector<std::string> ids;
+    for (uint32_t m = 0; m < 12; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        char id[16];
+        std::snprintf(id, sizeof id, "%X", 0x18DA0000 + m);
+        ids.push_back(id);
+        module_codes& d = o->cmods[m];
+        d.before_read = m < 9;
+        d.after_read = m < 3;
+        d.before_silent = m == 9 || m == 10;
+    }
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        SCOPED_TRACE(w);
+        const size_t cut = w.find_last_of(' ');
+        const std::string last = cut == std::string::npos ? w : w.substr(cut + 1);
+        EXPECT_TRUE(last == "modules" ||
+                    std::find(ids.begin(), ids.end(), last) != ids.end());
+        EXPECT_LT(w.size(), cap);
+    }
+}
+TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 14; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        o->cmods[m].before_read = m < 9;
+        o->cmods[m].after_read = m < 9;
+        o->cmods[m].before_silent = m >= 9 && m < 12;
+    }
+    bool crossed = false;
+    bool in_group = false;
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        SCOPED_TRACE(w);
+        crossed = crossed || w.find("more modules") != std::string::npos;
+        EXPECT_EQ(w.find("; read +"), std::string::npos);
+        EXPECT_EQ(w.find("; silent +"), std::string::npos);
+        EXPECT_EQ(w.find(", +"), std::string::npos);
+    }
+    s->module_rx.resize(9);
+    for (size_t cap = 50; cap <= 120; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        const std::string w = buf.c_str();
+        in_group = in_group || (w.find("; read ") != std::string::npos &&
+                                w.find(" more") != std::string::npos &&
+                                w.find("modules") == std::string::npos);
+    }
+    EXPECT_TRUE(crossed);
+    EXPECT_TRUE(in_group);
+}
+TEST(SessionOperationTest, ACapThatNamesAndCountsNoModuleGivesNoWords)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    for (uint32_t m = 0; m < 4; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        o->cmods[m].before_read = m < 2;
+        o->cmods[m].after_read = m < 2;
+        o->cmods[m].before_silent = m == 2;
+    }
+    const size_t lead = std::strlen("codes the run caused: none");
+    for (size_t cap = lead + 1; cap < lead + 8; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        SCOPED_TRACE(cap);
+        EXPECT_STREQ(buf.c_str(), "");
+    }
+}
+TEST(SessionOperationTest, TheCoverageWordsFitWhatTheEndsOtherWordsLeave)
+{
+    using namespace ecuio_operation;
+    EXPECT_EQ(words_room(160, {"", "", ""}), 160u);
+    EXPECT_EQ(words_room(160, {"abc", "", "de"}), 160u - 5 - 4);
+    EXPECT_EQ(words_room(10, {"abcdefgh", "", ""}), 0u);
+    EXPECT_EQ(words_room(10, {"abcdefghijkl", "", ""}), 0u);
+    EXPECT_EQ(words_room(10, {"abcdefg", "", ""}), 1u);
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    std::vector<std::string> ids;
+    for (uint32_t m = 0; m < 5; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        char id[16];
+        std::snprintf(id, sizeof id, "%X", 0x18DA0000 + m);
+        ids.push_back(id);
+        o->cmods[m].before_read = o->cmods[m].after_read = true;
+    }
+    const std::string words(60, 'w');
+    const char* late = "the unlock never ended: the module takes no other "
+                       "until it does";
+    for (size_t more = 0; more < 40; ++more) {
+        const std::string closing(more, 'c');
+        char caused[160];
+        codes_coverage(s.get(), *o, caused,
+                       words_room(sizeof caused,
+                                  {words.c_str(), closing.c_str(), late}));
+        char joined[160];
+        size_t at = 0;
+        for (const char* part : {words.c_str(), closing.c_str(), late,
+                                 static_cast<const char*>(caused)}) {
+            if (part[0] != '\0') {
+                ecuio_append_text(joined, sizeof joined, at, "%s%s",
+                                  at == 0 ? "" : "; ", part);
+            }
+        }
+        const std::string w = joined;
+        SCOPED_TRACE(more);
+        const size_t from = w.find("codes the run caused");
+        if (from == std::string::npos) {
+            continue;
+        }
+        const std::string tail = w.substr(from);
+        EXPECT_EQ(tail, std::string(caused));
+        const size_t cut = tail.find_last_of(' ');
+        const std::string last = tail.substr(cut + 1);
+        EXPECT_TRUE(last == "none" || last == "more" || last == "modules" ||
+                    std::find(ids.begin(), ids.end(), last) != ids.end())
+            << tail;
+    }
+}
+TEST(SessionOperationTest, ACapTooSmallForTheLeadGivesNoWords)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x7E8};
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    o->cmods[0].before_read = o->cmods[0].after_read = true;
+    const std::string lead = "codes the run caused: none";
+    for (size_t cap = 1; cap <= lead.size() + 1; ++cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), cap);
+        EXPECT_STREQ(buf.c_str(), "") << cap;
+    }
+}
+TEST(SessionOperationTest, TheRoomForAnAddressAndATailIsPinnedAtTheCapEdge)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    const auto o = std::make_unique<session_run>();
+    o->codes = codes_stage::done;
+    std::vector<std::string> ids;
+    for (uint32_t m = 0; m < 20; ++m) {
+        s->module_rx.push_back(0x18DA0000 + m);
+        char id[16];
+        std::snprintf(id, sizeof id, "%X", 0x18DA0000 + m);
+        ids.push_back(id);
+        o->cmods[m].before_read = o->cmods[m].after_read = true;
+    }
+    const struct {
+        size_t cap;
+        size_t kept;
+    } rows[] = {{117, 5}, {118, 6}};
+    for (const auto& row : rows) {
+        std::string want = "codes the run caused: none; read ";
+        for (size_t i = 0; i < row.kept; ++i) {
+            want += (i == 0 ? "" : ", ") + ids[i];
+        }
+        want += ", +" + std::to_string(20 - row.kept) + " more";
+        std::string buf(row.cap, 'x');
+        codes_coverage(s.get(), *o, buf.data(), row.cap);
+        EXPECT_STREQ(buf.c_str(), want.c_str()) << row.cap;
+    }
+}
+TEST(SessionOperationTest, TheCleanCodesWordsKeepToTheirBudgetOfExactly120Bytes)
+{
+    using namespace ecuio_operation;
+    const auto at_cap = [](const ecuio_session_t& s, const session_run& o,
+                           size_t cap) {
+        std::string buf(cap, 'x');
+        codes_coverage(&s, o, buf.data(), cap);
+        return std::string(buf.c_str());
+    };
+    bool one_less_byte_changes_it = false;
+    uint32_t seed = 12345;
+    const auto next = [&seed](uint32_t below) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % below;
+    };
+    for (uint32_t trial = 0; trial < 4000; ++trial) {
+        ecuio_session_t s;
+        const auto o = std::make_unique<session_run>();
+        o->codes = codes_stage::done;
+        const uint32_t n = 2 + next(31);
+        for (uint32_t m = 0; m < n; ++m) {
+            const uint32_t digits = 1 + next(8);
+            s.module_rx.push_back((1u << (4 * (digits - 1))) + next(8));
+            module_codes& d = o->cmods[m];
+            const uint32_t group = next(4);
+            d.before_read = group < 2;
+            d.after_read = group == 0;
+            d.before_silent = group == 2;
+        }
+        SCOPED_TRACE(trial);
+        const std::string at120 = at_cap(s, *o, 120);
+        for (const size_t cap : {121u, 122u, 400u}) {
+            EXPECT_EQ(at_cap(s, *o, cap), at120) << cap;
+        }
+        EXPECT_LT(at120.size(), 120u);
+        one_less_byte_changes_it =
+            one_less_byte_changes_it || at_cap(s, *o, 119) != at120;
+    }
+    EXPECT_TRUE(one_less_byte_changes_it);
 }
 } // namespace
