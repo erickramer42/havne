@@ -143,6 +143,9 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.unasked  ? QStringLiteral("pick")
                    : e.noRoom ? QStringLiteral("room")
                               : QString();
+        case SignalLabelRole:
+            return e.signalLabel.isEmpty() ? QString::fromUtf8(e.name)
+                                           : e.signalLabel;
         default: return QVariant();
     }
 }
@@ -177,7 +180,8 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {ModuleRole, "module"},
             {ModuleNameRole, "moduleName"},
             {TagRole, "tag"},
-            {UnaskedWhyRole, "unaskedWhy"}};
+            {UnaskedWhyRole, "unaskedWhy"},
+            {SignalLabelRole, "signalLabel"}};
 }
 
 const char* SignalListModel::whyWords(Entry::Why why)
@@ -756,6 +760,23 @@ void SignalListModel::applyUnasked(const std::vector<uint16_t>& ids)
     rejudgeNoRoom();
 }
 
+void SignalListModel::refreshLabels(
+    const std::function<QString(uint16_t)>& labelOf)
+{
+    for (size_t row = 0; row < m_entries.size(); ++row) {
+        Entry& e = m_entries[row];
+        QString label = labelOf(e.id);
+        if (label == QString::fromUtf8(e.name)) {
+            label.clear();
+        }
+        if (label != e.signalLabel) {
+            e.signalLabel = label;
+            const QModelIndex i = index(static_cast<int>(row));
+            emit dataChanged(i, i, {SignalLabelRole});
+        }
+    }
+}
+
 void SignalListModel::applyNoRoom(const std::vector<int>& modules)
 {
     m_noRoomModules = modules;
@@ -897,7 +918,8 @@ bool LiveSignalModel::filterAcceptsRow(int sourceRow, const QModelIndex& sourceP
         m->data(i, SignalListModel::SubscribedRole).toBool() &&
             !m->data(i, SignalListModel::IsTextRole).toBool(),
         !m->data(i, SignalListModel::UnaskedRole).toBool(),
-        m->data(i, SignalListModel::ModuleRole).toInt());
+        m->data(i, SignalListModel::ModuleRole).toInt(),
+        m->data(i, SignalListModel::SignalLabelRole).toString());
 }
 
 void LiveSignalModel::refilter()

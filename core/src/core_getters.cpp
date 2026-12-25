@@ -183,6 +183,11 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
                 break;
             }
         }
+        const auto replayed = session->replay_labels.find(id);
+        if (replayed != session->replay_labels.end() &&
+            !replayed->second.empty() && std::strcmp(text, def->name) == 0) {
+            std::snprintf(text, sizeof text, "%s", replayed->second.c_str());
+        }
     }
     const uint32_t n = static_cast<uint32_t>(std::strlen(text));
     if (buf != nullptr && cap > 0) {

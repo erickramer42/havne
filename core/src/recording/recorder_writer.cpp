@@ -347,6 +347,25 @@ void ecuio_recorder::take_labels(const uint8_t* body, size_t size)
     }
 }
 
+void ecuio_recorder::open_labels(uint64_t host_us)
+{
+    for (uint32_t c = 0; c < channels && c < ECUIO_MAX_CHANNELS; ++c) {
+        written_label_layout[c] = tail_label_layout[c];
+        written_label_mask[c] = tail_label_mask[c];
+        if (tail_label_layout[c] == ECUIO_LABEL_NONE) {
+            continue;
+        }
+        const std::string lines = ecuio_label_lines(
+            label_defs, rx_ids[c], tail_label_layout[c], tail_label_mask[c]);
+        size_t at = 0;
+        while (!lines.empty() && at <= lines.size()) {
+            const size_t end = (std::min)(lines.find('\0', at), lines.size());
+            event_line(host_us, "named", lines.substr(at, end - at));
+            at = end + 1;
+        }
+    }
+}
+
 void ecuio_recorder::take_operation(const uint8_t* body, size_t size)
 {
     if (size < sizeof(operation_body)) {
