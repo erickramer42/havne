@@ -44,6 +44,13 @@ An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `el
   (on Windows, **More Bluetooth settings, COM Ports** names it), as does a bound or `/dev/cu.*` port, and
   `havne-cli` uses one ([linux.md, Adapters](../linux.md#adapters)).
 
+The lists group and never hide. Your recent adapters come first and the rest sit under **Other devices**; with no
+recent one, the likely adapters (a known name, the serial profile) show and every other paired device sits under
+**Other devices**, still selectable. On Windows a Bluetooth COM port reads as "COM5, OBDLink MX+". Under
+**Settings > Connection**, **Connect to the last adapter when Havne opens** is off until you turn it on (Dash offers it
+once, after your first good connect). It tries once, the picked vehicle's adapter first, never the demo or a
+recording; on a phone with Dash showing, a good connect goes on to the drive view.
+
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
 

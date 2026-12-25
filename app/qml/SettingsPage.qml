@@ -30,6 +30,8 @@ Pane {
 
     property var canInterfaces: []
 
+    property var portNames: ({})
+
     property var bluetoothAdapters: Bluetooth.adapters
 
     property var seenVersions: ({})
@@ -62,7 +64,7 @@ Pane {
             kind: qsTr("J2534 adapter"),
             base: "j2534://" + (sharedVendor(d.vendorName) ? d.dllPath : d.vendorName)
         })).concat(serialPorts.map(p => withVersions({
-            title: p.name,
+            title: portNames[p.name] !== undefined ? qsTr("%1, %2").arg(p.name).arg(portNames[p.name]) : p.name,
             detail: p.device !== "" ? qsTr("Serial port, for elm327:// · %1").arg(p.device)
                                     : qsTr("Serial port, for elm327://"),
             kind: qsTr("Serial port"),
@@ -78,10 +80,33 @@ Pane {
                                      : qsTr("Bluetooth, paired · %1").arg(a.address),
             kind: a.kind === "ble" ? qsTr("Bluetooth LE") : qsTr("Bluetooth"),
             base: "elm327://" + a.kind + ":" + a.address,
-            other: a.other === true
+            other: a.other === true,
+            likely: a.likely,
+            rssi: a.rssi
         })))
 
     readonly property int devicesShown: devices.filter(d => d.other !== true).length
+
+    property bool devicesOtherOpen: false
+    function deviceRecentIndex(d) {
+        return connectFrom.recentUris.findIndex(u => u.split("?")[0] === d.base)
+    }
+    readonly property bool devicesHaveRecent: devices.some(d => deviceRecentIndex(d) >= 0)
+    function deviceFolded(d) {
+        return deviceRecentIndex(d) < 0 && (devicesHaveRecent || d.other === true || d.likely === false)
+    }
+    readonly property var deviceRowsFirst: devices.filter(d => !deviceFolded(d))
+        .sort((a, b) => {
+            const ra = deviceRecentIndex(a), rb = deviceRecentIndex(b)
+            if (ra >= 0 || rb >= 0)
+                return ra < 0 ? 1 : rb < 0 ? -1 : ra - rb
+            const known = r => typeof r.rssi === "number" && r.rssi < 0
+            return known(a) && known(b) ? b.rssi - a.rssi : 0
+        })
+    readonly property var deviceRowsFolded: devices.filter(d => deviceFolded(d))
+    readonly property bool devicesOtherHeld: deviceRowsFolded.some(d => isChosen(d.base))
+    readonly property bool devicesOtherShown: devicesOtherOpen || devicesOtherHeld
+    readonly property var deviceRows: devicesOtherShown ? deviceRowsFirst.concat(deviceRowsFolded) : deviceRowsFirst
 
     function canDetail(c) {
         if (c.kind === "vcan")
@@ -308,6 +333,7 @@ Pane {
         j2534Devices = Bridge.discoverJ2534Devices()
         serialPorts = Bridge.discoverSerialPorts()
         canInterfaces = Bridge.discoverCanInterfaces()
+        portNames = Bluetooth.comPortNames()
     }
 
     function pickRecording(uri) {
@@ -346,6 +372,46 @@ Pane {
         property bool recording: false
         property bool keepAwake: true
         property string adapterVersions: "{}"
+        property bool connectLast: false
+        property bool connectLastOffered: false
+    }
+
+    readonly property bool connectLast: sessionSettings.connectLast
+    property bool connectLastOffer: false
+    function setConnectLast(on) {
+        sessionSettings.connectLast = on
+        sessionSettings.connectLastOffered = true
+        connectLastOffer = false
+    }
+
+    readonly property int autoConnectMs: 15000
+    property bool autoPending: false
+    signal autoConnected()
+    function reconnectUri() {
+        const live = u => typeof u === "string" && u !== "" && VehicleBook.isAdapterUri(u)
+                          && connectFrom.keptUri(u)
+        const v = pickedVehicle !== null ? pickedVehicle.uri : ""
+        if (live(v))
+            return v
+        return connectFrom.recentUris.find(live) ?? ""
+    }
+    function reconnectOnOpen() {
+        if (!sessionSettings.connectLast || Bridge.connected || Bridge.connecting)
+            return
+        const uri = reconnectUri()
+        if (uri === "")
+            return
+        autoPending = true
+        autoTimer.restart()
+        Bridge.logEvent(qsTr("Connecting to the last adapter: %1").arg(Bridge.uriLabelFor(uri)))
+        connectFrom.connectFromList(uri)
+        if (!Bridge.connecting)
+            autoPending = false
+    }
+    Timer {
+        id: autoTimer
+        interval: page.autoConnectMs
+        onTriggered: page.autoPending = false
     }
     Settings {
         id: vehicleStore
@@ -382,6 +448,7 @@ Pane {
             sessionSettings.recentUris = JSON.stringify(connectFrom.recentUris)
         Bridge.recording = sessionSettings.recording
         Bridge.keepAwake = sessionSettings.keepAwake
+        Qt.callLater(reconnectOnOpen)
     }
 
     Connections {
@@ -393,6 +460,9 @@ Pane {
         }
         function onConnectResult(uri, error) {
             const keeps = connectFrom.connectKeeps !== "" ? connectFrom.connectKeeps : uri
+            const startupTry = page.autoPending
+            page.autoPending = false
+            autoTimer.stop()
             settingsConnect.errorLabel.text = error
             settingsConnect.errorLabel.visible = (error !== "")
             settingsConnect.logExplains = (error !== "")
@@ -402,6 +472,13 @@ Pane {
                     connectFrom.recentUris = connectFrom.withRecentUri(connectFrom.recentUris, keeps)
                     sessionSettings.recentUris = JSON.stringify(connectFrom.recentUris)
                 }
+                if (VehicleBook.isAdapterUri(uri) && connectFrom.keptUri(keeps)
+                        && !sessionSettings.connectLastOffered) {
+                    sessionSettings.connectLastOffered = true
+                    page.connectLastOffer = !sessionSettings.connectLast
+                }
+                if (startupTry)
+                    page.autoConnected()
                 page.rememberVersions(uri, Bridge.adapterVersions)
                 if (VehicleBook.isAdapterUri(uri) && page.pickedVehicle !== null) {
                     page.saveVehicles(VehicleBook.rememberUri(page.vehicles, keeps))

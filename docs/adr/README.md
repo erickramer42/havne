@@ -17,6 +17,7 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 - A car-sized profile (0065)
 - A screen-grab hook for scripted runs (0079)
 - One navigation whose form follows the window's height (0082)
+- Connecting without hunting: grouped adapters and a reconnect on open (0084)
 
 ## [clients](clients.md)
 

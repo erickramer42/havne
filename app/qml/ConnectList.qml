@@ -79,16 +79,24 @@ Rectangle {
         return { uri: u, title: device.title, kind: device.kind, adapter: false,
                  detail: Bridge.uriLabelFor(u), profileWord: shared ? profileWordOf(u) : "" }
     })
+    function folded(a) {
+        return recents.length > 0 || a.other === true || a.likely === false
+    }
+    function strongerFirst(a, b) {
+        const known = r => typeof r.rssi === "number" && r.rssi < 0
+        return known(a) && known(b) ? b.rssi - a.rssi : 0
+    }
+    readonly property var likelyAdapters: adapters.filter(a => notRecent(a) && !folded(a))
+        .sort(strongerFirst)
     readonly property var adapterRows: {
-        const taken = recents.map(baseOf)
-        const rows = adapters.filter(a => taken.indexOf(a.uri) < 0 && a.other !== true)
-            .slice(0, maxAdapterRows)
+        const rows = likelyAdapters.slice(0, maxAdapterRows)
             .map(a => ({ uri: a.uri, title: a.title, kind: a.kind, adapter: true }))
         rows.push({ uri: "mock://demo", title: Bridge.uriLabelFor("mock://demo"),
                    kind: qsTr("Demo data"), adapter: true, demo: true })
         return rows
     }
-    readonly property var otherRows: adapters.filter(a => notRecent(a) && a.other === true)
+    readonly property var otherRows: likelyAdapters.slice(maxAdapterRows)
+        .concat(adapters.filter(a => notRecent(a) && folded(a)).sort(strongerFirst))
         .map(a => ({ uri: a.uri, title: a.title, kind: a.kind, adapter: true, other: true }))
     function notRecent(a) {
         return recents.map(baseOf).indexOf(a.uri) < 0
@@ -280,8 +288,8 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: list.rowHeight
                 enabled: !list.otherHeld
-                text: (list.otherShown && !list.otherHeld ? qsTr("Hide other paired devices (%1)")
-                                       : qsTr("Other paired devices (%1)")).arg(list.otherRows.length)
+                text: (list.otherShown && !list.otherHeld ? qsTr("Hide other devices (%1)")
+                                       : qsTr("Other devices (%1)")).arg(list.otherRows.length)
                 Accessible.name: text
                 onClicked: list.otherOpen = !list.otherShown
             }
