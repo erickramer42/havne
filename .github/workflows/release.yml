@@ -415,7 +415,10 @@ jobs:
       # libraries Gradle resolved for the Release build (offline: the
       # build above fetched them). Signing changes none of the APK's
       # entries, so the list is made from the unsigned file, under the
-      # signed download's name, which the list records
+      # signed download's name, which the list records. The list holds the
+      # name and the contents only, never a digest of the file (sbom.py's
+      # selftest pins that): the signed APK's SHA-256 is recorded by the
+      # publish job from the downloaded file
       - name: The APK's component list
         run: |
           unsigned=$(find build -path '*outputs/apk/release/*' -name '*-unsigned.apk' | head -n 1)
