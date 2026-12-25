@@ -52,7 +52,7 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 
 The line-based stream interface gains a clock anchor on its start line (the UTC time at time zero and the clock it counts on), so another program aligns Havne's lines and a Havne packet capture merges with another capture on one timeline. Bus anomalies (a new ID, a rate change, malformed ISO-TP) arrive as lines of their own, driven by conditions.
 
-The Python package becomes a library for security research tools ([ADR-0086](adr/clients.md)): a raw request to any address pair with core's ISO-TP and timing, a declared and consented scope beyond the read-only services, sessions held open with a `10 01` at close, discovery, a hazard deny-list in a plugin's data, and the raw bus where the adapter allows.
+The Python package becomes a library for security research tools ([ADR-0086](adr/research.md)): a raw request to any address pair with core's ISO-TP and timing, a declared and consented scope beyond the read-only services, sessions held open with a `10 01` at close, discovery, a hazard deny-list in a plugin's data, and the raw bus where the adapter allows.
 
 ## Whole-vehicle discovery
 
