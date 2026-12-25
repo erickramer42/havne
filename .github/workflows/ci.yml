@@ -8,8 +8,10 @@ name: CI
 # build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
 # app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
 # the merge queue and a manual deep run cover them. A draft runs the light jobs
-# (scope, cited-tests, workflow-check) and skips ci-fast and ci-result; marking
-# it ready runs the rest.
+# (scope, cited-tests, workflow-check) and skips ci-fast; its ci-result job runs
+# under the name `ci-result (draft)` and judges nothing, so no `ci-result`
+# (not even a skipped one) stands on a draft's head SHA; marking it ready runs
+# the rest.
 # The push its squash makes to main runs every job, and that run is
 # the one the release job's CI gate reads. A merge-queue group runs the
 # same set as that push, judged against the queue's base.
@@ -2275,7 +2277,7 @@ jobs:
             ~/.gradle/wrapper/dists
             ~/.gradle/caches/modules-2
             !~/.gradle/caches/modules-2/*.lock
-          key: gradle-android-qt-6.12.0
+          key: gradle-android-qt-6.12.0-v2
 
       - name: Build APK
         run: |
@@ -2837,7 +2839,13 @@ jobs:
             macos-app, ios-simulator-smoke, tla, mutation-gate, mutation-judge,
             core-tsan, bridge-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
             ci-fast]
-    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # A draft's run must leave no `ci-result` on the head SHA, not even a
+    # skipped one (a skipped required check reads as passed, so marking
+    # the PR ready could merge it before the full run's verdict exists).
+    # So the job runs on a draft under another name, `ci-result (draft)`,
+    # which no ruleset requires, and judges nothing
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'ci-result (draft)' || 'ci-result' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2845,12 +2853,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
         with:
           sparse-checkout: scripts/ci_result.py
           sparse-checkout-cone-mode: false
 
       - name: Refuse a merge during a release freeze
-        if: ${{ ((github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'release')) || github.event_name == 'merge_group') && vars.MERGE_FREEZE != '' }}
+        if: ${{ ((github.event_name == 'pull_request' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'release')) || github.event_name == 'merge_group') && vars.MERGE_FREEZE != '' }}
         env:
           MERGE_FREEZE: ${{ vars.MERGE_FREEZE }}
         run: |
@@ -2858,6 +2867,7 @@ jobs:
           exit 1
 
       - name: Judge every job, excusing a canceled macOS or iOS job
+        if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result
