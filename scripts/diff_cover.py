@@ -126,8 +126,8 @@ def judge_cmd(a):
     for r in a.reports:
         merge(hits, read_report(r))
     if not any(hits.values()):
-        print("::error::the coverage reports measure no line at all")
-        return 1
+        print(f"::{'warning' if a.warn_only else 'error'}::the coverage reports measure no line at all")
+        return 0 if a.warn_only else 1
     diff = git("diff", "-U0", "--find-renames", a.base, a.head, "--", *PATHSPECS)
     covered, coverable, missed = verdict(changed_lines(diff), hits)
     level = "warning" if a.warn_only else "error"
@@ -167,12 +167,13 @@ def selftest():
         empty = os.path.join(d, "empty.json")
         Path(empty).write_text("{}", encoding="utf-8")
 
-        def judged(reports):
-            ns = argparse.Namespace(base="a", head="b", reports=reports, floor=90.0, warn_only=False)
+        def judged(reports, warn_only=False):
+            ns = argparse.Namespace(base="a", head="b", reports=reports, floor=90.0, warn_only=warn_only)
             with contextlib.redirect_stdout(io.StringIO()):
                 return judge_cmd(ns)
         assert judged([]) == 1, "no report fails"
         assert judged([empty]) == 1, "a report that measures nothing fails"
+        assert judged([empty], warn_only=True) == 0, "a report that measures nothing only warns"
         try:
             judged([os.path.join(d, "gone.json")])
         except FileNotFoundError:

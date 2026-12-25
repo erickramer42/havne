@@ -15,7 +15,7 @@ EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
 FLOW_ASSIGN = re.compile(r"(?<![\w])[\w\]\)]*\.flow\s*=(?!=)([^;]*);")
 SHELL_DIRS = ("scripts", "tests", ".github")
 EVAL_STATUS = re.compile(r"""\beval\s+"\$\((?:[^()]|\([^()]*\))*\)"\s*(?:\|\||&&)""")
-QT_INCLUDE =re.compile(r"Qt\w*(/|$)|Q[A-Z]\w*$")
+QT_INCLUDE = re.compile(r"Qt\w*(/|$)|Q[A-Z]\w*$")
 HEX = "0123456789abcdefABCDEF"
 
 INTERNAL_HEADERS = {"internal.h", "j2534_surrogate.h", "j2534_ptypes.h", "surrogate_protocol.h"}
