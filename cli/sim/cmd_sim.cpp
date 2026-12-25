@@ -109,7 +109,7 @@ const char* options_clash(const SimArgs& sim)
 {
     if (!sim.uri || (sim.on == nullptr) == (sim.elm327 == nullptr)) {
         return "sim needs a URI and either --on <interface> or --elm327 "
-               "tcp:<port>";
+               "tcp:<port> or pty";
     }
     if (sim.elm327 != nullptr && sim.desk_bus) {
         return "--desk-bus is for --on: the ELM327 emulator is on no bus";
@@ -148,8 +148,11 @@ void write_listening(Output& out, const char* uri,
 {
     char buf[1024];
     cli::Line l(buf, sizeof buf);
-    cli::elm327_line(
-        l, uri, cli::address_text(server.address().ip, server.address().port));
+    cli::elm327_line(l, uri,
+                     server.pty_path().empty()
+                         ? cli::address_text(server.address().ip,
+                                             server.address().port)
+                         : server.pty_path());
     write_line(out, l);
     out.flush();
 }
@@ -335,8 +338,9 @@ int cmd_sim(int argc, char** argv)
         } else if (a == "--elm327" && i + 1 < argc) {
             sim.elm327 = argv[++i];
             if (!cli::parse_elm327_address(sim.elm327, &sim.elm327_at)) {
-                std::fprintf(stderr, "havne-cli: --elm327 takes tcp:<port> or "
-                                     "tcp:<a.b.c.d>:<port>, a port 0-65535\n");
+                std::fprintf(stderr, "havne-cli: --elm327 takes pty, "
+                                     "tcp:<port> or tcp:<a.b.c.d>:<port>, a "
+                                     "port 0-65535\n");
                 return kExitUsage;
             }
         } else if (a == "--desk-bus") {

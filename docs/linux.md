@@ -164,7 +164,7 @@ bus, so Havne sends only through one brought up to stop at once: in
 normal mode at the rate `?baud=` states, never restarting itself after
 a bus-off, in one-shot mode (a failed frame goes out once) and with no
 errors counted. Until its first request comes back from the bus, a CAN
-error ends the session's sending. Check the rate with a listening
+error ends the session's sending; the start's probe frame is sent only after the one before it came back on the bus (its echo) with no error frame. Check the rate with a listening
 session first, while the car's bus has traffic, then:
 
 ```sh
