@@ -5,7 +5,7 @@ inventoried and reproduced.
 
 ## ADR-0029: Android background sessions, the GUI thread keeps running, a foreground service keeps the process, one Bluetooth connect at a time
 
-**Status:** Accepted.
+**Status:** Accepted. Its note of 2026-12-25 designs the session off the GUI thread; nothing of it is built.
 
 **Context:** A logger in a car runs with the screen off. When the app leaves the foreground, Qt's Android loader
 (`QT_BLOCK_EVENT_LOOPS_WHEN_SUSPENDED=1` unless the manifest's `android.app.background_running` is `true`)
@@ -47,6 +47,14 @@ kept as the fallback if background drawing proves unsafe), a foreground service 
 does not restart Qt's stopped loop), `QtService` (a second process and IPC), and a JNI Bluetooth socket
 (more code than adopting the connect). The manifest is the app's own, so a Qt upgrade means diffing it against
 the new template. iOS is unchanged.
+
+**Note (2026-12-25), the session off the GUI thread: designed, not built.** Sections 1 and 2 stay; under them a GUI thread that stops (a draw waiting on a surface, a long binding, Qt's loader with the manifest flag lost) still stops the link's writes, so core faults the session on its 5 s silence, and stops the activity lines' notes. The alternative Why refused as the only fix is added as hardening: two `QThread`s with event loops of their own, neither ever touching a QML object.
+- **The link thread** owns each `BtLink` and all it makes: the socket or the BLE controller and its services, `btconnect.h`'s state, and a socket `btretire.h` is retiring. Core's open, write and close already queue to the link's thread and `ecuio_stream_received` takes any thread, so the link moves whole; it has no parent, and `BluetoothDevices` (GUI: permission, the paired list, the scan, the picker) keeps only the name of each link and asks the link thread to make and delete it. The relay's adapter stays on the GUI thread: a desk tool beside no session.
+- **The record thread** owns the recorder's handle and every call on it: open, note, mark, the state it polls (an armed recorder's windows, a recorder that ended itself on a full disk), close. Core's writer thread already puts frames and values in the files; what moves is the handle's caller. A line a core callback makes (link state, a condition, drops) is posted to the record thread and to the GUI separately, so `events.log` keeps it while the GUI thread stands still; a line the GUI makes is posted from there.
+- **To QML,** as now, only the GUI thread speaks. Values stay in the two staging buffers the 100 ms tick swaps, and frames stay queued copies under the in-flight cap. Each new thread hands the GUI a copy by value through a queued call with the bridge as its context (dropped with the bridge), the newest replacing one not yet taken, and the bridge's properties read that copy. The GUI thread posts its asks and never waits on either thread while a session runs; no lock is held across a post.
+- **Screen off and app pause.** The link answers core and the notes go on with no GUI turn, so the session neither faults nor leaves a gap in the recording. The GUI's side is bounded while it stands still: staging keeps each signal's newest value, frames past the cap are dropped and counted, and the first tick after the return shows the present. The service (section 2) starts at the connect, a GUI act in the foreground, and its stop and its notice's text wait for the GUI: late, never early.
+- **Close and teardown.** A disconnect: the GUI stops accepting; the teardown thread closes the session (core's close reaches the link thread, which aborts under `btconnect.h` and retires the socket there) and destroys it; the record thread then closes the recorder; only then does the GUI hear the end, so the next connect finds no recorder (`BridgeTest.AConnectAtTheTeardownsEndFindsTheRecordingClosed`). At exit the bridge joins its connect and teardown threads, destroys the session, closes the recorder and joins the record thread; the links are deleted on the link thread (each unregisters its stream, its session closed by then), which ends once every retiring socket has gone or its 5 s fallback has run, and is joined before core shuts down. These are the only waits the GUI thread makes on the two.
+- **Proof, in this order.** The phone first, since QtBluetooth has not run off the GUI thread on Android here: a build with the link moved holds an MX+ session through the run sheet's Background step. Then `test_bridge` cases over a fake socket and a stream session with the GUI thread held in a wait past core's silence: the session stays up and its core-made lines reach `events.log`; one tick after shows the newest values and the drop count; a close mid-connect, a bridge destroyed with a link open and a retired socket each end on the link thread; a QML object made or read off the GUI thread fails the app's tests on Qt's warning. `bridge-tsan` runs them, and the move adds no line to its waiver files. Last, on the phone, a build with `android.app.background_running` off keeps the link and the recording through the screen off, in the sitting that retests Qt 6.12.1 without `NoDrawWhileInactive` and the basic loop; the filter goes only if that retest is clean, whatever this note's state.
 
 ## ADR-0030: Signed Android releases, one release key, offline and in a protected environment, its certificate pinned in the repository
 
@@ -212,18 +220,7 @@ named `file:line` with its text. A case that times out counts as a kill. Bounded
 A whole-tree run would take hours, and `agent_tools affected` lives outside the repository. Diff coverage,
 property tests and a TSan PR job are separate gates.
 
-**Note (2026-12-15):** The other gates. `diff-coverage` fails a PR or a manual run when fewer than 90% of its changed
-product lines that a coverage report measures ran (`scripts/diff_cover.py`). `win-coverage` stays off pull requests,
-so the PR's counts come from `core-sanitizers` built with `--coverage`: a `safety` or `abi` PR is judged on core and
-`havne-cli` lines, and `main` warns on every merge with the app's too. `core-tsan` moves ThreadSanitizer from the nightly
-run into CI for the same PRs and `main`. The tree is not clean (a re-armed run in `core_operation.cpp` races the
-worker's read of the ended one, and two tests read their captures unsynchronized), so it starts report-only with those
-races in `scripts/tsan-waivers.txt`; it fails on a race outside the list once that core race is fixed. Property tests
-need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP round trip, a recording that reads
-twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package
-is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
-
-**Note (2026-12-15):** `core-tsan` is blocking: the test captures are published through an atomic count written after the data, `scripts/tsan-waivers.txt` holds no race, and a race or a failed case fails the job.
+**Note (2026-12-15):** The other gates. `diff-coverage` fails a PR or a manual run when fewer than 90% of its changed product lines that a coverage report measures ran (`scripts/diff_cover.py`). `win-coverage` stays off pull requests, so the PR's counts come from `core-sanitizers` built with `--coverage`: a `safety` or `abi` PR is judged on core and `havne-cli` lines, and `main` warns on every merge with the app's too. `core-tsan` moves ThreadSanitizer from the nightly run into CI for the same PRs and `main`, and is blocking: the test captures are published through an atomic count written after the data, `scripts/tsan-waivers.txt` holds no race, and a race or a failed case fails the job. Property tests need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP round trip, a recording that reads twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
 
 **Note (2026-12-15):** The suites a line's mutant runs come first from `scripts/mut_suite_map.json`, a map from each core file to the suites that execute it, written by `scripts/mut_suite_map.py gen` from a `--coverage` core build (each suite run alone, ranked by lines of the file it hit), then from the file's `Testing:` header and the PR's changed tests. A suite that reaches a file only through the public API (`SessionIdentityTest` for `operation_identity.cpp`) is picked without a header. At most 12 suites per file, so a line's runtime stays bounded; a file absent from the map keeps the header and include rules. Regenerate the map when suites move.
 
