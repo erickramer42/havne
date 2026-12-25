@@ -166,16 +166,25 @@ NOT_DEF = ("return ", "if ", "if(", "for ", "for(", "while ", "while(", "switch 
            "catch ", "catch(", "do ", "do{", "try ", "try{", "namespace ", "class ", "struct ", "case ")
 
 
+def brace_next(lines, i):
+    """True when the next non-blank line after lines[i] is a lone "{"."""
+    for t in lines[i + 1:]:
+        if t.strip():
+            return t.strip() == "{"
+    return False
+
+
 def enclosing(lines, n):
     """Name of the nearest function-looking line at or above line n (1-based).
 
     A line at column 0 counts as written; an indented one (a method in a class or namespace)
-    counts only when it opens a body (ends in "{") so an indented call is not mistaken for one.
+    counts only when it opens a body, with "{" at its end or alone on the next non-blank line
+    (this repo's style), so an indented call is not mistaken for one.
     """
     for i in range(min(n, len(lines)) - 1, -1, -1):
         raw = lines[i]
         text = raw.strip()
-        if raw[:1].isspace() and not text.endswith("{"):
+        if raw[:1].isspace() and not text.endswith("{") and not brace_next(lines, i):
             continue
         m = DEF.match(text)
         if m and not text.startswith(NOT_DEF):
@@ -318,6 +327,10 @@ def selftest():
             assert judged(at(2), {"f:2": sv["f:2"]}, [dict(twin, anchor=empty)]) == 1, "an empty anchor is unanchored"
         (Path(d) / "f").write_text("class C {\n  void m() {\n    foo(x);\n    if (i <= n)\n  }\n};\n")
         assert enclosing((Path(d) / "f").read_text().splitlines(), 4) == "m", "an indented method is found"
+        (Path(d) / "f").write_text("class C {\n  std::string own() const\n\n  {\n    foo(x);\n    if (i <= n)\n  }\n};\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 6) == "own", "a brace on the next line counts"
+        (Path(d) / "f").write_text("void k() {\n    foo(x);\n    bar(y);\n    if (i <= n)\n}\n")
+        assert enclosing((Path(d) / "f").read_text().splitlines(), 4) == "k", "an indented call is not a definition"
     print("mut_gate selftest: ok")
     return 0
 
