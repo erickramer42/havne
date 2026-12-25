@@ -153,6 +153,7 @@ public:
     {
         uint8_t buf[4096];
         if (!pty_path_.empty()) {
+            // trap: one power-on per serve; a tool reopening the pty is unseen
             emu.power_on();
             emit("connected", "pty");
         }
@@ -301,7 +302,15 @@ private:
             }
             if (sent < 0 && errno == EAGAIN) {
                 pollfd p{client_, POLLOUT, 0};
-                if (poll(&p, 1, 2000) <= 0) {
+                const int ready = poll(&p, 1, 2000);
+                if (ready < 0 && errno == EINTR) {
+                    continue;
+                }
+                if (ready < 0) {
+                    return false;
+                }
+                if (ready == 0) {
+                    // trap: no host reads, so the rest is dropped
                     return true;
                 }
                 continue;
