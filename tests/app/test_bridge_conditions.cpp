@@ -1,6 +1,8 @@
 
 #include "test_bridge_conditions_support.h"
 
+#include <algorithm>
+
 TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
 {
     {
@@ -327,7 +329,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         SessionBridge bridge;
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(setOf("aa", "bb")))));
-        std::vector<int> seen;
+        std::vector<uint32_t> seen;
         int mark = -1;
         bool saved = false;
         QObject::connect(
@@ -337,7 +339,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                 if (!roles.contains(ConditionModel::UnitRole)) {
                     return;
                 }
-                seen.push_back(at.row());
+                seen.push_back(bridge.conditionsGenerationForTesting());
                 if (!saved) {
                     saved = true;
                     bridge.saveConditions(QString::fromUtf8(setOf("cc", "dd")));
@@ -348,8 +350,9 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         ASSERT_TRUE(
             connectNow(bridge, QStringLiteral("mock://conditions")).isEmpty());
         ASSERT_TRUE(spinUntil([&mark]() { return mark >= 0; }, 5000, 10));
-        EXPECT_EQ(mark, 1) << "the tick's other pair was left alone: "
-                           << seen.size();
+        ASSERT_FALSE(seen.empty());
+        EXPECT_EQ(std::count(seen.begin(), seen.end(), seen.front()), 1)
+            << "the tick's other pair was left alone: " << seen.size();
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
