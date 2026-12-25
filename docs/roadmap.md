@@ -74,6 +74,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - A sandboxed security-access kit, so a seed-and-key routine runs in the plugin sandbox and never as native code.
 - Example plugins that dump and flash the simulated ECU over CAN and over K-line.
 - Manufacturer plugins that carry their own write sequences.
+- A plugin's conversation reaching a module behind a gateway, defining its own identifiers (`2C`), asking periodic reads (`2A`) and asking several modules at once on the functional address, each answering on its own channel, all of it still reads only ([ADR-0095](adr/writes.md)).
 
 ## K-line and other transports
 
