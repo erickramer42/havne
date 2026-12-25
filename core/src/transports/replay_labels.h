@@ -96,6 +96,14 @@ inline void resolve(ecuio_session_t* session, std::vector<named_line>& lines)
     lines.swap(kept);
 }
 
+inline void reset(ecuio_session_t* session)
+{
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    for (auto& entry : session->replay_labels) {
+        entry.second.clear();
+    }
+}
+
 inline void apply(ecuio_session_t* session, const named_line& n)
 {
     std::lock_guard<std::mutex> lock(session->support_mutex);

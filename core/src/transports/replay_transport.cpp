@@ -312,6 +312,7 @@ void replay_worker(ecuio_replay_transport* t)
         uint64_t pass_us = 0, n = 0;
         bool first = true, too_long = false, cut = false;
         size_t next_named = 0;
+        ecuio_replay_labels::reset(s);
         /* Attach's rows and no more: rows added since (a recording
          * still being written) wait for another session. A row attach
          * read whole that has lost its newline since is a changed file. */
