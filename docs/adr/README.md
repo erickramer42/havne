@@ -33,6 +33,12 @@ Conditions judged in core: alerts, triggered logging, markers and the live check
 
 - Conditions (0063)
 
+## [container](container.md)
+
+The recording container: one indexed, compressed file holding a bus's frames beside their decoded values.
+
+- The recording container (0088)
+
 ## [core](core.md)
 
 The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
@@ -91,7 +97,7 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 
 ## [recordings](recordings.md)
 
-Session recordings, the shared writer and reader, the container file, the session clock, reply timing and the one store.
+Session recordings, the shared writer and reader, the session clock, reply timing and the one store.
 
 - Session recording (0017)
 - Session time counts sleep (0033)
@@ -99,7 +105,6 @@ Session recordings, the shared writer and reader, the container file, the sessio
 - Recordings in core (0049)
 - One store (0064)
 - Session-time signal labels (0083)
-- The recording container (0088)
 
 ## [releases](releases.md)
 
