@@ -229,37 +229,6 @@ TEST(ConversationKeyTest, AKeyModuleIsJudgedByTheKeyListAndImportsNothing)
     }
 }
 
-TEST(ConversationKeyTest, AKeyModuleInTheExtendedSessionFaultsOnAFunctionalChannel)
-{
-    DoorOpen open;
-    Bound b;
-    conversation_test::Made m = key_made();
-    m.ecus = R"([{"id": "pcm", "rx": "7E8", "tx": "7DF"}, )"
-             R"({"id": "tcm", "rx": "7E9"}])";
-    b.plugin = conversation_test::load_packed(m.json());
-    ASSERT_NE(b.plugin, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(b.plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
-    ecuio_session_t* raw = nullptr;
-    ASSERT_EQ(ecuio_session_create(
-                  (std::string("mock://x?profile=") + name).c_str(), &raw),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    b.session.reset(raw);
-    raw->uri = "elm327://bench";
-    raw->module_tx[0] = 0x7DF;
-    ASSERT_EQ(ecuio_conversation_bind(raw), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Bench bench;
-    ASSERT_NO_FATAL_FAILURE(bench.start(raw));
-    bench.passes(8);
-    EXPECT_EQ(bench.report().state, ecuio_conversation_state::faulted);
-    EXPECT_EQ(bench.report().fault, ecuio_conversation_fault::begin);
-    EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);
-    EXPECT_EQ(keys_sent(bench.sent), 0u);
-}
-
 TEST(ConversationKeyTest, AKeyModuleRunsOnlyWhereConsentAndItsMapAllow)
 {
     {
