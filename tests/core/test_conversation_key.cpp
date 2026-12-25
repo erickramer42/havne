@@ -1,6 +1,9 @@
 #include "../conversation_session_support.h"
 #include "core_test_support.h"
 
+#include "conversation_registry.h"
+#include "plugin/plugin_loader.h"
+
 #include <gtest/gtest.h>
 
 #include <string>
@@ -304,4 +307,10 @@ TEST(ConversationKeyTest, AKeyModuleRunsOnlyWhereConsentAndItsMapAllow)
                  "plugin talker's module answers no guest ABI this core "
                  "speaks (ecuio_abi() must answer 2)");
     EXPECT_EQ(b.session->talk, nullptr);
+}
+
+TEST(ConversationKeyTest, APartAndALoadedConversationAreNotKeyModulesByDefault)
+{
+    EXPECT_FALSE(ecuio_conversation_part{}.key_module);
+    EXPECT_FALSE(ecuio_plugin_loader::conversation{}.key_module);
 }

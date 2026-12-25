@@ -276,4 +276,22 @@ TEST(WasmCheckTest, OnlyAFunctionExportCountsAsTheNamedExport)
     const bytes fb = function_begin.build();
     EXPECT_FALSE(ecuio_guest_is_key_module(fb.data(), fb.size()));
 }
+
+TEST(WasmCheckTest, ABlobWithNoSectionsToWalkNamesNoExport)
+{
+    EXPECT_FALSE(ecuio_wasm::exports_name(nullptr, 0, "key"));
+    const bytes cut = {0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00};
+    EXPECT_FALSE(ecuio_wasm::exports_name(cut.data(), cut.size(), "key"));
+    const bytes header = {0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00};
+    EXPECT_FALSE(
+        ecuio_wasm::exports_name(header.data(), header.size(), "key"));
+
+    bytes overrun = header;
+    overrun.push_back(7);
+    overrun.push_back(5);
+    EXPECT_FALSE(
+        ecuio_wasm::exports_name(overrun.data(), overrun.size(), "key"))
+        << "a section that claims more than the module holds names nothing";
+    EXPECT_FALSE(ecuio_guest_is_key_module(overrun.data(), overrun.size()));
+}
 } // namespace
