@@ -156,15 +156,6 @@ void on_checks(const ecuio_check_finding_t* findings, uint32_t count,
     }
 }
 
-ecuio_check_options_t set_checks_of(const ecuio_condition_set_t* conditions)
-{
-    ecuio_check_options_t o{};
-    if (conditions != nullptr) {
-        (void)ecuio_condition_set_checks(conditions, &o);
-    }
-    return o;
-}
-
 void end_anomalies(cli::Line& l, bool on, const Stream& stream)
 {
     if (on) {
@@ -184,6 +175,26 @@ void start_anomalies(Output& out, ecuio_session_t* session, Stream* stream,
                         set_rules ? set : none);
     write_line(out, l);
     ecuio_register_checks_callback(session, on_checks, stream);
+}
+
+bool start_judging(Output& out, ecuio_session_t* session, bool anomalies,
+                   ecuio_condition_set_t* conditions, const char* source,
+                   Stream* stream, ShownConditions* shown)
+{
+    ecuio_check_options_t set_checks{};
+    if (conditions != nullptr) {
+        (void)ecuio_condition_set_checks(conditions, &set_checks);
+        if (!attach_conditions(out, session, conditions, source, shown)) {
+            return false;
+        }
+        stream->condition_keys = shown->keys;
+        stream->condition_link_terms = shown->link_terms;
+        ecuio_register_conditions_callback(session, on_conditions, stream);
+    }
+    if (anomalies) {
+        start_anomalies(out, session, stream, shown->check_bound, set_checks);
+    }
+    return true;
 }
 
 void on_values(const ecuio_value_batch_t* batch, void* user)
@@ -421,23 +432,11 @@ int run_stream(const StreamArgs& args)
         return ended(out, kExitConnect);
     }
     ShownConditions shown;
-    const ecuio_check_options_t set_checks = set_checks_of(conditions);
-    if (conditions != nullptr) {
-        if (!attach_conditions(out, session, conditions, conditions_source,
-                               &shown)) {
-            out.flush();
-            ecuio_session_destroy(session);
-            return ended(out, kExitConnect);
-        }
-        conditions = nullptr;
-        stream->condition_keys = shown.keys;
-        stream->condition_link_terms = shown.link_terms;
-        ecuio_register_conditions_callback(session, on_conditions,
-                                           stream.get());
-    }
-    if (args.anomalies) {
-        start_anomalies(out, session, stream.get(), shown.check_bound,
-                        set_checks);
+    if (!start_judging(out, session, args.anomalies, conditions,
+                       conditions_source, stream.get(), &shown)) {
+        out.flush();
+        ecuio_session_destroy(session);
+        return ended(out, kExitConnect);
     }
     pick_for_stream(out, session, args.pick_ranked);
     ecuio_recorder_t* recorder = nullptr;
