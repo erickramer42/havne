@@ -243,6 +243,26 @@ TEST_F(Elm327SessionTest, LinesThatNeverGoQuietEndTheReplyAtItsTotalBound)
         << log;
 }
 
+TEST_F(Elm327SessionTest, PendingRepliesKeepAReplyOpenPastTheTotalBound)
+{
+    const LogDir logs("elm327-pending-long");
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+        const ShortTimeouts timeouts(200, 0);
+        set_knobs([](fake_elm327::knobs& k) {
+            k.pending = true;
+            k.pending_count = 120;
+            k.pending_gap_ms = 20;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(2600));
+    }
+    const std::string log = logs.only_log();
+    EXPECT_EQ(log.find("lines still coming"), std::string::npos) << log;
+}
+
 TEST_F(Elm327SessionTest, ARecoveryResumesAWalkThatTimedOut)
 {
     set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });

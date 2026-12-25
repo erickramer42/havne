@@ -201,6 +201,7 @@ struct ecuio_elm327_transport {
     /* BUFFER FULL came: the next frame dispatched carries
      * ECUIO_FRAME_FLAG_OVERFLOW */
     bool overflow_pending = false;
+    bool pending_reply_seen = false;
 
     ecuio_elm327_transport() = default;
     ecuio_elm327_transport(const ecuio_elm327_transport&) = delete;
@@ -299,8 +300,9 @@ inline bool say_sleep(transport* t, const char* sent, const char* then)
 template <typename OnLine>
 elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
 {
-    const auto began = std::chrono::steady_clock::now();
+    auto began = std::chrono::steady_clock::now();
     auto last = began;
+    t->pending_reply_seen = false;
     for (;;) {
         bool line = false;
         if (take_bytes(t, sent, on_line, &line)) {
@@ -309,6 +311,10 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
         const auto now = std::chrono::steady_clock::now();
         if (line) {
             last = now;
+        }
+        if (t->pending_reply_seen) {
+            t->pending_reply_seen = false;
+            began = now;
         }
         if (t->stop.requested() && !t->leaving) {
             t->prompt_owed = true;

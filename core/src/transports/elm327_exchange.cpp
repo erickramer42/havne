@@ -238,6 +238,7 @@ void deliver(transport* t, uint32_t id, const uint8_t* data, size_t len,
         if (len == 3 && data[0] == ECUIO_NEGATIVE_RESPONSE &&
             data[2] == ECUIO_NRC_RESPONSE_PENDING) {
             seen.pending = true;
+            t->pending_reply_seen = true;
         }
         ecuio_session_dispatch_callbacks(t->session, &frame);
         if (to_engine) {
