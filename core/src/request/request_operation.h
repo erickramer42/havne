@@ -303,9 +303,7 @@ inline void refuse_unsent(ecuio_session_t* s, session_run& o, int64_t now_us)
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
         drop_word(*b, o);
     }
-    end_run(s, o, ECUIO_OPERATION_END_OUTSIDE_PLAN,
-            "a sector the run would write isn't its plan's, or its memory "
-            "map doesn't allow it: nothing was sent",
+    end_run(s, o, ECUIO_OPERATION_END_OUTSIDE_PLAN, flash_unsent_words(o.f),
             now_us);
 }
 
@@ -318,7 +316,7 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         o->stage.load(std::memory_order_acquire) != kStageArmed) {
         return;
     }
-    begin(o->r, *o->p, e->write_max, o->recover);
+    begin(o->r, *o->p, e->write_max, o->recover && !o->bind_answered);
     if (o->recover) {
         flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
                          o->restore ? o->src.bytes.data() : nullptr);

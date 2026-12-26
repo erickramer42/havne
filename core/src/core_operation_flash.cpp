@@ -491,6 +491,8 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
         o.unplaced || (p.writes.overwrite_safe && reflash == nullptr &&
                        !placed && car_vin_of(s).state == vin_state::in);
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
+    o.bind_answered = reflash != nullptr && !placed &&
+                      car_vin_of(s).state == vin_state::in;
     o.before_operation = plan_of(s, j.head);
     const recovery_by by = o.reflash_other ? recovery_by::other
                                            : recovery_choice(o, j.head, images);

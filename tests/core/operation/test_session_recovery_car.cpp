@@ -100,6 +100,7 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
             EXPECT_EQ(b.count(0x31, before), 0u) << "nothing sent";
             continue;
         }
+        b.node.s.flash.boot = false;
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(b.state().sectors, 2u)
             << "every sector, none taken as written";
@@ -107,6 +108,34 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
             << "a flash takes the unread VIN's journal as its recovery";
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
         EXPECT_EQ(journal_file(b, kCarA), "") << "no journal of its own";
+    }
+    Flash listed = f;
+    listed.map.values = R"(["4841564E4553494D2D53572D30303032"])";
+    ecuio_operation::journal_record other = unnamed;
+    for (uint32_t k = 0; k < other.mark.ident_count; ++k) {
+        ecuio_operation::journal_ident& d = other.mark.idents[k];
+        if (d.did == 0xD221 && d.size > 0) {
+            d.value[d.size - 1] = '2';
+        }
+    }
+    for (const bool answers : {true, false}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            reconnect(b, answers ? other : unnamed, 1, {}, answers ? listed : f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        b.node.s.flash.boot = !answers;
+        const CarLink car(b);
+        const size_t before = b.sent.size();
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED)
+            << "the module's own id binds the flash, not the journal's: "
+            << v.words;
+        EXPECT_NE(std::string(v.words).find(answers ? "is none the plan lists"
+                                                    : "didn't answer"),
+                  std::string::npos)
+            << v.words;
+        EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
     }
 }
 

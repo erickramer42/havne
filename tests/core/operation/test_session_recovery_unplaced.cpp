@@ -291,7 +291,7 @@ CASE_ROW(unplaced, the_journal_holds_the_modules_identification, no_fixture)
     EXPECT_EQ(j.head.images.size(), 1u);
 }
 
-CASE_ROW(unplaced, a_flash_held_over_the_unread_vins_journal_is_recovered_by_it,
+CASE_ROW(unplaced, a_flash_over_the_unread_vins_journal_leaves_it_to_recover,
          no_fixture)
 {
     const ecuio_operation::journal_record unnamed = record_after(silent());
@@ -299,8 +299,11 @@ CASE_ROW(unplaced, a_flash_held_over_the_unread_vins_journal_is_recovered_by_it,
     ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 1, silent()));
     ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
     const CarLink car(b);
+    const size_t before = b.sent.size();
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED)
+        << "a bootloader answering no id doesn't bind a flash by the journal";
+    EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();

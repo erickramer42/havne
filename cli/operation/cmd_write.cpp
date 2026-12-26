@@ -288,6 +288,41 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
     return cli::dump_start_is_usage(st) ? kExitUsage : kExitConnect;
 }
 
+bool end_holds(uint32_t end)
+{
+    return end == ECUIO_OPERATION_END_RECOVERY_NEEDED ||
+           end == ECUIO_OPERATION_END_CHECK_FAILED;
+}
+
+ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
+                                       const ecuio_operation_state_t& s,
+                                       const WriteArgs& a, uint32_t channel)
+{
+    ecuio_module_recovery_t r = recovery_of(session, channel);
+    uint32_t pick = 0;
+    ecuio_recovery_candidate_t k;
+    if (a.journal != nullptr &&
+        candidate_named(session, channel, a.journal, &pick) &&
+        candidate_at(session, channel, pick, &k)) {
+        r = k.recovery;
+    }
+    if (end_holds(s.end) && !cli::recovery_holds(r.state)) {
+        r.state = ECUIO_RECOVERY_NEEDED;
+    }
+    return r;
+}
+
+std::string recover_named(const WriteArgs& a, const ecuio_module_recovery_t& r)
+{
+    std::string c = cli::recover_command(r);
+    if (a.journal != nullptr && r.state == ECUIO_RECOVERY_NEEDED &&
+        (r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
+        c += " --journal ";
+        c += a.journal;
+    }
+    return c;
+}
+
 void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
              const ecuio_module_recovery_t& r)
 {
@@ -296,7 +331,7 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s: %s\n", kind,
                      cli::dump_end_word(s.end),
                      s.words[0] != '\0' ? s.words : r.words,
-                     cli::recover_command(r).c_str());
+                     recover_named(a, r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
         std::fprintf(stderr, "havne-cli: %s\n",
                      cli::write_whole_words(s.end, s.checks).c_str());
@@ -313,7 +348,7 @@ int finish_write(Output& out, const ecuio_session_t* session,
                  const ecuio_operation_state_t& s, const WriteArgs& a,
                  uint32_t channel)
 {
-    const ecuio_module_recovery_t r = recovery_of(session, channel);
+    const ecuio_module_recovery_t r = ended_recovery(session, s, a, channel);
     char buf[cli::kWriteLineBytes];
     cli::Line l(buf, sizeof buf);
     cli::write_end_line(l, a.kind, s, r.state);
