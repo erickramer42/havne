@@ -366,3 +366,45 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     EXPECT_GE(sleeps[0].ms, earliest_ms) << events;
     EXPECT_LE(sleeps[0].ms, latest_ms) << events;
 }
+
+TEST(RecorderTest, ARefusedCallCarriesNoOlderCallsWords)
+{
+    const auto stale = [] {
+        ecuio_session_t* none = nullptr;
+        EXPECT_NE(ecuio_session_create("nonsense://nowhere", &none), ECUIO_OK);
+        EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+    };
+    const auto clean = [] {
+        EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
+    };
+    ecuio_recorder_state_t state{};
+    uint32_t len = 0;
+    stale();
+    EXPECT_EQ(ecuio_recorder_note(nullptr, "x"), ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_mark(nullptr, "x"), ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_get_state(nullptr, &state),
+              ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_get_folder(nullptr, nullptr, 0, &len),
+              ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_take_signals(nullptr, nullptr, "x", 1),
+              ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_signal_file(nullptr, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_session_record(nullptr, nullptr), ECUIO_ERR_NULL_ARGUMENT);
+    clean();
+    stale();
+    EXPECT_EQ(ecuio_recorder_close(nullptr, nullptr), ECUIO_OK);
+    clean();
+}
