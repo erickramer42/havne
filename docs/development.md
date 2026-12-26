@@ -163,6 +163,8 @@ binaries through environment variables ctest sets (`HAVNE_TEST_SOURCE_DIR`,
 (the compiler cache would reuse the object in another tree); a binary run by
 hand needs them exported and aborts naming the missing one.
 
+**Translations.** Shown strings go through `qsTr` or `tr`; a language is one more `app/translations/havne_<language>.ts` in `qt_add_translations` (`app/CMakeLists.txt`), refreshed by the target `update_translations`.
+
 **QML tests** (`test_qml`) load the app's module against a real bridge. Each
 `tests/qml/tst_*.qml` is one case, `QmlTest.<name>`, in a process of its own
 (a theme over several files derives from a `<Name>Kit.qml`). ctest runs them

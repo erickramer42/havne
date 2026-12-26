@@ -8,12 +8,14 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickStyle>
 #include <QSettings>
 #include <QStringList>
 #include <QStyleHints>
+#include <QTranslator>
 #include <QWindow>
 
 #include <memory>
@@ -148,6 +150,12 @@ int main(int argc, char *argv[])
     app.setOrganizationName("Havne");
     app.setApplicationName("Havne");
     app.setApplicationVersion(QStringLiteral(ECUIO_VERSION_STRING));
+
+    QTranslator translator;
+    if (translator.load(QLocale(), QStringLiteral("havne"), QStringLiteral("_"),
+                        QStringLiteral(":/i18n"))) {
+        QCoreApplication::installTranslator(&translator);
+    }
 
     // Dark, the default look, for the first frame: a dark title bar on
     // Windows and Android's system bars drawn for a dark app, not over a

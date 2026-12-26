@@ -1,0 +1,3 @@
+### Added
+
+- The app's strings are collected for translation (`app/translations/havne_en.ts`) and the app loads a compiled translation for the system language when one exists; none ships yet, so the text is unchanged.

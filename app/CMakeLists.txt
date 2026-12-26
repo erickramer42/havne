@@ -10,7 +10,7 @@
 
 # 6.12 is the version CI and local builds use (macOS needs it), and
 # REQUIRES sets every Qt policy up to it to NEW, QTP0004 among them.
-find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network LinguistTools)
 
 qt_standard_project_setup(REQUIRES 6.12)
 
@@ -369,6 +369,11 @@ target_link_libraries(havne PRIVATE
     app_uiplugin
 )
 app_enable_warnings(havne)
+qt_add_translations(havne
+    SOURCE_TARGETS app_ui app_bridge
+    TS_FILES translations/havne_en.ts
+    RESOURCE_PREFIX /i18n
+    NO_GENERATE_PLURALS_TS_FILE)
 if(HAVNE_APP_GRAB)
     target_sources(havne PRIVATE platform/screengrab.cpp)
     target_link_libraries(havne PRIVATE Qt6::Quick)
