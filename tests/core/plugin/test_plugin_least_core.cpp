@@ -242,6 +242,12 @@ TEST(PluginWrapTest, EachRowsInputNeedsItsCore)
         const row rows[] = {
             {"a package", one_file(kPcm, data(oil)), "0.5.0"},
             {"a gauge", one_file(kPcm, data(kGauged)), "0.7.2"},
+            {"a description",
+             one_file(kPcm,
+                      data(R"({"key": "oil", "name": "Oil", "ecu": "pcm", )"
+                           R"("read": {"service": "22", "number": "F40D"}, )"
+                           R"("field": {"byte": 0}, "description": "Oil"})")),
+             "0.9.3"},
             {"a file extending obd2 that replaces nothing",
              one_file(kPcm, data(oil, extends)), "0.5.0"},
             {"a base def replaced by name",

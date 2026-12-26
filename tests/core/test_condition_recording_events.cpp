@@ -216,6 +216,7 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
     engine_speed(r.session.s, 2000000, 3100);
     engine_speed(r.session.s, 3000000, 1000);
     engine_speed(r.session.s, 4000000, 3200);
+    engine_speed(r.session.s, 5000000, 1800);
     r.close();
     std::vector<ecuio_condition_event_t> given;
     for (const ecuio_condition_event_t& e : r.events.all) {
@@ -223,7 +224,7 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
             given.push_back(e);
         }
     }
-    ASSERT_EQ(given.size(), 4u);
+    ASSERT_EQ(given.size(), 5u);
     const std::string folder = r.folder.generic_u8string();
     ecuio_condition_set_t* set = nullptr;
     ASSERT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
@@ -237,10 +238,10 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
                                        keep_event, &got, &sum),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(sum.rows, 3u) << "the frames recorded: 2 s, 3 s and 4 s";
+    EXPECT_EQ(sum.rows, 4u) << "the frames recorded: 2 s to 5 s";
     EXPECT_EQ(sum.torn_rows, 0u);
-    ASSERT_EQ(got.size(), 6u);
-    EXPECT_EQ(sum.events, 6u);
+    ASSERT_EQ(got.size(), 7u);
+    EXPECT_EQ(sum.events, 7u);
     EXPECT_EQ(sum.fired, 3u) << "high at 2 s and 4 s, low at 3 s";
     EXPECT_EQ(got[0].timestamp_us, 2000000u);
     EXPECT_EQ(got[0].condition, 0u);
@@ -266,7 +267,8 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
                                        ecuio_obd2_signal_set(), nullptr,
                                        nullptr, nullptr, &counted),
               ECUIO_OK);
-    EXPECT_EQ(counted.events, 6u);
+    EXPECT_EQ(counted.events, 7u);
+    EXPECT_EQ(counted.fired, 3u);
     int calls = 0;
     ecuio_recording_evaluation_t stopped{};
     EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
@@ -290,5 +292,16 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
                                        ecuio_obd2_signal_set(), nullptr,
                                        nullptr, nullptr, nullptr),
               ECUIO_ERR_LOAD_FAILED);
+    ASSERT_STRNE(ecuio_last_error_detail(), "");
+    ecuio_signal_def_t bad = ecuio_obd2_signal_set()->defs[0];
+    bad.reserved0 = 1;
+    ecuio_signal_set_t refused = *ecuio_obd2_signal_set();
+    refused.defs = &bad;
+    refused.count = 1;
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set, &refused, nullptr,
+                                       nullptr, nullptr, nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(), "")
+        << "no earlier call's words on the refusal";
     ecuio_condition_set_free(set);
 }

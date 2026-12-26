@@ -230,9 +230,18 @@ TEST(SignalFileTest, ADescriptionIsReadFlaggedAndBounded)
     EXPECT_STREQ(ecuio_signal_file_description(nullptr, d), "");
     EXPECT_STREQ(ecuio_signal_file_description(f.get(), nullptr), "");
 
-    EXPECT_NE(refusal(described(R"(,"description":")" + longest + R"(x")")), "");
+    const auto shortest = load(described(R"(,"description":"x")"));
+    ASSERT_NE(shortest, nullptr) << ecuio_last_error_detail();
+    EXPECT_STREQ(ecuio_signal_file_description(
+                     shortest.get(), ecuio_signal_file_find(shortest.get(), "a")),
+                 "x");
+
+    EXPECT_NE(refusal(described(R"(,"description":")" + longest + R"(x")"))
+                  .find("description"),
+              std::string::npos);
     EXPECT_NE(refusal(described(R"(,"description":"")")), "");
-    EXPECT_NE(refusal(described(R"(,"description":"=1+1")")), "")
+    EXPECT_NE(refusal(described(R"(,"description":"=1+1")")).find("description"),
+              std::string::npos)
         << "a formula";
     EXPECT_NE(refusal(described(R"(,"description":7)")), "");
 }
