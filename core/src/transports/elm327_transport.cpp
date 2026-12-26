@@ -111,6 +111,7 @@ void close_port(transport* t)
     }
     t->configured = false;
     t->rx_len = t->rx_pos = 0;
+    (void)isotp_end_all(t->isotp);
 }
 
 /* Opens the port if it's closed and runs the setup's contract commands:

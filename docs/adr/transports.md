@@ -150,6 +150,10 @@ hundred lines).
 
 **Status:** Accepted. Amends ADR-0032 sections 2 and 3.
 
+**Note (2026-12-25):** the receiver now keeps one slot per channel (`ECUIO_ISOTP_SLOTS`, 32), and a request
+longer than a frame goes as First and Consecutive Frames (`socketcan_send.h`, up to 4,095 bytes); the
+"eight" and "fits a Single Frame" lines below are this ADR's first form.
+
 **Context:** A SocketCAN interface is a bare controller: nothing answers a First Frame unless core does.
 ISO 15765-4 sets N_As and N_Ar 25 ms, N_Bs 75 ms, N_Cr 150 ms; Flow Control (ClearToSend, BS 0, STmin 0)
 within 25 ms of a First Frame; DLC 8; and a tester must stop disturbing the bus after an error on its first
@@ -292,7 +296,8 @@ ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
   address at create); a listening session gets PASS filters and listen-only mode. The adapter frames writes.
 - A request is one write `10 LEN ID4 bytes` (`11` past 255); replies are `08` frames with the PCI, reassembled
   by `isotp.h` as for SocketCAN. One request is out at a time; link health is ELM327's. Left out: frame `06`
-  and adapter timestamps, the start probe, hardware reassembly, BLE, the app.
+  and adapter timestamps, the start probe, hardware reassembly, BLE, the app. **Note (2026-12-25):** the start
+  probe and `bt:`/`ble:` streams have since been built, as docs/addresses.md says.
 
 **Bench checks (the owner's go):** `22 01 01`, `24 02 05 01`, `06`'s two uses, Flow Control from the FLOW
 filter, the filter count, the entry from ELM327 and from DVI, Wi-Fi, BLE, USB, Known Issue #42.

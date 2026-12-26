@@ -46,6 +46,27 @@ constexpr uint32_t kSpeedMin = 100;
 constexpr uint32_t kSpeedMax = 100000;
 constexpr uint32_t kSpeedDefault = 1000;
 
+constexpr uint64_t kSpanMax = uint64_t{10} * 366 * 24 * 3600 * 1000000;
+
+uint64_t sat_add(uint64_t a, uint64_t b)
+{
+    return a > UINT64_MAX - b ? UINT64_MAX : a + b;
+}
+
+uint64_t wall_us(uint64_t session_us, uint32_t speed_milli)
+{
+    constexpr uint64_t kCap = uint64_t{1} << 53;
+    static_assert(kSpanMax * (1000 / kSpeedMin) < kCap,
+                  "the slowest play of the longest span fits the cap");
+    static_assert(kCap < INT64_MAX / 1000,
+                  "the cap fits steady_clock's nanoseconds");
+    const uint64_t whole = session_us / speed_milli;
+    if (whole >= kCap / 1000) {
+        return kCap;
+    }
+    return whole * 1000 + session_us % speed_milli * 1000 / speed_milli;
+}
+
 /* What the source recording's header says of its frames' flags
  * (ADR-0049), so a recording of this replay says the same:
  * the line in the events.log beside a frames.csv, read up to the
@@ -157,7 +178,14 @@ ecuio_status_t check_file(const native_path& path, std::vector<char>& buf,
             if (p.frames == 0) {
                 p.skip = n - 1;
             } else {
-                span += step_us(prev, cur);
+                span = sat_add(span, step_us(prev, cur));
+                if (span > kSpanMax) {
+                    ecuio_detail_set("frames.csv line %llu: the recording's "
+                                     "time runs past ten years",
+                                     static_cast<unsigned long long>(line_no));
+                    std::fclose(f);
+                    return ECUIO_ERR_LOAD_FAILED;
+                }
             }
             prev = cur;
             ++p.frames;
@@ -316,54 +344,64 @@ void replay_worker(ecuio_replay_transport* t)
                 continue; /* before the stretch: read, never sent */
             }
             if (!first) {
-                pass_us += step_us(prev, cur);
+                pass_us = sat_add(pass_us, step_us(prev, cur));
             }
             first = false;
             prev = cur;
             s->replay_frames_read.fetch_add(1, std::memory_order_relaxed);
+            bool drop = false;
             if (t->faults.any) {
                 const replay_fault_verdict v =
                     replay_fault_draw(t->faults, draws, frame->data_length);
                 if (v.stall_ms != 0) {
-                    stalled_us += static_cast<uint64_t>(v.stall_ms) * 1000;
+                    stalled_us = sat_add(
+                        stalled_us, static_cast<uint64_t>(v.stall_ms) * 1000);
                     s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (v.drop) {
                     (v.overflow ? s->replay_overflowed : s->replay_dropped)
                         .fetch_add(1, std::memory_order_relaxed);
                     overflow_pending = overflow_pending || v.overflow;
-                    continue;
-                }
-                if (v.corrupt) {
-                    frame->data[v.corrupt_bit / 8] ^=
-                        static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
-                    s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.truncate) {
-                    std::memset(frame->data + v.truncate_to, 0,
-                                frame->data_length - v.truncate_to);
-                    frame->data_length = v.truncate_to;
-                    s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (overflow_pending) {
-                    frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-                    overflow_pending = false;
+                    drop = true;
+                } else {
+                    if (v.corrupt) {
+                        frame->data[v.corrupt_bit / 8] ^=
+                            static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
+                        s->replay_corrupted.fetch_add(
+                            1, std::memory_order_relaxed);
+                    }
+                    if (v.truncate) {
+                        std::memset(frame->data + v.truncate_to, 0,
+                                    frame->data_length - v.truncate_to);
+                        frame->data_length = v.truncate_to;
+                        s->replay_truncated.fetch_add(
+                            1, std::memory_order_relaxed);
+                    }
+                    if (overflow_pending) {
+                        frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
+                        overflow_pending = false;
+                    }
                 }
             }
-            const uint64_t now_us = base_us + pass_us + stalled_us;
+            const uint64_t now_us =
+                sat_add(sat_add(base_us, pass_us), stalled_us);
             frame->timestamp_us = now_us;
+            // trap: a dropped frame waits and reads stop here too, or loop=1 with drop:100 spins and close hangs
             {
                 std::unique_lock<std::mutex> lock(t->mutex);
                 if (t->speed_milli != 0) {
-                    const auto due =
-                        start + std::chrono::microseconds(now_us * 1000 /
-                                                          t->speed_milli);
+                    const auto due = start + std::chrono::microseconds(
+                                                 static_cast<int64_t>(wall_us(
+                                                     now_us, t->speed_milli)));
                     t->wake.wait_until(lock, due, [t] { return t->stop; });
                 }
                 if (t->stop) {
                     std::fclose(f);
                     return;
                 }
+            }
+            if (drop) {
+                continue;
             }
             ecuio_session_dispatch_callbacks(t->session, frame);
         }
@@ -376,7 +414,7 @@ void replay_worker(ecuio_replay_transport* t)
         if (!t->loop) {
             return; /* the end of the file: the session stays open, silent */
         }
-        base_us += pass_us;
+        base_us = sat_add(base_us, pass_us);
     }
 }
 

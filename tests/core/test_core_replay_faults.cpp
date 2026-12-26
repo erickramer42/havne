@@ -2,6 +2,8 @@
 #include "core_test_support.h"
 #include "../test_paths.h"
 
+#include <future>
+
 using namespace core_test;
 
 namespace {
@@ -28,6 +30,38 @@ TEST(CoreTest, ReplayFaultsStallThePace)
     EXPECT_EQ(capture.frames[2].timestamp_us, 3u * 150000u + 20000u);
     ecuio_session_close(session);
     ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, ReplayLoopDroppingEveryFrameStillCloses)
+{
+    TempRecording rec(paced_rows(3, 10000));
+    ReplayCapture capture;
+    ecuio_session_t* session =
+        start_replay(rec.uri("?loop=1&faults=drop:100"), &capture);
+    ASSERT_NE(session, nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    auto closed = std::async(std::launch::async,
+                             [session] { ecuio_session_close(session); });
+    ASSERT_EQ(closed.wait_for(std::chrono::seconds(5)),
+              std::future_status::ready);
+    EXPECT_EQ(capture.count(), 0u);
+    ecuio_replay_faults_t counts{};
+    ASSERT_EQ(ecuio_session_get_replay_faults(session, &counts), ECUIO_OK);
+    EXPECT_LT(counts.dropped, 40u) << "dropped frames keep their pace";
+    ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, ReplayRefusesATimeRunningPastTenYears)
+{
+    TempRecording rec(std::string(kFramesHeader) +
+                      "0,0,0x7E8,0x0,01\n"
+                      "1,9300000000000000,0x7E8,0x0,02\n");
+    ecuio_session_t* session = nullptr;
+    EXPECT_EQ(ecuio_session_create(rec.uri().c_str(), &session),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(session, nullptr);
+    EXPECT_NE(std::strstr(ecuio_last_error_detail(), "line 3"), nullptr)
+        << ecuio_last_error_detail();
 }
 
 TEST(CoreTest, ReplayJudgesItsPathAndQuery)
