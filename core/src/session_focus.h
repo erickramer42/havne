@@ -51,6 +51,11 @@ public:
     void watch(const ecuio_focus_scope& scope, std::vector<uint8_t>& watched)
         ECUIO_EXCLUDES(m_);
     uint32_t generation() const { return generation_.load(); }
+    uint32_t asks() const { return asks_.load(std::memory_order_relaxed); }
+    uint64_t min_sweep_us() const
+    {
+        return uint64_t{min_sweep_now_.load(std::memory_order_relaxed)} * 1000;
+    }
     bool watching() const ECUIO_EXCLUDES(m_);
 
     void table_moved(const ecuio_focus_scope& scope,
@@ -97,6 +102,8 @@ private:
     uint8_t module_order_[ECUIO_MAX_CHANNELS] ECUIO_GUARDED_BY(m_) = {};
     uint32_t module_count_ ECUIO_GUARDED_BY(m_) = 0;
     std::atomic<uint32_t> generation_{0};
+    std::atomic<uint32_t> asks_{0};
+    std::atomic<uint32_t> min_sweep_now_{0};
 };
 
 #endif

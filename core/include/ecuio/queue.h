@@ -68,6 +68,7 @@ typedef struct ecuio_queue ecuio_queue_t;
                                      (conditions.h), read with
                                      ecuio_queue_read_conditions; an entry
                                      is an event */
+#define ECUIO_QUEUE_CHECKS 4u
 
 /* Capacity: 1 to these, in entries. A frame entry holds a whole
  * ecuio_frame_t (4120 bytes), so a frames queue at its ceiling holds
@@ -75,6 +76,7 @@ typedef struct ecuio_queue ecuio_queue_t;
 #define ECUIO_QUEUE_MAX_FRAMES 4096u
 #define ECUIO_QUEUE_MAX_VALUES 65536u
 #define ECUIO_QUEUE_MAX_CONDITIONS 65536u
+#define ECUIO_QUEUE_MAX_CHECKS     65536u
 
 /* Queues one session takes */
 #define ECUIO_QUEUE_MAX_PER_SESSION 4u
@@ -154,6 +156,11 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
                                            uint32_t capacity, uint32_t* count,
                                            uint64_t* dropped,
                                            uint32_t timeout_ms);
+
+ecuio_status_t ecuio_queue_read_checks(ecuio_queue_t* queue,
+                                       ecuio_check_finding_t* out,
+                                       uint32_t capacity, uint32_t* count,
+                                       uint64_t* dropped, uint32_t timeout_ms);
 
 /* Detaches the queue from its session if it's still attached, ends any
  * read under way (it returns what it took, or ECUIO_ERR_SESSION_CLOSED),
