@@ -8,6 +8,51 @@ static void no_conditions(const ecuio_condition_event_t* events, uint32_t count,
     (void)user_data;
 }
 
+static void no_findings(const ecuio_check_finding_t* findings, uint32_t count,
+                        void* user_data)
+{
+    (void)findings;
+    (void)count;
+    (void)user_data;
+}
+
+static int c_abi_session_checks(ecuio_session_t* session)
+{
+    ecuio_check_options_t options;
+    ecuio_check_summary_t summary;
+    ecuio_check_finding_t finding;
+    ecuio_queue_t* queue = NULL;
+    uint32_t count = 99u;
+    uint64_t dropped = 99u;
+    int ok = 0;
+    memset(&options, 0, sizeof options);
+    ok =
+        ecuio_queue_open(session, ECUIO_QUEUE_CHECKS, 4u, &queue) == ECUIO_OK &&
+        ecuio_register_checks_callback(session, no_findings, NULL) ==
+            ECUIO_OK &&
+        ecuio_session_set_checks(session, &options) == ECUIO_OK &&
+        ecuio_session_get_check_summary(session, &summary) == ECUIO_OK &&
+        summary.frames == 0u &&
+        ecuio_queue_read_checks(queue, &finding, 1u, &count, &dropped, 0u) ==
+            ECUIO_OK &&
+        count == 0u && dropped == 0u &&
+        ecuio_session_set_checks(session, NULL) == ECUIO_OK &&
+        ecuio_unregister_checks_callback(session, no_findings, NULL) ==
+            ECUIO_OK &&
+        ecuio_session_set_checks(NULL, &options) == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_register_checks_callback(NULL, no_findings, NULL) ==
+            ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_session_get_check_summary(NULL, &summary) ==
+            ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_queue_read_checks(NULL, &finding, 1u, &count, &dropped, 0u) ==
+            ECUIO_ERR_NULL_ARGUMENT &&
+        ECUIO_CHECK_SESSION_IDS == 512u && ECUIO_CHECK_FINDING_OPEN == 0x4u &&
+        ECUIO_CHECK_IDS_FULL == 0x8u && ECUIO_CONDITION_IDS_FULL == 0x20u &&
+        ECUIO_CHECK_INSTANT_US == 1000000u;
+    ecuio_queue_close(queue);
+    return ok;
+}
+
 int c_abi_conditions(void)
 {
     static const char kConditions[] =
@@ -73,7 +118,8 @@ int c_abi_conditions(void)
         ecuio_condition_event_t event;
         uint32_t count = 99u;
         uint64_t dropped = 99u;
-        ok = ecuio_session_create("mock://c?profile=obd2", &session) == ECUIO_OK &&
+        ok = ecuio_session_create("mock://c?profile=obd2", &session) ==
+                 ECUIO_OK &&
              ecuio_queue_open(session, ECUIO_QUEUE_CONDITIONS, 4u, &queue) ==
                  ECUIO_OK &&
              ecuio_register_conditions_callback(session, no_conditions, NULL) ==
@@ -98,7 +144,8 @@ int c_abi_conditions(void)
              ecuio_session_get_condition_states(NULL, &state, 1u, &count) ==
                  ECUIO_ERR_NULL_ARGUMENT &&
              ecuio_queue_read_conditions(NULL, &event, 1u, &count, &dropped,
-                                         0u) == ECUIO_ERR_NULL_ARGUMENT;
+                                         0u) == ECUIO_ERR_NULL_ARGUMENT &&
+             c_abi_session_checks(session);
         ecuio_queue_close(queue);
         ecuio_session_destroy(session);
     }

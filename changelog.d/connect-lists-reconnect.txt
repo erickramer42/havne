@@ -1,0 +1,2 @@
+### Added
+- Dash and Settings group the connect lists, recent first with the rest under "Other devices"; a Windows Bluetooth COM port is named by its device; and a setting "Connect to the last adapter when Havne opens" (off by default, offered once on Dash) reconnects once at start.

@@ -88,8 +88,8 @@ values (ADR-0001 rule 2). A recording must keep what was decoded and the chart m
   convert on read, and a change of `unitSystem` redraws list, gauges and chart at once. Dashboard scales and
   zones are written once in decoded units and shown through `Bridge.displayValue` and `Bridge.displayUnit`; the
   speedometer's end picks a round number per system (260 km/h, 160 mph); a change of units clears held peaks.
-- Recordings keep the decoded value and unit. The choice is a preference in QML `Settings` (category `ui`);
-  the app defaults to imperial, the bridge to metric, and the bridge ignores any other value.
+- Recordings keep the decoded value and unit. A preference in QML `Settings` (`ui`): the app defaults to imperial,
+  the bridge to metric, ignoring any other. A key flipped to the other system (Live: right-click) is `ui/flippedUnits`.
 
 **Why:** One place holds the factors. Refused: converting in QML (a second display path); a per-def imperial unit
 field (every set would fill it); converting at decode time (recordings follow the screen, the chart mixes units).

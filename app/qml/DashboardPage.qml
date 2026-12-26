@@ -524,6 +524,8 @@ Page {
     property var connectProfileWords: ({})
     property string connectTapped: ""
     readonly property bool connectShown: form === "phone" && !Bridge.connected && !editing
+    property bool reconnectOffer: false
+    signal reconnectAnswered(bool yes)
     signal connectToUri(string uri)
     signal otherAddressRequested()
     signal logRequested()
@@ -627,6 +629,51 @@ Page {
                 text: qsTr("Undo")
                 Accessible.name: history.canUndo ? qsTr("Undo: %1").arg(history.undoWords) : qsTr("Undo")
                 onClicked: history.undo()
+            }
+        }
+    }
+
+    Rectangle {
+        id: reconnectOffer
+        objectName: "dashReconnectOffer"
+        z: 2
+        x: (root.width - width) / 2
+        anchors.bottom: swipe.bottom
+        anchors.bottomMargin: undoOverlay.visible ? undoOverlay.height + 8 : 0
+        width: Math.max(0, root.width - 2 * root.margin)
+        height: offerRow.implicitHeight + 16
+        visible: root.reconnectOffer && Bridge.connected && !drive.driving && !root.editing
+        color: Theme.surface
+        border.width: 1
+        border.color: Theme.hairline
+        radius: Theme.radiusCard
+        RowLayout {
+            id: offerRow
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
+                      leftMargin: 8; rightMargin: 8 }
+            spacing: 10
+            Label {
+                textFormat: Text.PlainText
+                objectName: "dashReconnectOfferText"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Theme.text
+                font.pixelSize: Theme.fontGlance
+                text: qsTr("Connect to this adapter when Havne opens?")
+            }
+            ThemedButton {
+                objectName: "dashReconnectOfferNo"
+                compact: true
+                flat: true
+                text: qsTr("Not now")
+                onClicked: root.reconnectAnswered(false)
+            }
+            ThemedButton {
+                objectName: "dashReconnectOfferYes"
+                compact: true
+                highlighted: true
+                text: qsTr("Yes")
+                onClicked: root.reconnectAnswered(true)
             }
         }
     }

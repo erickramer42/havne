@@ -269,3 +269,52 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
             model.data(row1, SignalListModel::ValueRole).toDouble(), 5.0);
     }
 }
+TEST(BridgeTest, AFlippedRowShowsTheOtherUnitSystemAndTheKeysOutliveASet)
+{
+    SignalListModel model;
+    ecuio_signal_def_t defs[2];
+    ecuio_signal_set_t set;
+    buildTestSignalSet(defs, set);
+    strncpy(defs[1].unit, "km/h", sizeof(defs[1].unit) - 1);
+    model.setSignalSet(&set);
+    model.updateValues({{uint16_t(2001), 100.0}, {uint16_t(1001), 3000.0}}, 1);
+    const QModelIndex temp = model.index(1, 0);
+    const QModelIndex rpm = model.index(0, 0);
+    const QString key = model.data(temp, SignalListModel::KeyRole).toString();
+    ASSERT_FALSE(key.isEmpty());
+
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
+              QStringLiteral("km/h"));
+    int flips = 0;
+    QObject::connect(&model, &SignalListModel::flippedKeysChanged,
+                     [&flips]() { ++flips; });
+    model.toggleUnitFlip(1);
+    EXPECT_EQ(flips, 1);
+    EXPECT_TRUE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
+              QStringLiteral("mph"));
+    EXPECT_NEAR(model.data(temp, SignalListModel::ValueRole).toDouble(),
+                62.1371192237334, 1e-9);
+    EXPECT_EQ(model.flippedKeys(), QStringList{key});
+    EXPECT_EQ(model.data(rpm, SignalListModel::UnitRole).toString(),
+              QStringLiteral("RPM"))
+        << "the other row keeps the app's system";
+    EXPECT_FALSE(model.data(rpm, SignalListModel::UnitFlippedRole).toBool());
+
+    model.setUnitSystem(ECUIO_UNITS_IMPERIAL);
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
+              QStringLiteral("km/h"))
+        << "a flip under imperial is metric";
+    EXPECT_TRUE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
+
+    model.setSignalSet(&set);
+    EXPECT_EQ(model.flippedKeys(), QStringList{key}) << "the keys outlive a set";
+    model.setFlippedKeys({key});
+    EXPECT_EQ(flips, 1) << "the same keys change nothing";
+    model.toggleUnitFlip(1);
+    EXPECT_EQ(flips, 2);
+    EXPECT_TRUE(model.flippedKeys().isEmpty());
+    EXPECT_FALSE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
+    model.toggleUnitFlip(9);
+    EXPECT_EQ(flips, 2) << "no such row";
+}

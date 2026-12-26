@@ -1,0 +1,3 @@
+### Added
+
+- A recording exports as Vector's ASCII trace (`.asc`): `havne-cli export <recording> <out> --format asc` writes its classic CAN frames, scrubbed like the pcapng export; CAN FD and error frames are counted as left out. MDF4 and BLF are not written yet.

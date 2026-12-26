@@ -43,6 +43,31 @@
     "reason": "c is find_plan's channel, below module_rx.size(), and every transport's module table is ECUIO_MAX_CHANNELS wide, so c == ECUIO_MAX_CHANNELS never reaches it"
   },
   {
+    "file": "core/src/core_recovery.cpp",
+    "line": "uint32_t rx = 0;",
+    "mutant": "uint32_t rx = 1;",
+    "reason": "struct placing's rx default is never read: placings_under_lock is the only code that makes a placing, and it sets every member, rx from s->module_rx[c], so no input reaches the default"
+  },
+  {
+    "file": "core/src/core_recovery.cpp",
+    "line": "uint32_t latest = 0;",
+    "mutant": "uint32_t latest = 1;",
+    "reason": "struct placing's latest default is never read: placings_under_lock is the only code that makes a placing, and it sets every member, latest from the slot's claimed or past-floor recoveries, so no input reaches the default"
+  },
+  {
+    "file": "core/src/core_recovery.cpp",
+    "line": "return false;",
+    "anchor": "placings_under_lock",
+    "mutant": "return true;",
+    "reason": "car_vin_held writes the car's VIN only when it returns in, so past this return car stays empty, journal_key of an empty VIN is empty, and journal_place returns kept for every placing without touching a file"
+  },
+  {
+    "file": "core/src/core_recovery.cpp",
+    "line": "for (size_t c = 0; c < ECUIO_MAX_CHANNELS && c < s->module_rx.size(); ++c) {",
+    "mutant": "for (size_t c = 0; c <= ECUIO_MAX_CHANNELS && c < s->module_rx.size(); ++c) {",
+    "reason": "module_rx comes from a transport's module table, and every one is ECUIO_MAX_CHANNELS wide, so c < module_rx.size() already stops the loop before c reaches ECUIO_MAX_CHANNELS"
+  },
+  {
     "file": "core/src/conversation_bind.h",
     "line": "int32_t key_module_session = 0;",
     "mutant": "int32_t key_module_session = 1;",

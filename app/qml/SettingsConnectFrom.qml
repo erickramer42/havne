@@ -57,7 +57,8 @@ Item {
     }
     readonly property var connectUris: connectRows(recentUris, vehicleUri)
     readonly property var connectAdapters: host.devices.map(d => ({
-            uri: d.base, title: d.title, kind: d.kind, other: d.other === true
+            uri: d.base, title: d.title, kind: d.kind, other: d.other === true,
+            likely: d.likely, rssi: d.rssi
         }))
     readonly property var together: host.picksPart.together
     function vehicleProfileAt(uri) {

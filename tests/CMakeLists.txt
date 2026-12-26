@@ -73,13 +73,14 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/recording/test_recording_frames.cpp core/test_candump_import.cpp core/test_export.cpp
     core/test_export_csv.cpp core/test_export_folder.cpp core/test_export_range.cpp
     core/test_export_frames.cpp core/test_export_cancel.cpp core/test_scrub_mask.cpp
-    core/test_export_mask.cpp core/test_export_vin_messages.cpp
+    core/test_export_mask.cpp core/test_export_vin_messages.cpp core/test_export_asc.cpp
     core/recording/test_recording_keys.cpp
     core/test_sha256.cpp core/test_queue.cpp core/test_health.cpp core/test_health_recording.cpp
     core/test_health_baseline.cpp core/test_csv_import.cpp core/test_csv_import_recording.cpp
     core/signal/test_frames_read.cpp core/test_csv_guess.cpp core/test_csv_guess_rows.cpp
     core/test_csv_guess_call.cpp core/recording/test_recording_aids.cpp
     core/test_condition_session.cpp core/test_condition_session_link.cpp
+    core/test_condition_check.cpp core/recording/test_frame_check.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
     core/recording/test_recorder_modules.cpp
     core/recording/test_recorder_sessions.cpp
@@ -300,11 +301,12 @@ gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_vcan core/transports/test_vcan_socketcan.cpp
                    core/transports/test_vcan_requests.cpp core/transports/test_vcan_requests_focus.cpp
-                   core/transports/test_vcan_requests_close.cpp
+                   core/transports/test_vcan_requests_close.cpp core/transports/test_vcan_probe.cpp
                    core/transports/test_vcan_requests_simbus.cpp core/transports/test_vcan_isotp.cpp
                    core/transports/test_vcan_talk.cpp core/transports/test_vcan_turns.cpp core/transports/test_vcan_car.cpp
                    core/transports/test_vcan_conversation.cpp core/transports/test_vcan_gateway.cpp
-                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp)
+                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp
+                   core/transports/test_vcan_checks.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
@@ -567,6 +569,9 @@ if(TARGET havne-cli)
         app_py_add_test(NAME CliReplayTest.AnAbsentFieldIsNamed cli_absent.py
             $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliReplayTest.ABadArgumentIsRefusedWithItsWords cli_arg_refusals.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 120)
         set(_cli_together ${CMAKE_CURRENT_SOURCE_DIR}/cli_together.py)
         set(_cli_merge ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge)
         app_py_add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
@@ -837,6 +842,10 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-anomalies-unbound.jsonl
+            --ignore t_us
+            -- $<TARGET_FILE:havne-cli> stream mock://x
+               --conditions ${_cli_conditions}/unbound-checks.json --anomalies --count 1)
         foreach(_pack knock-retard lean-under-boost oil-pressure)
             app_cli_golden(ConditionsCheckReadsAFile
                 conditions-example-${_pack}.jsonl

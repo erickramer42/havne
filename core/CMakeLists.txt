@@ -107,6 +107,8 @@ add_library(ecuio-core STATIC
     src/recording/recording_keys.cpp
     src/condition_file.cpp
     src/condition_eval.cpp
+    src/core_checks.cpp
+    src/live_check.cpp
     src/plugin/plugin.cpp
     src/plugin/plugin_manifest.cpp
     src/plugin/plugin_operation_closing.cpp

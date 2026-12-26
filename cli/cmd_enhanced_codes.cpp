@@ -1,6 +1,7 @@
 #include "enhanced_codes_line.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "session_lines.h"
 #include "common.h"
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <functional>
 #include <thread>
 #include <vector>
 
@@ -19,20 +19,9 @@ namespace {
 
 using clock = std::chrono::steady_clock;
 
-constexpr uint64_t kMaxTimeoutS = 3600;
+constexpr auto kPollEvery = std::chrono::milliseconds(20);
 // trap: a module still reading (it answered pending, or its own timeout hasn't ended) gets up to this much past --timeout (the engine settles it), else the next write goes out mid-wait
 constexpr auto kReadingGrace = std::chrono::seconds(60);
-
-bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
-{
-    while (!done()) {
-        if (g_interrupted.load() || clock::now() >= deadline) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    return true;
-}
 
 uint32_t module_rx(const ecuio_session_t* session, uint32_t c)
 {
@@ -59,7 +48,7 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c, uint32_t rx,
     ecuio_channel_diagnostics_t standard;
     std::memset(&standard, 0, sizeof standard);
     bool have_standard = false;
-    wait_for(standard_by, [&] {
+    wait_until(standard_by, kPollEvery, [&] {
         if (ecuio_session_get_channel_diagnostics(session, c, &standard) !=
             ECUIO_OK) {
             return true;
@@ -93,7 +82,7 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c, uint32_t rx,
             (now >= deadline && !reading)) {
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(kPollEvery);
     }
     if (!done) {
         ++t.not_reached;
@@ -139,8 +128,7 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
         }
     }
     if (channels.empty() && count > 0) {
-        std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
-                     static_cast<unsigned>(args.ecu));
+        say_no_module(args.ecu);
         ecuio_session_destroy(session);
         return ended(out, kExitUsage);
     }
@@ -204,47 +192,28 @@ int cmd_enhanced_codes(int argc, char** argv)
         const bool valued = o == "--ecu" || o == "--mask" || o == "--timeout";
         if (valued && i + 1 < argc) {
             const char* v = argv[++i];
-            uint64_t s = 0;
             uint32_t m = 0;
             if (o == "--ecu") {
-                a.has_ecu = parse_hex(v, 0x1FFFFFFF, a.ecu);
+                a.has_ecu = parse_ecu(v, a.ecu);
                 if (!a.has_ecu) {
-                    std::fprintf(stderr,
-                                 "havne-cli: --ecu takes a CAN ID in hex, "
-                                 "not '%s'\n",
-                                 v);
                     return kExitUsage;
                 }
             } else if (o == "--mask") {
                 if (!parse_hex(v, 0xFF, m)) {
-                    std::fprintf(stderr,
-                                 "havne-cli: --mask takes one byte in hex, "
-                                 "not '%s'\n",
-                                 v);
-                    return kExitUsage;
+                    return refused_value("--mask takes one byte in hex", v);
                 }
                 a.mask = static_cast<uint8_t>(m);
-            } else if (!parse_count(v, s) || s > kMaxTimeoutS) {
-                std::fprintf(stderr,
-                             "havne-cli: --timeout takes seconds (1 to %llu), "
-                             "not '%s'\n",
-                             static_cast<unsigned long long>(kMaxTimeoutS), v);
+            } else if (!parse_timeout(v, a.timeout_s)) {
                 return kExitUsage;
-            } else {
-                a.timeout_s = s;
             }
         } else if (valued || o.rfind("--", 0) == 0 || a.uri != nullptr) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             a.uri = argv[i];
         }
     }
     if (a.uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: enhanced-codes needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("enhanced-codes needs a URI");
     }
     return run_enhanced_codes(a);
 }

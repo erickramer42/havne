@@ -107,6 +107,40 @@ void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
     slot.pins = pins;
 }
 
+struct placing {
+    std::string folder;
+    uint32_t rx = 0;
+    ecuio_operation::journal_began began;
+    uint32_t latest = 0;
+};
+
+bool placings_under_lock(ecuio_session* s, char* car, size_t cap,
+                         std::vector<placing>& out)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    if (ecuio_operation::car_vin_held(s, car, cap) !=
+        ecuio_operation::vin_state::in) {
+        return false;
+    }
+    for (size_t c = 0; c < ECUIO_MAX_CHANNELS && c < s->module_rx.size(); ++c) {
+        try {
+            for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+                if (slot.key.empty() && slot.past_floor.utc != 0 &&
+                    !slot.run_folder.empty()) {
+                    out.push_back(placing{
+                        slot.run_folder, s->module_rx[c], slot.past_floor,
+                        slot.claimed.utc == slot.past_floor.utc
+                            ? slot.claimed.recoveries
+                            : slot.past_floor.recoveries});
+                }
+            }
+            // NOLINTNEXTLINE(bugprone-empty-catch): the channel stays unplaced
+        } catch (const std::exception&) {
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 const ecuio_recovery_slot* ecuio_recovery_candidate(const ecuio_session* s,
@@ -187,29 +221,14 @@ void ecuio_recovery_ran(ecuio_session* s, uint32_t c, const std::string& key,
 void ecuio_recovery_place(ecuio_session* s) noexcept
 {
     char car[ECUIO_VIN_TEXT_LEN] = "";
-    {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        if (ecuio_operation::car_vin_held(s, car, sizeof car) !=
-            ecuio_operation::vin_state::in) {
-            return;
-        }
+    std::vector<placing> all;
+    if (!placings_under_lock(s, car, sizeof car, all)) {
+        return;
     }
-    size_t next = 0;
-    for (const std::vector<ecuio_recovery_slot>& slots : s->recovery) {
-        const size_t c = next++;
+    for (const placing& p : all) {
         try {
-            for (const ecuio_recovery_slot& slot : slots) {
-                if (slot.key.empty() && slot.past_floor.utc != 0 &&
-                    !slot.run_folder.empty()) {
-                    const uint32_t latest =
-                        slot.claimed.utc == slot.past_floor.utc
-                            ? slot.claimed.recoveries
-                            : slot.past_floor.recoveries;
-                    (void)ecuio_operation::journal_place(
-                        slot.run_folder, s->module_rx.at(c), car,
-                        slot.past_floor, latest);
-                }
-            }
+            (void)ecuio_operation::journal_place(p.folder, p.rx, car, p.began,
+                                                 p.latest);
             // NOLINTNEXTLINE(bugprone-empty-catch): it stays the unread VIN's
         } catch (const std::exception&) {
         }

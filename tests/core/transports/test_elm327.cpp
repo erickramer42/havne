@@ -5,12 +5,14 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "transports/elm327_protocol.h"
 #include "hex.h"
 #include "transports/elm327_tcp.h"
+#include "transports/elm327_transport.h"
 #include "request/request_engine.h"
 
 namespace {
@@ -303,6 +305,19 @@ TEST(Elm327ProtocolTest, BrokenMessagesAreDroppedAndCounted)
     EXPECT_EQ(take(iso, "7E8 21 32 38 39 34 39 41 43", &m),
               isotp_result::malformed)
         << "nothing under way";
+}
+
+TEST(Elm327ProtocolTest, ClosingThePortEndsAMessageUnderWay)
+{
+    const auto t = std::make_unique<ecuio_elm327::transport>();
+    isotp_message m;
+    ASSERT_EQ(take(t->isotp, "7E8 10 13 49 04 01 35 36 30", &m),
+              isotp_result::first);
+    ecuio_elm327::close_port(t.get());
+    EXPECT_EQ(isotp_end_all(t->isotp), 0u)
+        << "a reply cut by the drop is not the reopened port's";
+    EXPECT_EQ(take(t->isotp, "7E8 21 32 38 39 34 39 41 43", &m),
+              isotp_result::malformed);
 }
 
 TEST(Elm327ProtocolTest, FirstFramesAndPciTypesAreChecked)

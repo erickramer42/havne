@@ -666,6 +666,7 @@ ecuio_status_t ecuio_recorder_take_signals(ecuio_recorder_t* recorder,
                                            const char* bytes, size_t length,
                                            const char* plugin)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr || set == nullptr || plugin == nullptr ||
         (bytes == nullptr && length > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;

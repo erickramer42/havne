@@ -63,7 +63,6 @@ public:
         int unnamed = 0;      // copies no vehicle lists: recorded, left where
                               // they are
         int addresses = 0;    // saved addresses given their new profile
-        qint64 elapsedMs = 0;
         QStringList lines; // for the activity log: no path, no VIN
     };
 
