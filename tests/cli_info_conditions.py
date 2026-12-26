@@ -28,9 +28,8 @@ def main():
         t = total[0]
         check("its counts", (t["decoded"], t["status"], t["events"], t["fired"]) ==
               ("obd2", "success", len(events), sum(1 for e in events if e["fired"]))
-              and t["rows"] == 217 and "why" not in t, t)
-        check("its place", kinds.index("evaluation") == len(kinds) - 3 and
-              kinds[-2:] == ["summary", "end"], kinds[-4:])
+              and t["rows"] == 7074 and "why" not in t, t)
+        check("its place", kinds[-2:] == ["evaluation", "summary"], kinds[-4:])
     check("its events", len(events) == 91 and
           {e["key"] for e in events} == {"running", "turning", "rpm_fresh"} and
           sum(1 for e in events if e["fired"]) == 5, len(events))

@@ -12,7 +12,7 @@ import pytest
 import havne
 from havne._core import lib
 
-from conftest import FINDINGS, ROOT, counted, havne_cli, replay_uri
+from conftest import FINDINGS, REPLAY, ROOT, counted, havne_cli, replay_uri
 
 CONDITIONS = os.path.join(ROOT, "tests", "fixtures", "conditions")
 EXAMPLE = os.path.join(CONDITIONS, "example.json")
