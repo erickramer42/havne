@@ -123,6 +123,7 @@ Page {
         property string views: "{}"
         property bool spanHintSeen: false
         property string stretchRules: "{}"
+        property int stretchRulesUnits: -1
     }
     property alias chartHeight: viewerSettings.chartHeight
     property alias stripFolded: viewerSettings.stripFolded
@@ -191,6 +192,8 @@ Page {
     property var spanStats: ({})
     property int statsAsk: 0
     property bool stepsB: false
+    property int stepAsk: 0
+    property real stepFrom: NaN
     property var spanDots: []
     property real boxFromMs: NaN
     property real boxToMs: NaN
@@ -274,7 +277,13 @@ Page {
     property bool stretchFailed: false
     property int stretchAsk: 0
     property bool bandsShown: true
-    readonly property var stretchRules: refreshPart.readRules(viewerSettings.stretchRules)
+    function stretchRulesNow() {
+        return recording.stretchRulesIn(
+            refreshPart.readRules(viewerSettings.stretchRules),
+            viewerSettings.stretchRulesUnits < 0 ? Bridge.unitSystem : viewerSettings.stretchRulesUnits,
+            Bridge.unitSystem)
+    }
+    readonly property var stretchRules: stretchRulesNow()
     property bool stretchesOpen: false
     property string rulesProblem: ""
     property var askedRules: ({})
@@ -401,7 +410,11 @@ Page {
     RecordingEvents { id: recordingEvents; host: root }
 
     onVisibleChanged: if (visible && !viewing) refreshPart.refresh()
-    Component.onCompleted: refreshPart.refresh()
+    Component.onCompleted: {
+        if (viewerSettings.stretchRulesUnits < 0)
+            viewerSettings.stretchRulesUnits = Bridge.unitSystem
+        refreshPart.refresh()
+    }
 
     RecordingWatchers { id: recordingWatchers; host: root }
 

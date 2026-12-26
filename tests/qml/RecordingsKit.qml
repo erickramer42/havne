@@ -29,7 +29,10 @@ TestCase {
 
     function setHintSeen(seen) { setStored("spanHintSeen", seen) }
 
-    function setStoredRules(text) { setStored("stretchRules", text) }
+    function setStoredRules(text) {
+        setStored("stretchRules", text)
+        setStored("stretchRulesUnits", 0)
+    }
 
     function cleanup() {
         DocumentPicker.setPickerForTesting(false)

@@ -328,6 +328,26 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         EXPECT_NE(value("pullGain"), value("cruiseSpeedBand"));
         EXPECT_NE(value("cruiseSpeedBand"), value("cruiseThrottleBand"));
 
+        const QVariantMap typed{{QStringLiteral("cruiseFloor"), 60.0},
+                                {QStringLiteral("pullRise"), 60.0},
+                                {QStringLiteral("pullEnd"),
+                                 QStringLiteral("top-speed")}};
+        const QVariantMap inMph = RecordingView::stretchRulesIn(
+            typed, ECUIO_UNITS_METRIC, ECUIO_UNITS_IMPERIAL);
+        EXPECT_DOUBLE_EQ(inMph.value(QStringLiteral("cruiseFloor")).toDouble(),
+                         60.0 / 1.609344)
+            << "60 km/h typed reads as 37.3 mph";
+        EXPECT_EQ(inMph.value(QStringLiteral("pullRise")).toDouble(), 60.0)
+            << "an rpm has no unit system";
+        EXPECT_EQ(inMph.value(QStringLiteral("pullEnd")),
+                  typed.value(QStringLiteral("pullEnd")));
+        EXPECT_DOUBLE_EQ(
+            RecordingView::stretchRulesIn(inMph, ECUIO_UNITS_IMPERIAL,
+                                          ECUIO_UNITS_METRIC)
+                .value(QStringLiteral("cruiseFloor"))
+                .toDouble(),
+            60.0);
+
         int changed = 0;
         QObject::connect(&v, &RecordingView::unitSystemChanged,
                          [&] { ++changed; });

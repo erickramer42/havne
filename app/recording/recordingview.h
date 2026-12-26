@@ -157,6 +157,8 @@ public:
     QVariantMap stretchDefaults() const;
     QVariantMap stretchRuleNames() const;
     QString stretchesProblem() const { return m_stretchesProblem; }
+    Q_INVOKABLE static QVariantMap stretchRulesIn(const QVariantMap& rules,
+                                                  int from, int to);
 
     // The log viewer's Save report (ADR-0054 "the health report
     // as built"): the whole recording's health from its folder (core's

@@ -273,4 +273,17 @@ RecordingsKit {
         page.cursorsPart.clearCursorB()
     }
 
+    function test_aStepAnsweredAfterAClickLeavesTheCursorWhereItWasPut() {
+        const page = openEarly()
+        page.forceActiveFocus()
+        page.cursorsPart.setCursor(1000)
+        page.cursorsPart.stepCursor(true)
+        verify(page.stepAsk > 0, "a step is searched")
+        page.cursorsPart.setCursor(5000)
+        tryCompare(page, "stepAsk", 0, 2000, "its answer came")
+        compare(page.cursorMs, 5000, "the click's place stays")
+        keyClick(Qt.Key_Right)
+        tryCompare(page, "cursorMs", 5100, 2000, "the next step goes on from there")
+    }
+
 }

@@ -275,7 +275,17 @@ TEST(BridgeTest, ExprEditorMarshalsCoreAgainstItsFileAndTheVehicleSet)
         }
     }
 
-    ASSERT_TRUE(exprOk(e.check({}, QStringLiteral("oil - obd2.rpm"))));
+    const QVariantList leaves = e.check({}, QStringLiteral("oil - obd2.rpm"))
+                                    .value(QStringLiteral("leaves"))
+                                    .toList();
+    ASSERT_EQ(leaves.size(), 2);
+    EXPECT_EQ(leaves[0].toMap().value(QStringLiteral("rowRef")).toString(),
+              QStringLiteral("key:oil"))
+        << "the file's own signal by its key, not its place in this file";
+    EXPECT_EQ(leaves[1].toMap().value(QStringLiteral("rowRef")).toString(),
+              QStringLiteral("id:%1").arg(
+                  leaves[1].toMap().value(QStringLiteral("id")).toInt()))
+        << "obd2's by its ID, the same in every file that extends obd2";
     QVariantMap r = e.evaluate({exprValue("oil", 1)});
     EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
     EXPECT_EQ(exprWhy(r), QStringLiteral("missing"));

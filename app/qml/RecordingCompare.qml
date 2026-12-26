@@ -63,7 +63,7 @@ Item {
             return
         part.host.rulesProblem = ""
         part.host.stretchUnits = Bridge.unitSystem
-        let used = part.host.stretchRules
+        let used = part.host.stretchRulesNow()
         let request = part.host.recording.stretches(true, true, used)
         if (request === 0 && part.host.recording.stretchesProblem !== "") {
             part.host.rulesProblem = part.host.recording.stretchesProblem
@@ -106,6 +106,7 @@ Item {
         part.host.rulesProblem = ""
         part.host.askedRules = rules
         part.host.stretchUnits = Bridge.unitSystem
+        part.host.viewerSettings.stretchRulesUnits = Bridge.unitSystem
         part.host.viewerSettings.stretchRules = JSON.stringify(rules)
         part.host.stretchAsk = request
         part.host.stretchList = null

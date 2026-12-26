@@ -165,6 +165,12 @@ QVariantMap ExprEditor::describe(uint16_t id) const
         row.insert(QStringLiteral("ref"), refOf(*def, nullptr));
         row.insert(QStringLiteral("name"), QString::fromUtf8(def->name));
         row.insert(QStringLiteral("unit"), QString::fromUtf8(def->unit));
+        // trap: a file's own def's ID is its place in the file; Live's rows match it by key (factsOf)
+        const char* key = ecuio_signal_file_key(file(), def);
+        row.insert(QStringLiteral("rowRef"),
+                   key != nullptr && key[0] != '\0'
+                       ? QStringLiteral("key:") + QString::fromUtf8(key)
+                       : QStringLiteral("id:%1").arg(id));
     }
     return row;
 }

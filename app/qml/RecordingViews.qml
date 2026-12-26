@@ -24,10 +24,7 @@ Item {
             root.host.spanStats = byIndex
             root.host.chart.repaintMarks()
         }
-        onStepReady: (request, atMs) => {
-            if (atMs >= 0)
-                root.host.cursorsPart.moveKeyed(atMs, root.host.stepsB)
-        }
+        onStepReady: (request, atMs) => root.host.cursorsPart.stepAnswered(request, atMs)
         onStretchesReady: (request, found, ok) => {
             if (request !== root.host.stretchAsk)
                 return

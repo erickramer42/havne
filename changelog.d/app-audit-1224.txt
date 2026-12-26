@@ -9,3 +9,6 @@
 - The recording viewer's Frames table says the filter hides the part's frames, not "No frame in view", when it hides all of them.
 - A tapped cursor after a gap in a signal lands on the first sample after the gap when it is the nearer.
 - Settings' consent review says a plugin declined at a connect reads signals only until Havne restarts, and opens with Allow for a record the next connect asks again.
+- The computed-signal editor's "Use the session's values" matches a signal of the file by its key, so a session that reads another file no longer fills in another signal's value.
+- The viewer's saved stretch rules keep their speeds across a switch of units: 60 km/h reads as 37.3 mph, not 60 mph.
+- An arrow-key step answered after a click on the chart leaves the cursor where the click put it.

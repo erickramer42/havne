@@ -129,12 +129,12 @@ ColumnLayout {
     function useLive() {
         const leafOf = {}
         for (const l of root.checked.leaves)
-            leafOf[l.id] = l
+            leafOf[l.rowRef] = l
         liveRows.active = true
         const found = {}
         for (let i = 0; i < liveRows.count; ++i) {
             const r = root.untyped(liveRows.objectAt(i))
-            const leaf = r !== null ? leafOf[r.id] : undefined
+            const leaf = r !== null ? leafOf[r.ref] : undefined
             if (leaf !== undefined && r.hasValue && !r.isText)
                 found[leaf.ref] = Bridge.decodedValue(leaf.unit, r.value)
         }
@@ -425,7 +425,7 @@ ColumnLayout {
         active: false
         model: Bridge.signalModel
         delegate: QtObject {
-            required property int id
+            required property string ref
             required property double value
             required property bool hasValue
             required property bool isText
