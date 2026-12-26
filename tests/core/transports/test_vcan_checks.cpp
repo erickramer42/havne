@@ -86,7 +86,8 @@ TEST_F(CheckTermBusTest, ALateModulesDropsFireItsRateDropTerm)
 {
     Sim sim("mock://sim?modules=2&values=canned&faults=late:20@7E9&seed=1");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Checked s("?profile=uds-generic&did=7E9:D100:u8,7E9:D101:u8",
+    Checked s("?profile=uds-generic&did=7E9:D100:u8,7E9:D101:u8&identify=0"
+              "&diagnose=0",
               R"({"check":"rate_drop"})", R"("checks":{"rate_drop":2},)");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     ASSERT_TRUE(wait_for([&] { return sim.stats().late >= 3; }, 20000ms))
