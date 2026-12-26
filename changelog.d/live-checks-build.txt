@@ -1,0 +1,7 @@
+### Added
+- Conditions: a check term (`gap`, `rate_drop`, `late_id`, `overflow`, `isotp`) is judged on the live frames, from the same frames check `info --check` runs on a recording. A gap or a rate drop is stamped ON at its deadline and turns ON at the next frame; a gap also turns ON at a change of the link's state where the transport publishes link health, while a drop due in a quiet waits for the quiet's end. `isotp` needs frames as they crossed the bus: a listening SocketCAN session.
+- `havne-cli stream --anomalies` writes the session's frames check as it runs: an `anomaly` line for each finding, `open` while a gap, rate drop or overflow is under way and again when it ends.
+- C API: `ecuio_session_set_checks`, `ecuio_register_checks_callback`, `ecuio_session_get_check_summary` and the `ECUIO_QUEUE_CHECKS` pull queue; Python gains `Session.set_checks`, `Session.checks()` and `Session.check_summary()`.
+
+### Changed
+- `info --check`: a rate drop still under way when the bus goes quiet or asleep now ends where the quiet starts, so it is listed before the gap, and one that never returns ends at the last frame.

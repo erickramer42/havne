@@ -25,8 +25,6 @@ constexpr ecuio_mock_monitor ECUIO_MOCK_MONITORS[] = {
     {0xA1, 1, {{0x01, 0x81, 0xFFFE, 0xFFF6, 0x000A}}},
 };
 
-constexpr uint32_t ECUIO_MOCK_MONITOR_REPLY_MAX = 1 + 2 * 9;
-
 inline uint32_t ecuio_mock_monitor_refuse(uint8_t nrc, uint8_t* out)
 {
     out[0] = 0x7F;
