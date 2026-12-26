@@ -702,9 +702,7 @@ int check_profile_run(StreamArgs& args)
     return need_consent(args.uri, args.plugin, args.consent_store);
 }
 
-// stream's arguments but those taken out already (args), its profile,
-// then run_stream
-int read_stream(int argc, char** argv, StreamArgs args)
+int read_stream_options(int argc, char** argv, StreamArgs& args)
 {
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -760,6 +758,15 @@ int read_stream(int argc, char** argv, StreamArgs args)
         } else {
             args.uri = argv[i];
         }
+    }
+    return -1;
+}
+
+int read_stream(int argc, char** argv, StreamArgs args)
+{
+    const int parsed = read_stream_options(argc, argv, args);
+    if (parsed >= 0) {
+        return parsed;
     }
     const int checked = check_stream_args(args);
     if (checked >= 0) {
