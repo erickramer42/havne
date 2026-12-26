@@ -31,6 +31,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/operation/consent_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operation/consent_words.h
     ${CMAKE_CURRENT_LIST_DIR}/operation/consentflow.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/operation/consentflow_worker.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operation/operationflow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operation/operation_copies.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operation/operation_journals.cpp

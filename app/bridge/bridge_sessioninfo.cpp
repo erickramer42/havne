@@ -138,6 +138,84 @@ QString SessionBridge::uriLabelFor(const QString& uri)
            uri.mid(end);
 }
 
+namespace {
+
+QString replayInfoText(const ecuio_session_info_t& info)
+{
+    // The path is in the "Connected:" line just before
+    const QString speed =
+        info.replay_speed_milli == 0
+            ? QStringLiteral("at full speed")
+            : QStringLiteral("at %1x").arg(QString::number(
+                  info.replay_speed_milli / 1000.0, 'g', 6));
+    const bool loop = (info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP) != 0;
+    const bool faults = (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) != 0;
+    // A last row cut short by a crash or a power cut (ADR-0049)
+    const QString torn =
+        info.replay_rows_torn != 0
+            ? QStringLiteral(", its last row cut short and left out")
+            : QString();
+    return QStringLiteral("Session: replay of a recording, %1 frames over "
+                          "%2 s %3%4%5%6; ")
+        .arg(info.replay_frames)
+        .arg(QString::number(info.replay_span_ms / 1000.0, 'f', 1), speed,
+             loop ? QStringLiteral(", looping") : QString(),
+             faults ? QStringLiteral(", with faults injected") : QString(),
+             torn);
+}
+
+QString socketcanInfoText(const ecuio_session_info_t& info)
+{
+    // The interface is in the "Connected:" line just before. A real
+    // controller has a bit rate (core reads it from the interface);
+    // vcan has none. A profile that requests runs through ISO-TP on
+    // its channels; any other only listens
+    const bool listenOnly = (info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY) != 0;
+    const QString bus =
+        listenOnly ? QStringLiteral(
+                         "a CAN controller in listen-only mode at %1 bit/s")
+                         .arg(info.baud)
+        : info.baud != 0
+            ? QStringLiteral("a CAN controller at %1 bit/s").arg(info.baud)
+            : QStringLiteral("a virtual CAN bus");
+    const QString mode =
+        info.module_count > 0
+            ? (info.module_count == 1
+                   ? QStringLiteral("requesting on 1 channel")
+                   : QStringLiteral("requesting on %1 channels")
+                         .arg(info.module_count))
+            : QStringLiteral("listening");
+    return QStringLiteral("Session: SocketCAN, %1, %2; ").arg(bus, mode);
+}
+
+QString channelsInfoText(const ecuio_session_info_t& info,
+                         const QString& profile)
+{
+    // The info lists its first channels itself; past them the line says
+    // how many more the session has
+    const uint32_t channels = info.module_count;
+    const uint32_t listed =
+        std::min<uint32_t>(info.channel_count, ECUIO_SESSION_INFO_MAX_CHANNELS);
+    if (channels == 0) {
+        return profile + QStringLiteral(", no channels (passive)");
+    }
+    QStringList pairs;
+    for (uint32_t i = 0; i < listed; ++i) {
+        pairs << hexId(info.rx_ids[i]) + QLatin1Char('/') + hexId(info.tx_ids[i]);
+    }
+    QString list = pairs.join(QStringLiteral(", "));
+    if (channels > listed) {
+        list += QStringLiteral(" and %1 more").arg(channels - listed);
+    }
+    return QStringLiteral("%1, %2 %3 (rx/tx)")
+        .arg(profile,
+             channels == 1 ? QStringLiteral("channel")
+                           : QStringLiteral("channels"),
+             list);
+}
+
+}
+
 /* What the session runs on, for the activity log (and so the
  * recording's events.log). Static, like linkStateForError, so
  * test_bridge pins the wording without an adapter. */
@@ -150,53 +228,10 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
         return QStringLiteral("Session: mock transport; ") + profile;
     }
     if (info.backend == ECUIO_BACKEND_REPLAY) {
-        // The path is in the "Connected:" line just before
-        const QString speed =
-            info.replay_speed_milli == 0
-                ? QStringLiteral("at full speed")
-                : QStringLiteral("at %1x").arg(QString::number(
-                      info.replay_speed_milli / 1000.0, 'g', 6));
-        const bool loop = (info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP) != 0;
-        const bool faults =
-            (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) != 0;
-        // A last row cut short by a crash or a power cut (ADR-0049)
-        const QString torn =
-            info.replay_rows_torn != 0
-                ? QStringLiteral(", its last row cut short and left out")
-                : QString();
-        return QStringLiteral("Session: replay of a recording, %1 frames over "
-                              "%2 s %3%4%5%6; ")
-                   .arg(info.replay_frames)
-                   .arg(QString::number(info.replay_span_ms / 1000.0, 'f', 1),
-                        speed, loop ? QStringLiteral(", looping") : QString(),
-                        faults ? QStringLiteral(", with faults injected")
-                               : QString(),
-                        torn) +
-               profile;
+        return replayInfoText(info) + profile;
     }
     if (info.backend == ECUIO_BACKEND_SOCKETCAN) {
-        // The interface is in the "Connected:" line just before. A real
-        // controller has a bit rate (core reads it from the interface);
-        // vcan has none. A profile that requests runs through ISO-TP on
-        // its channels; any other only listens
-        const bool listenOnly =
-            (info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY) != 0;
-        const QString bus =
-            listenOnly ? QStringLiteral(
-                             "a CAN controller in listen-only mode at %1 bit/s")
-                             .arg(info.baud)
-            : info.baud != 0
-                ? QStringLiteral("a CAN controller at %1 bit/s").arg(info.baud)
-                : QStringLiteral("a virtual CAN bus");
-        const QString mode =
-            info.module_count > 0
-                ? (info.module_count == 1
-                       ? QStringLiteral("requesting on 1 channel")
-                       : QStringLiteral("requesting on %1 channels")
-                             .arg(info.module_count))
-                : QStringLiteral("listening");
-        return QStringLiteral("Session: SocketCAN, %1, %2; ").arg(bus, mode) +
-               profile;
+        return socketcanInfoText(info) + profile;
     }
     const bool elm327 = info.backend == ECUIO_BACKEND_ELM327;
     const bool dvi = info.backend == ECUIO_BACKEND_DVI;
@@ -230,29 +265,7 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
         link += QStringLiteral(", flags ") + hexId(info.connect_flags);
     }
     parts << link;
-
-    // The info lists its first channels itself; past them the line says
-    // how many more the session has
-    const uint32_t channels = info.module_count;
-    const uint32_t listed =
-        std::min<uint32_t>(info.channel_count, ECUIO_SESSION_INFO_MAX_CHANNELS);
-    if (channels == 0) {
-        parts << profile + QStringLiteral(", no channels (passive)");
-    } else {
-        QStringList pairs;
-        for (uint32_t i = 0; i < listed; ++i) {
-            pairs << hexId(info.rx_ids[i]) + QLatin1Char('/') + hexId(info.tx_ids[i]);
-        }
-        QString list = pairs.join(QStringLiteral(", "));
-        if (channels > listed) {
-            list += QStringLiteral(" and %1 more").arg(channels - listed);
-        }
-        parts << QStringLiteral("%1, %2 %3 (rx/tx)")
-                     .arg(profile,
-                          channels == 1 ? QStringLiteral("channel")
-                                        : QStringLiteral("channels"),
-                          list);
-    }
+    parts << channelsInfoText(info, profile);
 
     parts << ((info.flags & ECUIO_SESSION_INFO_VBATT)
                   ? QStringLiteral("battery %1 V").arg(info.vbatt_mv / 1000.0, 0, 'f', 1)
