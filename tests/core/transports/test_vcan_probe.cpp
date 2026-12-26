@@ -87,6 +87,15 @@ private:
     std::thread thread_;
 };
 
+void wait_for_requests(const ProbeWatcher& w, unsigned want,
+                       std::chrono::milliseconds limit)
+{
+    const auto end = std::chrono::steady_clock::now() + limit;
+    while (w.requests() < want && std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(5ms);
+    }
+}
+
 struct Modules29 {
     Modules29()
     {
@@ -108,7 +117,8 @@ TEST_F(SocketCanRequestTest, TheStartProbeAsksEachGroupOfModulesAfterTheEcho)
     ASSERT_TRUE(watcher.ok());
     Session s("?profile=socketcan-modules-29&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    std::this_thread::sleep_for(100ms);
+    wait_for_requests(watcher, 2u, 2s);
+    std::this_thread::sleep_for(50ms);
     EXPECT_EQ(watcher.requests(), 2u)
         << "the second group of modules asked after the first was echoed";
 }
@@ -120,7 +130,9 @@ TEST_F(SocketCanRequestTest, AnErrorFrameInTheProbeEndsItBeforeTheNextGroup)
     ASSERT_TRUE(watcher.ok());
     Session s("?profile=socketcan-modules-29&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    std::this_thread::sleep_for(100ms);
+    wait_for_requests(watcher, 1u, 2s);
+    ASSERT_GE(watcher.requests(), 1u);
+    std::this_thread::sleep_for(500ms);
     EXPECT_EQ(watcher.requests(), 1u)
         << "a bus error frame heard: the next group was not asked";
 }
