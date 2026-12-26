@@ -107,6 +107,24 @@ static void useBarlow()
     }
 }
 
+static void installTranslation(QTranslator& translator)
+{
+    if (translator.load(QLocale(), QStringLiteral("havne"), QStringLiteral("_"),
+                        QStringLiteral(":/i18n"))) {
+        QCoreApplication::installTranslator(&translator);
+    }
+}
+
+// Dark, the default look, for the first frame: a dark title bar on
+// Windows and Android's system bars drawn for a dark app, not over a
+// white strip;
+// WindowTheme follows the look from then on
+static void setFirstLook()
+{
+    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+    useBarlow();
+}
+
 // trap: the guard holds the main window, so it must go before the engine
 static std::unique_ptr<SessionEndGuard> guardSessionEnd(
     QGuiApplication& app, SessionBridge& bridge, RefusingEngine& engine)
@@ -152,18 +170,8 @@ int main(int argc, char *argv[])
     app.setApplicationVersion(QStringLiteral(ECUIO_VERSION_STRING));
 
     QTranslator translator;
-    if (translator.load(QLocale(), QStringLiteral("havne"), QStringLiteral("_"),
-                        QStringLiteral(":/i18n"))) {
-        QCoreApplication::installTranslator(&translator);
-    }
-
-    // Dark, the default look, for the first frame: a dark title bar on
-    // Windows and Android's system bars drawn for a dark app, not over a
-    // white strip;
-    // WindowTheme follows the look from then on
-    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
-
-    useBarlow();
+    installTranslation(translator);
+    setFirstLook();
 
     // HAVNE_SETTINGS_DIR puts this instance's preferences in an ini file
     // there, so a scripted run neither reads nor changes the user's (the
