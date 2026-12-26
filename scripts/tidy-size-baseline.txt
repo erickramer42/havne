@@ -40,7 +40,6 @@ cli/usage.cpp	usage	273	-
 core/src/candump.h	parse_line	176	77
 core/src/signal/computed.h	ecuio_computed_check	-	43
 core/src/signal/computed.h	ecuio_computed_run	121	85
-core/src/condition_eval.cpp	make	94	-
 core/src/condition_file.cpp	read_signal_term	85	-
 core/src/core.cpp	ecuio_session_create	199	57
 core/src/core_dispatch.cpp	ecuio_session_dispatch_callbacks	131	57
