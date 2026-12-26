@@ -27,6 +27,7 @@ The clients over the C ABI: the command-line client, the plugin framework, Pytho
 - The plugin framework (0052)
 - Python bindings (0053)
 - KWP2000 on the K-line, a plan's second protocol (0078)
+- The K-line dialect in the plan runner, one key for a K-line module, journal format 2 (0096)
 
 ## [conditions](conditions.md)
 
@@ -194,4 +195,3 @@ The flash sequence, its journal and recovery, and the model that checks them.
 - A format 4 flash declares its check, and may name a dump plan to read back (0085)
 - The module's memory map, an allow-list core holds every write to (0072)
 - Recovering a module another tool left part-written (0081)
-- The K-line dialect in the plan runner, one key for a K-line module, journal format 2 (0096)
