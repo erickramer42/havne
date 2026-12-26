@@ -525,8 +525,8 @@
     },
     "signalDescription": {
       "title": "Description",
-      "description": "A sentence for a person about the signal, beside its 31-byte name: 1 to 240 bytes, shown by `signals check`, `plugins check` and the app's tooltip. Needs Havne 0.9.3 or later.",
-      "$ref": "#/$defs/plainText",
+      "description": "A sentence for a person about the signal, beside its 31-byte name: 1 to 240 bytes, not starting as a spreadsheet formula would (= + - @, a tab or a CR), shown by `signals check`, `plugins check` and the app's tooltip. Needs Havne 0.9.3 or later.",
+      "$ref": "#/$defs/displayText",
       "minLength": 1,
       "maxLength": 240
     },
