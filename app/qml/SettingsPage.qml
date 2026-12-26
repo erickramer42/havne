@@ -548,7 +548,7 @@ Pane {
                 policy: sideFlick.contentHeight > sideFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
             function reveal() {
-                const row = findChild(sideList, "settingsRow_" + page.shownKey)
+                const row = sideList.rowFor(page.shownKey)
                 if (!row)
                     return
                 const top = row.mapToItem(sideList, 0, 0).y

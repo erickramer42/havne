@@ -573,6 +573,22 @@ SettingsKit {
         verify(row.height >= 48, "a touch target")
     }
 
+    function test_theSideListRevealsALowRowWithoutATestHelper() {
+        const page = createPage(true)
+        page.width = 915
+        page.height = 300
+        const flick = find(page, "settingsSideFlick")
+        const list = find(page, "settingsSideList")
+        tryVerify(() => flick.contentHeight > flick.height, 2000, "the rows overflow the pane")
+        compare(flick.contentY, 0)
+        verify(list.rowFor("advanced") !== null, "the list finds its own row")
+        page.open("advanced")
+        const row = find(list, "settingsRow_advanced")
+        tryVerify(() => flick.contentY > 0, 2000, "the pane scrolled to the opened page")
+        const y = row.mapToItem(flick, 0, 0).y
+        verify(y >= -0.5 && y + row.height <= flick.height + 0.5, "the opened row is inside the view")
+    }
+
     function test_theSideListsDisplayValueIsWhole() {
         const page = createPage(true)
         page.width = 1000
