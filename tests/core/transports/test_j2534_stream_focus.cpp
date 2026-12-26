@@ -1,6 +1,7 @@
 
 #include "goes_quiet.h"
 #include "test_j2534_stream_support.h"
+#include "unpicked_support.h"
 #include "../../test_paths.h"
 
 #if ECUIO_HAVE_J2534
@@ -140,44 +141,15 @@ struct CarSession {
     {
         const auto by =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
-        while (!settled()) {
+        while (!items_settled(s)) {
             ASSERT_EQ(state(), want) << ended;
             ASSERT_LT(std::chrono::steady_clock::now(), by)
                 << "identification and diagnostics never settled";
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
-    bool settled() const
-    {
-        for (uint32_t c = 0; c < 2; ++c) {
-            ecuio_channel_identity_t id{};
-            ecuio_channel_diagnostics_t diag{};
-            ecuio_channel_support_t sup{};
-            if (ecuio_session_get_channel_support(s, c, &sup) == ECUIO_OK &&
-                (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
-                continue;
-            }
-            if (ecuio_session_get_channel_identity(s, c, &id) != ECUIO_OK ||
-                ecuio_session_get_channel_diagnostics(s, c, &diag) !=
-                    ECUIO_OK ||
-                (id.flags & ECUIO_IDENTITY_COMPLETE) == 0 ||
-                (diag.flags & ECUIO_DIAG_COMPLETE) == 0) {
-                return false;
-            }
-        }
-        return true;
-    }
 };
 
-struct CheckEvery {
-    explicit CheckEvery(int64_t ms)
-    {
-        ecuio_set_unpicked_check_ms(static_cast<uint32_t>(ms));
-    }
-    ~CheckEvery() { ecuio_set_unpicked_check_ms(0); }
-    CheckEvery(const CheckEvery&) = delete;
-    CheckEvery& operator=(const CheckEvery&) = delete;
-};
 constexpr int64_t kCheckMs = 500;
 
 unsigned long writes_now()
@@ -304,7 +276,7 @@ TEST_F(J2534AdoptionTest,
             ecuio_channel_identity_t id{};
             return ecuio_session_get_channel_identity(car.s, 0, &id) ==
                        ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_VIN) != 0 && car.settled();
+                   (id.flags & ECUIO_IDENTITY_VIN) != 0 && items_settled(car.s);
         },
         10000))
         << "the identification was never read";

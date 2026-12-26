@@ -11,6 +11,7 @@
 #include "../../fakes/fake_diagnostics.h"
 #include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
+#include "unpicked_support.h"
 #include "vcan_session_support.h"
 #include "vcan_sim.h"
 #include "../../fakes/vcan_recording_ecu.h"
@@ -93,18 +94,6 @@ inline bool put(int fd, canid_t id, const std::vector<uint8_t>& data)
 }
 
 namespace {
-struct CarProfile {
-    const char* name;
-    explicit CarProfile(const char* n) : name(n)
-    {
-        EXPECT_EQ(ecuio_profile_register(n, car_sized::set(), nullptr),
-                  ECUIO_OK);
-    }
-    ~CarProfile() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }
-    CarProfile(const CarProfile&) = delete;
-    CarProfile& operator=(const CarProfile&) = delete;
-};
-
 inline int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
 {
     int32_t last = -1;

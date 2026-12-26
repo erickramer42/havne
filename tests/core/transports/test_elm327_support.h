@@ -9,7 +9,6 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/recording.h"
-#include "transports/elm327_log.h"
 #include "transports/elm327_protocol.h"
 #include "transports/elm327_port.h"
 #include "transports/elm327_tcp.h"
@@ -20,7 +19,8 @@
 #include "../../fakes/fake_elm327.h"
 
 #include "../open_handles.h"
-#include "../../temp_name.h"
+#include "serial_session_support.h"
+#include "unpicked_support.h"
 #include "../../worker_hold.h"
 
 #include <algorithm>
@@ -71,60 +71,6 @@ inline std::string uri(const std::string& query = "")
 {
     return std::string("elm327://") + kPort + query;
 }
-
-namespace fs = std::filesystem;
-} // namespace
-
-inline fs::path g_log_root;
-
-namespace {
-class LogDir
-{
-public:
-    explicit LogDir(const char* name) : dir_(g_log_root / name)
-    {
-        std::error_code ec;
-        fs::remove_all(dir_, ec);
-        fs::create_directories(dir_);
-        ecuio_elm327_set_log_dir(dir_.u8string().c_str());
-    }
-    ~LogDir() { ecuio_elm327_set_log_dir(g_log_root.u8string().c_str()); }
-    LogDir(const LogDir&) = delete;
-    LogDir& operator=(const LogDir&) = delete;
-
-    const fs::path& path() const { return dir_; }
-
-    std::vector<std::string> names() const
-    {
-        std::vector<std::string> v;
-        for (const auto& e : fs::directory_iterator(dir_)) {
-            v.push_back(e.path().filename().u8string());
-        }
-        std::sort(v.begin(), v.end());
-        return v;
-    }
-
-    std::string only_log() const
-    {
-        std::vector<std::string> logs;
-        for (const std::string& n : names()) {
-            if (elm327_log_kept_name(n.c_str())) {
-                logs.push_back(n);
-            }
-        }
-        EXPECT_EQ(logs.size(), 1u);
-        if (logs.empty()) {
-            return "";
-        }
-        std::ifstream in(dir_ / logs.back(), std::ios::binary);
-        std::stringstream ss;
-        ss << in.rdbuf();
-        return ss.str();
-    }
-
-private:
-    fs::path dir_;
-};
 
 inline ::testing::AssertionResult in_order(const std::string& text,
                                     const std::vector<std::string>& parts)
@@ -189,19 +135,6 @@ private:
     bool had_ = false;
 };
 
-inline bool wait_for(const std::function<bool()>& pred, int timeout_ms)
-{
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(timeout_ms);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (pred()) {
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    return pred();
-}
-
 class ShortTimeouts
 {
 public:
@@ -212,89 +145,6 @@ public:
     ~ShortTimeouts() { ecuio_elm327_set_timeouts_ms(0, 0); }
     ShortTimeouts(const ShortTimeouts&) = delete;
     ShortTimeouts& operator=(const ShortTimeouts&) = delete;
-};
-
-inline std::string hex_of(const uint8_t* d, size_t n)
-{
-    static const char digits[] = "0123456789ABCDEF";
-    std::string s;
-    for (size_t i = 0; i < n; ++i) {
-        if (i > 0) {
-            s += ' ';
-        }
-        s += digits[d[i] >> 4];
-        s += digits[d[i] & 0x0F];
-    }
-    return s;
-}
-
-struct Capture {
-    struct Frame {
-        uint32_t id;
-        uint32_t flags;
-        std::vector<uint8_t> data;
-    };
-    std::mutex m;
-    std::vector<Frame> frames;
-
-    static void cb(const ecuio_frame_t* f, void* user)
-    {
-        auto* c = static_cast<Capture*>(user);
-        std::lock_guard<std::mutex> g(c->m);
-        c->frames.push_back(
-            {f->arbitration_id, f->flags,
-             std::vector<uint8_t>(f->data, f->data + f->data_length)});
-    }
-
-    size_t count(const std::string& prefix)
-    {
-        std::lock_guard<std::mutex> g(m);
-        size_t n = 0;
-        for (const Frame& f : frames) {
-            n += hex_of(f.data.data(), f.data.size()).rfind(prefix, 0) == 0;
-        }
-        return n;
-    }
-
-    bool find(const std::string& prefix, Frame* out)
-    {
-        std::lock_guard<std::mutex> g(m);
-        for (const Frame& f : frames) {
-            if (hex_of(f.data.data(), f.data.size()).rfind(prefix, 0) == 0) {
-                *out = f;
-                return true;
-            }
-        }
-        return false;
-    }
-};
-
-struct Session {
-    ecuio_session_t* s = nullptr;
-    Capture cap;
-
-    ecuio_status_t create(const std::string& u)
-    {
-        return ecuio_session_create(u.c_str(), &s);
-    }
-    void start()
-    {
-        ASSERT_NE(s, nullptr);
-        ASSERT_EQ(ecuio_register_frame_callback(s, Capture::cb, &cap),
-                  ECUIO_OK);
-        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    }
-    int32_t state(uint32_t* episodes = nullptr)
-    {
-        int32_t last = -1;
-        uint32_t count = 0;
-        EXPECT_EQ(ecuio_session_get_error_state(s, &last, &count), ECUIO_OK);
-        if (episodes != nullptr) {
-            *episodes = count;
-        }
-        return last;
-    }
-    ~Session() { ecuio_session_destroy(s); }
 };
 
 inline void record_into(Session& s, const fs::path& root,
@@ -311,6 +161,13 @@ inline void record_into(Session& s, const fs::path& root,
               ECUIO_OK);
     *folder = fs::u8path(buf);
     ASSERT_EQ(ecuio_session_record(s.s, *rec), ECUIO_OK);
+}
+
+template <typename T> T fake_value(T fake_elm327::adapter::* member)
+{
+    T out{};
+    fake_elm327::with([&](fake_elm327::adapter& a) { out = a.*member; });
+    return out;
 }
 
 template <typename T, typename Fn> T on_fake(Fn&& fn)
@@ -337,6 +194,17 @@ inline std::vector<std::string> fake_commands()
         }
         return v;
     });
+}
+
+inline std::vector<std::string> dids_asked()
+{
+    std::vector<std::string> out;
+    for (const std::string& cmd : fake_commands()) {
+        if (cmd.size() >= 6 && cmd.compare(0, 2, "22") == 0) {
+            out.push_back(cmd.substr(0, 6));
+        }
+    }
+    return out;
 }
 
 inline void set_knobs(const std::function<void(fake_elm327::knobs&)>& fn)
@@ -368,16 +236,12 @@ struct Withheld {
 };
 } // namespace
 
-struct SixModules {
+struct SixModules : ModuleDids {
     SixModules()
+        : ModuleDids("7E9:D801=00 11;7EA:D802=00 12;7EB:D803=00 13;"
+                     "7EC:D804=00 14;7ED:D805=00 15")
     {
-        EXPECT_TRUE(fake_ecu::set_module_dids(
-            "7E9:D801=00 11;7EA:D802=00 12;7EB:D803=00 13;"
-            "7EC:D804=00 14;7ED:D805=00 15"));
     }
-    ~SixModules() { fake_ecu::set_module_dids(nullptr); }
-    SixModules(const SixModules&) = delete;
-    SixModules& operator=(const SixModules&) = delete;
 };
 const char kSixModulesQuery[] =
     "?profile=uds-generic&did=1E1C,7E9:D801,7EA:D802,7EB:D803,7EC:D804,"
@@ -455,28 +319,86 @@ inline bool readable(test_sock s, int ms)
     return select(static_cast<int>(s) + 1, &r, nullptr, nullptr, &tv) > 0;
 }
 
-class AppStream
+inline void expect_a_version(ecuio_elm327_port_t& port)
+{
+    uint8_t buf[64];
+    ASSERT_TRUE(port.ops->write(port.impl,
+                                reinterpret_cast<const uint8_t*>("ATI\r"), 4));
+    std::string got;
+    ASSERT_TRUE(wait_for(
+        [&] {
+            const int32_t n = port.ops->read(port.impl, buf, sizeof(buf), 20);
+            if (n > 0) {
+                got.append(reinterpret_cast<const char*>(buf),
+                           static_cast<size_t>(n));
+            }
+            return got.find('>') != std::string::npos;
+        },
+        2000));
+    EXPECT_NE(got.find("ELM327 v1.4b"), std::string::npos) << got;
+}
+
+class PumpedAdapter
+{
+public:
+    uint32_t requests()
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        return adapter_.requests;
+    }
+
+protected:
+    std::mutex lock_;
+    fake_elm327::adapter adapter_;
+
+    template <typename Run> void pump(Run run)
+    {
+        adapter_.clear();
+        pump_ = std::thread(run);
+    }
+    void stop()
+    {
+        stop_ = true;
+        if (pump_.joinable()) {
+            pump_.join();
+        }
+    }
+    bool running() const { return !stop_.load(); }
+    bool pumped() const { return pump_.joinable(); }
+    void typed(const uint8_t* data, size_t n)
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        adapter_.from_host(data, n, fake_elm327::steady_us());
+    }
+    size_t due(uint8_t* buf, size_t cap)
+    {
+        std::lock_guard<std::mutex> g(lock_);
+        return adapter_.to_host(buf, cap, fake_elm327::steady_us());
+    }
+
+private:
+    std::atomic<bool> stop_{false};
+    std::thread pump_;
+};
+
+class AppStream : public PumpedAdapter
 {
 public:
     enum class answer { opened, failed, nothing };
 
     explicit AppStream(const char* name)
     {
-        adapter_.clear();
         ecuio_stream_callbacks_t cb{};
         cb.open = on_open;
         cb.write = on_write;
         cb.close = on_close;
         cb.user = this;
         registered_ = ecuio_stream_register(name, &cb, &stream_);
-        pump_ = std::thread([this] { run(); });
+        pump([this] { run(); });
     }
     ~AppStream()
     {
-        stop_ = true;
-        if (pump_.joinable()) {
-            pump_.join();
-        }
+        stop();
         if (stream_ != nullptr) {
             (void)ecuio_stream_unregister(stream_);
         }
@@ -515,25 +437,16 @@ public:
     }
     uint32_t opens() const { return opens_.load(); }
     uint32_t closes() const { return closes_.load(); }
-    uint32_t requests()
-    {
-        std::lock_guard<std::mutex> g(lock_);
-        return adapter_.requests;
-    }
 
 private:
     ecuio_stream_t* stream_ = nullptr;
     ecuio_status_t registered_ = ECUIO_ERR_NOT_IMPLEMENTED;
-    std::mutex lock_;
-    fake_elm327::adapter adapter_;
     answer answer_ = answer::opened;
     std::string reason_;
     bool up_ = false;
     std::atomic<bool> open_asked_{false};
     std::atomic<uint32_t> opens_{0};
     std::atomic<uint32_t> closes_{0};
-    std::atomic<bool> stop_{false};
-    std::thread pump_;
 
     static void on_open(void* user)
     {
@@ -560,7 +473,7 @@ private:
     void run()
     {
         uint8_t buf[512];
-        while (!stop_.load()) {
+        while (running()) {
             if (open_asked_.exchange(false)) {
                 answer a = answer::nothing;
                 std::string reason;
@@ -603,7 +516,9 @@ inline std::string bt_uri(const std::string& query)
     return std::string("elm327://") + kBt + query;
 }
 
-inline void attach_whens(ecuio_session_t* s, const std::vector<std::string>& whens)
+inline void attach_whens(ecuio_session_t* s,
+                         const std::vector<std::string>& whens,
+                         const ecuio_signal_file_t* file = nullptr)
 {
     std::string json = R"({"havne_conditions":1,"conditions":[)";
     for (size_t i = 0; i < whens.size(); ++i) {
@@ -616,7 +531,7 @@ inline void attach_whens(ecuio_session_t* s, const std::vector<std::string>& whe
     ASSERT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_set_conditions(s, set, nullptr), ECUIO_OK)
+    ASSERT_EQ(ecuio_session_set_conditions(s, set, file), ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_condition_set_free(set);
 }

@@ -10,13 +10,6 @@ public:
     OpenWait(const OpenWait&) = delete;
     OpenWait& operator=(const OpenWait&) = delete;
 };
-
-long long ms_since(std::chrono::steady_clock::time_point from)
-{
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now() - from)
-        .count();
-}
 } // namespace
 
 TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)

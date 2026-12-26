@@ -82,9 +82,7 @@ TEST_F(Elm327SessionTest, AClearOnAHeldModuleLeavesItsSessionAndEntersAgain)
     Declared d;
     SessionsReset reset;
     fake_ecu::reset_diagnostics();
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=user.elm-declared&identify=0")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=user.elm-declared&identify=0")};
     consent(s.s);
     s.start();
     ASSERT_TRUE(reads(s, 3));

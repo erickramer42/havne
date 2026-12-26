@@ -51,8 +51,7 @@ TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
         SCOPED_TRACE("keep awake with zero releases at once");
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
                   ECUIO_OK);
         EXPECT_EQ(AwakeSeam::why(), "Reading a vehicle")
@@ -76,8 +75,7 @@ TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
         AwakeSeam::refuse_with("no logind here");
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         EXPECT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
                   ECUIO_ERR_NOT_IMPLEMENTED);
         EXPECT_STREQ(ecuio_last_error_detail(), "no logind here");
@@ -92,8 +90,7 @@ TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
         SCOPED_TRACE("zero leaves cores own hold");
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         ASSERT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_OK);
         EXPECT_EQ(AwakeSeam::last_level.load(), 1u) << "a write's sleep level";
         ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
@@ -187,8 +184,7 @@ TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
         SCOPED_TRACE(r.name);
         fake_elm327::installed fresh;
         AwakeSeam seam;
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         HeldTake take([&] { return r.take(s.s); });
         ASSERT_TRUE(AwakeSeam::a_take_is_held());
         EXPECT_TRUE(returns_while_held([&] { return r.ender(s.s); }))
@@ -209,8 +205,7 @@ TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
         SCOPED_TRACE("a live session holds until its close");
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "a drive"),
                   ECUIO_OK);
         EXPECT_EQ(AwakeSeam::takes.load(), 1);
@@ -226,10 +221,8 @@ TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
         SCOPED_TRACE("two sessions hold apart");
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
-        Session a;
-        ASSERT_EQ(a.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-        Session b;
-        ASSERT_EQ(b.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session a{uri()};
+        Session b{uri()};
         ASSERT_EQ(ecuio_session_keep_awake(a.s, ECUIO_AWAKE_SYSTEM, nullptr),
                   ECUIO_OK);
         ASSERT_EQ(ecuio_session_keep_awake(b.s, ECUIO_AWAKE_SYSTEM, nullptr),
@@ -244,8 +237,7 @@ TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
         SCOPED_TRACE("the close releases after the detach");
         fake_elm327::installed fresh_fake;
         AwakeSeam fresh_seam;
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
                   ECUIO_OK);
         s.start();
@@ -264,8 +256,7 @@ TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
 TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
 {
     AwakeSeam::off();
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    Session s{uri()};
     ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM,
                                        "Elm327AwakeTest"),
               ECUIO_OK)
@@ -333,8 +324,7 @@ TEST_F(Elm327AwakeTest, AWedgedBusRefusesInsideTheSecond)
     {
         BusAddresses wedged("unix:path=" + path);
         AwakeSeam::off();
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         const auto from = std::chrono::steady_clock::now();
         st = ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr);
         took = std::chrono::steady_clock::now() - from;
@@ -384,8 +374,7 @@ bool asserted(const char* name)
 TEST_F(Elm327AwakeTest, MacOsListsTheAssertion)
 {
     AwakeSeam::off();
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    Session s{uri()};
     const char* why = "Elm327AwakeTest-macos";
     ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, why),
               ECUIO_OK)
