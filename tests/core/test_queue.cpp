@@ -264,6 +264,11 @@ TEST(QueueTest, ARefusedReadCarriesNoOlderCallsWords)
     };
     uint32_t count = 0;
     uint64_t dropped = 0;
+    ecuio_queue_t* opened = nullptr;
+    stale();
+    EXPECT_EQ(ecuio_queue_open(nullptr, ECUIO_QUEUE_FRAMES, 8, &opened),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
     stale();
     EXPECT_EQ(ecuio_queue_read_frames(nullptr, nullptr, 1, &count, &dropped, 0),
               ECUIO_ERR_NULL_ARGUMENT);
