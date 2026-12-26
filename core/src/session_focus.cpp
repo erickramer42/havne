@@ -110,6 +110,8 @@ ecuio_status_t ecuio_session_focus::pick(const ecuio_focus_scope& scope,
         flags_ = flags;
         store_modules(scope);
     }
+    min_sweep_now_.store(min_sweep_ms, std::memory_order_relaxed);
+    asks_.fetch_add(1, std::memory_order_relaxed);
     generation_.fetch_add(1);
     return ECUIO_OK;
 }
@@ -124,6 +126,8 @@ void ecuio_session_focus::no_rows(const ecuio_focus_scope& scope)
         flags_ = ECUIO_FOCUS_NO_ROWS;
         store_modules(scope);
     }
+    min_sweep_now_.store(0, std::memory_order_relaxed);
+    asks_.fetch_add(1, std::memory_order_relaxed);
     generation_.fetch_add(1);
 }
 
@@ -152,6 +156,7 @@ void ecuio_session_focus::watch(const ecuio_focus_scope& scope,
     condition_defs_.swap(watched);
     store_modules(scope);
     if (moved && (!ids_.empty() || pick_only_)) {
+        asks_.fetch_add(1, std::memory_order_relaxed);
         generation_.fetch_add(1);
     }
 }
@@ -184,6 +189,7 @@ void ecuio_session_focus::table_moved(const ecuio_focus_scope& scope,
     if (unasked) {
         unasked_locked(scope.set, e);
     }
+    asks_.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool ecuio_session_focus::keep(uint8_t* keep, uint32_t count, bool pick_only,
