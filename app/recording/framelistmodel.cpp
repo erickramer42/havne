@@ -478,6 +478,30 @@ void FrameListModel::noteTextDefs(const ecuio_signal_set_t* set)
     }
 }
 
+namespace {
+QByteArray scrubbedCsvCounts(const FrameListModel::ScrubbedCsv& out,
+                             bool filtered, size_t held)
+{
+    return QStringLiteral(
+               "# Havne %1, the Log page's frames, scrubbed (ADR-0054): %2 "
+               "written%3; left out of the %4 held: %5 frames of "
+               "identification replies, %6 of text signals' messages, %7 "
+               "segments of messages that couldn't be reassembled, %8 frames "
+               "of messages holding a VIN-shaped token, %9 frames of seeds, "
+               "keys or memory\n")
+        .arg(QString::fromLatin1(ecuio_version_string()))
+        .arg(out.written)
+        .arg(filtered ? QStringLiteral(" (those the filter shows)") : QString())
+        .arg(held)
+        .arg(out.identification)
+        .arg(out.textValues)
+        .arg(out.unattributed)
+        .arg(out.vinShaped)
+        .arg(out.access)
+        .toUtf8();
+}
+}
+
 FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
 {
     ScrubbedCsv out;
@@ -517,6 +541,7 @@ FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
     out.textValues = report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES];
     out.unattributed = report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE];
     out.vinShaped = report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED];
+    out.access = report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS];
     QByteArray body;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];
@@ -537,24 +562,8 @@ FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
                     .toUpper();
         body += '\n';
     }
-    out.bytes =
-        QStringLiteral(
-            "# Havne %1, the Log page's frames, scrubbed (ADR-0054): %2 "
-            "written%3; left out of the %4 held: %5 frames of "
-            "identification replies, %6 of text signals' messages, %7 "
-            "segments of messages that couldn't be reassembled, %8 frames "
-            "of messages holding a VIN-shaped token\n")
-            .arg(QString::fromLatin1(ecuio_version_string()))
-            .arg(out.written)
-            .arg(m_filter.active() ? QStringLiteral(" (those the filter shows)")
-                                   : QString())
-            .arg(rows.size())
-            .arg(out.identification)
-            .arg(out.textValues)
-            .arg(out.unattributed)
-            .arg(out.vinShaped)
-            .toUtf8() +
-        "time_s,id,ext,dir,dlc,flags,data\n" + body;
+    out.bytes = scrubbedCsvCounts(out, m_filter.active(), rows.size()) +
+                "time_s,id,ext,dir,dlc,flags,data\n" + body;
     out.ok = true;
     return out;
 }

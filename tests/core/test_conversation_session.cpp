@@ -498,6 +498,36 @@ CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
     EXPECT_GT(ended.last_utc, 0);
 }
 
+CASE_ROW(mark_goes2, a_word_still_waiting_at_the_close_counts_nothing, open)
+{
+    TempStore file("conversation_session_close_store.json");
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
+    std::string why;
+    ASSERT_EQ(ecuio_security::store_open(file.path,
+                                         &b.session->conversation_store, &why),
+              ecuio_security::store_io::ok)
+        << why;
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    bench.passes(8);
+    const uint32_t before = bench.report().words_ended;
+    ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 0, 0x01,
+                                           0x0123456789ABCDEFull, 1795132800),
+              ECUIO_OK);
+    ecuio_conversations_end(b.session.get(), bench.e.get());
+    EXPECT_EQ(bench.heard(kSeed01), 0u);
+    EXPECT_EQ(bench.report().words_ended, before + 1);
+    EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::ended);
+    EXPECT_EQ(bench.report().level, 0x01);
+    b.session.reset();
+    const ecuio_security::store_entry left = entry_on_disk(file.path);
+    EXPECT_EQ(left.failed, 0u) << text_of(file.path);
+    EXPECT_EQ(left.pending_utc, 0);
+}
+
 TEST(ConversationSessionTest, OutOfMemoryAnywhereInTheBindIsAnswered)
 {
     DoorOpen open;

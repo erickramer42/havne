@@ -86,6 +86,37 @@ TEST_F(Elm327SessionTest, ACutDidIsAskedAgainOnceTheEcuHasSentTheRest)
     }
 }
 
+TEST_F(Elm327SessionTest, AnAnsweredReAskClosesTheCutDidsHold)
+{
+    const LogDir logs("elm327-cut-did-closed");
+    set_knobs([](fake_elm327::knobs& k) { k.cut_gap_ms = 8; });
+    const auto held_again = [&] {
+        const std::string text = logs.only_log();
+        size_t n = 0;
+        for (size_t at = text.find("NO DATA after a cut reply");
+             at != std::string::npos;
+             at = text.find("NO DATA after a cut reply", at + 1)) {
+            ++n;
+        }
+        return n;
+    };
+    size_t before = 0;
+    {
+        Session s;
+        ecuio_channel_support_t sup{};
+        ASSERT_NO_FATAL_FAILURE(scan_to_its_end(s, "F19F-F1A0", &sup, 4000));
+        ASSERT_TRUE(
+            wait_for([&] { return s.cap.count("62 F1 A0") >= 1; }, 3000));
+        before = held_again();
+        const uint32_t asked = fake_count("22F1A0");
+        set_knobs([](fake_elm327::knobs& k) { k.no_data_on = "22F1A0"; });
+        ASSERT_TRUE(
+            wait_for([&] { return fake_count("22F1A0") >= asked + 3; }, 5000));
+    }
+    EXPECT_EQ(held_again(), before)
+        << "a NO DATA after the answer is the ECU's, not a cut's rest";
+}
+
 TEST_F(Elm327SessionTest, ScanFirstAsksTheRangeBeforeTheRotation)
 {
     {

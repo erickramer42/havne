@@ -33,7 +33,7 @@ def same_counts(got, line):
     assert (got.ecus, got.codes, got.values, got.since_cleared) == \
         (line["ecus"], line["codes"], line["values"], line["since_cleared"])
     assert got.left_out.identification == line["left_out"]["identification"]
-    assert got.left_out[1:] == (0,) * 5
+    assert got.left_out[1:] == (0,) * 6
     assert got.vin_decoded == line["vin_decoded"]
     assert {None: "none", True: "read", False: "unread"}[got.baseline_read] == line["baseline"]
     assert got.settled is None
@@ -61,7 +61,7 @@ def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, health
     assert e.value.call == "ecuio_health_export_with" and not isinstance(e.value, havne.CheckFailed)
     assert out.read_text(encoding="utf-8") == "mine" and not partials(tmp_path, "taken.json")
 
-@pytest.mark.parametrize("failed, word", [(1, "identification"), (7, "unknown")])
+@pytest.mark.parametrize("failed, word", [(1, "identification"), (7, "access"), (8, "unknown")])
 def test_a_failed_check_is_check_failed_with_its_class(tmp_path, health_car, monkeypatch,
                                                        failed, word):
     real = health.lib

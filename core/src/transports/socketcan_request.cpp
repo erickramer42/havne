@@ -136,7 +136,7 @@ bool close_read(ecuio_socketcan_transport* t, int64_t left_us)
 void leave_sessions(ecuio_socketcan_transport* t)
 {
     ecuio_request_engine& e = t->engine;
-    if (t->fd < 0) {
+    if (t->fd < 0 || t->proof.halted) {
         return;
     }
     ecuio_request q[ECUIO_MAX_CHANNELS];
@@ -530,7 +530,8 @@ void error_frame(ecuio_socketcan_transport* t, worker_state& w,
     if (!t->proof.proven) {
         w.sends.settle(socketcan_sent::error);
     } else if (socketcan_error_is_hard(can_id)) {
-        link_on_read(h, true, false, false); /* bus-off */
+        t->proof.halted = true;
+        link_on_read(h, true, false, false);
     }
 }
 
@@ -598,7 +599,7 @@ bool isotp_frame(ecuio_socketcan_transport* t, worker_state& w,
         }
         isotp_message m;
         const isotp_result res = isotp_take(iso, f, newest, &m);
-        if (res == isotp_result::first) {
+        if (res == isotp_result::first && !t->proof.halted) {
             /* ISO 15765-4: within 25 ms of the First Frame */
             (void)write_frame(t->fd,
                               isotp_flow_control(isotp_flow_control_id(

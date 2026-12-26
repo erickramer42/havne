@@ -30,6 +30,19 @@ TEST(CoreTest, ReplayFaultsStallThePace)
     ecuio_session_destroy(session);
 }
 
+TEST(CoreTest, ReplayRefusesATimeRunningPastTenYears)
+{
+    TempRecording rec(std::string(kFramesHeader) +
+                      "0,0,0x7E8,0x0,01\n"
+                      "1,9300000000000000,0x7E8,0x0,02\n");
+    ecuio_session_t* session = nullptr;
+    EXPECT_EQ(ecuio_session_create(rec.uri().c_str(), &session),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(session, nullptr);
+    EXPECT_NE(std::strstr(ecuio_last_error_detail(), "line 3"), nullptr)
+        << ecuio_last_error_detail();
+}
+
 TEST(CoreTest, ReplayLoopDroppingEveryRowStillCloses)
 {
     for (const char* q :
@@ -56,6 +69,8 @@ TEST(CoreTest, ReplayLoopDroppingEveryRowStillCloses)
                 .count();
         EXPECT_LT(spent, 1000) << "close stops a worker that sends nothing";
         EXPECT_EQ(capture.count(), 0u);
+        ASSERT_EQ(ecuio_session_get_replay_faults(session, &counts), ECUIO_OK);
+        EXPECT_LT(counts.frames, 40u) << "dropped rows keep their pace";
         ecuio_session_destroy(session);
     }
 }

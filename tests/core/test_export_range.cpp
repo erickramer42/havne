@@ -379,6 +379,27 @@ TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
     EXPECT_EQ(raw.pcap.packets.size(), 2u);
 }
 
+TEST(ScrubFramesTest, ASeedAKeyOrMemoryNoCaptureCutIsLeftOut)
+{
+    const uint32_t whole = ECUIO_FRAME_FLAG_REASSEMBLED;
+    Source s;
+    s.frames = {
+        {1000, 0x7E8, whole, {0x67, 0x01, 0x11, 0x22, 0x33, 0x44}},
+        {2000, 0x7E8, whole, {0x63, 0x11, 0x22, 0x33}},
+        {3000, 0x7E8, whole | ECUIO_FRAME_FLAG_ACCESS_CUT,
+         {0x67, 0x01, 0x00, 0x00, 0x00, 0x00}},
+        {4000, 0x7E8, 0, {0x06, 0x67, 0x01, 0x11, 0x22, 0x33, 0x44}},
+        {5000, 0x123, 0, {0x63, 0x11, 0x22}},
+        {6000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
+        {7000, 0x7E8, whole, {0x67, 0x01}},
+    };
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 0, 1, 1, 1}));
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS], 3u);
+    EXPECT_EQ(r.report.frames, 4u);
+}
+
 TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)
 {
     const std::string header = "profile  raw\nsignal  DID D100,text,,0,0\n";

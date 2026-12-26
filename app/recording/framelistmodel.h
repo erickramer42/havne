@@ -126,6 +126,7 @@ public:
         quint64 textValues = 0;
         quint64 unattributed = 0;
         quint64 vinShaped = 0; /* frames of messages holding a VIN */
+        quint64 access = 0;
     };
     ScrubbedCsv scrubbedCsv() const;
 

@@ -212,10 +212,9 @@ void learn_reply_length(transport* t, uint32_t c, int32_t r,
                          "response count from now on",
                          static_cast<unsigned>(typed.did),
                          cut ? "spans frames" : "is pending");
-    } else if (typed.did_ask && held.open && held.did == typed.did &&
-               e.chans[c].outstanding == r) {
-        if (seen.no_data && !seen.matched && !cut &&
-            held.tries < ELM327_CUT_RETRIES) {
+    } else if (typed.did_ask && held.open && held.did == typed.did) {
+        if (e.chans[c].outstanding == r && seen.no_data && !seen.matched &&
+            !cut && held.tries < ELM327_CUT_RETRIES) {
             /* Asked again after a cut and nothing came: the ECU was still
              * sending, slower than the hold allowed. Held again, longer */
             ++held.tries;

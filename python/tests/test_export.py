@@ -7,7 +7,7 @@ import havne
 from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials
 
 CLASSES = ("identification", "unattributable", "text_values", "activity", "vin_shaped",
-           "vin_masked")
+           "vin_masked", "access")
 
 def tree(root):
     if os.path.isfile(root):
@@ -69,7 +69,7 @@ def test_a_pcapng_is_the_clis(tmp_path, car):
     assert found.left_out.unattributable > 0 or found.left_out.identification > 0
     assert isinstance(found.left_out, havne.LeftOut)
     raw = both(tmp_path / "raw", FINDINGS, "pcapng", ["--raw"], havne.export_pcapng, raw=True)
-    assert not raw.scrubbed and raw.left_out == (0,) * 6 and found.frames < raw.frames
+    assert not raw.scrubbed and raw.left_out == (0,) * 7 and found.frames < raw.frames
     lo, hi = middle(FINDINGS)
     assert lo > 0
     got = both(tmp_path / "range", FINDINGS, "pcapng", ["--from", seconds(lo), "--to", seconds(hi)],
