@@ -558,7 +558,8 @@ frames   writes a recording's frames from --from to --to seconds
 ## export
 
 ```text
-       havne-cli export <recording> <out> --format folder|csv|pcapng
+       havne-cli export <recording> <out>
+                      --format folder|csv|pcapng|asc
                       [--from S] [--to S] [--raw]
                       [--layout wide|long] [--rows sweep|<ms>]
                       [--units metric|imperial] [--signal <name>]...
@@ -571,16 +572,16 @@ frames   writes a recording's frames from --from to --to seconds
 export   writes a recording from --from to --to seconds to <out>
          for another tool: pcapng, its frames for Wireshark, a
          message an adapter delivered whole as the frames its ECU
-         sent, each marked made up; csv, its values one row a
+         sent, each marked made up; asc, the same frames as Vector's
+         ASCII trace, classic CAN only; csv, its values one row a
          sample (time_s,signal,unit,value) after a comment line;
          folder, a copy of the recording to send (name <out> by
          its time, such as 20261106-142233: the source's name can
          hold the vehicle's label), the caller's notes left out,
          markers' labels kept as typed but for VIN-shaped
          tokens, masked (masks.txt counts them). Scrubbed unless
-         --raw:
-         identification replies and text signals left out, then
-         each file checked for the car's identity; a check that
+         --raw: identification replies and text signals left out,
+         then each file checked for the car's identity; a check that
          finds any writes nothing. --estimate writes no file: the
          wide CSV's rows and bytes, exact, at --rows' interval, or
          for one row per sweep, every 100 ms and every 250 ms. An

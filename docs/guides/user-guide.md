@@ -59,6 +59,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
+5. To see one signal in the other unit system (a km/h row in mph, or the reverse), right-click its value or
+   long-press it; do the same again to undo. The choice is kept across sessions and a change of the app's
+   system, and recordings keep the decoded value.
 
 A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 
