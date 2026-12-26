@@ -14,6 +14,7 @@
 #include "partial_file.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "common.h"
@@ -351,9 +352,7 @@ int cmd_sim(int argc, char** argv)
                 return kExitUsage;
             }
         } else if (a.rfind("--", 0) == 0 || sim.uri) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             sim.uri = argv[i];
         }

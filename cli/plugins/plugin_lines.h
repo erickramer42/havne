@@ -37,6 +37,19 @@ inline std::string plugin_profile(const char* id, const char* variant)
     return std::string("plugin.") + id + "." + variant;
 }
 
+inline void variant_object(Line& l, const ecuio_plugin_t* p,
+                           const ecuio_plugin_info_t& info, uint32_t index)
+{
+    char id[ECUIO_PLUGIN_VARIANT_ID_MAX + 1] = {};
+    ecuio_plugin_variant(p, index, id, sizeof id);
+    l.raw("{\"id\":");
+    l.string(id, std::strlen(id));
+    l.key("profile");
+    const std::string profile = plugin_profile(info.id, id);
+    l.string(profile.data(), profile.size());
+    l.ch('}');
+}
+
 // Whether a decoded value passes its fixture: within half the field's
 // step (|scale|; an enum's is 1), the half widened by a part in 1e9 of
 // the value for the double's own rounding
@@ -92,17 +105,10 @@ inline void plugin_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
     l.key("variants");
     l.ch('[');
     for (uint32_t v = 0; v < info.variant_count; ++v) {
-        char id[ECUIO_PLUGIN_VARIANT_ID_MAX + 1] = {};
-        ecuio_plugin_variant(p, v, id, sizeof id);
         if (v > 0) {
             l.ch(',');
         }
-        l.raw("{\"id\":");
-        l.string(id, std::strlen(id));
-        l.key("profile");
-        const std::string profile = plugin_profile(info.id, id);
-        l.string(profile.data(), profile.size());
-        l.ch('}');
+        variant_object(l, p, info, v);
     }
     l.ch(']');
     l.key("fixtures");
@@ -509,11 +515,8 @@ inline bool format2_needs_newer_core(const uint16_t declared[3],
     return uses_format2 && core_older_than(declared, kFormat2Core);
 }
 
-// {"type":"requires_core", declared, needs, warning}, written before
-// checked when a feature the data files use (what, as the warning says it:
-// "gauge" in quotes, say) needs a core newer than declared's: need
-inline void requires_core_line(Line& l, const uint16_t declared[3],
-                               const uint16_t need[3], const char* what)
+inline std::string requires_core_head(Line& l, const uint16_t declared[3],
+                                      const uint16_t need[3])
 {
     char version[24];
     std::snprintf(version, sizeof version, "%u.%u.%u", unsigned{declared[0]},
@@ -526,6 +529,16 @@ inline void requires_core_line(Line& l, const uint16_t declared[3],
     l.key("needs");
     l.string(version, std::strlen(version));
     l.key("warning");
+    return version;
+}
+
+// {"type":"requires_core", declared, needs, warning}, written before
+// checked when a feature the data files use (what, as the warning says it:
+// "gauge" in quotes, say) needs a core newer than declared's: need
+inline void requires_core_line(Line& l, const uint16_t declared[3],
+                               const uint16_t need[3], const char* what)
+{
+    const std::string version = requires_core_head(l, declared, need);
     const std::string why =
         std::string("the data files use ") + what +
         ", which core reads from " + version +
@@ -600,17 +613,10 @@ inline void match_line(Line& l, const ecuio_plugin_t* p,
     l.key("variants");
     l.ch('[');
     for (uint32_t i = 0; i < count; ++i) {
-        char id[ECUIO_PLUGIN_VARIANT_ID_MAX + 1] = {};
-        ecuio_plugin_variant(p, indices[i], id, sizeof id);
         if (i > 0) {
             l.ch(',');
         }
-        l.raw("{\"id\":");
-        l.string(id, std::strlen(id));
-        l.key("profile");
-        const std::string profile = plugin_profile(info.id, id);
-        l.string(profile.data(), profile.size());
-        l.ch('}');
+        variant_object(l, p, info, indices[i]);
     }
     l.raw("]}");
 }

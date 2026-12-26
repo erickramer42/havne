@@ -11,6 +11,7 @@
 
 #include "count_text.h"
 #include "jsonl.h"
+#include "plugin_lines.h"
 #include "check/layout_check.h"
 
 #include "ecuio/plugin.h"
@@ -237,17 +238,7 @@ inline bool pages_need_newer_core(const uint16_t declared[3],
 // {"type":"requires_core", declared, needs, warning} for pages_need_newer_core
 inline void pages_core_line(Line& l, const uint16_t declared[3])
 {
-    char version[24];
-    std::snprintf(version, sizeof version, "%u.%u.%u", unsigned{declared[0]},
-                  unsigned{declared[1]}, unsigned{declared[2]});
-    l.raw("{\"type\":\"requires_core\"");
-    l.key("declared");
-    l.string(version, std::strlen(version));
-    std::snprintf(version, sizeof version, "%u.%u.%u", unsigned{kPagesCore[0]},
-                  unsigned{kPagesCore[1]}, unsigned{kPagesCore[2]});
-    l.key("needs");
-    l.string(version, std::strlen(version));
-    l.key("warning");
+    const std::string version = requires_core_head(l, declared, kPagesCore);
     const std::string why =
         std::string("the manifest has \"pages\", which core reads from ") +
         version + " on: raise the manifest's \"requires\" core to " + version +
