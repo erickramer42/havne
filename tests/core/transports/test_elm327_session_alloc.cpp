@@ -8,15 +8,16 @@ TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     SixModules modules;
     LogDir logs("oom-create");
     const std::string u = uri(kSixModulesQuery);
-    {
-        const Session warm{u};
-    }
+    const auto pass = [&] {
+        expect_create_answers_out_of_memory(u, 6, [&] {
+            for (const std::string& name : logs.names()) {
+                fs::remove(logs.path() / name);
+            }
+        });
+    };
+    pass();
     const unsigned long handles = open_handles();
-    expect_create_answers_out_of_memory(u, 6, [&] {
-        for (const std::string& name : logs.names()) {
-            fs::remove(logs.path() / name);
-        }
-    });
+    pass();
     EXPECT_EQ(open_handles(), handles) << "a refused create left a file open";
 }
 
