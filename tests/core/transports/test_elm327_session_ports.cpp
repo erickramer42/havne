@@ -100,7 +100,7 @@ void a_signal_leaves_a_read_whole(ecuio_elm327_port_t* port_in)
 
 TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
 {
-    static PtyElm327 pty;
+    PtyElm327 pty;
     ASSERT_TRUE(pty.ok()) << strerror(errno);
     ecuio_elm327_port_t port{};
     char why[128] = "";
