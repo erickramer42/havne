@@ -12,8 +12,9 @@ usage: havne-cli stream <uri> [--values] [--count N] [--seconds S]
                          [--signals <file> | --plugin <pkg>]
                          [--together <profiles> [--plugin <pkg>]...
                          [--signals <file>]...]
-                         [--conditions <file>] [--pick ranked]
-                         [--allow-sleep] [--consent-store <path>]
+                         [--conditions <file>] [--anomalies]
+                         [--pick ranked] [--allow-sleep]
+                         [--consent-store <path>]
                          [--consent <fingerprint>]
                          [--unlock <ecu>:<level> [--security-store <path>]
                          [--vehicle <label>]]
@@ -61,6 +62,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          --conditions judges by its recording's own conditions.json
          when its hash still matches (the line's source says
          recording).
+         --anomalies runs the frames check on the session's frames:
+         an anomalies line gives its thresholds (a --conditions
+         set's checks when a condition it can judge has a check
+         term), then an anomaly line each finding, on the
+         session's time, open while a gap, rate drop or overflow
+         is under way and again when it settles; the end line's
+         anomalies_dropped counts those with no line.
          --plugin loads a plugin (a folder or a packed file) and
          registers its variants as plugin.<id>.<variant>; the URI's
          profile= names the one to read (a plugin with one variant

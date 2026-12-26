@@ -716,6 +716,7 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
             new ecuio_transport_t{&kSocketCanTransportOps, nullptr};
         session->transport->impl = impl.release();
         session->judges_link = true;
+        session->wire_frames = !requesting;
         return ECUIO_OK;
     });
     if (made != ECUIO_OK) {

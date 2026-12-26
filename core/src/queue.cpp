@@ -38,6 +38,7 @@ struct ecuio_queue {
     std::unique_ptr<ecuio_frame_t[]> frames;
     std::unique_ptr<ecuio_queue_value_t[]> values;
     std::unique_ptr<ecuio_condition_event_t[]> events;
+    std::unique_ptr<ecuio_check_finding_t[]> findings;
 
     std::mutex m;
     std::condition_variable cv;
@@ -224,6 +225,17 @@ void ecuio_queue_put_conditions(ecuio_queue_t* q,
     q->wake_readers(lock);
 }
 
+void ecuio_queue_put_checks(ecuio_queue_t* q,
+                            const ecuio_check_finding_t* findings,
+                            uint32_t count)
+{
+    std::unique_lock<std::mutex> lock(q->m);
+    for (uint32_t i = 0; i < count; ++i) {
+        q->findings[q->take_slot()] = findings[i];
+    }
+    q->wake_readers(lock);
+}
+
 extern "C" {
 
 ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
@@ -242,6 +254,7 @@ ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
         kind == ECUIO_QUEUE_FRAMES       ? ECUIO_QUEUE_MAX_FRAMES
         : kind == ECUIO_QUEUE_VALUES     ? ECUIO_QUEUE_MAX_VALUES
         : kind == ECUIO_QUEUE_CONDITIONS ? ECUIO_QUEUE_MAX_CONDITIONS
+        : kind == ECUIO_QUEUE_CHECKS     ? ECUIO_QUEUE_MAX_CHECKS
                                          : 0;
     if (ceiling == 0 || capacity == 0 || capacity > ceiling ||
         session->started ||
@@ -258,10 +271,13 @@ ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
         q->frames.reset(new (std::nothrow) ecuio_frame_t[capacity]);
     } else if (kind == ECUIO_QUEUE_VALUES) {
         q->values.reset(new (std::nothrow) ecuio_queue_value_t[capacity]);
-    } else {
+    } else if (kind == ECUIO_QUEUE_CONDITIONS) {
         q->events.reset(new (std::nothrow) ecuio_condition_event_t[capacity]);
+    } else {
+        q->findings.reset(new (std::nothrow) ecuio_check_finding_t[capacity]);
     }
-    if (q->frames == nullptr && q->values == nullptr && q->events == nullptr) {
+    if (q->frames == nullptr && q->values == nullptr && q->events == nullptr &&
+        q->findings == nullptr) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
     try {
@@ -333,6 +349,24 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
     return read_queue(queue, capacity, kValueChunk, count, dropped, timeout_ms,
                       [queue, out](uint32_t slot, uint32_t at) {
                           out[at] = queue->events[slot];
+                      });
+}
+
+ecuio_status_t ecuio_queue_read_checks(ecuio_queue_t* queue,
+                                       ecuio_check_finding_t* out,
+                                       uint32_t capacity, uint32_t* count,
+                                       uint64_t* dropped, uint32_t timeout_ms)
+{
+    if (queue == nullptr || out == nullptr || count == nullptr ||
+        dropped == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (capacity == 0 || queue->kind != ECUIO_QUEUE_CHECKS) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    return read_queue(queue, capacity, kValueChunk, count, dropped, timeout_ms,
+                      [queue, out](uint32_t slot, uint32_t at) {
+                          out[at] = queue->findings[slot];
                       });
 }
 

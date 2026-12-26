@@ -7,6 +7,7 @@
 #include "session.h"
 #include "core_callbacks.h"
 #include "condition_eval.h"
+#include "core_checks.h"
 #include "probes.h"
 #include "test_hook.h"
 #include <algorithm>
@@ -147,6 +148,21 @@ void deliver_condition_events(ecuio_session_t* session,
     }
 }
 
+void judge_taken(ecuio_session_t* session, ecuio_condition_eval* conditions,
+                 bool at_frame, bool set_took, const ecuio_live_check* check,
+                 bool check_took)
+{
+    if (conditions == nullptr) {
+        return;
+    }
+    if (at_frame && set_took) {
+        conditions->set_link(session->last_error.load());
+    }
+    if (set_took || check_took) {
+        ecuio_check_seed(*conditions, check);
+    }
+}
+
 } // namespace
 
 void ecuio_session_dispatch_callbacks(
@@ -178,12 +194,11 @@ void ecuio_session_dispatch_callbacks(
     bool frames_taken = false;
     bool values_taken = false;
     bool took = false;
+    bool check_took = false;
+    ecuio_live_check* check = nullptr;
     ecuio_condition_eval* conditions = session->listeners.take_for_frame(
-        frames, frames_taken, values, values_taken, took);
-    /* A set taken starts from the link's state: this worker published it */
-    if (took && conditions != nullptr) {
-        conditions->set_link(session->last_error.load());
-    }
+        frames, frames_taken, values, values_taken, took, check, check_took);
+    judge_taken(session, conditions, true, took, check, check_took);
     g_after_dispatch_takes.call();
 
     if (frames_taken) {
@@ -209,6 +224,10 @@ void ecuio_session_dispatch_callbacks(
         (values_taken && values.size() > 0) || session->value_queues > 0;
     ecuio_recorder_t* recorder = ecuio_record_pin(*link);
     if (!want_values && recorder == nullptr && conditions == nullptr) {
+        if (check != nullptr) {
+            ecuio_check_frame(session, *check, nullptr, *frame);
+            ecuio_check_deliver(session, *check);
+        }
         return;
     }
     const uint32_t count = session->decoder.decode(frame);
@@ -216,6 +235,9 @@ void ecuio_session_dispatch_callbacks(
      * they left: taken before this frame moves them */
     if (recorder != nullptr && conditions != nullptr) {
         ecuio_recorder_hold_states(recorder, *conditions);
+    }
+    if (check != nullptr) {
+        ecuio_check_frame(session, *check, conditions, *frame);
     }
     const uint32_t changed =
         conditions != nullptr
@@ -262,9 +284,11 @@ void ecuio_session_dispatch_callbacks(
         conditions->first_samples_published = conditions->first_samples;
         session->condition_states.put_sampled(*conditions);
     }
-    /* Last, what the frame changed among the conditions */
     if (conditions != nullptr) {
         deliver_condition_events(session, *conditions, changed);
+    }
+    if (check != nullptr) {
+        ecuio_check_deliver(session, *check);
     }
 }
 
@@ -279,8 +303,20 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
     if (session == nullptr || session->closed.load()) {
         return;
     }
-    ecuio_condition_eval* conditions = session->listeners.take_for_link();
-    if (conditions == nullptr || conditions->link_terms.empty()) {
+    ecuio_live_check* check = nullptr;
+    bool took = false;
+    bool check_took = false;
+    ecuio_condition_eval* conditions =
+        session->listeners.take_for_link(check, took, check_took);
+    judge_taken(session, conditions, false, took, check, check_took);
+    const bool judged = conditions != nullptr &&
+                        (!conditions->link_terms.empty() ||
+                         (check != nullptr && conditions->check_kinds != 0));
+    if (!judged) {
+        if (check != nullptr) {
+            ecuio_check_link(session, *check, nullptr, timestamp_us);
+            ecuio_check_deliver(session, *check);
+        }
         return;
     }
     /* The link line went in first (link_set_state), then its events: a
@@ -289,6 +325,10 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
     ecuio_recorder_t* recorder = ecuio_record_pin(*link);
     if (recorder != nullptr) {
         ecuio_recorder_hold_states(recorder, *conditions);
+    }
+    if (check != nullptr) {
+        conditions->at_link = 1;
+        ecuio_check_link(session, *check, conditions, timestamp_us);
     }
     const uint32_t changed = conditions->judge_link(timestamp_us, state);
     if (recorder != nullptr) {
@@ -300,6 +340,9 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
         ecuio_record_unpin(*link);
     }
     deliver_condition_events(session, *conditions, changed);
+    if (check != nullptr) {
+        ecuio_check_deliver(session, *check);
+    }
 }
 
 } // extern "C"

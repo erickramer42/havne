@@ -46,6 +46,7 @@ struct ShownConditions {
     const char* source = "file";
     std::vector<std::string> keys;
     std::vector<uint8_t> link_terms; // a bit for each link term
+    bool check_bound = false;
     std::vector<ecuio_condition_info_t> infos;
     std::vector<ecuio_condition_state_t> states; // as last written
     std::vector<ecuio_condition_state_t> now;    // poll_conditions' read

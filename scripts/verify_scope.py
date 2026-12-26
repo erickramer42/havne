@@ -118,7 +118,7 @@ AREA_TABLE = [
     (r"core/src/socketcan_", area(["can"], "none")),
     (r"core/src/(recording|recorder|export|import|csv|candump|pcapng|frames|frame_rows|scrub|health"
      r"|folder_files|dtc_titles)", area(["files", "bridge", "cli"], "all")),
-    (r"core/src/(signal|computed|condition|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all")),
+    (r"core/src/(signal|computed|condition|live_check|frame_check|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all")),
     (r"core/src/(wasm_|guest_abi)", area(["sandbox", "signals", "bridge"], "none")),
     (r"core/src/(request_|obd2|uds_|pid_support|refused_signals|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
      r"|security_|tier2|profile_|diagnostics|vin|health|host_clock|queue|pull_queue|precise_wait)",
