@@ -55,7 +55,7 @@ TEST(PluginPublisherTest, EachRefusalIsInItsWords)
     Made in2 = format3();
     in2.format = "2";
     Made in4 = format3();
-    in4.format = "4";
+    in4.format = "5";
     const std::string past_name(128, 'n');
     const std::string past_contact(256, 'c');
     const std::string past_license(64, 'l');
@@ -63,7 +63,7 @@ TEST(PluginPublisherTest, EachRefusalIsInItsWords)
         {"no block with the tier", none,
          "a plugin with the conversation tier names its publisher"},
         {"the block in format 2", in2, "\"publisher\" is format 3's"},
-        {"format 4", in4, "this Havne reads formats 1 to 3"},
+        {"format 5", in4, "this Havne reads formats 1 to 4"},
         {"a block that isn't an object", format3("[]"), "\"publisher\""},
         {"no name",
          format3(R"({"contact": "c", "license": "l", "terms": "t"})"),
