@@ -5,57 +5,16 @@
 #include "ecuio/profile.h"
 #include "transports/dvi_wire.h"
 #include "../../fakes/fake_dvi.h"
-#include "../../temp_name.h"
 #include "goes_quiet.h"
+#include "serial_session_support.h"
+#include "unpicked_support.h"
 
-#include <algorithm>
-#include <chrono>
-#include <filesystem>
-#include <fstream>
-#include <functional>
-#include <mutex>
-#include <sstream>
 #include <string>
-#include <thread>
 #include <vector>
 
 using namespace ecuio_dvi;
 
-namespace fs = std::filesystem;
-
 namespace {
-
-std::string hex_of(const uint8_t* d, size_t n)
-{
-    static const char digits[] = "0123456789ABCDEF";
-    std::string s;
-    for (size_t i = 0; i < n; ++i) {
-        if (i > 0) {
-            s += ' ';
-        }
-        s += digits[d[i] >> 4];
-        s += digits[d[i] & 0x0F];
-    }
-    return s;
-}
-
-std::string hex_of(const std::vector<uint8_t>& v)
-{
-    return hex_of(v.data(), v.size());
-}
-
-bool wait_for(const std::function<bool()>& pred, int timeout_ms)
-{
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(timeout_ms);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (pred()) {
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    return pred();
-}
 
 #ifdef _WIN32
 constexpr char kPort[] = "COM7";
@@ -68,113 +27,37 @@ std::string uri(const std::string& query = "")
     return std::string("dvi://") + kPort + query;
 }
 
-fs::path g_log_root;
-
-class LogDir
-{
-public:
-    explicit LogDir(const char* name) : dir_(g_log_root / name)
-    {
-        fs::create_directories(dir_);
-        ecuio_elm327_set_log_dir(dir_.u8string().c_str());
-    }
-    ~LogDir() { ecuio_elm327_set_log_dir(g_log_root.u8string().c_str()); }
-    LogDir(const LogDir&) = delete;
-    LogDir& operator=(const LogDir&) = delete;
-
-    std::string text() const
-    {
-        std::string all;
-        for (const auto& e : fs::directory_iterator(dir_)) {
-            std::ifstream in(e.path(), std::ios::binary);
-            std::stringstream ss;
-            ss << in.rdbuf();
-            all += ss.str();
-        }
-        return all;
-    }
-
-private:
-    fs::path dir_;
-};
-
-class LogRootEnvironment : public ::testing::Environment
-{
-public:
-    void SetUp() override
-    {
-        g_log_root =
-            fs::temp_directory_path() /
-            (temp_name("havne-dvi-logs") + "-" +
-             std::to_string(
-                 std::chrono::steady_clock::now().time_since_epoch().count()));
-        fs::create_directories(g_log_root);
-        ecuio_elm327_set_log_dir(g_log_root.u8string().c_str());
-    }
-    void TearDown() override
-    {
-        ecuio_elm327_set_log_dir(nullptr);
-        std::error_code ec;
-        fs::remove_all(g_log_root, ec);
-    }
-};
-
 [[maybe_unused]] ::testing::Environment* const kLogRoot =
-    ::testing::AddGlobalTestEnvironment(new LogRootEnvironment);
-
+    ::testing::AddGlobalTestEnvironment(
+        new LogRootEnvironment("havne-dvi-logs"));
 }
 
-TEST(DviWireTest, ACommandsChecksumIsTheComplementOfTheSum)
-{
-    uint8_t f[16];
-
-    EXPECT_EQ(hex_of(f, dvi_reboot(f, sizeof f)), "25 00 DA");
-    EXPECT_EQ(hex_of(f, dvi_set(DVI_GENERIC, 0x05, 1, f, sizeof f)),
-              "24 02 05 01 D3");
-    EXPECT_EQ(hex_of(f, dvi_set(DVI_CAN, 0x18, 1, f, sizeof f)),
-              "34 02 18 01 B0");
-    const uint8_t ack[3] = {0x20, 0x01, 0x00};
-    EXPECT_EQ(dvi_checksum(ack, sizeof ack), 0xDE);
-    EXPECT_EQ(dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f), 4u);
-    EXPECT_EQ(hex_of(f, 4), "34 01 24 A6");
-}
-
-TEST(DviWireTest, AWriteIsOneFrameWithTheIdAndTheRequestsOwnBytes)
+TEST(DviWireTest, CommandsWritesAndFiltersAreTheReferencesFrames)
 {
     uint8_t f[320];
+    EXPECT_EQ(hex_of(f, dvi_reboot(f, sizeof f)), "25 00 DA");
+    EXPECT_EQ(hex_of(f, dvi_set(DVI_CAN, 0x18, 1, f, sizeof f)),
+              "34 02 18 01 B0");
+    EXPECT_EQ(hex_of(f, dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f)),
+              "34 01 24 A6");
     const uint8_t req[2] = {0x01, 0x00};
-    const size_t n = dvi_write_frame(0x7E0, req, sizeof req, f, sizeof f);
-    EXPECT_EQ(hex_of(f, n), "10 06 00 00 07 E0 01 00 01")
+    EXPECT_EQ(hex_of(f, dvi_write_frame(0x7E0, req, sizeof req, f, sizeof f)),
+              "10 06 00 00 07 E0 01 00 01")
         << "the reference's example: the adapter adds the PCI byte";
-    uint32_t sum = 0;
-    for (size_t i = 0; i < n; ++i) {
-        sum += f[i];
-    }
-    EXPECT_EQ(sum & 0xFF, 0xFFu) << "a whole frame sums to all ones";
-}
 
-TEST(DviWireTest, ALongWriteTakesTheLongCommandAndTwoLengthBytes)
-{
-    std::vector<uint8_t> big(300, 0x5A);
-    std::vector<uint8_t> f(400);
-    const size_t n =
-        dvi_write_frame(0x7E0, big.data(), big.size(), f.data(), f.size());
-    ASSERT_EQ(n, 1u + 2 + 4 + 300 + 1);
-    EXPECT_EQ(hex_of(f.data(), 7), "11 01 30 00 00 07 E0");
-    EXPECT_EQ(dvi_write_frame(0x7E0, big.data(), big.size(), f.data(), 100),
-              0u)
+    const std::vector<uint8_t> big(300, 0x5A);
+    ASSERT_EQ(dvi_write_frame(0x7E0, big.data(), big.size(), f, sizeof f),
+              1u + 2 + 4 + 300 + 1);
+    EXPECT_EQ(hex_of(f, 7), "11 01 30 00 00 07 E0");
+    EXPECT_EQ(dvi_write_frame(0x7E0, big.data(), big.size(), f, 100), 0u)
         << "a buffer too small writes nothing";
-}
 
-TEST(DviWireTest, AFilterIsTheEntryTheReferenceDescribes)
-{
     dvi_filter df;
     df.number = 2;
     df.kind = DVI_FILTER_FLOW;
     df.id = 0x7E8;
     df.mask = 0x7FF;
     df.flow = 0x7E0;
-    uint8_t f[40];
     const size_t n = dvi_filter_command(df, f, sizeof f);
     ASSERT_EQ(n, 20u);
     EXPECT_EQ(hex_of(f, n - 1),
@@ -214,36 +97,37 @@ TEST(DviWireTest, TheReaderFramesAStreamAndSkipsWhatIsNotAFrame)
     EXPECT_FALSE(r.take(&m));
     EXPECT_EQ(r.skipped, 4u);
     EXPECT_EQ(r.bad, 0u);
+
+    uint8_t wide[] = {DVI_RX_LONG, 0x00, 0x0C, 0x00, 0x00, 0x07, 0xE8, 0x10,
+                      0x0C,        1,    2,    3,    4,    5,    6,    0};
+    wide[sizeof wide - 1] = dvi_checksum(wide, sizeof wide - 1);
+    r.put(wide, sizeof wide);
+    ASSERT_TRUE(r.take(&m)) << "two length bytes";
+    ASSERT_TRUE(dvi_can_read(m, &can));
+    EXPECT_EQ(can.len, 8u);
 }
 
-TEST(DviWireTest, AWrongChecksumIsCountedAndTheScanGoesOn)
-{
-    uint8_t a[16];
-    const uint8_t rx[] = {0x00, 0x00, 0x07, 0xE8, 0x03, 0x41, 0x05, 0x40};
-    size_t n = dvi_command(DVI_RX, rx, sizeof rx, a, sizeof a);
-    uint8_t bad[16];
-    memcpy(bad, a, n);
-    bad[n - 1] ^= 0x01;
-    dvi_reader r;
-    r.put(bad, n);
-    r.put(a, n);
-    dvi_message m;
-    ASSERT_TRUE(r.take(&m));
-    EXPECT_EQ(m.len, sizeof rx);
-    EXPECT_GE(r.bad, 1u);
-    EXPECT_FALSE(r.take(&m));
-}
-
-TEST(DviWireTest, AFalseFrameStartHeldPastTheStallIsDroppedAndTheScanGoesOn)
+TEST(DviWireTest, AWrongChecksumOrAStalledFalseStartIsCountedAndTheScanGoesOn)
 {
     uint8_t a[16];
     const uint8_t rx[] = {0x00, 0x00, 0x07, 0xE8, 0x03, 0x41, 0x05, 0x40};
     const size_t n = dvi_command(DVI_RX, rx, sizeof rx, a, sizeof a);
+    dvi_message m;
+    {
+        dvi_reader r;
+        a[n - 1] ^= 0x01;
+        r.put(a, n);
+        a[n - 1] ^= 0x01;
+        r.put(a, n);
+        ASSERT_TRUE(r.take(&m));
+        EXPECT_EQ(m.len, sizeof rx);
+        EXPECT_GE(r.bad, 1u);
+        EXPECT_FALSE(r.take(&m));
+    }
     const uint8_t false_start[2] = {DVI_RX, 0x3C};
     dvi_reader r;
     r.put(false_start, sizeof false_start);
     r.put(a, n);
-    dvi_message m;
     EXPECT_FALSE(r.take(&m)) << "the false start waits for its 63 bytes";
     r.idle(DVI_STALL_MS - 1);
     EXPECT_FALSE(r.take(&m));
@@ -256,24 +140,6 @@ TEST(DviWireTest, AFalseFrameStartHeldPastTheStallIsDroppedAndTheScanGoesOn)
     r.put(a + 4, n - 4);
     ASSERT_TRUE(r.take(&m));
     EXPECT_EQ(m.len, sizeof rx);
-}
-
-TEST(DviWireTest, ALongReceiveFrameHasTwoLengthBytes)
-{
-    const uint8_t body[] = {0x00, 0x00, 0x07, 0xE8, 0x10, 0x0C, 1, 2, 3, 4, 5, 6};
-    uint8_t f[24];
-    f[0] = DVI_RX_LONG;
-    f[1] = 0x00;
-    f[2] = sizeof body;
-    memcpy(f + 3, body, sizeof body);
-    f[3 + sizeof body] = dvi_checksum(f, 3 + sizeof body);
-    dvi_reader r;
-    r.put(f, 4 + sizeof body);
-    dvi_message m;
-    ASSERT_TRUE(r.take(&m));
-    dvi_can_frame can;
-    ASSERT_TRUE(dvi_can_read(m, &can));
-    EXPECT_EQ(can.len, 8u);
 }
 
 TEST(DviWireTest, AnErrorAnswersTheCommandItNamesAndAnEchoItsOwn)
@@ -299,80 +165,22 @@ TEST(DviWireTest, AnErrorAnswersTheCommandItNamesAndAnEchoItsOwn)
 
 namespace {
 
-struct Capture {
-    struct Frame {
-        uint32_t id;
-        uint32_t flags;
-        std::vector<uint8_t> data;
-    };
-    std::mutex m;
-    std::vector<Frame> frames;
-
-    static void cb(const ecuio_frame_t* f, void* user)
-    {
-        auto* c = static_cast<Capture*>(user);
-        std::lock_guard<std::mutex> g(c->m);
-        c->frames.push_back(
-            {f->arbitration_id, f->flags,
-             std::vector<uint8_t>(f->data, f->data + f->data_length)});
-    }
-
-    size_t count(const std::string& prefix)
-    {
-        std::lock_guard<std::mutex> g(m);
-        size_t n = 0;
-        for (const Frame& f : frames) {
-            n += hex_of(f.data).rfind(prefix, 0) == 0;
-        }
-        return n;
-    }
-
-    bool find(const std::string& prefix, Frame* out)
-    {
-        std::lock_guard<std::mutex> g(m);
-        for (const Frame& f : frames) {
-            if (hex_of(f.data).rfind(prefix, 0) == 0) {
-                *out = f;
-                return true;
-            }
-        }
-        return false;
-    }
-};
-
-struct Session {
-    ecuio_session_t* s = nullptr;
-    Capture cap;
-
-    ecuio_status_t create(const std::string& u)
-    {
-        return ecuio_session_create(u.c_str(), &s);
-    }
-    void start()
-    {
-        ASSERT_NE(s, nullptr);
-        ASSERT_EQ(ecuio_register_frame_callback(s, Capture::cb, &cap),
-                  ECUIO_OK);
-        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    }
-    int32_t state()
-    {
-        int32_t last = -1;
-        uint32_t count = 0;
-        EXPECT_EQ(ecuio_session_get_error_state(s, &last, &count), ECUIO_OK);
-        return last;
-    }
-    ~Session() { ecuio_session_destroy(s); }
-};
-
 template <typename Fn> auto fake(Fn&& fn)
 {
     return fake_dvi::with(std::forward<Fn>(fn));
 }
 
-std::vector<std::string> sent()
+template <typename T> T fake_value(T fake_dvi::adapter::* member)
 {
-    return fake([](fake_dvi::adapter& a) { return a.sent; });
+    return fake([&](fake_dvi::adapter& a) { return a.*member; });
+}
+
+void drop_while_running(Session& s)
+{
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
+    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
+    ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 10000));
 }
 
 class DviSessionTest : public ::testing::Test
@@ -385,9 +193,8 @@ protected:
 
 TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    const std::vector<std::string> all = sent();
+    Session s{uri()};
+    const std::vector<std::string> all = fake_value(&fake_dvi::adapter::sent);
     ASSERT_GE(all.size(), 17u);
     EXPECT_EQ(all[0].substr(0, 1), "?") << "the reboot, read as an unknown line";
     EXPECT_EQ(all[1], "ATZ");
@@ -419,8 +226,7 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
             << "the flow control goes to the module's request ID";
         EXPECT_EQ(a.writes, 1u) << "attach asks the bus the probe alone";
     });
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    const ecuio_session_info_t info = s.info();
     EXPECT_EQ(info.backend, ECUIO_BACKEND_DVI);
     EXPECT_EQ(info.baud, 500000u);
     EXPECT_STREQ(info.firmware_version, "v01.01.10.00");
@@ -433,8 +239,7 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
 
 TEST_F(DviSessionTest, ARequestAndItsReplyCrossTheAdapter)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    Session s{uri("?pack=0")};
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
     Capture::Frame f{};
@@ -445,35 +250,26 @@ TEST_F(DviSessionTest, ARequestAndItsReplyCrossTheAdapter)
     EXPECT_EQ(hex_of(f.data).substr(0, 8), "41 0C 1F")
         << "the PCI byte and the padding are gone";
     EXPECT_EQ(s.state(), ECUIO_OK);
-    EXPECT_GT(fake([](fake_dvi::adapter& a) { return a.writes; }), 0u);
+    EXPECT_GT(fake_value(&fake_dvi::adapter::writes), 0u);
 }
 
 TEST_F(DviSessionTest, AMultiFrameReplyIsReassembledFromTheAdaptersFrames)
 {
-    ASSERT_TRUE(fake_ecu::set_module_dids(
-        "7E8:F190=31 32 33 34 35 36 37 38 39 41 42 43"));
-    struct Reset {
-        ~Reset() { fake_ecu::set_module_dids(nullptr); }
-    } reset;
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=F190&identify=0&"
-                           "diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    const ModuleDids dids("7E8:F190=31 32 33 34 35 36 37 38 39 41 42 43");
+    Session s{uri("?profile=uds-generic&did=F190&identify=0&"
+                  "diagnose=0")};
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("62 F1 90") >= 1; }, 10000));
     Capture::Frame f{};
     ASSERT_TRUE(s.cap.find("62 F1 90", &f));
     EXPECT_EQ(f.data.size(), 15u);
     EXPECT_EQ(hex_of(f.data.data() + 3, 4), "31 32 33 34");
-    EXPECT_GE(fake([](fake_dvi::adapter& a) { return a.flow_controls; }), 1u);
+    EXPECT_GE(fake_value(&fake_dvi::adapter::flow_controls), 1u);
 }
 
 TEST_F(DviSessionTest, ASessionThatAsksNothingListensAndWritesNothing)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=raw&filter=0x7E9")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=raw&filter=0x7E9")};
     fake([](fake_dvi::adapter& a) {
         EXPECT_EQ(a.net_mode, DVI_MODE_LISTEN) << "never transmits";
         EXPECT_EQ(a.filters[0].f.kind, DVI_FILTER_PASS);
@@ -488,22 +284,19 @@ TEST_F(DviSessionTest, ASessionThatAsksNothingListensAndWritesNothing)
     });
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0D 20") == 1; }, 3000));
     EXPECT_EQ(s.cap.count("41 0C"), 0u);
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.writes; }), 0u);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::writes), 0u);
+    const ecuio_session_info_t info = s.info();
     EXPECT_EQ(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY, 0u);
 }
 
 TEST_F(DviSessionTest, RawWithPollAsksTheEngineEcu)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=raw&poll=0x0C")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=raw&poll=0x0C")};
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 3; }, 10000));
     EXPECT_EQ(s.cap.count("41 0D"), 0u) << "only ?poll='s request";
-    EXPECT_GT(fake([](fake_dvi::adapter& a) { return a.writes; }), 0u);
+    EXPECT_GT(fake_value(&fake_dvi::adapter::writes), 0u);
 }
 
 TEST_F(DviSessionTest, ABurstPastTheReadersFrameSizeLosesNoFrame)
@@ -511,9 +304,7 @@ TEST_F(DviSessionTest, ABurstPastTheReadersFrameSizeLosesNoFrame)
     constexpr size_t kFrames = 12;
     static_assert(kFrames * 15 > DVI_READ_MAX * 2,
                   "one read holds several times a frame's most");
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=raw&filter=0x7E9")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=raw&filter=0x7E9")};
     s.start();
     fake([&](fake_dvi::adapter& a) {
         for (size_t i = 0; i < kFrames; ++i) {
@@ -567,64 +358,93 @@ TEST_F(DviSessionTest, MoreChannelsThanTheAdaptersFiltersAreRefusedBeforeThePort
     EXPECT_EQ(ecuio_profile_unregister("dvi-nine-channels"), ECUIO_OK);
 }
 
-TEST_F(DviSessionTest, AnAdapterThatTakesNoDxdp1IsRefusedInWords)
+TEST_F(DviSessionTest, ARefusedEntryOrSetupSaysWhyAndClosesThePort)
 {
-    fake([](fake_dvi::adapter& a) { a.k.no_dvi = true; });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("DXDP1"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("elm327://"),
-              std::string::npos);
-    EXPECT_FALSE(fake_dvi::state().open) << "the port is closed again";
+    struct Row {
+        const char* name;
+        void (*set)(fake_dvi::knobs&);
+        std::vector<std::string> said;
+        size_t resets;
+    };
+    const std::string adapter = std::string("the adapter on ") + kPort;
+    const Row rows[] = {
+        {"no DVI",
+         [](fake_dvi::knobs& k) { k.no_dvi = true; },
+         {"DXDP1", "elm327://"},
+         1},
+        {"the answer, not the echo",
+         [](fake_dvi::knobs& k) { k.dx_says = "BUSY"; },
+         {adapter + " answered DXDP1 with 'BUSY', not OK"},
+         1},
+        {"a reset answered ?",
+         [](fake_dvi::knobs& k) { k.atz_question = true; },
+         {"speaks no DVI"},
+         3},
+        {"a reset answered STOPPED twice",
+         [](fake_dvi::knobs& k) { k.stopped_atz = 2; },
+         {adapter + " answered ATZ with 'STOPPED', not its banner"},
+         2},
+        {"a setup command refused",
+         [](fake_dvi::knobs& k) { k.refuse_sub = DVI_SUB_BAUD; },
+         {"34 02 15", "07"},
+         1},
+        {"a silent adapter",
+         [](fake_dvi::knobs& k) { k.no_answer_to_settings = true; },
+         {"didn't answer"},
+         1},
+        {"a corrupt echo",
+         [](fake_dvi::knobs& k) { k.bad_checksum_once = true; },
+         {},
+         1},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.name);
+        fake_dvi::installed fresh;
+        fake([&](fake_dvi::adapter& a) { r.set(a.k); });
+        Session s;
+        EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
+        const std::string why = ecuio_last_error_detail();
+        for (const std::string& part : r.said) {
+            EXPECT_NE(why.find(part), std::string::npos) << why;
+        }
+        EXPECT_FALSE(fake_dvi::state().open) << "the port is closed again";
+        fake([&](fake_dvi::adapter& a) {
+            EXPECT_EQ(a.count("ATZ"), r.resets);
+            EXPECT_TRUE(!a.in_dvi || a.k.no_answer_to_settings)
+                << "left in binary frames, ELM327's ATZ fails";
+            EXPECT_EQ(a.count("DXDP1"), r.resets == 1 ? 1u : 0u);
+        });
+    }
 }
 
 TEST_F(DviSessionTest, AnAdapterLeftInDviIsRebootedIntoTheEntry)
 {
     fake([](fake_dvi::adapter& a) { a.k.starts_in_dvi = true; });
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    Session s{uri()};
     fake([](fake_dvi::adapter& a) {
         EXPECT_EQ(a.resets, 1u) << "25 00 DA took it out of DVI";
         EXPECT_EQ(a.entries, 1u);
         EXPECT_TRUE(a.in_dvi);
     });
-    EXPECT_EQ(sent()[0], "25 00");
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::sent)[0], "25 00");
 }
 
 TEST_F(DviSessionTest, AResetAnsweredStoppedIsSentOnceMoreBeforeDxdp1)
 {
     fake([](fake_dvi::adapter& a) { a.k.stopped_atz = 1; });
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-        const std::vector<std::string> all = sent();
-        ASSERT_GE(all.size(), 4u);
-        EXPECT_EQ(all[1], "ATZ");
-        EXPECT_EQ(all[2], "ATZ") << "STOPPED is no banner";
-        EXPECT_EQ(all[3], "DXDP1");
-    }
-    fake([](fake_dvi::adapter& a) {
-        a.clear();
-        a.k.stopped_atz = 2;
-    });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              std::string("the adapter on ") + kPort +
-                  " answered ATZ with 'STOPPED', not its banner");
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("ATZ"); }), 2u);
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("DXDP1"); }), 0u);
+    Session s{uri()};
+    const std::vector<std::string> all = fake_value(&fake_dvi::adapter::sent);
+    ASSERT_GE(all.size(), 4u);
+    EXPECT_EQ(all[1], "ATZ");
+    EXPECT_EQ(all[2], "ATZ") << "STOPPED is no banner";
+    EXPECT_EQ(all[3], "DXDP1");
 }
 
 TEST_F(DviSessionTest, TheProbeJoinsEveryModuleThatAnswers)
 {
     fake([](fake_dvi::adapter& a) { a.k.also_answers = 0x7E9; });
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    Session s{uri()};
+    const ecuio_session_info_t info = s.info();
     ASSERT_EQ(info.module_count, 2u);
     ecuio_channel_decl_t m{};
     ASSERT_EQ(ecuio_session_get_module(s.s, 1, &m), ECUIO_OK);
@@ -639,9 +459,7 @@ TEST_F(DviSessionTest, TheProbeJoinsEveryModuleThatAnswers)
 
 TEST_F(DviSessionTest, AFunctionalChannelsFlowControlGoesOnThePairedPhysicalId)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?txid=0x7DF")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?txid=0x7DF")};
     ecuio_channel_decl_t m{};
     ASSERT_EQ(ecuio_session_get_module(s.s, 0, &m), ECUIO_OK);
     ASSERT_EQ(m.tx_id, 0x7DFu);
@@ -661,10 +479,8 @@ TEST_F(DviSessionTest, AFrameHeardDuringTheSetupLeavesASilentModuleToGoQuiet)
     struct Reset {
         ~Reset() { fake_ecu::absent_ecu() = 0; }
     } reset;
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    Session s{uri("?pack=0")};
+    const ecuio_session_info_t info = s.info();
     ASSERT_EQ(info.module_count, 2u);
     fake_ecu::absent_ecu() = 0x7E9;
     s.start();
@@ -682,107 +498,45 @@ TEST_F(DviSessionTest, AFrameHeardDuringTheSetupLeavesASilentModuleToGoQuiet)
         << "the setup's frame set no heard time in another clock";
 }
 
-TEST_F(DviSessionTest, AnEntryRefusalQuotesTheAnswerNotTheEcho)
-{
-    fake([](fake_dvi::adapter& a) { a.k.dx_says = "BUSY"; });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              std::string("the adapter on ") + kPort +
-                  " answered DXDP1 with 'BUSY', not OK");
-}
-
-TEST_F(DviSessionTest,
-       AResetAnsweredWithAQuestionMarkIsAskedTwiceMoreAndRefused)
-{
-    fake([](fake_dvi::adapter& a) { a.k.atz_question = true; });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("speaks no DVI"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("ATZ"); }), 3u);
-}
-
 TEST_F(DviSessionTest, AProbeWriteTheAdapterRefusesIsLoggedAndTheSessionOpens)
 {
-    fake([](fake_dvi::adapter& a) { a.k.write_error = true; });
-    const LogDir logs("probe-refused");
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    for (const bool heard : {false, true}) {
+        SCOPED_TRACE(heard ? "after a module answered" : "nothing answered");
+        fake_dvi::installed fresh;
+        fake([&](fake_dvi::adapter& a) {
+            a.k.write_error = true;
+            a.k.answers_despite_error = heard;
+        });
+        const LogDir logs("probe-refused");
+        {
+            Session s{uri()};
+            EXPECT_EQ(s.info().module_count, 1u);
+        }
+        const std::string text = logs.only_log();
+        const auto says = [&](const char* what) {
+            return text.find(what) != std::string::npos;
+        };
+        EXPECT_TRUE(says("the probe's write was refused (7F, code 05)"))
+            << text;
+        EXPECT_EQ(says("no answer, a write refused"), !heard) << text;
+        EXPECT_EQ(says("no answer"), !heard) << text;
+        EXPECT_EQ(says("answered by 7E8"), heard) << text;
     }
-    const std::string text = logs.text();
-    EXPECT_NE(text.find("the probe's write was refused (7F, code 05)"),
-              std::string::npos)
-        << text;
-    EXPECT_NE(text.find("no answer, a write refused"), std::string::npos)
-        << text;
-}
-
-TEST_F(DviSessionTest, AProbeWriteRefusedAfterModulesAnsweredIsNotASilentBus)
-{
-    fake([](fake_dvi::adapter& a) {
-        a.k.write_error = true;
-        a.k.answers_despite_error = true;
-    });
-    const LogDir logs("probe-refused-heard");
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
-        EXPECT_EQ(info.module_count, 1u);
-    }
-    const std::string text = logs.text();
-    EXPECT_NE(text.find("the probe's write was refused (7F, code 05)"),
-              std::string::npos)
-        << text;
-    EXPECT_NE(text.find("answered by 7E8"), std::string::npos) << text;
-    EXPECT_EQ(text.find("no answer"), std::string::npos) << text;
-}
-
-TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)
-{
-    fake([](fake_dvi::adapter& a) { a.k.refuse_sub = DVI_SUB_BAUD; });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    const std::string why = ecuio_last_error_detail();
-    EXPECT_NE(why.find("34 02 15"), std::string::npos) << why;
-    EXPECT_NE(why.find("07"), std::string::npos) << why;
-    EXPECT_FALSE(fake_dvi::state().open);
-    fake([](fake_dvi::adapter& a) {
-        EXPECT_FALSE(a.in_dvi) << "left in binary frames, ELM327's ATZ fails";
-    });
-}
-
-TEST_F(DviSessionTest, ASilentAdapterIsRefusedWithinTheReplyWait)
-{
-    fake([](fake_dvi::adapter& a) { a.k.no_answer_to_settings = true; });
-    Session s;
-    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("didn't answer"),
-              std::string::npos)
-        << ecuio_last_error_detail();
 }
 
 TEST_F(DviSessionTest, TheCloseTurnsTheNetworkOffAndLeavesDvi)
 {
     {
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri()};
         s.start();
         ASSERT_TRUE(wait_for(
-            [&] {
-                return fake([](fake_dvi::adapter& a) { return a.writes; }) > 1;
-            },
-            10000));
+            [&] { return fake_value(&fake_dvi::adapter::writes) > 1; }, 10000));
     }
     fake([](fake_dvi::adapter& a) {
         EXPECT_EQ(a.net_mode, DVI_MODE_OFF);
         EXPECT_FALSE(a.in_dvi) << "back in ELM327 mode";
     });
-    const std::vector<std::string> all = sent();
+    const std::vector<std::string> all = fake_value(&fake_dvi::adapter::sent);
     ASSERT_GE(all.size(), 2u);
     EXPECT_EQ(all[all.size() - 2], "31 02 02 00");
     EXPECT_EQ(all[all.size() - 1], "31 02 06 00");
@@ -792,19 +546,15 @@ TEST_F(DviSessionTest, TheCloseTurnsTheNetworkOffAndLeavesDvi)
 TEST_F(DviSessionTest, TheCloseReadsAPendingRequestsAnswerBeforeIts1001)
 {
     {
-        Session s;
-        ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&session=03&"
-                               "identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?profile=uds-generic&did=1E1C&session=03&"
+                      "identify=0&diagnose=0")};
         fake([](fake_dvi::adapter& a) {
             a.k.pending_sid = 0x22;
             a.k.pending_ms = 400;
         });
         s.start();
         ASSERT_TRUE(wait_for(
-            [&] { return fake([](fake_dvi::adapter& a) { return a.held; }); },
-            10000))
+            [&] { return fake_value(&fake_dvi::adapter::held); }, 10000))
             << "the read never went out";
     }
     fake([](fake_dvi::adapter& a) {
@@ -817,126 +567,82 @@ TEST_F(DviSessionTest, TheCloseReadsAPendingRequestsAnswerBeforeIts1001)
 
 TEST_F(DviSessionTest, AWriteTheAdapterRefusesFailsTheLinkUntilOneIsTaken)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    Session s{uri("?pack=0")};
     fake([](fake_dvi::adapter& a) { a.k.write_error = true; });
     s.start();
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_REQUEST_FAILED; }, 5000));
+    ASSERT_TRUE(s.reaches(ECUIO_ERR_REQUEST_FAILED, 5000));
     fake([](fake_dvi::adapter& a) { a.k.write_error = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+    ASSERT_TRUE(s.reaches(ECUIO_OK, 10000));
     EXPECT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
 }
 
 TEST_F(DviSessionTest, ADroppedPortIsReopenedAndEnteredAgain)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
-    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    Session s{uri("?pack=0")};
+    ASSERT_NO_FATAL_FAILURE(drop_while_running(s));
     const size_t before = s.cap.count("41 0C");
     fake([](fake_dvi::adapter& a) { a.k.dropped = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+    ASSERT_TRUE(s.reaches(ECUIO_OK, 10000));
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") > before; }, 10000));
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.entries; }), 2u)
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::entries), 2u)
         << "the entry and the setup ran again on the reopened port";
 }
 
 TEST_F(DviSessionTest, AReopenedPortWhoseSetupFailsLeavesDviBeforeItCloses)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
-    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
-    const uint32_t before =
-        fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; });
+    Session s{uri("?pack=0")};
+    ASSERT_NO_FATAL_FAILURE(drop_while_running(s));
+    const uint32_t before = fake_value(&fake_dvi::adapter::closed_in_dvi);
     fake([](fake_dvi::adapter& a) {
         a.k.refuse_sub = DVI_SUB_BAUD;
         a.k.dropped = false;
     });
     ASSERT_TRUE(wait_for(
-        [&] {
-            return fake([](fake_dvi::adapter& a) { return a.entries; }) >= 3;
-        },
-        20000))
+        [&] { return fake_value(&fake_dvi::adapter::entries) >= 3; }, 20000))
         << "the worker never retried the refused setup";
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; }),
-              before)
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::closed_in_dvi), before)
         << "a failed reconnect closed the port in binary frames";
 }
 
 TEST_F(DviSessionTest, ACloseDuringAFailedReconnectsLeaveStillLeavesDvi)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
-    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
-    const uint32_t before =
-        fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; });
+    Session s{uri("?pack=0")};
+    ASSERT_NO_FATAL_FAILURE(drop_while_running(s));
+    const uint32_t before = fake_value(&fake_dvi::adapter::closed_in_dvi);
     fake([](fake_dvi::adapter& a) {
         a.k.refuse_sub = DVI_SUB_BAUD;
         a.k.mute_exits = 1;
         a.k.dropped = false;
     });
     ASSERT_TRUE(wait_for(
-        [&] {
-            return fake([](fake_dvi::adapter& a) { return a.muted_exits; }) >=
-                   1;
-        },
+        [&] { return fake_value(&fake_dvi::adapter::muted_exits) >= 1; },
         20000))
         << "the worker never left DVI after the refused setup";
     ecuio_session_destroy(s.s);
     s.s = nullptr;
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.closed_in_dvi; }),
-              before)
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::closed_in_dvi), before)
         << "a close that cut the worker's leave short left the adapter in "
            "binary frames";
 }
 
 TEST_F(DviSessionTest, ACloseAfterTheAdapterLeftDviSendsNoFramesToItsText)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
-    fake([](fake_dvi::adapter& a) { a.k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    Session s{uri("?pack=0")};
+    ASSERT_NO_FATAL_FAILURE(drop_while_running(s));
     fake([](fake_dvi::adapter& a) {
         a.k.refuse_sub = DVI_SUB_BAUD;
         a.k.exit_echo_ms = 200;
         a.k.dropped = false;
     });
     ASSERT_TRUE(wait_for(
-        [&] {
-            return fake([](fake_dvi::adapter& a) { return a.delayed_exits; }) >=
-                   1;
-        },
+        [&] { return fake_value(&fake_dvi::adapter::delayed_exits) >= 1; },
         20000))
         << "the worker never left DVI after the refused setup";
-    const uint32_t before =
-        fake([](fake_dvi::adapter& a) { return a.text_bytes; });
+    const uint32_t before = fake_value(&fake_dvi::adapter::text_bytes);
     ecuio_session_destroy(s.s);
     s.s = nullptr;
-    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.text_bytes; }), before)
+    EXPECT_EQ(fake_value(&fake_dvi::adapter::text_bytes), before)
         << "the close sent binary frames to an adapter already in text mode";
-}
-
-TEST_F(DviSessionTest, AFrameWithAWrongChecksumIsSkippedNotBelieved)
-{
-    fake([](fake_dvi::adapter& a) { a.k.bad_checksum_once = true; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_ERR_VENDOR_REFUSED)
-        << "the corrupt echo is no answer, so the setup refuses";
 }
 
 TEST_F(DviSessionTest, TheUriIsCheckedBeforeThePortOpens)
