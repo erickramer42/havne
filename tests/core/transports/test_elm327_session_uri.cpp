@@ -1,7 +1,7 @@
 
 #include "test_elm327_support.h"
 
-TEST_F(Elm327SessionTest, RefusalsNameTheirCause)
+TEST_F(Elm327SessionTest, RefusalsNameTheirCauseBeforeThePortOpens)
 {
     struct Case {
         std::string uri;
@@ -45,11 +45,53 @@ TEST_F(Elm327SessionTest, RefusalsNameTheirCause)
          "none: add ?filter=, or use a profile that declares a channel"},
     };
     for (const Case& c : cases) {
-        ecuio_session_t* s = nullptr;
-        EXPECT_EQ(ecuio_session_create(c.uri.c_str(), &s), c.status) << c.uri;
+        Session s;
+        EXPECT_EQ(s.create(c.uri), c.status) << c.uri;
         EXPECT_EQ(std::string(ecuio_last_error_detail()), c.detail) << c.uri;
-        ecuio_session_destroy(s);
+        EXPECT_EQ(s.s, nullptr) << c.uri;
     }
+    for (const std::string& u : std::vector<std::string>{
+             "elm327://?poll=0x0C",
+#ifdef _WIN32
+             "elm327://COM0",
+             "elm327://COM256",
+             "elm327://COM05",
+             "elm327://LPT1",
+             "elm327:///dev/ttyUSB0",
+#else
+             "elm327://COM5",
+             "elm327://dev/ttyUSB0",
+             "elm327:///dev/",
+#endif
+             "elm327://192.168.0.10",
+             "elm327://192.168.0.10:0",
+             "elm327://192.168.0.256:35000",
+             "elm327://[::1]:23",
+             uri("?baud=0"),
+             uri("?baud=abc"),
+             uri("?serial=0"),
+             uri("?serial=299"),
+             uri("?serial=4000001"),
+             uri("?serial=0x"),
+             uri("?filter=0"),
+             uri("?filter=0x20000000"),
+             uri("?txid=-1"),
+             uri("?poll=0x100"),
+             uri("?poll="),
+             uri("?probe=2"),
+             uri("?identify=yes"),
+             uri("?pack=2"),
+             uri("?profile=uds-generic"),
+             uri("?did=1E1C"),
+         }) {
+        Session s;
+        EXPECT_EQ(s.create(u), ECUIO_ERR_BAD_URI)
+            << u << ": " << ecuio_last_error_detail();
+        EXPECT_EQ(s.s, nullptr) << u;
+        EXPECT_STRNE(ecuio_last_error_detail(), "") << u;
+    }
+    std::lock_guard<std::mutex> g(fake_elm327::state().lock);
+    EXPECT_EQ(fake_elm327::state().opens, 0u) << "refused before the open";
 }
 
 TEST_F(Elm327SessionTest, AWrongSetupAnswerRefusesTheConnect)
