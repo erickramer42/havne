@@ -157,6 +157,7 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
             EXPECT_EQ(r.result, flash_end::outside_plan) << c.label;
             EXPECT_TRUE(next_request(r).empty()) << c.label;
             EXPECT_FALSE(ecuio_operation::flash_erase_out(r)) << c.label;
+            EXPECT_FALSE(r.journal_named_none) << c.label;
         }
     }
 }
