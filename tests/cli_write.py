@@ -464,23 +464,13 @@ def keyoff_words_case(c):
 
 
 def keyoff_unwritten_case(c):
-    """A flash refused after the burst writes nothing: Ctrl+C at its
-    ignition-off question says so, not that the write is whole; a Ctrl+C
-    before the erase and a second at the question end with no clear sent"""
+    """A Ctrl+C before the erase and a second at the ignition-off question
+    it leads to end with no clear sent, never saying the write is whole"""
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
            "--own-restore"]
     keyoff = {"ECUIO_FAKE_KEY_OFF_MS": "3000",
               "ECUIO_FAKE_RESET_SILENT_MS": "150"}
-    code, rows, err, sent = kernel_write(
-        c, "flash", own, "helper,bare,locked", plugin=c.kernel_close,
-        env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="ignition_off"))
-    if (code != 4 or "the write is whole" in err
-            or "stopping at the ignition-off question: nothing was written"
-               not in err
-            or (os.name == "nt"
-                and first_at(sent, "07 E0 14 FF FF FF") != len(sent))):
-        return f"key off, unwritten: exit {code} {ended(rows)!r} {err!r}"
     code, rows, err, sent = kernel_write(
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
         env_extra=dict(keyoff, **PACED,

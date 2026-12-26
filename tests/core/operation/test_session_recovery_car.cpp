@@ -100,6 +100,7 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
             EXPECT_EQ(b.count(0x31, before), 0u) << "nothing sent";
             continue;
         }
+        b.node.s.flash.boot = false;
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(b.state().sectors, 2u)
             << "every sector, none taken as written";
@@ -117,17 +118,25 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
             d.value[d.size - 1] = '2';
         }
     }
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, other, 1, {}, listed));
-    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
-    const CarLink car(b);
-    const size_t before = b.sent.size();
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED)
-        << "the module's own id binds the flash, not the journal's: "
-        << v.words;
-    EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
+    for (const bool answers : {true, false}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            reconnect(b, answers ? other : unnamed, 1, {}, answers ? listed : f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        b.node.s.flash.boot = !answers;
+        const CarLink car(b);
+        const size_t before = b.sent.size();
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED)
+            << "the module's own id binds the flash, not the journal's: "
+            << v.words;
+        EXPECT_NE(std::string(v.words).find(answers ? "is none the plan lists"
+                                                    : "didn't answer"),
+                  std::string::npos)
+            << v.words;
+        EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
+    }
 }
 
 TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
