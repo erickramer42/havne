@@ -150,10 +150,6 @@ hundred lines).
 
 **Status:** Accepted. Amends ADR-0032 sections 2 and 3.
 
-**Note (2026-12-25):** the receiver now keeps one slot per channel (`ECUIO_ISOTP_SLOTS`, 32), and a request
-longer than a frame goes as First and Consecutive Frames (`socketcan_send.h`, up to 4,095 bytes); the
-"eight" and "fits a Single Frame" lines below are this ADR's first form.
-
 **Context:** A SocketCAN interface is a bare controller: nothing answers a First Frame unless core does.
 ISO 15765-4 sets N_As and N_Ar 25 ms, N_Bs 75 ms, N_Cr 150 ms; Flow Control (ClearToSend, BS 0, STmin 0)
 within 25 ms of a First Frame; DLC 8; and a tester must stop disturbing the bus after an error on its first
@@ -163,13 +159,13 @@ and core cannot take the interface down unprivileged.
 **Decision:**
 - ISO-TP is one module for every transport (section 1): `core/src/isotp.h`, pure, header-only, no I/O or
   clock, so every rule is a unit test and a fuzz target.
-  - The receiver keeps one slot per reply ID (eight), reassembles Single, First and Consecutive Frames, and
+  - The receiver keeps one slot per reply ID (eight; 32 now), reassembles Single, First and Consecutive Frames, and
     with flow control on answers each First Frame with ClearToSend, BS 0, STmin 0. A Consecutive Frame later
     than N_Cr ends its message unfinished; a 32-bit escape length is refused. `elm327_isotp` is the receiver
     with flow control off and no timer, so ELM327 shares one reassembly (`fuzz_elm327_reply`).
   - The sender paces by the receiver's block size and STmin (0x00-0x7F ms, 0xF1-0xF9 as 100-900 microseconds,
     a reserved value as 127 ms); a wait frame restarts N_Bs; an overflow ends the send. The engine's longest
-    request fits a Single Frame (`static_assert`).
+    request fits a Single Frame (**note 2026-12-25**: no longer, a longer one is sent multi-frame).
   - Every frame core sends has DLC 8, padded 0x00; shorter received frames are taken when they hold what
     their PCI says. Finished and dropped messages and unusable frames are counted, not logged per frame.
   - A segmented reply's Flow Control after a functional request goes on the physical request ID paired with
@@ -296,8 +292,7 @@ ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
   address at create); a listening session gets PASS filters and listen-only mode. The adapter frames writes.
 - A request is one write `10 LEN ID4 bytes` (`11` past 255); replies are `08` frames with the PCI, reassembled
   by `isotp.h` as for SocketCAN. One request is out at a time; link health is ELM327's. Left out: frame `06`
-  and adapter timestamps, the start probe, hardware reassembly, BLE, the app. **Note (2026-12-25):** the start
-  probe and `bt:`/`ble:` streams have since been built, as docs/addresses.md says.
+  and adapter timestamps, hardware reassembly, the app (**note 2026-12-25**: the start probe and BLE, built since).
 
 **Bench checks (the owner's go):** `22 01 01`, `24 02 05 01`, `06`'s two uses, Flow Control from the FLOW
 filter, the filter count, the entry from ELM327 and from DVI, Wi-Fi, BLE, USB, Known Issue #42.
