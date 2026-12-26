@@ -31,16 +31,16 @@ struct ecuio_live_check {
     };
 
     ecuio_check_options_t options{};
-    bool isotp = false;
     std::unique_ptr<detector> found;
     std::vector<ecuio_check_finding_t> findings;
-    uint32_t finding_count = 0;
     std::vector<change> changes;
-    uint32_t change_count = 0;
     uint64_t newest_us = 0;
     uint64_t slept_seen = 0;
-    uint32_t asks_seen = 0;
     uint64_t generation = 0;
+    uint32_t finding_count = 0;
+    uint32_t change_count = 0;
+    uint32_t asks_seen = 0;
+    bool isotp = false;
     bool started = false;
 
     static std::unique_ptr<ecuio_live_check>
@@ -84,9 +84,9 @@ private:
               bool on);
 
     std::vector<delta> deltas_;
+    uint64_t until_[kKinds] = {};
     uint32_t delta_count_ = 0;
     uint32_t open_[kKinds] = {};
-    uint64_t until_[kKinds] = {};
     uint32_t last_id_[kKinds] = {};
     uint32_t last_flags_[kKinds] = {};
     uint8_t on_[kKinds] = {};
