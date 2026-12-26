@@ -20,7 +20,7 @@ from ._core import check, lib, text, utf8
 from .errors import CheckFailed, Error
 
 LeftOut = namedtuple("LeftOut", "identification unattributable text_values activity "
-                                "vin_shaped vin_masked")
+                                "vin_shaped vin_masked access")
 LeftOut.__doc__ = ("What a scrubbed export left out, by class: the frames (pcapng) or values "
                    "(CSV) of identification replies, of messages no ECU could be told from, of "
                    "text signals, the activity lines of a kind the export doesn't know, the "
@@ -40,7 +40,7 @@ Estimate.__doc__ = ("What estimate_csv found: the columns, missing as Exported's
 
 # The words of ECUIO_EXPORT_LEFT_OUT_*, by index (havne-cli's)
 _CLASS_WORDS = ("identification", "unattributable", "text_values", "activity", "vin_shaped",
-                "vin_masked")
+                "vin_masked", "access")
 ROW_MS_MAX = 86400000
 SIZES_MAX = 64
 _LAYOUTS = ("wide", "long")

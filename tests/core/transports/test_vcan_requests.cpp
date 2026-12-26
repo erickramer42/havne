@@ -217,22 +217,13 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
         [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
         5000ms));
     ASSERT_TRUE(wait_for([&] { return state_of(s) == ECUIO_OK; }, 5000ms));
-    size_t last = asked_now();
-    auto since = std::chrono::steady_clock::now();
-    const auto give_up = since + 20000ms;
-    while (std::chrono::steady_clock::now() - since < 2000ms) {
-        ASSERT_EQ(state_of(s), ECUIO_OK)
-            << "the unanswered items asked again took the link down";
-        ASSERT_LT(std::chrono::steady_clock::now(), give_up)
-            << "the requests never stopped";
-        const size_t seen = asked_now();
-        if (seen != last) {
-            last = seen;
-            since = std::chrono::steady_clock::now();
-        }
+    const auto quiet_until = std::chrono::steady_clock::now() + 2000ms;
+    while (std::chrono::steady_clock::now() < quiet_until) {
+        ASSERT_EQ(state_of(s), ECUIO_OK);
         std::this_thread::sleep_for(10ms);
     }
-    EXPECT_GT(last, before) << "the recovery asked the unanswered items again";
+    EXPECT_EQ(asked_now(), before)
+        << "a bus-off ends this session's sending (ADR-0040)";
     EXPECT_EQ(state_of(s, &episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 1u) << "the bus-off, and nothing since";
 }

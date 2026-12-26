@@ -63,7 +63,7 @@ air) and `Knock Retard` (`id:16001`, degrees of spark pulled now and then on ful
 turns off the simulated trouble codes, readiness and freeze frame (default on). Under `profile=obd2`,
 or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
 `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
-`uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all; those ECUs answer no
+`uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, up to a session's 32; those ECUs answer no
 OBD-II PID. The engine ECU also answers Service 06 (`havne-cli monitors`): four monitors, one failing.
 
 ### replay://
@@ -75,7 +75,9 @@ replay://<absolute path>[?speed=<factor>][&loop=0|1][&from=<s>][&to=<s>][&faults
 Plays a recording back. The path is a recording's folder or its `frames.csv` (a path ending `.csv`, any case,
 is the file); a relative path is refused. The default profile is `raw` (frames, no decoding); a recording made
 under a profile reads with it through `profile=`. A replay applies its recording's `named` lines (ADR-0083), so a
-signal shows the label the live session had from that line's time on.
+signal shows the label the live session had from that line's time on. A condition's check terms are judged on
+the replayed frames, except `isotp`, which a replay never binds (`no_check`): its frames say nothing of how they
+crossed the bus.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|

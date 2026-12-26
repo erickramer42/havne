@@ -126,6 +126,11 @@ struct conversation {
     std::vector<ecuio_plugin_security_level_t> levels;
 };
 
+struct helper_file {
+    std::string path;
+    std::vector<uint8_t> blob;
+};
+
 } // namespace ecuio_plugin_loader
 
 struct ecuio_conversation_part; /* conversation_registry.h */
@@ -145,6 +150,10 @@ struct ecuio_plugin {
     /* The operation tier's plans (plugin_operations.cpp); none without it */
     std::vector<ecuio_operation::plan> operations;
     std::vector<ecuio_operation::memory_map> maps;
+    uint32_t protocol = 0;
+    std::vector<std::vector<ecuio_operation::plan>> lowered;
+    std::vector<std::vector<ecuio_operation::plan>> picks;
+    std::vector<ecuio_plugin_loader::helper_file> helpers;
     std::vector<ecuio_plugin_loader::conversation_ecu> expected;
     /* conversation's copy for the registry, made at the first register */
     std::shared_ptr<const ecuio_conversation_part> conversation_part;
@@ -210,6 +219,15 @@ private:
     static void read_requires(const Value& root, ecuio_plugin& p);
     static void read_origin(const Value& root, ecuio_plugin& p);
     void read_tiers(const Value& root, ecuio_plugin& p);
+    static void read_family(const Value& root, ecuio_plugin& p);
+    void read_target(const Value& root);
+    void read_conversation4(const Value& root, ecuio_plugin& p);
+    void read_operations4(const Value& root, ecuio_plugin& p);
+    static void list_flashes(ecuio_plugin& p);
+    static void declare_session4(ecuio_plugin& p);
+    const helper_file& helper_at(const Value& file, const std::string& path,
+                                 const Value* sha, ecuio_plugin& p);
+    void fill_hashes(Value& manifest) const;
     static void read_publisher(const Value& root, ecuio_plugin& p);
     void read_match(const Value& root, ecuio_plugin& p);
     void read_fixtures(const Value& root, ecuio_plugin& p);
@@ -254,6 +272,9 @@ private:
     ecuio_plugin_read_t read_;
     void* user_;
     size_t total_ = 0;
+    conversation_ecu target_;
+    std::string code_sha_filled_;
+    std::vector<std::pair<std::string, std::string>> helper_sha_filled_;
     Value manifest_;
     std::deque<data_file> files_; /* a deque: chosen lists point into it */
     std::vector<binary_file> binaries_; /* a packed package's */
