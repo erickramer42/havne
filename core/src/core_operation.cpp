@@ -650,6 +650,12 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
     }
     if (st != ECUIO_OK) {
         o.src = ecuio_operation::restore_source{};
+    } else if (o.recover) {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        if (ecuio_module_recovery_t* r =
+                ecuio_recovery_of(s, channel, o.journal_key)) {
+            r->attempts = o.attempts;
+        }
     }
     return st;
 }
@@ -724,6 +730,9 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     const bool restore = image != nullptr;
     ecuio_status_t st = judge_request(q, restore, sha != nullptr);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
+    st = st == ECUIO_OK ? ecuio_operation::flash_plan_picked(
+                              s, q, channel, folder, image, sha, &p)
+                        : st;
     if (st != ECUIO_OK) {
         return st;
     }
@@ -784,13 +793,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     checks |= o->src.checks;
-    if (o->recover) {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        if (ecuio_module_recovery_t* r =
-                ecuio_recovery_of(s, channel, o->journal_key)) {
-            r->attempts = o->attempts;
-        }
-    }
     claim.on = false;
     o->clear_caused =
         !p->has_flash || (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;

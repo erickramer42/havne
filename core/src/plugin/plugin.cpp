@@ -162,6 +162,7 @@ ecuio_status_t make_part(ecuio_plugin& p)
                 part->services = c.services;
                 part->levels = c.levels;
                 part->operations = p.operations;
+                part->picks = p.picks;
             }
             for (const ecuio_plugin_loader::conversation_ecu& e : p.expected) {
                 part->expected.push_back({e.id, e.rx, e.tx});
@@ -279,6 +280,21 @@ ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
     }
     if (!copy_out(plugin->lineage, lineage, cap)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_protocol(const ecuio_plugin_t* plugin,
+                                     uint32_t* format, uint32_t* protocol)
+{
+    if (plugin == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (format != nullptr) {
+        *format = plugin->format;
+    }
+    if (protocol != nullptr) {
+        *protocol = plugin->protocol;
     }
     return ECUIO_OK;
 }

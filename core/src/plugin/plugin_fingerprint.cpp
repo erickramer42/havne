@@ -65,6 +65,10 @@ void loader::read_fingerprint(const Value& root, ecuio_plugin& p) const
         }
     }
 
+    if (p.format >= 4) {
+        fill_hashes(manifest);
+    }
+
     std::vector<entry> entries;
     entries.reserve(files_.size() + p.pages.size() + 1);
     for (const data_file& f : files_) {
@@ -79,8 +83,17 @@ void loader::read_fingerprint(const Value& root, ecuio_plugin& p) const
         entries.push_back(
             entry_of(code->find("file")->text, bytes.data(), bytes.size()));
     }
+    for (const helper_file& h : p.helpers) {
+        entries.push_back(entry_of(h.path, h.blob.data(), h.blob.size()));
+    }
     for (const ecuio_operation::plan& op : p.operations) {
-        if (op.has_kernel) {
+        if (p.format >= 4) {
+            break;
+        }
+        const bool held = std::any_of(
+            p.helpers.begin(), p.helpers.end(),
+            [&](const helper_file& h) { return h.path == op.helper.file; });
+        if (op.has_kernel && !held) {
             entries.push_back(entry_of(op.helper.file, op.helper.blob.data(),
                                        op.helper.blob.size()));
         }
