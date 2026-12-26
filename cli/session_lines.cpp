@@ -25,6 +25,7 @@
 #include "profile_source.h"
 #include "session_lines.h"
 #include "session_module.h"
+#include "command_args.h"
 #include "common.h"
 
 #include "ecuio/core.h"
@@ -343,8 +344,7 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
             return false;
         }
         if (adopted == Adopt::absent) {
-            std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
-                         static_cast<unsigned>(*ecu));
+            say_no_module(*ecu);
             if (no_module != nullptr) {
                 *no_module = true;
             }

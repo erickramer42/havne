@@ -5,6 +5,7 @@
 #include "settings_home.h"
 #include "value_options.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -62,9 +63,7 @@ int read_dump(int argc, char** argv, DumpArgs* a)
             continue;
         }
         if (std::strncmp(w, "--", 2) == 0 || a->uri != nullptr) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", w);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(w);
         }
         a->uri = w;
     }

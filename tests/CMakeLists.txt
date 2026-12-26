@@ -569,6 +569,9 @@ if(TARGET havne-cli)
         app_py_add_test(NAME CliReplayTest.AnAbsentFieldIsNamed cli_absent.py
             $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliReplayTest.ABadArgumentIsRefusedWithItsWords cli_arg_refusals.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 120)
         set(_cli_together ${CMAKE_CURRENT_SOURCE_DIR}/cli_together.py)
         set(_cli_merge ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge)
         app_py_add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside

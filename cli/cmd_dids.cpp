@@ -1,6 +1,7 @@
 #include "did_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 #include "session_lines.h"
@@ -12,22 +13,9 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace cmd {
-
-namespace {
-
-constexpr uint64_t kMaxDidTimeoutS = 3600;
-
-int usage_error(const char* fmt, const char* what)
-{
-    std::fprintf(stderr, fmt, what);
-    return kExitUsage;
-}
-
-}
 
 int run_dids(const DidsArgs& args)
 {
@@ -43,14 +31,7 @@ int run_dids(const DidsArgs& args)
     uint32_t channel = 0;
     uint32_t rx = module_count(info) > 0 ? info.rx_ids[0] : 0;
     if (args.has_ecu) {
-        bool found = false;
-        for (uint32_t c = 0; c < module_count(info) && !found; ++c) {
-            found = info.rx_ids[c] == args.ecu;
-            channel = c;
-        }
-        if (!found) {
-            std::fprintf(stderr, "havne-cli: no module answers at 0x%X\n",
-                         static_cast<unsigned>(args.ecu));
+        if (!module_channel(info, args.ecu, channel)) {
             ecuio_session_destroy(session);
             return ended(out, kExitUsage);
         }
@@ -74,18 +55,15 @@ int run_dids(const DidsArgs& args)
     auto a = std::make_unique<ecuio_did_answer_t>();
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(args.timeout_s);
-    while (ecuio_session_get_did_answer(session, a.get()) == ECUIO_OK &&
-           a->state == ECUIO_DID_READ_WAITING) {
-        if (g_interrupted.load()) {
-            ecuio_session_destroy(session);
-            return ended_interrupted(out);
-        }
-        if (std::chrono::steady_clock::now() >= deadline) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    const bool settled =
+        wait_until(deadline, std::chrono::milliseconds(5), [&] {
+            return ecuio_session_get_did_answer(session, a.get()) != ECUIO_OK ||
+                   a->state != ECUIO_DID_READ_WAITING;
+        });
     ecuio_session_destroy(session);
+    if (!settled && g_interrupted.load()) {
+        return ended_interrupted(out);
+    }
     std::vector<char> text(cli::kDidLineBytes);
     cli::Line l(text.data(), text.size());
     cli::did_line(l, rx, q, *a);
@@ -100,44 +78,29 @@ int cmd_dids(int argc, char** argv)
     DidsArgs a;
     for (int i = 2; i < argc; ++i) {
         const std::string o = argv[i];
-        if ((o == "--ecu" || o == "--timeout") && i + 1 < argc) {
-            const char* v = argv[++i];
-            uint64_t s = 0;
-            if (o == "--ecu") {
-                a.has_ecu = parse_hex(v, 0x1FFFFFFF, a.ecu);
-                if (!a.has_ecu) {
-                    return usage_error(
-                        "havne-cli: --ecu takes a CAN ID in hex, not '%s'\n",
-                        v);
-                }
-            } else if (!parse_count(v, s) || s == 0 || s > kMaxDidTimeoutS) {
-                return usage_error(
-                    "havne-cli: --timeout takes seconds (1 to 3600), not "
-                    "'%s'\n",
-                    v);
-            } else {
-                a.timeout_s = s;
+        if (o == "--ecu" && i + 1 < argc) {
+            a.has_ecu = parse_ecu(argv[++i], a.ecu);
+            if (!a.has_ecu) {
+                return kExitUsage;
+            }
+        } else if (o == "--timeout" && i + 1 < argc) {
+            if (!parse_timeout(argv[++i], a.timeout_s)) {
+                return kExitUsage;
             }
         } else if (o.rfind("--", 0) == 0) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else if (a.uri == nullptr) {
             a.uri = argv[i];
         } else {
             uint32_t did = 0;
             if (!parse_hex(argv[i], 0xFFFF, did)) {
-                return usage_error(
-                    "havne-cli: a DID is two bytes in hex, not '%s'\n",
-                    argv[i]);
+                return refused_value("a DID is two bytes in hex", argv[i]);
             }
             a.dids.push_back(static_cast<uint16_t>(did));
         }
     }
     if (a.uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: dids needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("dids needs a URI");
     }
     if (a.dids.empty() || a.dids.size() > ECUIO_DID_READ_MAX) {
         std::fprintf(stderr,

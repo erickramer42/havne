@@ -13,6 +13,7 @@
 #include "vin_line.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "session_lines.h"
 #include "common.h"
@@ -372,9 +373,7 @@ int check_clear_args(const char* uri, bool uds, bool own, bool yes,
                      bool running, bool moving)
 {
     if (uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: clear needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("clear needs a URI");
     }
     if (own && !uds) {
         std::fprintf(stderr, "havne-cli: --ecu and --group name a module's "
@@ -423,9 +422,7 @@ int cmd_clear(int argc, char** argv)
         } else if (a == "--moving") {
             moving = true;
         } else if (a.rfind("--", 0) == 0 || uri != nullptr) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             uri = argv[i];
         }

@@ -6,6 +6,7 @@
 #include "jsonl.h"
 #include "log/log_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "session_lines.h"
 #include "common.h"
@@ -272,18 +273,13 @@ int cmd_play([[maybe_unused]] int argc, [[maybe_unused]] char** argv)
                 return kExitUsage;
             }
         } else if (a.rfind("--", 0) == 0 || play.uri) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             play.uri = argv[i];
         }
     }
     if (!play.uri || !play.to) {
-        std::fprintf(stderr,
-                     "havne-cli: play needs a URI and --to <interface>\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("play needs a URI and --to <interface>");
     }
     return run_play(play);
 #else

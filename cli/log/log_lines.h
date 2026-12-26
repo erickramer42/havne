@@ -313,11 +313,8 @@ uint64_t recording_bytes(const std::string& folder, SizeOf size_of)
     return total;
 }
 
-// {"type":"log", seconds, bytes, values}, and windows when armed (bytes
-// the newest window's)
-inline void log_line(Line& l, const LogReadout& r)
+inline void log_counts(Line& l, const LogReadout& r)
 {
-    l.raw("{\"type\":\"log\"");
     l.key("seconds");
     l.u64(r.seconds);
     l.key("bytes");
@@ -329,6 +326,14 @@ inline void log_line(Line& l, const LogReadout& r)
         l.u64(r.windows);
     }
     l.ch('}');
+}
+
+// {"type":"log", seconds, bytes, values}, and windows when armed (bytes
+// the newest window's)
+inline void log_line(Line& l, const LogReadout& r)
+{
+    l.raw("{\"type\":\"log\"");
+    log_counts(l, r);
 }
 
 // An armed log's recording lines (ADR-0063), judged at each read
@@ -410,17 +415,7 @@ inline void log_end_line(Line& l, const char* reason, const char* folder,
         l.key("folder");
         l.string(folder, std::strlen(folder));
     }
-    l.key("seconds");
-    l.u64(r.seconds);
-    l.key("bytes");
-    l.u64(r.bytes);
-    l.key("values");
-    l.u64(r.values);
-    if (r.armed) {
-        l.key("windows");
-        l.u64(r.windows);
-    }
-    l.ch('}');
+    log_counts(l, r);
 }
 
 // The loop's end, in the order that matters: an interrupt, the recorder
