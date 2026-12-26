@@ -177,7 +177,7 @@ PhoneKit {
             { name: "Heart strap", address: "FF:FF:FF:FF:FF:FF", kind: "ble", other: true }])
         const fold = find(list, "connectOtherDevices")
         tryVerify(() => fold.visible, 2000, "the fold shows")
-        compare(fold.text, "Other paired devices (2)")
+        compare(fold.text, "Other devices (2)")
         verify(findChild(list, "connectRow_0") !== null, "the adapter")
         compare(find(find(list, "connectRow_0"), "connectRowAddress").text, "OBD adapter")
         compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data")
@@ -185,14 +185,59 @@ PhoneKit {
         fold.clicked()
         tryVerify(() => findChild(list, "connectRow_3") !== null, 2000, "opened")
         compare(find(find(list, "connectRow_2"), "connectRowAddress").text, "Headset")
-        compare(fold.text, "Hide other paired devices (2)")
+        compare(fold.text, "Hide other devices (2)")
         find(list, "connectRow_2").clicked()
         tryCompare(list, "chosen", "elm327://bt:AA:BB:CC:DD:EE:FF", 2000, "still pickable")
         verify(!fold.enabled, "no Hide while the pick is inside")
-        compare(fold.text, "Other paired devices (2)", "and it does not promise one")
+        compare(fold.text, "Other devices (2)", "and it does not promise one")
         fold.clicked()
         tryCompare(list, "otherShown", true, 2000, "open while one of them is chosen")
         verify(findChild(list, "connectRow_2") !== null, "the picked row stays")
+    }
+
+    function test_withNoRecentOnlyLikelyAdaptersShowAndTheRestFold() {
+        const main = phoneMain()
+        const list = connectListOn(main, [], [
+            { name: "Kitchen speaker", address: "AA:BB:CC:DD:EE:FF", kind: "bt", likely: false },
+            { name: "Adapter", address: "00:11:22:33:44:55", kind: "bt", likely: true },
+            { name: "Far BLE", address: "00:00:00:00:00:00", kind: "ble", likely: true, rssi: -90 },
+            { name: "Near BLE", address: "FF:FF:FF:FF:FF:FF", kind: "ble", likely: true, rssi: -40 }])
+        const fold = find(list, "connectOtherDevices")
+        tryVerify(() => fold.visible, 2000, "the fold shows")
+        compare(fold.text, "Other devices (1)")
+        compare(list.adapterRows.slice(0, 3).map(r => r.title), ["Adapter", "Near BLE", "Far BLE"],
+                "signal orders only the BLE rows")
+        fold.clicked()
+        tryVerify(() => findChild(list, "connectRow_4") !== null, 2000, "the folded row is a row")
+        compare(find(find(list, "connectRow_4"), "connectRowAddress").text, "Kitchen speaker")
+        find(list, "connectRow_4").clicked()
+        tryCompare(list, "chosen", "elm327://bt:AA:BB:CC:DD:EE:FF", 2000, "selectable")
+    }
+
+    function test_theReconnectOnOpenTakesARealAdapterOnly() {
+        const main = phoneMain()
+        const settings = find(main.contentItem, "settingsPage")
+        settings.connectFromPart.recentUris = ["mock://demo", "replay://x.csv", "elm327://COM9"]
+        compare(settings.reconnectUri(), "elm327://COM9", "the demo and a recording are passed over")
+        settings.connectFromPart.recentUris = ["mock://demo", "replay://x.csv"]
+        compare(settings.reconnectUri(), "", "nothing real, nothing to try")
+        verify(!settings.connectLast, "off by default")
+        settings.connectLastOffer = true
+        settings.setConnectLast(true)
+        verify(settings.connectLast && !settings.connectLastOffer, "answered: on, and asked no more")
+        settings.setConnectLast(false)
+    }
+
+    function test_aRecentFoldsTheRestIntoOtherDevices() {
+        const main = phoneMain()
+        const list = connectListOn(main, ["elm327://bt:00:11:22:33:44:55"], [
+            { name: "Adapter", address: "00:11:22:33:44:55", kind: "bt", likely: true },
+            { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt", likely: true }])
+        const fold = find(list, "connectOtherDevices")
+        tryVerify(() => fold.visible, 2000, "the fold shows")
+        compare(fold.text, "Other devices (1)")
+        compare(list.recentRows.length, 1, "Recent first")
+        compare(list.otherRows[0].title, "Other adapter")
     }
 
     function test_aRecentAddressOfAListedDeviceTakesItsName() {

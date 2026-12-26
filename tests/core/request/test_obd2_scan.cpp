@@ -184,6 +184,51 @@ uint32_t derived_requests(const ecuio_uds_session& u)
 }
 } // namespace
 
+TEST(UdsGenericTest, ResponseCandidatesFollowTheCommonConventions)
+{
+    uint32_t c[ECUIO_UDS_RX_CANDIDATES] = {};
+    ASSERT_EQ(2u, ecuio_uds_rx_candidates(0x7E0, c));
+    EXPECT_EQ(0x7E8u, c[0]);
+    EXPECT_EQ(0x7E1u, c[1]);
+    ASSERT_EQ(1u, ecuio_uds_rx_candidates(0x18DA10F1u, c));
+    EXPECT_EQ(0x18DAF110u, c[0]);
+    EXPECT_EQ(2u, ecuio_uds_rx_candidates(0x7F7, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0x7F8, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0, c));
+    EXPECT_EQ(0u, ecuio_uds_rx_candidates(0x18DB33F1u, c));
+}
+
+TEST(UdsGenericTest, RequestKeyedEntriesOfferTheConventionAndTakeAnOverride)
+{
+    ecuio_uds_session u;
+    ASSERT_EQ(ECUIO_OK,
+              build_uds("did=tx=7E0:F190,tx=7E2:rx=7EA:F190:text,"
+                        "tx=18DA10F1:1E1C-1E1D,7E9:1E1C",
+                        &u));
+    ASSERT_EQ(4u, u.channels.size());
+    EXPECT_EQ(0x7E8u, u.channels[0].rx_id);
+    EXPECT_EQ(0x7E0u, u.channels[0].tx_id);
+    EXPECT_EQ(0x7EAu, u.channels[1].rx_id);
+    EXPECT_EQ(0x7E2u, u.channels[1].tx_id);
+    EXPECT_EQ(0x18DAF110u, u.channels[2].rx_id);
+    EXPECT_EQ(0x18DA10F1u, u.channels[2].tx_id);
+    EXPECT_EQ(0x7E1u, u.channels[3].tx_id);
+    for (const char* bad : {"did=tx=7E0", "did=tx=0:F190", "did=tx=7F8:F190",
+                            "did=tx=7E0:rx=7E0:F190", "did=tx=7E0:rx=:F190",
+                            "did=tx=7E0:7E8:F190",
+                            "did=tx=7E0:F190,tx=7E1:rx=7E8:F191",
+                            "did=tx=7E0:F190,tx=7E1:rx=7E8:F190",
+                            "did=tx=18DA1010:F190",
+                            "did=tx=7E0:rx=18DAF110:F190",
+                            "did=tx=18DA10F1:rx=7E8:F190"}) {
+        EXPECT_NE(ECUIO_OK, build_uds(bad, &u)) << bad;
+    }
+    ASSERT_EQ(ECUIO_OK, build_uds("did=tx=18DA1010:rx=18DA2010:F190", &u));
+    EXPECT_EQ(0x18DA2010u, u.channels[0].rx_id);
+    ASSERT_EQ(ECUIO_OK, build_uds("did=tx=7E0:F190,7E8:F190", &u));
+    EXPECT_EQ(1u, u.channels.size());
+}
+
 TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
 {
     {

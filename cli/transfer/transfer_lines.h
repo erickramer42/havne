@@ -114,6 +114,9 @@ inline uint32_t export_format(const char* word)
     if (std::strcmp(word, "pcapng") == 0) {
         return ECUIO_EXPORT_PCAPNG;
     }
+    if (std::strcmp(word, "asc") == 0) {
+        return ECUIO_EXPORT_ASC;
+    }
     return 0;
 }
 
@@ -128,7 +131,7 @@ inline bool parse_export(int argc, char** argv, ExportArgs& a, std::string* why)
             a.format_word = argv[++i];
             a.options.format = export_format(a.format_word);
             if (a.options.format == 0) {
-                *why = "--format takes folder, csv or pcapng";
+                *why = "--format takes folder, csv, pcapng or asc";
                 return false;
             }
         } else if ((s == "--from" || s == "--to") && has_value) {
