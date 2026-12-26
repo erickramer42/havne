@@ -95,14 +95,20 @@ Pane {
     function deviceFolded(d) {
         return deviceRecentIndex(d) < 0 && (devicesHaveRecent || d.other === true || d.likely === false)
     }
-    readonly property var deviceRowsFirst: devices.filter(d => !deviceFolded(d))
-        .sort((a, b) => {
-            const ra = deviceRecentIndex(a), rb = deviceRecentIndex(b)
-            if (ra >= 0 || rb >= 0)
-                return ra < 0 ? 1 : rb < 0 ? -1 : ra - rb
-            const known = r => typeof r.rssi === "number" && r.rssi < 0
-            return known(a) && known(b) ? b.rssi - a.rssi : 0
-        })
+    function strongerFirst(list) {
+        const known = r => typeof r.rssi === "number" && r.rssi < 0
+        const byStrength = list.filter(known).sort((a, b) => b.rssi - a.rssi)
+        let next = 0
+        return list.map(r => known(r) ? byStrength[next++] : r)
+    }
+    function recentFirst(list) {
+        return list.map((d, i) => ({ d: d, i: i, r: deviceRecentIndex(d) }))
+            .sort((a, b) => a.r !== b.r ? a.r - b.r : a.i - b.i).map(x => x.d)
+    }
+    readonly property var deviceRowsFirst: {
+        const shown = devices.filter(d => !deviceFolded(d))
+        return devicesHaveRecent ? recentFirst(shown) : strongerFirst(shown)
+    }
     readonly property var deviceRowsFolded: devices.filter(d => deviceFolded(d))
     readonly property bool devicesOtherHeld: deviceRowsFolded.some(d => isChosen(d.base))
     readonly property bool devicesOtherShown: devicesOtherOpen || devicesOtherHeld
