@@ -310,6 +310,35 @@ TEST(ConversationKeyTest, AKeyModuleRunsOnlyWhereConsentAndItsMapAllow)
     EXPECT_EQ(b.session->talk, nullptr);
 }
 
+TEST(ConversationKeyTest, ASubFunctionPastTheDeclaredCountDeclaresNoSession)
+{
+    conversation_test::Made m = key_made();
+    m.group.services = R"([{"sid": "10", "sub": ["03"]}, )"
+                       R"({"sid": "27", "sub": ["01", "02"]}])";
+    DoorOpen open;
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, m));
+    auto part = std::make_shared<ecuio_conversation_part>(
+        *ecuio_conversation_of(b.session->active_signal_set));
+    bool declared = false;
+    for (ecuio_plugin_service_t& each : part->services) {
+        if (each.sid == 0x10) {
+            ASSERT_EQ(each.sub_count, 1u);
+            each.subs[0] = 0x01;
+            each.subs[1] = ECUIO_SESSION_EXTENDED;
+            declared = true;
+        }
+    }
+    ASSERT_TRUE(declared);
+    b.session->conversation = part;
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    bench.passes(4);
+    EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);
+    EXPECT_EQ(bench.report().session, 0);
+}
+
 TEST(ConversationKeyTest, AFormat4KeyModuleDeclaresItsServicesAndUnlocks)
 {
     const conversation_test::bytes code = key_guest().build();
