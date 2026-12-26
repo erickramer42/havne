@@ -34,7 +34,7 @@ PhoneKit {
             const address = "elm327://bt:00:11:22:33:44:55"
             const list = connectListOn(main, [], [
                 { name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" }])
-            tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "the adapter and the demo")
+            tryVerify(() => findChild(list, "connectRow_2") !== null, 2000, "the adapter and the demo")
             const word = "Desk car"
             const row = find(list, "connectRow_0")
             compare(find(row, "connectRowAddress").text, "OBD adapter")
@@ -42,7 +42,7 @@ PhoneKit {
             compare(kind.text, word, "in the kind's place on a phone")
             verify(kind.mapToItem(row, kind.width, 0).x <= row.width + 0.5, "inside its row")
             compare(row.Accessible.name, "OBD adapter, Bluetooth, " + word)
-            compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data",
+            compare(find(find(list, "connectRow_2"), "connectRowKind").text, "Demo data",
                     "the demo reads no plugin")
             compare(find(main.contentItem, "homePage").profileWords[address], word, "Home's list too")
 
@@ -77,11 +77,11 @@ PhoneKit {
         const list = connectListOn(main, [], [
             { name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" },
             { name: "", address: "AA:BB:CC:DD:EE:FF", kind: "ble" }])
-        tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "two rows")
+        tryVerify(() => findChild(list, "connectRow_2") !== null, 2000, "two rows")
         const first = find(list, "connectRow_0")
         compare(find(first, "connectRowAddress").text, "OBD adapter")
         compare(find(first, "connectRowKind").text, "Bluetooth")
-        const second = find(list, "connectRow_1")
+        const second = find(list, "connectRow_2")
         compare(find(second, "connectRowAddress").text, "AA:BB:CC:DD:EE:FF", "no name: the address")
         compare(find(second, "connectRowKind").text, "Bluetooth LE")
         verify(!find(list, "connectRecent").visible, "no Recent group")
@@ -156,7 +156,7 @@ PhoneKit {
         verify(!go.enabled && !go.highlighted, "the demo is never chosen by default")
         try {
             find(main.contentItem, "settingsPage").serialPorts = [{ name: "COM9", device: "" }]
-            tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "the port and the demo")
+            tryVerify(() => findChild(list, "connectRow_2") !== null, 2000, "the port and the demo")
             compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data")
             compare(list.chosen, "elm327://COM9", "the one adapter")
             verify(find(list, "connectRow_0").checked, "its row marked")
