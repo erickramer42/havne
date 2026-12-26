@@ -547,6 +547,30 @@ CASE_ROW(own_restore, the_file_stamp_reads_back_and_an_odd_one_doesnt, f)
     }
 }
 
+CASE_ROW(own_restore, the_map_a_flash_names_reads_back_and_an_odd_one_fails, f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = journal_path(folder, 0x7E8);
+    journal_head h = head_of();
+    h.map = "map-a";
+    const std::string good = ecuio_operation::journal_text(h, writing());
+    put(path, good);
+    journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
+    ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
+    EXPECT_EQ(v.record.head.map, "map-a");
+    const size_t at = good.find("\"map\": \"map-a\"");
+    ASSERT_NE(at, std::string::npos);
+    for (const char* odd :
+         {"\"map\": 7", "\"map\": \"a b\"", "\"map\": \"\""}) {
+        std::string text = good;
+        text.replace(at, std::string("\"map\": \"map-a\"").size(), odd);
+        put(path, text);
+        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
+                  journal_found::failed)
+            << odd;
+    }
+}
+
 CASE_ROW(own_restore, the_raw_files_path_reads_back, f)
 {
     const std::string folder = f.path.u8string();

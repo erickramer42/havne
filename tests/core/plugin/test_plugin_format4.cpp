@@ -1,6 +1,7 @@
 #include "plugin_kernel_support.h"
 
 #include "conversation_registry.h"
+#include "least_core.h"
 #include "plugin/plugin_loader.h"
 
 #include <gtest/gtest.h>
@@ -179,6 +180,7 @@ TEST(PluginFormat4Test, ALoadedPlanIsLoweredForEachMap)
     uint32_t protocol = 99;
     ASSERT_EQ(ecuio_plugin_protocol(p.get(), &format, &protocol), ECUIO_OK);
     EXPECT_EQ(format, 4u);
+    EXPECT_EQ(ecuio_least::text(ecuio_least::of_plugin(p.get())), "0.9.3");
     EXPECT_EQ(protocol, ECUIO_PLUGIN_PROTOCOL_UDS);
     EXPECT_EQ(p->tiers, ECUIO_PLUGIN_TIER_DATA |
                             ECUIO_PLUGIN_TIER_CONVERSATION |

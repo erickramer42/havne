@@ -40,6 +40,9 @@ Bytes cut(const Bytes& file)
 {
     return Bytes(file.begin(), file.begin() + 2 * kSector);
 }
+
+const char kNoReadBack[] = "no read-back plan yet (format 4 dump plans): the "
+                           "flash would end unverified, and nothing was sent";
 }
 
 TEST(SessionFlashMapTest,
@@ -77,7 +80,33 @@ TEST(SessionFlashMapTest,
     const size_t sent = r.b.sent.size();
     const CarLink car(r.b);
     EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find(kNoReadBack),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionFlashMapTest, AFlashPlanWithADataFormatByteIsRefusedForNoReadBack)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    auto changed =
+        std::make_shared<ecuio_conversation_part>(*r.b.s->conversation);
+    for (auto& each : changed->picks) {
+        for (ecuio_operation::plan& p : each) {
+            ASSERT_FALSE(p.steps.empty());
+            p.steps[0].dfi = 0x11;
+        }
+    }
+    r.b.s->conversation = changed;
+    const Bytes file = window_file("AB");
+    const std::string path = raw_of(r.b, file);
+    const size_t sent = r.b.sent.size();
+    const CarLink car(r.b);
+    EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find(kNoReadBack),
               std::string::npos)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
@@ -122,7 +151,7 @@ TEST(SessionFlashMapTest, ARegisteredPluginsPartIsTheOneTheSessionFlashesFrom)
     const size_t sent = r.b.sent.size();
     const CarLink car(r.b);
     EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find(kNoReadBack),
               std::string::npos)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
@@ -313,7 +342,7 @@ TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
         restore(r.b, "", nullptr,
                 kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
         ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("no read-back plan"),
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find(kNoReadBack),
               std::string::npos)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
