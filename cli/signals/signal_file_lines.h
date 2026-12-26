@@ -245,6 +245,14 @@ inline void signal_file_line(Line& l, const ecuio_signal_file_t* file,
     l.ch('}');
 }
 
+inline void text_field(Line& l, const char* key, const char* text)
+{
+    if (text != nullptr && text[0] != '\0') {
+        l.key(key);
+        l.string(text, std::strlen(text));
+    }
+}
+
 inline void def_line(Line& l, const ecuio_signal_set_t& set,
                      const ecuio_signal_def_t& d,
                      const ecuio_signal_gauge_t* gauge, const char* expr,
@@ -267,16 +275,10 @@ inline void def_line(Line& l, const ecuio_signal_set_t& set,
     l.string(group, std::strlen(group));
     l.key("rank");
     l.u64(d.plot_rank);
-    if (description != nullptr && description[0] != '\0') {
-        l.key("description");
-        l.string(description, std::strlen(description));
-    }
+    text_field(l, "description", description);
     gauge_field(l, gauge);
     if (const ecuio_computed_t* p = def_program(set, d)) {
-        if (expr != nullptr && expr[0] != '\0') {
-            l.key("expr");
-            l.string(expr, std::strlen(expr));
-        }
+        text_field(l, "expr", expr);
         l.key("inputs");
         l.ch('[');
         for (uint32_t i = 0; i < p->input_count && i < 4; ++i) {

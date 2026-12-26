@@ -123,23 +123,12 @@ extending nothing can have no signal that reads a reply. `name`,
 | `group` | no | `engine`, `air`, `fuel`, `oxygen sensors`, `emissions`, `vehicle`, `electrical` or `diagnostics` (spaced as written); else Other |
 | `plot` | no | 0 to 255: 0 not plotted at start, else its place among those plotted |
 | `gauge` | no | Number and computed only (Gauges) |
-| `description` | no | 1 to 240 bytes: a sentence about the signal, beside its name, refused when a spreadsheet would run it as a formula. `signals check`, `plugins check` and the Live view's tooltip on the name show it. Needs Havne 0.9.3 or later |
+| `description` | no | 1 to 240 bytes: a sentence about the signal, beside its name, refused when a spreadsheet would run it as a formula. `signals check`, `plugins check` and the Live view's tooltip on the name show it. Needs Havne 0.9.3 or later. Not in `ecuio_signal_def_t` (its size stays): the def carries `ECUIO_DEF_FLAG_DESCRIBED` and `ecuio_signal_file_description(file, def)` returns it, "" for none or a base set's def; `ecuio_recording_signal_description` gives it for a recording opened through its frames with the file; Python's `SignalFile.description(key)` |
 | `expr`, `max_age` | computed | Below |
 | `values` | enum | Below |
 | `part`, `replaced` | merged sets only | Below |
 
-A description is not in `ecuio_signal_def_t`, whose size stays: a def
-that gives one carries `ECUIO_DEF_FLAG_DESCRIBED`, and
-`ecuio_signal_file_description(file, def)` returns it ("" for a def that
-gives none, a base set's def or one not the file's own). A recording
-opened through its frames with the file
-(`ecuio_recording_open_frames_with`) gives it with
-`ecuio_recording_signal_description` and `ECUIO_RECORDING_SIGNAL_DESCRIBED`;
-a recording's own files keep the name alone. Python's
-`SignalFile.description(key)` reads it.
-
-**`read`:** `service` `"01"` with a PID (two hex digits, `"0C"`) or
-`"22"` with a DID (four, `"D110"`); signals on one reply share a request.
+**`read`:** `service` `"01"` with a PID (two hex digits, `"0C"`) or `"22"` with a DID (four, `"D110"`); signals on one reply share a request.
 
 **`field`:** where the value sits in the reply's data after its echo.
 

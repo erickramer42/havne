@@ -150,6 +150,31 @@ struct ConditionSetFree {
     }
 };
 
+using JudgedSet = std::unique_ptr<ecuio_condition_set_t, ConditionSetFree>;
+
+bool load_judged(Output& out, const char* path, JudgedSet& judged)
+{
+    if (path == nullptr) {
+        return true;
+    }
+    ecuio_status_t st = ECUIO_OK;
+    std::string why;
+    judged.reset(load_conditions_file(path, &st, &why));
+    if (judged == nullptr) {
+        write_start(out);
+        write_error(out, st, why.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool own_signals_match(const ecuio_recording_t* r)
+{
+    ecuio_recording_signals_t sig{};
+    return ecuio_recording_get_signals(r, &sig) == ECUIO_OK &&
+           (sig.flags & ECUIO_RECORDING_SIGNALS_MATCH) != 0;
+}
+
 } // namespace
 
 // A recording checked offline (ADR-0049): the frames check runs
@@ -159,16 +184,9 @@ struct ConditionSetFree {
 int run_info(const InfoArgs& args)
 {
     Output out;
-    std::unique_ptr<ecuio_condition_set_t, ConditionSetFree> judged;
-    if (args.conditions != nullptr) {
-        ecuio_status_t st = ECUIO_OK;
-        std::string why;
-        judged.reset(load_conditions_file(args.conditions, &st, &why));
-        if (judged == nullptr) {
-            write_start(out);
-            write_error(out, st, why.c_str());
-            return ended(out, kExitConnect);
-        }
+    JudgedSet judged;
+    if (!load_judged(out, args.conditions, judged)) {
+        return ended(out, kExitConnect);
     }
     std::unique_ptr<ecuio_recording_t, RecordingCloser> r;
     ecuio_recording_t* opened = nullptr;
@@ -228,12 +246,9 @@ int run_info(const InfoArgs& args)
         write_line(out, l);
     }
     if (judged != nullptr) {
-        ecuio_recording_signals_t sig{};
-        const bool own =
-            open_rc == ECUIO_OK &&
-            ecuio_recording_get_signals(r.get(), &sig) == ECUIO_OK &&
-            (sig.flags & ECUIO_RECORDING_SIGNALS_MATCH) != 0;
-        write_evaluation(out, args.folder, args.profile, own, judged.get());
+        write_evaluation(out, args.folder, args.profile,
+                         open_rc == ECUIO_OK && own_signals_match(r.get()),
+                         judged.get());
     }
     cli::Line l(buf, sizeof buf);
     cli::summary_line(l, summary, args.options);
