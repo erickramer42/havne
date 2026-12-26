@@ -1,0 +1,13 @@
+expect: ResumeSkipsNoCheckedSector FlashRecovery
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -361,7 +361,7 @@
+         IN /\ run' = [Fresh(TRUE, c.img, from, N - from, next) EXCEPT
+                       !.hand = c.hand, !.jhash = disk.hash, !.out = disk.out,
+                       !.skip = \E i \in 1..from :
+-                                   i \in checked \ blind /\ mem[i] # c.img]
++                                   i \in checked /\ mem[i] # c.img]
+            /\ IF head
+               THEN /\ disk' = disk
+                    /\ jw' = [IdleWriter EXCEPT !.before = disk,

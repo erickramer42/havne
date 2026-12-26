@@ -59,9 +59,12 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* A block the module answers 76 to may hold other bytes ("W") where
 \* Faulty; only the check (operation_flash.h flash_checked, or the
 \* read-back after it) tells, and checked is the set of sectors a check
-\* compared since they last changed. A check the run's journal couldn't
-\* record (jw.failed) checks nothing here: the disk says what it said
-\* before, as WrittenEndsDone excuses. A same-image recovery of an
+\* compared since they last changed. A check whose result the run's journal
+\* couldn't record (jw.failed: the writer's failure is sticky, so the disk
+\* keeps the mark of before, short of N) is one the next run can't know:
+\* blind holds those sectors until they change. A recovery resumes over
+\* them, and its own check, which compares every sector, ends it short of
+\* RECOVERED (EndsTellTruth). A same-image recovery of an
 \* overwrite-safe plan goes on from the written sectors only while the
 \* journal names fewer than all (core_operation_flash.cpp resume_from).
 \* The module another tool left (ADR-0081, a design: StartForeign and the
@@ -106,12 +109,12 @@ IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
 
 VARIABLES head, mem, disk, file, sess, hold, run, jw, runs, edits,
           atHandWrong, touched, stampKept, prot, wireOut, helper, ecu,
-          soiled, checked
+          soiled, checked, blind
 
 vars == <<head, mem, disk, file, sess, hold, run, jw, runs, edits,
           atHandWrong, touched, stampKept, prot, wireOut, helper, ecu,
-          soiled, checked>>
-mapped == <<prot, wireOut, helper, ecu, soiled, checked>>
+          soiled, checked, blind>>
+mapped == <<prot, wireOut, helper, ecu, soiled, checked, blind>>
 Kept(m) == {i \in checked : m[i] = mem[i]}
 
 Settled(m) == \E v \in Img : \A i \in Sectors : m[i] = v
@@ -152,6 +155,7 @@ Init ==
                       source |-> "read"]}
     /\ soiled = FALSE
     /\ checked = {}
+    /\ blind = {}
     /\ disk = NoJournal
     /\ file \in [img : Img, stamp : {0}]
     /\ sess = "closed"
@@ -213,6 +217,7 @@ Close ==
     /\ touched' = (touched \/ mem' # mem)
     /\ soiled' = (soiled \/ (Foreign /\ mem' # mem))
     /\ checked' = Kept(mem')
+    /\ blind' = blind \cap Kept(mem')
     /\ helper' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, file, runs, edits,
                    atHandWrong, ecu>>
@@ -251,7 +256,7 @@ StartFlash ==
     /\ touched' = FALSE
     /\ helper' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, hold, edits,
-                   atHandWrong, ecu, soiled, checked>>
+                   atHandWrong, ecu, soiled, checked, blind>>
 
 Typed == IF LabelHonest THEN {None, ecu.truth}
          ELSE {None, "listed", "unlisted"}
@@ -276,7 +281,7 @@ StartForeign ==
     /\ touched' = FALSE
     /\ helper' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, hold, edits,
-                   atHandWrong, ecu, soiled, checked>>
+                   atHandWrong, ecu, soiled, checked, blind>>
 
 Retarget(x, src) ==
     [disk EXCEPT !.img = x, !.kind = "restore", !.src = src, !.hash = x,
@@ -356,7 +361,7 @@ StartRecovery ==
         IN /\ run' = [Fresh(TRUE, c.img, from, N - from, next) EXCEPT
                       !.hand = c.hand, !.jhash = disk.hash, !.out = disk.out,
                       !.skip = \E i \in 1..from :
-                                   i \in checked /\ mem[i] # c.img]
+                                   i \in checked \ blind /\ mem[i] # c.img]
            /\ IF head
               THEN /\ disk' = disk
                    /\ jw' = [IdleWriter EXCEPT !.before = disk,
@@ -368,7 +373,7 @@ StartRecovery ==
     /\ helper' = FALSE
     /\ hold' = FALSE
     /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, edits,
-                   atHandWrong, ecu, soiled, checked>>
+                   atHandWrong, ecu, soiled, checked, blind>>
 
 JournalPost ==
     /\ Working
@@ -425,7 +430,8 @@ Offer ==
                ELSE prot
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
-                   atHandWrong, touched, helper, ecu, soiled, checked>>
+                   atHandWrong, touched, helper, ecu, soiled, checked,
+                   blind>>
 
 Cancelled(r) ==
     IF r.canceled /\ r.at # "done" THEN Stop(r, "canceled") ELSE r
@@ -512,10 +518,11 @@ Answer ==
        \/ ~Clean /\ Silent /\ helper' = helper
     /\ touched' = (touched \/ mem' # mem)
     /\ soiled' = (soiled \/ (Foreign /\ mem' # mem))
-    /\ checked' = IF run.at = "check" /\ run'.result \in {"written",
+    /\ LET judged == run.at = "check" /\ run'.result \in {"written",
                                                          "check_failed"}
-                  THEN IF jw.failed THEN {} ELSE Sectors
-                  ELSE Kept(mem')
+       IN /\ checked' = IF judged THEN Sectors ELSE Kept(mem')
+          /\ blind' = IF judged THEN IF jw.failed THEN Sectors ELSE {}
+                      ELSE blind \cap Kept(mem')
     /\ UNCHANGED <<prot, wireOut, head, stampKept, disk, file, sess, hold, jw,
                    runs, edits, atHandWrong, ecu>>
 
@@ -639,7 +646,8 @@ JournalCoversPartWrite ==
     /\ disk.st = "writing" =>
            \A i \in 1..disk.w :
                \/ mem[i] = disk.img
-               \/ mem[i] = "W" /\ (i \notin checked \/ disk.w = N)
+               \/ mem[i] = "W" /\ (i \notin checked \/ i \in blind
+                                   \/ disk.w = N)
 
 ResumeSkipsNoCheckedSector == ~run.skip
 

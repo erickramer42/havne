@@ -10,9 +10,9 @@
 #ifndef ECUIO_FRAME_REASSEMBLY_H
 #define ECUIO_FRAME_REASSEMBLY_H
 
+#include "frame_check.h"
 #include "isotp.h"
-#include "recording/recording_check.h" /* iso15765_id */
-#include "scrub.h"           /* segment_reply_id */
+#include "scrub.h"
 
 #include "ecuio/core.h"
 #include "ecuio/signals.h"

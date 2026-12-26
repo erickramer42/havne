@@ -59,8 +59,6 @@ Item {
     property real peakValue: NaN
     property real lowValue: NaN
 
-    signal peaksReset()
-
     function fractionOf(v) { return Math.max(0, Math.min(1, (v - from) / (to - from))) }
     function format(v) { return Number(v).toLocaleString(Qt.locale(), 'f', decimals) }
     function formatScale(v) {
@@ -90,7 +88,6 @@ Item {
     function resetPeaks() {
         peakValue = NaN
         lowValue = NaN
-        peaksReset()
     }
 
     function traceExtent(samples) {
