@@ -214,7 +214,6 @@ private:
     uint8_t m_unlockSeen[ECUIO_MAX_CHANNELS] = {};
     uint32_t m_endsSeen[ECUIO_MAX_CHANNELS] = {};
     QVariantList m_conversations;
-    QString m_securityPath;
     std::atomic<Qt::HANDLE> m_unlockThread{nullptr};
     // The worker
     std::thread m_worker;
