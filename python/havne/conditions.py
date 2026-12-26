@@ -62,7 +62,18 @@ too old to judge (the state is then the one kept), the sample of the term
 that settled it (0 for a link term), that term's index, the attach the
 event belongs to (Session.set_conditions counts them from 1), and for a
 link term the link's state then (a status code, as
-ecuio_session_get_error_state gives it; 0 for any other term)"""
+ecuio_session_get_error_state gives it), for a check term the finding's
+kind (ECUIO_CHECK_*); 0 for any other term"""
+
+Finding = collections.namedtuple(
+    "Finding", "kind arbitration_id extended whole_bus open at_us length_us count")
+Finding.__doc__ = """One finding of a session's frames check
+(Session.set_checks, Session.checks): its kind ("gap", "rate_drop",
+"late_id", "overflow" or "isotp"), the ID (0 for the whole bus's) and
+whether it is 29-bit, whether it is the whole bus's, whether it is a run
+opening (a gap, a rate drop or an overflow, given again when it
+settles), its start on the session's time, how long it lasted and the
+frames it covers"""
 
 ConditionState = collections.namedtuple(
     "ConditionState", "key state stale available why since_us fired value generation")

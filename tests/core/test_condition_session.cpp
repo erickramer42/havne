@@ -28,7 +28,7 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
     ASSERT_EQ(
         attach(s.s, condition(0, rpm(R"("above":3000)")) + "," +
                         condition(1, R"({"link":"not_ok"})") + "," +
-                        condition(2, R"({"check":"gap"})") + "," +
+                        condition(2, R"({"check":"isotp"})") + "," +
                         condition(3, R"({"signal":["id:1001"],"equals":1})")),
         ECUIO_OK);
     std::vector<ecuio_condition_state_t> st = states_of(s.s);
@@ -112,7 +112,7 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     EXPECT_EQ(ecuio_queue_open(s.s, ECUIO_QUEUE_CONDITIONS,
                                ECUIO_QUEUE_MAX_CONDITIONS + 1, &none),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_queue_open(s.s, 4, 8, &none), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_queue_open(s.s, 5, 8, &none), ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_queue_t* q = nullptr;
     ASSERT_EQ(ecuio_queue_open(s.s, ECUIO_QUEUE_CONDITIONS, 3, &q), ECUIO_OK);
     ecuio_queue_t* frames = nullptr;

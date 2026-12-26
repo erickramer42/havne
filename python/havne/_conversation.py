@@ -34,7 +34,15 @@ _FAULTS = _words("ECUIO_CONVERSATION_FAULT_")
 _STATES = {e.ECUIO_CONVERSATION_NONE: "none", e.ECUIO_CONVERSATION_UNBEGUN: "unbegun",
            e.ECUIO_CONVERSATION_TALKING: "talking", e.ECUIO_CONVERSATION_DECLINED: "declined",
            e.ECUIO_CONVERSATION_FAULTED: "faulted", e.ECUIO_CONVERSATION_ENDED: "ended"}
-_UNLOCKS = _words("ECUIO_UNLOCK_")
+# trap: ECUIO_UNLOCK_REFUSED_NO_NAME and ECUIO_UNLOCK_LINE_* share these values and are not states
+_UNLOCKS = {e.ECUIO_UNLOCK_NONE: "none", e.ECUIO_UNLOCK_WAITING: "waiting",
+            e.ECUIO_UNLOCK_SEED: "seed", e.ECUIO_UNLOCK_KEY: "key",
+            e.ECUIO_UNLOCK_UNLOCKED: "unlocked", e.ECUIO_UNLOCK_FAILED: "failed",
+            e.ECUIO_UNLOCK_ENDED: "ended", e.ECUIO_UNLOCK_LOST: "lost",
+            e.ECUIO_UNLOCK_NO_LEVEL: "no_level", e.ECUIO_UNLOCK_KEY_TOO_LONG: "key_too_long",
+            e.ECUIO_UNLOCK_BUSY: "busy", e.ECUIO_UNLOCK_DELAYED: "delayed",
+            e.ECUIO_UNLOCK_ALREADY_UNLOCKED: "already_unlocked",
+            e.ECUIO_UNLOCK_REFUSED: "refused"}
 
 
 class _Talk:

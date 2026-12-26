@@ -13,8 +13,8 @@
 
 #include "signal/frame_decoder.h"
 #include "frames_csv.h" /* native_path, file_size, seek_to, parse_row */
+#include "../frame_check.h"
 #include "isotp.h"
-#include "recording_check.h" /* iso15765_id */
 #include "recording_rows.h"
 
 #include "ecuio/conditions.h"

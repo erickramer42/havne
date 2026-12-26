@@ -5,9 +5,8 @@ A condition is a named test of a session: "the coolant is above 110",
 JSON file of them that the app, `havne-cli` and the Python package read
 alike, with no code in it. The reasons behind each rule are in
 [ADR-0063](adr/conditions.md). The core entry points are
-`ecuio_condition_set_load` and `ecuio_session_set_conditions`; a check
-term loads but is not judged yet. The app's Settings, Alerts page reads
-and writes this file.
+`ecuio_condition_set_load` and `ecuio_session_set_conditions`. The app's
+Settings, Alerts page reads and writes this file.
 
 ## A first file
 
@@ -126,8 +125,10 @@ state but OK), `timeout`, `request_failed` or `hard_failure`.
 ```
 
 True while a finding of one of the frames check's rules is under way on
-the live frames: `gap`, `rate_drop`, `late_id`, `overflow` or `isotp`.
-The file's `checks` sets thresholds for every check term:
+the live frames: `gap` and `overflow` while open, `rate_drop` while an
+ID is overdue; `late_id` and `isotp` hold one second. `isotp` needs a
+listening SocketCAN session. The file's `checks` sets the thresholds
+while a condition the session can judge has a check term:
 
 | Key | | Default |
 |---|---|---|
@@ -202,8 +203,8 @@ havne-cli stream <uri> --conditions <file>
 
 After its `session` line, `stream` writes a `conditions` line: each
 condition with whether this session can judge it and why not (`no_link`
-on a transport that publishes no link health, `no_check` for a check
-term). A `condition` line follows each change:
+on a transport with no link health, `no_check` for `isotp` with no wire
+frames). A `condition` line follows each change:
 
 ```json
 {"type":"condition","t_us":3806218,"key":"running","state":"on","fired":true,"stale":false,"value":943.25,"term":0}
