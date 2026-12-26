@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <new>
 #include <string>
@@ -65,7 +66,8 @@ ecuio_conversation_call op_begin(void* ctx, uint32_t rx, uint32_t tx)
 {
     const uint32_t args[2] = {rx, tx};
     return call_of(static_cast<ecuio_bound_channel*>(ctx),
-                   ECUIO_GUEST_EXPORT_BEGIN, args, 2);
+                   ECUIO_GUEST_EXPORT_BEGIN, args,
+                   static_cast<uint32_t>(std::size(args)));
 }
 
 /* A length is judged against the buffer before a byte is read */
@@ -92,7 +94,8 @@ ecuio_conversation_call op_accept(void* ctx, int32_t kind, uint8_t* buffer,
         return c;
     }
     const uint32_t args[2] = {static_cast<uint32_t>(kind), len};
-    c = call_of(b, ECUIO_GUEST_EXPORT_ACCEPT, args, 2);
+    c = call_of(b, ECUIO_GUEST_EXPORT_ACCEPT, args,
+                static_cast<uint32_t>(std::size(args)));
     if (kind == ECUIO_GUEST_SEED && c.fault == ecuio_guest_fault::none &&
         c.value > 0 &&
         static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&
@@ -106,6 +109,82 @@ void op_end(void* ctx)
 {
     (void)call_of(static_cast<ecuio_bound_channel*>(ctx),
                   ECUIO_GUEST_EXPORT_END, nullptr, 0);
+}
+
+ecuio_conversation_call key_module_begin(void* ctx, uint32_t, uint32_t)
+{
+    ecuio_conversation_call c;
+    c.value = static_cast<ecuio_bound_channel*>(ctx)->key_module_session;
+    return c;
+}
+
+ecuio_conversation_call key_module_asks_nothing(void*, uint8_t*)
+{
+    return {};
+}
+
+ecuio_conversation_call key_module_accept(void* ctx, int32_t kind,
+                                          uint8_t* level_then_seed,
+                                          uint32_t len)
+{
+    ecuio_conversation_call c;
+    if (kind != ECUIO_GUEST_SEED) {
+        return c;
+    }
+    auto* b = static_cast<ecuio_bound_channel*>(ctx);
+    uint8_t* const buffer = level_then_seed;
+    const uint32_t seed_len = len - 1;
+    if (len < 2 || len > ECUIO_GUEST_BUFFER_BYTES ||
+        !copy_guest(b, buffer + 1, seed_len, true)) {
+        c.fault = ecuio_guest_fault::buffer;
+        return c;
+    }
+    const uint32_t args[2] = {buffer[0], seed_len};
+    c = call_of(b, ECUIO_GUEST_KEY_EXPORT_KEY, args,
+                static_cast<uint32_t>(std::size(args)));
+    if (c.fault == ecuio_guest_fault::none && c.value > 0 &&
+        static_cast<uint32_t>(c.value) <= ECUIO_GUEST_BUFFER_BYTES &&
+        !copy_guest(b, buffer, static_cast<uint32_t>(c.value), false)) {
+        c.fault = ecuio_guest_fault::buffer;
+    }
+    return c;
+}
+
+void key_module_end(void*) {}
+
+int32_t extended_if_declared(const ecuio_conversation_part& p)
+{
+    for (const ecuio_plugin_service_t& s : p.services) {
+        if (s.sid != 0x10) {
+            continue;
+        }
+        for (uint32_t k = 0; k < s.sub_count; ++k) {
+            if (s.subs[k] == ECUIO_SESSION_EXTENDED) {
+                return ECUIO_SESSION_EXTENDED;
+            }
+        }
+    }
+    return 0;
+}
+
+ecuio_conversation_ops ops_for(const ecuio_conversation_part& p,
+                               ecuio_bound_channel& b)
+{
+    ecuio_conversation_ops ops;
+    ops.ctx = &b;
+    if (p.key_module) {
+        b.key_module_session = extended_if_declared(p);
+        ops.begin = key_module_begin;
+        ops.next_request = key_module_asks_nothing;
+        ops.accept = key_module_accept;
+        ops.end = key_module_end;
+        return ops;
+    }
+    ops.begin = op_begin;
+    ops.next_request = op_next_request;
+    ops.accept = op_accept;
+    ops.end = op_end;
+    return ops;
 }
 
 /* The part's ECU on session channel c by both IDs, or NULL */
@@ -152,10 +231,11 @@ ecuio_status_t make_one(ecuio_session_talk& t, ecuio_bound_channel& b,
     b.budget = p.budget;
     const ecuio_conversation_call abi =
         call_of(&b, ECUIO_GUEST_EXPORT_ABI, nullptr, 0);
-    if (abi.fault != ecuio_guest_fault::none || abi.value != ECUIO_GUEST_ABI) {
+    const int32_t want = p.key_module ? ECUIO_GUEST_KEY_ABI : ECUIO_GUEST_ABI;
+    if (abi.fault != ecuio_guest_fault::none || abi.value != want) {
         ecuio_detail_set("plugin %s's module answers no guest ABI this core "
                          "speaks (ecuio_abi() must answer %d)",
-                         p.plugin_id.c_str(), ECUIO_GUEST_ABI);
+                         p.plugin_id.c_str(), want);
         return ECUIO_ERR_LOAD_FAILED;
     }
     const ecuio_conversation_call at =
@@ -169,14 +249,8 @@ ecuio_status_t make_one(ecuio_session_talk& t, ecuio_bound_channel& b,
                          p.plugin_id.c_str());
         return ECUIO_ERR_LOAD_FAILED;
     }
-    ecuio_conversation_ops ops;
-    ops.ctx = &b;
-    ops.begin = op_begin;
-    ops.next_request = op_next_request;
-    ops.accept = op_accept;
-    ops.end = op_end;
     if (!ecuio_conversation_init(
-            &b.conversation, ops, c, rx, tx, p.services.data(),
+            &b.conversation, ops_for(p, b), c, rx, tx, p.services.data(),
             static_cast<uint32_t>(p.services.size()), p.levels.data(),
             static_cast<uint32_t>(p.levels.size()))) {
         ecuio_detail_set("plugin %s's conversation part doesn't fit this "
@@ -357,9 +431,10 @@ ecuio_status_t ecuio_conversation_bind(ecuio_session_t* s)
     t->part = s->conversation;
     t->store = std::move(s->conversation_store); /* the bind holds it now */
     char why[ecuio_wasm::REFUSAL_MAX] = {};
-    const ecuio_status_t loaded = ecuio_wasm::load_module(
-        p.code.data(), p.code.size(), ECUIO_GUEST_EXPORTS,
-        ECUIO_GUEST_EXPORT_COUNT, &t->module, why);
+    const ecuio_guest_export_list wants = ecuio_guest_exports_of(p.key_module);
+    const ecuio_status_t loaded =
+        ecuio_wasm::load_module(p.code.data(), p.code.size(), wants.wants,
+                                wants.count, &t->module, why);
     if (loaded != ECUIO_OK) {
         if (loaded == ECUIO_ERR_LOAD_FAILED) {
             ecuio_detail_set("plugin %s's module can't be run: %s",

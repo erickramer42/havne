@@ -142,6 +142,7 @@ typedef struct ecuio_condition_reference {
 
 /* .test of a check term is the finding's kind (recording.h):
  * ECUIO_CHECK_GAP, _RATE_DROP, _LATE_ID, _OVERFLOW or _ISOTP. */
+#define ECUIO_CHECK_INSTANT_US 1000000u
 
 /* ecuio_condition_term_t.flags. Values are append-only. */
 #define ECUIO_TERM_HAS_CLEAR 0x1u /* clear is given */
@@ -360,6 +361,7 @@ _Static_assert(offsetof(ecuio_condition_binding_t, reserved) == 48, "binding res
                                             it, settled it, with no frame
                                             of its own (a recording's
                                             event never carries it) */
+#define ECUIO_CONDITION_IDS_FULL 0x20u
 
 /* Binds the set to the session's signals, as ecuio_condition_set_resolve
  * does, and judges it from the next frame; on a session that judges its
@@ -373,11 +375,6 @@ _Static_assert(offsetof(ecuio_condition_binding_t, reserved) == 48, "binding res
  * UNAVAILABLE (with no STALE) for a condition that can't be judged, and
  * each call that succeeds begins a new generation: 1 for a session's
  * first, one more for each after it, a removal included.
- *
- * A check term is not judged: its condition is unavailable
- * (ECUIO_CONDITION_WHY_NO_CHECK). A link term is judged on a session
- * that judges its link and unavailable on any other
- * (ECUIO_CONDITION_WHY_NO_LINK: mock://, replay://).
  *
  * Under a focus (ecuio_session_set_focus) the session keeps asking the
  * signals the conditions it judges read, a computed one's inputs among
@@ -426,13 +423,11 @@ typedef struct ecuio_condition_event {
                                 its age bound */
     double   value;          /* that term's newest sample; 0 for a link
                                 term */
-    uint32_t arbitration_id; /* 0 */
-    int32_t  code;           /* a link term's: the link's state then
-                                (ecuio_session_get_error_state's code);
-                                0 for any other */
+    uint32_t arbitration_id;
+    int32_t code;
     uint32_t generation;     /* the attach it belongs to: an event of a
                                 set since replaced carries the old one */
-    uint32_t reserved0;      /* zero */
+    uint32_t reserved0;
     uint64_t reserved;       /* zero */
 } ecuio_condition_event_t;
 
@@ -495,6 +490,25 @@ typedef struct ecuio_condition_state {
 ecuio_status_t ecuio_session_get_condition_states(
     const ecuio_session_t* session, ecuio_condition_state_t* out,
     uint32_t capacity, uint32_t* out_count);
+
+#define ECUIO_CHECK_SESSION_IDS 512u
+
+ecuio_status_t ecuio_session_set_checks(ecuio_session_t* session,
+                                        const ecuio_check_options_t* options);
+
+typedef void (*ecuio_checks_callback_t)(const ecuio_check_finding_t* findings,
+                                        uint32_t count, void* user_data);
+
+ecuio_status_t ecuio_register_checks_callback(ecuio_session_t* session,
+                                              ecuio_checks_callback_t callback,
+                                              void* user_data);
+ecuio_status_t
+ecuio_unregister_checks_callback(ecuio_session_t* session,
+                                 ecuio_checks_callback_t callback,
+                                 void* user_data);
+
+ecuio_status_t ecuio_session_get_check_summary(const ecuio_session_t* session,
+                                               ecuio_check_summary_t* out);
 
 #if defined(__cplusplus)
 static_assert(sizeof(ecuio_condition_event_t) == 56, "ecuio_condition_event_t size is ABI");

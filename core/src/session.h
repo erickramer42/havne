@@ -25,6 +25,7 @@
 
 #include <array>
 #include <atomic>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -181,6 +182,7 @@ struct ecuio_session {
     ecuio_session_listeners listeners;
     ecuio_condition_states condition_states;
     using condition_read = ecuio_condition_read;
+    ecuio_session_checks checks;
     /* A bit for each channel whose declared session a consent allows
      * (apply's, before start) */
     uint32_t declared_allowed = 0;
@@ -217,6 +219,7 @@ struct ecuio_session {
      * (link_health.h: J2534, ELM327, SocketCAN), before create returns:
      * the conditions' link terms bind only then */
     bool judges_link = false;
+    bool wire_frames = false;
     /* Written once by the transport's attach, then the profile by
      * create, before create returns; read-only afterwards, so
      * ecuio_session_get_info needs no lock. */
@@ -248,6 +251,7 @@ struct ecuio_session {
         uint8_t mask = 0;
     };
     label_state labels[ECUIO_MAX_CHANNELS] = {};
+    std::map<uint16_t, std::string> replay_labels;
     /* ecuio_session_read_diagnostics's count, from any thread; a worker
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */

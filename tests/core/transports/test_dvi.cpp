@@ -6,6 +6,7 @@
 #include "transports/dvi_wire.h"
 #include "../../fakes/fake_dvi.h"
 #include "../../temp_name.h"
+#include "goes_quiet.h"
 
 #include <algorithm>
 #include <chrono>
@@ -231,6 +232,30 @@ TEST(DviWireTest, AWrongChecksumIsCountedAndTheScanGoesOn)
     EXPECT_EQ(m.len, sizeof rx);
     EXPECT_GE(r.bad, 1u);
     EXPECT_FALSE(r.take(&m));
+}
+
+TEST(DviWireTest, AFalseFrameStartHeldPastTheStallIsDroppedAndTheScanGoesOn)
+{
+    uint8_t a[16];
+    const uint8_t rx[] = {0x00, 0x00, 0x07, 0xE8, 0x03, 0x41, 0x05, 0x40};
+    const size_t n = dvi_command(DVI_RX, rx, sizeof rx, a, sizeof a);
+    const uint8_t false_start[2] = {DVI_RX, 0x3C};
+    dvi_reader r;
+    r.put(false_start, sizeof false_start);
+    r.put(a, n);
+    dvi_message m;
+    EXPECT_FALSE(r.take(&m)) << "the false start waits for its 63 bytes";
+    r.idle(DVI_STALL_MS - 1);
+    EXPECT_FALSE(r.take(&m));
+    r.idle(1);
+    ASSERT_TRUE(r.take(&m)) << "nothing came for the stall";
+    EXPECT_EQ(m.len, sizeof rx);
+    EXPECT_GE(r.bad, 1u);
+    r.put(a, 4);
+    EXPECT_FALSE(r.take(&m)) << "a frame still arriving is kept";
+    r.put(a + 4, n - 4);
+    ASSERT_TRUE(r.take(&m));
+    EXPECT_EQ(m.len, sizeof rx);
 }
 
 TEST(DviWireTest, ALongReceiveFrameHasTwoLengthBytes)
@@ -610,6 +635,51 @@ TEST_F(DviSessionTest, TheProbeJoinsEveryModuleThatAnswers)
         EXPECT_EQ(a.filters[1].f.id, 0x7E9u);
         EXPECT_EQ(a.filters[1].f.flow, 0x7E1u);
     });
+}
+
+TEST_F(DviSessionTest, AFunctionalChannelsFlowControlGoesOnThePairedPhysicalId)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?txid=0x7DF")), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_channel_decl_t m{};
+    ASSERT_EQ(ecuio_session_get_module(s.s, 0, &m), ECUIO_OK);
+    ASSERT_EQ(m.tx_id, 0x7DFu);
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_EQ(a.filters[0].f.kind, DVI_FILTER_FLOW);
+        EXPECT_EQ(a.filters[0].f.id, 0x7E8u);
+        EXPECT_EQ(a.filters[0].f.flow, 0x7E0u);
+    });
+}
+
+TEST_F(DviSessionTest, AFrameHeardDuringTheSetupLeavesASilentModuleToGoQuiet)
+{
+    fake([](fake_dvi::adapter& a) {
+        a.k.also_answers = 0x7E9;
+        a.k.frame_at_adc = 0x7E9;
+    });
+    struct Reset {
+        ~Reset() { fake_ecu::absent_ecu() = 0; }
+    } reset;
+    Session s;
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_session_info_t info{};
+    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    ASSERT_EQ(info.module_count, 2u);
+    fake_ecu::absent_ecu() = 0x7E9;
+    s.start();
+    const auto asked = [] {
+        return fake([](fake_dvi::adapter& a) {
+            size_t n = 0;
+            for (const std::string& w : a.sent) {
+                n += w.rfind("10 ", 0) == 0 && w.size() > 17 &&
+                     w.compare(6, 11, "00 00 07 E1") == 0;
+            }
+            return n;
+        });
+    };
+    EXPECT_TRUE(goes_quiet(asked, 900, 8000))
+        << "the setup's frame set no heard time in another clock";
 }
 
 TEST_F(DviSessionTest, AnEntryRefusalQuotesTheAnswerNotTheEcho)

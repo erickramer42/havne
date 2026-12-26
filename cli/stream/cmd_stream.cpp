@@ -6,11 +6,13 @@
 //
 // Public headers only: what any program linking core can do.
 
+#include "anomaly_lines.h"
 #include "condition_lines.h"
 #include "default_pick.h"
 #include "log/log_lines.h"
 #include "timing_line.h"
 #include "jsonl.h"
+#include "label_lines.h"
 #include "line_ring.h"
 #include "mark_lines.h"
 #include "refused_signals.h"
@@ -70,6 +72,7 @@ struct Stream {
     bool wait = false;                // a replay: wait for room, never drop
     uint64_t limit = 0;               // --count; 0 = none
     std::atomic<uint64_t> covered{0}; // frames written or dropped, up to limit
+    std::atomic<uint64_t> frame_t_us{0};
     // The worker's own: frames seen, and whether the last one was
     // written (its values follow it, or not)
     uint64_t seen = 0;
@@ -79,12 +82,14 @@ struct Stream {
     std::vector<std::string> condition_keys;
     std::vector<uint8_t> condition_link_terms;
     std::atomic<uint64_t> conditions_dropped{0};
+    std::atomic<uint64_t> anomalies_dropped{0};
 };
 
 void on_frame(const ecuio_frame_t* f, void* user)
 {
     auto* s = static_cast<Stream*>(user);
     const uint64_t n = ++s->seen;
+    s->frame_t_us.store(f->timestamp_us, std::memory_order_relaxed);
     if (s->limit && n > s->limit) {
         s->last_written = false;
         return;
@@ -128,6 +133,68 @@ void on_conditions(const ecuio_condition_event_t* events, uint32_t count,
     if (lost != 0) {
         s->conditions_dropped.fetch_add(lost, std::memory_order_relaxed);
     }
+}
+
+void on_checks(const ecuio_check_finding_t* findings, uint32_t count,
+               void* user)
+{
+    auto* s = static_cast<Stream*>(user);
+    const bool past = s->limit != 0 && s->seen > s->limit;
+    uint64_t lost = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        char buf[cli::kAnomalyLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::anomaly_line(l, findings[i]);
+        if (past || !l.finish() ||
+            !s->ring.push(cli::LineKind::Condition, l.data(), l.size(),
+                          s->wait)) {
+            ++lost;
+        }
+    }
+    if (lost != 0) {
+        s->anomalies_dropped.fetch_add(lost, std::memory_order_relaxed);
+    }
+}
+
+void end_anomalies(cli::Line& l, bool on, const Stream& stream)
+{
+    if (on) {
+        l.key("anomalies_dropped");
+        l.u64(stream.anomalies_dropped.load());
+    }
+}
+
+void start_anomalies(Output& out, ecuio_session_t* session, Stream* stream,
+                     bool set_rules, const ecuio_check_options_t& set)
+{
+    const ecuio_check_options_t none{};
+    ecuio_session_set_checks(session, &none);
+    char buf[cli::kAnomalyLineBytes];
+    cli::Line l(buf, sizeof buf);
+    cli::anomalies_line(l, set_rules ? "conditions" : "options",
+                        set_rules ? set : none);
+    write_line(out, l);
+    ecuio_register_checks_callback(session, on_checks, stream);
+}
+
+bool start_judging(Output& out, ecuio_session_t* session, bool anomalies,
+                   ecuio_condition_set_t* conditions, const char* source,
+                   Stream* stream, ShownConditions* shown)
+{
+    ecuio_check_options_t set_checks{};
+    if (conditions != nullptr) {
+        (void)ecuio_condition_set_checks(conditions, &set_checks);
+        if (!attach_conditions(out, session, conditions, source, shown)) {
+            return false;
+        }
+        stream->condition_keys = shown->keys;
+        stream->condition_link_terms = shown->link_terms;
+        ecuio_register_conditions_callback(session, on_conditions, stream);
+    }
+    if (anomalies) {
+        start_anomalies(out, session, stream, shown->check_bound, set_checks);
+    }
+    return true;
 }
 
 void on_values(const ecuio_value_batch_t* batch, void* user)
@@ -365,18 +432,11 @@ int run_stream(const StreamArgs& args)
         return ended(out, kExitConnect);
     }
     ShownConditions shown;
-    if (conditions != nullptr) {
-        if (!attach_conditions(out, session, conditions, conditions_source,
-                               &shown)) {
-            out.flush();
-            ecuio_session_destroy(session);
-            return ended(out, kExitConnect);
-        }
-        conditions = nullptr;
-        stream->condition_keys = shown.keys;
-        stream->condition_link_terms = shown.link_terms;
-        ecuio_register_conditions_callback(session, on_conditions,
-                                           stream.get());
+    if (!start_judging(out, session, args.anomalies, conditions,
+                       conditions_source, stream.get(), &shown)) {
+        out.flush();
+        ecuio_session_destroy(session);
+        return ended(out, kExitConnect);
     }
     pick_for_stream(out, session, args.pick_ranked);
     ecuio_recorder_t* recorder = nullptr;
@@ -412,6 +472,7 @@ int run_stream(const StreamArgs& args)
     if (args.values) {
         write_signals(out, set, session_signal_file());
     }
+    LabelWatch labels(args.values ? set : nullptr);
     out.flush();
 
     ecuio_register_frame_callback(session, on_frame, stream.get());
@@ -490,6 +551,8 @@ int run_stream(const StreamArgs& args)
         poll_scan(out, session, channels, scan_seen, session_seen,
                   scan_reports);
         poll_absent(out, session, absent_read, absent_last);
+        labels.poll(out, session,
+                    stream->frame_t_us.load(std::memory_order_relaxed));
         if (args.values) {
             poll_refused(out, set, scan_reports, channels, refused_last,
                          refused_more_last);
@@ -551,6 +614,8 @@ int run_stream(const StreamArgs& args)
     if (!out.failed) {
         poll_scan(out, session, channels, scan_seen, session_seen, scan_reports,
                   true);
+        labels.poll(out, session,
+                    stream->frame_t_us.load(std::memory_order_relaxed));
         poll_timing(out, session, timing_snaps, timing_rows, true);
         poll_conversation(out, session, channels, &unlock);
         uint64_t covered = stream->covered.load();
@@ -570,6 +635,7 @@ int run_stream(const StreamArgs& args)
             l.key("conditions_dropped");
             l.u64(stream->conditions_dropped.load());
         }
+        end_anomalies(l, args.anomalies, *stream);
         if (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) {
             write_faults(l, session);
         }
@@ -636,9 +702,7 @@ int check_profile_run(StreamArgs& args)
     return need_consent(args.uri, args.plugin, args.consent_store);
 }
 
-// stream's arguments but those taken out already (args), its profile,
-// then run_stream
-int read_stream(int argc, char** argv, StreamArgs args)
+int read_stream_options(int argc, char** argv, StreamArgs& args)
 {
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -648,6 +712,8 @@ int read_stream(int argc, char** argv, StreamArgs args)
             args.until_scanned = true;
         } else if (a == "--allow-sleep") {
             args.allow_sleep = true;
+        } else if (a == "--anomalies") {
+            args.anomalies = true;
         } else if (a == "--count" && i + 1 < argc) {
             if (!parse_count(argv[++i], args.count)) {
                 std::fprintf(
@@ -692,6 +758,15 @@ int read_stream(int argc, char** argv, StreamArgs args)
         } else {
             args.uri = argv[i];
         }
+    }
+    return -1;
+}
+
+int read_stream(int argc, char** argv, StreamArgs args)
+{
+    const int parsed = read_stream_options(argc, argv, args);
+    if (parsed >= 0) {
+        return parsed;
     }
     const int checked = check_stream_args(args);
     if (checked >= 0) {

@@ -274,6 +274,7 @@ struct Bench {
     uint32_t channel = 0;
     uint32_t mate_channel = kSameChannel;
     uint32_t hook_channel = kSameChannel;
+    bool one_byte_seed = false;
 
     void start(ecuio_session_t* session, uint32_t on = 0, bool pair = false)
     {
@@ -305,6 +306,10 @@ struct Bench {
     Bytes answer(const Bytes& q, uint32_t c)
     {
         Ecu& who = module_on(c);
+        if (one_byte_seed && q.size() >= 2 && q[0] == 0x27) {
+            who.heard.push_back(q);
+            return q[1] == 0x01 ? Bytes{0x67, 0x01, 0x5A} : Bytes{0x67, 0x02};
+        }
         if (q == engine_talk_test::kGated && who.security.unlocked == 0) {
             who.heard.push_back(q);
             return {0x7F, 0x22, 0x33};

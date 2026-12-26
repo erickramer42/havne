@@ -74,7 +74,10 @@ replay://<absolute path>[?speed=<factor>][&loop=0|1][&from=<s>][&to=<s>][&faults
 
 Plays a recording back. The path is a recording's folder or its `frames.csv` (a path ending `.csv`, any case,
 is the file); a relative path is refused. The default profile is `raw` (frames, no decoding); a recording made
-under a profile reads with it through `profile=`.
+under a profile reads with it through `profile=`. A replay applies its recording's `named` lines (ADR-0083), so a
+signal shows the label the live session had from that line's time on. A condition's check terms are judged on
+the replayed frames, except `isotp`, which a replay never binds (`no_check`): its frames say nothing of how they
+crossed the bus.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
@@ -201,20 +204,21 @@ with any other.
 
 ```
 entry := [<ecu>:]<DID>[-<DID>][:<type>]
+      |  tx=<id>[:rx=<id>]:<DID>[-<DID>][:<type>]
 ```
 
 - A DID is 1 to 4 hexadecimal digits, with no prefix.
-- `<ecu>` is the ECU's response ID in bare hex (`7E9`). An 11-bit ID
-  from `9` to `7FF` is asked on the ID 8 below it (`7E9` on `7E1`); a
-  29-bit `18DA<a><b>` on `18DA<b><a>`. With no ECU, `7E8` is used, asked
-  on `7E0`.
-- A single DID is polled over and over. A range (`1E00-1EFF`) is scanned
-  once, and each DID that answers joins the polled set.
-- `<type>` is `hex` (the default: the reply's bytes as pairs), `text`,
-  `u8`, `u16`, `u24`, `u32`, `i8`, `i16`, `i24` or `i32` (big-endian, no
-  scaling).
-- Several `did=` keys add up. A DID listed twice is kept once. At most
-  256 DIDs to poll, 1024 to scan and 32 ECUs.
+- `tx=<id>` keys the entry by the request ID and takes no `<ecu>`: `7E0` is answered on `7E8`, `18DA10F1` on
+  `18DAF110`; `rx=<id>` overrides that (`tx=7E0:rx=7E1:F190`), in the request ID's width (11-bit or 29-bit).
+  No probe confirms the pair yet.
+- `<ecu>` is the ECU's response ID in bare hex (`7E9`). An 11-bit ID from `9` to `7FF` is asked on the ID 8
+  below it (`7E9` on `7E1`); a 29-bit `18DA<a><b>` on `18DA<b><a>`. With no ECU, `7E8` is used, asked on `7E0`.
+- A single DID is polled over and over. A range (`1E00-1EFF`) is scanned once, and each DID that answers joins
+  the polled set.
+- `<type>` is `hex` (the default: the reply's bytes as pairs), `text`, `u8`, `u16`, `u24`, `u32`, `i8`, `i16`,
+  `i24` or `i32` (big-endian, no scaling).
+- Several `did=` keys add up. A DID listed twice is kept once. At most 256 DIDs to poll, 1024 to scan and 32
+  ECUs.
 
 ```
 j2534://?profile=uds-generic&did=7E9:1E00-1E1F,7E9:1E1C:u16
@@ -240,9 +244,8 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 | `session` | `01` or `03` | `01` | With `uds-generic`: `03` enters the extended session before the reads, keeps it alive and returns to the default at the end; a module that refuses it is read in the default session, the refusal named. `01` sends no session request. `03` is refused with any other profile. `3` and `0x03` are `03`. |
 | `keepalive_ms` | 500 to 4500 | 2000 | Time with nothing sent before a tester-present goes out; a module with readings due sends none. Needs `session=03`. |
 
-Channels, from the profile or from `filter` and `txid`, must all be
-11-bit or all 29-bit. A session with nothing to ask and no channel is
-refused.
+Channels, from the profile or from `filter` and `txid`, must all be 11-bit or all 29-bit. A session with nothing to ask and no channel is refused.
+A channel whose `txid` is functional (`0x7DF`, any `18DBxxF1`) or not its reply ID's pair (both one width; OBD range: the reply 8 above; `18DA`: swapped) only reads: never unlocked, written, reset, cleared or taken as the engine module.
 
 ```
 elm327://COM5?profile=obd2&probe=0&identify=0

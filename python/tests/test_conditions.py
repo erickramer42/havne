@@ -420,4 +420,27 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
     assert lines[-1]["windows"] == 2
     assert _windows(tmp_path / "cli") == windows
+
+def test_a_replays_frames_check_is_havne_clis_anomaly_lines():
+    uri = "replay://" + FINDINGS.replace("\\", "/") + "?speed=max"
+    with havne.Session(uri) as s:
+        found = s.checks(capacity=1024)
+        s.set_checks()
+        s.start()
+        got = list(found)
+        summary = s.check_summary()
+    assert found.dropped == 0 and summary.frames == 509
+    settled = [(f.kind, f.arbitration_id) for f in got if not f.open]
+    for kind, rx in (("rate_drop", 0x3E9), ("late_id", 0x4F0)):
+        assert (kind, rx) in settled
+    assert all(kind != "isotp" for kind, _ in settled)
+
+    cli = havne_cli()
+    out = subprocess.run([cli, "stream", uri, "--anomalies"],
+                         capture_output=True, check=True, timeout=120).stdout
+    lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
+    said = [(r["at_us"], r["length_us"], r["count"], r["open"])
+            for r in lines if r["type"] == "anomaly"]
+    assert said == [(f.at_us, f.length_us, f.count, f.open) for f in got]
+    assert lines[-1]["anomalies_dropped"] == 0
 

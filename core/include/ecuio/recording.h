@@ -1111,6 +1111,7 @@ _Static_assert(sizeof(ecuio_check_options_t) == 56,
 #define ECUIO_CHECK_FINDING_WHOLE_BUS 0x1u /* no ID's: a gap, an overflow,
                                               a link line, a sleep */
 #define ECUIO_CHECK_FINDING_EXTENDED  0x2u /* a 29-bit ID */
+#define ECUIO_CHECK_FINDING_OPEN      0x4u
 
 /* One finding. Passed to the callback as the check settles it, in the
  * order it reads: at the frame or events.log line that ends it, so a run
@@ -1144,6 +1145,7 @@ _Static_assert(sizeof(ecuio_check_finding_t) == 56,
                                                 came as it crossed the bus:
                                                 each a reassembled payload,
                                                 or none */
+#define ECUIO_CHECK_IDS_FULL 0x8u
 
 typedef struct ecuio_check_summary {
     uint64_t duration_us;  /* the latest host_us of a frame or an
@@ -1198,6 +1200,7 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
 #define ECUIO_EXPORT_FOLDER 1u /* a scrubbed copy of the folder */
 #define ECUIO_EXPORT_CSV    2u /* the values over a range, a row each */
 #define ECUIO_EXPORT_PCAPNG 3u /* the frames for Wireshark (section 3) */
+#define ECUIO_EXPORT_ASC    4u
 
 /* ecuio_export_options_t.flags */
 #define ECUIO_EXPORT_RAW 0x1u /* the recording as it is, not scrubbed: an

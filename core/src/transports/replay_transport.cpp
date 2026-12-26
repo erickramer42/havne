@@ -20,6 +20,7 @@
 #include "error_detail.h"
 #include "frames_csv.h"
 #include "recording/recording_stretch.h"
+#include "replay_labels.h"
 #include "pull_queue.h"
 #include "replay_faults.h"
 #include "session.h"
@@ -236,6 +237,7 @@ struct ecuio_replay_transport {
     uint32_t speed_milli = kSpeedDefault; /* 0 = max */
     bool loop = false;
     replay_faults faults; /* ?faults=, ?seed= */
+    std::vector<ecuio_replay_labels::named_line> named;
     std::thread worker;
     std::mutex mutex;
     std::condition_variable wake;
@@ -256,6 +258,15 @@ void stop_early(ecuio_replay_transport* t)
                             ECUIO_ERR_RECORDING_CHANGED, episodes);
 }
 
+void apply_named_due(ecuio_session_t* s,
+                     const std::vector<ecuio_replay_labels::named_line>& named,
+                     size_t* next, uint64_t host_us)
+{
+    for (; *next < named.size() && named[*next].host_us <= host_us; ++*next) {
+        ecuio_replay_labels::apply(s, named[*next]);
+    }
+}
+
 /* A replay that ends its pass or stops early ends its session's pull
  * queues (queue.h, "the stream's end"); one stopped by the session's close
  * leaves them to the close */
@@ -272,6 +283,55 @@ struct end_queues_at_exit {
         ecuio_queue_end_all(t->session);
     }
 };
+
+// trap: false drops the row, which still takes the paced wait and stop check
+bool apply_faults(ecuio_replay_transport* t, uint32_t* draws,
+                  uint64_t* stalled_us, bool* overflow_pending)
+{
+    ecuio_session_t* s = t->session;
+    ecuio_frame_t* frame = t->frame.get();
+    const replay_fault_verdict v =
+        replay_fault_draw(t->faults, *draws, frame->data_length);
+    if (v.stall_ms != 0) {
+        *stalled_us += static_cast<uint64_t>(v.stall_ms) * 1000;
+        s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.drop) {
+        (v.overflow ? s->replay_overflowed : s->replay_dropped)
+            .fetch_add(1, std::memory_order_relaxed);
+        *overflow_pending = *overflow_pending || v.overflow;
+        return false;
+    }
+    if (v.corrupt) {
+        frame->data[v.corrupt_bit / 8] ^=
+            static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
+        s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.truncate) {
+        std::memset(frame->data + v.truncate_to, 0,
+                    frame->data_length - v.truncate_to);
+        frame->data_length = v.truncate_to;
+        s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (*overflow_pending) {
+        frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
+        *overflow_pending = false;
+    }
+    return true;
+}
+
+bool wait_until_due(ecuio_replay_transport* t,
+                    std::chrono::steady_clock::time_point start,
+                    uint64_t now_us)
+{
+    std::unique_lock<std::mutex> lock(t->mutex);
+    if (t->speed_milli != 0) {
+        const auto due = start + std::chrono::microseconds(
+                                     now_us * 1000 / t->speed_milli);
+        t->wake.wait_until(lock, due, [t] { return t->stop; });
+    }
+    return !t->stop;
+}
 
 /* Sends the file's frames, paced by their session time over the speed;
  * on loop=1 again from the top, its stamps carried on past the last */
@@ -300,6 +360,8 @@ void replay_worker(ecuio_replay_transport* t)
         row prev, cur;
         uint64_t pass_us = 0, n = 0;
         bool first = true, too_long = false, cut = false;
+        size_t next_named = 0;
+        ecuio_replay_labels::reset(s);
         /* Attach's rows and no more: rows added since (a recording
          * still being written) wait for another session. A row attach
          * read whole that has lost its newline since is a changed file. */
@@ -313,6 +375,7 @@ void replay_worker(ecuio_replay_transport* t)
                 return;
             }
             if (n <= t->skip) {
+                apply_named_due(s, t->named, &next_named, cur.host_us);
                 continue; /* before the stretch: read, never sent */
             }
             if (!first) {
@@ -321,51 +384,19 @@ void replay_worker(ecuio_replay_transport* t)
             first = false;
             prev = cur;
             s->replay_frames_read.fetch_add(1, std::memory_order_relaxed);
-            if (t->faults.any) {
-                const replay_fault_verdict v =
-                    replay_fault_draw(t->faults, draws, frame->data_length);
-                if (v.stall_ms != 0) {
-                    stalled_us += static_cast<uint64_t>(v.stall_ms) * 1000;
-                    s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.drop) {
-                    (v.overflow ? s->replay_overflowed : s->replay_dropped)
-                        .fetch_add(1, std::memory_order_relaxed);
-                    overflow_pending = overflow_pending || v.overflow;
-                    continue;
-                }
-                if (v.corrupt) {
-                    frame->data[v.corrupt_bit / 8] ^=
-                        static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
-                    s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.truncate) {
-                    std::memset(frame->data + v.truncate_to, 0,
-                                frame->data_length - v.truncate_to);
-                    frame->data_length = v.truncate_to;
-                    s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (overflow_pending) {
-                    frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-                    overflow_pending = false;
-                }
-            }
+            const bool sent =
+                !t->faults.any ||
+                apply_faults(t, &draws, &stalled_us, &overflow_pending);
             const uint64_t now_us = base_us + pass_us + stalled_us;
             frame->timestamp_us = now_us;
-            {
-                std::unique_lock<std::mutex> lock(t->mutex);
-                if (t->speed_milli != 0) {
-                    const auto due =
-                        start + std::chrono::microseconds(now_us * 1000 /
-                                                          t->speed_milli);
-                    t->wake.wait_until(lock, due, [t] { return t->stop; });
-                }
-                if (t->stop) {
-                    std::fclose(f);
-                    return;
-                }
+            if (!wait_until_due(t, start, now_us)) {
+                std::fclose(f);
+                return;
             }
-            ecuio_session_dispatch_callbacks(t->session, frame);
+            apply_named_due(s, t->named, &next_named, cur.host_us);
+            if (sent) {
+                ecuio_session_dispatch_callbacks(t->session, frame);
+            }
         }
         std::fclose(f);
         if (n != t->rows) {
@@ -449,6 +480,8 @@ ecuio_status_t load_recording(ecuio_session_t* session, const char* body,
         if (checked != ECUIO_OK) {
             return checked;
         }
+        impl->named = ecuio_replay_labels::read(path);
+        ecuio_replay_labels::resolve(session, impl->named);
         impl->skip = plan->skip;
         impl->rows = plan->rows;
         // trap: a pass with no span never waits, so the worker would spin

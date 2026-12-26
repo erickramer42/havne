@@ -133,6 +133,8 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.unasked;
         case KeyRole:
             return QString::fromUtf8(e.key);
+        case UnitFlippedRole:
+            return unitsOf(e) != m_units;
         case ModuleRole:
             return e.module;
         case ModuleNameRole:
@@ -145,6 +147,9 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.unasked  ? QStringLiteral("pick")
                    : e.noRoom ? QStringLiteral("room")
                               : QString();
+        case SignalLabelRole:
+            return e.signalLabel.isEmpty() ? QString::fromUtf8(e.name)
+                                           : e.signalLabel;
         default: return QVariant();
     }
 }
@@ -180,6 +185,8 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {ModuleNameRole, "moduleName"},
             {TagRole, "tag"},
             {UnaskedWhyRole, "unaskedWhy"},
+            {UnitFlippedRole, "unitFlipped"},
+            {SignalLabelRole, "signalLabel"},
             {DescriptionRole, "description"}};
 }
 
@@ -490,13 +497,32 @@ QString SignalListModel::labelOf(const Entry& e)
 
 ecuio_display_value_t SignalListModel::shown(const Entry& e, double value) const
 {
-    return displayed(e.unit, e.decimals, value, m_units);
+    return displayed(e.unit, e.decimals, value, unitsOf(e));
 }
 
 std::pair<double, double> SignalListModel::shownRange(const Entry& e) const
 {
     return displayedRange(e.unit, e.decimals, e.facts.rangeLow,
-                          e.facts.rangeHigh, m_units);
+                          e.facts.rangeHigh, unitsOf(e));
+}
+
+uint32_t SignalListModel::unitsOf(const Entry& e) const
+{
+    if (m_flipped.isEmpty() || e.key[0] == '\0' ||
+        !m_flipped.contains(QString::fromUtf8(e.key))) {
+        return m_units;
+    }
+    return m_units == ECUIO_UNITS_METRIC ? ECUIO_UNITS_IMPERIAL
+                                         : ECUIO_UNITS_METRIC;
+}
+
+void SignalListModel::notifyUnitsChanged(int first, int last)
+{
+    emit dataChanged(index(first), index(last),
+                     {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
+                      DecimalsRole, RangeLowRole, RangeHighRole,
+                      UnitFlippedRole});
+    emit valuesUpdated();   // the chart redraws its history in the new units
 }
 
 void SignalListModel::setUnitSystem(uint32_t units)
@@ -504,10 +530,37 @@ void SignalListModel::setUnitSystem(uint32_t units)
     if (units == m_units) return;
     m_units = units;
     if (m_entries.empty()) return;
-    emit dataChanged(index(0), index(static_cast<int>(m_entries.size()) - 1),
-                     {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
-                      DecimalsRole, RangeLowRole, RangeHighRole});
-    emit valuesUpdated();   // the chart redraws its history in the new units
+    notifyUnitsChanged(0, static_cast<int>(m_entries.size()) - 1);
+}
+
+void SignalListModel::toggleUnitFlip(int row)
+{
+    if (row < 0 || row >= static_cast<int>(m_entries.size())) return;
+    const Entry& e = m_entries[static_cast<size_t>(row)];
+    if (e.key[0] == '\0') return;
+    const QString key = QString::fromUtf8(e.key);
+    if (!m_flipped.remove(key)) m_flipped.insert(key);
+    notifyUnitsChanged(row, row);
+    emit flippedKeysChanged();
+}
+
+QStringList SignalListModel::flippedKeys() const
+{
+    QStringList keys(m_flipped.begin(), m_flipped.end());
+    keys.sort();
+    return keys;
+}
+
+void SignalListModel::setFlippedKeys(const QStringList& keys)
+{
+    QSet<QString> next(keys.begin(), keys.end());
+    next.remove(QString());
+    if (next == m_flipped) return;
+    m_flipped = next;
+    if (!m_entries.empty()) {
+        notifyUnitsChanged(0, static_cast<int>(m_entries.size()) - 1);
+    }
+    emit flippedKeysChanged();
 }
 
 // Evict-oldest ring push: bounded memory, and the stream never freezes.
@@ -540,176 +593,6 @@ void SignalListModel::pushWindow(Entry& e, const WindowValue& w)
             pushSample(e, points[i].timestampMs, points[i].value);
         }
     }
-}
-
-QVariantList SignalListModel::chartData(qint64 windowMs, int columns) const
-{
-    const auto plotted = [](const Entry& e) {
-        return e.subscribed && !e.isText && !e.hidden && e.histCount != 0;
-    };
-    // The window ends at the newest plotted sample, the chart's "now"
-    qint64 newest = std::numeric_limits<qint64>::min();
-    for (const Entry& e : m_entries) {
-        if (plotted(e)) {
-            const uint32_t last = (e.histHead + HistoryCapacity - 1) % HistoryCapacity;
-            newest = std::max(newest, e.history[last].timestampMs);
-        }
-    }
-    const qint64 from = windowMs > 0 ? newest - windowMs
-                                     : std::numeric_limits<qint64>::min();
-    const double sliceMs = (windowMs > 0 && columns > 0)
-                               ? static_cast<double>(windowMs) / columns : 0.0;
-
-    QVariantList out;
-    for (size_t row = 0; row < m_entries.size(); ++row) {
-        const Entry& e = m_entries[row];
-        if (!plotted(e)) continue;
-
-        const ecuio_display_value_t now = shown(e, e.value);
-        QVariantMap m;
-        m["id"] = e.id;
-        m["row"] = static_cast<int>(row);
-        m["name"] = QString::fromUtf8(e.name);
-        m["unit"] = QString::fromUtf8(now.unit);
-        m["decimals"] = static_cast<int>(now.decimal_places);
-        m["value"] = now.value;
-
-        // Flattened [ts, val, ts, val, ...], oldest first
-        QVariantList samples;
-        for (const Sample* s : sliced(e, from, sliceMs)) {
-            samples.append(static_cast<double>(s->timestampMs));
-            samples.append(now.converted ? shown(e, s->value).value : s->value);
-        }
-        if (samples.isEmpty()) {
-            continue;
-        }
-        m["samples"] = samples;
-        out.append(m);
-    }
-    return out;
-}
-
-std::vector<const SignalListModel::Sample*>
-SignalListModel::sliced(const Entry& e, qint64 from, double sliceMs,
-                        qint64 breakMs)
-{
-    std::vector<const Sample*> out;
-    // A slice's lowest and highest, in time order, once each
-    const Sample* low = nullptr;
-    const Sample* high = nullptr;
-    const auto flush = [&]() {
-        if (low != nullptr) {
-            const Sample* a =
-                low->timestampMs <= high->timestampMs ? low : high;
-            const Sample* b = a == low ? high : low;
-            out.push_back(a);
-            if (b != a) {
-                out.push_back(b);
-            }
-        }
-        low = high = nullptr;
-    };
-    // When full, the oldest surviving sample sits at histHead (the next
-    // eviction slot); while filling, samples are dense from 0
-    const uint32_t start = (e.histCount == HistoryCapacity) ? e.histHead : 0;
-    qint64 slice = -1;
-    const Sample* last = nullptr;
-    bool lastOut = false;
-    for (uint32_t i = 0; i < e.histCount; ++i) {
-        const Sample& s = e.history[(start + i) % HistoryCapacity];
-        if (s.timestampMs < from) {
-            continue;
-        }
-        if (breakMs > 0) {
-            // A stall in the ring is a break; a value that isn't a number is
-            // its own point, so it hides no slice's extremes
-            const bool stalled =
-                last != nullptr && s.timestampMs - last->timestampMs > breakMs;
-            const bool number = std::isfinite(s.value);
-            if (stalled || !number) {
-                flush();
-                slice = -1;
-            }
-            if (stalled) {
-                out.push_back(nullptr);
-            }
-            last = &s;
-            lastOut = !number;
-            if (!number) {
-                out.push_back(&s);
-                continue;
-            }
-        }
-        last = &s;
-        if (sliceMs <= 0.0) {
-            out.push_back(&s);
-            continue;
-        }
-        // Slices counted from time 0, not from the window's start: slices
-        // measured from a sliding window would move a noisy trace's peaks
-        const qint64 k = static_cast<qint64>(
-            std::floor(static_cast<double>(s.timestampMs) / sliceMs));
-        if (k != slice) {
-            flush();
-            slice = k;
-        }
-        if (low == nullptr || s.value < low->value) {
-            low = &s;
-        }
-        if (high == nullptr || s.value > high->value) {
-            high = &s;
-        }
-    }
-    if (sliceMs > 0.0) {
-        // The newest sample always: the trace ends where the value is now
-        if (last != nullptr && !lastOut && last != low && last != high) {
-            flush();
-            out.push_back(last);
-        } else {
-            flush();
-        }
-    }
-    return out;
-}
-
-QList<double> SignalListModel::trace(int id, qint64 windowMs, int columns) const
-{
-    QList<double> out;
-    if (id < 0 || id > 0xFFFF) {
-        return out;
-    }
-    const int row = m_rowOfId.value(static_cast<uint16_t>(id), -1);
-    if (row < 0) {
-        return out;
-    }
-    const Entry& e = m_entries[static_cast<size_t>(row)];
-    if (e.isText || e.histCount == 0) {
-        return out;
-    }
-    const uint32_t newest =
-        (e.histHead + HistoryCapacity - 1) % HistoryCapacity;
-    const qint64 from = windowMs > 0 ? e.history[newest].timestampMs - windowMs
-                                     : std::numeric_limits<qint64>::min();
-    const double sliceMs = (windowMs > 0 && columns > 0)
-                               ? static_cast<double>(windowMs) / columns
-                               : 0.0;
-    const bool converted = shown(e, e.value).converted;
-    const std::vector<const Sample*> picked =
-        sliced(e, from, sliceMs, SessionBridge::valueStaleMs());
-    out.reserve(static_cast<qsizetype>(picked.size() * 2));
-    double lastTs = 0.0;
-    for (const Sample* s : picked) {
-        // A break: a point that isn't a number, at the stall's start
-        if (s == nullptr) {
-            out.append(lastTs);
-            out.append(std::numeric_limits<double>::quiet_NaN());
-            continue;
-        }
-        lastTs = static_cast<double>(s->timestampMs);
-        out.append(lastTs);
-        out.append(converted ? shown(e, s->value).value : s->value);
-    }
-    return out;
 }
 
 void SignalListModel::applyUnsupported(const std::vector<uint16_t>& ids)
@@ -759,6 +642,23 @@ void SignalListModel::applyUnasked(const std::vector<uint16_t>& ids)
     }
     recountUnasked();
     rejudgeNoRoom();
+}
+
+void SignalListModel::refreshLabels(
+    const std::function<QString(uint16_t)>& labelOf)
+{
+    for (size_t row = 0; row < m_entries.size(); ++row) {
+        Entry& e = m_entries[row];
+        QString label = labelOf(e.id);
+        if (label == QString::fromUtf8(e.name)) {
+            label.clear();
+        }
+        if (label != e.signalLabel) {
+            e.signalLabel = label;
+            const QModelIndex i = index(static_cast<int>(row));
+            emit dataChanged(i, i, {SignalLabelRole});
+        }
+    }
 }
 
 void SignalListModel::applyNoRoom(const std::vector<int>& modules)
@@ -902,7 +802,8 @@ bool LiveSignalModel::filterAcceptsRow(int sourceRow, const QModelIndex& sourceP
         m->data(i, SignalListModel::SubscribedRole).toBool() &&
             !m->data(i, SignalListModel::IsTextRole).toBool(),
         !m->data(i, SignalListModel::UnaskedRole).toBool(),
-        m->data(i, SignalListModel::ModuleRole).toInt());
+        m->data(i, SignalListModel::ModuleRole).toInt(),
+        m->data(i, SignalListModel::SignalLabelRole).toString());
 }
 
 void LiveSignalModel::refilter()

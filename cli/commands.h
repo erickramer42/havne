@@ -47,6 +47,7 @@ struct StreamArgs {
     const char* plugin = nullptr;  // --plugin's package
     const char* consent_store = nullptr; // --consent-store's file
     const char* conditions = nullptr; // --conditions' file
+    bool anomalies = false;
     bool pick_ranked = false;         // --pick ranked
     bool allow_sleep = false;         // --allow-sleep
     const char* unlock = nullptr;     // --unlock's <ecu>:<level>

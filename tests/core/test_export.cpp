@@ -378,7 +378,7 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a = o;
     a.format = 0;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    a.format = 4;
+    a.format = 5;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a.format = ECUIO_EXPORT_FOLDER;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED);

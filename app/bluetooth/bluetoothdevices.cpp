@@ -12,6 +12,8 @@
 
 #include <algorithm>
 
+#include "adapterhints.h"
+
 #ifdef APP_BLUETOOTH
 #include "btstream.h"
 
@@ -120,9 +122,27 @@ QVariantList bondedDevices()
                           : 0;
         const bool other = major == 0x400 || major == 0x700 || major == 0x900;
         constexpr jint kDeviceTypeLe = 2; // BluetoothDevice.DEVICE_TYPE_LE
+        bool serial = false;
+        const QJniObject uuids = device.callObjectMethod(
+            "getUuids", "()[Landroid/os/ParcelUuid;");
+        if (uuids.isValid()) {
+            const auto list = static_cast<jobjectArray>(uuids.object());
+            const jsize count = env->GetArrayLength(list);
+            for (jsize u = 0; u < count && !serial; ++u) {
+                const QJniObject uuid = QJniObject::fromLocalRef(
+                    env->GetObjectArrayElement(list, u));
+                serial = uuid.isValid() &&
+                         isSerialProfileUuid(
+                             uuid.callObjectMethod("toString",
+                                                   "()Ljava/lang/String;")
+                                 .toString());
+            }
+        }
         out.append(QVariantMap{{QStringLiteral("name"), name},
                                {QStringLiteral("address"), address},
                                {QStringLiteral("other"), other},
+                               {QStringLiteral("likely"),
+                                serial || likelyAdapterName(name)},
                                {QStringLiteral("kind"),
                                 type == kDeviceTypeLe ? QStringLiteral("ble")
                                                       : QStringLiteral("bt")}});
@@ -265,6 +285,11 @@ void BluetoothDevices::setScanning(bool scanning)
 
 #ifndef APP_BLUETOOTH
 
+QVariantMap BluetoothDevices::comPortNames() const
+{
+    return {};
+}
+
 void BluetoothDevices::refresh(bool) {}
 void BluetoothDevices::userRefresh() {}
 void BluetoothDevices::openSettings() {}
@@ -361,6 +386,31 @@ bool BluetoothDevices::permitted(bool ask, bool forScan, bool user)
     return false;
 }
 
+QVariantMap BluetoothDevices::comPortNames() const
+{
+#if defined(Q_OS_ANDROID) || !defined(Q_OS_WIN)
+    return {};
+#else
+    QVariantMap names;
+    const QVariantMap ports = bluetoothComPorts();
+    if (ports.isEmpty()) {
+        return names;
+    }
+    bool ok = false;
+    const QVariantList paired = pairedClassicDevices(&ok);
+    for (auto it = ports.cbegin(); it != ports.cend(); ++it) {
+        for (const QVariant& v : paired) {
+            const QVariantMap row = v.toMap();
+            if (row.value(QStringLiteral("address")).toString() ==
+                it.value().toString()) {
+                names.insert(it.key(), row.value(QStringLiteral("name")));
+            }
+        }
+    }
+    return names;
+#endif
+}
+
 void BluetoothDevices::userRefresh()
 {
     if (!m_off && permitted(true, false, true)) {
@@ -450,6 +500,8 @@ void BluetoothDevices::scanNow()
                 m_scanned.append(QVariantMap{
                     {QStringLiteral("name"), info.name()},
                     {QStringLiteral("address"), address},
+                    {QStringLiteral("likely"), likelyAdapterName(info.name())},
+                    {QStringLiteral("rssi"), info.rssi()},
                     {QStringLiteral("kind"), QStringLiteral("ble")}});
                 emit adaptersChanged();
             });

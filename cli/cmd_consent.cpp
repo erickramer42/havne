@@ -327,37 +327,29 @@ const char* g_store_named = nullptr;
 const char* g_consent_typed = nullptr;
 const char* g_consent_package = nullptr;
 
-bool typed_matches(const cli::ConsentFacts& f)
+int typed_refused(const cli::ConsentFacts& f)
 {
-    const std::string print = cli::hex_text(f.fingerprint, 32);
-    for (size_t i = 0; g_consent_typed[i] != '\0'; ++i) {
-        const char c = g_consent_typed[i];
-        const char lower = c >= 'A' && c <= 'F' ? static_cast<char>(c + 32) : c;
-        if (lower != print[i]) {
-            return false;
-        }
+    uint8_t typed[32] = {};
+    if (g_consent_typed == nullptr ||
+        (cli::parse_fingerprint(g_consent_typed, typed) &&
+         std::memcmp(typed, f.fingerprint, sizeof typed) == 0)) {
+        return -1;
     }
-    return true;
+    std::fprintf(stderr,
+                 "havne-cli: --consent does not match this plugin (its "
+                 "fingerprint begins %s)\n",
+                 cli::hex_text(f.fingerprint, 8).c_str());
+    return kExitUsage;
 }
 
 int ask_consent(const cli::ConsentFacts& f, const std::string& words,
                 bool asked_before)
 {
-    const std::string print = cli::hex_text(f.fingerprint, 32);
-    if (g_consent_typed != nullptr) {
-        if (typed_matches(f)) {
-            return -1;
-        }
-        std::fprintf(stderr,
-                     "havne-cli: --consent does not match this plugin (its "
-                     "fingerprint begins %s)\n",
-                     print.substr(0, 16).c_str());
-        return kExitUsage;
-    }
-    if (!stdin_is_terminal()) {
+    if (g_consent_typed != nullptr || !stdin_is_terminal()) {
         std::fwrite(words.data(), 1, words.size(), stderr);
-        std::fprintf(stderr, "  Or allow it in this run:  add --consent %s\n",
-                     print.substr(0, 16).c_str());
+        std::fprintf(stderr,
+                     "  A run reads the store: --consent names this version "
+                     "only once it is allowed\n");
         return kExitUsage;
     }
     if (asked_before) {
@@ -402,6 +394,10 @@ int find_or_refuse(const cli::ConsentFacts& f, const char* package,
         std::fprintf(stderr, "havne-cli: the consent store doesn't read: %s\n",
                      ecuio_last_error_detail());
         return kExitConnect;
+    }
+    if (const int typed = typed_refused(f); typed >= 0) {
+        ecuio_consent_store_close(store);
+        return typed;
     }
     ecuio_consent_record_t r{};
     r.struct_size = sizeof r;
@@ -473,18 +469,8 @@ namespace {
 
 bool typed_form(const char* text)
 {
-    const size_t n = std::strlen(text);
-    if (n < 8 || n > 64) {
-        return false;
-    }
-    for (size_t i = 0; i < n; ++i) {
-        const char c = text[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-              (c >= 'A' && c <= 'F'))) {
-            return false;
-        }
-    }
-    return true;
+    uint8_t typed[32] = {};
+    return cli::parse_fingerprint(text, typed);
 }
 
 } // namespace
@@ -507,10 +493,8 @@ bool take_consent_store(int& argc, char** argv, const char** store)
         }
         if (typed && (g_consent_typed != nullptr || value == nullptr ||
                       !typed_form(value))) {
-            std::fprintf(stderr,
-                         "havne-cli: --consent takes the fingerprint "
-                         "`plugins terms` prints, or its first 8 or more "
-                         "digits, once\n");
+            std::fprintf(stderr, "havne-cli: --consent takes the 64-digit "
+                                 "fingerprint `plugins terms` prints, once\n");
             return false;
         }
         (named ? *store : g_consent_typed) = value;

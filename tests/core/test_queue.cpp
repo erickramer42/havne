@@ -201,7 +201,7 @@ TEST(QueueTest, RefusalsSayWhichArgument)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_queue_open(fed.session, 0, 8, &q),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_queue_open(fed.session, 4, 8, &q),
+    EXPECT_EQ(ecuio_queue_open(fed.session, 5, 8, &q),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 0, &q),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -253,6 +253,35 @@ TEST(QueueTest, RefusalsSayWhichArgument)
     EXPECT_EQ(ecuio_queue_read_values(b.q, &value, 0, &count, &dropped, 0),
               ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_queue_close(nullptr);
+}
+
+TEST(QueueTest, ARefusedReadCarriesNoOlderCallsWords)
+{
+    const auto stale = [] {
+        ecuio_session_t* none = nullptr;
+        EXPECT_NE(ecuio_session_create("nonsense://nowhere", &none), ECUIO_OK);
+        EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+    };
+    uint32_t count = 0;
+    uint64_t dropped = 0;
+    ecuio_queue_t* opened = nullptr;
+    stale();
+    EXPECT_EQ(ecuio_queue_open(nullptr, ECUIO_QUEUE_FRAMES, 8, &opened),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
+    stale();
+    EXPECT_EQ(ecuio_queue_read_frames(nullptr, nullptr, 1, &count, &dropped, 0),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
+    stale();
+    EXPECT_EQ(ecuio_queue_read_values(nullptr, nullptr, 1, &count, &dropped, 0),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
+    stale();
+    EXPECT_EQ(
+        ecuio_queue_read_conditions(nullptr, nullptr, 1, &count, &dropped, 0),
+        ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
 }
 
 TEST(QueueTest, AStartedOrClosedSessionTakesNoQueue)

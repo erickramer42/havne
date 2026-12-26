@@ -11,6 +11,17 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+function(app_py_add_test _name name script)
+    cmake_parse_arguments(PARSE_ARGV 3 T "" "" "PROPERTIES")
+    if(NOT IS_ABSOLUTE "${script}")
+        set(script ${CMAKE_CURRENT_SOURCE_DIR}/${script})
+    endif()
+    add_test(NAME ${name} COMMAND ${Python3_EXECUTABLE} ${script} ${T_UNPARSED_ARGUMENTS})
+    if(T_PROPERTIES)
+        set_tests_properties(${name} PROPERTIES ${T_PROPERTIES})
+    endif()
+endfunction()
+
 if(TARGET havne-cli)
     option(HAVNE_CLI_TEST_SEAMS
         "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" OFF)
@@ -62,13 +73,14 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/recording/test_recording_frames.cpp core/test_candump_import.cpp core/test_export.cpp
     core/test_export_csv.cpp core/test_export_folder.cpp core/test_export_range.cpp
     core/test_export_frames.cpp core/test_export_cancel.cpp core/test_scrub_mask.cpp
-    core/test_export_mask.cpp core/test_export_vin_messages.cpp
+    core/test_export_mask.cpp core/test_export_vin_messages.cpp core/test_export_asc.cpp
     core/recording/test_recording_keys.cpp
     core/test_sha256.cpp core/test_queue.cpp core/test_health.cpp core/test_health_recording.cpp
     core/test_health_baseline.cpp core/test_csv_import.cpp core/test_csv_import_recording.cpp
     core/signal/test_frames_read.cpp core/test_csv_guess.cpp core/test_csv_guess_rows.cpp
     core/test_csv_guess_call.cpp core/recording/test_recording_aids.cpp
     core/test_condition_session.cpp core/test_condition_session_link.cpp
+    core/test_condition_check.cpp core/recording/test_frame_check.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
     core/recording/test_recorder_modules.cpp
     core/recording/test_recorder_sessions.cpp
@@ -80,7 +92,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_conversation_registry.cpp
     core/test_consent_store.cpp core/test_consent_lines.cpp core/test_consent_session.cpp
     core/test_consent_again.cpp core/transports/test_mock_declared.cpp
-    core/test_conversation_session.cpp core/test_core_conversation.cpp
+    core/test_conversation_session.cpp core/test_conversation_key.cpp core/test_core_conversation.cpp
     core/test_access_cut.cpp core/test_core_awake.cpp core/test_dump_file.cpp
     core/test_dump_record.cpp core/test_dump_export.cpp core/plugin/test_plugin_operations.cpp
     core/plugin/test_plugin_kernel.cpp core/plugin/test_plugin_flash.cpp core/plugin/test_plugin_memory.cpp
@@ -216,7 +228,8 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/operation/test_operation_checks.cpp core/sim/test_sim_programming.cpp
     core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
     core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
-    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp)
+    core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp
+    core/operation/test_identity_render.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -288,11 +301,12 @@ gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_vcan core/transports/test_vcan_socketcan.cpp
                    core/transports/test_vcan_requests.cpp core/transports/test_vcan_requests_focus.cpp
-                   core/transports/test_vcan_requests_close.cpp
+                   core/transports/test_vcan_requests_close.cpp core/transports/test_vcan_probe.cpp
                    core/transports/test_vcan_requests_simbus.cpp core/transports/test_vcan_isotp.cpp
                    core/transports/test_vcan_talk.cpp core/transports/test_vcan_turns.cpp core/transports/test_vcan_car.cpp
                    core/transports/test_vcan_conversation.cpp core/transports/test_vcan_gateway.cpp
-                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp)
+                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp
+                   core/transports/test_vcan_checks.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
@@ -302,9 +316,8 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    add_test(NAME CtestIncludeNamesTest.TheJ2534TimeoutNamesExist
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ctest_include_names.py)
-    set_tests_properties(CtestIncludeNamesTest.TheJ2534TimeoutNamesExist PROPERTIES TIMEOUT 60)
+    app_py_add_test(NAME CtestIncludeNamesTest.TheJ2534TimeoutNamesExist ctest_include_names.py
+        PROPERTIES TIMEOUT 60)
     foreach(_h fuzz_plugin_manifest fuzz_operation fuzz_operation_flash
             fuzz_operation_journal)
         add_executable(replay_${_h} ${CMAKE_SOURCE_DIR}/fuzz/${_h}.cpp
@@ -317,69 +330,58 @@ if(Python3_Interpreter_FOUND)
                     ${CMAKE_SOURCE_DIR}/fuzz/seeds.py ${_h} $<TARGET_FILE:replay_${_h}>)
         set_tests_properties(FuzzSeedsTest.${_h} PROPERTIES TIMEOUT 120)
     endforeach()
-    add_test(NAME GoldenTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py selftest)
-    add_test(NAME RecordingCompareTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/recording_compare.py selftest)
-    add_test(NAME AbiReportTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/abi_report.py selftest)
-    add_test(NAME ApiCheckTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/api_check.py selftest)
-    add_test(NAME VerifyScopeTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/verify_scope.py selftest)
-    add_test(NAME DocsOnlyTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
+    app_py_add_test(NAME GoldenTest.SelfTest golden.py selftest)
+    app_py_add_test(NAME RecordingCompareTest.SelfTest recording_compare.py selftest)
+    app_py_add_test(NAME AbiReportTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/abi_report.py selftest)
+    app_py_add_test(NAME ApiCheckTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/api_check.py selftest)
+    app_py_add_test(NAME VerifyScopeTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/verify_scope.py
+        selftest)
+    app_py_add_test(NAME DocsOnlyTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
     add_test(NAME DocsOnlyTest.Lint
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py lint
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_test(NAME DocsMapTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_map.py selftest)
+    app_py_add_test(NAME DocsMapTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/docs_map.py selftest)
     add_test(NAME DocsMapTest.Lint
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_map.py lint
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_test(NAME DocBlocksTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/doc_blocks.py selftest)
-    add_test(NAME DocsRefTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py selftest)
+    app_py_add_test(NAME DocBlocksTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/doc_blocks.py selftest)
+    app_py_add_test(NAME DocsRefTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
     add_test(NAME BridgeTsanPairsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/bridge_tsan_pairs.py selftest)
-    add_test(NAME PrTextCheckTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
-    add_test(NAME TestSizeTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
-    add_test(NAME CiResultTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
-    add_test(NAME MutSchemaTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
-    add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
+    app_py_add_test(NAME PrTextCheckTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py
+        selftest)
+    add_test(NAME ClangSyntaxTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/clang_syntax.py selftest)
+    app_py_add_test(NAME TestSizeTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
+    app_py_add_test(NAME CiResultTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
+    app_py_add_test(NAME MutSchemaTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
+    app_py_add_test(NAME SourceRulesTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/source_rules.py
+        selftest)
     add_test(NAME StaleCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/stale_check.py selftest)
     add_test(NAME FeatureMapTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py selftest)
     add_test(NAME FeatureMapTest.Map COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py check)
-    add_test(NAME TurnScriptsTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/turn_scripts_selftest.py)
-    set_tests_properties(TurnScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
-    add_test(NAME MsvcEnvTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
-    set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    add_test(NAME ConfigureTreeTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/configure_tree_selftest.py)
-    set_tests_properties(ConfigureTreeTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    add_test(NAME ShellScriptsTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
-    set_tests_properties(ShellScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
-    add_test(NAME TidyCacheTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/tidy_cache.py selftest)
-    add_test(NAME FileLengthTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/filelength_check.py selftest)
-    set_tests_properties(FileLengthTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    add_test(NAME SbomTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packaging/sbom.py selftest)
-    add_test(NAME VendoredTest.WamrIsItsListedBytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
-    add_test(NAME CommentCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/comment_check.py selftest)
-    add_test(NAME RulesCheckTest.TreeObeysTheRules COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
-    set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 300)
+    app_py_add_test(NAME TurnScriptsTest.SelfTest turn_scripts_selftest.py
+        PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    app_py_add_test(NAME MsvcEnvTest.SelfTest msvc_env_selftest.py
+        PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    app_py_add_test(NAME ConfigureTreeTest.SelfTest configure_tree_selftest.py
+        PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    app_py_add_test(NAME ShellScriptsTest.SelfTest tidy_ratchet_selftest.py
+        PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    app_py_add_test(NAME TidyCacheTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/tidy_cache.py selftest)
+    app_py_add_test(NAME FileLengthTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/filelength_check.py
+        selftest
+        PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    app_py_add_test(NAME SbomTest.SelfTest ${CMAKE_SOURCE_DIR}/packaging/sbom.py selftest)
+    app_py_add_test(NAME VendoredTest.WamrIsItsListedBytes
+        ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
+    app_py_add_test(NAME CommentCheckTest.SelfTest ${CMAKE_SOURCE_DIR}/scripts/comment_check.py
+        selftest)
+    app_py_add_test(NAME RulesCheckTest.TreeObeysTheRules ${CMAKE_SOURCE_DIR}/scripts/rules_check.py
+        check
+        PROPERTIES TIMEOUT 300)
     add_test(NAME WheelTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/packaging/python/make_wheel.py selftest)
     add_test(NAME VpicWmiTest.SelfTest
@@ -489,8 +491,9 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,slow-adapter,interrupt,clear-keeps,aimed,log 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,codes-many,slow-adapter,interrupt,clear-keeps,aimed,log 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
+        app_cli_elm327(TheEmulatorServesAPty pty 60)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
         app_cli_golden(ClearClearsTheMock clear-mock.jsonl
@@ -523,136 +526,98 @@ if(TARGET havne-cli)
                --timeout 60)
         app_cli_golden(MonitorsReadsTheMock monitors-replay-refused.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> monitors "${_cli_replay}")
-        add_test(NAME CliTransferRunTest.exports
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                    roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.exports PROPERTIES
-            TIMEOUT 300 SKIP_RETURN_CODE 77)
-        add_test(NAME CliTransferRunTest.interrupts
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt,interrupt-twice,interrupt-late $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupts PROPERTIES
-            TIMEOUT 360 SKIP_RETURN_CODE 77)
-        add_test(NAME CliSignalTest.EnhancedCodesEndsAtAnInterrupt
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_enhanced_interrupt.py
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliSignalTest.EnhancedCodesEndsAtAnInterrupt PROPERTIES
-            TIMEOUT 60 SKIP_RETURN_CODE 77)
-        add_test(NAME CliTriageTest.BootLikeEngineOnTheSim
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_triage.py
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliTriageTest.BootLikeEngineOnTheSim PROPERTIES
-            TIMEOUT 300)
+        app_py_add_test(NAME CliTransferRunTest.exports cli_transfer.py
+            roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
+            ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
+            PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliTransferRunTest.interrupts cli_transfer_interrupt.py
+            interrupt,interrupt-twice,interrupt-late $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
+            PROPERTIES TIMEOUT 360 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliSignalTest.EnhancedCodesEndsAtAnInterrupt cli_enhanced_interrupt.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliTriageTest.BootLikeEngineOnTheSim cli_triage.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 300)
         foreach(_mode csv-import csv-guess)
             string(REPLACE "-" "_" _case "${_mode}")
-            add_test(NAME CliTransferRunTest.${_case}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                        ${_mode} $<TARGET_FILE:havne-cli>
-                        ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-            set_tests_properties(CliTransferRunTest.${_case} PROPERTIES TIMEOUT 120)
+            app_py_add_test(NAME CliTransferRunTest.${_case} cli_transfer_import.py ${_mode}
+                $<TARGET_FILE:havne-cli> ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv
+                PROPERTIES TIMEOUT 120)
         endforeach()
-        add_test(NAME CliHealthRunTest.session
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
-                    session $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliHealthRunTest.session PROPERTIES TIMEOUT 180 COST 28)
-        add_test(NAME CliHealthRunTest.recording
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
-                    recording $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliHealthRunTest.recording PROPERTIES TIMEOUT 60)
-        add_test(NAME CliExitTest.AFailedWriteIsExit1
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_write_fail.py
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/pull-early
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
-        set_tests_properties(CliExitTest.AFailedWriteIsExit1 PROPERTIES TIMEOUT 120)
+        app_py_add_test(NAME CliHealthRunTest.session cli_health.py session $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 180 COST 28)
+        app_py_add_test(NAME CliHealthRunTest.recording cli_health.py recording
+            $<TARGET_FILE:havne-cli> ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliExitTest.AFailedWriteIsExit1 cli_write_fail.py
+            $<TARGET_FILE:havne-cli> ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/pull-early
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
+            ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            PROPERTIES TIMEOUT 120)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliTransferRunTest.candump
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                        candump $<TARGET_FILE:havne-cli>)
-            set_tests_properties(CliTransferRunTest.candump PROPERTIES
-                TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
+            app_py_add_test(NAME CliTransferRunTest.candump cli_transfer.py candump
+                $<TARGET_FILE:havne-cli>
+                PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        add_test(NAME CliReplayTest.ACutRecordingEndsTheStream
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_recording_changed.py
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliReplayTest.ACutRecordingEndsTheStream PROPERTIES TIMEOUT 30)
-        add_test(NAME CliReplayTest.AnAbsentFieldIsNamed
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_absent.py
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliReplayTest.AnAbsentFieldIsNamed PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliReplayTest.ACutRecordingEndsTheStream cli_recording_changed.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliReplayTest.AnAbsentFieldIsNamed cli_absent.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 30)
         set(_cli_together ${CMAKE_CURRENT_SOURCE_DIR}/cli_together.py)
         set(_cli_merge ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge)
-        add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
-            COMMAND ${Python3_EXECUTABLE} ${_cli_together} ranked
-                    $<TARGET_FILE:havne-cli> ${_cli_merge})
-        set_tests_properties(CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
+        app_py_add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
+            ${_cli_together} ranked $<TARGET_FILE:havne-cli> ${_cli_merge}
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliTogetherTest.PluginsTogetherWritesTheMergedSet
-            COMMAND ${Python3_EXECUTABLE} ${_cli_together} out
-                    $<TARGET_FILE:havne-cli> ${_cli_merge})
-        add_test(NAME CliTogetherTest.ViewFramesDecodesThroughTheMergedSet
-            COMMAND ${Python3_EXECUTABLE} ${_cli_together} view
-                    $<TARGET_FILE:havne-cli> ${_cli_merge})
+        app_py_add_test(NAME CliTogetherTest.PluginsTogetherWritesTheMergedSet ${_cli_together} out
+            $<TARGET_FILE:havne-cli> ${_cli_merge})
+        app_py_add_test(NAME CliTogetherTest.ViewFramesDecodesThroughTheMergedSet ${_cli_together}
+            view $<TARGET_FILE:havne-cli> ${_cli_merge})
         if(WIN32)
-            add_test(NAME CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
-                COMMAND ${Python3_EXECUTABLE} ${_cli_together} noroom
-                        $<TARGET_FILE:havne-cli> ${_cli_merge} $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
+            app_py_add_test(NAME CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
+                ${_cli_together} noroom $<TARGET_FILE:havne-cli> ${_cli_merge}
+                $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         endif()
         set(_cli_dids_pace ${CMAKE_CURRENT_SOURCE_DIR}/cli_dids_pace.py)
-        add_test(NAME CliDidsRunTest.Elm327TakesGapAndPackframesNotHold
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} elm $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliDidsRunTest.Elm327TakesGapAndPackframesNotHold PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliDidsRunTest.Elm327TakesGapAndPackframesNotHold ${_cli_dids_pace} elm
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
         if(WIN32)
-            add_test(NAME CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} many
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            add_test(NAME CliDidsRunTest.AReadPeriodOverOneSecondPaces
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} slow
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            add_test(NAME CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} named
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
-                CliDidsRunTest.AReadPeriodOverOneSecondPaces
-                CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot PROPERTIES TIMEOUT 60)
+            app_py_add_test(NAME CliDidsRunTest.TwoToSixDidsAnswerInOneRequest ${_cli_dids_pace}
+                many $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60)
+            app_py_add_test(NAME CliDidsRunTest.AReadPeriodOverOneSecondPaces ${_cli_dids_pace} slow
+                $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60)
+            app_py_add_test(NAME CliDidsRunTest.EcuNamesAModuleThePlainUriDoesNot ${_cli_dids_pace}
+                named $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60)
         endif()
         if(WIN32)
-            add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        fake $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed
+            app_py_add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed cli_refused.py fake
+                $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60)
-            add_test(NAME CliRefusedRunTest.ARefusalPastTheBitmapsDropsIsNamed
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        fake-bitmap $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            add_test(NAME CliRefusedRunTest.RefusalsPastTheListAreCounted
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        fake-more $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliRefusedRunTest.ARefusalPastTheBitmapsDropsIsNamed
-                CliRefusedRunTest.RefusalsPastTheListAreCounted PROPERTIES TIMEOUT 60)
-            add_test(NAME CliSessionRunTest.TheStreamNamesEachModulesSession
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        session $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliSessionRunTest.TheStreamNamesEachModulesSession
+            app_py_add_test(NAME CliRefusedRunTest.ARefusalPastTheBitmapsDropsIsNamed cli_refused.py
+                fake-bitmap $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60)
-            add_test(NAME CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        vehicle $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
+            app_py_add_test(NAME CliRefusedRunTest.RefusalsPastTheListAreCounted cli_refused.py
+                fake-more $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60)
+            app_py_add_test(NAME CliSessionRunTest.TheStreamNamesEachModulesSession cli_refused.py
+                session $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60)
+            app_py_add_test(NAME CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
+                cli_refused.py vehicle $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60)
         elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
-                        sim $<TARGET_FILE:havne-cli>)
-            set_tests_properties(CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed
+            app_py_add_test(NAME CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed cli_refused.py
+                sim $<TARGET_FILE:havne-cli>
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         if(WIN32)
@@ -661,30 +626,31 @@ if(TARGET havne-cli)
                     TwoEcusAreOneRequest
                     AnUnansweredClearTheReadAfterShowsGoneIsCleared
                     AnUnansweredReadStillSendsThe14)
-                add_test(NAME CliClearRunTest.${_case}
-                    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clear.py
-                            ${_case} $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-                set_tests_properties(CliClearRunTest.${_case} PROPERTIES TIMEOUT 90)
+                app_py_add_test(NAME CliClearRunTest.${_case} cli_clear.py ${_case}
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                    PROPERTIES TIMEOUT 90)
             endforeach()
         elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliClearRunTest.TheSimulatedEcuIsCleared
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clear.py
-                        TheSimulatedEcuIsCleared $<TARGET_FILE:havne-cli>)
-            set_tests_properties(CliClearRunTest.TheSimulatedEcuIsCleared
+            app_py_add_test(NAME CliClearRunTest.TheSimulatedEcuIsCleared cli_clear.py
+                TheSimulatedEcuIsCleared $<TARGET_FILE:havne-cli>
                 PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        add_test(NAME CliPathTest.ANonAsciiPathWorks
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_paths.py
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signal-files/daily-driver-extras.json
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json
-                    ${CMAKE_SOURCE_DIR}/plugins/example-sim)
+        app_py_add_test(NAME CliPathTest.ANonAsciiPathWorks cli_paths.py $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signal-files/daily-driver-extras.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json
+            ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set_tests_properties(CliPathTest.ANonAsciiPathWorks PROPERTIES TIMEOUT 120)
         add_test(NAME CliReplayTest.ATornLastRowIsLeftOut
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
+        add_test(NAME CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_label.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
@@ -692,86 +658,62 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
-        add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_info_conditions.py
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions)
-        set_tests_properties(CliInfoRunTest.ASetIsJudgedOverTheRecording
+        app_py_add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording cli_info_conditions.py
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_drop.py
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
+        app_py_add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
+            cli_conditions_drop.py $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 200 COST 5)
-        add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
-                    $<TARGET_FILE:havne-cli> "${_cli_replay}"
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json)
-        set_tests_properties(CliReplayTest.AReplayReadsWithItsOwnSignalFile PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile cli_replay_signals.py
+            $<TARGET_FILE:havne-cli> "${_cli_replay}"
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json
+            PROPERTIES TIMEOUT 60)
         set(_cli_record ${CMAKE_CURRENT_SOURCE_DIR}/cli_record.py)
-        add_test(NAME CliRecordTest.AReplayIsRecordedAsCoreRecordsIt
-            COMMAND ${Python3_EXECUTABLE} ${_cli_record} replay $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
-                    ${_cli_golden}/replay-record.jsonl
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        add_test(NAME CliRecordTest.TypedLinesAreMarkers
-            COMMAND ${Python3_EXECUTABLE} ${_cli_record} marks $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliRecordTest.AReplayIsRecordedAsCoreRecordsIt
-            CliRecordTest.TypedLinesAreMarkers
+        app_py_add_test(NAME CliRecordTest.AReplayIsRecordedAsCoreRecordsIt ${_cli_record} replay
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${_cli_golden}/replay-record.jsonl
+            ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliRecordTest.TypedLinesAreMarkers ${_cli_record} marks
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 60)
         set(_cli_log ${CMAKE_CURRENT_SOURCE_DIR}/cli_log.py)
-        add_test(NAME CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} pace
-                $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows
+        app_py_add_test(NAME CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows ${_cli_log} pace
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliLogRunTest.PickRankedAsksTheRankedSignals
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} pick
-                $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.PickRankedAsksTheRankedSignals
+        app_py_add_test(NAME CliLogRunTest.PickRankedAsksTheRankedSignals ${_cli_log} pick
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliLogRunTest.APickOnlySessionSaysNothingIsAsked
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} pick-only
-                $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
+        app_py_add_test(NAME CliLogRunTest.APickOnlySessionSaysNothingIsAsked ${_cli_log} pick-only
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliGoldenTest.ALiveStartLineAnchorsItsClock
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clock.py
-                $<TARGET_FILE:havne-cli>
-                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
-        set_tests_properties(CliGoldenTest.ALiveStartLineAnchorsItsClock
+        app_py_add_test(NAME CliGoldenTest.ALiveStartLineAnchorsItsClock cli_clock.py
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
             PROPERTIES TIMEOUT 60)
-        add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
-                $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.ALiveSessionLineSaysAwake
+        app_py_add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake cli_awake.py
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliLogRunTest.AnArmedLogWritesAFolderPerWindow
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} armed $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
-        add_test(NAME CliLogRunTest.AnInterruptEndsTheLogWhole
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} interrupt $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} closed-pipe $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.AnArmedLogWritesAFolderPerWindow
-            CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
+        app_py_add_test(NAME CliLogRunTest.AnArmedLogWritesAFolderPerWindow ${_cli_log} armed
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
             PROPERTIES TIMEOUT 60)
-        set_tests_properties(CliLogRunTest.AnInterruptEndsTheLogWhole
+        app_py_add_test(NAME CliLogRunTest.AnInterruptEndsTheLogWhole ${_cli_log} interrupt
+            $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly ${_cli_log}
+            closed-pipe $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
         if(WIN32)
-            add_test(NAME CliLogRunTest.AFocusTheSessionCantAskIsAnError
-                COMMAND ${Python3_EXECUTABLE} ${_cli_log} focus-refused
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliLogRunTest.AFocusTheSessionCantAskIsAnError
+            app_py_add_test(NAME CliLogRunTest.AFocusTheSessionCantAskIsAnError ${_cli_log}
+                focus-refused $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60)
-            add_test(NAME CliLogRunTest.ALogWritesTheSessionLineStreamDoes
-                COMMAND ${Python3_EXECUTABLE} ${_cli_log} session
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
-                        ${CMAKE_CURRENT_SOURCE_DIR}/golden/cli/log-session.jsonl)
-            set_tests_properties(CliLogRunTest.ALogWritesTheSessionLineStreamDoes
+            app_py_add_test(NAME CliLogRunTest.ALogWritesTheSessionLineStreamDoes ${_cli_log}
+                session $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                ${CMAKE_CURRENT_SOURCE_DIR}/golden/cli/log-session.jsonl
                 PROPERTIES TIMEOUT 60)
         endif()
         set(_cli_pulls ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording)
@@ -902,6 +844,10 @@ if(TARGET havne-cli)
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-anomalies-unbound.jsonl
+            --ignore t_us
+            -- $<TARGET_FILE:havne-cli> stream mock://x
+               --conditions ${_cli_conditions}/unbound-checks.json --anomalies --count 1)
         foreach(_pack knock-retard lean-under-boost oil-pressure)
             app_cli_golden(ConditionsCheckReadsAFile
                 conditions-example-${_pack}.jsonl
@@ -987,64 +933,46 @@ if(TARGET havne-cli)
             plugins-check-operation-download.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check
                ${_cli_plugins}/operation-download.json)
-        add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_conversation.py
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
-        set_tests_properties(CliPluginConversationTest.AFolderReadsAsItsPackedForm
+        app_py_add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
+            cli_plugin_conversation.py $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_example_conversation.py
-                    $<TARGET_FILE:havne-cli> ${CMAKE_SOURCE_DIR}/plugins/example-conversation)
-        set_tests_properties(CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+        app_py_add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
+            cli_plugin_example_conversation.py $<TARGET_FILE:havne-cli>
+            ${CMAKE_SOURCE_DIR}/plugins/example-conversation
             PROPERTIES TIMEOUT 180)
         app_cli_golden(PluginsCheckReadsTheExample plugins-terms.jsonl
             -- $<TARGET_FILE:havne-cli> plugins terms
                ${_cli_plugins}/talker3.json --json)
         set(_cli_consent ${CMAKE_CURRENT_SOURCE_DIR}/cli_consent.py)
-        add_test(NAME CliConsentTest.TheTermsTextIsItsGolden
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} terms
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json
-                    ${_cli_golden}/plugins-terms.txt)
-        add_test(NAME CliConsentTest.GiveListAndWithdrawInTheDefaultStore
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} store
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
-        add_test(NAME CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} run
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
-        set_tests_properties(CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
+        app_py_add_test(NAME CliConsentTest.TheTermsTextIsItsGolden ${_cli_consent} terms
+            $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json ${_cli_golden}/plugins-terms.txt)
+        app_py_add_test(NAME CliConsentTest.GiveListAndWithdrawInTheDefaultStore ${_cli_consent}
+            store $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
+        app_py_add_test(NAME CliConsentRunTest.ARunTalksOnlyWithAConsentRecord ${_cli_consent} run
+            $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} seam
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
-        set_tests_properties(CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
+        app_py_add_test(NAME CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam ${_cli_consent}
+            seam $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77 LABELS "qt")
         if(HAVNE_CLI_TEST_SEAMS)
             set_property(TEST CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
                 APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
         endif()
-        add_test(NAME CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} declared
-                    $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+        app_py_add_test(NAME CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+            ${_cli_consent} declared $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 120)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliConsentRunTest.SocketCanAsksOnlyACarsLink
-                COMMAND ${Python3_EXECUTABLE} ${_cli_consent} vcan
-                        $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
-            set_tests_properties(CliConsentRunTest.SocketCanAsksOnlyACarsLink PROPERTIES
-                TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
+            app_py_add_test(NAME CliConsentRunTest.SocketCanAsksOnlyACarsLink ${_cli_consent} vcan
+                $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json
+                PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         add_executable(cli_unlock_fixture cli/cli_unlock_fixture.cpp)
         target_include_directories(cli_unlock_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
         target_link_libraries(cli_unlock_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_unlock_fixture)
-        add_test(NAME CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} unlock
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_unlock_fixture>)
-        set_tests_properties(CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
+        app_py_add_test(NAME CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce ${_cli_consent} unlock
+            $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_unlock_fixture>
             PROPERTIES TIMEOUT 180)
         add_executable(cli_dump_fixture cli/cli_dump_fixture.cpp)
         target_include_directories(cli_dump_fixture PRIVATE
@@ -1058,16 +986,12 @@ if(TARGET havne-cli)
             set(_dump_modes ${_dump_modes},kernel,dll-keyoff,dll-keyoff-slow)
             set(_dump_dll $<TARGET_FILE:fake_j2534>)
         endif()
-        add_test(NAME CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} ${_dump_modes}
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                    ${_dump_dll})
-        add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} classes
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                    ${_cli_plugins}/talker3.json)
-        set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+        app_py_add_test(NAME CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves ${_cli_dump}
+            ${_dump_modes} $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture> ${_dump_dll}
             PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses ${_cli_consent}
+            classes $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+            ${_cli_plugins}/talker3.json)
         if(HAVNE_CLI_TEST_SEAMS)
             set_property(TEST CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
                 APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
@@ -1088,25 +1012,18 @@ if(TARGET havne-cli)
             set(_write_modes ${_write_modes},hangup)
         endif()
         if(_app_j2534)
-            add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
-                COMMAND ${Python3_EXECUTABLE}
-                        ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py ${_write_modes}
-                        $<TARGET_FILE:havne-cli>
-                        $<TARGET_FILE:cli_write_fixture>
-                        $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliWriteTest.TheWritesRunThroughTheFakeFlash
+            app_py_add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash cli_write.py
+                ${_write_modes} $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_write_fixture>
+                $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 1800)
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held,chain
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-            set_tests_properties(CliDumpTest.TheDumpHoldsAndChainsOnVcan
+            app_py_add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan ${_cli_dump} held,chain
+                $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                 PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly
-            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} no-publisher
-                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
+        app_py_add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly
+            ${_cli_consent} no-publisher $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
         app_cli_golden(PluginsCheckReadsTheExample
             plugins-check-bad-fixture.jsonl --exit 1
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/bad-fixture)
@@ -1136,12 +1053,8 @@ if(TARGET havne-cli)
         set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliPluginRunTest.EveryPluginsFixturesPass
-                COMMAND ${Python3_EXECUTABLE}
-                        ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_check.py
-                        $<TARGET_FILE:havne-cli> ${CMAKE_SOURCE_DIR}/plugins
-                        ${_cli_plugins}/repeat)
-            set_tests_properties(CliPluginRunTest.EveryPluginsFixturesPass
+            app_py_add_test(NAME CliPluginRunTest.EveryPluginsFixturesPass cli_plugin_check.py
+                $<TARGET_FILE:havne-cli> ${CMAKE_SOURCE_DIR}/plugins ${_cli_plugins}/repeat
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
             add_test(NAME ExampleTest.isotp_fuzz_cli
                 COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/example_isotp_fuzz.py
@@ -1151,13 +1064,11 @@ if(TARGET havne-cli)
         endif()
         set(_cli_obdb ${CMAKE_CURRENT_SOURCE_DIR}/cli_obdb_import.py)
         set(_obdb_set ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json)
-        add_test(NAME CliObdbImportTest.ASetConvertsToTheCommittedFile
-            COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} convert $<TARGET_FILE:havne-cli>
-                    ${_obdb_set} ${_cli_golden}/obdb-import.jsonl
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/obdb/example-car.json)
-        add_test(NAME CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing
-            COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} unwritable
-                    $<TARGET_FILE:havne-cli> ${_obdb_set})
+        app_py_add_test(NAME CliObdbImportTest.ASetConvertsToTheCommittedFile ${_cli_obdb} convert
+            $<TARGET_FILE:havne-cli> ${_obdb_set} ${_cli_golden}/obdb-import.jsonl
+            ${CMAKE_CURRENT_SOURCE_DIR}/golden/obdb/example-car.json)
+        app_py_add_test(NAME CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing ${_cli_obdb}
+            unwritable $<TARGET_FILE:havne-cli> ${_obdb_set})
         set_tests_properties(CliObdbImportTest.ASetConvertsToTheCommittedFile
             CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing PROPERTIES TIMEOUT 60)
         app_cli_golden(SignalsCheckReadsAFile obdb-not-a-set.jsonl
@@ -1175,10 +1086,8 @@ if(TARGET havne-cli)
         set_tests_properties(CliPluginMakeTest.EachCommandsLinesAndPackageAreCommitted
             CliPluginMakeTest.ARefusalSaysWhyAndLeavesNothing PROPERTIES TIMEOUT 60)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliPluginMakeTest.AWrappedFileDecodesAsTheFileOnVcan
-                COMMAND ${Python3_EXECUTABLE} ${_cli_make} vcan $<TARGET_FILE:havne-cli>
-                        ${_cli_signals})
-            set_tests_properties(CliPluginMakeTest.AWrappedFileDecodesAsTheFileOnVcan
+            app_py_add_test(NAME CliPluginMakeTest.AWrappedFileDecodesAsTheFileOnVcan ${_cli_make}
+                vcan $<TARGET_FILE:havne-cli> ${_cli_signals}
                 PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         app_cli_golden(PluginsCheckReadsTheExample plugins-check-licenses.jsonl
@@ -1256,40 +1165,26 @@ if(TARGET havne-cli)
             view-frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view
                ${CMAKE_CURRENT_BINARY_DIR}/never-there --frames)
-        add_test(NAME CliKeysRunTest.ViewAndExportTakeAKeyOrANameOneSignalHas
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py recording
-                    $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliKeysRunTest.LogTakesAKeyOrANameOneSignalHas
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py log
-                    $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliKeysRunTest.AComputedSignalGoesByItsAuthorsKey
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py file
-                    $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliKeysRunTest.ADeltaPairsByKeyElseByANameEachHasOnce
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py delta
-                    $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliViewRunTest.ColumnsCountEverySampleOnce
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py once
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
-                    ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py deltas
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py instant
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.AnInterruptEndsEachSearch
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py interrupt
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
-        set_tests_properties(CliViewRunTest.AnInterruptEndsEachSearch
-            PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-        set_tests_properties(CliViewRunTest.ColumnsCountEverySampleOnce
-            CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
-            CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere
+        app_py_add_test(NAME CliKeysRunTest.ViewAndExportTakeAKeyOrANameOneSignalHas cli_keys.py
+            recording $<TARGET_FILE:havne-cli>)
+        app_py_add_test(NAME CliKeysRunTest.LogTakesAKeyOrANameOneSignalHas cli_keys.py log
+            $<TARGET_FILE:havne-cli>)
+        app_py_add_test(NAME CliKeysRunTest.AComputedSignalGoesByItsAuthorsKey cli_keys.py file
+            $<TARGET_FILE:havne-cli>)
+        app_py_add_test(NAME CliKeysRunTest.ADeltaPairsByKeyElseByANameEachHasOnce cli_keys.py delta
+            $<TARGET_FILE:havne-cli>)
+        app_py_add_test(NAME CliViewRunTest.ColumnsCountEverySampleOnce cli_view.py once
+            $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early ${_cli_pulls}/pull-late
             PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit cli_view.py deltas
+            $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice ${_cli_pulls}/pull-early
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere cli_view.py instant
+            $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice ${_cli_pulls}/pull-early
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliViewRunTest.AnInterruptEndsEachSearch cli_view.py interrupt
+            $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice ${_cli_pulls}/pull-early
+            PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         app_cli_golden(InfoListsWhatsWrongWithARecording info-findings.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/findings)
         app_cli_golden(InfoListsWhatsWrongWithARecording info-thresholds.jsonl
@@ -1320,21 +1215,17 @@ if(TARGET havne-cli)
             --exit 3 -- $<TARGET_FILE:havne-cli> frames
                ${CMAKE_CURRENT_BINARY_DIR}/never-there)
         if(WIN32)
-            add_test(NAME CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
-                COMMAND ${Python3_EXECUTABLE} ${_cli_record} hang $<TARGET_FILE:havne-cli>
-                        $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
+            app_py_add_test(NAME CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
+                ${_cli_record} hang $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endif()
         get_property(_golden_tables GLOBAL PROPERTY CLI_GOLDEN_TABLES)
         foreach(_table IN LISTS _golden_tables)
             get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${_table})
-            add_test(NAME CliGoldenTest.${_table}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
-                        --dir ${_cli_golden} --all-ignore core
-                        --all-ignore t0_utc_us --all-ignore t0_utc_within_us
-                        --all-ignore clock ${_rows})
-            set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
+            app_py_add_test(NAME CliGoldenTest.${_table} golden.py run --dir ${_cli_golden}
+                --all-ignore core --all-ignore t0_utc_us --all-ignore t0_utc_within_us --all-ignore
+                clock ${_rows}
+                PROPERTIES TIMEOUT 120)
         endforeach()
     endif()
     function(app_cli_usage name args)
@@ -1381,9 +1272,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpYesTwiceIsUsage
         "dump|mock://x|--yes|--yes" "--yes is given once")
     app_cli_usage_says(DumpAConsentNotHexIsUsage
-        "dump|mock://x|--consent|0123456z" "its first 8 or more digits")
+        "dump|mock://x|--consent|0123456z" "the 64-digit fingerprint")
     app_cli_usage_says(StreamAConsentTooShortIsUsage
-        "stream|mock://x|--consent|0123456" "its first 8 or more digits")
+        "stream|mock://x|--consent|0123456" "the 64-digit fingerprint")
     app_cli_usage_says(DumpAnOptionTwiceIsUsage
         "dump|mock://x|--out|a|--out|b" "--out takes one folder")
     app_cli_usage_says(DumpSeveralPlansNoneNamedIsUsage
@@ -1679,11 +1570,9 @@ if(TARGET havne-cli)
             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/cli_signal.sh $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliSignalTest.InterruptEndsTheStreamCleanly PROPERTIES TIMEOUT 30)
     elseif(WIN32 AND Python3_Interpreter_FOUND)
-        add_test(NAME CliSignalTest.CtrlBreakEndsTheStreamCleanly
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_ctrl_break.py
-                    $<TARGET_FILE:havne-cli> "${_cli_replay}?profile=obd2")
-        set_tests_properties(CliSignalTest.CtrlBreakEndsTheStreamCleanly PROPERTIES
-            TIMEOUT 30 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliSignalTest.CtrlBreakEndsTheStreamCleanly cli_ctrl_break.py
+            $<TARGET_FILE:havne-cli> "${_cli_replay}?profile=obd2"
+            PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
     endif()
 endif()
 
@@ -1766,15 +1655,13 @@ if(HAVNE_SHARED_CORE)
         message(FATAL_ERROR "HAVNE_SHARED_CORE: no ${_app_exports_format} tool to read the "
             "shared core's exports with (dumpbin beside link.exe, or CMAKE_NM)")
     endif()
-    add_test(NAME ExportsTest.TheLibraryExportsTheDeclarations
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/exports_check.py exports
-            $<TARGET_FILE:ecuio> ${_app_exports_format} ${_app_exports_tool}
-            ${ECUIO_PUBLIC_HEADER_PATHS})
-    add_test(NAME ExportsTest.EachAllocationHasItsRelease
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/exports_check.py releasers
-            ${ECUIO_PUBLIC_HEADER_PATHS})
-    set_tests_properties(ExportsTest.TheLibraryExportsTheDeclarations
-        ExportsTest.EachAllocationHasItsRelease PROPERTIES LABELS "abi")
+    app_py_add_test(NAME ExportsTest.TheLibraryExportsTheDeclarations
+        ${CMAKE_SOURCE_DIR}/scripts/exports_check.py exports $<TARGET_FILE:ecuio>
+        ${_app_exports_format} ${_app_exports_tool} ${ECUIO_PUBLIC_HEADER_PATHS}
+        PROPERTIES LABELS "abi")
+    app_py_add_test(NAME ExportsTest.EachAllocationHasItsRelease
+        ${CMAKE_SOURCE_DIR}/scripts/exports_check.py releasers ${ECUIO_PUBLIC_HEADER_PATHS}
+        PROPERTIES LABELS "abi")
 endif()
 
 set(_app_python_pointer 0)
@@ -1975,6 +1862,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/bluetooth/blepicker.cpp
         ../app/bluetooth/btconnect.cpp
         ../app/bluetooth/adapterrelay.cpp
+        ../app/platform/sessionendguard.cpp
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h

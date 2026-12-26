@@ -89,6 +89,9 @@ ecuio_status_t ecuio_uds_build(const ecuio_uri_query& query,
  * 29-bit 18DA<a><b>. False for any other ID. */
 bool ecuio_uds_tx_for_rx(uint32_t rx, uint32_t* out_tx);
 
+constexpr uint32_t ECUIO_UDS_RX_CANDIDATES = 2;
+uint32_t ecuio_uds_rx_candidates(uint32_t tx, uint32_t* out);
+
 /* The set the registry binds the name to: valid, with no defs and no
  * channels. Not NULL, so a lookup tells uds-generic from raw. */
 const ecuio_signal_set_t* ecuio_uds_generic_template_set();
