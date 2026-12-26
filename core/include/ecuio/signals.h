@@ -613,13 +613,6 @@ _Static_assert(offsetof(ecuio_validation_t, index) == 4, "validation index offse
 _Static_assert(offsetof(ecuio_validation_t, reserved) == 8, "validation reserved offset is ABI");
 #endif
 
-/* Structural check of one def: accepts exactly the defs
- * ecuio_decode_signal (numeric kinds, ENUM with scale 1 and offset 0)
- * or ecuio_decode_text (text kinds) can decode, and COMPUTED defs
- * (their decode block as ECUIO_DEF_FLAG_COMPUTED says), with every
- * is checked first, then the byte order. A def's table_first and
- * table_count are checked against the set's tables by
- * ecuio_validate_signal_set. */
 int ecuio_validate_signal(const ecuio_signal_def_t* signal);
 
 /* Frame gate, called BEFORE ecuio_decode_signal (dispatch's decode

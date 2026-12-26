@@ -245,14 +245,6 @@ inline void signal_file_line(Line& l, const ecuio_signal_file_t* file,
     l.ch('}');
 }
 
-// {"type":"signal_def", id, name, kind, unit, decimals, group, rank, its
-// gauge when it gives one (NULL: none), then by kind: a reply's rx, read
-// {service, number} as the file writes them and byte (after the echo, as
-// the file's field); a number's and an enum's bits, bit (little-endian
-// only), order and signed, a number's scale and offset, an enum's labels;
-// a text's bytes (0: to the end); a computed signal's expr as the file
-// writes it (expr, from ecuio_signal_file_expr; NULL or "" writes none)
-// and inputs [{id, max_age_us}] (the stale age where the file gives
 inline void def_line(Line& l, const ecuio_signal_set_t& set,
                      const ecuio_signal_def_t& d,
                      const ecuio_signal_gauge_t* gauge, const char* expr,

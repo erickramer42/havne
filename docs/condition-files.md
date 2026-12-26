@@ -282,6 +282,34 @@ for condition, binding in zip(conditions.conditions, conditions.resolve("obd2"))
 `resolve` takes a profile name, a `havne.SignalFile`, a `havne.Plugin`
 (with its variant's id), or nothing.
 
+## Judging one over a recording
+
+```
+havne-cli info <recording> --conditions <file> [--profile <name>]
+```
+
+The set is judged over the recording's `frames.csv` as a session with it
+attached would have judged it: each row decoded as `view --frames`
+decodes it (`--profile`'s set, else the recording's own `signals.json`
+while its hash matches, else the profile its `events.log` names), at the
+frame's own session time, so a deadline settles at its own time with the
+next frame. Every condition starts OFF and stale and no event is given
+at the end; a link term and a check term bind nothing, as on a replay,
+and a condition left unavailable gives no event. Each event is an
+`evaluated` line (`t_us`, `key`, `state`, `fired`, `stale`, `value`,
+`term`), then one `evaluation` line names what decoded the frames (or
+null with `why`), the status and the counts of rows, events and
+firings. A condition file the loader refuses is an `error` line before
+the recording is read.
+
+From Python, `ConditionSet.evaluate_recording(folder, signals)` returns
+the events as `ConditionEvent`s, `signals` taken as `resolve` takes it.
+In C, `ecuio_recording_evaluate` (`conditions.h`) hands each event to a
+callback on the caller's thread before it returns (a nonzero return
+stops the run with `ECUIO_ERR_CANCELED`) and fills an
+`ecuio_recording_evaluation_t` with the counts so far whatever the
+outcome; it touches no session and writes nothing.
+
 ## Examples
 
 [`docs/examples`](examples) holds three files for a turbo engine, their levels to replace with your own:
