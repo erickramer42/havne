@@ -343,6 +343,16 @@ def keyoff_case(cli, writer, d):
             or "turn the ignition off now" not in err
             or -1 in at or at != sorted(at)):
         return f"key off: exit {code} {dumps!r} {closing!r} {err!r}"
+    wires = []
+    code, rows, err = sim_run(
+        cli, package, d, "mock://sim?values=parked&boot=keyoff:3000",
+        {"HAVNE_CLI_DUMP_CANCEL_AT": "ignition_off"}, "stopped", wires=wires)
+    sent = [x.rsplit("> ", 1)[1].strip() for x in wires[0].splitlines()
+            if "] > " in x]
+    if ("stopping at the ignition-off question: a read writes nothing"
+            not in err or "nothing was written" in err
+            or "14FFFFFF" in sent):
+        return f"key off, stopped: exit {code} {sent[-4:]!r} {err!r}"
     return None
 
 

@@ -210,8 +210,13 @@ bool asked(const ecuio_operation_state_t& s, const Watch& w)
            w.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
 }
 
-const char* question_words(const ecuio_operation_state_t& s, bool stopped)
+const char* question_words(const ecuio_operation_state_t& s, const Watch& w,
+                           bool stopped)
 {
+    if (!w.write) {
+        return stopped ? cli::kIgnitionOffStopReadWords
+                       : cli::kIgnitionOffHeldReadWords;
+    }
     if ((s.checks & ECUIO_OPERATION_CHECK_WROTE) != 0) {
         return stopped ? cli::kIgnitionOffStopWords
                        : cli::kIgnitionOffHeldWords;
@@ -235,7 +240,7 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
         const bool stopped =
             ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
         w->canceled = w->canceled || stopped;
-        std::fprintf(stderr, "havne-cli: %s\n", question_words(s, stopped));
+        std::fprintf(stderr, "havne-cli: %s\n", question_words(s, *w, stopped));
         return;
     }
     if (w->canceled) {

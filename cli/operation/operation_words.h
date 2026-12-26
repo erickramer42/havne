@@ -105,6 +105,15 @@ constexpr char kIgnitionOffHeldUnwrittenWords[] =
     "here: turn the ignition off to send the plan's clear of trouble codes, "
     "or close this window to leave the codes as they are";
 
+constexpr char kIgnitionOffStopReadWords[] =
+    "stopping at the ignition-off question: a read writes nothing, and the "
+    "module's session is left without the plan's clear of trouble codes";
+
+constexpr char kIgnitionOffHeldReadWords[] =
+    "a read writes nothing, but the ignition-off question can't be stopped "
+    "here: turn the ignition off to send the plan's clear of trouble codes, "
+    "or close this window to leave the codes as they are";
+
 constexpr char kIgnitionOffHeldWords[] =
     "the write is whole and journaled, but the ignition-off question can't "
     "be stopped here: turn the ignition off to send the plan's clear of "

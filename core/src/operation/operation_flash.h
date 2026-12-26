@@ -345,6 +345,7 @@ struct flash_run {
     bool verified = false;
     bool erased = false;
     bool wrote = false;
+    bool journal_named_none = false;
 };
 
 /* Where a sector lies among the plan's images, laid end to end */
@@ -443,6 +444,15 @@ inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
     if (!placed) {
         flash_stop(r, flash_end::outside_plan);
     }
+    r.journal_named_none = list.empty();
+}
+
+inline const char* flash_unsent_words(const flash_run& r)
+{
+    return r.journal_named_none ? "the journal names no sector to recover: nothing was "
+                       "sent"
+                     : "a sector the run would write isn't its plan's, or its "
+                       "memory map doesn't allow it: nothing was sent";
 }
 
 inline uint32_t flash_block_bytes(const flash_run& r)

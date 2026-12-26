@@ -1,5 +1,5 @@
 ### Fixed
 - A flash over an unfinished flash's journal that the session can't place (one under an unread VIN) now asks the module's own hardware id first and binds by it, as a first flash does: a module whose id the plan doesn't list ends unmatched with nothing erased, where the journal's id used to stand in for it.
-- A recovery from a journal that names no sector is refused, not passed by the check alone.
+- A recovery from a journal that names no sector is refused with nothing sent, saying the journal names no sector, where it passed by the check alone.
 - `havne-cli recover --journal` that stops past its erase exits 5 with "recovery":"needed" and names its own command with `--journal`, where it said nothing was written.
-- In havne-cli, a second Ctrl+C at the ignition-off question stops it after a first Ctrl+C before the erase, and a Ctrl+C at a question after a flash that wrote nothing no longer says the write is whole.
+- In havne-cli, a second Ctrl+C at the ignition-off question stops it after a first Ctrl+C before the erase, and a Ctrl+C at a question after a flash that wrote nothing no longer says the write is whole; at a read's question it says a read writes nothing.

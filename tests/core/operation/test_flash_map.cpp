@@ -121,10 +121,15 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
         {{kBase, kSector}, {kBase + 2 * kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::outside_plan);
     EXPECT_TRUE(next_request(r).empty());
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "a sector the run would write isn't its plan's, or its "
+                 "memory map doesn't allow it: nothing was sent");
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost, {});
     EXPECT_EQ(r.result, flash_end::outside_plan)
         << "a journal naming no sector isn't passed by the check alone";
     EXPECT_TRUE(next_request(r).empty());
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "the journal names no sector to recover: nothing was sent");
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost,
                                       {{kBase + kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::none) << "a sector of the plan's resumes";
