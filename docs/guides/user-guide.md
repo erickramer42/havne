@@ -278,6 +278,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](../adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
+   A [format 4](plugins.md#versions) plugin holds several maps and takes the file you pick: `havne-cli flash --file <file> --image <sha256>`
+   names the one map the file's size and marks fit and the sectors it writes (a map that states no marks is picked by size alone, and
+   the line says so); a file that fits none or several is refused, naming them. Until the plugin's dump plans can read the flash back, that is where it ends: a dry run, exit 0, no question and no connection.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
    take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while", Disconnect and closing the window say the write runs to its end and close nothing, and it hides
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe. `havne-cli` asks you to keep its

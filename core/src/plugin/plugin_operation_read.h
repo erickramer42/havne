@@ -40,6 +40,13 @@ const std::string& id_of(const Value& v, const std::string& what);
 uint32_t word_of(const Value& v, std::initializer_list<const char*> names,
                  const std::string& what, const char* tail);
 
+void read_ident(const Value& list, const conversation& c,
+                ecuio_operation::plan& out, bool derived_services);
+void read_kernel(const Value& v, ecuio_operation::kernel& k, bool format4);
+void read_plan_timing(const Value& op, ecuio_operation::plan& out);
+void read_maps4(const Value& root,
+                std::vector<ecuio_operation::memory_map>& out);
+
 std::vector<conversation_ecu> manifest_ecus(const Value& root);
 void read_maps(const Value& root,
                std::vector<ecuio_operation::memory_map>& out);

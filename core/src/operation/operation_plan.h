@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -76,6 +77,35 @@ struct ident {
     std::vector<std::vector<uint8_t>> values;
 };
 
+class blob_ref {
+public:
+    blob_ref& operator=(std::vector<uint8_t> bytes)
+    {
+        held_ = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
+        return *this;
+    }
+    const uint8_t* data() const { return held_ ? held_->data() : nullptr; }
+    size_t size() const { return held_ ? held_->size() : 0; }
+    uint8_t* data() { return own().data(); }
+    void resize(size_t n) { own().resize(n); }
+    void assign(size_t n, uint8_t value) { own().assign(n, value); }
+    void push_back(uint8_t value) { own().push_back(value); }
+    uint8_t& operator[](size_t at) { return own()[at]; }
+
+private:
+    std::vector<uint8_t>& own()
+    {
+        if (!held_) {
+            held_ = std::make_shared<std::vector<uint8_t>>();
+        } else if (held_.use_count() > 1) {
+            held_ = std::make_shared<std::vector<uint8_t>>(*held_);
+        }
+        return *held_;
+    }
+
+    std::shared_ptr<std::vector<uint8_t>> held_;
+};
+
 /* A kernel read's helper and how it is downloaded and started */
 struct kernel {
     uint64_t ram_address = 0;
@@ -97,7 +127,7 @@ struct kernel {
     uint8_t dfi = 0;
     uint8_t option[ECUIO_PLUGIN_MAX_OPTION] = {};
     uint8_t option_len = 0;
-    std::vector<uint8_t> blob;
+    blob_ref blob;
     uint8_t sha256[32] = {};
 };
 
@@ -121,6 +151,12 @@ struct memory_range {
     uint64_t address = 0;
     uint64_t bytes = 0;
     uint64_t erase_unit = 0;
+    std::string name;
+};
+
+struct file_mark {
+    uint64_t address = 0;
+    std::vector<std::vector<uint8_t>> values;
 };
 
 struct memory_map {
@@ -130,6 +166,12 @@ struct memory_map {
     std::vector<uint16_t> erases;
     bool erase_alfid = true;
     std::vector<memory_range> ranges;
+    uint8_t address_bytes = 0;
+    uint8_t size_bytes = 0;
+    bool has_window = false;
+    uint64_t window_address = 0;
+    uint64_t window_bytes = 0;
+    std::vector<file_mark> marks;
 };
 
 struct closing_step {
@@ -165,9 +207,28 @@ struct plan {
     bool has_map = false;
     uint32_t map_index = 0;
     memory_map memory;
+    bool by_file = false;
     std::vector<closing_step> closing;
     std::vector<uint32_t> each_rx;
 };
+
+inline bool unpicked(const plan& p)
+{
+    return p.by_file && !p.has_map;
+}
+
+inline bool picked_by_size(const plan& p)
+{
+    return p.by_file && p.has_map && p.memory.marks.empty();
+}
+
+constexpr const char* kBySizeWords =
+    "picked by size: the map states no marks to check";
+
+inline std::string map_named(const plan& p)
+{
+    return p.by_file ? p.memory.id : std::string();
+}
 
 inline bool clears(const closing_step& c)
 {
@@ -258,7 +319,7 @@ inline bool kernel_read(const plan& p)
  * of reads and uploads alone is read-class */
 inline uint32_t class_of(const plan& p)
 {
-    if (p.has_kernel) {
+    if (p.has_kernel || p.has_flash) {
         return ECUIO_OPERATION_CLASS_WRITE;
     }
     for (const step& s : p.steps) {
@@ -274,6 +335,9 @@ inline uint32_t class_of(const plan& p)
  * inside its session, so a second read costs none. */
 inline uint32_t unlock_sessions(const plan& p)
 {
+    if (p.by_file && !p.has_map) {
+        return 1;
+    }
     uint32_t n = 0;
     for (size_t i = 0; i < p.steps.size(); ++i) {
         n += i == 0 || p.steps[i].session != p.steps[i - 1].session ? 1u : 0u;

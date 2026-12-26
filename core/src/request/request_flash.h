@@ -105,7 +105,9 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
-        std::snprintf(out, cap, "%s", "");
+        std::snprintf(out, cap, "%s",
+                      o.p != nullptr && picked_by_size(*o.p) ? kBySizeWords
+                                                             : "");
     } else if (end == ECUIO_OPERATION_END_CHECK_FAILED) {
         held_words(out, cap,
                    "the module's own check of what was written failed");

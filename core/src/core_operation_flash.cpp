@@ -118,7 +118,7 @@ std::vector<sector> plan_sectors(const plan& p)
 bool plan_began(const ecuio_session* s, const plan& p, const journal_head& h)
 {
     return h.fingerprint == ecuio_sha256::hex(s->conversation->fingerprint) &&
-           h.operation == p.id;
+           h.operation == p.id && h.map == map_named(p);
 }
 
 ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
@@ -134,6 +134,11 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the flash was begun by another plan: recover the "
                       "module with the plan that began it");
+    }
+    if (!reflash && h.map != map_named(p)) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the flash was begun on another memory map: recover "
+                      "the module on the map that began it");
     }
     const std::vector<sector>& of_plan = p.writes.sectors;
     size_t k = 0;
@@ -283,8 +288,8 @@ std::string car_key(const ecuio_session* s)
     return car.state == vin_state::in ? journal_key(car.text) : std::string();
 }
 
-ecuio_status_t candidate_key(const ecuio_session* s, const session_run& o,
-                             std::string* key)
+ecuio_status_t candidate_key(const ecuio_session* s, uint32_t channel,
+                             uint32_t candidate, std::string* key)
 {
     char vin[ECUIO_VIN_TEXT_LEN] = "";
     if (car_vin_held(s, vin, sizeof vin) == vin_state::in) {
@@ -293,8 +298,8 @@ ecuio_status_t candidate_key(const ecuio_session* s, const session_run& o,
                       "recovered, not a candidate");
     }
     const ecuio_recovery_slot* slot =
-        o.candidate_channel < ECUIO_MAX_CHANNELS
-            ? ecuio_recovery_candidate(s, o.candidate_channel, o.candidate)
+        channel < ECUIO_MAX_CHANNELS
+            ? ecuio_recovery_candidate(s, channel, candidate)
             : nullptr;
     if (slot == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -302,6 +307,18 @@ ecuio_status_t candidate_key(const ecuio_session* s, const session_run& o,
     }
     *key = slot->key;
     return ECUIO_OK;
+}
+
+ecuio_status_t recovery_keys(const ecuio_session* s, uint32_t channel,
+                             uint32_t candidate, std::vector<std::string>* keys)
+{
+    *keys = {car_key(s), std::string()};
+    if (candidate == UINT32_MAX) {
+        return ECUIO_OK;
+    }
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    keys->resize(1);
+    return candidate_key(s, channel, candidate, &(*keys)[0]);
 }
 
 ecuio_status_t unplaced_refusal(const ecuio_session* s)
@@ -331,14 +348,11 @@ ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
                               journal_view* found)
 {
     std::string why;
-    std::vector<std::string> keys = {car_key(s), std::string()};
-    if (o.candidate != UINT32_MAX) {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        keys.resize(1);
-        const ecuio_status_t st = candidate_key(s, o, &keys[0]);
-        if (st != ECUIO_OK) {
-            return st;
-        }
+    std::vector<std::string> keys;
+    const ecuio_status_t made =
+        recovery_keys(s, o.candidate_channel, o.candidate, &keys);
+    if (made != ECUIO_OK) {
+        return made;
     }
     for (const std::string& k : keys) {
         if (!o.journal.claim(folder, p.rx_id, k, found, &why)) {
@@ -452,6 +466,7 @@ static void reflash_names(const ecuio_session* s, const plan& p,
                           const own_file& own, journal_head& h)
 {
     h.operation = p.id;
+    h.map = map_named(p);
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.own_restore = own.confirmed;
     h.own = own.sha256;
@@ -746,6 +761,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     const uint32_t n = flash_select(p, chosen);
     journal_head h;
     h.operation = p.id;
+    h.map = map_named(p);
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
     h.vin = car.text;
@@ -777,6 +793,23 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
         return refuse(ECUIO_ERR_LOAD_FAILED, why);
     }
     return ECUIO_OK;
+}
+
+std::string flash_journal_map(const ecuio_session* s, uint32_t rx,
+                              const std::string& folder, uint32_t channel,
+                              uint32_t candidate)
+{
+    std::vector<std::string> keys;
+    if (recovery_keys(s, channel, candidate, &keys) != ECUIO_OK) {
+        return std::string();
+    }
+    for (const std::string& k : keys) {
+        const journal_view v = journal_judge(folder, rx, k);
+        if (v.found == journal_found::unfinished) {
+            return v.record.head.map;
+        }
+    }
+    return std::string();
 }
 
 } // namespace ecuio_operation

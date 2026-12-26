@@ -372,6 +372,8 @@ ECUIO_EXPORT_PCAPNG = 3
 ECUIO_EXPORT_RAW = 1
 ECUIO_EXPR_MAX_BYTES = 0x100
 ECUIO_EXPR_REF_LEN = 64
+ECUIO_FLASH_PICK_BY_SIZE = 2
+ECUIO_FLASH_PICK_NO_READ_BACK = 1
 ECUIO_FOCUS_DEFAULT_PICK = 1
 ECUIO_FOCUS_MIN_SWEEP_MAX_MS = 0xea60
 ECUIO_FOCUS_NO_ROWS = 2
@@ -589,6 +591,7 @@ ECUIO_OPERATION_LEAVE_DEFAULT = 1
 ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET = 4
 ECUIO_OPERATION_LEAVE_RESET = 2
 ECUIO_OPERATION_LEAVE_ROUTINE = 3
+ECUIO_OPERATION_MAP_BY_FILE = 16
 ECUIO_OPERATION_MAY_CLEAR = 64
 ECUIO_OPERATION_MAY_CLEAR_CAUSED = 128
 ECUIO_OPERATION_MAY_UNLOCK = 1
@@ -615,7 +618,7 @@ ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
 ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
 ECUIO_PLUGIN_FIXTURES_FORMAT = 1
 ECUIO_PLUGIN_FORMAT = 1
-ECUIO_PLUGIN_FORMAT_MAX = 3
+ECUIO_PLUGIN_FORMAT_MAX = 4
 ECUIO_PLUGIN_IDENT_BOOT = 1
 ECUIO_PLUGIN_ID_MAX = 31
 ECUIO_PLUGIN_KEY_MAX = 58
@@ -647,6 +650,9 @@ ECUIO_PLUGIN_PAGE_MAX_BYTES = 0x141e0
 ECUIO_PLUGIN_PAGE_PHONE = 1
 ECUIO_PLUGIN_PASS_MAX = 4
 ECUIO_PLUGIN_PATH_MAX = 127
+ECUIO_PLUGIN_PROTOCOL_KWP2000 = 2
+ECUIO_PLUGIN_PROTOCOL_NONE = 0
+ECUIO_PLUGIN_PROTOCOL_UDS = 1
 ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX = 255
 ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX = 63
 ECUIO_PLUGIN_PUBLISHER_NAME_MAX = 127
@@ -1192,6 +1198,9 @@ class ecuio_plugin_expected_t(Structure):
     pass
 
 class ecuio_plugin_fingerprint_t(Structure):
+    pass
+
+class ecuio_plugin_flash_pick_t(Structure):
     pass
 
 class ecuio_plugin_info_t(Structure):
@@ -2155,6 +2164,16 @@ ecuio_plugin_fingerprint_t._fields_ = [
     ('fingerprint', (c_uint8 * 32)),
     ('reserved', (c_uint32 * 8)),
 ]
+ecuio_plugin_flash_pick_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('map', c_uint32),
+    ('sector_count', c_uint32),
+    ('file_bytes', c_uint64),
+    ('write_bytes', c_uint64),
+    ('map_id', (c_char * 32)),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_plugin_info_t._fields_ = [
     ('struct_size', c_uint32),
     ('tiers', c_uint32),
@@ -2907,6 +2926,8 @@ FUNCTIONS = {
     'ecuio_plugin_expected_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_fingerprint': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_fingerprint_t)]),  # plugin.h
     'ecuio_plugin_fixture': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
+    'ecuio_plugin_flash_pick': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_char_p, POINTER(ecuio_plugin_flash_pick_t)]),  # plugin.h
+    'ecuio_plugin_flash_pick_sector': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h
     'ecuio_plugin_free': (c_int, [POINTER(ecuio_plugin_t)]),  # plugin.h
     'ecuio_plugin_info': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_info_t)]),  # plugin.h
     'ecuio_plugin_lineage': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t]),  # plugin.h
@@ -2934,6 +2955,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
+    'ecuio_plugin_protocol': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_publisher': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_publisher_t)]),  # plugin.h
     'ecuio_plugin_put_variant': (c_int, [c_char_p, c_size_t, c_char_p, c_char_p, c_size_t, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_register': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h

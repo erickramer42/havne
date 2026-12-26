@@ -94,9 +94,8 @@ uint32_t word_of(const Value& v, std::initializer_list<const char*> names,
     refuse(v, what + " " + q(t) + tail);
 }
 
-namespace {
-
-void read_ident(const Value& list, const conversation& c, plan& out)
+void read_ident(const Value& list, const conversation& c, plan& out,
+                bool derived_services)
 {
     expect(list, Type::array, "an operation's ident");
     if (list.items.size() > ECUIO_PLUGIN_MAX_IDENTS) {
@@ -138,11 +137,13 @@ void read_ident(const Value& list, const conversation& c, plan& out)
     for (const ecuio_plugin_service_t& s : c.services) {
         reads = reads || s.sid == 0x22;
     }
-    if (!out.idents.empty() && !reads) {
+    if (!out.idents.empty() && !reads && !derived_services) {
         refuse(list, "an operation's ident needs service 22 among the "
                      "conversation's services");
     }
 }
+
+namespace {
 
 step read_step(const Value& v)
 {
@@ -245,10 +246,19 @@ void read_functional(const Value& v, ecuio_operation::kernel& k)
               "\"every_ms\", each once: nothing else goes to every module");
 }
 
-void read_kernel(const Value& v, ecuio_operation::kernel& k)
+}
+
+void read_kernel(const Value& v, ecuio_operation::kernel& k, bool format4)
 {
     expect(v, Type::object, "the kernel");
-    only_keys(v, {"ram", "start", "stays", "functional"}, "the kernel");
+    if (format4) {
+        only_keys(v,
+                  {"ram", "start", "stays", "functional", "routine", "option",
+                   "file", "sha256", "dfi"},
+                  "a format 4 kernel");
+    } else {
+        only_keys(v, {"ram", "start", "stays", "functional"}, "the kernel");
+    }
     const Value& ram = required(v, "ram", "the kernel");
     expect(ram, Type::object, "the kernel's ram");
     only_keys(ram, {"address", "bytes"}, "the kernel's ram");
@@ -280,9 +290,11 @@ void read_kernel(const Value& v, ecuio_operation::kernel& k)
     }
 }
 
+namespace {
+
 void read_sha(const Value& sha, const std::string& what, uint8_t* out)
 {
-    const std::string& t = text_of(sha, 64, 64, what + "'s sha256");
+    const std::string t = text_of(sha, 64, 64, what + "'s sha256");
     for (size_t i = 0; i < 32; ++i) {
         const int hi = ecuio_hex::value(t[2 * i], false);
         const int lo = ecuio_hex::value(t[2 * i + 1], false);
@@ -536,7 +548,7 @@ void read_target(const Value& op, const conversation& c, plan& out)
 {
     const std::string what = "operation " + q(out.id);
     const Value& ecu = required(op, "ecu", what);
-    const std::string& id = text_of(ecu, 1, 31, what + "'s ecu");
+    const std::string id = text_of(ecu, 1, 31, what + "'s ecu");
     bool found = false;
     for (size_t i = 0; i < c.ecus.size() && !found; ++i) {
         if (c.ecus[i].id == id) {
@@ -653,7 +665,7 @@ void read_plan_kernel(const Value& op, plan& out, const std::string& what)
     out.has_kernel = out.kind == ECUIO_OPERATION_KIND_KERNEL_READ ||
                      (out.kind == ECUIO_OPERATION_KIND_FLASH && kernel);
     if (out.has_kernel) {
-        read_kernel(required(op, "kernel", what), out.helper);
+        read_kernel(required(op, "kernel", what), out.helper, false);
     } else if (kernel != nullptr) {
         refuse(*kernel, what + " is a dump, which takes no \"kernel\"");
     }
@@ -714,7 +726,7 @@ plan read_operation(const Value& op, const conversation& c,
         plain_of(required(op, "title", what), 1, 63, what + "'s title", false);
     read_target(op, c, out);
     if (const Value* list = op.find("ident")) {
-        read_ident(*list, c, out);
+        read_ident(*list, c, out, false);
     }
     bind_map(op, maps, out);
     read_steps(required(op, "steps", what), out);
@@ -739,6 +751,12 @@ plan read_operation(const Value& op, const conversation& c,
 }
 
 } // namespace
+
+void read_plan_timing(const Value& op, plan& out)
+{
+    read_leave(op, out);
+    read_pauses(op, out);
+}
 
 /* "operations": the tier's group, there exactly when "tiers" lists the
  * tier, which needs format 3 and the conversation tier beside it */
@@ -817,7 +835,7 @@ void loader::read_blob(const Value& file, const std::string& path,
     ecuio_sha256::hasher h;
     h.add(blob.data(), blob.size());
     h.finish(have);
-    if (std::memcmp(have, sha256, sizeof have) != 0) {
+    if (sha256 != nullptr && std::memcmp(have, sha256, sizeof have) != 0) {
         refuse(file, name + " has SHA-256 " + ecuio_sha256::hex(have) +
                          ", and the manifest says " +
                          ecuio_sha256::hex(sha256));
@@ -831,8 +849,10 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
         const Value& at = root.find("operations")->items[i];
         const Value& steps = *at.find("steps");
         if (op.has_kernel) {
+            std::vector<uint8_t> bytes;
             read_blob(*steps.items[0].find("file"), op.helper.file,
-                      op.helper.sha256, op.helper.blob);
+                      op.helper.sha256, bytes);
+            op.helper.blob = std::move(bytes);
         }
         const size_t lead = op.has_kernel ? 2u : 0u;
         for (size_t s = 0; op.has_flash && !ecuio_operation::restore_only(op) &&

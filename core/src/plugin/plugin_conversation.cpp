@@ -179,9 +179,63 @@ bool declares_27(const conversation& c, uint8_t sub)
     return false;
 }
 
+void declare_27(conversation& c, uint8_t sub, const Value& at,
+                const std::string& what)
+{
+    ecuio_plugin_service_t* found = nullptr;
+    for (ecuio_plugin_service_t& s : c.services) {
+        if (s.sid == kSecurityAccess) {
+            found = &s;
+        }
+    }
+    if (found == nullptr) {
+        ecuio_plugin_service_t added{};
+        added.sid = kSecurityAccess;
+        c.services.push_back(added);
+        found = &c.services.back();
+    }
+    if (found->sub_count >= ECUIO_PLUGIN_MAX_SUBS) {
+        refuse(at, what + " is past the " +
+                       std::to_string(ECUIO_PLUGIN_MAX_SUBS / 2) +
+                       " levels a conversation's service 27 can declare");
+    }
+    found->subs[found->sub_count++] = sub;
+}
+
 /* "security": each level the module computes a key for, on one of the
  * conversation's ECUs, with the lengths and waits core holds it to */
-void read_security(const Value& conv, conversation& c)
+const std::string& level_ecu(const Value& l, const conversation& c,
+                             bool format4, ecuio_plugin_security_level_t& out)
+{
+    if (format4) {
+        only_keys(
+            l,
+            {"level", "seed_bytes", "key_bytes", "delay_ms", "key_window_ms"},
+            "a format 4 security level");
+        out.rx_id = c.ecus[0].rx;
+        return c.ecus[0].id;
+    }
+    only_keys(l,
+              {"ecu", "level", "seed_bytes", "key_bytes", "delay_ms",
+               "key_window_ms"},
+              "a security level");
+    const Value& ecu = needed(l, "ecu",
+                              "a security level needs \"ecu\": one of the "
+                              "conversation's");
+    const std::string& id = text_of(ecu, 1, 31, "a security level's ecu");
+    for (const conversation_ecu& known : c.ecus) {
+        if (known.id == id) {
+            out.rx_id = known.rx;
+        }
+    }
+    if (out.rx_id == 0) {
+        refuse(ecu, "a security level's ecu " + q(id) +
+                        " isn't one the conversation's ecus lists");
+    }
+    return id;
+}
+
+void read_security(const Value& conv, conversation& c, bool format4)
 {
     const Value* security = conv.find("security");
     if (security == nullptr) {
@@ -193,28 +247,12 @@ void read_security(const Value& conv, conversation& c)
     }
     for (const Value& l : security->items) {
         expect(l, Type::object, "a security level");
-        only_keys(l,
-                  {"ecu", "level", "seed_bytes", "key_bytes", "delay_ms",
-                   "key_window_ms"},
-                  "a security level");
-        const Value& ecu = needed(l, "ecu",
-                                  "a security level needs \"ecu\": one of the "
-                                  "conversation's");
+        ecuio_plugin_security_level_t out{};
+        const std::string& id = level_ecu(l, c, format4, out);
         const Value& level =
             needed(l, "level",
                    "a security level needs \"level\": its seed "
                    "request's sub-function");
-        ecuio_plugin_security_level_t out{};
-        const std::string& id = text_of(ecu, 1, 31, "a security level's ecu");
-        for (const conversation_ecu& known : c.ecus) {
-            if (known.id == id) {
-                out.rx_id = known.rx;
-            }
-        }
-        if (out.rx_id == 0) {
-            refuse(ecu, "a security level's ecu " + q(id) +
-                            " isn't one the conversation's ecus lists");
-        }
         out.level = byte_of(level, "a security level's level");
         const std::string what = "security level " + hex2(out.level);
         if ((out.level & 1) == 0 ||
@@ -248,6 +286,10 @@ void read_security(const Value& conv, conversation& c)
                                       *window, kKeyWindowMsMin, kKeyWindowMsMax,
                                       what + "'s key_window_ms"));
         const auto key_sub = static_cast<uint8_t>(out.level + 1);
+        if (format4) {
+            declare_27(c, out.level, l, what);
+            declare_27(c, key_sub, l, what);
+        }
         if (!declares_27(c, out.level) || !declares_27(c, key_sub)) {
             refuse(l, what + " needs service 27 declared with sub-functions " +
                           hex2(out.level) + " and " + hex2(key_sub));
@@ -317,12 +359,33 @@ void loader::read_conversation(const Value& root, ecuio_plugin& p)
         }
         read_ecus(root, *conv, *c);
         read_services(*conv, *c);
-        read_security(*conv, *c);
+        read_security(*conv, *c, false);
         read_code(needed(*conv, "code",
                          "\"conversation\" needs \"code\": its module's file "
                          "and SHA-256"),
                   *c);
         p.conversation = std::move(c);
+    }
+}
+
+void loader::declare_session4(ecuio_plugin& p)
+{
+    if (p.conversation == nullptr) {
+        return;
+    }
+    bool extended = p.lowered.empty();
+    for (const auto& plans : p.lowered) {
+        for (const ecuio_operation::plan& plan : plans) {
+            for (const ecuio_operation::step& s : plan.steps) {
+                extended = extended || s.session == ECUIO_STEP_SESSION_EXTENDED;
+            }
+        }
+    }
+    if (extended) {
+        ecuio_plugin_service_t session{};
+        session.sid = 0x10;
+        session.subs[session.sub_count++] = ECUIO_STEP_SESSION_EXTENDED;
+        p.conversation->services.push_back(session);
     }
 }
 
@@ -439,15 +502,20 @@ void loader::read_code(const Value& code, conversation& c)
         needed(code, "file",
                "the conversation's code needs \"file\": the module's path in "
                "the package");
-    const Value& sha =
-        needed(code, "sha256",
-               "the conversation's code needs \"sha256\": the module's, 64 "
-               "hex digits");
+    const Value* sha = code.find("sha256");
+    const bool fills = c.key_module && !packed();
+    if (sha == nullptr && !fills) {
+        refuse(code, "the conversation's code needs \"sha256\": the module's, "
+                     "64 hex digits");
+    }
     const std::string& path = path_of(file, "the conversation's code");
-    const std::string& want = text_of(sha, 64, 64, "the code's sha256");
-    for (const char ch : want) {
-        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
-            refuse(sha, "the code's sha256 takes 64 of 0-9 and a-f");
+    std::string want;
+    if (sha != nullptr) {
+        want = text_of(*sha, 64, 64, "the code's sha256");
+        for (const char ch : want) {
+            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
+                refuse(*sha, "the code's sha256 takes 64 of 0-9 and a-f");
+            }
         }
     }
     const std::string name = "file " + q(path);
@@ -464,11 +532,14 @@ void loader::read_code(const Value& code, conversation& c)
     h.add(c.code.data(), c.code.size());
     h.finish(c.sha256);
     const std::string have = ecuio_sha256::hex(c.sha256);
-    if (have != want) {
-        refuse(sha, name + " has SHA-256 " + have + ", and the manifest says " +
-                        want);
+    if (sha == nullptr) {
+        code_sha_filled_ = have;
+    } else if (have != want) {
+        refuse(*sha, name + " has SHA-256 " + have +
+                         ", and the manifest says " + want);
     }
-    c.key_module = ecuio_guest_is_key_module(c.code.data(), c.code.size());
+    c.key_module = c.key_module ||
+                   ecuio_guest_is_key_module(c.code.data(), c.code.size());
     const ecuio_guest_export_list wants = ecuio_guest_exports_of(c.key_module);
     const ecuio_wasm::check_result check = ecuio_wasm::check_module(
         c.code.data(), c.code.size(), wants.wants, wants.count);
@@ -476,6 +547,37 @@ void loader::read_code(const Value& code, conversation& c)
         refuse(file, name + " isn't a module this Havne runs: " +
                          printable(check.why));
     }
+}
+
+void loader::read_conversation4(const Value& root, ecuio_plugin& p)
+{
+    const Value* conv = root.find("conversation");
+    if (conv == nullptr) {
+        return;
+    }
+    expect(*conv, Type::object, "\"conversation\"");
+    only_keys(*conv, {"code", "budget", "security"}, "a format 4 conversation");
+    std::unique_ptr<conversation> c(new conversation());
+    c->key_module = true;
+    c->ecus.push_back(target_);
+    if (const Value* budget = conv->find("budget")) {
+        c->budget = static_cast<uint32_t>(whole_of(
+            *budget, 1, ECUIO_PLUGIN_BUDGET_MAX, "the conversation's budget"));
+    }
+    const Value& levels =
+        needed(*conv, "security",
+               "\"conversation\" needs \"security\": the levels its module "
+               "computes a key for");
+    expect(levels, Type::array, "the conversation's security");
+    if (levels.items.empty()) {
+        refuse(levels, "the conversation's security lists no level");
+    }
+    read_security(*conv, *c, true);
+    read_code(needed(*conv, "code",
+                     "\"conversation\" needs \"code\": its key module's file "
+                     "and SHA-256"),
+              *c);
+    p.conversation = std::move(c);
 }
 
 } // namespace ecuio_plugin_loader

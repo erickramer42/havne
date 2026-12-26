@@ -240,10 +240,10 @@ struct Bound {
     Session session;
 };
 
-inline void make_session(Bound* out, const conversation_test::Made& m,
-                         const char* uri = "elm327://bench")
+inline void make_session_of(Bound* out, const std::string& package,
+                            const char* uri = "elm327://bench")
 {
-    out->plugin = conversation_test::load_packed(m.json());
+    out->plugin = conversation_test::load_packed(package);
     ASSERT_NE(out->plugin, nullptr) << ecuio_last_error_detail();
     char name[64] = {};
     ASSERT_EQ(ecuio_plugin_register(out->plugin.get(), 0, name, sizeof name),
@@ -258,6 +258,12 @@ inline void make_session(Bound* out, const conversation_test::Made& m,
     ASSERT_FALSE(s->module_rx.empty());
     ASSERT_EQ(s->module_rx[0], 0x7E8u);
     ASSERT_EQ(s->module_tx[0], 0x7E0u);
+}
+
+inline void make_session(Bound* out, const conversation_test::Made& m,
+                         const char* uri = "elm327://bench")
+{
+    make_session_of(out, m.json(), uri);
 }
 
 struct Bench {

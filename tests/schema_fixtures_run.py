@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from schema_cli import Cli  # noqa: E402
 from schema_fixtures import *  # noqa: E402,F401,F403
+from schema_fixtures_format4 import FORMAT4  # noqa: E402
 
 
 def main():
@@ -31,7 +32,8 @@ def main():
     root = sys.argv[1]
     fixtures = os.path.join(root, "tests", "fixtures")
     schemas = {}
-    for name in ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file"):
+    for name in ("signal-file", "plugin-manifest", "plugin-manifest-4", "plugin-fixtures",
+                 "condition-file"):
         with open(os.path.join(root, "schema", name + ".schema.json"), encoding="utf-8") as f:
             schemas[name] = json.load(f)
         jsonschema.Draft202012Validator.check_schema(schemas[name])
@@ -118,7 +120,7 @@ def main():
 
         cases = (list(CASES) + FORMAT2 + FORMAT3 + MERGED_SET + CONDITION_CASES +
                  CONVERSATION + PAGES + PUBLISHER + OPERATIONS + KERNELS +
-                 FLASHES)
+                 FLASHES + FORMAT4)
         for p, accepted in PATHS:
             doc = changed(PACKED, ["variants", 0, "files"], [p])
             doc["files"] = {p: PACKED["files"]["a.json"]}
@@ -126,7 +128,8 @@ def main():
         for what, base, path, value, accepted in cases:
             doc = value if path is None else changed(base, path, value)
             kind = ("signal-file" if base is SIGNAL_FILE else
-                    "condition-file" if base is CONDITION_FILE else "plugin-manifest")
+                    "condition-file" if base is CONDITION_FILE else
+                    "plugin-manifest-4" if doc.get("havne_plugin") == 4 else "plugin-manifest")
             checked += 1
             valid = validators[kind].is_valid(doc)
             if valid != accepted:

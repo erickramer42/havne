@@ -41,6 +41,10 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
 bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
                         const journal_head& h);
 
+std::string flash_journal_map(const ecuio_session* s, uint32_t rx,
+                              const std::string& folder, uint32_t channel,
+                              uint32_t candidate);
+
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore);
 

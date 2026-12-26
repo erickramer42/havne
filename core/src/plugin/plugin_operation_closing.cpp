@@ -54,7 +54,7 @@ void read_closing_target(const Value& v, const std::string& what,
         c.each = each->boolean;
         return;
     }
-    const std::string& id = text_of(*to, 1, 31, what + "'s to");
+    const std::string id = text_of(*to, 1, 31, what + "'s to");
     for (const conversation_ecu& e : ecus) {
         c.to_rx = e.id == id ? e.rx : c.to_rx;
     }
@@ -136,7 +136,7 @@ void read_close(const Value& op, plan& out)
         return;
     }
     const std::string what = "operation " + q(out.id);
-    const std::string& word = text_of(*close, 1, 31, what + "'s close");
+    const std::string word = text_of(*close, 1, 31, what + "'s close");
     if (word != "ignition_off") {
         refuse(*close, what + "'s close " + q(word) +
                            " isn't one this Havne runs: \"ignition_off\"");

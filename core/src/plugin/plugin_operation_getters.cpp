@@ -79,8 +79,10 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
     o.ident_count = static_cast<uint32_t>(p->idents.size());
     o.unlock_sessions = ecuio_operation::unlock_sessions(*p);
     o.image_bytes = ecuio_operation::image_bytes(*p);
-    o.flags = (p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u) |
-              (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u);
+    o.flags =
+        (p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u) |
+        (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u) |
+        (p->by_file ? ECUIO_OPERATION_MAP_BY_FILE : 0u);
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
     o.memory_map = p->has_map ? p->map_index + 1 : 0u;

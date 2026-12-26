@@ -19,7 +19,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             const QVariantMap r = bridge.readImport(writeScratch(
                 from.path(), "broken.havne-plugin.json",
                 packed_plugin::example().replace("\"havne_plugin\": 1",
-                                                 "\"havne_plugin\": 4")));
+                                                 "\"havne_plugin\": 5")));
             EXPECT_FALSE(isOk(r));
             const QString words = r.value(QStringLiteral("words")).toString();
             EXPECT_TRUE(words.contains(QStringLiteral("line")))

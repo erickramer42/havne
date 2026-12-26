@@ -3,6 +3,7 @@
 #include "plugin_operation_read.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -13,14 +14,24 @@ namespace {
 using ecuio_operation::memory_map;
 using ecuio_operation::memory_range;
 
-memory_range read_memory_range(const Value& v)
+memory_range read_memory_range(const Value& v, bool format4)
 {
     expect(v, Type::object, "a memory range");
-    only_keys(v, {"kind", "address", "bytes", "erase_unit"}, "a memory range");
+    if (format4) {
+        only_keys(v, {"name", "kind", "address", "bytes", "erase_unit"},
+                  "a format 4 memory range");
+    } else {
+        only_keys(v, {"kind", "address", "bytes", "erase_unit"},
+                  "a memory range");
+    }
     static_assert(ECUIO_MEMORY_BOOT == 1 && ECUIO_MEMORY_FLASH == 2 &&
                       ECUIO_MEMORY_RAM == 3,
                   "the words' order is the kinds'");
     memory_range r;
+    if (format4) {
+        r.name = id_of(required(v, "name", "a memory range"),
+                       "a memory range's name");
+    }
     r.kind = word_of(required(v, "kind", "a memory range"),
                      {"boot", "flash", "ram"}, "a memory range's kind",
                      " isn't one of \"boot\", \"flash\" and \"ram\"");
@@ -81,11 +92,118 @@ void read_map_erases(const Value& v, memory_map& m)
     }
 }
 
-memory_map read_map(const Value& v)
+constexpr size_t kMarksMax = 8;
+constexpr size_t kMarkValuesMax = 16;
+constexpr size_t kMarkBytesMax = 32;
+
+void read_window(const Value& v, memory_map& m)
+{
+    expect(v, Type::object, "a memory map's file");
+    only_keys(v, {"address", "bytes"}, "a memory map's file window");
+    m.has_window = true;
+    m.window_address = hex_of(required(v, "address", "a memory map's file"), 1,
+                              4, "a file window's address");
+    m.window_bytes = static_cast<uint64_t>(
+        whole_of(required(v, "bytes", "a memory map's file"), 1,
+                 ECUIO_DUMP_IMAGE_MAX, "a file window's bytes"));
+    if (!ecuio_operation::span_ok(m.window_address, m.window_bytes) ||
+        m.window_address + m.window_bytes - 1 >
+            ecuio_operation::most_of(m.address_bytes)) {
+        refuse(v, "a file window runs past the last of the map's address "
+                  "bytes");
+    }
+}
+
+bool inside_window(const memory_map& m, uint64_t address, size_t bytes)
+{
+    return address >= m.window_address &&
+           address - m.window_address < m.window_bytes &&
+           bytes <= m.window_bytes - (address - m.window_address);
+}
+
+void read_mark(const Value& v, memory_map& m)
+{
+    expect(v, Type::object, "a file mark");
+    only_keys(v, {"address", "values"}, "a file mark");
+    ecuio_operation::file_mark mark;
+    mark.address = hex_of(required(v, "address", "a file mark"), 1, 4,
+                          "a file mark's address");
+    const Value& values = required(v, "values", "a file mark");
+    expect(values, Type::array, "a file mark's values");
+    if (values.items.empty() || values.items.size() > kMarkValuesMax) {
+        refuse(values, "a file mark's values list 1 to " +
+                           std::to_string(kMarkValuesMax));
+    }
+    for (const Value& one : values.items) {
+        uint8_t bytes[kMarkBytesMax];
+        const size_t n =
+            hex_bytes_of(one, 1, kMarkBytesMax, "a file mark's value", bytes);
+        if (ecuio_operation::range_holding(m, ECUIO_MEMORY_FLASH, mark.address,
+                                           n) == nullptr) {
+            refuse(one, "a file mark's value lies outside every flash range "
+                        "of its map");
+        }
+        if (m.has_window && !inside_window(m, mark.address, n)) {
+            char at[12];
+            std::snprintf(at, sizeof at, "%08llX",
+                          static_cast<unsigned long long>(mark.address));
+            refuse(one, std::string("the file mark at ") + at +
+                            " has a value outside the map's file window");
+        }
+        mark.values.emplace_back(bytes, bytes + n);
+    }
+    m.marks.push_back(std::move(mark));
+}
+
+void read_map4_extras(const Value& v, memory_map& m)
+{
+    m.address_bytes = static_cast<uint8_t>(
+        whole_of(required(v, "address_bytes", "a memory map"), 1, 4,
+                 "a memory map's address_bytes"));
+    m.size_bytes =
+        static_cast<uint8_t>(whole_of(required(v, "size_bytes", "a memory map"),
+                                      1, 4, "a memory map's size_bytes"));
+    for (size_t i = 0; i < m.ranges.size(); ++i) {
+        for (size_t j = 0; j < i; ++j) {
+            if (m.ranges[j].name == m.ranges[i].name) {
+                refuse(v, "memory map " + q(m.id) + " names range " +
+                              q(m.ranges[i].name) + " twice");
+            }
+        }
+        const memory_range& r = m.ranges[i];
+        if (r.address + r.bytes - 1 >
+            ecuio_operation::most_of(m.address_bytes)) {
+            refuse(v, "memory map " + q(m.id) + "'s range " + q(r.name) +
+                          " doesn't fit its address_bytes");
+        }
+    }
+    if (const Value* window = v.find("file")) {
+        read_window(*window, m);
+    }
+    if (const Value* marks = v.find("marks")) {
+        expect(*marks, Type::array, "a memory map's marks");
+        if (marks->items.empty() || marks->items.size() > kMarksMax) {
+            refuse(*marks, "a memory map's marks list 1 to " +
+                               std::to_string(kMarksMax));
+        }
+        for (const Value& one : marks->items) {
+            read_mark(one, m);
+        }
+    }
+}
+
+memory_map read_map(const Value& v, bool format4)
 {
     expect(v, Type::object, "a memory map");
-    only_keys(v, {"id", "did", "values", "erase", "erase_record", "ranges"},
-              "a memory map");
+    if (format4) {
+        only_keys(v,
+                  {"id", "did", "values", "erase", "erase_record",
+                   "address_bytes", "size_bytes", "file", "marks", "ranges"},
+                  "a format 4 memory map");
+    } else {
+        only_keys(v, {"id", "did", "values", "erase", "erase_record", "ranges"},
+                  "a memory map");
+    }
     memory_map m;
     m.id = id_of(required(v, "id", "a memory map"), "a memory map's id");
     m.did = static_cast<uint32_t>(
@@ -99,17 +217,34 @@ memory_map read_map(const Value& v)
                            std::to_string(ECUIO_PLUGIN_MAX_RANGES));
     }
     for (const Value& r : ranges.items) {
-        m.ranges.push_back(read_memory_range(r));
+        m.ranges.push_back(read_memory_range(r, format4));
     }
     if (const char* fault = ecuio_operation::map_fault(m)) {
         refuse(v, "memory map " + q(m.id) + ": " + fault);
     }
+    if (format4) {
+        read_map4_extras(v, m);
+    }
     return m;
 }
 
+void check_shared_values(const Value& at, const memory_map& m,
+                         const std::vector<memory_map>& known)
+{
+    for (const memory_map& k : known) {
+        for (const auto& value : m.values) {
+            if (k.did == m.did && std::find(k.values.begin(), k.values.end(),
+                                            value) != k.values.end()) {
+                refuse(at, "memory maps " + q(k.id) + " and " + q(m.id) +
+                               " both list one value of the identifier they "
+                               "name");
+            }
+        }
+    }
 }
 
-void read_maps(const Value& root, std::vector<memory_map>& out)
+void read_map_list(const Value& root, bool format4,
+                   std::vector<memory_map>& out)
 {
     const Value* list = root.find("memory");
     if (list == nullptr) {
@@ -121,7 +256,10 @@ void read_maps(const Value& root, std::vector<memory_map>& out)
                           std::to_string(ECUIO_PLUGIN_MAX_MAPS) + " maps");
     }
     for (const Value& v : list->items) {
-        memory_map m = read_map(v);
+        memory_map m = read_map(v, format4);
+        if (format4) {
+            check_shared_values(v, m, out);
+        }
         for (const memory_map& known : out) {
             if (known.id == m.id) {
                 refuse(v, "memory map " + q(m.id) + " is given twice");
@@ -129,6 +267,18 @@ void read_maps(const Value& root, std::vector<memory_map>& out)
         }
         out.push_back(std::move(m));
     }
+}
+
+}
+
+void read_maps(const Value& root, std::vector<memory_map>& out)
+{
+    read_map_list(root, false, out);
+}
+
+void read_maps4(const Value& root, std::vector<memory_map>& out)
+{
+    read_map_list(root, true, out);
 }
 
 void bind_map(const Value& op, const std::vector<memory_map>& maps,

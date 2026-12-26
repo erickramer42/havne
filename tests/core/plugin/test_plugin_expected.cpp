@@ -226,6 +226,13 @@ TEST(PluginExpectedTest, ADataOnlyExpectedPartTalksToNothingAndRefusesNoSet)
     EXPECT_STREQ(ecuio_last_error_detail(), "");
     EXPECT_EQ(count, 2u);
     EXPECT_EQ(ecuio_session_destroy(s), ECUIO_OK);
+    const ecuio_signal_set_t* held = nullptr;
+    ASSERT_EQ(ecuio_profile_lookup("expect-a", &held), ECUIO_OK);
+    const ecuio_conversation_part_ref part =
+        ecuio_conversation_expected_of(held);
+    ASSERT_NE(part, nullptr);
+    EXPECT_FALSE(part->key_module);
+    EXPECT_FALSE(part->tier);
     EXPECT_EQ(ecuio_profile_unregister("expect-a"), ECUIO_OK);
     EXPECT_EQ(ecuio_profile_unregister("expect-b"), ECUIO_OK);
     ecuio_signal_file_free(merged);

@@ -9,7 +9,7 @@
   "properties": {
     "havne_plugin": {
       "title": "Format",
-      "description": "The manifest format's version, and the manifest's first key. This Havne reads formats 1 to 3; the conversation tier and a binary file are format 2's, the publisher format 3's, and a plugin names a core that reads its format in requires.core (format 2: 0.9.0 or later; format 3: 0.9.1 or later).",
+      "description": "The manifest format's version, and the manifest's first key. This schema is formats 1 to 3 (format 4 has its own, plugin-manifest-4.schema.json); the conversation tier and a binary file are format 2's, the publisher format 3's, and a plugin names a core that reads its format in requires.core (format 2: 0.9.0 or later; format 3: 0.9.1 or later).",
       "enum": [1, 2, 3]
     },
     "id": {

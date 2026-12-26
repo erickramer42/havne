@@ -307,7 +307,7 @@ void usage_sim_synopsis(FILE* to)
             "                      [--signals <file>]...]\n");
 }
 
-void usage_operations(FILE* to)
+void usage_operations_dump(FILE* to)
 {
     std::fprintf(
         to,
@@ -336,7 +336,13 @@ void usage_operations(FILE* to)
         "         its name, one copy line each: the module, the ranges and\n"
         "         the image's SHA-256. Given two or more, a compare line\n"
         "         says whether they hold the same image from the same\n"
-        "         addresses. Exit 3: a copy didn't verify.\n"
+        "         addresses. Exit 3: a copy didn't verify.\n");
+}
+
+void usage_operations_flash(FILE* to)
+{
+    std::fprintf(
+        to,
         "flash    writes a plugin's images into a module, every sector:\n"
         "         --image names each image by its SHA-256 (plugins check\n"
         "         lists them) and is optional for a plan with one image,\n"
@@ -345,6 +351,9 @@ void usage_operations(FILE* to)
         "         place of the images, to any flash plan: it holds the\n"
         "         plan's ranges end to end, --image is its SHA-256, and the\n"
         "         module's hardware must be one the plan lists.\n"
+        "         A format 4 plan takes the file of the one memory map its\n"
+        "         marks and size fit, and none or several refuse before\n"
+        "         anything is sent.\n"
         "         Your own restore (a copy you made, or a file of your own)\n"
         "         is optional: --own-restore records it, and a flash\n"
         "         without it records none. --own-restore takes the next\n"
@@ -355,7 +364,13 @@ void usage_operations(FILE* to)
         "         holding the power: a script adds --battery-support,\n"
         "         or the run warns.\n"
         "         The journal, and the copies restore takes, are in the\n"
-        "         backups folder (the app's, or --folder).\n"
+        "         backups folder (the app's, or --folder).\n");
+}
+
+void usage_operations_recover(FILE* to)
+{
+    std::fprintf(
+        to,
         "restore  writes a copy in the backups folder back, or with --raw a\n"
         "         file of the plan's ranges end to end, as flash --file does;\n"
         "         --image is its\n"
@@ -388,6 +403,13 @@ void usage_operations(FILE* to)
         "         of an unfinished flash holds nothing: once the car's VIN\n"
         "         is in, each live session names its module and the recover\n"
         "         command on standard error.\n");
+}
+
+void usage_operations(FILE* to)
+{
+    usage_operations_dump(to);
+    usage_operations_flash(to);
+    usage_operations_recover(to);
 }
 
 void usage_dids(FILE* to)
