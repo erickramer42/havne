@@ -301,6 +301,55 @@ struct end_queues_at_exit {
     }
 };
 
+bool dropped_by_faults(ecuio_replay_transport* t, ecuio_frame_t* frame,
+                  uint32_t& draws, uint64_t& stalled_us,
+                  bool& overflow_pending)
+{
+    ecuio_session_t* s = t->session;
+    const replay_fault_verdict v =
+        replay_fault_draw(t->faults, draws, frame->data_length);
+    if (v.stall_ms != 0) {
+        stalled_us =
+            sat_add(stalled_us, static_cast<uint64_t>(v.stall_ms) * 1000);
+        s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.drop) {
+        (v.overflow ? s->replay_overflowed : s->replay_dropped)
+            .fetch_add(1, std::memory_order_relaxed);
+        overflow_pending = overflow_pending || v.overflow;
+        return true;
+    }
+    if (v.corrupt) {
+        frame->data[v.corrupt_bit / 8] ^=
+            static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
+        s->replay_corrupted.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (v.truncate) {
+        std::memset(frame->data + v.truncate_to, 0,
+                    frame->data_length - v.truncate_to);
+        frame->data_length = v.truncate_to;
+        s->replay_truncated.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (overflow_pending) {
+        frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
+        overflow_pending = false;
+    }
+    return false;
+}
+
+bool stopped_waiting_due(ecuio_replay_transport* t,
+              std::chrono::steady_clock::time_point start, uint64_t now_us)
+{
+    std::unique_lock<std::mutex> lock(t->mutex);
+    if (t->speed_milli != 0) {
+        const auto due =
+            start + std::chrono::microseconds(
+                        static_cast<int64_t>(wall_us(now_us, t->speed_milli)));
+        t->wake.wait_until(lock, due, [t] { return t->stop; });
+    }
+    return t->stop;
+}
+
 /* Sends the file's frames, paced by their session time over the speed;
  * on loop=1 again from the top, its stamps carried on past the last */
 void replay_worker(ecuio_replay_transport* t)
@@ -349,56 +398,16 @@ void replay_worker(ecuio_replay_transport* t)
             first = false;
             prev = cur;
             s->replay_frames_read.fetch_add(1, std::memory_order_relaxed);
-            bool drop = false;
-            if (t->faults.any) {
-                const replay_fault_verdict v =
-                    replay_fault_draw(t->faults, draws, frame->data_length);
-                if (v.stall_ms != 0) {
-                    stalled_us = sat_add(
-                        stalled_us, static_cast<uint64_t>(v.stall_ms) * 1000);
-                    s->replay_stalled.fetch_add(1, std::memory_order_relaxed);
-                }
-                if (v.drop) {
-                    (v.overflow ? s->replay_overflowed : s->replay_dropped)
-                        .fetch_add(1, std::memory_order_relaxed);
-                    overflow_pending = overflow_pending || v.overflow;
-                    drop = true;
-                } else {
-                    if (v.corrupt) {
-                        frame->data[v.corrupt_bit / 8] ^=
-                            static_cast<uint8_t>(1u << (v.corrupt_bit % 8));
-                        s->replay_corrupted.fetch_add(
-                            1, std::memory_order_relaxed);
-                    }
-                    if (v.truncate) {
-                        std::memset(frame->data + v.truncate_to, 0,
-                                    frame->data_length - v.truncate_to);
-                        frame->data_length = v.truncate_to;
-                        s->replay_truncated.fetch_add(
-                            1, std::memory_order_relaxed);
-                    }
-                    if (overflow_pending) {
-                        frame->flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-                        overflow_pending = false;
-                    }
-                }
-            }
+            const bool drop =
+                t->faults.any &&
+                dropped_by_faults(t, frame, draws, stalled_us, overflow_pending);
             const uint64_t now_us =
                 sat_add(sat_add(base_us, pass_us), stalled_us);
             frame->timestamp_us = now_us;
             // trap: a dropped frame waits and reads stop here too, or loop=1 with drop:100 spins and close hangs
-            {
-                std::unique_lock<std::mutex> lock(t->mutex);
-                if (t->speed_milli != 0) {
-                    const auto due = start + std::chrono::microseconds(
-                                                 static_cast<int64_t>(wall_us(
-                                                     now_us, t->speed_milli)));
-                    t->wake.wait_until(lock, due, [t] { return t->stop; });
-                }
-                if (t->stop) {
-                    std::fclose(f);
-                    return;
-                }
+            if (stopped_waiting_due(t, start, now_us)) {
+                std::fclose(f);
+                return;
             }
             if (drop) {
                 continue;
