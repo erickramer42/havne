@@ -86,6 +86,9 @@ public:
             const ecuio_frame_t& f = *frame_;
             ends.clear();
             if (fr::reassembly::on_the_wire(f)) {
+                if ((f.flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0) {
+                    cut_wire_rows_rising_.push_back(i);
+                }
                 (void)rs.take(fr::seg{i, f.timestamp_us}, f, ends);
                 if (!judge(ends)) {
                     return false;
@@ -274,6 +277,17 @@ private:
         return fr::text_message(*probe_, text_, id, flags, data, n);
     }
 
+    uint32_t cut_flags(const fr::message_end& e) const
+    {
+        for (const fr::seg& s : e.frames) {
+            if (std::binary_search(cut_wire_rows_rising_.begin(),
+                                   cut_wire_rows_rising_.end(), s.index)) {
+                return ECUIO_FRAME_FLAG_ACCESS_CUT;
+            }
+        }
+        return 0;
+    }
+
     /* Messages reassembled from the wire: an identification reply's
      * frames left out, a text or hex def's, a torn one's on a reply ID */
     bool judge(const std::vector<fr::message_end>& ends)
@@ -281,7 +295,7 @@ private:
         for (const fr::message_end& e : ends) {
             uint32_t cls = ECUIO_EXPORT_LEFT_OUT_COUNT;
             if (e.whole) {
-                if (uncut_access(0, e.data.data(), e.data.size())) {
+                if (uncut_access(cut_flags(e), e.data.data(), e.data.size())) {
                     cls = kAccess;
                 } else if (scrub::identification(e.data.data(),
                                                  e.data.size())) {
@@ -361,6 +375,7 @@ private:
     std::vector<const ecuio_signal_def_t*> text_;
     scrub::values values_;
     std::vector<std::vector<uint8_t>> vin_messages_;
+    std::vector<uint64_t> cut_wire_rows_rising_;
     ecuio_status_t status_ = ECUIO_OK;
 };
 

@@ -421,6 +421,10 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
                       ECUIO_FRAME_FLAG_TX_ECHO | ECUIO_FRAME_FLAG_REMOTE)
                       .toStdString(),
                   "FD remote truncated after a loss error sent");
+        EXPECT_EQ(FrameListModel::flagWords(ECUIO_FRAME_FLAG_REASSEMBLED |
+                                            ECUIO_FRAME_FLAG_ACCESS_CUT)
+                      .toStdString(),
+                  "reassembled access cut");
         FrameListModel model;
         FrameMaker m;
         m.add(model, 0x7E8, {0x41}, 1, ECUIO_FRAME_FLAG_REASSEMBLED);

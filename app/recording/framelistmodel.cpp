@@ -67,6 +67,9 @@ QString FrameListModel::flagWords(uint32_t flags)
     if ((flags & ECUIO_FRAME_FLAG_TX_ECHO) != 0) {
         words << QStringLiteral("sent");
     }
+    if ((flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0) {
+        words << QStringLiteral("access cut");
+    }
     return words.join(QLatin1Char(' '));
 }
 

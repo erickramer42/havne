@@ -172,9 +172,11 @@ inline void ecuio_conversations_end(ecuio_session_t* s, ecuio_request_engine* e)
         const uint32_t seq = b.word_seq.load(std::memory_order_acquire);
         if (seq != b.word_seen) {
             b.word_seen = seq;
-            b.word_taken = b.word_level.load(std::memory_order_relaxed);
             ecuio_conversation_report& r = b.conversation.report;
-            r.level = b.word_taken;
+            if (!b.conversation.word) {
+                b.word_taken = b.word_level.load(std::memory_order_relaxed);
+                r.level = b.word_taken;
+            }
             r.unlock = ecuio_unlock_state::ended;
             r.nrc = 0;
             ++r.words_ended;
