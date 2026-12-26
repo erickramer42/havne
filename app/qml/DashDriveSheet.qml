@@ -13,9 +13,9 @@ Rectangle {
     visible: driveSheet.host.drivePart.driving && driveSheet.host.drivePart.barsShown > 0
     z: 3
     x: 0
-    y: driveSheet.host.height - driveSheet.host.drivePart.barsShown * (driveSheet.host.driveTabBarHeight + height)
+    y: driveSheet.host.height - driveSheet.host.drivePart.barsShown * height
     width: driveSheet.host.width
-    height: sheetGrid.implicitHeight + 2 * Theme.barGap
+    height: sheetGrid.implicitHeight + 2 * Theme.barGap + driveSheet.host.driveInsetBottom
     color: Theme.bg
     MouseArea {
         anchors.fill: parent

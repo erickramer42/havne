@@ -555,6 +555,24 @@ SettingsKit {
         }
     }
 
+    function test_theSideListScrollsAtAPhoneLandscapeHeight() {
+        const page = createPage(true)
+        page.width = 915
+        page.height = 364
+        const flick = find(page, "settingsSideFlick")
+        const list = find(page, "settingsSideList")
+        tryVerify(() => flick.contentHeight > flick.height, 2000,
+                  "the rows overflow the pane: " + flick.contentHeight + " in " + flick.height)
+        compare(flick.contentY, 0)
+        page.open("display")
+        const row = find(list, "settingsRow_display")
+        tryVerify(() => {
+            const y = row.mapToItem(flick, 0, 0).y
+            return y >= -0.5 && y + row.height <= flick.height + 0.5
+        }, 2000, "the opened row is scrolled into view")
+        verify(row.height >= 48, "a touch target")
+    }
+
     function test_theSideListsDisplayValueIsWhole() {
         const page = createPage(true)
         page.width = 1000

@@ -202,7 +202,7 @@ DriveViewKit {
         mouseClick(find(s.dash, "dashCell_0_0"))
         verify(s.dash.drivePart.barsUp, "a tap on a gauge reveals")
         tryCompare(s.dash.drivePart, "barsShown", 1, 2000)
-        verify(b.tab.visible && b.tools.visible, "the tab bar and the sheet show")
+        verify(!b.tab.visible && b.tools.visible, "the sheet shows, the tab bar stays away")
         verify(!b.head.visible, "the header stays hidden")
         compare(swipe.height, height, "the gauges don't reflow")
         compare(find(s.dash, "driveExit").text, qsTr("Exit drive"))
