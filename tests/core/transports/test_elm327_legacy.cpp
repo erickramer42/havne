@@ -93,18 +93,14 @@ TEST_F(Elm327SessionTest, EachLegacyBusReadsThroughItsHeaderWithNoCountDigit)
             a.clear();
             a.k.bus = b.protocol;
         });
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?protocol=") + b.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{
+            uri(std::string("?protocol=") + b.name + "&identify=0&diagnose=0")};
         s.start();
         ASSERT_TRUE(engine_speed(s));
         Capture::Frame f{};
         ASSERT_TRUE(s.cap.find("41 0C", &f));
         EXPECT_EQ(f.id, 0x7E8u);
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        const ecuio_session_info_t info = s.info();
         EXPECT_EQ(info.protocol_id, b.pt);
         EXPECT_EQ(info.baud, b.baud);
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
@@ -132,14 +128,10 @@ TEST_F(Elm327SessionTest, AutoSearchFindsTheLegacyBusOnceAndRefusesCan)
 {
     set_knobs([](fake_elm327::knobs& k) { k.bus = '4'; });
     {
-        Session s;
-        ASSERT_EQ(s.create(uri("?protocol=auto&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?protocol=auto&identify=0&diagnose=0")};
         s.start();
         ASSERT_TRUE(engine_speed(s));
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        const ecuio_session_info_t info = s.info();
         EXPECT_EQ(info.protocol_id, 4u);
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
         const std::vector<std::string> sent = fake_commands();
@@ -163,9 +155,7 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
 {
     fake_ecu::reset_diagnostics();
     set_knobs([](fake_elm327::knobs& k) { k.bus = '3'; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?protocol=iso9141&probe=0")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?protocol=iso9141&probe=0")};
     s.start();
     ecuio_channel_identity_t id{};
     ASSERT_TRUE(wait_for(
@@ -178,13 +168,7 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
     EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
     EXPECT_STREQ(id.list[0].text, "ZZZFAKE11M0000001");
     ecuio_channel_diagnostics_t d{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_diagnostics(s.s, 0, &d) ==
-                       ECUIO_OK &&
-                   (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-        },
-        15000));
+    ASSERT_TRUE(s.diagnosed(0, &d, 15000));
     ASSERT_EQ(d.lists[ECUIO_DIAG_STORED].held, 3u);
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].codes[0], 0x0301);
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].codes[2], 0xC100);
@@ -209,18 +193,12 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
 TEST_F(Elm327SessionTest, LegacyRequestsKeepTheirPace)
 {
     set_knobs([](fake_elm327::knobs& k) { k.bus = '5'; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?protocol=kwpfast&identify=0&diagnose=0&probe=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const uint32_t from =
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; });
+    Session s{uri("?protocol=kwpfast&identify=0&diagnose=0&probe=0")};
+    const uint32_t from = fake_value(&fake_elm327::adapter::requests);
     s.start();
     ASSERT_TRUE(wait_for(
         [&] {
-            return on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                       return a.requests;
-                   }) >= from + 12;
+            return fake_value(&fake_elm327::adapter::requests) >= from + 12;
         },
         10000));
     EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);

@@ -26,9 +26,8 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
     EXPECT_EQ(ecuio_session_start(s.s), ECUIO_OK);
     EXPECT_TRUE(wait_for(
         [] {
-            return on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                       return a.requests;
-                   }) >= fake_elm327::adapter::kRecordDepth;
+            return fake_value(&fake_elm327::adapter::requests) >=
+                   fake_elm327::adapter::kRecordDepth;
         },
         20000));
     std::vector<int64_t> at;

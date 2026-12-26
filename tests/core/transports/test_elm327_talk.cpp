@@ -30,14 +30,10 @@ const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
 const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
 
-std::string hex_of(const Bytes& b)
+std::string typed_form(const Bytes& b)
 {
-    static const char digits[] = "0123456789ABCDEF";
-    std::string s;
-    for (const uint8_t byte : b) {
-        s += digits[byte >> 4];
-        s += digits[byte & 0x0F];
-    }
+    std::string s = hex_of(b);
+    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
     return s;
 }
 
@@ -125,7 +121,7 @@ TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
     EXPECT_EQ(e.offer, kRefusedOffer)
         << "the seed may not have outlived what failed";
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.dropped = false; });
-    EXPECT_EQ(typed_exactly(hex_of(key), nullptr), 0u);
+    EXPECT_EQ(typed_exactly(typed_form(key), nullptr), 0u);
 }
 
 TEST_F(Elm327TalkTest, AFunctionalChannelTakesNoSeed)
@@ -210,12 +206,11 @@ TEST_F(Elm327TalkTest, AStepThatChangesTheModuleKeepsItsWaitAfterNoData)
     const auto from = std::chrono::steady_clock::now();
     ASSERT_EQ(ask(Bytes{0x31, 0x01, 0xFF, 0x00}, kClosing), ECUIO_OK);
     ASSERT_TRUE(wait_for([&] { return talk_result(session, &e); }, 10000));
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - from);
+    const long long took = ms_since(from);
     ASSERT_EQ(e.offer, kTaken);
     EXPECT_EQ(e.end, kUnanswered);
     EXPECT_EQ(typed_exactly("3101FF00", nullptr), 1u) << "never asked again";
-    EXPECT_GE(took.count(), kWaitMs - 50) << "the module has its time";
+    EXPECT_GE(took, kWaitMs - 50) << "the module has its time";
 }
 
 TEST_F(Elm327TalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)

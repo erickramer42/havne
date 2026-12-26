@@ -12,6 +12,7 @@
 #include "hex.h"
 #include "transports/elm327_tcp.h"
 #include "request/request_engine.h"
+#include "serial_session_support.h"
 
 namespace {
 std::vector<std::string> events_of(elm327_reader& r, const std::string& bytes)
@@ -35,19 +36,6 @@ struct Reassembled {
     uint32_t lines = 0;
     uint32_t prompts = 0;
 };
-
-std::string hex_of(const uint8_t* d, size_t n)
-{
-    std::string s;
-    for (size_t i = 0; i < n; ++i) {
-        s += ecuio_hex::digit(d[i] >> 4);
-        s += ecuio_hex::digit(d[i]);
-        if (i + 1 < n) {
-            s += ' ';
-        }
-    }
-    return s;
-}
 
 std::string message_text(const isotp_message& m)
 {

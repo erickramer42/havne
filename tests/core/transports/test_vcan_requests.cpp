@@ -7,25 +7,8 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
 {
     using car_sized::id_of;
     using car_sized::kMost;
-    struct Module {
-        Module()
-        {
-            EXPECT_TRUE(fake_ecu::set_module_dids("7E8:1007=2A;7E9:1003=11"));
-        }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module;
-    struct Profile {
-        Profile()
-        {
-            EXPECT_EQ(ecuio_profile_register("socketcan-car", car_sized::set(),
-                                             nullptr),
-                      ECUIO_OK);
-        }
-        ~Profile()
-        {
-            EXPECT_EQ(ecuio_profile_unregister("socketcan-car"), ECUIO_OK);
-        }
-    } profile;
+    const ModuleDids modules("7E8:1007=2A;7E9:1003=11");
+    const CarProfile profile("socketcan-car");
     struct Replies {
         std::mutex mutex;
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> got;
@@ -103,36 +86,6 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
 }
 
 namespace {
-bool items_settled(const Session& s)
-{
-    for (uint32_t c = 0; c < 2; ++c) {
-        ecuio_channel_identity_t id{};
-        ecuio_channel_diagnostics_t diag{};
-        ecuio_channel_support_t sup{};
-        if (ecuio_session_get_channel_support(s.get(), c, &sup) == ECUIO_OK &&
-            (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
-            continue;
-        }
-        if (ecuio_session_get_channel_identity(s.get(), c, &id) != ECUIO_OK ||
-            ecuio_session_get_channel_diagnostics(s.get(), c, &diag) !=
-                ECUIO_OK ||
-            (id.flags & ECUIO_IDENTITY_COMPLETE) == 0 ||
-            (diag.flags & ECUIO_DIAG_COMPLETE) == 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-struct CheckEvery {
-    explicit CheckEvery(int64_t ms)
-    {
-        ecuio_set_unpicked_check_ms(static_cast<uint32_t>(ms));
-    }
-    ~CheckEvery() { ecuio_set_unpicked_check_ms(0); }
-    CheckEvery(const CheckEvery&) = delete;
-    CheckEvery& operator=(const CheckEvery&) = delete;
-};
 constexpr int64_t kCheckMs = 2000;
 
 struct Asked {
@@ -179,7 +132,7 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
     const auto settle_by = std::chrono::steady_clock::now() + 12000ms;
-    while (!items_settled(s)) {
+    while (!items_settled(s.get())) {
         ASSERT_EQ(state_of(s), ECUIO_OK)
             << "one module's silence was taken for the vehicle's";
         ASSERT_LT(std::chrono::steady_clock::now(), settle_by)
@@ -241,10 +194,7 @@ TEST_F(SocketCanRequestTest,
        AnUnpickedSessionOnASilentBusChecksItAndFindsItAwake)
 {
     const CheckEvery checks(kCheckMs);
-    struct Module {
-        Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E9:1000=11")); }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module_dids;
+    const ModuleDids modules("7E9:1000=11");
     const CarProfile profile("socketcan-quiet-car");
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
@@ -254,7 +204,7 @@ TEST_F(SocketCanRequestTest,
         [&] { return state_of(s) == ECUIO_ERR_VEHICLE_TIMEOUT; }, 10000ms))
         << "what it asked went unanswered";
     const auto settle_by = std::chrono::steady_clock::now() + 12000ms;
-    while (!items_settled(s)) {
+    while (!items_settled(s.get())) {
         ASSERT_EQ(state_of(s), ECUIO_ERR_VEHICLE_TIMEOUT)
             << "the timeout ended with nothing answered";
         ASSERT_LT(std::chrono::steady_clock::now(), settle_by)
@@ -304,7 +254,8 @@ TEST_F(SocketCanRequestTest,
             ecuio_channel_identity_t id{};
             return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
                        ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_VIN) != 0 && items_settled(s);
+                   (id.flags & ECUIO_IDENTITY_VIN) != 0 &&
+                   items_settled(s.get());
         },
         10000ms))
         << "the identification was never read";
@@ -333,7 +284,7 @@ TEST_F(SocketCanRequestTest,
     ASSERT_TRUE(bus.ok());
     Session s("?profile=socketcan-bus-off-car");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ASSERT_TRUE(wait_for([&] { return items_settled(s); }, 12000ms));
+    ASSERT_TRUE(wait_for([&] { return items_settled(s.get()); }, 12000ms));
     ASSERT_EQ(state_of(s), ECUIO_OK);
     std::vector<Asked> asked;
     ASSERT_TRUE(goes_quiet(

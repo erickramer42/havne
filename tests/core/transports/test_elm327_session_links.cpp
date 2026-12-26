@@ -1,21 +1,11 @@
 
 #include "goes_quiet.h"
 #include "test_elm327_support.h"
+#include "unpicked_support.h"
 
 namespace {
-struct CheckEvery {
-    explicit CheckEvery(int64_t ms)
-    {
-        ecuio_set_unpicked_check_ms(static_cast<uint32_t>(ms));
-    }
-    ~CheckEvery() { ecuio_set_unpicked_check_ms(0); }
-    CheckEvery(const CheckEvery&) = delete;
-    CheckEvery& operator=(const CheckEvery&) = delete;
-};
 constexpr int64_t kCheckMs = 1000;
-} // namespace
 
-namespace {
 struct LinkEvents {
     std::mutex m;
     std::vector<ecuio_condition_event_t> events;
@@ -43,8 +33,7 @@ struct LinkEvents {
 TEST_F(Elm327SessionTest, ASilentAdapterFiresALinkTermAndItsReturnEndsIt)
 {
     LinkEvents ev;
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C&identify=0&diagnose=0")), ECUIO_OK);
+    Session s{uri("?poll=0x0C&identify=0&diagnose=0")};
     ASSERT_NO_FATAL_FAILURE(attach_whens(
         s.s, {R"({"link":"hard_failure"})", R"({"link":"not_ok"})"}));
     ASSERT_EQ(ecuio_register_conditions_callback(s.s, LinkEvents::cb, &ev),
@@ -53,8 +42,7 @@ TEST_F(Elm327SessionTest, ASilentAdapterFiresALinkTermAndItsReturnEndsIt)
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
     const ShortTimeouts timeouts(500, 0);
     set_knobs([](fake_elm327::knobs& k) { k.silent = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 4000));
+    ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 4000));
     EXPECT_TRUE(wait_for(
         [&] {
             return ev.has(0, ECUIO_CONDITION_ON,
@@ -71,7 +59,7 @@ TEST_F(Elm327SessionTest, ASilentAdapterFiresALinkTermAndItsReturnEndsIt)
     EXPECT_EQ(st[0].flags, 0u);
     EXPECT_EQ(st[0].fired, 1u);
     set_knobs([](fake_elm327::knobs& k) { k.silent = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+    ASSERT_TRUE(s.reaches(ECUIO_OK, 10000));
     EXPECT_TRUE(wait_for(
         [&] {
             return ev.has(0, ECUIO_CONDITION_OFF, ECUIO_OK) &&
@@ -90,32 +78,10 @@ TEST_F(Elm327SessionTest, ASetPastARotationIsAskedOnlyItsPicks)
     using car_sized::id_of;
     using car_sized::kMost;
     const CheckEvery checks(kCheckMs);
-    struct Modules {
-        Modules()
-        {
-            EXPECT_TRUE(fake_ecu::set_module_dids(
-                "7E8:1002=07;7E8:1007=2A;7E9:1003=11"));
-        }
-        ~Modules() { fake_ecu::set_module_dids(nullptr); }
-    } modules;
-    struct Profile {
-        Profile()
-        {
-            EXPECT_EQ(
-                ecuio_profile_register("elm327-car", car_sized::set(), nullptr),
-                ECUIO_OK);
-        }
-        ~Profile()
-        {
-            EXPECT_EQ(ecuio_profile_unregister("elm327-car"), ECUIO_OK);
-        }
-    } profile;
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=elm327-car&identify=0&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    const ModuleDids modules("7E8:1002=07;7E8:1007=2A;7E9:1003=11");
+    const CarProfile profile("elm327-car");
+    Session s{uri("?profile=elm327-car&identify=0&diagnose=0")};
+    const ecuio_session_info_t info = s.info();
     EXPECT_EQ(info.module_count, 2u);
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
@@ -124,26 +90,17 @@ TEST_F(Elm327SessionTest, ASetPastARotationIsAskedOnlyItsPicks)
               ECUIO_OK);
     EXPECT_EQ(unasked, car_sized::kDefs) << "before the start, every signal";
 
-    const auto asked = [] {
-        std::vector<std::string> out;
-        for (const std::string& cmd : fake_commands()) {
-            if (cmd.size() >= 6 && cmd.compare(0, 2, "22") == 0) {
-                out.push_back(cmd.substr(0, 6));
-            }
-        }
-        return out;
-    };
     s.start();
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
-    EXPECT_TRUE(asked().empty()) << "nothing is asked before a pick";
+    EXPECT_TRUE(dids_asked().empty()) << "nothing is asked before a pick";
     EXPECT_EQ(s.state(), ECUIO_OK)
         << "a session asking nothing isn't one an ECU doesn't answer";
 
     const uint16_t picks[] = {id_of(7), id_of(kMost + 3), id_of(2)};
     ASSERT_EQ(ecuio_session_set_focus(s.s, picks, 3), ECUIO_OK)
         << ecuio_last_error_detail();
-    ASSERT_TRUE(wait_for([&] { return asked().size() >= 9; }, 5000));
-    std::vector<std::string> seen = asked();
+    ASSERT_TRUE(wait_for([&] { return dids_asked().size() >= 9; }, 5000));
+    std::vector<std::string> seen = dids_asked();
     for (const std::string& r : seen) {
         EXPECT_TRUE(r == "221002" || r == "221007" || r == "221003") << r;
     }
@@ -204,12 +161,9 @@ TEST_F(Elm327SessionTest, ASetPastARotationIsAskedOnlyItsPicks)
         5000))
         << "the worker took the focus's end";
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    const uint32_t at_end =
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; });
+    const uint32_t at_end = fake_value(&fake_elm327::adapter::requests);
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    EXPECT_EQ(
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; }),
-        at_end)
+    EXPECT_EQ(fake_value(&fake_elm327::adapter::requests), at_end)
         << "nothing is asked with no pick";
     EXPECT_EQ(s.state(), ECUIO_OK);
 
@@ -224,79 +178,31 @@ TEST_F(Elm327SessionTest, ASetPastARotationIsAskedOnlyItsPicks)
         },
         5000))
         << "the refused request left the rotation";
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000))
+    ASSERT_TRUE(s.reaches(ECUIO_ERR_VEHICLE_TIMEOUT, 5000))
         << "picks that were all dropped still time out";
-    const uint32_t down =
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; });
+    const uint32_t down = fake_value(&fake_elm327::adapter::requests);
     const auto check_by = std::chrono::steady_clock::now() +
                           std::chrono::milliseconds(kCheckMs * 3 / 2);
     while (std::chrono::steady_clock::now() < check_by) {
         ASSERT_EQ(s.state(), ECUIO_ERR_VEHICLE_TIMEOUT);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    EXPECT_EQ(
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; }),
-        down)
+    EXPECT_EQ(fake_value(&fake_elm327::adapter::requests), down)
         << "a check went out with a signal picked";
     ASSERT_EQ(ecuio_session_set_focus(s.s, nullptr, 0), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 5000))
+    ASSERT_TRUE(s.reaches(ECUIO_OK, 5000))
         << "nothing asked: nothing fails to answer";
 }
 
 namespace {
-struct CarProfile {
-    const char* name;
-    explicit CarProfile(const char* n) : name(n)
-    {
-        EXPECT_EQ(ecuio_profile_register(n, car_sized::set(), nullptr),
-                  ECUIO_OK);
-    }
-    ~CarProfile() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }
-    CarProfile(const CarProfile&) = delete;
-    CarProfile& operator=(const CarProfile&) = delete;
-};
-
-struct ModuleDids {
-    explicit ModuleDids(const char* spec)
-    {
-        EXPECT_TRUE(fake_ecu::set_module_dids(spec));
-    }
-    ~ModuleDids() { fake_ecu::set_module_dids(nullptr); }
-    ModuleDids(const ModuleDids&) = delete;
-    ModuleDids& operator=(const ModuleDids&) = delete;
-};
-
-bool items_settled(ecuio_session_t* s)
-{
-    for (uint32_t c = 0; c < 2; ++c) {
-        ecuio_channel_identity_t id{};
-        ecuio_channel_diagnostics_t diag{};
-        ecuio_channel_support_t sup{};
-        if (ecuio_session_get_channel_support(s, c, &sup) == ECUIO_OK &&
-            (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
-            continue;
-        }
-        if (ecuio_session_get_channel_identity(s, c, &id) != ECUIO_OK ||
-            ecuio_session_get_channel_diagnostics(s, c, &diag) != ECUIO_OK ||
-            (id.flags & ECUIO_IDENTITY_COMPLETE) == 0 ||
-            (diag.flags & ECUIO_DIAG_COMPLETE) == 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
 uint32_t adapter_requests()
 {
-    return on_fake<uint32_t>(
-        [](fake_elm327::adapter& a) { return a.requests; });
+    return fake_value(&fake_elm327::adapter::requests);
 }
 
 uint32_t adapter_commands()
 {
-    return on_fake<uint32_t>(
-        [](fake_elm327::adapter& a) { return a.commands; });
+    return fake_value(&fake_elm327::adapter::commands);
 }
 } // namespace
 
@@ -312,18 +218,14 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
     std::error_code ec;
     fs::remove_all(root, ec);
     set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=elm327-quiet-car")), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    Session s{uri("?profile=elm327-quiet-car")};
+    const ecuio_session_info_t info = s.info();
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
     ecuio_recorder_t* rec = nullptr;
     fs::path folder;
     ASSERT_NO_FATAL_FAILURE(record_into(s, root, &rec, &folder));
     s.start();
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 10000))
+    ASSERT_TRUE(s.reaches(ECUIO_ERR_VEHICLE_TIMEOUT, 10000))
         << "what it asked went unanswered";
     const auto settle_by =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
@@ -346,9 +248,7 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
             << "no check within 8 s";
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - settled_at);
-    EXPECT_GE(waited.count(), kCheckMs / 2)
+    EXPECT_GE(ms_since(settled_at), kCheckMs / 2)
         << "nothing is asked again before an interval has passed";
     std::this_thread::sleep_for(std::chrono::milliseconds(kCheckMs / 4));
     EXPECT_EQ(adapter_requests(), settled + 1) << "one request, once";
@@ -356,8 +256,7 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
                                                        "nothing";
 
     set_knobs([](fake_elm327::knobs& k) { k.no_data = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 8000))
-        << "no check found the ECU awake";
+    ASSERT_TRUE(s.reaches(ECUIO_OK, 8000)) << "no check found the ECU awake";
     const std::vector<uint8_t> answer = {0x7F, 0x22, 0x31};
     ASSERT_TRUE(wait_for(
         [&] {
@@ -387,19 +286,13 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
     ecuio_session_destroy(s.s);
     s.s = nullptr;
     EXPECT_EQ(ecuio_recorder_close(rec, "the test ended"), ECUIO_OK);
-    const auto read = [](const fs::path& p) {
-        std::ifstream f(p, std::ios::binary);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
-    };
-    const std::string frames = read(folder / "frames.csv");
+    const std::string frames = text_in(folder / "frames.csv");
     EXPECT_NE(frames.find(",0x7E8,"), std::string::npos) << frames;
     EXPECT_NE(frames.find(",7F 22 31"), std::string::npos)
         << "the check's reply is recorded";
     EXPECT_EQ(frames.find(",0x7E9,"), std::string::npos)
         << "the module not standing in was asked";
-    const std::string events = read(folder / "events.log");
+    const std::string events = text_in(folder / "events.log");
     EXPECT_NE(events.find("  link  vehicle not responding (state 8, "),
               std::string::npos)
         << events;
@@ -418,25 +311,20 @@ TEST_F(Elm327SessionTest, AHealthyUnpickedSessionSendsNothingMore)
                      "adapter is back");
         fake_elm327::installed fresh_fake;
         const CarProfile profile("elm327-drop-car");
-        Session s;
-        ASSERT_EQ(s.create(uri("?profile=elm327-drop-car")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?profile=elm327-drop-car")};
         s.start();
         ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
         ASSERT_EQ(s.state(), ECUIO_OK);
         ASSERT_TRUE(goes_quiet(adapter_requests, 200, 5000));
         const auto resets = [] {
-            return on_fake<uint32_t>(
-                [](fake_elm327::adapter& a) { return a.resets; });
+            return fake_value(&fake_elm327::adapter::resets);
         };
         const uint32_t before = resets();
         const uint32_t asked = adapter_requests();
         set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
-        ASSERT_TRUE(wait_for(
-            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
-            10000));
+        ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 10000));
         set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
-        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000))
+        ASSERT_TRUE(s.reaches(ECUIO_OK, 10000))
             << "the adapter is back and the state never left the failure";
         int32_t last = -1;
         uint32_t episodes = 0;
@@ -451,9 +339,7 @@ TEST_F(Elm327SessionTest, AHealthyUnpickedSessionSendsNothingMore)
         fake_elm327::installed fresh_fake;
         const CarProfile profile("elm327-idle-car");
         const CheckEvery checks(kCheckMs);
-        Session s;
-        ASSERT_EQ(s.create(uri("?profile=elm327-idle-car")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?profile=elm327-idle-car")};
         s.start();
         ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
         ASSERT_TRUE(goes_quiet(adapter_commands, 300, 5000));
@@ -498,9 +384,7 @@ TEST_F(Elm327SessionTest, AFilterOverASetPastAModulesMostIsABadUri)
     ASSERT_EQ(ecuio_profile_register("elm327-filter-apart", &apart, &v),
               ECUIO_OK)
         << v.code << " at " << v.index;
-    ASSERT_EQ(
-        ecuio_profile_register("elm327-filter-car", car_sized::set(), nullptr),
-        ECUIO_OK);
+    const CarProfile car("elm327-filter-car");
     {
         Session s;
         EXPECT_EQ(s.create(uri("?profile=elm327-filter-apart&filter=0x7E8")),
@@ -524,6 +408,5 @@ TEST_F(Elm327SessionTest, AFilterOverASetPastAModulesMostIsABadUri)
                   ECUIO_OK)
             << ecuio_last_error_detail();
     }
-    EXPECT_EQ(ecuio_profile_unregister("elm327-filter-car"), ECUIO_OK);
     EXPECT_EQ(ecuio_profile_unregister("elm327-filter-apart"), ECUIO_OK);
 }

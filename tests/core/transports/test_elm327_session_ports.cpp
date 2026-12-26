@@ -8,7 +8,7 @@
 
 namespace {
 
-class PtyElm327
+class PtyElm327 : private PumpedAdapter
 {
 public:
     PtyElm327()
@@ -23,33 +23,21 @@ public:
         }
         slave_name_ = name;
         hold_ = open(name, O_RDWR | O_NOCTTY);
-        adapter_.clear();
-        pump_ = std::thread([this] { run(); });
+        pump([this] { run(); });
     }
     ~PtyElm327()
     {
-        stop_ = true;
-        if (pump_.joinable()) {
-            pump_.join();
-        }
+        stop();
         close_master();
         if (hold_ >= 0) {
             close(hold_);
         }
     }
-    bool ok() const { return hold_ >= 0 && pump_.joinable(); }
+    bool ok() const { return hold_ >= 0 && pumped(); }
     const std::string& slave() const { return slave_name_; }
-    uint32_t requests()
-    {
-        std::lock_guard<std::mutex> g(lock_);
-        return adapter_.requests;
-    }
     void close_master()
     {
-        stop_ = true;
-        if (pump_.joinable()) {
-            pump_.join();
-        }
+        stop();
         if (master_ >= 0) {
             close(master_);
             master_ = -1;
@@ -60,32 +48,21 @@ private:
     int master_ = -1;
     int hold_ = -1;
     std::string slave_name_;
-    std::mutex lock_;
-    fake_elm327::adapter adapter_;
-    std::atomic<bool> stop_{false};
-    std::thread pump_;
 
     void run()
     {
         uint8_t buf[512];
-        while (!stop_.load()) {
+        while (running()) {
             pollfd p{};
             p.fd = master_;
             p.events = POLLIN;
             if (poll(&p, 1, 5) > 0 && (p.revents & POLLIN) != 0) {
                 const ssize_t n = read(master_, buf, sizeof(buf));
                 if (n > 0) {
-                    std::lock_guard<std::mutex> g(lock_);
-                    adapter_.from_host(buf, static_cast<size_t>(n),
-                                       fake_elm327::steady_us());
+                    typed(buf, static_cast<size_t>(n));
                 }
             }
-            size_t n = 0;
-            {
-                std::lock_guard<std::mutex> g(lock_);
-                n = adapter_.to_host(buf, sizeof(buf),
-                                     fake_elm327::steady_us());
-            }
+            const size_t n = due(buf, sizeof(buf));
             for (size_t done = 0; done < n;) {
                 const ssize_t w = write(master_, buf + done, n - done);
                 if (w <= 0) {
@@ -112,9 +89,7 @@ void a_signal_leaves_a_read_whole(ecuio_elm327_port_t* port_in)
     uint8_t buf[64];
     const auto from = std::chrono::steady_clock::now();
     EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
+    const long long took = ms_since(from);
     poker.join();
     sigaction(SIGUSR1, &old, nullptr);
     EXPECT_GE(took, 280);
@@ -136,26 +111,11 @@ TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
     uint8_t buf[64];
     const auto from = std::chrono::steady_clock::now();
     EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 80), 0);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
+    const long long took = ms_since(from);
     EXPECT_GE(took, 70);
     EXPECT_LT(took, 1000);
 
-    ASSERT_TRUE(port.ops->write(port.impl,
-                                reinterpret_cast<const uint8_t*>("ATI\r"), 4));
-    std::string got;
-    ASSERT_TRUE(wait_for(
-        [&] {
-            const int32_t n = port.ops->read(port.impl, buf, sizeof(buf), 20);
-            if (n > 0) {
-                got.append(reinterpret_cast<const char*>(buf),
-                           static_cast<size_t>(n));
-            }
-            return got.find('>') != std::string::npos;
-        },
-        2000));
-    EXPECT_NE(got.find("ELM327 v1.4b"), std::string::npos) << got;
+    expect_a_version(port);
 
     pty.close_master();
     EXPECT_TRUE(wait_for(
@@ -173,19 +133,6 @@ TEST(Elm327PortTest, AMissingPortIsNoSuchPort)
                                   sizeof(why)),
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(why, "no such port");
-}
-
-TEST(Elm327PortTest, ASignalDoesNotCutAReadShort)
-{
-    static PtyElm327 pty;
-    ASSERT_TRUE(pty.ok()) << strerror(errno);
-    ecuio_elm327_port_t port{};
-    char why[128] = "";
-    ASSERT_EQ(elm327_port_open_os(pty.slave().c_str(), 38400, &port, why,
-                                  sizeof(why)),
-              ECUIO_OK)
-        << why;
-    ASSERT_NO_FATAL_FAILURE(a_signal_leaves_a_read_whole(&port));
 }
 
 TEST(Elm327PortTest, APathWithDotDotIsNotAPortName)
@@ -322,7 +269,7 @@ uint16_t a_closed_port()
     return port;
 }
 
-class TcpElm327
+class TcpElm327 : private PumpedAdapter
 {
 public:
     TcpElm327()
@@ -343,15 +290,11 @@ public:
             return;
         }
         port_ = ntohs(a.sin_port);
-        adapter_.clear();
-        pump_ = std::thread([this] { run(); });
+        pump([this] { run(); });
     }
     ~TcpElm327()
     {
-        stop_ = true;
-        if (pump_.joinable()) {
-            pump_.join();
-        }
+        stop();
         if (conn_ != kNoSock) {
             close_sock(conn_);
         }
@@ -362,13 +305,8 @@ public:
     TcpElm327(const TcpElm327&) = delete;
     TcpElm327& operator=(const TcpElm327&) = delete;
 
-    bool ok() const { return port_ != 0 && pump_.joinable(); }
+    bool ok() const { return port_ != 0 && pumped(); }
     std::string address() const { return "127.0.0.1:" + std::to_string(port_); }
-    uint32_t requests()
-    {
-        std::lock_guard<std::mutex> g(lock_);
-        return adapter_.requests;
-    }
     uint32_t accepted() const { return accepted_.load(); }
     void drop() { drop_ = true; }
 
@@ -377,12 +315,8 @@ private:
     test_sock listen_ = kNoSock;
     test_sock conn_ = kNoSock;
     uint16_t port_ = 0;
-    std::mutex lock_;
-    fake_elm327::adapter adapter_;
-    std::atomic<bool> stop_{false};
     std::atomic<bool> drop_{false};
     std::atomic<uint32_t> accepted_{0};
-    std::thread pump_;
 
     void hang_up()
     {
@@ -393,7 +327,7 @@ private:
     void run()
     {
         uint8_t buf[512];
-        while (!stop_.load()) {
+        while (running()) {
             if (conn_ == kNoSock) {
                 if (readable(listen_, 5)) {
                     conn_ = accept(listen_, nullptr, nullptr);
@@ -419,16 +353,9 @@ private:
                     hang_up();
                     continue;
                 }
-                std::lock_guard<std::mutex> g(lock_);
-                adapter_.from_host(buf, static_cast<size_t>(n),
-                                   fake_elm327::steady_us());
+                typed(buf, static_cast<size_t>(n));
             }
-            size_t n = 0;
-            {
-                std::lock_guard<std::mutex> g(lock_);
-                n = adapter_.to_host(buf, sizeof(buf),
-                                     fake_elm327::steady_us());
-            }
+            const size_t n = due(buf, sizeof(buf));
             for (size_t done = 0; done < n;) {
                 const auto w =
                     send(conn_, reinterpret_cast<const char*>(buf + done),
@@ -448,9 +375,7 @@ TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
     auto srv = std::make_unique<TcpElm327>();
     ASSERT_TRUE(srv->ok());
     ecuio_elm327_set_port_opener(nullptr);
-    Session s;
-    ASSERT_EQ(s.create("elm327://" + srv->address() + "?poll=0x0C"), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{"elm327://" + srv->address() + "?poll=0x0C"};
     s.start();
     ASSERT_TRUE(
         wait_for([&] { return s.cap.count("41 0C 1F 40") >= 2; }, 5000));
@@ -489,9 +414,7 @@ TEST(Elm327TcpTest, NothingListeningIsARefusal)
     const auto from = std::chrono::steady_clock::now();
     EXPECT_EQ(ecuio_session_create(("elm327://" + address).c_str(), &s),
               ECUIO_ERR_LOAD_FAILED);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
+    const long long took = ms_since(from);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
               address + ": the connection was refused");
     EXPECT_LT(took, static_cast<long long>(ELM327_TCP_CONNECT_MS));
@@ -518,9 +441,7 @@ TEST(Elm327StreamTest, ASessionRunsThroughTheAppsStream)
     ASSERT_EQ(app->registered(), ECUIO_OK);
     LogDir dir("stream-session");
     {
-        Session s;
-        ASSERT_EQ(s.create(bt_uri("?poll=0x0C")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{bt_uri("?poll=0x0C")};
         s.start();
         EXPECT_TRUE(
             wait_for([&] { return s.cap.count("41 0C 1F 40") >= 3; }, 5000));

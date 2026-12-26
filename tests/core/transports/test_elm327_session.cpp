@@ -2,29 +2,9 @@
 #include "test_elm327_support.h"
 
 namespace {
-class LogRootEnvironment : public ::testing::Environment
-{
-public:
-    void SetUp() override
-    {
-        g_log_root =
-            fs::temp_directory_path() /
-            (temp_name("havne-elm327-logs") + "-" +
-             std::to_string(
-                 std::chrono::steady_clock::now().time_since_epoch().count()));
-        fs::create_directories(g_log_root);
-        ecuio_elm327_set_log_dir(g_log_root.u8string().c_str());
-    }
-    void TearDown() override
-    {
-        ecuio_elm327_set_log_dir(nullptr);
-        std::error_code ec;
-        fs::remove_all(g_log_root, ec);
-    }
-};
-
 [[maybe_unused]] ::testing::Environment* const kLogRoot =
-    ::testing::AddGlobalTestEnvironment(new LogRootEnvironment);
+    ::testing::AddGlobalTestEnvironment(
+        new LogRootEnvironment("havne-elm327-logs"));
 } // namespace
 
 TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
@@ -32,9 +12,7 @@ TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
     const EnvSet off("ECUIO_SUR_LOG_FRAMES", nullptr);
     const LogDir logs("setup");
     {
-        Session s;
-        ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?pack=0")};
         const std::vector<std::string> setup = {
             "ATZ",     "ATE0",        "ATL0",     "ATS0",    "ATH1",
             "ATD0",    "ATCAF1",      "ATCFC1",   "ATSP6",   "ATAT1",
@@ -50,9 +28,7 @@ TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
         EXPECT_EQ(sent[setup.size()], "ATSH7E0") << "the engine ECU's header";
         ASSERT_GT(sent.size(), setup.size() + 1);
         EXPECT_EQ(sent[setup.size() + 1], "01001") << "the walk's first bitmap";
-        EXPECT_EQ(on_fake<uint32_t>(
-                      [](fake_elm327::adapter& a) { return a.bare_crs; }),
-                  0u)
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::bare_crs), 0u)
             << "a bare CR repeats the last command";
 
         ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
@@ -61,7 +37,7 @@ TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
         EXPECT_EQ(f.id, 0x7E8u);
         EXPECT_EQ(f.flags, uint32_t{ECUIO_FRAME_FLAG_REASSEMBLED})
             << "a message's payload, not a frame as it crossed the bus";
-        EXPECT_EQ(hex_of(f.data.data(), f.data.size()), "41 0C 1F 40")
+        EXPECT_EQ(hex_of(f.data), "41 0C 1F 40")
             << "the PCI byte and the padding are gone";
         EXPECT_GE(s.cap.count("41 05"), 1u);
         uint32_t episodes = 99;
@@ -95,28 +71,23 @@ TEST_F(Elm327SessionTest, ASetupCommandAnsweredByALateResetIsSentAgain)
             k.plain = true;
             k.version = "ELM327 V2.1";
         });
-        Session s;
-        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?poll=0x0C")};
         const std::vector<std::string> sent = fake_commands();
         ASSERT_GE(sent.size(), 3u);
         EXPECT_EQ(sent[0], "ATZ");
         EXPECT_EQ(sent[1], "ATI");
         EXPECT_EQ(sent[2], "ATE0");
         EXPECT_EQ(fake_count("ATZ"), 1u);
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        const ecuio_session_info_t info = s.info();
         EXPECT_STREQ(info.firmware_version, "ELM327 V2.1");
 
         s.start();
         ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 10000));
         set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
-        ASSERT_TRUE(wait_for(
-            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
-            10000));
+        ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 10000));
         const size_t before = s.cap.count("41 0C");
         set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
-        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+        ASSERT_TRUE(s.reaches(ECUIO_OK, 10000));
         EXPECT_TRUE(
             wait_for([&] { return s.cap.count("41 0C") > before; }, 10000));
         EXPECT_EQ(fake_count("ATZ"), 2u) << "the setup ran again";
@@ -125,9 +96,7 @@ TEST_F(Elm327SessionTest, ASetupCommandAnsweredByALateResetIsSentAgain)
         SCOPED_TRACE("a setup command answered by a late reset is sent again");
         fake_elm327::installed fresh_fake;
         set_knobs([](fake_elm327::knobs& k) { k.stale_banner = true; });
-        Session s;
-        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{uri("?poll=0x0C")};
         EXPECT_EQ(fake_count("ATZ"), 1u);
         EXPECT_EQ(fake_count("ATE0"), 2u) << "AT E0 again after the late reset";
         s.start();
@@ -150,10 +119,8 @@ TEST_F(Elm327SessionTest, AnStnSetNotToWaitOnPendingRepliesIsReported)
             k.pp2a = c.value;
             k.pp2a_on = c.on;
         });
-        Session s;
-        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        Session s{uri()};
+        const ecuio_session_info_t info = s.info();
         EXPECT_EQ((info.flags & ECUIO_SESSION_INFO_PENDING_OFF) != 0,
                   c.reported);
     }
@@ -184,33 +151,29 @@ TEST_F(Elm327SessionTest, AnEcuAnsweringOnePidEndsPacking)
         SCOPED_TRACE("an ecu answering one pid ends packing");
         fake_elm327::installed fresh_fake;
         FirstPidOnly first;
-        Session s;
-        ASSERT_EQ(s.create(uri("?identify=0&diagnose=0")), ECUIO_OK);
+        Session s{uri("?identify=0&diagnose=0")};
         s.start();
         const uint32_t flags =
             support_flags_when(s.s, ECUIO_SUPPORT_UNPACKED, 10000);
         EXPECT_TRUE(flags & ECUIO_SUPPORT_UNPACKED);
         EXPECT_FALSE(flags & ECUIO_SUPPORT_PACKED);
-        EXPECT_EQ(s.state(nullptr), ECUIO_OK) << "a fallback, not a fault";
+        EXPECT_EQ(s.state(), ECUIO_OK) << "a fallback, not a fault";
     }
     {
         SCOPED_TRACE("packing resumes after the ecu went quiet");
         fake_elm327::installed fresh_fake;
-        Session s;
-        ASSERT_EQ(s.create(uri("?identify=0&diagnose=0")), ECUIO_OK);
+        Session s{uri("?identify=0&diagnose=0")};
         s.start();
         ASSERT_TRUE(support_flags_when(s.s, ECUIO_SUPPORT_PACKED, 10000) &
                     ECUIO_SUPPORT_PACKED);
         set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
         ASSERT_TRUE(support_flags_when(s.s, ECUIO_SUPPORT_UNPACKED, 10000) &
                     ECUIO_SUPPORT_UNPACKED);
-        ASSERT_TRUE(wait_for(
-            [&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000));
+        ASSERT_TRUE(s.reaches(ECUIO_ERR_VEHICLE_TIMEOUT, 5000));
         set_knobs([](fake_elm327::knobs& k) { k.no_data = false; });
-        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+        ASSERT_TRUE(s.reaches(ECUIO_OK, 10000));
         const auto packs = [] {
-            return on_fake<uint32_t>(
-                [](fake_elm327::adapter& a) { return a.packs; });
+            return fake_value(&fake_elm327::adapter::packs);
         };
         const uint32_t before = packs();
         EXPECT_TRUE(wait_for([&] { return packs() >= before + 5; }, 10000))
@@ -227,8 +190,7 @@ TEST_F(Elm327SessionTest, AFocusLineCarriesItsMinimumAndComesOnlyOnAChange)
         fs::temp_directory_path() / temp_name("ecuio-elm327-floor-line");
     std::error_code ec;
     fs::remove_all(root, ec);
-    Session s;
-    ASSERT_EQ(s.create(uri("?identify=0&diagnose=0&probe=0")), ECUIO_OK);
+    Session s{uri("?identify=0&diagnose=0&probe=0")};
     const ecuio_signal_set_t* set = ecuio_session_signal_set(s.s);
     ASSERT_NE(set, nullptr);
     uint16_t rpm = 0;
@@ -254,9 +216,7 @@ TEST_F(Elm327SessionTest, AFocusLineCarriesItsMinimumAndComesOnlyOnAChange)
     ecuio_session_destroy(s.s);
     s.s = nullptr;
     EXPECT_EQ(ecuio_recorder_close(rec, "the test ended"), ECUIO_OK);
-    std::ifstream f(folder / "events.log", std::ios::binary);
-    std::stringstream ss;
-    ss << f.rdbuf();
+    std::stringstream ss(text_in(folder / "events.log"));
     std::vector<std::string> lines;
     std::string line;
     while (std::getline(ss, line)) {
@@ -282,9 +242,7 @@ TEST_F(Elm327SessionTest, ARecordingsReplyTimingNamesAModulePastTheFourth)
         fs::temp_directory_path() / temp_name("ecuio-elm327-six-modules");
     std::error_code ec;
     fs::remove_all(root, ec);
-    Session s;
-    ASSERT_EQ(s.create(uri(kSixModulesQuery)), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri(kSixModulesQuery)};
     ecuio_recorder_t* rec = nullptr;
     fs::path folder;
     ASSERT_NO_FATAL_FAILURE(record_into(s, root, &rec, &folder));
@@ -304,10 +262,7 @@ TEST_F(Elm327SessionTest, ARecordingsReplyTimingNamesAModulePastTheFourth)
     s.s = nullptr;
     EXPECT_EQ(ecuio_recorder_close(rec, "the test ended"), ECUIO_OK);
 
-    std::ifstream f(folder / "latency.csv", std::ios::binary);
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string latency = ss.str();
+    const std::string latency = text_in(folder / "latency.csv");
     EXPECT_NE(latency.find(",0x7E8,22 1E 1C,"), std::string::npos) << latency;
     EXPECT_NE(latency.find(",0x7EC,22 D8 04,"), std::string::npos) << latency;
     EXPECT_NE(latency.find(",0x7ED,22 D8 05,"), std::string::npos) << latency;
