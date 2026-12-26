@@ -316,6 +316,28 @@ TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
     }
 }
 
+TEST(SessionFlashMapTest, AReadVinRecoversItsOwnJournalOnTheMapItNames)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_NO_FATAL_FAILURE(identified(r.b, "ZZZFAKE11M0000001"));
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    r.b.node.s.flash.faults.silent = false;
+    r.b.node.s.flash.dead = false;
+    ASSERT_EQ(
+        restore(r.b, "", nullptr,
+                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(wrote(r.b), cut(file));
+}
+
 TEST(SessionFlashMapTest, ARecoveryThatCantFindItsJournalSaysWhySendingNothing)
 {
     static constexpr uint32_t kRecover =
