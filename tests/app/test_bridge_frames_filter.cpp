@@ -523,6 +523,20 @@ TEST(BridgeTest, AppendFramesSignalsTheViewOnceAndMatchesFrameByFrame)
         }
     }
 
+    FrameListModel hidden;
+    hidden.setFilter(QStringLiteral("100"), QString(), 0, 0);
+    int counts = 0;
+    QObject::connect(&hidden, &FrameListModel::countChanged,
+                     [&counts](int) { ++counts; });
+    hidden.appendFrames(3, [](size_t i, ecuio_frame_t* f) {
+        f->arbitration_id = 0x200;
+        f->timestamp_us = i;
+        return static_cast<uint16_t>(0);
+    });
+    EXPECT_EQ(hidden.count(), 0);
+    EXPECT_EQ(hidden.heldCount(), 3);
+    EXPECT_EQ(counts, 1) << "heldCount moved: the view hears it";
+
     FrameListModel full;
     full.appendFrames(FrameListModel::MaxFrames + 5, [](size_t i, ecuio_frame_t* f) {
         f->timestamp_us = i;

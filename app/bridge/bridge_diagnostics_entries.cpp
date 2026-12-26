@@ -17,8 +17,8 @@ QVariantMap SessionBridge::inspection() const
 {
     uint32_t year = 0;
     ecuio_vin_info_t v{};
-    const QByteArray vin = m_vin.toLatin1();
-    if (!m_vin.isEmpty() &&
+    const QByteArray vin = m_reportsVin.toLatin1();
+    if (!m_reportsVin.isEmpty() &&
         ecuio_vin_decode(vin.constData(), ecuio_latest_model_year(), &v) ==
             ECUIO_OK) {
         year = v.model_year;

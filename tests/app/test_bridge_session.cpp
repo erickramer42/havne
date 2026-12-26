@@ -157,9 +157,9 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "channel; profile user.sim-car-own");
 
         ecuio_session_info_t later{};
-        later.backend = 7;
+        later.backend = 99;
         EXPECT_EQ(SessionBridge::sessionInfoText(later).toStdString(),
-                  "Session: backend 7");
+                  "Session: backend 99");
         later.backend = ECUIO_BACKEND_J2534_INPROC;
         EXPECT_EQ(SessionBridge::sessionInfoText(later).toStdString(),
                   "Session: backend 2");

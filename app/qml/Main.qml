@@ -178,7 +178,8 @@ ApplicationWindow {
         reviewSha = sha
         reviewScreen = Object.assign(JSON.parse(JSON.stringify(screen)), {
             review: true,
-            reading: Bridge.consent.records.some(r => r.fingerprint === screen.fingerprint) })
+            reading: (screen.again ?? "") === ""
+                     && Bridge.consent.records.some(r => r.fingerprint === screen.fingerprint) })
     }
     function consentAnswer(allow) {
         if (Bridge.consent.waiting) {

@@ -23,6 +23,7 @@ struct ConsentCase {
     QTemporaryDir folder;
     QString profile;
     QString print;
+    QString sha;
     QStringList log;
 
     bool
@@ -56,6 +57,7 @@ struct ConsentCase {
         }
         profile = profiles.first();
         print = entry.value(QStringLiteral("fingerprint")).toString();
+        sha = entry.value(QStringLiteral("sha256")).toString();
         EXPECT_TRUE(entry.value(QStringLiteral("conversation")).toBool());
         EXPECT_EQ(entry.value(QStringLiteral("publisher")).toString(),
                   QStringLiteral("Made-up Tools"));

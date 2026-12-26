@@ -75,6 +75,7 @@ void SessionBridge::takeVin(const ecuio_channel_identity_t& s)
         return;
     }
     m_vin = vin;
+    m_reportsVin = vin;
     // What the VIN says of the car (ADR-0043)
     emit logMessage(
         QStringLiteral("VIN: ") +
@@ -159,7 +160,7 @@ void SessionBridge::rebuildDiagnostics()
                                              m_signalModel->unitSystem());
         entry[QStringLiteral("enhanced")] = moduleCodesEntry(
             m_codesShown[c], m_diagnosticsShown[c],
-            sessionWay(m_supportReports[c], sessionOffered(m_currentUri)),
+            sessionWay(m_supportReports[c], m_reportsSessionOffered),
             m_signalModel->unitSystem());
         m_diagnostics << entry;
     }

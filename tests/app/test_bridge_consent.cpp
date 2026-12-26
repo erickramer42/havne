@@ -345,8 +345,14 @@ TEST(BridgeTest, ADeclineIsRememberedForTheRun)
     {
         SessionBridge bridge;
         ASSERT_TRUE(k.setUp(bridge));
+        const auto review = [&]() { return bridge.consent()->screenFor(k.sha); };
+        ASSERT_FALSE(review().isEmpty());
+        EXPECT_FALSE(review().value(QStringLiteral("declined")).toBool());
         ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
         ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(review().value(QStringLiteral("declined")).toBool())
+            << "Review words the run's decline";
+        EXPECT_EQ(review().value(QStringLiteral("again")).toString(), QString());
         k.log.clear();
         bridge.connectSessionAsync(k.uri());
         ASSERT_TRUE(connects(bridge));

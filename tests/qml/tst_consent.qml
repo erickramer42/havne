@@ -138,8 +138,12 @@ TestCase {
         compare(find(d, "consentWithdrawLine").text, "You can withdraw this in Settings, under Plugins.")
         verify(find(d, "consentAllow").visible)
         const r = wide(screen({ review: true }))
-        verify(find(r, "consentDeclineLine").text.indexOf("nothing changes") >= 0)
+        compare(find(r, "consentDeclineLine").text,
+                "If you decline, nothing changes. Connecting with this plugin asks again.")
         verify(!find(r, "consentWithdrawLine").visible)
+        const once = wide(screen({ review: true, declined: true }))
+        verify(find(once, "consentDeclineLine").text.indexOf("until Havne restarts, connecting with it reads signals only and asks nothing") > 0,
+               "a decline at connect holds for the run")
         const t = wide(screen({ review: true, reading: true }))
         compare(find(t, "consentDecline").text, "Close")
         compare(find(t, "consentTitle").text, "You allowed this plugin to talk to your car")

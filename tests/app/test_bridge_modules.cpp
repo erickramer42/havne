@@ -120,4 +120,22 @@ TEST(BridgeTest, ModulesTagFilterAndChoicesFollowTheSetsModules)
         EXPECT_FALSE(live.filter()->active());
         EXPECT_EQ(live.rowCount(), 1) << "Live shows the new set's row";
     }
+    {
+        const File two = load(kTwoModules);
+        std::string transmission = kTwoModules;
+        transmission.replace(transmission.find("\"Body\""), 6,
+                             "\"Transmission\"");
+        const File other = load(transmission);
+        SignalListModel m;
+        m.setSignalSet(ecuio_signal_file_set(two.get()), two.get());
+        LiveSignalModel live(&m);
+        live.filter()->toggleModule(1);
+        m.setSignalSet(ecuio_signal_file_set(other.get()), other.get());
+        EXPECT_FALSE(live.filter()->active())
+            << "channel 1 is another module now: the Body tick goes";
+        live.filter()->toggleModule(1);
+        m.setSignalSet(ecuio_signal_file_set(other.get()), other.get());
+        EXPECT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}))
+            << "the same module again keeps its tick";
+    }
 }

@@ -3,3 +3,9 @@
 - Undo of the first edit on a dashboard whose stored layout doesn't read whole puts that text back, its unread part too, not the built-in layout; Reset's undo does the same.
 - Replay from Recordings lands on Live for a recording with its own signal file too.
 - Settings no longer shows "Allowed" for a plugin whose consent the next connect asks again: it says why, in core's words. A Withdraw while that plugin's session talks says the session keeps talking until it ends and the next connect asks again.
+- Diagnostics shows the module's own codes Read sent on a session that asks no standard ones (`?diagnose=0`, `?poll=`), with its Clear button; the card says the standard codes weren't read.
+- The inspection verdict kept after a disconnect keeps its car's model year and its `?session=03` hint.
+- Live's module filter drops a tick when the next signal set's channel at that index is another module.
+- The recording viewer's Frames table says the filter hides the part's frames, not "No frame in view", when it hides all of them.
+- A tapped cursor after a gap in a signal lands on the first sample after the gap when it is the nearer.
+- Settings' consent review says a plugin declined at a connect reads signals only until Havne restarts, and opens with Allow for a record the next connect asks again.

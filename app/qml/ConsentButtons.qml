@@ -31,8 +31,10 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "consentDeclineLine"
         visible: !root.reading
-        text: root.review ? qsTr("If you decline, nothing changes. Connecting with this plugin asks again.")
-                          : qsTr("If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
+        text: !root.review ? qsTr("If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
+              : root.ask.declined === true
+              ? qsTr("If you decline, nothing changes. You declined this plugin at a connect: until Havne restarts, connecting with it reads signals only and asks nothing.")
+              : qsTr("If you decline, nothing changes. Connecting with this plugin asks again.")
         color: Theme.text
         wrapMode: Text.Wrap
         Layout.fillWidth: true

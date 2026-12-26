@@ -172,9 +172,7 @@ void FrameListModel::appendFrames(
     } else {
         m_count += static_cast<int>(n);
     }
-    if (count() != before) {
-        emit countChanged(count());
-    }
+    emit countChanged(count());
 }
 
 void FrameListModel::appendFrame(const ecuio_frame_t& frame, uint16_t len)

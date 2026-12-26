@@ -590,9 +590,17 @@ QVariantMap ConsentFlow::screenFor(const QString& sha)
         QString found;
         const ecuio_plugin_t* plugin =
             m_store->pluginOfProfile(profiles.first(), &found);
-        return plugin != nullptr && e.value(QStringLiteral("conversation")).toBool()
-                   ? readScreen(plugin)
-                   : QVariantMap{};
+        if (plugin == nullptr ||
+            !e.value(QStringLiteral("conversation")).toBool()) {
+            return {};
+        }
+        QVariantMap screen = readScreen(plugin);
+        screen[QStringLiteral("declined")] =
+            m_declined.contains(printOf(plugin));
+        screen[QStringLiteral("again")] = againWords(
+            e.value(QStringLiteral("fingerprint")).toString(),
+            e.value(QStringLiteral("consentSet")).toInt());
+        return screen;
     }
     return {};
 }

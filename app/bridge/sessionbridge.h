@@ -551,6 +551,7 @@ public:
     Q_INVOKABLE void identifyForTesting(const QString& vin)
     {
         m_vin = vin;
+        m_reportsVin = vin;
         emit vehicleIdentified();
     }
 
