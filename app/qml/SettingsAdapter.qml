@@ -94,7 +94,7 @@ ColumnLayout {
         clip: true
         spacing: 2
         boundsBehavior: Flickable.StopAtBounds
-        model: root.host.devices
+        model: root.host.deviceRows
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -161,6 +161,19 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    ThemedButton {
+        objectName: "deviceOtherDevices"
+        visible: root.host.deviceRowsFolded.length > 0
+        flat: true
+        Layout.fillWidth: true
+        enabled: !root.host.devicesOtherHeld
+        text: (root.host.devicesOtherShown && !root.host.devicesOtherHeld ? qsTr("Hide other devices (%1)")
+                                                                          : qsTr("Other devices (%1)"))
+              .arg(root.host.deviceRowsFolded.length)
+        Accessible.name: text
+        onClicked: root.host.devicesOtherOpen = !root.host.devicesOtherShown
     }
 
     ColumnLayout {

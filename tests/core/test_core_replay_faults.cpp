@@ -2,8 +2,6 @@
 #include "core_test_support.h"
 #include "../test_paths.h"
 
-#include <future>
-
 using namespace core_test;
 
 namespace {
@@ -32,25 +30,6 @@ TEST(CoreTest, ReplayFaultsStallThePace)
     ecuio_session_destroy(session);
 }
 
-TEST(CoreTest, ReplayLoopDroppingEveryFrameStillCloses)
-{
-    TempRecording rec(paced_rows(3, 10000));
-    ReplayCapture capture;
-    ecuio_session_t* session =
-        start_replay(rec.uri("?loop=1&faults=drop:100"), &capture);
-    ASSERT_NE(session, nullptr);
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    auto closed = std::async(std::launch::async,
-                             [session] { ecuio_session_close(session); });
-    ASSERT_EQ(closed.wait_for(std::chrono::seconds(5)),
-              std::future_status::ready);
-    EXPECT_EQ(capture.count(), 0u);
-    ecuio_replay_faults_t counts{};
-    ASSERT_EQ(ecuio_session_get_replay_faults(session, &counts), ECUIO_OK);
-    EXPECT_LT(counts.dropped, 40u) << "dropped frames keep their pace";
-    ecuio_session_destroy(session);
-}
-
 TEST(CoreTest, ReplayRefusesATimeRunningPastTenYears)
 {
     TempRecording rec(std::string(kFramesHeader) +
@@ -62,6 +41,38 @@ TEST(CoreTest, ReplayRefusesATimeRunningPastTenYears)
     EXPECT_EQ(session, nullptr);
     EXPECT_NE(std::strstr(ecuio_last_error_detail(), "line 3"), nullptr)
         << ecuio_last_error_detail();
+}
+
+TEST(CoreTest, ReplayLoopDroppingEveryRowStillCloses)
+{
+    for (const char* q :
+         {"?loop=1&faults=drop:100", "?loop=1&faults=overflow:100"}) {
+        SCOPED_TRACE(q);
+        TempRecording rec(paced_rows(3, 10000));
+        ReplayCapture capture;
+        ecuio_session_t* session = start_replay(rec.uri(q), &capture);
+        ASSERT_NE(session, nullptr);
+        ecuio_replay_faults_t counts{};
+        EXPECT_TRUE(wait_for(
+            [&] {
+                return ecuio_session_get_replay_faults(session, &counts) ==
+                           ECUIO_OK &&
+                       counts.frames > 3;
+            },
+            5000))
+            << "a second pass began";
+        const auto t0 = std::chrono::steady_clock::now();
+        ecuio_session_close(session);
+        const auto spent =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0)
+                .count();
+        EXPECT_LT(spent, 1000) << "close stops a worker that sends nothing";
+        EXPECT_EQ(capture.count(), 0u);
+        ASSERT_EQ(ecuio_session_get_replay_faults(session, &counts), ECUIO_OK);
+        EXPECT_LT(counts.frames, 40u) << "dropped rows keep their pace";
+        ecuio_session_destroy(session);
+    }
 }
 
 TEST(CoreTest, ReplayJudgesItsPathAndQuery)

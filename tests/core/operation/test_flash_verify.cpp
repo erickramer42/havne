@@ -164,6 +164,8 @@ TEST(FlashVerifyTest, TheFirstDifferingByteEndsTheRunAtItsAddress)
         w.read_all();
         EXPECT_EQ(w.r.result, flash_end::written);
         EXPECT_TRUE(w.r.verified);
+        EXPECT_STREQ(ecuio_operation::flash_checked_words(w.r),
+                     " and checked");
     }
 }
 
@@ -176,6 +178,8 @@ TEST(FlashVerifyTest, OnlyEverySectorReadBackEqualVerifies)
     EXPECT_EQ(resumed.r.result, flash_end::written);
     EXPECT_FALSE(resumed.r.verified)
         << "a sector an earlier run wrote wasn't read again";
+    EXPECT_STREQ(ecuio_operation::flash_checked_words(resumed.r),
+                 ", partly read back");
     plan mixed = flash_plan();
     mixed.steps[0].bytes = kSector;
     mixed.steps[0].blob.resize(kSector);
@@ -189,6 +193,8 @@ TEST(FlashVerifyTest, OnlyEverySectorReadBackEqualVerifies)
     w.read_all();
     EXPECT_EQ(w.r.result, flash_end::written);
     EXPECT_FALSE(w.r.verified) << "the packed sector wasn't compared";
+    EXPECT_STREQ(ecuio_operation::flash_checked_words(w.r),
+                 ", partly read back");
 }
 
 TEST(FlashVerifyTest, AnUnreadBlockEndsTheRunUnverified)
@@ -260,6 +266,8 @@ TEST(FlashVerifyTest, OnlyADumpInTheFlashsSessionAndLevelReadsBack)
         w.write_and_check();
         EXPECT_EQ(w.r.result, flash_end::written);
         EXPECT_FALSE(w.r.verified) << "the check alone, said so";
+        EXPECT_STREQ(ecuio_operation::flash_checked_words(w.r),
+                     ", not read back");
     }
     plan packed = flash_plan();
     packed.steps[0].dfi = 0x11;

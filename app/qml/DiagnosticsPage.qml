@@ -32,7 +32,7 @@ Page {
     readonly property bool clearing: ecus.some(e => e.clearing || e.enhanced.clearing)
     readonly property bool canClear: Bridge.connected &&
         Bridge.clearTargets.length > 0 && !clearing &&
-        Bridge.clearMoving.length === 0
+        Bridge.clearMoving.length === 0 && !Bridge.operation.running
     function canClearModule(e) {
         return Bridge.connected && e.enhanced.clearable && !clearing &&
                Bridge.clearMoving.length === 0 && !Bridge.operation.running
@@ -227,8 +227,8 @@ Page {
     function operationOpen(plan, kind) {
         operating = { plan: plan, kind: kind,
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))),
-                      fileLines: kind !== "flash" ? []
-                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, "flash_file"))) }
+                      fileLines: kind !== "flash" && kind !== "restore" ? []
+                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind === "flash" ? "flash_file" : "restore_file"))) }
         operationNote = ""
         operationDone = false
         savedCopy = ""
@@ -389,7 +389,7 @@ Page {
         if (clearing)
             return qsTr("Clearing: reading the engine and vehicle speeds, then clearing")
         if (clearFailed)
-            return qsTr("Nothing was cleared: the report couldn't be saved first (the Activity page says why)")
+            return qsTr("Nothing was cleared: the report wasn't saved or the clear wasn't sent (the Activity page says why)")
         if (moduleNotSent !== "")
             return qsTr("Nothing was sent to ECU %1 (the Activity page says why)").arg(moduleNotSent)
         if (savedTo !== "")

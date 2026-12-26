@@ -9,10 +9,12 @@
 #include <QSortFilterProxyModel>
 #include <QVariantList>
 #include <QHash>
+#include <QSet>
 #include <QByteArray>
 #include <QStringList>
 #include <QtGlobal>
 
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -146,6 +148,8 @@ public:
         ModuleRole,    // ecuio_signal_set_def_module's index, -1 for none
         ModuleNameRole,
         TagRole, // what tells apart the rows of one name, "" for a name one row has
+        UnitFlippedRole,
+        SignalLabelRole,
         UnaskedWhyRole // "pick" (unasked), "room" (wanted, its module has no room) or ""
     };
 
@@ -232,6 +236,7 @@ public:
     // (ecuio_session_get_unasked_signals): those rows say "not asked".
     // Each call judges every row afresh; a new set leaves none unasked.
     void applyUnasked(const std::vector<uint16_t>& ids);
+    void refreshLabels(const std::function<QString(uint16_t)>& labelOf);
     // The modules whose report says ECUIO_SUPPORT_NO_ROOM
     void applyNoRoom(const std::vector<int>& modules);
     int noRoomCount() const { return m_noRoomCount; }
@@ -246,6 +251,9 @@ public:
     // once and nothing recorded changes. ECUIO_UNITS_METRIC or _IMPERIAL.
     uint32_t unitSystem() const { return m_units; }
     void setUnitSystem(uint32_t units);
+    Q_INVOKABLE void toggleUnitFlip(int row);
+    Q_INVOKABLE QStringList flippedKeys() const;
+    Q_INVOKABLE void setFlippedKeys(const QStringList& keys);
 
     // How many rows a ranked set plots by default (ADR-0039):
     // the shown numeric rows with the lowest plot_rank. A set that ranks
@@ -317,6 +325,7 @@ signals:
     // A tick or untick, or a vehicle's choices set: the default pick
     // follows them
     void ticksChanged();
+    void flippedKeysChanged();
 
 private:
     struct Sample {
@@ -355,6 +364,7 @@ private:
         int module = -1;
         QString moduleName;
         QString tag;
+        QString signalLabel;
         // The user's tick or untick; Default follows plotDefault
         PlotChoice choice = PlotChoice::Default;
         bool plotDefault = false; // judgePlotted's default for the row
@@ -420,6 +430,9 @@ private:
     QStringList m_carriedPlotted;
     QStringList m_carriedUnplotted;
     uint32_t m_units = ECUIO_UNITS_METRIC;
+    QSet<QString> m_flipped;
+    uint32_t unitsOf(const Entry& e) const;
+    void notifyUnitsChanged(int first, int last);
     HostElapsedTimer m_clock;   // fallback stamps; restarted in setSignalSet
 };
 

@@ -1194,6 +1194,7 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
 #define ECUIO_EXPORT_FOLDER 1u /* a scrubbed copy of the folder */
 #define ECUIO_EXPORT_CSV    2u /* the values over a range, a row each */
 #define ECUIO_EXPORT_PCAPNG 3u /* the frames for Wireshark (section 3) */
+#define ECUIO_EXPORT_ASC    4u
 
 /* ecuio_export_options_t.flags */
 #define ECUIO_EXPORT_RAW 0x1u /* the recording as it is, not scrubbed: an

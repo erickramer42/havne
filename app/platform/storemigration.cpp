@@ -5,7 +5,6 @@
 
 #include <QCryptographicHash>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -880,12 +879,9 @@ StoreMigration::Report StoreMigration::run(QSettings& prefs, PluginStore& store)
     if (store.migrated()) {
         return report;
     }
-    QElapsedTimer clock;
-    clock.start();
     report.ran = true;
     const auto ended = [&](bool stopped) {
         report.stopped = stopped;
-        report.elapsedMs = clock.elapsed();
         return report;
     };
 

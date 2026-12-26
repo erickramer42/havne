@@ -369,6 +369,7 @@ struct ecuio_engine_channel {
     bool unpacked = false;      /* packing ended until a rescan */
     bool run_left = false;
     bool keyed_off = false;
+    bool unpaired = false;
     /* A focus's minimum time between sweeps (ecuio_engine_count_sweep):
      * the rows asked since this sweep started, those of them dropped
      * since, when it started, and the time before which the next one

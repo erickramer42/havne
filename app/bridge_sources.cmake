@@ -41,6 +41,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/bridge/sessionbridge.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/sessionbridge.h
     ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel_chart.cpp
     ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/signals/signalmodules.cpp
     ${CMAKE_CURRENT_LIST_DIR}/signals/signalmodules.h

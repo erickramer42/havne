@@ -114,6 +114,8 @@ CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
         const ecuio_operation_state_t v = b.until_ended();
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_EQ(v.checks & kSpeeds, 0u);
+        EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED, 0u)
+            << "told, not blocked";
         const std::vector<Bytes> sent = run_sent(b, from);
         ASSERT_GT(sent.size(), 4u);
         EXPECT_EQ(sent[0], kRpm);
@@ -121,6 +123,39 @@ CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
         EXPECT_EQ(sent[2], session_operation::kCodesRead);
         EXPECT_EQ(sent[3], (Bytes{0x27, 0x01}));
     }
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended().checks & ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED,
+              0u)
+        << "an engine read at 0 rpm is confirmed";
+}
+
+CASE_ROW(checks_judge, an_unpaired_module_gets_no_run_and_no_unlock, b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    const uint32_t tx = b.s->module_tx[0];
+    uint32_t& plan_tx = const_cast<ecuio_conversation_part&>(*b.s->conversation)
+                            .operations[0]
+                            .tx_id;
+    ASSERT_EQ(plan_tx, tx);
+    for (const uint32_t other : {0x7DFu, 0x18DBE0F1u, 0x7E1u, 0x7FEu, 0x7FFu}) {
+        b.s->module_tx[0] = other;
+        plan_tx = other;
+        const size_t from = b.sent.size();
+        EXPECT_EQ(b.begin(), ECUIO_ERR_INVALID_ARGUMENT) << other;
+        EXPECT_NE(std::string(ecuio_last_error_detail()).find("one module's"),
+                  std::string::npos)
+            << ecuio_last_error_detail();
+        uint32_t wait_ms = 0;
+        EXPECT_EQ(ecuio_session_security_unlock(b.s, 0, 0x01, 0, &wait_ms),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << other;
+        b.passes(8);
+        EXPECT_EQ(b.count(0x01, from) + b.count(0x27, from), 0u);
+    }
+    b.s->module_tx[0] = tx;
+    plan_tx = tx;
 }
 
 CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)

@@ -1,0 +1,3 @@
+### Added
+
+- Live shows one signal in the other unit system: right-click a value, or long-press it, to flip that signal between metric and imperial (a km/h row to mph, a degC row to degF). The choice is kept per signal key across sessions; recordings keep the decoded value.

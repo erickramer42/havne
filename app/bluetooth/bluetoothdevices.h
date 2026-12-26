@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <map>
@@ -79,6 +80,7 @@ public:
     Q_INVOKABLE void openSettings();
     // Looks for BLE adapters for a few seconds; they join the list
     Q_INVOKABLE void scan();
+    Q_INVOKABLE QVariantMap comPortNames() const;
 
     // The stream an elm327:// URI names, "bt:<address>" or
     // "ble:<address>", or "" for any other URI

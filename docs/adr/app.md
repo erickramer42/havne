@@ -276,3 +276,13 @@ rotating module slots, and merging by name (names repeat across modules) were re
 **Decision:** The pages have one list and one rule for the form that shows it. A window under 480 dp of usable height (`Main.isShort`) gets a drawer opened from a menu button in the header, with no bar at the bottom; else a narrow window (`Main.isCompact`) gets a bottom bar of five tabs, each an icon over its label; else an icon rail 56 px wide, with a tooltip for each name and a toggle at its foot that widens it to 184 px (remembered). Every target is at least 48 dp on a phone. Back and Escape close an open drawer first.
 
 **Why:** Height is what the bars take; a rule on it gives the landscape phone its height back without a platform test, and a desktop window made short gets the same drawer. The tab bar stays for an upright phone, where a thumb reaches the bottom edge.
+
+## ADR-0097: Connecting without hunting: grouped adapters and a reconnect on open
+
+**Status:** Accepted.
+
+**Context:** Dash's and Settings' lists showed every paired Bluetooth device, so finding the adapter meant reading past headsets and watches, and a Windows Bluetooth port read as a bare "COM5". Each open of Havne needed the same taps again.
+
+**Decision:** The connect lists group and never hide: every row stays selectable. With a recent address, Recent comes first and the rest folds into "Other devices". With none, the likely adapters come first (a Bluetooth device with the serial profile 0x1101 where the platform lists profiles, or a known adapter name; every wired adapter), and every other device folds. A device class no adapter has (audio, wearable, health) folds either way. Signal strength orders only BLE scan results, and only among themselves. Windows names a Bluetooth COM port by its paired device ("COM5, OBDLink MX+"), read from the registry's serial-profile entries; the address stays `elm327://COM5`. A setting "Connect to the last adapter when Havne opens" is off by default and offered once, inline on Dash, after the first good connect to a real adapter (`j2534://` or `elm327://`), answered either way. When on, the app tries once at start: the picked vehicle's address, else the latest recent live one; never `mock://` or `replay://`; no retry loop. The attempt is core's own; the app gives the try 15 s to count, and a result inside it, with Dash showing on a phone, enters the drive view. A later result connects as any connect does.
+
+**Why:** A fold keeps a mispredicted row one tap away where a filter would hide the adapter the user owns. This is the first thing Havne does unasked, so it is opt-in, bounded to one try and to a real adapter. A new connect timeout would reach into core; the app bounds only what it does with the result.
