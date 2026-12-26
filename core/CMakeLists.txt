@@ -56,6 +56,7 @@ add_library(ecuio-core STATIC
     src/recording/recorder_writer.cpp
     src/recording/recording_check.cpp
     src/recording/recording_reader.cpp
+    src/recording/recording_evaluate.cpp
     src/recording/recording_reader_events.cpp
     src/recording/recording_reader_source.cpp
     src/recording/recording_reader_rows.cpp

@@ -211,6 +211,10 @@ ecuio_status_t ecuio_recording_open_frames_with(
         r->info.flags |= ECUIO_RECORDING_INFO_FRAMES;
         r->source_path = folder + "/" ECUIO_REC_FRAMES;
         r->take_set(*signal_set, set_keys);
+        for (uint32_t i = 0; file != nullptr && i < signal_set->count; ++i) {
+            r->signals[i].description =
+                ecuio_signal_file_description(file, &signal_set->defs[i]);
+        }
         bool canceled = false;
         r->open_progress = progress;
         r->open_user = user_data;
@@ -292,7 +296,19 @@ ecuio_status_t ecuio_recording_get_signal(const ecuio_recording_t* r,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     *out = r->signals[index].pub;
+    if (!r->signals[index].description.empty()) {
+        out->flags |= ECUIO_RECORDING_SIGNAL_DESCRIBED;
+    }
     return ECUIO_OK;
+}
+
+const char* ecuio_recording_signal_description(const ecuio_recording_t* r,
+                                               uint32_t index)
+{
+    if (r == nullptr || index >= r->signals.size()) {
+        return "";
+    }
+    return r->signals[index].description.c_str();
 }
 
 ecuio_status_t ecuio_recording_get_marker(const ecuio_recording_t* r,

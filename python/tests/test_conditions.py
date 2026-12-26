@@ -109,6 +109,44 @@ def test_a_replay_fires_its_conditions_as_havne_cli_says():
     assert [(c["key"], c["available"], c["why"]) for c in listed["conditions"]] == [
         (b.key, b.available, b.why) for b in before]
 
+def test_a_set_judged_over_a_recording_gives_the_replays_events(tmp_path):
+    judged = havne.ConditionSet(path=REPLAY_SET)
+    got = judged.evaluate_recording(REPLAY, "obd2")
+    assert got and all(e.generation == 0 and e.key != "link" for e in got)
+    assert sum(1 for e in got if e.fired and e.key == "running") > 0
+    with havne.Session(replay_uri("?profile=obd2&speed=max")) as s:
+        events = s.conditions(capacity=havne.c.ECUIO_QUEUE_MAX_CONDITIONS)
+        s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
+        s.start()
+        replayed = [tuple(e)[1:7] for e in events]
+    assert replayed == [tuple(e)[1:7] for e in got]
+
+    out = subprocess.run([havne_cli(), "info", REPLAY, "--conditions", REPLAY_SET,
+                          "--profile", "obd2"],
+                         capture_output=True, check=True, timeout=120).stdout
+    lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
+    said = [(r["t_us"], r["key"], r["state"], r["fired"], r["stale"], r["value"], r["term"])
+            for r in lines if r["type"] == "evaluated"]
+    assert said == [tuple(e)[:7] for e in got]
+    total = next(r for r in lines if r["type"] == "evaluation")
+    assert (total["status"], total["events"], total["fired"]) == (
+        "success", len(got), sum(1 for e in got if e.fired))
+    assert total["rows"] > 0 and total["decoded"] == "obd2"
+    bare = subprocess.run([havne_cli(), "info", REPLAY, "--conditions", REPLAY_SET],
+                          capture_output=True, check=True, timeout=120).stdout
+    unread = next(json.loads(line) for line in bare.decode("utf-8").splitlines()
+                  if '"evaluation"' in line)
+    assert (unread["decoded"], unread["events"]) == (None, 0), "its events.log names no profile"
+    assert "--profile" in unread["why"]
+
+    with pytest.raises(havne.Error):
+        judged.evaluate_recording(str(tmp_path / "none"), "obd2")
+    with pytest.raises(ValueError):
+        judged.evaluate_recording(REPLAY, None)
+    judged.close()
+    with pytest.raises(ValueError):
+        judged.evaluate_recording(REPLAY, "obd2")
+
 def test_each_attach_is_a_generation_with_its_own_keys():
     with havne.Session("mock://conditions") as s:
         assert s.condition_states() == []

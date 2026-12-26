@@ -252,6 +252,7 @@ ECUIO_DECODE_ERR_UNSUPPORTED = 4
 ECUIO_DECODE_OK = 0
 ECUIO_DECODE_TEXT_MAX = 0x3000
 ECUIO_DEF_FLAG_COMPUTED = 1
+ECUIO_DEF_FLAG_DESCRIBED = 2
 ECUIO_DIAG_ANSWERED = 1
 ECUIO_DIAG_ASKED = 32
 ECUIO_DIAG_CLEARING = 64
@@ -696,6 +697,7 @@ ECUIO_RECORDING_ROLE_VEHICLE_SPEED = 2
 ECUIO_RECORDING_SIGNALS_MATCH = 4
 ECUIO_RECORDING_SIGNALS_NAMED = 1
 ECUIO_RECORDING_SIGNALS_PRESENT = 2
+ECUIO_RECORDING_SIGNAL_DESCRIBED = 4
 ECUIO_RECORDING_SIGNAL_ENUM = 2
 ECUIO_RECORDING_SIGNAL_TEXT = 1
 ECUIO_RECORDING_STEP_BACKWARD = 2
@@ -761,6 +763,7 @@ ECUIO_SESSION_STATE_NOT_ASKED = 0
 ECUIO_SESSION_STATE_REFUSED = 3
 ECUIO_SESSION_STATE_UNANSWERED = 4
 ECUIO_SET_MAX_TABLE = 0x10000
+ECUIO_SIGNAL_DESCRIPTION_MAX = 240
 ECUIO_SIGNAL_FILE_FORMAT = 3
 ECUIO_SIGNAL_FILE_FORMAT_OLDEST = 1
 ECUIO_SIGNAL_FILE_LOAD_SET = 1
@@ -1270,6 +1273,9 @@ class ecuio_recording_condition_event_t(Structure):
 class ecuio_recording_conditions_t(Structure):
     pass
 
+class ecuio_recording_evaluation_t(Structure):
+    pass
+
 class ecuio_recording_find_t(Structure):
     pass
 
@@ -1405,6 +1411,7 @@ ecuio_frame_row_callback_t = CFUNCTYPE(c_int, c_void_p, POINTER(ecuio_frame_t), 
 ecuio_obdb_note_fn = CFUNCTYPE(c_int, POINTER(ecuio_obdb_note_t), c_void_p)
 ecuio_open_progress_t = CFUNCTYPE(c_int, c_uint64, c_uint64, c_void_p)
 ecuio_plugin_read_t = CFUNCTYPE(c_int, c_void_p, c_char_p, POINTER(c_char_p), POINTER(c_size_t))
+ecuio_recording_evaluate_callback_t = CFUNCTYPE(c_int, c_void_p, POINTER(ecuio_condition_event_t))
 ecuio_scrub_frame_callback_t = CFUNCTYPE(c_int, c_void_p, c_size_t, POINTER(ecuio_frame_t))
 ecuio_sim_log_callback_t = CFUNCTYPE(None, POINTER(ecuio_sim_log_event_t), POINTER(c_uint8), c_void_p)
 ecuio_values_callback_t = CFUNCTYPE(None, POINTER(ecuio_value_batch_t), c_void_p)
@@ -2393,6 +2400,14 @@ ecuio_recording_conditions_t._fields_ = [
     ('events_lost', c_uint64),
     ('reserved', (c_uint64 * 4)),
 ]
+ecuio_recording_evaluation_t._fields_ = [
+    ('rows', c_uint64),
+    ('events', c_uint64),
+    ('fired', c_uint64),
+    ('torn_rows', c_uint32),
+    ('reserved0', c_uint32),
+    ('reserved', (c_uint64 * 4)),
+]
 ecuio_recording_find_t._fields_ = [
     ('kind', c_uint32),
     ('signal', c_uint32),
@@ -2965,6 +2980,7 @@ FUNCTIONS = {
     'ecuio_recording_check': (c_int, [c_char_p, POINTER(ecuio_check_options_t), ecuio_open_progress_t, ecuio_check_finding_callback_t, c_void_p, POINTER(ecuio_check_summary_t)]),  # recording.h
     'ecuio_recording_close': (None, [POINTER(ecuio_recording_t)]),  # recording.h
     'ecuio_recording_enum_label': (c_char_p, [POINTER(ecuio_recording_t), c_uint32, c_uint32]),  # recording.h
+    'ecuio_recording_evaluate': (c_int, [c_char_p, POINTER(ecuio_condition_set_t), POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), ecuio_recording_evaluate_callback_t, c_void_p, POINTER(ecuio_recording_evaluation_t)]),  # conditions.h
     'ecuio_recording_find': (c_int, [POINTER(ecuio_recording_t), POINTER(ecuio_recording_find_t), c_uint64, POINTER(c_uint64)]),  # recording.h
     'ecuio_recording_find_signal': (c_int, [POINTER(ecuio_recording_t), c_char_p, POINTER(c_uint32)]),  # recording.h
     'ecuio_recording_find_with': (c_int, [POINTER(ecuio_recording_t), POINTER(ecuio_recording_find_t), c_uint64, ecuio_cancel_t, c_void_p, POINTER(c_uint64)]),  # recording.h
@@ -2981,6 +2997,7 @@ FUNCTIONS = {
     'ecuio_recording_query': (c_int, [POINTER(ecuio_recording_t), POINTER(c_uint32), c_uint32, c_uint64, c_uint64, POINTER(ecuio_recording_column_t), c_uint32]),  # recording.h
     'ecuio_recording_read_frames': (c_int, [c_char_p, c_uint64, c_uint64, ecuio_frame_row_callback_t, c_void_p, POINTER(ecuio_frames_read_t)]),  # recording.h
     'ecuio_recording_role_signal': (c_int, [POINTER(ecuio_recording_t), c_uint32, POINTER(c_uint32)]),  # recording.h
+    'ecuio_recording_signal_description': (c_char_p, [POINTER(ecuio_recording_t), c_uint32]),  # recording.h
     'ecuio_recording_stats': (c_int, [POINTER(ecuio_recording_t), POINTER(c_uint32), c_uint32, c_uint64, c_uint64, POINTER(ecuio_recording_stats_t)]),  # recording.h
     'ecuio_recording_step': (c_int, [POINTER(ecuio_recording_t), c_uint32, c_uint64, c_uint32, POINTER(c_uint64)]),  # recording.h
     'ecuio_recording_stretches': (c_int, [POINTER(ecuio_recording_t), POINTER(ecuio_stretch_rules_t), c_uint64, c_uint64, POINTER(ecuio_recording_stretch_t), c_uint32, POINTER(c_uint32)]),  # recording.h
@@ -3058,6 +3075,7 @@ FUNCTIONS = {
     'ecuio_signal_address_key': (c_int, [POINTER(ecuio_signal_def_t), POINTER(ecuio_signal_key_t)]),  # signals.h
     'ecuio_signal_file_check_expr': (c_int, [POINTER(ecuio_signal_file_t), c_char_p, c_char_p, c_size_t, POINTER(ecuio_expr_check_t)]),  # signals.h
     'ecuio_signal_file_def_part': (c_uint32, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
+    'ecuio_signal_file_description': (c_char_p, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_file_evaluate': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_computed_t), POINTER(ecuio_eval_input_t), c_uint32, POINTER(ecuio_eval_result_t)]),  # signals.h
     'ecuio_signal_file_expr': (c_char_p, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_file_expr_leaves': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_computed_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # signals.h

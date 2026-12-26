@@ -295,7 +295,8 @@ TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
             std::string(R"({"havne_signals":1,"name":")") + name +
             R"(","source":{"name":"t"},)"
             R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-            R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
+            R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"D100"},"field":{"byte":0},)"
+            R"("description":"The gear the box is in"},)"
             R"({"key":"twice","name":"Twice","kind":"computed","expr":"gear * 2"}]})";
         ecuio_signal_file_t* file = nullptr;
         EXPECT_EQ(ecuio_signal_file_load(json.data(), json.size(), &file),
@@ -327,10 +328,20 @@ TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
             ecuio_recording_signal_t s{};
             EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
             keys.emplace_back(s.key);
+            const bool told = given != nullptr && k == 0;
+            EXPECT_EQ(s.flags & ECUIO_RECORDING_SIGNAL_DESCRIBED,
+                      told ? ECUIO_RECORDING_SIGNAL_DESCRIBED : 0u)
+                << k;
+            EXPECT_STREQ(ecuio_recording_signal_description(r, k),
+                         told ? "The gear the box is in" : "")
+                << k;
             uint32_t found = 77;
             EXPECT_EQ(ecuio_recording_find_signal(r, s.key, &found), ECUIO_OK);
             EXPECT_EQ(found, k);
         }
+        EXPECT_STREQ(ecuio_recording_signal_description(r, info.signal_count),
+                     "")
+            << "past the signals";
         ecuio_recording_close(r);
         return keys;
     };

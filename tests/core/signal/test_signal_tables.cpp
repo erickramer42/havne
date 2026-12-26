@@ -183,7 +183,9 @@ TEST(SignalTablesTest, AComputedDefReadsNoFrame)
             "byte_order");
 
     ecuio_signal_def_t d = computed_def(1, 0);
-    d.flags |= 0x2u;
+    d.flags |= ECUIO_DEF_FLAG_DESCRIBED;
+    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
+    d.flags |= 0x4u;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_RESERVED);
 
     const uint8_t payload[8] = {};

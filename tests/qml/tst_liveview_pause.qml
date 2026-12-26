@@ -263,7 +263,7 @@ LiveViewKit {
         havne_signals: 3, name: "Two", source: { name: "t" },
         ecus: [{ id: "pcm", rx: "7E8", name: "Engine" }, { id: "bcm", rx: "7EA", name: "Body" }],
         signals: [sig("ev", "Battery voltage", "pcm", "D100"), sig("bv", "Battery voltage", "bcm", "D100"),
-                  sig("fuel", "Fuel level", "bcm", "D101"),
+                  Object.assign(sig("fuel", "Fuel level", "bcm", "D101"), { description: "The tank's level" }),
                   { key: "sum", name: "Sum", kind: "computed", expr: "ev + bv" },
                   { key: "twice", name: "Twice", kind: "computed", expr: "ev * 2" }]
     })
@@ -332,6 +332,9 @@ LiveViewKit {
         const fuel = rowNamed(list, "Fuel level")
         verify(!findChild(fuel, "tagLabel").visible, "a name one row has")
         verify(fuel.Accessible.name.startsWith("Fuel level: "))
+        compare(findChild(fuel, "aboutTip").text, "The tank's level")
+        compare(fuel.Accessible.description, "The tank's level")
+        compare(findChild(engine, "aboutTip").text, "", "a signal with no description")
         const bar = findChild(page, "liveFilter")
         compare(bar.modules.map(m => m.name), ["Engine", "Body"])
         bar.options.open()

@@ -507,7 +507,8 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
     if (signal->reserved0 != 0 ||
         !all_zero(signal->mux_reserved, sizeof signal->mux_reserved) ||
         !all_zero(signal->display_reserved, sizeof signal->display_reserved) ||
-        (signal->flags & ~ECUIO_DEF_FLAG_COMPUTED) != 0 ||
+        (signal->flags &
+         ~(ECUIO_DEF_FLAG_COMPUTED | ECUIO_DEF_FLAG_DESCRIBED)) != 0 ||
         signal->quantity_reserved != 0 ||
         (!tabled && (signal->table_first != 0 || signal->table_count != 0)) ||
         !all_zero(signal->reserved, sizeof signal->reserved)) {

@@ -523,6 +523,13 @@
       "patternProperties": { "^x-": { "$ref": "#/$defs/tool" } },
       "additionalProperties": false
     },
+    "signalDescription": {
+      "title": "Description",
+      "description": "A sentence for a person about the signal, beside its 31-byte name: 1 to 240 bytes, shown by `signals check`, `plugins check` and the app's tooltip. Needs Havne 0.9.3 or later.",
+      "$ref": "#/$defs/plainText",
+      "minLength": 1,
+      "maxLength": 240
+    },
     "plot": {
       "title": "Plot rank",
       "description": "The signal's place among those a chart plots first: 1 first, 0 (the default) unranked.",
@@ -600,6 +607,7 @@
         "decimals": { "$ref": "#/$defs/decimals" },
         "group": { "$ref": "#/$defs/group" },
         "plot": { "$ref": "#/$defs/plot" },
+        "description": { "$ref": "#/$defs/signalDescription" },
         "gauge": { "$ref": "#/$defs/gauge" },
         "part": { "$ref": "#/$defs/signalPart" },
         "replaced": { "$ref": "#/$defs/replaced" },
@@ -636,6 +644,7 @@
         },
         "group": { "$ref": "#/$defs/group" },
         "plot": { "$ref": "#/$defs/plot" },
+        "description": { "$ref": "#/$defs/signalDescription" },
         "part": { "$ref": "#/$defs/signalPart" },
         "replaced": { "$ref": "#/$defs/replaced" },
         "notes": { "$ref": "#/$defs/notes" }
@@ -657,6 +666,7 @@
         "field": { "$ref": "#/$defs/textField" },
         "group": { "$ref": "#/$defs/group" },
         "plot": { "$ref": "#/$defs/plot" },
+        "description": { "$ref": "#/$defs/signalDescription" },
         "part": { "$ref": "#/$defs/signalPart" },
         "replaced": { "$ref": "#/$defs/replaced" },
         "notes": { "$ref": "#/$defs/notes" }
@@ -696,6 +706,7 @@
         "decimals": { "$ref": "#/$defs/decimals" },
         "group": { "$ref": "#/$defs/group" },
         "plot": { "$ref": "#/$defs/plot" },
+        "description": { "$ref": "#/$defs/signalDescription" },
         "gauge": { "$ref": "#/$defs/gauge" },
         "part": { "$ref": "#/$defs/signalPart" },
         "replaced": { "$ref": "#/$defs/replaced" },

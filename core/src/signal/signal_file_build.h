@@ -93,6 +93,8 @@ struct ecuio_signal_file {
     std::vector<std::pair<uint32_t, ecuio_signal_gauge_t>>
         gauges; /* def index */
     std::vector<std::pair<uint32_t, std::string>> exprs; /* def index */
+    std::vector<std::pair<uint32_t, std::string>>
+        descriptions;
     uint32_t format = ECUIO_SIGNAL_FILE_FORMAT_OLDEST;
     /* The least core that reads the file's format and what it uses
      * (least_core.h), raised by build at each gate */

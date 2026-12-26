@@ -37,6 +37,7 @@ inline constexpr version kPackage = {{0, 5, 0}};
 inline constexpr version kSignalFile = {{0, 5, 0}};
 /* A signal's "gauge" (v0.7.2) */
 inline constexpr version kGauge = {{0, 7, 2}};
+inline constexpr version kDescription = {{0, 9, 3}};
 /* An extending file's signal named as a base def replaces it (v0.7.3;
  * v0.7.2 kept both, two defs of one name) */
 inline constexpr version kReplacesByName = {{0, 7, 3}};

@@ -100,6 +100,7 @@ struct signal_entry {
     std::vector<number_second> numbers;
     std::vector<text_second> texts;
     std::vector<ecuio_enum_entry_t> labels; /* an enum's, raw ascending */
+    std::string description;
 
     bool text() const { return (pub.flags & ECUIO_RECORDING_SIGNAL_TEXT) != 0; }
     bool enumeration() const

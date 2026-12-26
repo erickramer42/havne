@@ -10,8 +10,17 @@
 #include "commands.h"
 #include "common.h"
 
+#include "condition_lines.h"
+#include "profile_source.h"
+#include "view/view_frames.h"
+
+#include "ecuio/conditions.h"
 #include "ecuio/core.h"
+#include "ecuio/profile.h"
 #include "ecuio/recording.h"
+
+#include <memory>
+#include <string>
 
 namespace cmd {
 
@@ -36,6 +45,111 @@ int keep_finding(const ecuio_check_finding_t* f, void* user)
     return 0;
 }
 
+struct Evaluated {
+    Output* out;
+    const ecuio_condition_set_t* set;
+};
+
+int evaluated_line(void* user, const ecuio_condition_event_t* e)
+{
+    auto* ev = static_cast<Evaluated*>(user);
+    ecuio_condition_info_t info{};
+    if (ecuio_condition_set_get(ev->set, e->condition, &info) != ECUIO_OK) {
+        return 1;
+    }
+    char buf[cli::kConditionLineBytes];
+    cli::Line l(buf, sizeof buf);
+    l.raw("{\"type\":\"evaluated\"");
+    l.key("t_us");
+    l.u64(e->timestamp_us);
+    l.key("key");
+    cli::word(l, info.key);
+    l.key("state");
+    l.raw(e->state == ECUIO_CONDITION_ON ? "\"on\"" : "\"off\"");
+    l.key("fired");
+    l.raw((e->flags & ECUIO_CONDITION_FIRED) != 0 ? "true" : "false");
+    l.key("stale");
+    l.raw((e->flags & ECUIO_CONDITION_STALE) != 0 ? "true" : "false");
+    l.key("value");
+    l.number(e->value);
+    l.key("term");
+    l.u64(e->term);
+    l.ch('}');
+    write_line(*ev->out, l);
+    return 0;
+}
+
+void write_evaluation(Output& out, const char* folder, const char* profile,
+                      bool own_matches, const ecuio_condition_set_t* set)
+{
+    const cli::FramesSource source = cli::frames_source(
+        profile != nullptr ? profile : "", recorded_signals(folder),
+        own_matches);
+    ecuio_signal_file_t* file = nullptr;
+    const ecuio_signal_set_t* signals = nullptr;
+    std::string decoded;
+    std::string why = source.why;
+    if (source.own_file) {
+        if (load_signal_file((std::string(folder) + "/" ECUIO_REC_PROFILE)
+                                 .c_str(),
+                             &file, &why, true) == ECUIO_OK) {
+            signals = ecuio_signal_file_set(file);
+            decoded = ECUIO_REC_PROFILE;
+        }
+    } else if (!source.profile.empty()) {
+        const bool registered =
+            ecuio_profile_lookup(source.profile.c_str(), &signals) == ECUIO_OK;
+        why = cli::profile_refusal(source.profile, registered,
+                                   signals != nullptr ? signals->count : 0);
+        if (why.empty()) {
+            decoded = source.profile;
+        } else {
+            signals = nullptr;
+        }
+    }
+    ecuio_recording_evaluation_t sum{};
+    ecuio_status_t st = ECUIO_ERR_UNKNOWN_PROFILE;
+    if (signals != nullptr) {
+        Evaluated ev{&out, set};
+        st = ecuio_recording_evaluate(folder, set, signals, file,
+                                      evaluated_line, &ev, &sum);
+        if (st != ECUIO_OK) {
+            why = ecuio_last_error_detail();
+        }
+    }
+    ecuio_signal_file_free(file);
+    BigLine b(512 + (decoded.size() + why.size()) * 6);
+    cli::Line& l = b.line;
+    l.raw("{\"type\":\"evaluation\"");
+    l.key("decoded");
+    if (signals != nullptr) {
+        cli::word(l, decoded.c_str());
+    } else {
+        l.raw("null");
+    }
+    l.key("status");
+    cli::word(l, ecuio_status_string(st));
+    if (st != ECUIO_OK) {
+        l.key("why");
+        cli::word(l, why.c_str());
+    }
+    l.key("rows");
+    l.u64(sum.rows);
+    l.key("events");
+    l.u64(sum.events);
+    l.key("fired");
+    l.u64(sum.fired);
+    l.ch('}');
+    write_line(out, l);
+}
+
+struct ConditionSetFree {
+    void operator()(ecuio_condition_set_t* s) const
+    {
+        ecuio_condition_set_free(s);
+    }
+};
+
 } // namespace
 
 // A recording checked offline (ADR-0049): the frames check runs
@@ -45,6 +159,17 @@ int keep_finding(const ecuio_check_finding_t* f, void* user)
 int run_info(const InfoArgs& args)
 {
     Output out;
+    std::unique_ptr<ecuio_condition_set_t, ConditionSetFree> judged;
+    if (args.conditions != nullptr) {
+        ecuio_status_t st = ECUIO_OK;
+        std::string why;
+        judged.reset(load_conditions_file(args.conditions, &st, &why));
+        if (judged == nullptr) {
+            write_start(out);
+            write_error(out, st, why.c_str());
+            return ended(out, kExitConnect);
+        }
+    }
     std::unique_ptr<ecuio_recording_t, RecordingCloser> r;
     ecuio_recording_t* opened = nullptr;
     const ecuio_status_t open_rc =
@@ -102,6 +227,14 @@ int run_info(const InfoArgs& args)
         cli::finding_line(l, f);
         write_line(out, l);
     }
+    if (judged != nullptr) {
+        ecuio_recording_signals_t sig{};
+        const bool own =
+            open_rc == ECUIO_OK &&
+            ecuio_recording_get_signals(r.get(), &sig) == ECUIO_OK &&
+            (sig.flags & ECUIO_RECORDING_SIGNALS_MATCH) != 0;
+        write_evaluation(out, args.folder, args.profile, own, judged.get());
+    }
     cli::Line l(buf, sizeof buf);
     cli::summary_line(l, summary, args.options);
     write_line(out, l);
@@ -135,6 +268,10 @@ int cmd_info(int argc, char** argv)
                                      "1\n");
                 return kExitUsage;
             }
+        } else if (a == "--conditions" && has_value) {
+            info.conditions = argv[++i];
+        } else if (a == "--profile" && has_value) {
+            info.profile = argv[++i];
         } else if (a.rfind("--", 0) == 0) {
             std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
             usage(stderr);
@@ -149,6 +286,10 @@ int cmd_info(int argc, char** argv)
     if (info.folder == nullptr) {
         std::fprintf(stderr, "havne-cli: info needs a recording's folder\n");
         usage(stderr);
+        return kExitUsage;
+    }
+    if (info.profile != nullptr && info.conditions == nullptr) {
+        std::fprintf(stderr, "havne-cli: --profile goes with --conditions\n");
         return kExitUsage;
     }
     return run_info(info);

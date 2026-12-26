@@ -528,6 +528,38 @@ _Static_assert(offsetof(ecuio_condition_state_t, generation) == 36, "state gener
 _Static_assert(offsetof(ecuio_condition_state_t, reserved) == 40, "state reserved offset is ABI");
 #endif
 
+typedef int (*ecuio_recording_evaluate_callback_t)(
+    void* user_data, const ecuio_condition_event_t* event);
+
+typedef struct ecuio_recording_evaluation {
+    uint64_t rows;
+    uint64_t events;
+    uint64_t fired;
+    uint32_t torn_rows;
+    uint32_t reserved0;
+    uint64_t reserved[4];
+} ecuio_recording_evaluation_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_recording_evaluation_t) == 64,
+              "ecuio_recording_evaluation_t size is ABI");
+static_assert(offsetof(ecuio_recording_evaluation_t, torn_rows) == 24,
+              "evaluation torn_rows offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_recording_evaluation_t) == 64,
+               "ecuio_recording_evaluation_t size is ABI");
+_Static_assert(offsetof(ecuio_recording_evaluation_t, torn_rows) == 24,
+               "evaluation torn_rows offset is ABI");
+#endif
+
+ecuio_status_t
+ecuio_recording_evaluate(const char* folder_utf8,
+                         const ecuio_condition_set_t* set,
+                         const ecuio_signal_set_t* signal_set,
+                         const ecuio_signal_file_t* file,
+                         ecuio_recording_evaluate_callback_t callback,
+                         void* user_data, ecuio_recording_evaluation_t* summary);
+
 #ifdef __cplusplus
 }
 #endif

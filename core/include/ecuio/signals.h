@@ -38,6 +38,9 @@ typedef enum {
                                          bit field 0, scale 1, offset 0,
                                          and table_first its program in
                                          the set's computed table */
+#define ECUIO_DEF_FLAG_DESCRIBED 0x2u
+
+#define ECUIO_SIGNAL_DESCRIPTION_MAX 240u
 
 /* A field's byte order. Values are append-only. */
 #define ECUIO_BYTE_ORDER_LE 0u   /* Intel: LSB first, bit fields at any offset */
@@ -614,7 +617,6 @@ _Static_assert(offsetof(ecuio_validation_t, reserved) == 8, "validation reserved
  * ecuio_decode_signal (numeric kinds, ENUM with scale 1 and offset 0)
  * or ecuio_decode_text (text kinds) can decode, and COMPUTED defs
  * (their decode block as ECUIO_DEF_FLAG_COMPUTED says), with every
- * reserved byte zero and no flag but ECUIO_DEF_FLAG_COMPUTED. The kind
  * is checked first, then the byte order. A def's table_first and
  * table_count are checked against the set's tables by
  * ecuio_validate_signal_set. */
@@ -1123,6 +1125,9 @@ _Static_assert(offsetof(ecuio_signal_gauge_t, reserved) == 36, "gauge reserved o
 const ecuio_signal_gauge_t*
 ecuio_signal_file_gauge(const ecuio_signal_file_t* file,
                         const ecuio_signal_def_t* def);
+
+const char* ecuio_signal_file_description(const ecuio_signal_file_t* file,
+                                          const ecuio_signal_def_t* def);
 
 /* A file's "source" (ADR-0051): where its signals come from */
 #define ECUIO_SOURCE_TEXT_MAX 512u /* bytes of one of its texts */

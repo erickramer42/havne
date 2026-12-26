@@ -204,6 +204,56 @@ class ConditionSet:
                                  b.why_term if b.why_term != _NONE else None, terms))
         return found
 
+    def evaluate_recording(self, folder, signals, variant=None):
+        """The set judged over a recording's frames, as a session with it
+        attached judges them (ecuio_recording_evaluate): a list of
+        ConditionEvent in time order, generation 0 and code 0. folder is
+        the recording's folder or its frames.csv; signals decodes the
+        frames, as resolve takes it: a SignalFile, a Plugin (variant) or a
+        registered profile's name. A condition the set of signals leaves
+        unavailable gives no event; a link term and a check term bind
+        nothing here."""
+        if not self._finalizer.alive:
+            raise ValueError("the condition set is closed")
+        file = None
+        if isinstance(signals, str):
+            chosen = ctypes.POINTER(e.ecuio_signal_set_t)()
+            check(lib.ecuio_profile_lookup(utf8(signals), ctypes.byref(chosen)),
+                  "ecuio_profile_lookup")
+        elif hasattr(signals, "variant_index"):
+            index = signals.variant_index(variant)
+            file = lib.ecuio_plugin_variant_file(signals._handle, index)
+            chosen = lib.ecuio_plugin_variant_set(signals._handle, index)
+        elif signals is not None:
+            file = signals._handle
+            chosen = lib.ecuio_signal_file_set(file)
+        else:
+            raise ValueError("a recording's frames need signals to decode them")
+        events = []
+        failed = []
+
+        def take(_user, event):
+            try:
+                v = event.contents
+                events.append(ConditionEvent(
+                    v.timestamp_us, self.conditions[v.condition].key,
+                    "on" if v.state == e.ECUIO_CONDITION_ON else "off",
+                    bool(v.flags & e.ECUIO_CONDITION_FIRED),
+                    bool(v.flags & e.ECUIO_CONDITION_STALE), v.value, v.term,
+                    v.generation, v.code))
+                return 0
+            except BaseException as exc:  # noqa: BLE001 (raised again below)
+                failed.append(exc)
+                return 1
+
+        callback = e.ecuio_recording_evaluate_callback_t(take)
+        rc = lib.ecuio_recording_evaluate(utf8(str(folder)), self._handle, chosen, file,
+                                          callback, None, None)
+        if failed:
+            raise failed[0]
+        check(rc, "ecuio_recording_evaluate")
+        return events
+
     def close(self):
         """Frees the set; its conditions stay readable. Safe to call twice."""
         self._finalizer()

@@ -123,6 +123,7 @@ extending nothing can have no signal that reads a reply. `name`,
 | `group` | no | `engine`, `air`, `fuel`, `oxygen sensors`, `emissions`, `vehicle`, `electrical` or `diagnostics` (spaced as written); else Other |
 | `plot` | no | 0 to 255: 0 not plotted at start, else its place among those plotted |
 | `gauge` | no | Number and computed only (Gauges) |
+| `description` | no | 1 to 240 bytes: a sentence about the signal, beside its name. `signals check` and `plugins check` show it. Needs Havne 0.9.3 or later |
 | `expr`, `max_age` | computed | Below |
 | `values` | enum | Below |
 | `part`, `replaced` | merged sets only | Below |

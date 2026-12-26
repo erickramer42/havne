@@ -112,7 +112,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 - `source`: [signal file's source](../signal-files.md)
 - `extends`: [signal file's extends](../signal-files.md). A built-in set the variant adds to, only in a variant's first file: "obd2" in format 1.
 - `needs`: [signal file's needs](../signal-files.md). Format 3: the keys this file's expressions read that another file provides. A key another file of the same variant defines is met there; what is left is the variant's need, met when the variant is read together with a plugin that provides it.
-- `signals`: array of object (0 to 1024 items), required. The file's signals, each key once. A variant's files' signals merged hold 1 to 1024.
+- `signals`: array of object (0 to 1024 items), required. The file's signals, each key once. A variant's files' signals merged hold 1 to 1024. A signal's "description" is a sentence of 1 to 240 bytes beside its 31-byte name, shown by `plugins check` and the app's tooltip; a Havne before 0.9.3 refuses the key.
 
 - `notes`: free text for people, never read by Havne.
 - A key starting `x-` is kept for tools and ignored by Havne.

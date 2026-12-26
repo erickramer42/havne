@@ -520,6 +520,7 @@ view     reads recordings offline (the folders stream --record and
 
 ```text
        havne-cli info <recording> [--gap S] [--rate-drop X] [--settle S]
+                      [--conditions <file> [--profile <name>]]
 ```
 
 ```text
@@ -528,6 +529,9 @@ info     checks a recording's frames offline: what it holds, then
          interval passed --rate-drop times its median (10), ID first
          seen over --settle seconds in (2), overflow, broken ISO-TP
          sequence, link change and sleep, then a summary.
+         --conditions judges a condition file over its frames, as
+         the session would have, an evaluated line for each event,
+         decoded as view --frames decodes them (--profile).
 ```
 
 ## frames

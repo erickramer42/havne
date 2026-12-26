@@ -11,7 +11,8 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
         "\"read\":{\"service\":\"22\",\"number\":\"1E1C\"},"
         "\"field\":{\"byte\":1,\"bits\":16,\"signed\":true},"
         "\"scale\":0.5,\"offset\":-40,\"unit\":\"kph\",\"decimals\":1,"
-        "\"group\":\"engine\",\"plot\":2},"
+        "\"group\":\"engine\",\"plot\":2,"
+        "\"description\":\"Transmission oil, \\\"sump\\\" side\"},"
         "{\"key\":\"gear\",\"name\":\"Gear\",\"ecu\":\"tcm\","
         "\"read\":{\"service\":\"01\",\"number\":\"A4\"},"
         "\"field\":{\"byte\":0,\"bits\":4,\"bit\":2,\"order\":\"le\"},"
@@ -44,7 +45,8 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
     const std::string expected[] = {
         "{\"type\":\"signal_def\",\"id\":30000,\"name\":\"Temp\","
         "\"kind\":\"number\",\"unit\":\"kph\",\"decimals\":1,"
-        "\"group\":\"Engine\",\"rank\":2,\"rx\":\"0x7E9\","
+        "\"group\":\"Engine\",\"rank\":2,"
+        "\"description\":\"Transmission oil, \\\"sump\\\" side\",\"rx\":\"0x7E9\","
         "\"read\":{\"service\":\"22\",\"number\":\"1E1C\"},\"byte\":1,"
         "\"bits\":16,\"order\":\"be\",\"signed\":true,\"scale\":0.5,"
         "\"offset\":-40}",
@@ -72,7 +74,9 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
         EXPECT_LE(expected[i].size(), cli::def_line_bytes(set, set.defs[i]));
         EXPECT_EQ(text([&](cli::Line& l) {
                       cli::def_line(l, set, set.defs[i], nullptr,
-                                    ecuio_signal_file_expr(file, &set.defs[i]));
+                                    ecuio_signal_file_expr(file, &set.defs[i]),
+                                    ecuio_signal_file_description(
+                                        file, &set.defs[i]));
                   }),
                   expected[i]);
     }

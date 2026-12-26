@@ -269,7 +269,7 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
         for (const Room& room : rooms) {
             for (size_t i = 0; i < room.size; ++i) {
                 ecuio_signal_def_t d = good;
-                reinterpret_cast<unsigned char*>(&d)[room.offset + i] = 0x02;
+                reinterpret_cast<unsigned char*>(&d)[room.offset + i] = 0x04;
                 EXPECT_EQ(ecuio_validate_signal(&d),
                           ECUIO_VALIDATE_ERR_RESERVED)
                     << room.name << " byte " << i << " (offset "

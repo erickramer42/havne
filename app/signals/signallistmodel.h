@@ -146,7 +146,8 @@ public:
         ModuleRole,    // ecuio_signal_set_def_module's index, -1 for none
         ModuleNameRole,
         TagRole, // what tells apart the rows of one name, "" for a name one row has
-        UnaskedWhyRole // "pick" (unasked), "room" (wanted, its module has no room) or ""
+        UnaskedWhyRole,
+        DescriptionRole
     };
 
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -336,6 +337,7 @@ private:
         double windowHigh = 0.0;  // the last window's highest and lowest
         double windowLow = 0.0;
         QString text;             // a text row's latest value
+        QString description;
         bool isText = false;      // the def's kind is TEXT or HEX
         DefFacts facts;           // ref, range and enum-ness (factsOf)
         // An ENUM def's labels by raw value, copied from the set when it

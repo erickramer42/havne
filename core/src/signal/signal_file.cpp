@@ -378,23 +378,23 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
             only_keys(s,
                       {"key", "name", "kind", "expr", "max_age", "unit",
                        "decimals", "group", "plot", "gauge", "part",
-                       "replaced"},
+                       "replaced", "description"},
                       what);
         } else if (text) {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "group",
-                       "plot", "part", "replaced"},
+                       "plot", "part", "replaced", "description"},
                       what);
         } else if (e.kind == "enum") {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "values",
-                       "group", "plot", "part", "replaced"},
+                       "group", "plot", "part", "replaced", "description"},
                       what);
         } else {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "scale",
                        "offset", "unit", "decimals", "group", "plot", "gauge",
-                       "part", "replaced"},
+                       "part", "replaced", "description"},
                       what);
         }
 
@@ -421,9 +421,17 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
         if (const Value* plot = s.find("plot")) {
             d.plot_rank = static_cast<uint8_t>(whole_of(*plot, 0, 255, what + "'s plot"));
         }
+        if (const Value* about = s.find("description")) {
+            f.descriptions.emplace_back(
+                e.def, text_of(*about, 1, ECUIO_SIGNAL_DESCRIPTION_MAX,
+                               what + "'s description"));
+            no_formula(*about, what + "'s description");
+            d.flags |= ECUIO_DEF_FLAG_DESCRIBED;
+            ecuio_least::raise(f.least, ecuio_least::kDescription);
+        }
 
         if (computed) {
-            d.flags = ECUIO_DEF_FLAG_COMPUTED;
+            d.flags |= ECUIO_DEF_FLAG_COMPUTED;
             const Value* expr = s.find("expr");
             if (expr == nullptr) {
                 refuse(s, what + " is computed and needs an \"expr\"");
@@ -745,6 +753,20 @@ const char* ecuio_signal_file_expr(const ecuio_signal_file_t* file,
     for (const auto& e : file->exprs) {
         if (&file->defs[e.first] == def) {
             return e.second.c_str();
+        }
+    }
+    return "";
+}
+
+const char* ecuio_signal_file_description(const ecuio_signal_file_t* file,
+                                          const ecuio_signal_def_t* def)
+{
+    if (file == nullptr || def == nullptr) {
+        return "";
+    }
+    for (const auto& d : file->descriptions) {
+        if (&file->defs[d.first] == def) {
+            return d.second.c_str();
         }
     }
     return "";

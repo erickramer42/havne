@@ -32,6 +32,10 @@ int c_abi_conditions(void)
         ecuio_condition_set_get_term(NULL, 0, 0, &term) !=
             ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_condition_set_resolve(NULL, 0, NULL, NULL, &binding) !=
+            ECUIO_ERR_NULL_ARGUMENT ||
+        sizeof(ecuio_recording_evaluation_t) != 64 ||
+        offsetof(ecuio_recording_evaluation_t, torn_rows) != 24 ||
+        ecuio_recording_evaluate(".", NULL, NULL, NULL, NULL, NULL, NULL) !=
             ECUIO_ERR_NULL_ARGUMENT) {
         return 1;
     }

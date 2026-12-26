@@ -5,9 +5,10 @@ Conditions: named tests of a session that core judges on the worker, for alerts,
 ## ADR-0063: Conditions: one model in core, stored as data and judged on the worker
 
 **Status:** Accepted. Built: the loader, evaluator, signal and link terms, recording, replay, the armed recorder,
-the focus keeping a condition's inputs, and the app's Alerts. A check term (the frames check run live, the note
-of 2026-12-24) and `ecuio_recording_evaluate` are designed and not built: a check term binds
-`ECUIO_CONDITION_WHY_NO_CHECK`.
+the focus keeping a condition's inputs, the app's Alerts, and `ecuio_recording_evaluate` (a set judged over a
+recording's frames: `havne-cli info --conditions` and Python's `ConditionSet.evaluate_recording`; the viewer's run
+is not built). A check term (the frames check run live, the note of 2026-12-24) is designed and not built: a check
+term binds `ECUIO_CONDITION_WHY_NO_CHECK`.
 
 **Context:** Triggered logging, alerts and markers all ask "does this hold". The UI sees coalesced values and
 `havne-cli` has no gauges, so judging belongs in core once. A worker allocates nothing per frame; signals arrive
