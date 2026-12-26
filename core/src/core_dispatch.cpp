@@ -149,15 +149,16 @@ void deliver_condition_events(ecuio_session_t* session,
 }
 
 void judge_taken(ecuio_session_t* session, ecuio_condition_eval* conditions,
-                 bool set_took, const ecuio_live_check* check, bool check_took)
+                 bool at_frame, bool set_took, const ecuio_live_check* check,
+                 bool check_took)
 {
     if (check_took) {
-        ecuio_check_taken(session, check);
+        ecuio_check_taken(session);
     }
     if (conditions == nullptr) {
         return;
     }
-    if (set_took) {
+    if (at_frame && set_took) {
         conditions->set_link(session->last_error.load());
     }
     if (set_took || check_took) {
@@ -200,7 +201,7 @@ void ecuio_session_dispatch_callbacks(
     ecuio_live_check* check = nullptr;
     ecuio_condition_eval* conditions = session->listeners.take_for_frame(
         frames, frames_taken, values, values_taken, took, check, check_took);
-    judge_taken(session, conditions, took, check, check_took);
+    judge_taken(session, conditions, true, took, check, check_took);
     g_after_dispatch_takes.call();
 
     if (frames_taken) {
@@ -307,9 +308,10 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
     }
     ecuio_live_check* check = nullptr;
     bool took = false;
+    bool check_took = false;
     ecuio_condition_eval* conditions =
-        session->listeners.take_for_link(check, took);
-    judge_taken(session, conditions, false, check, took);
+        session->listeners.take_for_link(check, took, check_took);
+    judge_taken(session, conditions, false, took, check, check_took);
     const bool judged = conditions != nullptr &&
                         (!conditions->link_terms.empty() ||
                          (check != nullptr && conditions->check_kinds != 0));

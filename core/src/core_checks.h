@@ -26,7 +26,7 @@ ecuio_check_choice ecuio_check_choose(ecuio_session* session, bool terms,
 
 void ecuio_check_chosen(ecuio_session* session, const ecuio_check_choice& c);
 
-void ecuio_check_taken(ecuio_session* session, const ecuio_live_check* check);
+void ecuio_check_taken(ecuio_session* session);
 
 void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,
                        ecuio_condition_eval* conditions,

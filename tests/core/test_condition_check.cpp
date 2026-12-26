@@ -179,29 +179,41 @@ TEST(ConditionCheckTest, ADropDueInAQuietWaitsForTheQuietsEndPastALinkChange)
     EXPECT_EQ(calls.lines[1], "1500000 c0 on fired id100 k2 f0");
 }
 
-TEST(ConditionCheckTest, AFrameUnderWayWhenFindingsGoOffLeavesNoSummary)
+TEST(ConditionCheckTest, AFrameUnderWayAcrossASwapCountsOnlyTheNewDetector)
 {
     Session s("mock://x?profile=obd2");
     ASSERT_NE(s.s, nullptr);
-    ecuio_check_options_t o{};
-    ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
-    frame_at(s.s, 0, 0x100);
-    struct Off {
+    struct Swap {
+        ecuio_session_t* s;
+        const ecuio_check_options_t* to;
         static void run(void* user)
         {
             ecuio_session_test_after_dispatch_takes(nullptr, nullptr);
-            (void)ecuio_session_set_checks(static_cast<ecuio_session_t*>(user),
-                                           nullptr);
+            auto* w = static_cast<Swap*>(user);
+            (void)ecuio_session_set_checks(w->s, w->to);
         }
     };
-    ecuio_session_test_after_dispatch_takes(Off::run, s.s);
-    frame_at(s.s, 10000, 0x100);
-    ecuio_check_summary_t sum{};
-    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
-    EXPECT_EQ(sum.frames, 2u);
-    frame_at(s.s, 20000, 0x100);
-    ASSERT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
-    EXPECT_EQ(sum.frames, 0u);
+    ecuio_check_options_t first{};
+    ecuio_check_options_t second{};
+    second.gap_us = 2000000;
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &first), ECUIO_OK);
+    frame_at(s.s, 0, 0x100);
+    const auto frames_after = [&](uint64_t t, const ecuio_check_options_t* to) {
+        Swap w{s.s, to};
+        ecuio_session_test_after_dispatch_takes(Swap::run, &w);
+        frame_at(s.s, t, 0x100);
+        ecuio_session_test_after_dispatch_takes(nullptr, nullptr);
+        ecuio_check_summary_t sum{};
+        EXPECT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+        const uint64_t under_way = sum.frames;
+        frame_at(s.s, t + 10000, 0x100);
+        EXPECT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+        return std::make_pair(under_way, sum.frames);
+    };
+    EXPECT_EQ(frames_after(10000, &second),
+              std::make_pair(uint64_t{2}, uint64_t{1}));
+    EXPECT_EQ(frames_after(30000, nullptr),
+              std::make_pair(uint64_t{0}, uint64_t{0}));
 }
 
 TEST(ConditionCheckTest, AFullTableOpensAndSettlesEveryDropInOneFrame)

@@ -102,8 +102,8 @@ public:
         return findings.take(check_callbacks_);
     }
 
-    ecuio_condition_eval* take_for_link(ecuio_live_check*& check, bool& took)
-        ECUIO_EXCLUDES(m_);
+    ecuio_condition_eval* take_for_link(ecuio_live_check*& check, bool& took,
+                                        bool& check_took) ECUIO_EXCLUDES(m_);
 
     void hand_over(std::unique_ptr<ecuio_condition_eval>& next,
                    std::shared_ptr<const ecuio_condition_record>& record,

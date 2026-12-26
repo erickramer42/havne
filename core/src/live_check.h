@@ -107,7 +107,7 @@ struct ecuio_session_checks {
     ecuio_check_options_t options{};
     bool set_terms = false;
     ecuio_check_options_t set_options{};
-    bool running = false;
+    std::atomic<bool> running{false};
     bool running_isotp = false;
     ecuio_check_options_t running_options{};
     ecuio_check_published summary;
