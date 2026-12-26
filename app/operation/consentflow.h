@@ -38,6 +38,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "ecuio/core.h"
 #include "ecuio/plugin.h"
@@ -156,6 +157,7 @@ public:
     Q_INVOKABLE void refresh();
     // fingerprint (64 hex) "" withdraws every record of the id
     Q_INVOKABLE void withdraw(const QString& id, const QString& fingerprint);
+    Q_INVOKABLE QString againWords(const QString& fingerprint, int set) const;
     // The words shown before an unlock: [{ key, heading, text }]
     Q_INVOKABLE QVariantList unlockLines() const;
     // The user's word for one attempt at level on channel's module:
@@ -201,6 +203,7 @@ private:
     bool m_answering = false;
     QVariantMap m_ask;
     QVariantList m_records;
+    std::vector<ecuio_consent_record_t> m_recordsRead;
     int m_jobsOut = 0;
     // The started session's
     ecuio_session_t* m_session = nullptr;

@@ -15,6 +15,7 @@
 #include <QThread>
 #include <QTimer>
 
+#include <cstring>
 #include <future>
 #include <iterator>
 #include <utility>
@@ -627,6 +628,7 @@ void ConsentFlow::refresh()
     post([this, storeAt]() {
         ecuio_consent_store_t* store = nullptr;
         QVariantList list;
+        std::vector<ecuio_consent_record_t> read;
         QString words;
         if (ecuio_consent_store_open(storeAt.toUtf8().constData(), &store) !=
             ECUIO_OK) {
@@ -639,19 +641,21 @@ void ConsentFlow::refresh()
                 r.struct_size = sizeof r;
                 if (ecuio_consent_store_get(store, i, &r) == ECUIO_OK) {
                     list << recordMap(r);
+                    read.push_back(r);
                 }
             }
             ecuio_consent_store_close(store);
         }
         QMetaObject::invokeMethod(
             this,
-            [this, list, words]() {
+            [this, list, read, words]() {
                 jobDone();
                 if (!words.isEmpty()) {
                     log(QStringLiteral("The consent store doesn't read: %1")
                             .arg(words));
                     return;
                 }
+                m_recordsRead = read;
                 if (list != m_records) {
                     m_records = list;
                     emit recordsChanged();
@@ -659,6 +663,29 @@ void ConsentFlow::refresh()
             },
             Qt::QueuedConnection);
     });
+}
+
+QString ConsentFlow::againWords(const QString& fingerprint, int set) const
+{
+    const QByteArray print = QByteArray::fromHex(fingerprint.toLatin1());
+    if (print.size() != 32) {
+        return {};
+    }
+    for (const ecuio_consent_record_t& r : m_recordsRead) {
+        if (std::memcmp(r.fingerprint, print.constData(), 32) != 0) {
+            continue;
+        }
+        uint32_t why = 0;
+        ecuio_consent_line_t l{};
+        l.struct_size = sizeof l;
+        if (ecuio_consent_again(&r, static_cast<uint32_t>(set), &why) !=
+                ECUIO_OK ||
+            why == 0 || ecuio_consent_line_of(why, &l) != ECUIO_OK) {
+            return {};
+        }
+        return QString::fromUtf8(l.text);
+    }
+    return {};
 }
 
 void ConsentFlow::withdraw(const QString& id, const QString& fingerprint)

@@ -149,7 +149,8 @@ TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
                         .isEmpty());
         EXPECT_EQ(
             why.toStdString(),
-            "Read once needs an adapter: j2534://, elm327:// or socketcan://");
+            "Read once needs an adapter: j2534://, elm327://, dvi:// or "
+            "socketcan://");
         EXPECT_TRUE(ReadOnce::uriFor(QStringLiteral("replay://C:/r/frames.csv"),
                                      did, &why)
                         .isEmpty());

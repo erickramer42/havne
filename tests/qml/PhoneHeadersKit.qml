@@ -123,6 +123,15 @@ PhoneKit {
         compare(find(main.contentItem, "settingsPage").connectPart.uriField.text, row.uri, "Settings shows it")
     }
 
+    function test_aReplayWithItsOwnSignalFileLandsOnLive() {
+        const main = mainAt(384, 800)
+        main.gotoPage(main.recordingsPage)
+        main.replayPending = main.replayKey(" replay://C:/r/own?profile=obd2")
+        Bridge.connectResult("replay://C:/r/own?profile=own-0123abcd", "")
+        compare(main.currentPage, main.livePage, "the address the bridge opened")
+        compare(main.replayPending, "", "nothing left waiting")
+    }
+
     function test_aFailedReplayShowsSettingsWithItsReason() {
         const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)

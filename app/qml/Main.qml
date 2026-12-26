@@ -269,20 +269,26 @@ ApplicationWindow {
         }
     }
     property string replayPending: ""
+    function replayKey(uri) {
+        const u = String(uri).trim()
+        const q = u.indexOf("?")
+        return q < 0 ? u : u.substring(0, q)
+    }
     function replayRecording(uri) {
         settingsView.pickRecording(uri)
-        replayPending = uri
+        replayPending = replayKey(uri)
         settingsView.connectFromPart.requestConnect(uri)
     }
     Connections {
         target: Bridge
         function onConnectResult(uri, error) {
+            const replay = root.replayPending !== "" && root.replayKey(uri) === root.replayPending
             if (error === "" && root.currentPage === root.settingsPage && settingsView.backLeaves
-                    && uri !== root.replayPending) {
+                    && !replay) {
                 root.leaveSettings()
                 return
             }
-            if (root.replayPending === "" || uri !== root.replayPending)
+            if (!replay)
                 return
             root.replayPending = ""
             if (error === "") {

@@ -94,7 +94,8 @@ QString SessionBridge::uriLabelFor(const QString& uri)
     const qsizetype query = uri.indexOf(QLatin1Char('?'), scheme.size());
     const qsizetype end = query < 0 ? uri.size() : query;
     QString selector = uri.mid(scheme.size(), end - scheme.size());
-    if (kind.backend == ECUIO_BACKEND_ELM327) {
+    if (kind.backend == ECUIO_BACKEND_ELM327 ||
+        kind.backend == ECUIO_BACKEND_DVI) {
         const QString link = streamLink(uri);
         const qsizetype kept = 6; // ":AB:CD"
         if (!link.isEmpty() && selector.size() - link.size() - 1 > kept) {
@@ -198,7 +199,8 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
                profile;
     }
     const bool elm327 = info.backend == ECUIO_BACKEND_ELM327;
-    if (!elm327 && info.backend != ECUIO_BACKEND_J2534_SURROGATE) {
+    const bool dvi = info.backend == ECUIO_BACKEND_DVI;
+    if (!elm327 && !dvi && info.backend != ECUIO_BACKEND_J2534_SURROGATE) {
         return QStringLiteral("Session: backend %1").arg(info.backend);
     }
     const QString versions = versionsText(info);
@@ -209,6 +211,8 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
     if (elm327) {
         // The port is in the "Connected:" line just before
         parts << QStringLiteral("ELM327 adapter (%1)").arg(versionsOrNone);
+    } else if (dvi) {
+        parts << QStringLiteral("OBDX Pro in DVI (%1)").arg(versionsOrNone);
     } else {
         const QString arch =
             (info.dll_arch == ECUIO_DLL_ARCH_X86) ? QStringLiteral("x86 DLL")
@@ -264,7 +268,9 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
         }
         return QStringLiteral("Session: ") + parts.join(QStringLiteral("; "));
     }
-    parts << versionsOrNone;
+    if (!dvi) {
+        parts << versionsOrNone;
+    }
     return QStringLiteral("Session: ") + parts.join(QStringLiteral("; "));
 }
 
@@ -283,7 +289,8 @@ QString BridgeFormats::versionsText(const ecuio_session_info_t& info)
             static_cast<qsizetype>(qstrnlen(s, ECUIO_SESSION_INFO_TEXT_LEN)));
         return t.isEmpty() ? QStringLiteral("(none)") : t;
     };
-    if (info.backend == ECUIO_BACKEND_ELM327) {
+    if (info.backend == ECUIO_BACKEND_ELM327 ||
+        info.backend == ECUIO_BACKEND_DVI) {
         return text(info.firmware_version);
     }
     if (info.backend == ECUIO_BACKEND_J2534_SURROGATE) {

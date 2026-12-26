@@ -79,7 +79,12 @@ QVariantMap consentFactsOf(const ecuio_plugin_t* plugin)
     const bool printed = ecuio_plugin_fingerprint(plugin, &print) == ECUIO_OK;
     const QByteArray bytes(reinterpret_cast<const char*>(print.fingerprint),
                            sizeof print.fingerprint);
+    uint32_t set = 0;
+    if (ecuio_plugin_consent_set(plugin, &set) != ECUIO_OK) {
+        set = 0;
+    }
     return {{QStringLiteral("conversation"), talks},
+            {QStringLiteral("consentSet"), static_cast<int>(set)},
             {QStringLiteral("publisher"),
              named ? QString::fromUtf8(publisher.name) : QString()},
             {QStringLiteral("fingerprint"),

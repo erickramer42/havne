@@ -1,0 +1,5 @@
+### Fixed
+- `dvi://` is an adapter to the app as `elm327://` is: on Android it keeps its foreground notice and wake lock, `dvi://bt:` and `dvi://ble:` open the app's Bluetooth stream (its address cut to the last two octets in the notice), the vehicle book remembers it, the connect list names it, and the log says "OBDX Pro in DVI" with its firmware, not "backend 7".
+- Undo of the first edit on a dashboard whose stored layout doesn't read whole puts that text back, its unread part too, not the built-in layout; Reset's undo does the same.
+- Replay from Recordings lands on Live for a recording with its own signal file too.
+- Settings no longer shows "Allowed" for a plugin whose consent the next connect asks again: it says why, in core's words. A Withdraw while that plugin's session talks says the session keeps talking until it ends and the next connect asks again.

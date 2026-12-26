@@ -30,7 +30,7 @@ QtObject {
 
     function isAdapterUri(uri) {
         const u = String(uri).toLowerCase()
-        return u.startsWith("j2534://") || u.startsWith("elm327://")
+        return u.startsWith("j2534://") || u.startsWith("elm327://") || u.startsWith("dvi://")
     }
 
     function isString(v) {

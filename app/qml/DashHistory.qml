@@ -39,7 +39,8 @@ Item {
     }
 
     function shownText() {
-        return part.host.layoutStore[part.host.formKey] === "" ? "" : DashboardBook.serialize(part.host.doc)
+        return part.host.problem !== "" ? String(part.host.layoutStore[part.host.formKey] ?? "")
+                                        : DashboardBook.serialize(part.host.doc)
     }
     function record(before, after, step) {
         const now = Date.now()
@@ -68,7 +69,7 @@ Item {
     }
     function restore(text) {
         part.host.layoutStore[part.host.formKey] = text
-        if (text === "")
+        if (part.host.problem !== "")
             showStoredLayout()
         else
             part.host.doc = DashboardBook.parse(text, part.host.form).doc

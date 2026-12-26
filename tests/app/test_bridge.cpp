@@ -325,6 +325,13 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
                       QStringLiteral("elm327://bt:00:11:22:33:44:55")),
                   QStringLiteral("elm327://bt:") + dots +
                       QStringLiteral(":44:55"));
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("dvi://bt:00:11:22:33:44:55?baud=500000")),
+                  QStringLiteral("dvi://bt:") + dots +
+                      QStringLiteral(":44:55?baud=500000"));
+        EXPECT_EQ(SessionBridge::streamLink(
+                      QStringLiteral("dvi://ble:00:11:22:33:44:55")),
+                  QStringLiteral("ble"));
         EXPECT_EQ(
             SessionBridge::uriLabelFor(QStringLiteral(
                 "elm327://ble:00:11:22:33:44:55?profile=raw&filter=0x7E8")),

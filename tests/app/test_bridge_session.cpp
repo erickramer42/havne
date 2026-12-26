@@ -116,6 +116,16 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "reply's answer is lost");
         EXPECT_TRUE(SessionBridge::versionsText(elm).isEmpty());
 
+        ecuio_session_info_t dvi = elm;
+        dvi.backend = ECUIO_BACKEND_DVI;
+        dvi.flags = ECUIO_SESSION_INFO_VERSIONS;
+        qstrncpy(dvi.firmware_version, "OBDX Pro VX 1.2",
+                 sizeof(dvi.firmware_version));
+        EXPECT_EQ(SessionBridge::sessionInfoText(dvi).toStdString(),
+                  "Session: OBDX Pro in DVI (OBDX Pro VX 1.2); ISO 15765 at "
+                  "250000 baud; profile obd2, channel 0x7E8/0x7E0 (rx/tx); "
+                  "no battery reading");
+
         ecuio_session_info_t can{};
         can.backend = ECUIO_BACKEND_SOCKETCAN;
         can.baud = 500000;
