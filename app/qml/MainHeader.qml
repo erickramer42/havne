@@ -26,6 +26,7 @@ ToolBar {
         id: headerRow
         objectName: "headerRow"
         readonly property real touchMin: headerBar.host.isCompact ? Theme.touchTarget : 0
+        readonly property bool overflowed: Bridge.connected && headerRow.width < 480
         anchors.fill: parent
         anchors.topMargin: headerBar.host.insetTop
         anchors.leftMargin: 16
@@ -273,7 +274,7 @@ ToolBar {
                                     && headerBar.host.dashboardItem.connectShown)
                          && !(headerBar.host.currentPage === headerBar.host.homePage
                               && !Bridge.connected)
-            visible: !Bridge.logActive
+            visible: !Bridge.logActive && !headerRow.overflowed
                      && (Bridge.connected || headerBar.host.currentPage !== headerBar.host.settingsPage)
             enabled: !Bridge.connecting && !Bridge.disconnecting
             text: Bridge.connected ? qsTr("Disconnect")
@@ -281,6 +282,34 @@ ToolBar {
                 : qsTr("Connect…")
             onClicked: Bridge.connected ? WriteGuard.disconnect()
                                         : headerBar.host.openConnect()
+        }
+
+        HeaderButton {
+            id: headerMore
+            objectName: "headerMore"
+            flat: true
+            visible: !Bridge.logActive && headerRow.overflowed
+            Layout.preferredWidth: Theme.touchTarget
+            text: "\u22EE"
+            Accessible.name: qsTr("More: Disconnect and the activity")
+            onClicked: moreMenu.popup(headerMore, 0, headerMore.height)
+            Menu {
+                id: moreMenu
+                objectName: "headerMoreMenu"
+                PlainMenuItem {
+                    objectName: "moreDisconnect"
+                    implicitHeight: Theme.touchTarget
+                    enabled: !Bridge.connecting && !Bridge.disconnecting
+                    text: qsTr("Disconnect")
+                    onTriggered: WriteGuard.disconnect()
+                }
+                PlainMenuItem {
+                    objectName: "moreActivity"
+                    implicitHeight: Theme.touchTarget
+                    text: qsTr("Activity")
+                    onTriggered: headerBar.host.gotoPage(headerBar.host.logPage)
+                }
+            }
         }
     }
 }

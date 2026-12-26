@@ -26,10 +26,9 @@ Item {
     TabBar {
         id: tabBar
         objectName: "tabBar"
-        visible: !tabSlot.host.driving || tabSlot.host.barsShown > 0
+        visible: !tabSlot.host.driving
         width: parent.width
         height: tabSlot.tabHeight + Theme.barGap + tabSlot.host.insetBottom
-        y: tabSlot.host.driving ? -height * tabSlot.host.barsShown : 0
         spacing: 0
         topPadding: 0
         bottomPadding: 0

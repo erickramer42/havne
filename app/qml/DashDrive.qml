@@ -13,7 +13,6 @@ Item {
     property bool barsHeld: false        // a fault or a log's notice keeps them up
     property int driveHideMs: 4000
     property string driveOrientation: "follow"
-    property real driveTabBarHeight: 0
     property real driveInsetTop: 0
     property real driveInsetBottom: 0
     property string driveLogTime: ""

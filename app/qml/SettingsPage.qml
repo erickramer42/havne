@@ -532,18 +532,44 @@ Pane {
         anchors.fill: parent
         spacing: 0
 
-        SettingsList {
-            objectName: "settingsSideList"
-            stacked: true
+        Flickable {
+            id: sideFlick
+            objectName: "settingsSideFlick"
             visible: page.twoPane
             Layout.preferredWidth: 200
             Layout.fillWidth: false
             Layout.fillHeight: true
-            Layout.alignment: Qt.AlignTop
             Layout.margins: Theme.pageMargin
-            pages: page.pageList
-            current: page.shownKey
-            onChosen: key => page.open(key)
+            clip: true
+            contentWidth: width
+            contentHeight: sideList.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: sideFlick.contentHeight > sideFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
+            function reveal() {
+                const row = findChild(sideList, "settingsRow_" + page.shownKey)
+                if (!row)
+                    return
+                const top = row.mapToItem(sideList, 0, 0).y
+                if (top < contentY)
+                    contentY = top
+                else if (top + row.height > contentY + height)
+                    contentY = Math.max(0, top + row.height - height)
+            }
+            Connections {
+                target: page
+                function onShownKeyChanged() { sideFlick.reveal() }
+            }
+            SettingsList {
+                id: sideList
+                objectName: "settingsSideList"
+                stacked: true
+                width: sideFlick.width
+                pages: page.pageList
+                current: page.shownKey
+                onChosen: key => page.open(key)
+            }
         }
 
         Item {

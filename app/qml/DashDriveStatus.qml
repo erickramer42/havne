@@ -54,7 +54,8 @@ Item {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontGlance
             color: Theme.textDim
-            text: qsTr("· %1").arg(SessionLabel.address(Bridge.uriLabel))
+            text: driveStatus.host.drivePart.driveHintUp ? qsTr("Tap for the controls")
+                : qsTr("· %1").arg(SessionLabel.address(Bridge.uriLabel))
         }
         Label {
             textFormat: Text.PlainText

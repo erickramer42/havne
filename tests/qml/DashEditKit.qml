@@ -115,7 +115,6 @@ TestCase {
         drive.barTouches = 0
         drive.driveHideMs = 4000
         drive.driveOrientation = "follow"
-        drive.driveTabBarHeight = 0
         drive.driveInsetTop = 0
         drive.driveInsetBottom = 0
         drive.driveLogTime = ""
