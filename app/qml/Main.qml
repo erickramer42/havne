@@ -550,7 +550,6 @@ ApplicationWindow {
                         onAlertRequested: condition => root.openAlertDraft(condition)
                         driveHideMs: settingsView.driveHideMs
                         driveOrientation: settingsView.driveOrientation
-                        driveTabBarHeight: tabSlot.visible ? tabSlot.bar.height : zoomRoot.insetBottom
                         driveInsetTop: zoomRoot.insetTop
                         driveInsetBottom: zoomRoot.insetBottom
                         driveLogTime: root.logTimeText(Bridge.logElapsedMs)
