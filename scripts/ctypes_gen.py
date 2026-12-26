@@ -139,12 +139,18 @@ class Model:
         self.macros, self.structs, self.enums = {}, {}, {}
         self.typedefs, self.functions = {}, {}
         self.function_like = set()
+        self.pid_sig = None
         for h in self.headers:
             with open(os.path.join(tree, "core", "include", "ecuio", h), encoding="utf-8") as f:
                 text = f.read()
             d = api_check.declarations(text)
             live = without_dead_blocks(api_check.strip_comments(text))
             self.function_like.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(", live, re.M))
+            pid = re.search(r"#[ \t]*define[ \t]+ECUIO_OBD2_PID_SIG_ID\(pid, field\)\s*\\?\s*"
+                            r"\((\d+)u? \+ \(unsigned\)\(pid\) \* (\d+)u? \+ "
+                            r"\(unsigned\)\(field\)\)", live)
+            if pid:
+                self.pid_sig = (int(pid.group(1)), int(pid.group(2)))
             for kind, into in (("macro", self.macros), ("struct", self.structs),
                                ("enum", self.enums), ("typedef", self.typedefs),
                                ("function", self.functions)):
@@ -308,6 +314,18 @@ def generate(tree=ROOT):
             raise Unknown(f"the macro {name} ({m.macros[name].strip()[:60]}): "
                           "neither a number nor a string")
         lines.append(f"{name} = {s!r}")
+    if "ECUIO_OBD2_PID_SIG_ID" in m.function_like:
+        if m.pid_sig is None:
+            raise Unknown("the macro ECUIO_OBD2_PID_SIG_ID: not base + pid * stride + field")
+        base, stride = m.pid_sig
+        lines += [f"ECUIO_OBD2_PID_SIG_ID_BASE = {base}",
+                  f"ECUIO_OBD2_PID_SIG_ID_STRIDE = {stride}",
+                  "",
+                  "",
+                  "def ECUIO_OBD2_PID_SIG_ID(pid, field):",
+                  '    """The signal ID of a Service 01 PID\'s field, as the header\'s macro"""',
+                  "    return ECUIO_OBD2_PID_SIG_ID_BASE + pid * ECUIO_OBD2_PID_SIG_ID_STRIDE + field",
+                  ""]
     values = enum_values(m)
     for enum in sorted(m.enums):
         for e in m.enums[enum]:

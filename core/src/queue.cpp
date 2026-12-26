@@ -11,6 +11,7 @@
 #include "ecuio/queue.h"
 #include "ecuio/internal.h" /* ecuio_queue_test_waiting */
 
+#include "error_detail.h"
 #include "pull_queue.h"
 #include "session.h"
 
@@ -241,6 +242,7 @@ extern "C" {
 ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
                                 uint32_t capacity, ecuio_queue_t** out)
 {
+    ecuio_detail_clear();
     if (out != nullptr) {
         *out = nullptr;
     }
@@ -299,6 +301,7 @@ ecuio_status_t ecuio_queue_read_frames(ecuio_queue_t* queue, ecuio_frame_t* out,
                                        uint32_t capacity, uint32_t* count,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -320,6 +323,7 @@ ecuio_status_t ecuio_queue_read_values(ecuio_queue_t* queue,
                                        uint32_t capacity, uint32_t* count,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -339,6 +343,7 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
                                            uint64_t* dropped,
                                            uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;

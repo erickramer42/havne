@@ -422,3 +422,19 @@ typedef char abi_condition_state_why_check[(offsetof(ecuio_condition_state_t, wh
 typedef char abi_condition_state_generation_check[(offsetof(ecuio_condition_state_t, generation) == 36) ? 1 : -1];
 typedef char abi_condition_state_reserved_check[(offsetof(ecuio_condition_state_t, reserved) == 40) ? 1 : -1];
 
+typedef char abi_refused_signal_request_check[(offsetof(ecuio_refused_signal_t, request) == 2) ? 1 : -1];
+typedef char abi_refused_signal_length_check[(offsetof(ecuio_refused_signal_t, length) == 5) ? 1 : -1];
+typedef char abi_refused_signal_nrc_check[(offsetof(ecuio_refused_signal_t, nrc) == 6) ? 1 : -1];
+typedef char abi_refused_signal_size_check[(sizeof(ecuio_refused_signal_t) == 8) ? 1 : -1];
+typedef char abi_refused_more_count_check[(offsetof(ecuio_refused_more_t, count) == 4) ? 1 : -1];
+typedef char abi_refused_more_reserved_check[(offsetof(ecuio_refused_more_t, reserved) == 8) ? 1 : -1];
+typedef char abi_refused_more_size_check[(sizeof(ecuio_refused_more_t) == 16) ? 1 : -1];
+typedef char abi_unlock_answer_wait_check[(offsetof(ecuio_unlock_answer_t, wait_ms) == 4) ? 1 : -1];
+typedef char abi_unlock_answer_reserved_check[(offsetof(ecuio_unlock_answer_t, reserved) == 8) ? 1 : -1];
+typedef char abi_unlock_answer_size_check[(sizeof(ecuio_unlock_answer_t) == 16) ? 1 : -1];
+typedef char abi_uri_scheme_flags_check[(offsetof(ecuio_uri_scheme_t, flags) == 4) ? 1 : -1];
+typedef char abi_uri_scheme_prefix_check[(offsetof(ecuio_uri_scheme_t, prefix_len) == 8) ? 1 : -1];
+typedef char abi_uri_scheme_size_check[(sizeof(ecuio_uri_scheme_t) == 16) ? 1 : -1];
+typedef char abi_j2534_device_size_check[(sizeof(ecuio_j2534_device_t) == 360) ? 1 : -1];
+typedef char abi_j2534_device_dll_path_check[(offsetof(ecuio_j2534_device_t, dll_path) == 68) ? 1 : -1];
+typedef char abi_j2534_device_reserved_check[(offsetof(ecuio_j2534_device_t, reserved) == 328) ? 1 : -1];

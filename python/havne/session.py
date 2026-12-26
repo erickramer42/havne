@@ -255,9 +255,13 @@ class Recorder:
         n = ctypes.c_uint32()
         with self._lock:
             lib.ecuio_recorder_get_folder(self._r, None, 0, ctypes.byref(n))
-            buf = ctypes.create_string_buffer(n.value + 1)
-            check(lib.ecuio_recorder_get_folder(self._r, buf, n.value + 1, ctypes.byref(n)),
-                  "ecuio_recorder_get_folder")
+            while True:
+                room = n.value + 1
+                buf = ctypes.create_string_buffer(room)
+                check(lib.ecuio_recorder_get_folder(self._r, buf, room, ctypes.byref(n)),
+                      "ecuio_recorder_get_folder")
+                if n.value < room:
+                    break
         return text(buf.raw)
 
     def note(self, line):

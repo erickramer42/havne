@@ -655,6 +655,7 @@ ecuio_status_t ecuio_recorder_open(const ecuio_record_options_t* options,
 ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
                                           const ecuio_signal_file_t* file)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr || file == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
@@ -691,6 +692,7 @@ ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
 ecuio_status_t ecuio_session_record(ecuio_session_t* session,
                                     ecuio_recorder_t* recorder)
 {
+    ecuio_detail_clear();
     ecuio_status_t s = attach_check(session, recorder);
     if (s != ECUIO_OK) {
         return s;
