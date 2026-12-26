@@ -197,6 +197,18 @@
    "objectName": "dashUndoLineUndo"
   },
   {
+   "name": "Reconnect offer, not now",
+   "type": "ThemedButton",
+   "file": "DashboardPage.qml",
+   "objectName": "dashReconnectOfferNo"
+  },
+  {
+   "name": "Reconnect offer, yes",
+   "type": "ThemedButton",
+   "file": "DashboardPage.qml",
+   "objectName": "dashReconnectOfferYes"
+  },
+  {
    "name": "×",
    "type": "ThemedButton",
    "file": "DashCell.qml",
@@ -1667,6 +1679,12 @@
    "objectName": "bluetoothSettingsButton"
   },
   {
+   "name": "Other devices in the adapter list",
+   "type": "ThemedButton",
+   "file": "SettingsAdapter.qml",
+   "objectName": "deviceOtherDevices"
+  },
+  {
    "name": "Relay",
    "type": "ThemedButton",
    "file": "SettingsAdapter.qml",
@@ -1988,6 +2006,13 @@
    "type": "ThemedButton",
    "file": "SettingsConnect.qml",
    "objectName": "errorShowLog"
+  },
+  {
+   "name": "Connect to the last adapter on open",
+   "type": "ThemedCheckBox",
+   "file": "SettingsConnect.qml",
+   "objectName": "connectLastBox",
+   "id": "reconnectBox"
   },
   {
    "name": "Keep awake",

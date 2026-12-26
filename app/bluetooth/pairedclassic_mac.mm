@@ -23,3 +23,8 @@ QVariantList pairedClassicDevices(bool* ok)
     }
     return rows;
 }
+
+QVariantMap bluetoothComPorts()
+{
+    return {};
+}
