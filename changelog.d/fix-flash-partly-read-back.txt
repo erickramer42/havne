@@ -1,0 +1,2 @@
+### Fixed
+- A flash or recovery that read back some of its sectors but not all (a resumed recovery, a plan with a packed step) now ends saying "partly read back", not "not read back".

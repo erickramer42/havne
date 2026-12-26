@@ -44,6 +44,13 @@ An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `el
   (on Windows, **More Bluetooth settings, COM Ports** names it), as does a bound or `/dev/cu.*` port, and
   `havne-cli` uses one ([linux.md, Adapters](../linux.md#adapters)).
 
+The lists group and never hide. Your recent adapters come first and the rest sit under **Other devices**; with no
+recent one, the likely adapters (a known name, the serial profile) show and every other paired device sits under
+**Other devices**, still selectable. On Windows a Bluetooth COM port reads as "COM5, OBDLink MX+". Under
+**Settings > Connection**, **Connect to the last adapter when Havne opens** is off until you turn it on (Dash offers it
+once, after your first good connect). It tries once, the picked vehicle's adapter first, never the demo or a
+recording; on a phone with Dash showing, a good connect goes on to the drive view.
+
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
 
@@ -59,6 +66,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
+5. To see one signal in the other unit system (a km/h row in mph, or the reverse), right-click its value or
+   long-press it; do the same again to undo. The choice is kept across sessions and a change of the app's
+   system, and recordings keep the decoded value.
 
 A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 

@@ -6,6 +6,7 @@
 #include "export_engine.h"
 #include "ecuio/recording.h"
 
+#include "asc_log.h"
 #include "pcapng.h"
 
 #include <algorithm>
@@ -241,6 +242,7 @@ bool recording_export::plan_other(const ecuio_frame_t& f, const seg& s,
     /* a frame no CAN frame can be, or a reply whose ISO-TP form isn't
      * read (CAN FD's) */
     if ((!folder_ && !pc::socketcan(f, bytes, &n)) ||
+        (asc_ && ecuio_asc::unwritable(f)) ||
         (!raw_ && reassembly::unread_reply(f))) {
         left_out(s, kUnattributable, false);
     } else if (!raw_ && others.take(f, &whole)) {
@@ -349,12 +351,13 @@ bool recording_export::plan(const std::string& folder)
         const ecuio_frame_t& f = rows_in.frame();
         const seg s{index++, rows_in.host_us()};
         ends.clear();
-        if (!raw_ && !reassembly::on_the_wire(f) && fr::tp_readable(f)) {
+        const bool wire = on_wire(f);
+        if (!raw_ && !wire && fr::tp_readable(f)) {
             joins_.clear();
             any.take(f, true, joins_, &s);
             vin_joins(joins_);
         }
-        if (reassembly::on_the_wire(f)) {
+        if (wire) {
             if (in_range(s.host_us)) {
                 ++r_.frames;
             }
@@ -435,6 +438,15 @@ bool recording_export::judge(std::vector<message_end>& ends)
 void recording_export::put(const ecuio_frame_t& f, uint64_t host_us,
                            const std::string* comment)
 {
+    if (asc_) {
+        if (comment != nullptr) {
+            ecuio_asc::comment(buf_, *comment);
+        }
+        ecuio_asc::frame(buf_, f, host_us,
+                         (f.flags & ECUIO_FRAME_FLAG_TX_ECHO) != 0);
+        ++written_;
+        return;
+    }
     uint8_t bytes[pc::kFdBytes];
     uint32_t n = 0;
     if (!pc::socketcan(f, bytes, &n)) {
@@ -511,9 +523,13 @@ bool recording_export::write(const std::string& folder)
     start_check(scrub::kRefuse);
     made_up_ = kMadeUp;
     made_up_flow_ = kMadeUpFlow;
-    pc::section_header(buf_, section_comment(),
-                       std::string("Havne ") + ecuio_version_string());
-    pc::interface_block(buf_);
+    if (asc_) {
+        ecuio_asc::head(buf_, header_.utc_us, section_comment());
+    } else {
+        pc::section_header(buf_, section_comment(),
+                           std::string("Havne ") + ecuio_version_string());
+        pc::interface_block(buf_);
+    }
     frame_rows rows_in;
     if (!rows_in.open(folder)) {
         return false;
@@ -526,6 +542,9 @@ bool recording_export::write(const std::string& folder)
                 put(f, host_us, nullptr);
             }
         });
+    if (walked && asc_) {
+        ecuio_asc::tail(buf_);
+    }
     return walked && flush(true) && finish_file(r_.frames);
 }
 

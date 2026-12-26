@@ -12,6 +12,8 @@
 #include <string>
 #include <thread>
 
+std::size_t fail_new_of_on_this_thread(std::size_t at_least);
+
 namespace {
 
 using namespace session_operation;
@@ -190,6 +192,53 @@ CASE_ROW(close_after, a_flash_closed_mid_write_places_its_journal_by_the_vin, b)
     EXPECT_EQ(journal_file(b), "");
     EXPECT_NE(journal_file(b, kCar).find("\"state\": \"writing\""),
               std::string::npos);
+}
+
+CASE_ROW(close_after, a_channel_that_cant_be_placed_leaves_the_others_placed, b)
+{
+    constexpr char kCar[] = "ZZZFAKE11M0000001";
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return !q.empty() && q[0] == 0x36; }, true));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCar));
+    ecuio_conversations_end(b.s, b.e.get());
+    const size_t past = b.s->module_rx.size();
+    ASSERT_LT(past, size_t{ECUIO_MAX_CHANNELS});
+    ecuio_recovery_slot& slot = b.s->recovery[past].emplace_back();
+    slot.past_floor.utc = 1;
+    slot.run_folder = "no-such-folder";
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_NE(journal_file(b, kCar).find("\"state\": \"writing\""),
+              std::string::npos);
+}
+
+CASE_ROW(close_after, a_channel_whose_placing_cant_be_copied_leaves_the_others,
+         b)
+{
+    constexpr char kCar[] = "ZZZFAKE11M0000001";
+    constexpr size_t kHuge = size_t{1} << 20;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return !q.empty() && q[0] == 0x36; }, true));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCar));
+    ecuio_conversations_end(b.s, b.e.get());
+    const size_t other = b.s->module_rx.size();
+    ASSERT_LT(other, size_t{ECUIO_MAX_CHANNELS});
+    b.s->module_rx.push_back(0x7E9);
+    b.s->module_tx.push_back(0x7E1);
+    ecuio_recovery_slot& slot = b.s->recovery[other].emplace_back();
+    slot.past_floor.utc = 1;
+    slot.run_folder.assign(kHuge, 'x');
+    (void)fail_new_of_on_this_thread(kHuge);
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_EQ(fail_new_of_on_this_thread(0), 0u) << "the copy never failed";
+    EXPECT_NE(journal_file(b, kCar).find("\"state\": \"writing\""),
+              std::string::npos)
+        << "a failed channel left the others unplaced";
 }
 
 CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)

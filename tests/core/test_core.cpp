@@ -15,6 +15,11 @@ void fail_new_on_this_thread(unsigned long n)
     new_counter::fail_new(n);
 }
 
+std::size_t fail_new_of_on_this_thread(std::size_t at_least)
+{
+    return new_counter::fail_new_of(at_least);
+}
+
 TEST(CoreTest, CreateFailuresNameTheirCause)
 {
     {

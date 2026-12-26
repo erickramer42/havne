@@ -202,20 +202,21 @@ with any other.
 
 ```
 entry := [<ecu>:]<DID>[-<DID>][:<type>]
+      |  tx=<id>[:rx=<id>]:<DID>[-<DID>][:<type>]
 ```
 
 - A DID is 1 to 4 hexadecimal digits, with no prefix.
-- `<ecu>` is the ECU's response ID in bare hex (`7E9`). An 11-bit ID
-  from `9` to `7FF` is asked on the ID 8 below it (`7E9` on `7E1`); a
-  29-bit `18DA<a><b>` on `18DA<b><a>`. With no ECU, `7E8` is used, asked
-  on `7E0`.
-- A single DID is polled over and over. A range (`1E00-1EFF`) is scanned
-  once, and each DID that answers joins the polled set.
-- `<type>` is `hex` (the default: the reply's bytes as pairs), `text`,
-  `u8`, `u16`, `u24`, `u32`, `i8`, `i16`, `i24` or `i32` (big-endian, no
-  scaling).
-- Several `did=` keys add up. A DID listed twice is kept once. At most
-  256 DIDs to poll, 1024 to scan and 32 ECUs.
+- `tx=<id>` keys the entry by the request ID and takes no `<ecu>`: `7E0` is answered on `7E8`, `18DA10F1` on
+  `18DAF110`; `rx=<id>` overrides that (`tx=7E0:rx=7E1:F190`), in the request ID's width (11-bit or 29-bit).
+  No probe confirms the pair yet.
+- `<ecu>` is the ECU's response ID in bare hex (`7E9`). An 11-bit ID from `9` to `7FF` is asked on the ID 8
+  below it (`7E9` on `7E1`); a 29-bit `18DA<a><b>` on `18DA<b><a>`. With no ECU, `7E8` is used, asked on `7E0`.
+- A single DID is polled over and over. A range (`1E00-1EFF`) is scanned once, and each DID that answers joins
+  the polled set.
+- `<type>` is `hex` (the default: the reply's bytes as pairs), `text`, `u8`, `u16`, `u24`, `u32`, `i8`, `i16`,
+  `i24` or `i32` (big-endian, no scaling).
+- Several `did=` keys add up. A DID listed twice is kept once. At most 256 DIDs to poll, 1024 to scan and 32
+  ECUs.
 
 ```
 j2534://?profile=uds-generic&did=7E9:1E00-1E1F,7E9:1E1C:u16
