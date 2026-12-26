@@ -104,7 +104,7 @@ TEST_F(Elm327SessionTest, AnAnsweredReAskClosesTheCutDidsHold)
     {
         Session s;
         ecuio_channel_support_t sup{};
-        ASSERT_NO_FATAL_FAILURE(scan_to_its_end(s, "F1A0", &sup, 4000));
+        ASSERT_NO_FATAL_FAILURE(scan_to_its_end(s, "F19F-F1A0", &sup, 4000));
         ASSERT_TRUE(
             wait_for([&] { return s.cap.count("62 F1 A0") >= 1; }, 3000));
         before = held_again();
