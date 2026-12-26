@@ -187,7 +187,11 @@ void loader::read_manifest(ecuio_plugin& p)
     read_identity(root, p);
     read_requires(root, p);
     read_origin(root, p);
-    read_tiers(root, p);
+    if (p.format >= 4) {
+        read_family(root, p);
+    } else {
+        read_tiers(root, p);
+    }
     read_publisher(root, p);
     check_ecu_sessions(root, p);
     read_match(root, p);
@@ -219,10 +223,17 @@ void loader::read_manifest(ecuio_plugin& p)
         ecuio_least::raise(p.least, p.variants[i].file->least);
     }
     /* After the variants: the manifest's "ecus" are judged by then */
-    read_conversation(root, p);
-    read_operations(root, p);
-    read_expected(root, p);
-    read_blobs(root, p);
+    if (p.format >= 4) {
+        read_target(root);
+        read_conversation4(root, p);
+        read_operations4(root, p);
+        declare_session4(p);
+    } else {
+        read_conversation(root, p);
+        read_operations(root, p);
+        read_expected(root, p);
+        read_blobs(root, p);
+    }
     check_binaries();
     read_fingerprint(root, p);
     for (variant& v : p.variants) {
@@ -246,7 +257,7 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
         refuse(format, "\"havne_plugin\" is format " +
                            (format.integer ? std::to_string(format.whole)
                                            : std::string("?")) +
-                           ", and this Havne reads formats 1 to 3");
+                           ", and this Havne reads formats 1 to 4");
     }
     p.format = static_cast<uint32_t>(format.whole);
     ecuio_least::raise(p.least, ecuio_least::kPluginFormatSince[p.format]);
@@ -254,6 +265,27 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
         refuse(*signature, "Havne doesn't check signatures: check the "
                            "publisher's signature yourself, then remove the "
                            "key");
+    }
+    if (p.format >= 4) {
+        if (const Value* tiers = root.find("tiers")) {
+            refuse(*tiers, "a format 4 manifest names no \"tiers\": its keys "
+                           "(\"conversation\", \"operations\") say what it "
+                           "holds");
+        }
+        only_keys(root,
+                  {"havne_plugin", "id", "name", "version", "requires",
+                   "lineage", "source", "protocol", "target", "match", "ecus",
+                   "variants", "fixtures", "files", "conversation", "pages",
+                   "publisher", "operations", "memory"},
+                  "a format 4 manifest");
+        return;
+    }
+    for (const char* key : {"protocol", "target"}) {
+        if (const Value* v = root.find(key)) {
+            refuse(*v, std::string("\"") + key +
+                           "\" is format 4's: its "
+                           "manifest starts with \"havne_plugin\": 4");
+        }
     }
     only_keys(root,
               {"havne_plugin", "id", "name", "version", "requires", "lineage",

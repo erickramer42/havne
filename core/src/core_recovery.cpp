@@ -91,10 +91,13 @@ void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
     }
     const uint32_t file = at_hand(s, j.head);
     const uint32_t at = plan_index(s, j.head.operation, j.head.rx);
-    const uint32_t pins =
-        at == UINT32_MAX ? 0u
-                         : ecuio_operation::pin_count(ecuio_operation::pins_of(
-                               s->conversation->operations[at], j.mark));
+    const ecuio_operation::plan* began =
+        at == UINT32_MAX ? nullptr
+                         : ecuio_part_plan_in(*s->conversation, at, j.head.map);
+    const uint32_t pins = began == nullptr
+                              ? 0u
+                              : ecuio_operation::pin_count(
+                                    ecuio_operation::pins_of(*began, j.mark));
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     ecuio_module_recovery_t& r = ecuio_recovery_made(s, c, key);
     ecuio_recovery_fill(r, j);

@@ -7,6 +7,12 @@
     "reason": "A key of exactly the buffer size only skips copying bytes that security_access key() rejects unread, since a declared key_bytes is at most ECUIO_PLUGIN_KEY_MAX, far below the buffer, so the attempt ends the same way."
   },
   {
+    "file": "core/src/core_operation_flash.cpp",
+    "line": "channel < ECUIO_MAX_CHANNELS",
+    "mutant": "channel <= ECUIO_MAX_CHANNELS",
+    "reason": "the channel is a session channel index, always below the support count, so ECUIO_MAX_CHANNELS itself is never asked; the bound only guards the recovery array"
+  },
+  {
     "file": "core/src/dump_export.cpp",
     "line": "uint32_t count = 0;",
     "mutant": "uint32_t count = 1;",

@@ -25,6 +25,7 @@ constexpr size_t kJournalMax = 64 * 1024;
 
 struct journal_head {
     std::string operation;
+    std::string map;
     std::string fingerprint; /* the plugin's, 64 hex */
     uint32_t rx = 0;
     std::string vin;
