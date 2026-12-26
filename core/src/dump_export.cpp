@@ -547,6 +547,7 @@ bool flush_folder_of(const std::string& utf8, std::string* why)
         return false;
     }
 #ifdef _WIN32
+    // trap: rename_to writes the rename through, so nothing is left to flush
     (void)utf8;
     return true;
 #else

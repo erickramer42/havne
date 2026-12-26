@@ -114,6 +114,74 @@ TEST(RecorderTest, AReplayThatStopsEarlySaysSoInALinkLine)
     }
 }
 
+TEST(RecorderTest, AReplayReadsAFlagsLineBehindALongHeaderLine)
+{
+    Root root;
+    const fs::path source = root.path / "source";
+    fs::create_directories(source);
+    std::ofstream(source / "frames.csv", std::ios::binary)
+        << "host_us,timestamp_us,id,flags,data\n"
+           "5000000,5000000,0x7E8,0x0,41 0C 1F 40\n"
+           "5100000,5100000,0x7E8,0x0,41 0C 1F 40\n";
+    std::ofstream(source / "events.log", std::ios::binary)
+        << "ecuio session recording, format 4 (ADR-0049)\n"
+        << "uri  mock://" << std::string(1000, 'u') << "\n"
+        << "frame flags  complete\n\n";
+    const std::string uri =
+        "replay://" + (source / "frames.csv").generic_u8string() + "?speed=max";
+    Recording rec(root, uri.c_str());
+    ASSERT_NE(rec.recorder, nullptr);
+    ASSERT_EQ(rec.finish(), ECUIO_OK);
+    EXPECT_NE(rec.file("events.log").find("\nframe flags  complete\n"),
+              std::string::npos)
+        << rec.file("events.log");
+}
+
+TEST(RecorderTest, ARingDropFlagsTheNextFrameAndEndsTheCompleteHeader)
+{
+    register_profile();
+    Root root;
+    Recording rec(root, "mock://carried?profile=rec-test", kExactRing);
+    ASSERT_NE(rec.recorder, nullptr);
+    ASSERT_NO_FATAL_FAILURE(hold_writer(rec.recorder));
+    for (int i = 0; i < 10; ++i) {
+        dispatch(rec.session, kNumberId, std::string(1, static_cast<char>(i)));
+    }
+    ecuio_recorder_state_t st{};
+    ASSERT_EQ(ecuio_recorder_get_state(rec.recorder, &st), ECUIO_OK);
+    ASSERT_EQ(st.records_dropped, 3u);
+    ecuio_recorder_test_hold(rec.recorder, 0);
+    ASSERT_TRUE(eventually(
+        [&] {
+            ecuio_recorder_get_state(rec.recorder, &st);
+            return st.frame_rows == 7;
+        },
+        10000));
+    const uint64_t woke = ecuio_recorder_test_wakes(rec.recorder);
+    ASSERT_TRUE(eventually(
+        [&] { return ecuio_recorder_test_wakes(rec.recorder) >= woke + 2; },
+        10000))
+        << "the writer's pass ended, the ring is free";
+    dispatch(rec.session, kNumberId, std::string(1, 'x'));
+    dispatch(rec.session, kNumberId, std::string(1, 'y'));
+    ASSERT_EQ(rec.finish(), ECUIO_OK);
+
+    const std::string events = rec.file("events.log");
+    EXPECT_NE(events.find("\nframe flags  overflow\n"), std::string::npos)
+        << events;
+    EXPECT_EQ(events.find("frame flags  complete"), std::string::npos);
+    EXPECT_NE(events.find("  drop  the recording dropped 3 frames"),
+              std::string::npos)
+        << events;
+    std::vector<std::string> rows = lines_of(rec.file("frames.csv"));
+    ASSERT_EQ(rows.size(), 10u) << "the header and nine frames";
+    for (size_t i = 1; i < rows.size(); ++i) {
+        const std::string flags = i == 8 ? ",0x80," : ",0x0,";
+        EXPECT_NE(rows[i].find(flags), std::string::npos)
+            << i << ": " << rows[i];
+    }
+}
+
 TEST(RecorderTest, ReplyTimingGoesToLatencyCsvEveryTenSeconds)
 {
     {

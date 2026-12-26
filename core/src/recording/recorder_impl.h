@@ -250,6 +250,7 @@ struct ecuio_recorder {
     /* The worker's alone: frames dropped since the last record, a link
      * transition still to go in, the next timing snapshot's session time */
     uint64_t pending_dropped = 0;
+    bool frames_lost = false;
     bool link_pending = false;
     link_body pending_link{};
     bool modules_pending = false;
@@ -443,6 +444,10 @@ struct ecuio_recorder {
                     const std::string& text);
 
     void drop_line(uint64_t host_us, uint64_t dropped);
+
+    long flags_word_at = -1;
+    void note_header(const std::string& header);
+    void frames_gap();
 
     void add_marker(uint64_t host_us, const std::string& label);
 

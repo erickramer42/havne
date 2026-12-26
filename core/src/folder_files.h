@@ -485,7 +485,8 @@ inline bool rename_to(const std::string& from, const std::string& to,
         return false;
     }
     if (MoveFileExW(a.c_str(), b.c_str(),
-                    replace ? MOVEFILE_REPLACE_EXISTING : 0)) {
+                    (replace ? MOVEFILE_REPLACE_EXISTING : 0) |
+                        MOVEFILE_WRITE_THROUGH)) {
         return true;
     }
     *why = os_words(GetLastError());

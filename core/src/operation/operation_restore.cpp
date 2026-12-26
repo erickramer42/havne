@@ -4,6 +4,7 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "folder_files.h"
+#include "json.h"
 #include "operation_flash_start.h"
 #include "operation_identity.h"
 #include "session.h"
@@ -27,6 +28,20 @@ struct file_closer {
     void operator()(FILE* f) const { std::fclose(f); }
 };
 
+bool utf8_text(const std::string& s)
+{
+    const auto* p = reinterpret_cast<const unsigned char*>(s.data());
+    const unsigned char* end = p + s.size();
+    while (p < end) {
+        const size_t n = ecuio_json::utf8_length(p, end);
+        if (n == 0) {
+            return false;
+        }
+        p += n;
+    }
+    return true;
+}
+
 void hash_ranges(const plan& p, restore_source* out)
 {
     out->images.clear();
@@ -45,6 +60,11 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
 {
     const std::string what = noun;
     std::string why;
+    const std::string full = ecuio_files::absolute(path);
+    if (!utf8_text(full)) {
+        return refuse(what + "'s path isn't UTF-8 text: the journal can't "
+                             "name it, so move or rename the file");
+    }
     const std::unique_ptr<FILE, file_closer> f(
         ecuio_files::open_file(path, false, &why));
     if (f == nullptr) {
@@ -66,7 +86,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     }
     out->bytes.resize(got);
     out->raw = true;
-    out->path = ecuio_files::absolute(path);
+    out->path = full;
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;

@@ -94,7 +94,7 @@ std::string scheme_of(const std::string& uri)
 std::string plain(const char* text)
 {
     std::string out;
-    for (; *text != '\0'; ++text) {
+    for (; *text != '\0' && out.size() < ecuio_dump_file::kTextMax; ++text) {
         if (*text >= 0x20 && *text < 0x7F) {
             out += *text;
         }

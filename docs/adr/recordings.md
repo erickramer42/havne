@@ -114,9 +114,9 @@ and held one format together with a round-trip test alone. A recording outlives 
   `bench_bridge --record` fails a recorded looping run under 0.9 of the unrecorded one (the 10% bar) and CI's
   `--load` pair, the faster of each, under 0.66 on Linux or 0.6 elsewhere (`bench_load_judge.h`).
 - **A full ring drops, never blocks.** The count rides the next record that fits and the writer logs "the
-  recording dropped N frames: the disk fell behind". A link record carries its latest state when it does not
-  fit. The writer wakes every 10 ms (100 ms idle), flushes every 100 ms, syncs every 2 s (a power cut loses at
-  most 2 s) and opens files shared so a reader can open a recording still being written.
+  recording dropped N frames: the disk fell behind"; the next frame is flagged `ECUIO_FRAME_FLAG_OVERFLOW` (a replay delivers it) and the
+  header's `frame flags  complete` becomes `overflow` in place. A link record carries its latest state when it does not fit. The writer
+  wakes every 10 ms (100 ms idle), flushes every 100 ms, syncs every 2 s (a power cut loses at most 2 s), opens files shared for a reader.
 - **Detach and close.** Destroy detaches through one atomic pointer under an in-use count and waits for zero,
   so the worker never holds a freed recorder. Close writes the summary (`why`, then frames, values, records and
   notes dropped), frees the handle regardless, and returns `ECUIO_OK` only when every file ended whole, else

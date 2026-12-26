@@ -46,6 +46,8 @@ constexpr uint32_t kSpeedMin = 100;
 constexpr uint32_t kSpeedMax = 100000;
 constexpr uint32_t kSpeedDefault = 1000;
 
+constexpr size_t kHeaderLineBytes = 1024 + 64;
+
 /* What the source recording's header says of its frames' flags
  * (ADR-0049), so a recording of this replay says the same:
  * the line in the events.log beside a frames.csv, read up to the
@@ -69,7 +71,7 @@ std::string source_frame_flags(const std::string& frames_csv)
     if (f == nullptr) {
         return older;
     }
-    std::vector<char> buf(256);
+    std::vector<char> buf(kHeaderLineBytes);
     bool too_long = false;
     std::string found = older;
     static const char kFirst[] = "ecuio session recording, format ";
