@@ -206,3 +206,17 @@ task, and a check sends nothing.
   and the requesting session's `NO_CHECK`); the detector's own cases are `LiveCheckTest`'s and the session's
   `ConditionCheckTest`'s, on frames dispatched with their own times. The armed recorder, gap and late-ID vcan
   cases and the three-way equality are not built.
+
+**Note (2026-12-26), a set judged over a recording built.** `ecuio_recording_evaluate` (`conditions.h`) runs the
+session's evaluator over a recording's `frames.csv` with these choices:
+- One call over the recording's folder, not a handle: it reads the rows with `ecuio_recording_read_frames`,
+  decodes each as the frames reader does (the session's decoder, core's ISO-TP for frames as they crossed the
+  bus) and judges it at the frame's own session time, so a deadline settles at its own time with the next frame
+  and the events are the ones the session gave. No session is touched and nothing is written.
+- A link term and a check term bind nothing (unavailable, no event), as on a replay; every condition starts OFF
+  and stale and the end gives no event. An event's condition is its index in the set, its generation 0.
+- Events reach a callback on the caller's thread before the call returns; a nonzero return stops the run with
+  `ECUIO_ERR_CANCELED`. `ecuio_recording_evaluation_t` (64 bytes, `reserved` for growth) holds the counts so far
+  whatever the outcome.
+- `havne-cli info --conditions` decodes the frames as `view --frames` does; Python's
+  `ConditionSet.evaluate_recording` takes its signals as `resolve` does. The viewer's run is not built.
