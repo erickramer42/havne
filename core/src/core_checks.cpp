@@ -96,10 +96,12 @@ ecuio_check_choice ecuio_check_choose(ecuio_session* session, bool terms,
     c.change = c.running != now.running ||
                (c.running && (!same_options(c.options, now.running_options) ||
                               c.isotp != now.running_isotp));
+    c.generation = now.chosen.load() + 1;
     if (c.change && c.running) {
         next = ecuio_live_check::make(c.options, c.isotp,
                                       session->focus.min_sweep_us());
         next->asks_seen = session->focus.asks();
+        next->generation = c.generation;
     }
     return c;
 }
@@ -110,11 +112,12 @@ void ecuio_check_chosen(ecuio_session* session, const ecuio_check_choice& c)
     now.running = c.running;
     now.running_options = c.running ? c.options : ecuio_check_options_t{};
     now.running_isotp = c.running && c.isotp;
+    now.chosen.store(c.generation);
 }
 
-void ecuio_check_taken(ecuio_session* session)
+ecuio_check_summary_t ecuio_check_summary_now(const ecuio_session* session)
 {
-    session->checks.summary.put(ecuio_check_summary_t{}, true);
+    return session->checks.summary.get(session->checks.chosen.load());
 }
 
 void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,
@@ -127,7 +130,7 @@ void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,
     feed(check, conditions, calls);
     check.frame(frame, slept_since(session, check, frame.timestamp_us));
     feed(check, conditions, calls);
-    session->checks.summary.put(check.found->summary(), true);
+    session->checks.summary.put(check.found->summary(), true, check.generation);
 }
 
 void ecuio_check_link(ecuio_session* session, ecuio_live_check& check,
@@ -137,7 +140,7 @@ void ecuio_check_link(ecuio_session* session, ecuio_live_check& check,
     uint32_t calls = 0;
     check.advance(t, slept_since(session, check, t));
     feed(check, conditions, calls);
-    session->checks.summary.put(check.found->summary(), true);
+    session->checks.summary.put(check.found->summary(), true, check.generation);
 }
 
 void ecuio_check_seed(ecuio_condition_eval& conditions,
@@ -245,8 +248,7 @@ ecuio_status_t ecuio_session_get_check_summary(const ecuio_session_t* session,
     if (session == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    *out = session->checks.running.load() ? session->checks.summary.get()
-                                          : ecuio_check_summary_t{};
+    *out = ecuio_check_summary_now(session);
     return ECUIO_OK;
 }
 

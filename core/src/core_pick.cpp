@@ -422,7 +422,7 @@ ecuio_status_t ecuio_session_get_condition_states(
     bool unjudged = false;
     const bool ran = session->ran.load();
     const bool ids_full =
-        (session->checks.summary.flags.load() & ECUIO_CHECK_IDS_FULL) != 0;
+        (ecuio_check_summary_now(session).flags & ECUIO_CHECK_IDS_FULL) != 0;
     count = session->condition_states.copy(out, capacity, ran, ids_full, reads,
                                            unjudged);
     *out_count = count;

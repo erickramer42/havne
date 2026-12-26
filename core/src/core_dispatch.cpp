@@ -152,9 +152,6 @@ void judge_taken(ecuio_session_t* session, ecuio_condition_eval* conditions,
                  bool at_frame, bool set_took, const ecuio_live_check* check,
                  bool check_took)
 {
-    if (check_took) {
-        ecuio_check_taken(session);
-    }
     if (conditions == nullptr) {
         return;
     }

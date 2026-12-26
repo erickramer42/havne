@@ -180,23 +180,27 @@ uint32_t ecuio_live_check::truth() const
     return bits;
 }
 
-void ecuio_check_published::put(const ecuio_check_summary_t& s, bool all)
+void ecuio_check_published::put(const ecuio_check_summary_t& s, bool all,
+                                uint64_t of)
 {
     frames.store(s.frames, std::memory_order_relaxed);
     duration_us.store(s.duration_us, std::memory_order_relaxed);
-    if (!all) {
-        return;
+    if (all) {
+        ids.store(s.ids, std::memory_order_relaxed);
+        flags.store(s.flags, std::memory_order_relaxed);
+        for (uint32_t k = 0; k < 8; ++k) {
+            counts[k].store(s.counts[k], std::memory_order_relaxed);
+        }
     }
-    ids.store(s.ids, std::memory_order_relaxed);
-    flags.store(s.flags, std::memory_order_relaxed);
-    for (uint32_t k = 0; k < 8; ++k) {
-        counts[k].store(s.counts[k], std::memory_order_relaxed);
-    }
+    generation.store(of, std::memory_order_release);
 }
 
-ecuio_check_summary_t ecuio_check_published::get() const
+ecuio_check_summary_t ecuio_check_published::get(uint64_t current) const
 {
     ecuio_check_summary_t s{};
+    if (generation.load(std::memory_order_acquire) != current) {
+        return s;
+    }
     s.frames = frames.load(std::memory_order_relaxed);
     s.duration_us = duration_us.load(std::memory_order_relaxed);
     s.ids = ids.load(std::memory_order_relaxed);

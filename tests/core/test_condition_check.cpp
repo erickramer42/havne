@@ -211,7 +211,7 @@ TEST(ConditionCheckTest, AFrameUnderWayAcrossASwapCountsOnlyTheNewDetector)
         return std::make_pair(under_way, sum.frames);
     };
     EXPECT_EQ(frames_after(10000, &second),
-              std::make_pair(uint64_t{2}, uint64_t{1}));
+              std::make_pair(uint64_t{0}, uint64_t{1}));
     EXPECT_EQ(frames_after(30000, nullptr),
               std::make_pair(uint64_t{0}, uint64_t{0}));
 }
@@ -353,6 +353,33 @@ TEST(ConditionCheckTest, FindingsComeWithNoSetAndTheSummaryCountsThem)
     ecuio_queue_close(q);
 }
 
+TEST(ConditionCheckTest, ANewDetectorShowsNoneOfTheRetiredOnesSummary)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    ecuio_check_options_t first{};
+    ecuio_check_options_t second{};
+    second.gap_us = 2000000;
+    const auto zeroed = [&] {
+        ecuio_check_summary_t sum{};
+        EXPECT_EQ(ecuio_session_get_check_summary(s.s, &sum), ECUIO_OK);
+        const ecuio_check_summary_t none{};
+        return std::memcmp(&sum, &none, sizeof sum) == 0;
+    };
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &first), ECUIO_OK);
+    two_ids(s.s, 300000, 0);
+    EXPECT_FALSE(zeroed());
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &second), ECUIO_OK);
+    EXPECT_TRUE(zeroed());
+    two_ids(s.s, 600000, 0, 310000);
+    EXPECT_FALSE(zeroed());
+    ecuio_session_dispatch_link(s.s, ECUIO_OK, 700000);
+    EXPECT_FALSE(zeroed());
+    ASSERT_EQ(ecuio_session_set_checks(s.s, nullptr), ECUIO_OK);
+    ASSERT_EQ(ecuio_session_set_checks(s.s, &second), ECUIO_OK);
+    EXPECT_TRUE(zeroed());
+}
+
 TEST(ConditionCheckTest, SetChecksJudgesItsOptionsAsTheRecordingCheck)
 {
     Session s("mock://x?profile=obd2");
@@ -436,6 +463,11 @@ TEST(ConditionCheckTest, IdsPastTheTableFlagTheStatesOfCheckTerms)
     ASSERT_EQ(st.size(), 2u);
     EXPECT_NE(st[0].flags & ECUIO_CONDITION_IDS_FULL, 0u);
     EXPECT_EQ(st[1].flags & ECUIO_CONDITION_IDS_FULL, 0u);
+    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
+    ASSERT_EQ(attach(s.s, check_condition(0, "late_id")), ECUIO_OK);
+    const std::vector<ecuio_condition_state_t> fresh = states_of(s.s);
+    ASSERT_EQ(fresh.size(), 1u);
+    EXPECT_EQ(fresh[0].flags & ECUIO_CONDITION_IDS_FULL, 0u);
 }
 
 TEST(ConditionCheckTest, JudgingCheckTermsAllocatesNothing)

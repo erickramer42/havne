@@ -40,6 +40,7 @@ struct ecuio_live_check {
     uint64_t newest_us = 0;
     uint64_t slept_seen = 0;
     uint32_t asks_seen = 0;
+    uint64_t generation = 0;
     bool started = false;
 
     static std::unique_ptr<ecuio_live_check>
@@ -97,9 +98,10 @@ struct ecuio_check_published {
     std::atomic<uint32_t> ids{0};
     std::atomic<uint32_t> flags{0};
     std::atomic<uint64_t> counts[8]{};
+    std::atomic<uint64_t> generation{0};
 
-    void put(const ecuio_check_summary_t& s, bool all);
-    ecuio_check_summary_t get() const;
+    void put(const ecuio_check_summary_t& s, bool all, uint64_t of);
+    ecuio_check_summary_t get(uint64_t current) const;
 };
 
 struct ecuio_session_checks {
@@ -107,9 +109,10 @@ struct ecuio_session_checks {
     ecuio_check_options_t options{};
     bool set_terms = false;
     ecuio_check_options_t set_options{};
-    std::atomic<bool> running{false};
+    bool running = false;
     bool running_isotp = false;
     ecuio_check_options_t running_options{};
+    std::atomic<uint64_t> chosen{0};
     ecuio_check_published summary;
     std::atomic<uint64_t> test_slept{0};
 };

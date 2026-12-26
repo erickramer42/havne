@@ -17,6 +17,7 @@ struct ecuio_check_choice {
     bool change = false;
     bool running = false;
     bool isotp = false;
+    uint64_t generation = 0;
     ecuio_check_options_t options{};
 };
 
@@ -26,7 +27,7 @@ ecuio_check_choice ecuio_check_choose(ecuio_session* session, bool terms,
 
 void ecuio_check_chosen(ecuio_session* session, const ecuio_check_choice& c);
 
-void ecuio_check_taken(ecuio_session* session);
+ecuio_check_summary_t ecuio_check_summary_now(const ecuio_session* session);
 
 void ecuio_check_frame(ecuio_session* session, ecuio_live_check& check,
                        ecuio_condition_eval* conditions,
