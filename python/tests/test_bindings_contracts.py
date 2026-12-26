@@ -110,3 +110,11 @@ def test_closing_a_recorder_carries_no_older_calls_words():
     assert failed_create_detail()
     lib.ecuio_recorder_close(None, None)
     assert lib.ecuio_last_error_detail() == b""
+
+
+def test_a_recorder_attach_or_signal_file_that_fails_carries_no_older_calls_words():
+    for call in (lambda: lib.ecuio_recorder_signal_file(None, None),
+                 lambda: lib.ecuio_session_record(None, None)):
+        assert failed_create_detail()
+        assert call() == _ecuio.ECUIO_ERR_NULL_ARGUMENT
+        assert lib.ecuio_last_error_detail() == b""
