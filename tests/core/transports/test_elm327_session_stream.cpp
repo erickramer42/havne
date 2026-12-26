@@ -157,7 +157,20 @@ TEST(Elm327StreamTest, ThePortTakesOnlyTheOpenLinksBytes)
         << "nothing from before the open";
     EXPECT_GE(ms_since(from), 70);
 
-    expect_a_version(port);
+    ASSERT_TRUE(port.ops->write(port.impl,
+                                reinterpret_cast<const uint8_t*>("ATI\r"), 4));
+    std::string got;
+    ASSERT_TRUE(wait_for(
+        [&] {
+            const int32_t n = port.ops->read(port.impl, buf, sizeof(buf), 20);
+            if (n > 0) {
+                got.append(reinterpret_cast<const char*>(buf),
+                           static_cast<size_t>(n));
+            }
+            return got.find('>') != std::string::npos;
+        },
+        2000));
+    EXPECT_NE(got.find("ELM327 v1.4b"), std::string::npos) << got;
     port.ops->close(port.impl);
     EXPECT_EQ(app->closes(), 1u);
 
@@ -221,7 +234,7 @@ TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
             R"({"signal":["key:fine"],"unit":"kPa","below":1})";
         const std::string rpm_low =
             R"({"signal":["obd2.rpm"],"unit":"RPM","below":1})";
-        const std::vector<std::string> whens = {
+        const std::string whens[] = {
             rpm,
             bad,
             term("key:twice", "kPa"),
@@ -235,7 +248,22 @@ TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
             R"({"any":[)" + kmh + "," + fine_low + "]}",
             R"({"all":[)" + rpm_low + "," + bad + "]}",
         };
-        ASSERT_NO_FATAL_FAILURE(attach_whens(s.s, whens, file));
+        std::string conditions = R"({"havne_conditions":1,"conditions":[)";
+        for (size_t i = 0; i < 12; ++i) {
+            const std::string k = std::to_string(i);
+            conditions += (i == 0 ? "" : ",") + std::string(R"({"key":"c)") +
+                          k + R"(","name":"C)" + k + R"(","when":)" + whens[i] +
+                          "}";
+        }
+        conditions += "]}";
+        ecuio_condition_set_t* set = nullptr;
+        ASSERT_EQ(ecuio_condition_set_load(conditions.data(), conditions.size(),
+                                           &set),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_set_conditions(s.s, set, file), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_condition_set_free(set);
         ecuio_condition_state_t st[12] = {};
         uint32_t n = 0;
         ASSERT_EQ(ecuio_session_get_condition_states(s.s, st, 12, &n),

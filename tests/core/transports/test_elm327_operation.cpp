@@ -77,18 +77,6 @@ protected:
         return ecuio_session_operation_start(s, &q, f.str().c_str());
     }
 
-    void run_saved(ecuio_operation_state_t* v = nullptr)
-    {
-        conversation_session::Session s;
-        ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
-        ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t end = session_operation::ended(s.get());
-        ASSERT_EQ(end.end, ECUIO_OPERATION_END_SAVED) << end.words;
-        if (v != nullptr) {
-            *v = end;
-        }
-    }
-
     std::vector<std::string> files() const
     {
         std::vector<std::string> names;
@@ -109,8 +97,11 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
     const std::vector<uint8_t> memory =
         session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes);
     {
-        ecuio_operation_state_t v{};
-        ASSERT_NO_FATAL_FAILURE(run_saved(&v));
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+        ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = session_operation::ended(s.get());
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_EQ(v.bytes_done, kLowBytes);
         ASSERT_EQ(files(), std::vector<std::string>{v.name});
         EXPECT_EQ(session_operation::image_at(folder_.at(v.name)), memory);
@@ -192,13 +183,24 @@ TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
     v.struct_size = sizeof v;
     ASSERT_EQ(ecuio_session_get_operation(s.get(), &v), ECUIO_OK);
     EXPECT_EQ(v.generation, 0u) << "no run began";
+    s.reset();
+
+    session_operation::PlanShape every = session_operation::one_frame_plan();
+    every.extra = R"("closing": [{"request": "04", "functional": true}], )";
+    ASSERT_NO_FATAL_FAILURE(open(every, &s));
+    const ecuio_operation_request_t q = session_operation::request(
+        ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
+    EXPECT_EQ(ecuio_session_operation_start(s.get(), &q, folder_.str().c_str()),
+              ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the plan ends by clearing every module's codes, a "
+                 "functional request this ELM327 run doesn't send");
 }
 
 TEST_F(Elm327OperationTest,
        AFunctionalClearIsRefusedAtTheStartWhateverItsService)
 {
     const char* const rows[] = {
-        R"("closing": [{"request": "04", "functional": true}], )",
         R"("closing": [{"request": "14 FF FF FF", "functional": true}], )",
         R"("closing": [{"request": "04", "functional": true},)"
         R"( {"request": "14 FF FF FF", "functional": true}], )",
@@ -241,7 +243,12 @@ TEST_F(Elm327OperationTest, ARunsOwnClearAndTheClosingsSweepSendOneClear)
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     }
     const std::string log = logs.only_log();
-    EXPECT_EQ(count_of(log, "> 14FFFFFF"), 1u) << log;
+    size_t clears = 0;
+    for (size_t at = log.find("> 14FFFFFF"); at != std::string::npos;
+         at = log.find("> 14FFFFFF", at + 1)) {
+        ++clears;
+    }
+    EXPECT_EQ(clears, 1u) << log;
 }
 
 TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
@@ -281,14 +288,18 @@ TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
 TEST_F(Elm327OperationTest, AResetAnsweringTheBatteryReadGetsItsSetupAgain)
 {
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.reset_on = "STVR"; });
-    ASSERT_NO_FATAL_FAILURE(run_saved());
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     fake_elm327::with([](fake_elm327::adapter& a) {
         EXPECT_EQ(a.k.reset_on, nullptr) << "the battery read was asked";
         EXPECT_GE(a.resets, 2u) << "the setup ran again after the reset";
     });
 }
 
-TEST_F(Elm327OperationTest, ASlowReadsWaitIsFittedInItsRunAndIsTheReadsAlone)
+TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
 {
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
     conversation_session::Session s;
@@ -298,33 +309,12 @@ TEST_F(Elm327OperationTest, ASlowReadsWaitIsFittedInItsRunAndIsTheReadsAlone)
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
               session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
-    uint32_t first_of_second = 0;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        first_of_second = a.reads;
+    fake_elm327::with([](fake_elm327::adapter& a) {
         ASSERT_GE(a.reads, 2u);
-        ASSERT_LT(a.reads, a.kReadDepth);
         EXPECT_EQ(a.read_st_ms[0], 0xFFu * 4u) << "the first read waits most";
         const uint32_t fit = a.read_st_ms[a.reads - 1];
         EXPECT_GE(fit, 225u) << "half again the 150 ms answer";
         EXPECT_LT(fit, 0xFFu * 4u) << "fitted to the answers";
-        uint32_t others = 0;
-        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
-            if (a.request_sid[i] != 0x23) {
-                ++others;
-                EXPECT_EQ(a.request_st_ms[i], 0x19u * 4u)
-                    << "request " << i << " (service " << std::hex
-                    << int{a.request_sid[i]} << ")";
-            }
-        }
-        EXPECT_GT(others, 3u) << "the run's steps were checked";
-    });
-    const dump_file_test::Folder again;
-    ASSERT_EQ(begin(s.get(), again), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        ASSERT_GT(a.reads, first_of_second);
-        EXPECT_EQ(a.read_st_ms[first_of_second], 0xFFu * 4u)
-            << "nothing carried over from the run before";
     });
 }
 
@@ -334,7 +324,11 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsListenedForThenAskedAgain)
         a.k.read_no_data = 1;
         a.k.read_no_data_at = 2;
     });
-    ASSERT_NO_FATAL_FAILURE(run_saved());
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     fake_elm327::with([](fake_elm327::adapter& a) {
         ASSERT_GE(a.reads, 4u);
         EXPECT_LT(a.read_st_ms[2], 0xFFu * 4u) << "fitted before the NO DATA";
@@ -352,6 +346,53 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsListenedForThenAskedAgain)
         EXPECT_GE(again_ms, 2500) << "asked again once its wait ran out";
         EXPECT_LT(again_ms, 2900) << "the listening ends with the wait";
         EXPECT_EQ(a.read_st_ms[3], 0xFFu * 4u) << "asked again waiting most";
+    });
+}
+
+TEST_F(Elm327OperationTest, OnlyAMemoryReadWaitsPastTheAdaptersHundredMs)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        uint32_t others = 0;
+        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
+            if (a.request_sid[i] != 0x23) {
+                ++others;
+                EXPECT_EQ(a.request_st_ms[i], 0x19u * 4u)
+                    << "request " << i << " (service " << std::hex
+                    << int{a.request_sid[i]} << ")";
+            }
+        }
+        EXPECT_GT(others, 3u) << "the run's steps were checked";
+    });
+}
+
+TEST_F(Elm327OperationTest, ANewRunsFirstReadWaitsMostAgain)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
+    uint32_t first_of_second = 0;
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        first_of_second = a.reads;
+        ASSERT_LT(first_of_second, a.kReadDepth);
+        EXPECT_LT(a.read_st_ms[first_of_second - 1], 0xFFu * 4u)
+            << "the first run fitted its waits";
+    });
+    const dump_file_test::Folder again;
+    ASSERT_EQ(begin(s.get(), again), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        ASSERT_GT(a.reads, first_of_second);
+        ASSERT_LT(first_of_second, a.kReadDepth);
+        EXPECT_EQ(a.read_st_ms[first_of_second], 0xFFu * 4u)
+            << "nothing carried over from the run before";
     });
 }
 
@@ -406,8 +447,11 @@ TEST_F(Elm327OperationTest, AModulePastTheLongestWaitIsHeardWithoutAskingAgain)
         a.k.late_waits_for_window = true;
         a.k.read_slow_reads = 3;
     });
-    ecuio_operation_state_t v{};
-    ASSERT_NO_FATAL_FAILURE(run_saved(&v));
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
               session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
     fake_elm327::with([](fake_elm327::adapter& a) {
@@ -425,8 +469,11 @@ TEST_F(Elm327OperationTest, AnAnswerCutAtAListensPromptIsNeverJoinedToLaterFrame
         a.k.read_slow_reads = 1;
         a.k.late_cut_lines = 2;
     });
-    ecuio_operation_state_t v{};
-    ASSERT_NO_FATAL_FAILURE(run_saved(&v));
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
               session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
     fake_elm327::with([](fake_elm327::adapter& a) {

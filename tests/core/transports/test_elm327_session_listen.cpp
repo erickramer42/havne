@@ -4,7 +4,8 @@
 namespace {
 int64_t monitor_started()
 {
-    return fake_value(&fake_elm327::adapter::monitor_us);
+    return on_fake<int64_t>(
+        [](fake_elm327::adapter& a) { return a.monitor_us; });
 }
 void relistens_after_one_episode(Session& s)
 {
@@ -41,27 +42,35 @@ TEST_F(Elm327SessionTest, AQuietMonitorIsCheckedAtItsInterval)
     const ShortTimeouts timeouts(0, 2000);
     ASSERT_TRUE(wait_for(
         [] {
-            return fake_value(&fake_elm327::adapter::monitor_after_stop_us) !=
-                   0;
+            return on_fake<int64_t>([](fake_elm327::adapter& a) {
+                       return a.monitor_after_stop_us;
+                   }) != 0;
         },
         4500));
-    const int64_t stopped = fake_value(&fake_elm327::adapter::first_stop_us);
+    const int64_t stopped = on_fake<int64_t>(
+        [](fake_elm327::adapter& a) { return a.first_stop_us; });
     EXPECT_GE(stopped - first_monitor, 1900000);
-    const int64_t restarted =
-        fake_value(&fake_elm327::adapter::monitor_after_stop_us);
+    const int64_t restarted = on_fake<int64_t>(
+        [](fake_elm327::adapter& a) { return a.monitor_after_stop_us; });
     EXPECT_LT(restarted - stopped, 90000)
         << "AT MA again at once, not on the backoff";
     const auto second_stop = [] {
-        return fake_value(&fake_elm327::adapter::second_stop_us);
+        return on_fake<int64_t>(
+            [](fake_elm327::adapter& a) { return a.second_stop_us; });
     };
     (void)wait_for([&] { return second_stop() != 0; }, 300);
     if (second_stop() != 0) {
         EXPECT_GE(second_stop() - restarted, 1900000)
             << "the next check waits its interval from the new AT MA";
     }
-    EXPECT_EQ(fake_value(&fake_elm327::adapter::last_stop), ' ');
-    EXPECT_EQ(fake_value(&fake_elm327::adapter::bare_crs), 0u);
-    ASSERT_TRUE(s.reaches(ECUIO_ERR_VEHICLE_TIMEOUT, 3000));
+    EXPECT_EQ(
+        on_fake<uint8_t>([](fake_elm327::adapter& a) { return a.last_stop; }),
+        ' ');
+    EXPECT_EQ(
+        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.bare_crs; }),
+        0u);
+    ASSERT_TRUE(
+        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 3000));
     uint32_t episodes = 99;
     (void)s.state(&episodes);
     EXPECT_EQ(episodes, 0u);
@@ -76,7 +85,9 @@ TEST_F(Elm327SessionTest, AHungMonitorIsAHardFailureAndRecovers)
         set_knobs([](fake_elm327::knobs& k) { k.hung = true; });
         const ShortTimeouts timeouts(0, 500);
         const int64_t from = monitor_started();
-        ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 4000));
+        ASSERT_TRUE(wait_for(
+            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
+            4000));
         EXPECT_GE(fake_elm327::steady_us() - from, 800000)
             << "the interval with no line, then the interval with no prompt";
         set_knobs([](fake_elm327::knobs& k) { k.hung = false; });
@@ -121,9 +132,10 @@ TEST_F(Elm327SessionTest, ADroppedLinkWhileListeningRecovers)
     Session s;
     listen_on(s);
     on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    ASSERT_TRUE(s.reaches(ECUIO_OK, 2000));
+    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 2000));
     set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
-    ASSERT_TRUE(s.reaches(ECUIO_ERR_TRANSPORT_HARD_FAILURE, 2000));
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 2000));
     set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
     ASSERT_NO_FATAL_FAILURE(relistens_after_one_episode(s));
 }
@@ -150,7 +162,10 @@ TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
         ASSERT_EQ(monitors, 5u) << "inside the 1.6 s wait";
         const auto from = std::chrono::steady_clock::now();
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-        EXPECT_LT(ms_since(from), 1000);
+        EXPECT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(
+                      std::chrono::steady_clock::now() - from)
+                      .count(),
+                  1000);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1700));
     EXPECT_EQ(fake_count("ATMA"), monitors) << "nothing sent after the close";
@@ -186,4 +201,59 @@ TEST_F(Elm327SessionTest, TheWireLogNamesTheMonitorsEvents)
             EXPECT_EQ(log.find("] > ATMA"), std::string::npos) << log;
         }
     }
+}
+
+TEST_F(Elm327SessionTest, MalformedUrisAreRefusedBeforeThePortOpens)
+{
+    const std::vector<std::string> bad = {
+        "elm327://",
+        "elm327://?poll=0x0C",
+#ifdef _WIN32
+        "elm327://COM0",
+        "elm327://COM256",
+        "elm327://COM05",
+        "elm327://LPT1",
+        "elm327:///dev/ttyUSB0",
+#else
+        "elm327://COM5",
+        "elm327://dev/ttyUSB0",
+        "elm327:///dev/",
+#endif
+        "elm327://192.168.0.10",
+        "elm327://192.168.0.10:0",
+        "elm327://192.168.0.256:35000",
+        "elm327://obdx.local:23",
+        "elm327://[::1]:23",
+        "elm327://192.168.0.10:35000?serial=38400",
+        uri("?baud=125000"),
+        uri("?baud=0"),
+        uri("?baud=abc"),
+        uri("?serial=0"),
+        uri("?serial=299"),
+        uri("?serial=4000001"),
+        uri("?serial=0x"),
+        uri("?filter=0"),
+        uri("?filter=0x20000000"),
+        uri("?txid=-1"),
+        uri("?poll=0x100"),
+        uri("?poll="),
+        uri("?probe=2"),
+        uri("?identify=yes"),
+        uri("?pack=2"),
+        uri("?flags=0"),
+        uri("?profile=uds-generic&did=7E8:1E1C&did=18DAF110:1E1C"),
+        uri("?profile=uds-generic"),
+        uri("?did=1E1C"),
+    };
+    for (const std::string& u : bad) {
+        ecuio_session_t* s = nullptr;
+        const ecuio_status_t st = ecuio_session_create(u.c_str(), &s);
+        EXPECT_EQ(st, ECUIO_ERR_BAD_URI)
+            << u << ": " << ecuio_last_error_detail();
+        EXPECT_EQ(s, nullptr) << u;
+        EXPECT_STRNE(ecuio_last_error_detail(), "") << u;
+        ecuio_session_destroy(s);
+    }
+    std::lock_guard<std::mutex> g(fake_elm327::state().lock);
+    EXPECT_EQ(fake_elm327::state().opens, 0u);
 }
