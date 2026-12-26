@@ -795,21 +795,32 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     return ECUIO_OK;
 }
 
-std::string flash_journal_map(const ecuio_session* s, uint32_t rx,
-                              const std::string& folder, uint32_t channel,
-                              uint32_t candidate)
+ecuio_status_t flash_journal_map(const ecuio_session* s, uint32_t rx,
+                                 const std::string& folder, uint32_t channel,
+                                 uint32_t candidate, std::string* map)
 {
     std::vector<std::string> keys;
-    if (recovery_keys(s, channel, candidate, &keys) != ECUIO_OK) {
-        return std::string();
+    const ecuio_status_t made = recovery_keys(s, channel, candidate, &keys);
+    if (made != ECUIO_OK) {
+        return made;
     }
+    journal_view v;
     for (const std::string& k : keys) {
-        const journal_view v = journal_judge(folder, rx, k);
-        if (v.found == journal_found::unfinished) {
-            return v.record.head.map;
+        v = journal_judge(folder, rx, k);
+        if (v.found != journal_found::none) {
+            break;
         }
     }
-    return std::string();
+    if (v.found == journal_found::unfinished) {
+        *map = v.record.head.map;
+        return ECUIO_OK;
+    }
+    if (v.found == journal_found::none && candidate == UINT32_MAX &&
+        keys[0].empty() && car_vin_of(s).state != vin_state::in &&
+        !journal_keys(folder, rx).empty()) {
+        return unplaced_refusal(s);
+    }
+    return recovery_found(v);
 }
 
 } // namespace ecuio_operation

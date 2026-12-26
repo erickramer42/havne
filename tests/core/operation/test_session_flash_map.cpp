@@ -7,6 +7,8 @@
 #include <ecuio/profile.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -312,6 +314,67 @@ TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
         EXPECT_EQ(r.b.sent.size(), sent);
         EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
     }
+}
+
+TEST(SessionFlashMapTest, ARecoveryThatCantFindItsJournalSaysWhySendingNothing)
+{
+    static constexpr uint32_t kRecover =
+        kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE;
+    const auto picked = [](Rig& r, uint32_t index) {
+        ecuio_operation_request_t q =
+            request(kRecover | ECUIO_OPERATION_RECOVER_CANDIDATE);
+        q.candidate = index;
+        return ecuio_session_operation_restore(
+            r.b.s, &q, r.b.folder.str().c_str(), "", nullptr);
+    };
+    size_t sent = 0;
+    const auto refused = [&sent](Rig& r, ecuio_status_t st, ecuio_status_t want,
+                                 const char* words) {
+        EXPECT_EQ(st, want);
+        EXPECT_NE(std::string(ecuio_last_error_detail()).find(words),
+                  std::string::npos)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(r.b.sent.size(), sent) << "nothing was sent";
+    };
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const CarLink car(r.b);
+    sent = r.b.sent.size();
+    refused(r, restore(r.b, "", nullptr, kRecover), ECUIO_ERR_INVALID_ARGUMENT,
+            "there is nothing to recover");
+    refused(r, picked(r, 5), ECUIO_ERR_INVALID_ARGUMENT,
+            "the module has no such candidate journal");
+
+    put_journal(r.b, R"({"havne_journal": 1, "state": "writing"})");
+    refused(r, restore(r.b, "", nullptr, kRecover), ECUIO_ERR_IN_USE,
+            "isn't one this Havne reads");
+    std::remove(
+        ecuio_operation::journal_path(r.b.folder.str(), 0x7E8).c_str());
+
+    const Bytes file = window_file("AB");
+    ASSERT_NO_FATAL_FAILURE(identified(r.b, "ZZZFAKE11M0000001"));
+    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    r.b.node.s.flash.faults.silent = false;
+    r.b.node.s.flash.dead = false;
+    sent = r.b.sent.size();
+    refused(r, picked(r, 0), ECUIO_ERR_INVALID_ARGUMENT,
+            "the car's VIN is read, so its own journal is the one recovered, "
+            "not a candidate");
+
+    {
+        const std::lock_guard<std::mutex> lock(r.b.s->support_mutex);
+        r.b.s->identity[0] = ecuio_channel_identity_t{};
+    }
+    refused(r, restore(r.b, "", nullptr, kRecover), ECUIO_ERR_TOO_SOON,
+            "the car's VIN isn't read yet");
+    ASSERT_NO_FATAL_FAILURE(identified(r.b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+    refused(r, restore(r.b, "", nullptr, kRecover), ECUIO_ERR_INVALID_ARGUMENT,
+            "no module answered the car's VIN");
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none)
+        << "the car's own journal is another key's";
 }
 
 TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
