@@ -303,5 +303,20 @@ TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(), "")
         << "no earlier call's words on the refusal";
+    static const char kFile[] =
+        R"({"havne_signals":1,"name":"Own","source":{"name":"t"},)"
+        R"("ecus":[{"id":"pcm","rx":"7E8"}],)"
+        R"("signals":[{"key":"rpm","name":"Engine RPM","ecu":"pcm",)"
+        R"("read":{"service":"01","number":"0C"},)"
+        R"("field":{"byte":0,"bits":16,"order":"be"}}]})";
+    ecuio_signal_file_t* file = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(kFile, sizeof kFile - 1, &file), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
+                                       ecuio_obd2_signal_set(), file, nullptr,
+                                       nullptr, nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a file whose set isn't the signal set";
+    ecuio_signal_file_free(file);
     ecuio_condition_set_free(set);
 }

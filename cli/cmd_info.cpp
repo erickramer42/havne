@@ -89,10 +89,12 @@ void write_evaluation(Output& out, const char* folder, const char* profile,
     const ecuio_signal_set_t* signals = nullptr;
     std::string decoded;
     std::string why = source.why;
+    ecuio_status_t st = ECUIO_ERR_UNKNOWN_PROFILE;
     if (source.own_file) {
-        if (load_signal_file((std::string(folder) + "/" ECUIO_REC_PROFILE)
-                                 .c_str(),
-                             &file, &why, true) == ECUIO_OK) {
+        st = load_signal_file((std::string(folder) + "/" ECUIO_REC_PROFILE)
+                                  .c_str(),
+                              &file, &why, true);
+        if (st == ECUIO_OK) {
             signals = ecuio_signal_file_set(file);
             decoded = ECUIO_REC_PROFILE;
         }
@@ -108,7 +110,6 @@ void write_evaluation(Output& out, const char* folder, const char* profile,
         }
     }
     ecuio_recording_evaluation_t sum{};
-    ecuio_status_t st = ECUIO_ERR_UNKNOWN_PROFILE;
     if (signals != nullptr) {
         Evaluated ev{&out, set};
         st = ecuio_recording_evaluate(folder, set, signals, file,

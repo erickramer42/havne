@@ -72,6 +72,9 @@ ecuio_recording_evaluate(const char* folder_utf8,
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     ecuio_detail_clear();
+    if (file != nullptr && ecuio_signal_file_set(file) != signal_set) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
     const int valid = ecuio_validate_signal_set(signal_set, nullptr);
     if (valid == ECUIO_VALIDATE_ERR_OUT_OF_MEMORY) {
         return ECUIO_ERR_OUT_OF_MEMORY;
@@ -96,6 +99,8 @@ ecuio_recording_evaluate(const char* folder_utf8,
         }
     } catch (const std::bad_alloc&) {
         status = ECUIO_ERR_OUT_OF_MEMORY;
+    } catch (...) {
+        status = ECUIO_ERR_LOAD_FAILED;
     }
     if (summary != nullptr) {
         *summary = s;
