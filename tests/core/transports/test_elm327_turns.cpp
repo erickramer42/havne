@@ -77,9 +77,7 @@ TEST(Elm327TurnsTest, TheWalkEndsWithSixChannelsOneSilent)
     set.channels = kChannels;
     ASSERT_EQ(ecuio_profile_register("elm327-turns", &set, nullptr), ECUIO_OK)
         << ecuio_last_error_detail();
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=elm327-turns&diagnose=0")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=elm327-turns&diagnose=0")};
     ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
     ecuio_channel_support_t sup{};
     const bool packed = wait_for(

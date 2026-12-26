@@ -2,20 +2,14 @@
 #include "test_elm327_support.h"
 
 namespace {
-struct SessionCommand {
-    std::string command;
-    std::string header;
-};
-
 constexpr long long kCloseMarginMs = 3000;
 
-uint32_t interrupts()
+long long close_ms(Session& s)
 {
-    return on_fake<uint32_t>(
-        [](fake_elm327::adapter& a) { return a.interrupts; });
+    const auto from = std::chrono::steady_clock::now();
+    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    return ms_since(from);
 }
-
-long long close_ms(Session& s);
 
 void close_mid_reply(Session& s, uint32_t delay_ms, long long* ms = nullptr,
                      void (*more)(fake_elm327::knobs&) = nullptr)
@@ -30,11 +24,7 @@ void close_mid_reply(Session& s, uint32_t delay_ms, long long* ms = nullptr,
         asked = a.requests;
     });
     ASSERT_TRUE(wait_for(
-        [&] {
-            return on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                       return a.requests;
-                   }) > asked;
-        },
+        [&] { return fake_value(&fake_elm327::adapter::requests) > asked; },
         10000));
     const long long took = close_ms(s);
     if (ms != nullptr) {
@@ -42,14 +32,6 @@ void close_mid_reply(Session& s, uint32_t delay_ms, long long* ms = nullptr,
     }
 }
 
-long long close_ms(Session& s)
-{
-    const auto t0 = std::chrono::steady_clock::now();
-    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now() - t0)
-        .count();
-}
 } // namespace
 
 TEST_F(Elm327SessionTest, TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001)
@@ -78,7 +60,8 @@ TEST_F(Elm327SessionTest, TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001)
         Session s;
         ASSERT_NO_FATAL_FAILURE(entered(s));
         ASSERT_NO_FATAL_FAILURE(close_mid_reply(s, r.delay_ms));
-        EXPECT_EQ(interrupts(), r.interrupts) << "spaces typed into the reply";
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::interrupts), r.interrupts)
+            << "spaces typed into the reply";
         const std::vector<std::string> sent = fake_commands();
         ASSERT_FALSE(sent.empty());
         EXPECT_EQ(sent.back(), "1001");
@@ -161,10 +144,7 @@ TEST_F(Elm327SessionTest, TheSessionKeysAreRefusedWhereTheyCannotApply)
 
 TEST_F(Elm327SessionTest, TwentyNineBitChannelsUseTheirOwnProtocol)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?filter=0x18DAF110&txid=0x18DA10F1&poll=0x0C")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?filter=0x18DAF110&txid=0x18DA10F1&poll=0x0C")};
     const std::vector<std::string> setup = fake_commands();
     for (const char* cmd : {"ATSP7", "ATCP18", "ATSHDA10F1", "ATCRA18DAF110"}) {
         EXPECT_NE(std::find(setup.begin(), setup.end(), cmd), setup.end())
@@ -181,9 +161,7 @@ TEST_F(Elm327SessionTest, TwentyNineBitChannelsUseTheirOwnProtocol)
 
 TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=raw&poll=0x0C")), ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=raw&poll=0x0C")};
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 3; }, 3000));
     const std::vector<uint32_t> counts =
@@ -249,15 +227,14 @@ TEST_F(Elm327SessionTest, APidSaidToSpanFramesGoesWithoutTheCountDigit)
             query =
                 std::string("?profile=") + r.profile + "&probe=0&identify=0";
         }
-        Session s;
-        ASSERT_EQ(s.create(uri(query)), ECUIO_OK) << ecuio_last_error_detail();
+        Session s{uri(query)};
         s.start();
         ASSERT_TRUE(wait_for([&] { return s.cap.count(r.reply) >= 2; }, 3000));
         Capture::Frame f{};
         ASSERT_TRUE(s.cap.find(r.reply, &f));
         EXPECT_EQ(f.data.size(), 15u);
         if (*r.whole != 0) {
-            EXPECT_EQ(hex_of(f.data.data(), f.data.size()), r.whole);
+            EXPECT_EQ(hex_of(f.data), r.whole);
         }
         const std::string pid = r.reply[3] == '7' ? "017F" : "010C";
         const std::vector<uint32_t> counts =
