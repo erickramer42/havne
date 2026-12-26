@@ -650,6 +650,12 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
     }
     if (st != ECUIO_OK) {
         o.src = ecuio_operation::restore_source{};
+    } else if (o.recover) {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        if (ecuio_module_recovery_t* r =
+                ecuio_recovery_of(s, channel, o.journal_key)) {
+            r->attempts = o.attempts;
+        }
     }
     return st;
 }
@@ -715,24 +721,6 @@ session_run* run_of(ecuio_session_t* s)
     return o;
 }
 
-uint32_t run_checks(ecuio_session_t* s, const ecuio_operation_request_t& q,
-                    const plan& p, bool write,
-                    const ecuio_operation::restore_source& src, bool* held)
-{
-    uint32_t checks = take_envelope(s, held);
-    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
-                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
-                  : 0u;
-    checks |= write && !ecuio_operation::kernel_read(p) &&
-                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
-                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
-                  : 0u;
-    checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
-                                ? ECUIO_OPERATION_CHECK_OWN_RESTORE
-                                : 0u);
-    return checks;
-}
-
 ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
@@ -780,7 +768,17 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     bool held = false;
-    uint32_t checks = run_checks(s, q, *p, write, src, &held);
+    uint32_t checks = take_envelope(s, &held);
+    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
+                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
+                  : 0u;
+    checks |= write && !ecuio_operation::kernel_read(*p) &&
+                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
+                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
+                  : 0u;
+    checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
+                                ? ECUIO_OPERATION_CHECK_OWN_RESTORE
+                                : 0u);
     awake_claim claim{s, held};
     session_run* o = run_of(s);
     o->restore = restore;
@@ -795,13 +793,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     checks |= o->src.checks;
-    if (o->recover) {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        if (ecuio_module_recovery_t* r =
-                ecuio_recovery_of(s, channel, o->journal_key)) {
-            r->attempts = o->attempts;
-        }
-    }
     claim.on = false;
     o->clear_caused =
         !p->has_flash || (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
