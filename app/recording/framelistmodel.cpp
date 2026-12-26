@@ -478,6 +478,18 @@ void FrameListModel::noteTextDefs(const ecuio_signal_set_t* set)
     }
 }
 
+namespace {
+void takeLeftOut(const ecuio_export_report_t& report,
+                 FrameListModel::ScrubbedCsv* out)
+{
+    out->identification = report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION];
+    out->textValues = report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES];
+    out->unattributed = report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE];
+    out->vinShaped = report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED];
+    out->access = report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS];
+}
+}
+
 FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
 {
     ScrubbedCsv out;
@@ -513,11 +525,7 @@ FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
                         : detail.left(1).toUpper() + detail.mid(1);
         return out;
     }
-    out.identification = report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION];
-    out.textValues = report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES];
-    out.unattributed = report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE];
-    out.vinShaped = report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED];
-    out.access = report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS];
+    takeLeftOut(report, &out);
     QByteArray body;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];
