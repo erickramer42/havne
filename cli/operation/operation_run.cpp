@@ -206,8 +206,18 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
 
 bool asked(const ecuio_operation_state_t& s, const Watch& w)
 {
-    return w.write && s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF &&
+    return s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF &&
            w.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+}
+
+const char* question_words(const ecuio_operation_state_t& s, bool stopped)
+{
+    if ((s.checks & ECUIO_OPERATION_CHECK_WROTE) != 0) {
+        return stopped ? cli::kIgnitionOffStopWords
+                       : cli::kIgnitionOffHeldWords;
+    }
+    return stopped ? cli::kIgnitionOffStopUnwrittenWords
+                   : cli::kIgnitionOffHeldUnwrittenWords;
 }
 
 void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
@@ -217,15 +227,18 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
         w->past_floor ||
         (w->write && (cli::write_past_floor(s) ||
                       s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF));
-    if (!g_interrupted.load() || w->canceled || w->said_whole) {
+    if (!g_interrupted.load() || w->said_whole) {
         return;
     }
     if (asked(s, *w)) {
         w->said_whole = true;
-        w->canceled = ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
-        std::fprintf(stderr, "havne-cli: %s\n",
-                     w->canceled ? cli::kIgnitionOffStopWords
-                                 : cli::kIgnitionOffHeldWords);
+        const bool stopped =
+            ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
+        w->canceled = w->canceled || stopped;
+        std::fprintf(stderr, "havne-cli: %s\n", question_words(s, stopped));
+        return;
+    }
+    if (w->canceled) {
         return;
     }
     w->past_floor = w->past_floor || ecuio_session_operation_cancel_clean(
@@ -241,6 +254,7 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
         return;
     }
     w->canceled = true;
+    g_interrupted.store(false);
     std::fprintf(stderr, w->write ? "havne-cli: stopping once the request "
                                     "that is out has ended\n"
                                   : "havne-cli: stopping: the module's "
@@ -552,7 +566,9 @@ bool await_talking(Output& out, ecuio_session_t* session, uint32_t channel)
 
 bool cancel_at(const char* where)
 {
-    return cli::env_utf8("HAVNE_CLI_DUMP_CANCEL_AT") == where;
+    const std::string at =
+        "," + cli::env_utf8("HAVNE_CLI_DUMP_CANCEL_AT") + ",";
+    return at.find("," + std::string(where) + ",") != std::string::npos;
 }
 
 ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
@@ -581,6 +597,9 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         if (s.phase == ECUIO_OPERATION_PHASE_DONE ||
             s.end != ECUIO_OPERATION_END_NONE) {
             show_caused(out, session, s);
+            if (w.canceled) {
+                g_interrupted.store(true);
+            }
             return s;
         }
         std::this_thread::sleep_for(kPoll);

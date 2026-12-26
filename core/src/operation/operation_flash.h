@@ -428,7 +428,7 @@ inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
     r.p = &p;
     r.source = source;
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
-    bool placed = list.size() <= ECUIO_PLUGIN_MAX_SECTORS;
+    bool placed = !list.empty() && list.size() <= ECUIO_PLUGIN_MAX_SECTORS;
     for (const sector& c : list) {
         uint64_t flat = 0;
         if (r.chosen < ECUIO_PLUGIN_MAX_SECTORS &&

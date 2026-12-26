@@ -318,7 +318,7 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         o->stage.load(std::memory_order_acquire) != kStageArmed) {
         return;
     }
-    begin(o->r, *o->p, e->write_max, o->recover);
+    begin(o->r, *o->p, e->write_max, o->recover && !o->bind_answered);
     if (o->recover) {
         flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
                          o->restore ? o->src.bytes.data() : nullptr);

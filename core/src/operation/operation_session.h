@@ -139,6 +139,7 @@ struct session_run {
     uint32_t candidate_channel = 0;
     uint32_t before_operation = UINT32_MAX;
     bool reflash_other = false;
+    bool bind_answered = false;
     bool recover_matched = false;
     bool unplaced = false;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */

@@ -325,9 +325,10 @@ inline void judge_identity(session_run& o)
 {
     run& r = o.r;
     const journal_mark& m = o.recover_before.mark;
+    const bool journaled = o.recover && !o.bind_answered;
     if (!hardware_listed(*o.p, r.boot_only, r.ident_size, r.ident_value,
-                         o.recover ? m.idents : nullptr,
-                         o.recover ? m.ident_count : 0, o.identity_words,
+                         journaled ? m.idents : nullptr,
+                         journaled ? m.ident_count : 0, o.identity_words,
                          sizeof o.identity_words)) {
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);
