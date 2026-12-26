@@ -80,3 +80,33 @@ def test_a_folder_that_grows_between_the_two_calls_is_read_again(monkeypatch):
     r._r, r._lock = None, threading.RLock()
     assert r.folder == "f" * 12
     assert fake.rooms == [0, 6, 13]
+
+
+def test_a_queue_read_that_fails_carries_no_older_calls_words():
+    with havne.Session("mock://py") as s:
+        out = ctypes.POINTER(_ecuio.ecuio_queue_t)()
+        assert lib.ecuio_queue_open(s._handle(), _ecuio.ECUIO_QUEUE_VALUES, 8,
+                                    ctypes.byref(out)) == _ecuio.ECUIO_OK
+        try:
+            count = ctypes.c_uint32()
+            dropped = ctypes.c_uint64()
+            frames = (_ecuio.ecuio_frame_t * 1)()
+            conds = (_ecuio.ecuio_condition_event_t * 1)()
+            calls = (
+                (lib.ecuio_queue_read_frames, frames, _ecuio.ECUIO_ERR_INVALID_ARGUMENT),
+                (lib.ecuio_queue_read_conditions, conds, _ecuio.ECUIO_ERR_INVALID_ARGUMENT),
+                (lib.ecuio_queue_read_values, None, _ecuio.ECUIO_ERR_NULL_ARGUMENT),
+            )
+            for read, buf, want in calls:
+                assert failed_create_detail()
+                rc = read(out, buf, 1, ctypes.byref(count), ctypes.byref(dropped), 0)
+                assert rc == want
+                assert lib.ecuio_last_error_detail() == b""
+        finally:
+            lib.ecuio_queue_close(out)
+
+
+def test_closing_a_recorder_carries_no_older_calls_words():
+    assert failed_create_detail()
+    lib.ecuio_recorder_close(None, None)
+    assert lib.ecuio_last_error_detail() == b""

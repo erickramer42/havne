@@ -285,6 +285,7 @@ ecuio_status_t ecuio_queue_read_frames(ecuio_queue_t* queue, ecuio_frame_t* out,
                                        uint32_t capacity, uint32_t* count,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -306,6 +307,7 @@ ecuio_status_t ecuio_queue_read_values(ecuio_queue_t* queue,
                                        uint32_t capacity, uint32_t* count,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -325,6 +327,7 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
                                            uint64_t* dropped,
                                            uint32_t timeout_ms)
 {
+    ecuio_detail_clear();
     if (queue == nullptr || out == nullptr || count == nullptr ||
         dropped == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;

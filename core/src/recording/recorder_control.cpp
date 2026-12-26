@@ -187,6 +187,7 @@ ecuio_status_t ecuio_recorder_get_folder(const ecuio_recorder_t* recorder,
 ecuio_status_t ecuio_recorder_close(ecuio_recorder_t* recorder,
                                     const char* utf8_why)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr) {
         return ECUIO_OK;
     }
