@@ -66,7 +66,7 @@ Dark is the default look; Light and Night (amber or red) are chosen in **Setting
 
 ## Architecture
 
-Three rules shape it: the core never links Qt, the UI receives final display values so decoding and units have one home, and the C ABI is the boundary. Five transports sit under it, from a simulated car to J2534. [docs/architecture.md](docs/architecture.md) walks through it, a frame's path from transport to screen included.
+Three rules shape it: the core never links Qt, the UI receives final display values so decoding and units have one home, and the C ABI is the boundary. Six transports sit under it, from a simulated car to J2534. [docs/architecture.md](docs/architecture.md) walks through it, a frame's path from transport to screen included.
 
 Where to look in the code:
 

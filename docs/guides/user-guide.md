@@ -269,7 +269,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 ## Copy, flash and recover a module
 
 A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
-**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; writes have run on one car's engine module over one adapter, and nowhere else. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
@@ -290,7 +290,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
-   plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
+   plan's own clear instead); any other end sends none. `--keep-codes` or Python's `clear_caused=False` drops the clear after a write, but never a plan's own close's: that still clears (`havne-cli` refuses `--keep-codes` for such a plan).
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte; `read_back` (`ECUIO_OPERATION_CHECK_READ_BACK`) says so only when every sector was, never after a recovery that went on from its written sectors or with a step's data packed.
 7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module is

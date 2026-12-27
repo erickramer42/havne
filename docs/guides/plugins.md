@@ -19,7 +19,8 @@ rules are in [the field reference](../reference/plugin-manifest.md), and `havne-
   you import, and `havne-cli` reads the paths you give it.
 - **More only with consent.** A plugin may also carry a module that talks to a car's module, or plans Havne runs
   against one. Those tiers name a publisher and need the person's consent first (see the end of this guide). The
-  rest of it is the data tier, which every plugin has.
+  rest of it is the data tier, which every plugin has. A signals-only plugin that declares a module
+  `"session": "extended"` needs the consent too on a car, since Havne then enters that session on the module.
 
 A plugin comes as a folder (`manifest.json`, `data/`, `fixtures/`) or packed into one file named
 `<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. You write the folder; Havne

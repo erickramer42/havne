@@ -16,13 +16,13 @@ still fail at the hardware.
 
 ## Rules every address follows
 
-- The scheme takes any case; keys, `bt:` and `ble:` are lower case.
+- The scheme, the keys, `bt:` and `ble:` are lower case; an upper-case scheme is refused.
 - A key the scheme doesn't take is refused, listing the keys it does.
 - A key given twice takes its last value, except `did`, whose values add up. Every value given is checked, a
   bad first one included.
 - An option with no `=` or nothing after it, an empty option (`&&`, a leading or trailing `&`) and a bare
   trailing `?` are refused.
-- At most 16 `key=value` pairs.
+- At most 32 `key=value` pairs.
 - Numbers are decimal, or hexadecimal with a `0x` prefix (`0x7E8`). A DID in `did=` is bare hexadecimal with
   no prefix.
 - Nothing is percent-decoded; a path or value can't hold `?` or `&`.
@@ -164,7 +164,7 @@ socketcan://can0?baud=500000&filter=0x7E8,0x7E9
 j2534://[<selector>][?baud=<rate>][&flags=<bits>][&profile=...][&<request options>]
 ```
 
-A J2534 pass-thru adapter through its vendor's driver; Windows only. The default profile is `obd2`.
+A J2534 pass-thru adapter through its vendor's driver. On Windows it names an installed adapter or a driver DLL; on Linux only an absolute path to the driver's library works. The default profile is `obd2`.
 
 | Selector | Meaning |
 |---|---|
@@ -218,7 +218,7 @@ entry := [<ecu>:]<DID>[-<DID>][:<type>]
   the polled set.
 - `<type>` is `hex` (the default: the reply's bytes as pairs), `text`, `u8`, `u16`, `u24`, `u32`, `i8`, `i16`,
   `i24` or `i32` (big-endian, no scaling).
-- Several `did=` keys add up. A DID listed twice is kept once. At most 256 DIDs to poll, 1024 to scan and 32
+- Several `did=` keys add up. A DID listed twice is kept once. At most 1024 DIDs to poll, 1024 to scan and 32
   ECUs.
 
 ```
