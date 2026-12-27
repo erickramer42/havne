@@ -15,6 +15,7 @@
 #include <QThread>
 #include <QTimer>
 
+#include <cstring>
 #include <future>
 #include <iterator>
 #include <utility>
@@ -589,9 +590,17 @@ QVariantMap ConsentFlow::screenFor(const QString& sha)
         QString found;
         const ecuio_plugin_t* plugin =
             m_store->pluginOfProfile(profiles.first(), &found);
-        return plugin != nullptr && e.value(QStringLiteral("conversation")).toBool()
-                   ? readScreen(plugin)
-                   : QVariantMap{};
+        if (plugin == nullptr ||
+            !e.value(QStringLiteral("conversation")).toBool()) {
+            return {};
+        }
+        QVariantMap screen = readScreen(plugin);
+        screen[QStringLiteral("declined")] =
+            m_declined.contains(printOf(plugin));
+        screen[QStringLiteral("again")] = againWords(
+            e.value(QStringLiteral("fingerprint")).toString(),
+            e.value(QStringLiteral("consentSet")).toInt());
+        return screen;
     }
     return {};
 }
@@ -627,6 +636,7 @@ void ConsentFlow::refresh()
     post([this, storeAt]() {
         ecuio_consent_store_t* store = nullptr;
         QVariantList list;
+        std::vector<ecuio_consent_record_t> read;
         QString words;
         if (ecuio_consent_store_open(storeAt.toUtf8().constData(), &store) !=
             ECUIO_OK) {
@@ -639,19 +649,21 @@ void ConsentFlow::refresh()
                 r.struct_size = sizeof r;
                 if (ecuio_consent_store_get(store, i, &r) == ECUIO_OK) {
                     list << recordMap(r);
+                    read.push_back(r);
                 }
             }
             ecuio_consent_store_close(store);
         }
         QMetaObject::invokeMethod(
             this,
-            [this, list, words]() {
+            [this, list, read, words]() {
                 jobDone();
                 if (!words.isEmpty()) {
                     log(QStringLiteral("The consent store doesn't read: %1")
                             .arg(words));
                     return;
                 }
+                m_recordsRead = read;
                 if (list != m_records) {
                     m_records = list;
                     emit recordsChanged();
@@ -659,6 +671,29 @@ void ConsentFlow::refresh()
             },
             Qt::QueuedConnection);
     });
+}
+
+QString ConsentFlow::againWords(const QString& fingerprint, int set) const
+{
+    const QByteArray print = QByteArray::fromHex(fingerprint.toLatin1());
+    if (print.size() != 32) {
+        return {};
+    }
+    for (const ecuio_consent_record_t& r : m_recordsRead) {
+        if (std::memcmp(r.fingerprint, print.constData(), 32) != 0) {
+            continue;
+        }
+        uint32_t why = 0;
+        ecuio_consent_line_t l{};
+        l.struct_size = sizeof l;
+        if (ecuio_consent_again(&r, static_cast<uint32_t>(set), &why) !=
+                ECUIO_OK ||
+            why == 0 || ecuio_consent_line_of(why, &l) != ECUIO_OK) {
+            return {};
+        }
+        return QString::fromUtf8(l.text);
+    }
+    return {};
 }
 
 void ConsentFlow::withdraw(const QString& id, const QString& fingerprint)
@@ -899,86 +934,4 @@ void ConsentFlow::dropped(int channel, uint32_t lived)
         QStringLiteral("Unlock not asked: the session ended first");
     log(words);
     emit unlockAnswered(channel, false, words);
-}
-
-void ConsentFlow::log(const QString& line)
-{
-    if (m_log) {
-        m_log(line);
-    }
-}
-
-bool ConsentFlow::post(std::function<void()> job, bool counted)
-{
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_stop) {
-            return false;
-        }
-        m_jobs.push_back(std::move(job));
-        if (!m_worker.joinable()) {
-            m_worker = std::thread([this]() { work(); });
-        }
-    }
-    m_cv.notify_all();
-    if (counted && m_jobsOut++ == 0) {
-        emit busyChanged();
-    }
-    return true;
-}
-
-void ConsentFlow::runJob(std::function<QVariantMap()> job,
-                         std::function<void(const QVariantMap&)> done)
-{
-    post(
-        [this, job = std::move(job), done = std::move(done)]() {
-            const QVariantMap r = job();
-            QMetaObject::invokeMethod(
-                this, [done, r]() { done(r); }, Qt::QueuedConnection);
-        },
-        false);
-}
-
-void ConsentFlow::jobDone()
-{
-    if (m_jobsOut > 0 && --m_jobsOut == 0) {
-        emit busyChanged();
-    }
-}
-
-void ConsentFlow::work()
-{
-    std::unique_lock<std::mutex> lock(m_mutex);
-    for (;;) {
-        m_cv.wait(lock, [this]() { return m_stop || !m_jobs.empty(); });
-        if (m_jobs.empty()) {
-            return; // stopped, nothing left
-        }
-        std::function<void()> job = std::move(m_jobs.front());
-        m_jobs.pop_front();
-        m_running = true;
-        lock.unlock();
-        job();
-        lock.lock();
-        m_running = false;
-        m_cv.notify_all();
-    }
-}
-
-void ConsentFlow::drain()
-{
-    std::unique_lock<std::mutex> lock(m_mutex);
-    m_cv.wait(lock, [this]() { return m_jobs.empty() && !m_running; });
-}
-
-void ConsentFlow::join()
-{
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_stop = true;
-    }
-    m_cv.notify_all();
-    if (m_worker.joinable()) {
-        m_worker.join();
-    }
 }

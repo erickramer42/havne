@@ -45,10 +45,11 @@ AndroidSession::~AndroidSession()
 
 void AndroidSession::update()
 {
+    const uint32_t backend =
+        BridgeFormats::uriScheme(m_bridge->currentUri()).backend;
     const bool adapter =
-        m_bridge->connected() &&
-        BridgeFormats::uriScheme(m_bridge->currentUri()).backend ==
-            ECUIO_BACKEND_ELM327;
+        m_bridge->connected() && (backend == ECUIO_BACKEND_ELM327 ||
+                                  backend == ECUIO_BACKEND_DVI);
     const bool relaying = m_relay->running();
     if (!adapter && !relaying) {
         stop();

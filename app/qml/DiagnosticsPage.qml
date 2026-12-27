@@ -398,7 +398,9 @@ Page {
     }
 
     function ecuState(e) {
-        if (!e.asked) return qsTr("Not read: diagnose=0, poll= or a profile that asks nothing")
+        if (!e.asked)
+            return e.enhanced.asked ? qsTr("Standard codes not read: diagnose=0, poll= or a profile that asks nothing")
+                                    : qsTr("Not read: diagnose=0, poll= or a profile that asks nothing")
         if (e.clearing) return qsTr("Clearing…")
         if (!e.complete) return qsTr("Reading…")
         const lists = e.lists || []

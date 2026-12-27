@@ -28,7 +28,7 @@ inline bool uri_is(const char* uri, uint32_t backend)
 inline const char* elm327_link(const char* uri)
 {
     const ecuio_uri_scheme_t s = uri_scheme(uri);
-    if (s.backend != ECUIO_BACKEND_ELM327) {
+    if (s.backend != ECUIO_BACKEND_ELM327 && s.backend != ECUIO_BACKEND_DVI) {
         return nullptr;
     }
     const char* body = uri + s.prefix_len;

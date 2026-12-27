@@ -193,15 +193,22 @@ Rectangle {
                     }
                 }
             }
+        }
 
-            EnhancedCodesSection {
-                ecu: card.ecu
-                plainFamily: card.host.font.family
-                clearText: card.host.clearText(card.ecu.enhanced)
-                canClear: card.host.canClearModule(card.ecu) && !card.host.confirming
-                showClear: Bridge.connected
-                onClearWanted: card.host.moduleClearOpen(card.index)
-            }
+        EnhancedCodesSection {
+            visible: card.ecu.asked || card.ecu.enhanced.asked
+            ecu: card.ecu
+            plainFamily: card.host.font.family
+            clearText: card.host.clearText(card.ecu.enhanced)
+            canClear: card.host.canClearModule(card.ecu) && !card.host.confirming
+            showClear: Bridge.connected
+            onClearWanted: card.host.moduleClearOpen(card.index)
+        }
+
+        ColumnLayout {
+            visible: card.ecu.asked
+            Layout.fillWidth: true
+            spacing: 10
 
             SectionLabel {
                 text: card.ecu.readiness === "answered"

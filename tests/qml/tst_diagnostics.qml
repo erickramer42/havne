@@ -234,6 +234,23 @@ TestCase {
         find(page, "clearCancel").clicked()
     }
 
+    function test_theKeptInspectionKeepsItsCarsModelYear() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        connectAndRead(page, "mock://demo")
+        Bridge.identifyForTesting("ZZZFAKE11M0000001")
+        const clear = find(page, "clearCodes")
+        tryVerify(() => clear.enabled, 2000)
+        clear.clicked()
+        find(page, "clearConfirm").clicked()
+        tryVerify(() => Bridge.inspection.verdict === "not_ready", 3000, "the clear's monitors are incomplete")
+        const text = Bridge.inspection.text
+        verify(/a model year 2021 car may have/.test(text), text)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000)
+        Bridge.unitSystem = 1
+        compare(Bridge.inspection.text, text, "the kept report's year, not the no-VIN words")
+    }
+
     function test_clearTheFakesRunningEngineRefusesSaysWhy() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -322,6 +339,18 @@ TestCase {
                    nrc: "", extendedOnly: false, sessionWay: "", codes: [],
                    titles: [], state: [], cls: [], lamp: [], emissions: [], more: 0}
         return Object.assign(e, over)
+    }
+
+    function test_noStandardCodesAskedStillShowsTheModulesOwn() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        readEnhanced(page, "mock://demo?diagnose=0")
+        const card = find(page, "ecu_0x7E8")
+        verify(!Bridge.diagnostics[0].asked)
+        compare(find(card, "ecuState").text,
+                "Standard codes not read: diagnose=0, poll= or a profile that asks nothing")
+        verify(find(card, "enhanced").visible, "the codes Read sent are shown")
+        verify(find(card, "enhancedClearCodes").visible)
+        verify(!find(card, "milLabel").visible)
     }
 
     function test_enhanced_codes_section() {
