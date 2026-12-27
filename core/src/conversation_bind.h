@@ -98,6 +98,7 @@ struct ecuio_session_talk {
     ecuio_security::store_ref store; /* the session's, taken at the bind;
                                         empty: the counts are the session's */
     bool began = false;              /* the worker's */
+    uint32_t resume = 0;
     bool kept = false;               /* a store was bound: fixed at the bind */
     /* The settles saved, the instances and the module freed, the store
      * handed back; the reports stay for the getters until destroy */

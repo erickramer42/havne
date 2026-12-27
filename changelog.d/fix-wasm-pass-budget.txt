@@ -1,0 +1,2 @@
+### Fixed
+- A conversation plugin's per-call budget bounded one call, not what a worker's pass spent across the plugin's channels: a module that used its whole budget on each of 32 channels held the worker for the sum. A pass now stops stepping channels after 20 ms and the next pass starts with the ones left, so each is still stepped and the worker is held for one channel's step past that at most.
