@@ -100,6 +100,9 @@ FIX = {
     "flow-id": "a transport's Flow Control ID is the request's physical ID paired with the response ID "
                "(ISO 15765-4 6.3.2.1): assign it from isotp_flow_control_id(rx, tx) in isotp.h, "
                "never from a tx ID directly",
+    "qml-testcase": "the QML test engine resolves TestCase's helpers (findChild, tryCompare, verify, ...) "
+                    "globally, so app code calling one passes every QML case and throws only in the app: "
+                    "reach the item through an id, a property or a Connections signal instead",
     "a-api": "call the W form with a UTF-16 path (win_utf8.h): an A call reads the "
              "ANSI code page",
 }
@@ -203,6 +206,13 @@ class Tree:
                         yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
 
 
+    def qml_files(self):
+        for base, dirs, names in os.walk(self.path("app/qml")):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for name in sorted(names):
+                if name.endswith(".qml"):
+                    yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
+
     def shell_scripts(self):
         for top in SHELL_DIRS:
             for base, dirs, names in os.walk(self.path(top)):
@@ -210,6 +220,20 @@ class Tree:
                 for name in sorted(names):
                     if name.endswith(".sh"):
                         yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
+
+
+QML_TESTCASE = re.compile(
+    r"(?<![\w.])(findChild|findChildren|tryCompare|tryVerify|mouseClick|mouseDoubleClick|mouseDrag|mouseMove"
+    r"|mousePress|mouseRelease|mouseWheel|keyClick|keyPress|keyRelease|touchEvent|grabImage|waitForRendering"
+    r"|expectFail|expectFailContinue|ignoreWarning|fuzzyCompare|verify|compare|wait|sleep|skip)\s*\(")
+QML_STRING = re.compile(r'"(?:[^"\\]|\\.)*"|' + r"'(?:[^'\\]|\\.)*'")
+
+
+def check_qml(tree, rel, found):
+    for n, line in enumerate(tree.read(rel).splitlines(), 1):
+        m = QML_TESTCASE.search(QML_STRING.sub('""', line).split("//")[0])
+        if m:
+            found.append((rel, n, "qml-testcase", m.group(1)))
 
 
 def check_shell(tree, rel, found):
@@ -649,6 +673,8 @@ def check(root=ROOT):
         check_file(tree, rel, found)
     for rel in tree.shell_scripts():
         check_shell(tree, rel, found)
+    for rel in tree.qml_files():
+        check_qml(tree, rel, found)
     return found
 
 
@@ -694,6 +720,8 @@ SELFTEST_CLEAN = {
         'HANDLE e = CreateEventA(nullptr, TRUE, FALSE, nullptr);\n'
         'DWORD v = GetEnvironmentVariableA("X", b, 4);\n'
         'HANDLE h = CreateFileW(w, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);\n'),
+    "app/qml/Clean.qml": 'Item { // findChild( here\n  property string s: "tryCompare(x)"\n'
+                         '  function f(o) { return o.findChild("a") + o.verify(1) + children.compare(2) }\n}\n',
     "cli/clean.cpp": '#include "own.h"\n#include "ecuio/core.h"\n#include <ecuio/version.h>\n'
                      '#include <windows.h>\n#include <vector>\n',
     "surrogate/main.cpp": '#include "ecuio/j2534.h"\n#include "ecuio/j2534_ptypes.h"\n'
@@ -771,6 +799,8 @@ SELFTEST_BROKEN = {
     "scripts/bad.sh": ('eval "$(scripts/msvc_env.sh "$arch")" || { exit 1; }\n'
                        '  eval "$(a $(b))" && echo ok\n', ["eval-status"] * 2),
     "core/include/ecuio/stray.h": ("", ["header-list"]),
+    "app/qml/Bad.qml": ("Item { Component.onCompleted: { var c = findChild(this, \"x\"); tryCompare(c, \"a\", 1) } }\n",
+                        ["qml-testcase"]),
     "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
 }
 
