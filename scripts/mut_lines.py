@@ -11,7 +11,7 @@ from pathlib import Path
 
 NL = "\n"
 CR = "\r"
-SERIAL = re.compile(r"Vcan|SocketCan|SimBus|Sim\w*BusTest|CliClearRun|CliDumpTest")
+SERIAL = re.compile(r"Vcan|SocketCan|SimBus|Sim\w*BusTest|IsoTpConformance|CliClearRun|CliDumpTest")
 OPS = [
     (re.compile(r"(?<![<>=!])==(?!=)"), "!="),
     (re.compile(r"!="), "=="),
