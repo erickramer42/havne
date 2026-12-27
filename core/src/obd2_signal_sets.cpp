@@ -191,6 +191,17 @@ const ecuio_enum_entry_t kObd2Enums[] = {
     {21, "Hybrid electric and engine"},
     {22, "Hybrid Regenerative"},
     {23, "Bifuel running diesel"},
+    {14, "HD Vehicles (EURO IV) B1"},
+    {15, "HD Vehicles (EURO V) B2"},
+    {16, "HD Vehicles (EURO EEV) C"},
+    {0, "Not active"},
+    {1, "Active"},
+    {0, "Park/neutral"},
+    {1, "In gear"},
+    {0, "Neutral"},
+    {1, "In gear"},
+    {0, "Off"},
+    {1, "On"},
 };
 constexpr uint16_t kFuelStatusAt = 0, kFuelStatusN = 6;
 constexpr uint16_t kAirStatusAt = 6, kAirStatusN = 4;
@@ -198,7 +209,10 @@ constexpr uint16_t kPresentAt = 10, kPresentN = 2;
 constexpr uint16_t kPtoAt = 12, kPtoN = 2;
 constexpr uint16_t kStandardAt = 14, kStandardN = 33;
 constexpr uint16_t kFuelTypeAt = 47, kFuelTypeN = 24;
-static_assert(kFuelTypeAt + kFuelTypeN ==
+constexpr uint16_t kEmissionAt = 71, kEmissionN = 3;
+constexpr uint16_t kAuxPtoAt = 74, kAuxAutoAt = 76, kAuxManualAt = 78;
+constexpr uint16_t kAuxLampAt = 80, kAuxN = 2;
+static_assert(kAuxLampAt + kAuxN ==
                   sizeof kObd2Enums / sizeof kObd2Enums[0],
               "each enum run is counted");
 
@@ -386,6 +400,8 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x5D, 0, 0, "Fuel Injection Timing", U, 16, 0.0078125, -210.0, DEG,
             2),
     pid_def(0x5E, 0, 0, "Engine Fuel Rate", U, 16, 0.05, 0.0, "L/h", 2),
+    word_def(0x5F, 0, 0, 0, 8, "Emission Requirements", kEmissionAt,
+             kEmissionN),
     pid_def(0x61, 0, 0, "Driver Demand Torque", U, 8, 1.0, -125.0, "%", 0),
     pid_def(0x62, 0, 0, "Actual Engine Torque", U, 8, 1.0, -125.0, "%", 0),
     pid_def(0x63, 0, 0, "Engine Reference Torque", U, 16, 1.0, 0.0, NM, 0),
@@ -394,6 +410,10 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x64, 2, 2, "Torque at Point 2", U, 8, 1.0, -125.0, "%", 0),
     pid_def(0x64, 3, 3, "Torque at Point 3", U, 8, 1.0, -125.0, "%", 0),
     pid_def(0x64, 4, 4, "Torque at Point 4", U, 8, 1.0, -125.0, "%", 0),
+    word_def(0x65, 0, 1, 0, 1, "Aux PTO Status", kAuxPtoAt, kAuxN),
+    word_def(0x65, 1, 1, 1, 1, "Aux Auto Trans Status", kAuxAutoAt, kAuxN),
+    word_def(0x65, 2, 1, 2, 1, "Aux Manual Trans Status", kAuxManualAt, kAuxN),
+    word_def(0x65, 3, 1, 3, 1, "Aux Glow Plug Lamp", kAuxLampAt, kAuxN),
     /* 66, 67 and 68 open with a byte saying which sensors report */
     pid_def(0x66, 0, 1, "MAF Sensor A", U, 16, 0.03125, 0.0, "g/s", 2),
     pid_def(0x66, 1, 3, "MAF Sensor B", U, 16, 0.03125, 0.0, "g/s", 2),
@@ -401,10 +421,27 @@ ecuio_signal_def_t kObd2Defs[] = {
     pid_def(0x67, 1, 2, "Coolant Temp Sensor 2", U, 8, 1.0, -40.0, DEG_C, 0),
     pid_def(0x68, 0, 1, "Intake Air Temp Sensor 1", U, 8, 1.0, -40.0, DEG_C, 0),
     pid_def(0x68, 1, 2, "Intake Air Temp Sensor 2", U, 8, 1.0, -40.0, DEG_C, 0),
+    word_def(0x7D, 0, 0, 0, 1, "NOx Inside Control Area", kPresentAt,
+             kPresentN),
+    word_def(0x7D, 1, 0, 1, 1, "NOx Outside Control Area", kPresentAt,
+             kPresentN),
+    word_def(0x7D, 2, 0, 2, 1, "NOx Inside NTE Carve-Out Area", kPresentAt,
+             kPresentN),
+    word_def(0x7D, 3, 0, 3, 1, "NOx NTE Deficiency Active", kPresentAt,
+             kPresentN),
+    word_def(0x7E, 0, 0, 0, 1, "PM Inside Control Area", kPresentAt,
+             kPresentN),
+    word_def(0x7E, 1, 0, 1, 1, "PM Outside Control Area", kPresentAt,
+             kPresentN),
+    word_def(0x7E, 2, 0, 2, 1, "PM Inside NTE Carve-Out Area", kPresentAt,
+             kPresentN),
+    word_def(0x7E, 3, 0, 3, 1, "PM NTE Deficiency Active", kPresentAt,
+             kPresentN),
     pid_def(0x8E, 0, 0, "Engine Friction Torque", U, 8, 1.0, -125.0, "%", 0),
     pid_def(0xA2, 0, 0, "Cylinder Fuel Rate", U, 16, 0.03125, 0.0, "mg/stroke",
             2),
     pid_def(0xA6, 0, 0, "Odometer", U, 32, 0.1, 0.0, "km", 1),
+    word_def(0xA9, 0, 1, 0, 1, "ABS Disable Switch", kPresentAt, kPresentN),
     /* Last, so every def before it keeps its place. Its program is kObd2Computed[0]. */
     computed_def(ECUIO_OBD2_SIG_BOOST_ID, "Boost", "kPa", 0, 0),
 };
@@ -468,9 +505,10 @@ const pid_group kPidGroups[] = {
     {0x52, G_FUEL},   {0x53, G_EMIT},   {0x54, G_EMIT},   {0x55, G_O2},
     {0x56, G_O2},     {0x57, G_O2},     {0x58, G_O2},     {0x59, G_FUEL},
     {0x5A, G_AIR},    {0x5B, G_ELEC},   {0x5C, G_ENGINE}, {0x5D, G_FUEL},
-    {0x5E, G_FUEL},   {0x61, G_ENGINE}, {0x62, G_ENGINE}, {0x63, G_ENGINE},
-    {0x64, G_ENGINE}, {0x66, G_AIR},    {0x67, G_ENGINE}, {0x68, G_AIR},
-    {0x8E, G_ENGINE}, {0xA2, G_FUEL},   {0xA6, G_CAR},
+    {0x5E, G_FUEL},   {0x5F, G_EMIT},   {0x61, G_ENGINE}, {0x62, G_ENGINE},
+    {0x63, G_ENGINE}, {0x64, G_ENGINE}, {0x65, G_ENGINE}, {0x66, G_AIR},
+    {0x67, G_ENGINE}, {0x68, G_AIR},    {0x7D, G_EMIT},   {0x7E, G_EMIT},
+    {0x8E, G_ENGINE}, {0xA2, G_FUEL},   {0xA6, G_CAR},    {0xA9, G_CAR},
 };
 
 /* A field placed apart from its PID: 4F's largest intake pressure

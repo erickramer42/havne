@@ -104,7 +104,10 @@ field (every set would fill it); converting at decode time (recordings follow th
 **Decision:**
 - One set: `obd2` holds a def for every linear field, and for each single-byte bit field and enumeration a public
   table names (PIDs 03, 12, 13, 1C, 1D, 1E, 51: ENUM defs over the set's enum table, one yes-or-no def a sensor
-  for 13 and 1D); the probe drops what a car lacks. Complex PIDs wait for the ABI. Defs are hand-written and
+  for 13 and 1D; also 5F, the four status bits of 65, four bits each of 7D and 7E, and A9's switch); the probe
+  drops what a car lacks. A status bit of 65 or A9 has a value only while the reply's own support bit is set, and
+  is listed absent otherwise; bank 3 or 4 of the trims 06-09 is listed unsupported when PID 1D, answered alone,
+  names no sensor of that bank. C8 waits for a public table of its bits. Complex PIDs wait for the ABI. Defs are hand-written and
   checked against the CSV (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.

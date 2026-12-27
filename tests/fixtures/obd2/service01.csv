@@ -24,8 +24,17 @@
 # or a gap is in the row's note.
 #
 # 03, 12, 13, 1C, 1D, 1E and 51 are words in the set (Wikipedia's OBD-II PIDs
-# article, its Service 01 table and enumerated PIDs). Before a def: a public
-# table for the bits of 5F, 65, 7D, 7E, A9 and C8.
+# article, its Service 01 table and enumerated PIDs), and so are 5F, 65, 7D,
+# 7E and A9 (their notes). Before a def: a public table for the bits of C8.
+#
+# Rows read from public pages on 2026-12-27, cited by letter in the notes:
+# [D] DashLogic, "OBD-II J1979 PID Listing",
+#     https://www.dashlogic.com/docs/technical/obdii_pids (names no edition)
+# [S] SAE J1979 (2002) text,
+#     https://archive.org/stream/gov.law.sae.j1979.2002/sae.j1979.2002_djvu.txt
+# [W] Wikipedia, "OBD-II PIDs"
+# The second byte of 06-09 rests on [S] (06 and 07) and [D] (all four); the
+# words of 5F, 65, 7D and 7E on [D] alone; A9's two bits on [W] alone.
 pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 00,4,bitmap,,,,,,,,,PIDs supported 01-20,
 01,4,bits,,,,,,,,,Monitor status since DTCs cleared,A7 MIL; A6-A0 DTC count; B-D readiness
@@ -34,13 +43,13 @@ pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 04,1,linear,0,8,0,100/255,0,%,0,100,Engine load,
 05,1,linear,0,8,0,1,-40,°C,-40,215,Coolant temperature,
 06,2,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 1,
-06,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 3,second byte on an engine with banks 3 and 4 (J1979 2002; Wikipedia's table and the DBC give one byte); typed with no web access: check against a public table before merge
+06,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 3,[S] [D]: Data B; [S]: PID 1D's bank 3 says whether B is supported; [W] and the DBC list one byte
 07,2,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 1,
-07,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 3,as 06's second byte
+07,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 3,[S] [D]: Data B; as 06's
 08,2,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 2,
-08,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 4,as 06's second byte
+08,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 4,[D] alone: Data B; PID 1D's bank 4 as 06's bank 3
 09,2,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 2,
-09,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 4,as 06's second byte
+09,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 4,[D] alone: Data B; as 08's
 0A,1,linear,0,8,0,3,0,kPa,0,765,Fuel pressure (gauge),
 0B,1,linear,0,8,0,1,0,kPa,0,255,Intake manifold absolute pressure,
 0C,2,linear,0,16,0,1/4,0,RPM,0,16383.75,Engine speed,
@@ -157,7 +166,7 @@ pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 5C,1,linear,0,8,0,1,-40,°C,-40,215,Engine oil temperature,Wikipedia lists 210; A - 40 at A = FF and the DBC give 215
 5D,2,linear,0,16,0,1/128,-210,°,-210,301.992,Fuel injection timing,
 5E,2,linear,0,16,0,1/20,0,L/h,0,3276.75,Engine fuel rate,Wikipedia lists 3212.75; the scaling and the DBC give 3276.75
-5F,1,bits,,,,,,,,,Emission requirements,
+5F,1,enum,,,,,,,,,Emission requirements,[D] alone: 0E Heavy Duty Vehicles (EURO IV) B1; 0F Heavy Duty Vehicles (EURO V) B2; 10 Heavy Duty Vehicles (EURO EEV) C; all others reserved
 60,4,bitmap,,,,,,,,,PIDs supported 61-80,
 61,1,linear,0,8,0,1,-125,%,-125,130,Driver's demand torque,
 62,1,linear,0,8,0,1,-125,%,-125,130,Actual engine torque,
@@ -167,7 +176,7 @@ pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 64,5,linear,2,8,0,1,-125,%,-125,130,Engine torque at point 2,
 64,5,linear,3,8,0,1,-125,%,-125,130,Engine torque at point 3,
 64,5,linear,4,8,0,1,-125,%,-125,130,Engine torque at point 4,
-65,2,bits,,,,,,,,,Auxiliary inputs and outputs supported,
+65,2,bits,,,,,,,,,Auxiliary inputs and outputs supported,[D] alone: A supported (1 = supported) and B status; bit 0 PTO (0 not active; 1 active); 1 auto trans (0 park/neutral; 1 in gear); 2 manual trans (0 neutral; 1 in gear); 3 glow plug lamp (0 off; 1 on); 4-7 reserved; a B bit counts only where its A bit is set
 66,5,linear,1,16,0,1/32,0,g/s,0,2047.96875,Mass air flow sensor A,A0: sensor A supported; not in the DBC
 66,5,linear,3,16,0,1/32,0,g/s,0,2047.96875,Mass air flow sensor B,A1: sensor B supported; not in the DBC
 67,3,linear,1,8,0,1,-40,°C,-40,215,Coolant temperature sensor 1,A0: sensor 1 supported; not in the DBC
@@ -194,8 +203,8 @@ pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 7A,7,complex,,,,,,,,,Diesel particulate filter,
 7B,7,complex,,,,,,,,,Diesel particulate filter,
 7C,9,complex,,,,,,,,,Diesel particulate filter temperature,
-7D,1,bits,,,,,,,,,NOx not-to-exceed area status,
-7E,1,bits,,,,,,,,,PM not-to-exceed area status,
+7D,1,bits,,,,,,,,,NOx not-to-exceed area status,[D] alone: bit 0 inside NOx control area; 1 outside NOx control area; 2 inside manufacturer-specific NOx NTE carve-out area; 3 NTE deficiency for NOx active area; 4-7 reserved
+7E,1,bits,,,,,,,,,PM not-to-exceed area status,[D] alone: 7D's four bits for PM
 7F,13,complex,,,,,,,,,Engine run time,A support; B-E total; F-I idle; J-M PTO (s)
 80,4,bitmap,,,,,,,,,PIDs supported 81-A0,
 81,41,complex,,,,,,,,,AECD run time #1-#5,
@@ -235,7 +244,7 @@ A5,4,complex,,,,,,,,,Commanded DEF dosing,
 A6,4,linear,0,32,0,1/10,0,km,0,429496729.5,Odometer,
 A7,4,complex,,,,,,,,,NOx sensors 3 and 4,
 A8,4,complex,,,,,,,,,NOx sensors 3 and 4 corrected,
-A9,4,bits,,,,,,,,,ABS disable switch state,
+A9,4,bits,,,,,,,,,ABS disable switch state,[W] alone: A bit 0 = 1 supported; B bit 0 = 1 yes and 0 no; B counts only where A bit 0 is set; no other bit is described
 C0,4,bitmap,,,,,,,,,PIDs supported C1-E0,
 C3,2,complex,,,,,,,,,Fuel level input A/B,
 C4,8,complex,,,,,,,,,Exhaust particulate control diagnostic,

@@ -59,6 +59,70 @@ TEST(CoreTest, AFuelTrimsSecondByteIsBankThreeOrFour)
     ecuio_session_destroy(session);
 }
 
+TEST(CoreTest, AStatusBitIsReadOnlyWhereItsSupportBitIsSet)
+{
+    using Values = std::vector<std::pair<uint16_t, double>>;
+    const auto sig = [](uint32_t pid, uint32_t field) {
+        return static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(pid, field));
+    };
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+              ECUIO_OK);
+    ValuesCapture cap;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
+              ECUIO_OK);
+    const auto reply = [&](std::initializer_list<uint8_t> bytes) {
+        const ecuio_frame_t f = value_frame(ECUIO_OBD2_ECU_ARB_ID, bytes);
+        ecuio_session_dispatch_callbacks(session, &f);
+        return id_values(cap.batches.back());
+    };
+    const auto absent = [&] {
+        uint32_t n = 0;
+        EXPECT_EQ(ecuio_session_get_absent_signals(session, nullptr, 0, &n),
+                  ECUIO_OK);
+        std::vector<uint16_t> ids(n);
+        EXPECT_EQ(ecuio_session_get_absent_signals(session, ids.data(), n, &n),
+                  ECUIO_OK);
+        return ids;
+    };
+
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_EQ(reply({0x41, 0x65, 0x0B, 0x0E}),
+                  (Values{{sig(0x65, 0), 0.0},
+                          {sig(0x65, 1), 1.0},
+                          {sig(0x65, 3), 1.0}}));
+        const size_t before = cap.count();
+        const ecuio_frame_t f = value_frame(
+            ECUIO_OBD2_ECU_ARB_ID, {0x41, 0xA9, 0x00, 0x01, 0x00, 0x00});
+        ecuio_session_dispatch_callbacks(session, &f);
+        for (size_t b = before; b < cap.count(); ++b) {
+            EXPECT_TRUE(cap.batches[b].values.empty());
+        }
+    }
+    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0x65, 2), sig(0xA9, 0)}))
+        << "a bit never supported is hidden as a field never sent is";
+    EXPECT_EQ(reply({0x41, 0x65, 0x04, 0x04}), (Values{{sig(0x65, 2), 1.0}}));
+    EXPECT_EQ(reply({0x41, 0xA9, 0x01, 0x01, 0x00, 0x00}),
+              (Values{{sig(0xA9, 0), 1.0}}));
+    EXPECT_EQ(reply({0x41, 0xA9, 0x01, 0xFE, 0xFF, 0xFF}),
+              (Values{{sig(0xA9, 0), 0.0}}))
+        << "no other bit is read";
+
+    EXPECT_EQ(reply({0x41, 0x5F, 0x10}), (Values{{sig(0x5F, 0), 16.0}}));
+    EXPECT_EQ(reply({0x41, 0x7D, 0xFA}),
+              (Values{{sig(0x7D, 0), 0.0},
+                      {sig(0x7D, 1), 1.0},
+                      {sig(0x7D, 2), 0.0},
+                      {sig(0x7D, 3), 1.0}}));
+    EXPECT_EQ(reply({0x41, 0x7E, 0x05}),
+              (Values{{sig(0x7E, 0), 1.0},
+                      {sig(0x7E, 1), 0.0},
+                      {sig(0x7E, 2), 1.0},
+                      {sig(0x7E, 3), 0.0}}));
+    EXPECT_EQ(unsplit(session), 0u);
+    ecuio_session_destroy(session);
+}
+
 TEST(CoreTest, APackedReplyDecodesEachRecord)
 {
     {

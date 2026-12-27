@@ -107,6 +107,31 @@ inline bool ecuio_def_marked_unsupported(const ecuio_signal_def_t& d,
     return false;
 }
 
+// trap: Data B's status bits of PIDs 65 and A9 count only where Data A's same bit is set (service01.csv)
+inline bool ecuio_service01_bit_unsupported(const ecuio_signal_def_t& d,
+                                            const uint8_t* data, uint16_t len)
+{
+    if (!ecuio_service01_keyed(d) || d.start_byte != 3 || d.bit_length != 1 ||
+        len < 3) {
+        return false;
+    }
+    const unsigned pid = d.mux_key & 0xFFu;
+    return (pid == 0x65u || pid == 0xA9u) &&
+           (data[2] & (1u << d.bit_offset)) == 0;
+}
+
+// trap: PID 1D's bits 4-5 are bank 3 (Data B of 06, 07), bits 6-7 bank 4 (08, 09); 0 for any other def
+inline uint8_t ecuio_trim_bank_bits(const ecuio_signal_def_t& d)
+{
+    if (!ecuio_service01_keyed(d) || d.start_byte != 3) {
+        return 0;
+    }
+    const unsigned pid = d.mux_key & 0xFFu;
+    return (pid == 0x06u || pid == 0x07u)
+               ? uint8_t{0x30}
+               : (pid == 0x08u || pid == 0x09u) ? uint8_t{0xC0} : uint8_t{0};
+}
+
 /* How far a computed def's inputs are followed through computed inputs:
  * the deepest chain the validator takes; past it nothing is judged, so a
  * set whose programs name each other in a ring ends */
@@ -152,13 +177,16 @@ bool ecuio_computed_input_gone(const ecuio_signal_set_t& set,
  * whose PID its channel's report marks unsupported, and each computed
  * def with such an input, which can never be computed. Fills ids with up
  * to capacity def IDs in set order and returns how many there are. */
-inline uint32_t ecuio_unsupported_signals(
+template <class Also>
+uint32_t ecuio_unsupported_signals(
     const ecuio_signal_set_t& set, const ecuio_channel_support_t* reports,
-    uint32_t report_count, uint16_t* ids, uint32_t capacity)
+    uint32_t report_count, uint16_t* ids, uint32_t capacity, const Also& also)
 {
     uint32_t count = 0;
     const auto marked = [&](uint32_t i) {
-        return ecuio_def_marked_unsupported(set.defs[i], reports, report_count);
+        return ecuio_def_marked_unsupported(set.defs[i], reports,
+                                            report_count) ||
+               also(set.defs[i]);
     };
     for (uint32_t i = 0; set.defs != nullptr && i < set.count; ++i) {
         if (marked(i) || ecuio_computed_input_gone(set, set.defs[i], marked)) {
@@ -169,6 +197,15 @@ inline uint32_t ecuio_unsupported_signals(
         }
     }
     return count;
+}
+
+inline uint32_t ecuio_unsupported_signals(
+    const ecuio_signal_set_t& set, const ecuio_channel_support_t* reports,
+    uint32_t report_count, uint16_t* ids, uint32_t capacity)
+{
+    return ecuio_unsupported_signals(
+        set, reports, report_count, ids, capacity,
+        [](const ecuio_signal_def_t&) { return false; });
 }
 
 #endif

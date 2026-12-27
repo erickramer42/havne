@@ -66,6 +66,10 @@ void decode_frame(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
         if (!ecuio_def_applies_to_frame(&def, frame)) {
             continue;
         }
+        if (ecuio_service01_bit_unsupported(def, frame->data, len)) {
+            note_decode(d, i, ECUIO_DECODE_ERR_PAST_PAYLOAD);
+            continue;
+        }
         ecuio_value_t v{};
         v.signal_id = def.id;
         v.kind = def.kind;

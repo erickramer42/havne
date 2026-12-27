@@ -66,7 +66,8 @@ std::vector<PidRow> load_table(std::string* why)
 
 bool shown_as_text(unsigned pid)
 {
-    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u}) {
+    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u,
+                             0x5Fu, 0x65u, 0x7Du, 0x7Eu, 0xA9u}) {
         if (p == pid) {
             return true;
         }
@@ -188,7 +189,7 @@ protected:
             for (uint32_t i = 0; i < set->count; ++i) {
                 const ecuio_signal_def_t& d = set->defs[i];
                 if ((d.mux_key & 0xFFu) == r.pid &&
-                    d.start_byte == 2 + r.start) {
+                    (shown_as_text(r.pid) || d.start_byte == 2 + r.start)) {
                     ++defs;
                 }
             }
@@ -354,6 +355,19 @@ TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)
         {"O2 B4S2 Present (4 banks)", "No"},
         {"Power Take-Off", "Inactive"},
         {"Fuel Type", "Gasoline"},
+        {"Emission Requirements", "HD Vehicles (EURO V) B2"},
+        {"Aux PTO Status", "Not active"},
+        {"Aux Auto Trans Status", "In gear"},
+        {"Aux Glow Plug Lamp", "On"},
+        {"NOx Inside Control Area", "Yes"},
+        {"NOx Outside Control Area", "No"},
+        {"NOx Inside NTE Carve-Out Area", "No"},
+        {"NOx NTE Deficiency Active", "No"},
+        {"PM Inside Control Area", "No"},
+        {"PM Outside Control Area", "Yes"},
+        {"PM Inside NTE Carve-Out Area", "No"},
+        {"PM NTE Deficiency Active", "No"},
+        {"ABS Disable Switch", "Yes"},
     };
     const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
     ASSERT_EQ(ecuio_validate_signal_set(set, nullptr), 0);
