@@ -292,7 +292,8 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     journal_mark m;
     if (o.recover) {
         m = o.recover_before.mark;
-        m.matched = o.recover_matched;
+        m.matched = o.bind_answered ? o.verdict == identity::match
+                                    : o.recover_matched;
     }
     if (!o.recover || o.bind_answered) {
         m.ident_count = 0;
@@ -350,7 +351,8 @@ inline void judge_identity(session_run& o)
     char why[sizeof o.identity_words] = {};
     if (o.unplaced &&
         !pins_held(*o.p, o.current_expect, r.ident_size, r.ident_value,
-                   o.identity_words, sizeof o.identity_words)) {
+                   o.identity_words, sizeof o.identity_words,
+                   o.candidate == UINT32_MAX)) {
         stop(r, run_end::identity_unmatched);
         return;
     }

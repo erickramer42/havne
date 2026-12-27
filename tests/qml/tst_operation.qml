@@ -566,6 +566,33 @@ TestCase {
         verify(!find(p, "recoverCandidate_0").checked, "a changed list drops the pick")
     }
 
+    function test_anUnreadVinsJournalAsksWhetherThisIsTheCar() {
+        const p = recoverPanel({ sameCarAsked: true })
+        const start = find(p, "operationStart")
+        tickPower(p, powerBoxes)
+        verify(find(p, "recoverySameCar").visible)
+        verify(!find(p, "recoveryPick").visible, "no candidate to pick")
+        compare(find(p, "recoverSameCarTitle").text, "Is this the car connected now?")
+        verify(find(p, "recoverSameCarWhy").text.indexOf("say yes only if this is the car the flash began on") >= 0)
+        verify(!find(p, "recoverSameCar_0").checked && !find(p, "recoverSameCar_1").checked, "nothing preselected")
+        verify(!start.enabled, "no start without an answer")
+        spy.target = p
+        spy.signalName = "startChosen"
+        spy.clear()
+        find(p, "recoverSameCar_1").clicked()
+        verify(start.enabled)
+        start.clicked()
+        compare(spy.signalArguments[0][0].sameCar, false, "no confirm on a no")
+        p.clearAnswers()
+        verify(!find(p, "recoverSameCar_1").checked, "every run asks again")
+        tickPower(p, powerBoxes)
+        find(p, "recoverSameCar_0").clicked()
+        start.clicked()
+        compare(spy.signalArguments[1][0].sameCar, true, "the yes confirms the car")
+        p.sameCarAsked = false
+        verify(!find(p, "recoverySameCar").visible)
+    }
+
     function test_aBootloaderThatStaysSilentGetsARetryThenABenchPackage() {
         const p = recoverPanel({ noAnswers: 0 })
         verify(!find(p, "recoveryRetry").visible)

@@ -69,14 +69,15 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
     }
 }
 
-void say_held(const ecuio_session_t* session, uint32_t channel)
+void say_held(const ecuio_session_t* session, uint32_t channel,
+              bool same_car_given)
 {
     const ecuio_module_recovery_t r = recovery_of(session, channel);
     if (cli::recovery_holds(r.state)) {
         std::fprintf(stderr,
                      "havne-cli: the module stays part-written: recover it "
                      "before the vehicle is driven: %s\n",
-                     cli::recover_command(r).c_str());
+                     cli::recover_command(r, same_car_given).c_str());
     }
 }
 
@@ -184,6 +185,15 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
 {
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
+    if (a.same_car) {
+        write_confirm(out, {cli::ConfirmLine{
+                               "same-car",
+                               "--same-car: you confirm this is the car the "
+                               "flash began on, so a journal begun with its "
+                               "VIN unread is recovered by the journal's ids; "
+                               "a pinned id the module answers otherwise still "
+                               "stops the run"}});
+    }
     out.flush();
     return ask_run(&a, true);
 }
@@ -302,7 +312,7 @@ ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
     ecuio_module_recovery_t r = recovery_of(session, channel);
     uint32_t pick = 0;
     ecuio_recovery_candidate_t k;
-    if (a.journal != nullptr &&
+    if (a.journal != nullptr && end_holds(s.end) &&
         candidate_named(session, channel, a.journal, &pick) &&
         candidate_at(session, channel, pick, &k)) {
         r = k.recovery;
@@ -315,7 +325,7 @@ ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
 
 std::string recover_named(const WriteArgs& a, const ecuio_module_recovery_t& r)
 {
-    std::string c = cli::recover_command(r);
+    std::string c = cli::recover_command(r, a.same_car);
     if (a.journal != nullptr && r.state == ECUIO_RECOVERY_NEEDED &&
         (r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
         c += " --journal ";
@@ -400,23 +410,23 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
         g_interrupted.store(true);
     }
     if (!talking && !g_interrupted.load()) {
-        say_held(session, channel);
+        say_held(session, channel, a.same_car);
         return kExitConnect;
     }
     if (!g_interrupted.load() && !files_unchanged(out, a)) {
-        say_held(session, channel);
+        say_held(session, channel, a.same_car);
         return kExitConnect;
     }
     if (!g_interrupted.load() &&
         !confirm_write(out, session, a, channel, b.recovering)) {
-        say_held(session, channel);
+        say_held(session, channel, a.same_car);
         return kExitUsage;
     }
     const int refused = g_interrupted.load()
                             ? kNotStarted
                             : start_write(out, session, a, b);
     if (refused >= 0) {
-        say_held(session, channel);
+        say_held(session, channel, a.same_car);
     }
     if (refused == kNotStarted) {
         ecuio_operation_state_t s{};

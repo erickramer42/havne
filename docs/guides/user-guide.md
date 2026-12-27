@@ -302,8 +302,12 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    answering it lists candidate journals and recovers the one you name (`--journal`); one held again past its erase
    exits 5 and names `recover ... --journal <name>`. With the car's VIN read, a flash over a journal it can't place (an
    unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
-   journal is then recovered by its own ids once you confirm the module is on the car the flash began on
-   (`--same-car`, for `flash` or `recover`); without that word nothing is sent, and the bench package is left.
+   journal is then recovered by its own ids once you confirm the module is on the car the flash began on: **Recover...**
+   asks **Is this the car connected now?**, nothing preselected; havne-cli takes `--same-car` (for `flash` or `recover`,
+   shown among its confirm lines and named in the recover command it prints); Python takes `same_car=True`. Without
+   that word it runs only where the bootloader answers an id the journal pins, else nothing is sent and the bench package
+   is left; a pinned id answered otherwise stops it either way. A journal naming no sector goes by a flash of the
+   plan's image.
 
 ## The Activity page, Settings and the drive view
 

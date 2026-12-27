@@ -543,6 +543,31 @@ def unread_case(c):
     return None
 
 
+def same_car_case(c):
+    """Once the VIN is read, --same-car (shown among the confirm lines) takes
+    the ids of a journal begun with it unread, for flash and recover, on a
+    bootloader that answers none; a copy's restore refuses it"""
+    c.identify = "1"
+    own = ["--image", c.image, "--own-restore", c.raw]
+    unread = {"ECUIO_FAKE_NO_VIN": "1"}
+    asserted = "you confirm this is the car the flash began on"
+    for command, extra in (("flash", own), ("recover", [])):
+        for n in os.listdir(c.backups):
+            if n.endswith(".havnejournal"):
+                os.remove(os.path.join(c.backups, n))
+        code, rows, err = c.write("flash", own, flash="silent", env_extra=unread)
+        if code != 5 or "writing" not in c.journal():
+            return f"same car, held for {command}: exit {code} {err!r}"
+        code, rows, err = c.write(command, extra + ["--same-car"], flash="1,boot")
+        if code != 0 or ended(rows).get("end") != "recovered" \
+                or asserted not in err or "writing" in c.journal():
+            return f"same car, {command}: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("restore", [c.copy, "--same-car"])
+    if code == 0 or "the car is confirmed only for a flash or a recovery" not in err:
+        return f"same car, a copy's restore: exit {code} {err!r}"
+    return None
+
+
 def keyed_off(code, rows, err, sent, end):
     w = ended(rows)
     reset = first_at(sent, "07 DF 11 81")
@@ -832,6 +857,7 @@ def reads_case(c):
 CASES = {"written": written_case,
          "restore": restore_case, "corrupt": corrupt_case,
          "read_back": read_back_case, "read_silent": read_silent_case, "raw": raw_case, "held": held_case,
+         "same_car": same_car_case,
          "restored": restored_case, "cancel": cancel_case,
          "hangup": hangup_case,
          "check": check_case, "plans": plans_case, "image": image_case,

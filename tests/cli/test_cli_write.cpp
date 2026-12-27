@@ -201,6 +201,12 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     r.flags = ECUIO_RECOVERY_OWN_RESTORE;
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli recover <uri> --plugin <pkg>");
+    r.flags = ECUIO_RECOVERY_SAME_CAR;
+    EXPECT_EQ(cli::recover_command(r),
+              "havne-cli recover <uri> --plugin <pkg> --same-car");
+    EXPECT_EQ(cli::recover_command(r, true),
+              "havne-cli recover <uri> --plugin <pkg>")
+        << "a run that had --same-car isn't told it again";
     r.flags = ECUIO_RECOVERY_RESTORE;
     std::snprintf(r.image, sizeof r.image, "copy.havnedump");
     EXPECT_EQ(cli::recover_command(r),
@@ -212,6 +218,7 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
               "havne-cli flash <uri> --plugin <pkg> --file <the file whose "
               "SHA-256 begins 999999999999> --image <its SHA-256>");
     r.state = ECUIO_RECOVERY_UNREADABLE;
+    r.flags |= ECUIO_RECOVERY_SAME_CAR;
     EXPECT_EQ(cli::recover_command(r),
               "repair the module's journal in the backups folder, or move it "
               "out of the folder");

@@ -217,6 +217,43 @@ CASE_ROW(car_vin, the_car_confirmed_recovers_an_unread_vins_journal_by_its_ids,
     }
 }
 
+CASE_ROW(car_vin, a_journal_naming_no_sector_goes_by_a_flash_of_the_plan,
+         no_fixture)
+{
+    ecuio_operation::journal_record none =
+        record_after(silent(), sim_flash(), kCarA);
+    none.head.sectors.clear();
+    none.mark.written = 0;
+    none.mark.erased = 0;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, none, 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    {
+        const CarLink car(b);
+        const size_t before = b.sent.size();
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_OUTSIDE_PLAN) << v.words;
+        EXPECT_NE(std::string(v.words).find(
+                      "the journal names no sector to recover: flash the "
+                      "plan's image over it"),
+                  std::string::npos)
+            << v.words;
+        EXPECT_EQ(b.count(0x31, before) + b.count(0x34, before) +
+                      b.count(0x36, before),
+                  0u)
+            << "nothing erased or written";
+        EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"writing\""),
+                  std::string::npos)
+            << "the journal is put back";
+    }
+    const CarLink car(b);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u) << "the plan's sectors, every one";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+}
+
 CASE_ROW(car_vin, a_recovery_journals_and_judges_by_its_journals_ids,
          no_fixture)
 {
@@ -244,10 +281,16 @@ CASE_ROW(car_vin, a_recovery_journals_and_judges_by_its_journals_ids,
     ecuio_operation::judge_identity(o);
     EXPECT_FALSE(o.unlisted) << "judged by the journal's id: "
                              << o.identity_words;
+    o.recover_matched = true;
     o.bind_answered = true;
     ecuio_operation::judge_identity(o);
     EXPECT_TRUE(o.unlisted)
         << "a run bound by the module's ids isn't matched by the journal's";
+    o.verdict = ecuio_operation::identity::unchecked;
+    EXPECT_FALSE(ecuio_operation::mark_of(
+                     o, ecuio_operation::journal_state::writing, 1, 2)
+                     .matched)
+        << "its match is this run's, not the old journal's";
 }
 
 TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)

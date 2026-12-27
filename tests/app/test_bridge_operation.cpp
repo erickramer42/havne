@@ -670,11 +670,12 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     ASSERT_TRUE(r.up(flashPackage()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     EXPECT_TRUE(r.op()->candidates().isEmpty());
-    const auto sent = [&r](int candidate) {
+    const auto sent = [&r](int candidate, bool sameCar = false) {
         QVariantMap ask = r.ask(QStringLiteral("recover"));
         if (candidate >= 0) {
             ask.insert(QStringLiteral("candidate"), candidate);
         }
+        ask.insert(QStringLiteral("sameCar"), sameCar);
         EXPECT_TRUE(r.endOf(ask).startsWith(QStringLiteral("not started: ")))
             << "no journal is held, so core refuses either way";
         return std::make_pair(r.op()->startFlagsForTesting(),
@@ -683,7 +684,11 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     const auto none = sent(-1);
     EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER, ECUIO_OPERATION_RECOVER);
     EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER_CANDIDATE, 0u);
+    EXPECT_EQ(none.first & ECUIO_OPERATION_SAME_CAR, 0u)
+        << "no confirm of the car without the person's yes";
     EXPECT_EQ(none.second, -1);
+    EXPECT_EQ(sent(-1, true).first & ECUIO_OPERATION_SAME_CAR,
+              ECUIO_OPERATION_SAME_CAR);
     const auto picked = sent(1);
     EXPECT_EQ(picked.first & (ECUIO_OPERATION_RECOVER |
                               ECUIO_OPERATION_RECOVER_CANDIDATE),

@@ -208,6 +208,9 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
     if (kind == QLatin1String("recover")) {
         return flags | ECUIO_OPERATION_RECOVER |
                (picksCandidate(ask) ? ECUIO_OPERATION_RECOVER_CANDIDATE : 0u) |
+               (ask.value(QStringLiteral("sameCar")).toBool()
+                    ? ECUIO_OPERATION_SAME_CAR
+                    : 0u) |
                (ask.value(QStringLiteral("raw")).toBool()
                     ? ECUIO_OPERATION_RAW_IMAGE
                     : 0u);
@@ -390,6 +393,8 @@ void OperationFlow::readHeld()
             {QStringLiteral("state"), recoveryWord(r.state)},
             {QStringLiteral("restore"),
              (r.flags & ECUIO_RECOVERY_RESTORE) != 0},
+            {QStringLiteral("sameCar"),
+             (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0},
             {QStringLiteral("operation"),
              r.operation == UINT32_MAX ? -1 : static_cast<int>(r.operation)},
             {QStringLiteral("image"),

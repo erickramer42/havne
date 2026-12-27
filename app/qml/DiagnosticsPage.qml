@@ -839,6 +839,7 @@ Page {
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
                     pickRefusal: operationPanel.pickedPrint !== "" ? root.pluginRefusal([operationPanel.pickedPrint]) : ""
                     overHeld: root.operating !== null && root.operating.kind === "flash" && root.heldOf(root.operating.plan) !== null
+                    sameCarAsked: root.operating !== null && root.operating.kind === "recover" && root.heldOf(root.operating.plan)?.sameCar === true
                     vehicles: root.vehicles
                     noAnswers: root.recoverNoAnswers
                     benchOffered: root.benchName() !== ""

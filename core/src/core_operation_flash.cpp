@@ -517,8 +517,10 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
     o.bind_answered = reflash != nullptr && unread_vins;
     o.before_operation = plan_of(s, j.head);
-    const recovery_by by = o.reflash_other ? recovery_by::other
-                                           : recovery_choice(o, j.head, images);
+    const bool named_none = reflash != nullptr && j.head.sectors.empty();
+    const recovery_by by = o.reflash_other || named_none
+                               ? recovery_by::other
+                               : recovery_choice(o, j.head, images);
     bool matched = false;
     const ident_expect pins = pins_of(p, j.mark);
     st = st == ECUIO_OK ? unplaced_image(o, by, pins) : st;

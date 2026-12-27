@@ -129,7 +129,8 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
         << "a journal naming no sector isn't passed by the check alone";
     EXPECT_TRUE(next_request(r).empty());
     EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
-                 "the journal names no sector to recover: nothing was sent");
+                 "the journal names no sector to recover: flash the plan's "
+                 "image over it to write every sector; nothing was sent");
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost,
                                       {{kBase + kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::none) << "a sector of the plan's resumes";

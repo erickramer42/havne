@@ -196,7 +196,7 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
     return c;
 }
 
-inline std::string recover_command(const ecuio_module_recovery_t& r)
+inline std::string recover_base(const ecuio_module_recovery_t& r)
 {
     const std::string image(r.image, strnlen(r.image, sizeof r.image));
     if (r.state == ECUIO_RECOVERY_UNREADABLE) {
@@ -214,6 +214,15 @@ inline std::string recover_command(const ecuio_module_recovery_t& r)
     return "havne-cli restore <uri> --plugin <pkg> " +
            (image.empty() ? std::string("<the copy>") : image) +
            " --image <its SHA-256>";
+}
+
+inline std::string recover_command(const ecuio_module_recovery_t& r,
+                                   bool same_car_given = false)
+{
+    const bool asks = r.state != ECUIO_RECOVERY_UNREADABLE &&
+                      (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0 &&
+                      !same_car_given;
+    return recover_base(r) + (asks ? " --same-car" : "");
 }
 
 } // namespace cli

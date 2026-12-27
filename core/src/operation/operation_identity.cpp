@@ -171,7 +171,7 @@ uint32_t pin_count(const ident_expect& x)
 
 bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
                const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,
-               size_t cap)
+               size_t cap, bool vin_unread_began)
 {
     bool matched = false;
     for (size_t i = 0; i < p.idents.size(); ++i) {
@@ -190,9 +190,13 @@ bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
     }
     if (!matched) {
         std::snprintf(why, cap, "%s",
-                      "the bootloader answered none of the journal's pinned "
-                      "ids: a journal the car's VIN can't place is recovered "
-                      "only on a match");
+                      vin_unread_began
+                          ? "the bootloader answered none of the journal's "
+                            "pinned ids, and the flash began with the car's "
+                            "VIN unread: confirm this is the car it began on"
+                          : "the bootloader answered none of the journal's "
+                            "pinned ids: a journal the car's VIN can't place "
+                            "is recovered only on a match");
     }
     return matched;
 }

@@ -436,7 +436,7 @@ class _Run:
 
     def flash(self, plan, folder, *, file=None, sha256=None, own_restore=None,
               own_sha256=None, parked=False, battery_support=False, may_unlock=False,
-              may_clear=False, clear_caused=True):
+              may_clear=False, clear_caused=True, same_car=False):
         """Starts a flash plan, every sector written; over the module's
         unfinished flash it runs as that flash's recovery. With file= (a path)
         and sha256= (its SHA-256 in hex) it writes your file in place of the
@@ -448,8 +448,11 @@ class _Run:
         optional: own_restore=True journals that you hold one (none records
         no restore word), or a path names its raw file (the plan's images end
         to end); beside file= it is held to own_sha256=, or to the hash read
-        at the call"""
-        flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
+        at the call. same_car=True is your word that this is the car a
+        journal begun with its VIN unread began on (a Recovery flagged
+        ECUIO_RECOVERY_SAME_CAR): the flash goes by the journal's ids"""
+        flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
+                 (e.ECUIO_OPERATION_SAME_CAR if same_car else 0))
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
         own_file = None
@@ -505,14 +508,19 @@ class _Run:
 
     def recover(self, plan, folder, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
-                clear_caused=True):
+                clear_caused=True, same_car=False):
         """Starts the recovery of a module whose flash didn't finish: with no
         image the flash's images again, else the copy (or with raw=True the
         file, with sha256= on a car's bus) its journal pinned. The car's own
         journal is the one recovered (named by its VIN), else one whose car's
-        VIN wasn't read. The codes are cleared as flash() clears them"""
+        VIN wasn't read. A Recovery flagged ECUIO_RECOVERY_SAME_CAR goes by
+        its journal's ids only with same_car=True, your word that this is
+        the car the flash began on; else only where the bootloader answers
+        an id the journal pins. The codes are cleared as flash() clears
+        them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
-                 e.ECUIO_OPERATION_RECOVER)
+                 e.ECUIO_OPERATION_RECOVER |
+                 (e.ECUIO_OPERATION_SAME_CAR if same_car else 0))
         if image is not None:
             return self._restore(plan, folder, image, raw, flags, sha256)
         q = self._request(plan, flags)
