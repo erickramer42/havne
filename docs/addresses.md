@@ -147,6 +147,7 @@ socketcan://<interface>[?profile=...][&baud=<rate>][&filter=<ids>][&<request opt
 A CAN interface already up (`can0`, `vcan0`; Havne never configures it), 1 to 15 letters, digits, `_`, `-` or
 `.`. Not on Windows, macOS or Android. The default profile `raw` listens and sends nothing (a listen-only
 controller or `vcan` will do); a profile that asks an ECU needs a controller that can send, at the right rate.
+After a bus-off a requesting session sends nothing more; once the bus reads clean its failure ends.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
