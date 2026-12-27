@@ -244,6 +244,10 @@ CASE_ROW(car_vin, a_recovery_journals_and_judges_by_its_journals_ids,
     ecuio_operation::judge_identity(o);
     EXPECT_FALSE(o.unlisted) << "judged by the journal's id: "
                              << o.identity_words;
+    o.bind_answered = true;
+    ecuio_operation::judge_identity(o);
+    EXPECT_TRUE(o.unlisted)
+        << "a run bound by the module's ids isn't matched by the journal's";
 }
 
 TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
