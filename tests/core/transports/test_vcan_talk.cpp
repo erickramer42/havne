@@ -29,6 +29,9 @@
 namespace {
 using namespace std::chrono_literals;
 using namespace talk_test;
+using vcan_bus::put;
+using vcan_bus::state_of;
+using vcan_bus::Unproven;
 using vcan_bus::wait_for;
 
 constexpr int kRefused = 2;
@@ -68,17 +71,6 @@ bool ended(const Session& s, Ended* out,
 {
     *out = Ended{};
     return wait_for([&] { return talk_result(s.get(), out); }, limit);
-}
-
-int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
-{
-    int32_t state = 0;
-    uint32_t count = 0;
-    (void)ecuio_session_get_error_state(s.get(), &state, &count);
-    if (episodes != nullptr) {
-        *episodes = count;
-    }
-    return state;
 }
 
 Bytes long_request()
@@ -121,29 +113,6 @@ int index_of(const std::vector<BusFrame>& frames, uint32_t id, uint8_t pci,
     }
     return -1;
 }
-
-void put(const vcan_bus::Fd& bus, uint32_t id, const Bytes& data)
-{
-    can_frame f{};
-    f.can_id = vcan_bus::can_id(id);
-    f.len = 8;
-    std::memcpy(f.data, data.data(), data.size() < 8 ? data.size() : 8);
-    ASSERT_EQ(::write(bus.get(), &f, sizeof f), static_cast<ssize_t>(sizeof f));
-}
-
-class Unproven
-{
-public:
-    explicit Unproven(int64_t quiet_us)
-    {
-        ecuio_socketcan_set_vcan_unproven(quiet_us);
-    }
-    ~Unproven() { ecuio_socketcan_set_vcan_unproven(0); }
-    Unproven(const Unproven&) = delete;
-    Unproven& operator=(const Unproven&) = delete;
-};
-
-const Bytes kRead = {0x22, 0x1E, 0x1C};
 
 const char* const kOneModule =
     "?profile=uds-generic&did=D200:u16&identify=0&diagnose=0";
@@ -219,8 +188,8 @@ CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
         };
         ASSERT_TRUE(
             see([&] { return index_of(seen, vcan_bus::kRequest, 0x10) >= 0; }));
-        put(bus, vcan_bus::kReply, {0x03, 0x7F, 0x2C, 0x22});
-        put(bus, vcan_bus::kReply, {0x30, 0x00, 0x00});
+        ASSERT_TRUE(put(bus.get(), vcan_bus::kReply, {0x03, 0x7F, 0x2C, 0x22}));
+        ASSERT_TRUE(put(bus.get(), vcan_bus::kReply, {0x30, 0x00, 0x00}));
         Ended e;
         ASSERT_TRUE(ended(s, &e, 3000ms));
         if (e.end == kUnsent && run < 2) {
@@ -285,10 +254,10 @@ CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
         };
         ASSERT_TRUE(see(0x10, 3000ms));
         ASSERT_EQ(seen.size(), 1u) << "nothing went before the First Frame";
-        put(bus, vcan_bus::kReply, {0x30, 0x00, 0x00});
+        ASSERT_TRUE(put(bus.get(), vcan_bus::kReply, {0x30, 0x00, 0x00}));
         const bool whole = see(0x22, 1000ms);
         if (whole) {
-            put(bus, vcan_bus::kReply, {0x02, 0x6C, 0x01});
+            ASSERT_TRUE(put(bus.get(), vcan_bus::kReply, {0x02, 0x6C, 0x01}));
         }
         Ended e;
         ASSERT_TRUE(ended(s, &e, 4000ms));

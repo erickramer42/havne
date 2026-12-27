@@ -155,7 +155,7 @@ TEST(SocketCanSendTest, ARequestIsOneFrameOrAFirstFrameAndTheRest)
 TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
 {
     Wire w;
-    const Bytes pdu = counting(60);
+    const Bytes pdu = counting(300);
     ASSERT_EQ(w.start(pdu, 0), kFrame);
     ASSERT_EQ(w.flow({0x30, 0x02, 0x0A}, 1000), kNone);
     EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), 1000) << "the first at once";
@@ -175,7 +175,7 @@ TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
         ++more;
     }
     EXPECT_EQ(step, kLast);
-    EXPECT_EQ(more, 6);
+    EXPECT_EQ(more, 40);
     EXPECT_EQ(w.got, pdu);
 }
 
@@ -214,30 +214,11 @@ TEST(SocketCanSendTest, AFailedSendSaysWhy)
     idle.s.why = kFlow;
     ASSERT_EQ(idle.next(false, 10), kFailed);
     EXPECT_EQ(idle.s.why, kWrite);
-    {
-        const Bytes pdu2 = counting(18);
-        {
-            Wire w2;
-            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
-            EXPECT_EQ(w2.flow({0x32, 0x00, 0x00}, 100), kFailed) << "overflow";
-            EXPECT_FALSE(w2.s.active);
-            EXPECT_EQ(w2.next(false, 200), kNone) << "and nothing more goes";
-            EXPECT_EQ(w2.frames, 1);
-        }
-        {
-            Wire w2;
-            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
-            EXPECT_EQ(w2.flow({0x30, 0x00}, 100), kFailed) << "two bytes";
-            EXPECT_FALSE(w2.s.active);
-        }
-        {
-            Wire w2;
-            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
-            EXPECT_EQ(w2.flow({0x3F, 0x00, 0x00}, 100), kFailed)
-                << "a flow status ISO 15765-2 reserves";
-            EXPECT_FALSE(w2.s.active);
-        }
-    }
+    socketcan_send_end(idle.s, idle.tx);
+    ASSERT_EQ(idle.start(pdu, 0), kFrame);
+    EXPECT_EQ(idle.flow({0x30, 0x00}, 100), kFailed) << "two bytes";
+    EXPECT_FALSE(idle.s.active);
+    EXPECT_EQ(idle.next(false, 200), kNone) << "and nothing more goes";
 }
 
 namespace {

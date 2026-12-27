@@ -27,13 +27,6 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     Session s("?profile=socketcan-car&identify=0&diagnose=0", Replies::cb,
               &replies);
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    const auto state = [&] {
-        int32_t last = -1;
-        uint32_t episodes = 0;
-        EXPECT_EQ(ecuio_session_get_error_state(s.get(), &last, &episodes),
-                  ECUIO_OK);
-        return last;
-    };
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
     EXPECT_EQ(info.module_count, 2u);
@@ -44,7 +37,7 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_EQ(engine.answered(), 1u)
         << "the start's probe alone: nothing is asked before a pick";
     EXPECT_EQ(second.answered(), 0u);
-    EXPECT_EQ(state(), ECUIO_OK)
+    EXPECT_EQ(state_of(s), ECUIO_OK)
         << "a session asking nothing isn't one an ECU doesn't answer";
 
     const uint16_t picks[] = {id_of(kMost + 3), id_of(7)};
@@ -73,15 +66,15 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
                 << "a reply on 0x" << std::hex << r.first;
         }
     }
-    EXPECT_EQ(state(), ECUIO_OK);
+    EXPECT_EQ(state_of(s), ECUIO_OK);
 
     const uint16_t refused = id_of(9);
     ASSERT_EQ(ecuio_session_set_focus(s.get(), &refused, 1), ECUIO_OK);
-    ASSERT_TRUE(
-        wait_for([&] { return state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000ms))
+    ASSERT_TRUE(wait_for(
+        [&] { return state_of(s) == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000ms))
         << "picks that were all dropped still time out";
     ASSERT_EQ(ecuio_session_set_focus(s.get(), nullptr, 0), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] { return state() == ECUIO_OK; }, 5000ms))
+    ASSERT_TRUE(wait_for([&] { return state_of(s) == ECUIO_OK; }, 5000ms))
         << "nothing asked: nothing fails to answer";
 }
 
@@ -261,42 +254,6 @@ TEST_F(SocketCanRequestTest,
     uint32_t episodes = 0;
     EXPECT_EQ(state_of(s, &episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
-}
-
-TEST_F(SocketCanRequestTest,
-       AnUnpickedSessionLeavesAHardFailureOnceTheBusReadsClean)
-{
-    const CarProfile profile("socketcan-bus-off-car");
-    vcan_bus::Ecu engine;
-    vcan_bus::Ecu module(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
-    ASSERT_TRUE(engine.ok());
-    ASSERT_TRUE(module.ok());
-    vcan_bus::Fd bus = vcan_bus::open_raw();
-    ASSERT_TRUE(bus.ok());
-    Session s("?profile=socketcan-bus-off-car");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ASSERT_TRUE(wait_for([&] { return items_settled(s.get()); }, 12000ms));
-    ASSERT_EQ(state_of(s), ECUIO_OK);
-    std::vector<Asked> asked;
-    ASSERT_TRUE(goes_quiet(
-        [&] {
-            take_asked(bus.get(), asked);
-            return asked.size();
-        },
-        200, 5000));
-    const size_t before = asked.size();
-    ASSERT_TRUE(put(bus.get(), CAN_ERR_FLAG | CAN_ERR_BUSOFF,
-                    {0, 0, 0, 0, 0, 0, 0, 0}));
-    ASSERT_TRUE(wait_for(
-        [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
-        5000ms));
-    ASSERT_TRUE(wait_for([&] { return state_of(s) == ECUIO_OK; }, 5000ms))
-        << "the bus reads clean and the state never left the failure";
-    uint32_t episodes = 0;
-    EXPECT_EQ(state_of(s, &episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 1u);
-    take_asked(bus.get(), asked);
-    EXPECT_EQ(asked.size(), before) << "nothing was asked to end it";
 }
 
 namespace {

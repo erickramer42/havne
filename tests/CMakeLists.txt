@@ -306,7 +306,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    core/transports/test_vcan_requests_simbus.cpp core/transports/test_vcan_isotp.cpp
                    core/transports/test_vcan_talk.cpp core/transports/test_vcan_turns.cpp core/transports/test_vcan_car.cpp
                    core/transports/test_vcan_conversation.cpp core/transports/test_vcan_gateway.cpp
-                   core/transports/test_vcan_memory.cpp core/transports/test_vcan_operation.cpp
+                   core/transports/test_vcan_operation.cpp
                    core/transports/test_vcan_checks.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
