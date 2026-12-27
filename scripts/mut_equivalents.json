@@ -178,7 +178,7 @@
   {
     "file": "core/src/recording/recorder_writer.cpp",
     "line": "fail(errno != 0 ? errno : EIO);",
-    "anchor": "frames_gap",
+    "anchor": "fflush",
     "mutant": "fail(errno == 0 ? errno : EIO);",
     "reason": "the branch of a flush, seek or write on an open recording file failing, which no test input can make; the code kept is only the number the failure is named by"
   }
