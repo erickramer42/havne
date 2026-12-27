@@ -136,6 +136,17 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
     const Bytes resumed = next_request(r);
     ASSERT_FALSE(resumed.empty());
     EXPECT_EQ(resumed[0], 0x31);
+    plan most = map_plan();
+    most.steps[0].bytes = uint64_t{ECUIO_PLUGIN_MAX_SECTORS} * kSector;
+    most.steps[0].blob.assign(most.steps[0].bytes, 0x5A);
+    most.writes.sectors.clear();
+    for (uint32_t i = 0; i < ECUIO_PLUGIN_MAX_SECTORS; ++i) {
+        most.writes.sectors.push_back({kBase + i * kSector, kSector});
+    }
+    ecuio_operation::flash_begin_from(r, most, kFlashWireMost,
+                                      most.writes.sectors);
+    EXPECT_EQ(r.result, flash_end::none) << "a journal naming the most sectors";
+    EXPECT_EQ(r.chosen, ECUIO_PLUGIN_MAX_SECTORS);
     {
         struct Case {
             const char* label;
