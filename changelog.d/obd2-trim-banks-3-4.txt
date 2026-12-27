@@ -1,0 +1,3 @@
+### Added
+
+- `obd2` reads the fuel trims of banks 3 and 4: the second byte of PIDs 06 to 09 as "Short Term Fuel Trim B3", "Long Term Fuel Trim B3" and the two for bank 4. A car that answers one byte shows bank 1 and 2 alone. The simulated ECU answers both bytes.

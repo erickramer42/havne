@@ -27,10 +27,10 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x03, 2, {0x02, 0x00}},
     {0x04, 1, {25}},                     /* engine load 9.8 % */
     {0x05, 1, {60}},                     /* coolant 20 degC */
-    {0x06, 1, {0x82}},                   /* short-term trim B1 +1.6 % */
-    {0x07, 1, {0x7C}},                   /* long-term trim B1 -3.1 % */
-    {0x08, 1, {0x81}},                   /* short-term trim B2 +0.8 % */
-    {0x09, 1, {0x7E}},                   /* long-term trim B2 -1.6 % */
+    {0x06, 2, {0x82, 0x7D}},
+    {0x07, 2, {0x7C, 0x83}},
+    {0x08, 2, {0x81, 0x7B}},
+    {0x09, 2, {0x7E, 0x84}},
     {0x0A, 1, {0x7F}},                   /* fuel pressure 381 kPa */
     {0x0B, 1, {0x23}},                   /* MAP 35 kPa */
     {0x0C, 2, {0x1F, 0x40}},             /* 2000 rpm */

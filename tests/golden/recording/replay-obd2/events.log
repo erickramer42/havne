@@ -30,9 +30,13 @@ label  7E8:4103:3.0:8,4,"Open, load or decel"
 label  7E8:4103:3.0:8,8,"Open, system failure"
 label  7E8:4103:3.0:8,16,"Closed, feedback fault"
 signal  7E8:4106:2.0:8,Short Term Fuel Trim B1,number,%,1,9,3
+signal  7E8:4106:3.0:8,Short Term Fuel Trim B3,number,%,1,0,3
 signal  7E8:4107:2.0:8,Long Term Fuel Trim B1,number,%,1,10,3
+signal  7E8:4107:3.0:8,Long Term Fuel Trim B3,number,%,1,0,3
 signal  7E8:4108:2.0:8,Short Term Fuel Trim B2,number,%,1,0,3
+signal  7E8:4108:3.0:8,Short Term Fuel Trim B4,number,%,1,0,3
 signal  7E8:4109:2.0:8,Long Term Fuel Trim B2,number,%,1,0,3
+signal  7E8:4109:3.0:8,Long Term Fuel Trim B4,number,%,1,0,3
 signal  7E8:410A:2.0:8,Fuel Pressure,number,kPa,0,0,3
 signal  7E8:410B:2.0:8,Intake Manifold Pressure,number,kPa,0,11,2
 signal  7E8:410E:2.0:8,Timing Advance,number,°,1,8,1

@@ -18,7 +18,7 @@
  * it doesn't define here. Typed from tests/fixtures/obd2/service01.csv
  * and checked against it by Obd2TableTest, never generated from it. */
 constexpr uint8_t ECUIO_OBD2_PID_BYTES[256] = {
-    /* 00 */ 4, 4, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1,
+             4, 4, 2, 2, 1, 1, 2, 2, 2, 2, 1, 1, 2, 1, 1, 1,
     /* 10 */ 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2,
     /* 20 */ 4, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 1, 1, 1, 1,
     /* 30 */ 1, 2, 2, 1, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 2,

@@ -25,8 +25,7 @@
 #
 # 03, 12, 13, 1C, 1D, 1E and 51 are words in the set (Wikipedia's OBD-II PIDs
 # article, its Service 01 table and enumerated PIDs). Before a def: a public
-# table for the bits of 5F, 65, 7D, 7E, A9 and C8, and for the second byte of
-# 06-09 (banks 3 and 4).
+# table for the bits of 5F, 65, 7D, 7E, A9 and C8.
 pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 00,4,bitmap,,,,,,,,,PIDs supported 01-20,
 01,4,bits,,,,,,,,,Monitor status since DTCs cleared,A7 MIL; A6-A0 DTC count; B-D readiness
@@ -34,10 +33,14 @@ pid,bytes,kind,start,bits,signed,scale,offset,unit,min,max,name,note
 03,2,bits,,,,,,,,,Fuel system status,
 04,1,linear,0,8,0,100/255,0,%,0,100,Engine load,
 05,1,linear,0,8,0,1,-40,°C,-40,215,Coolant temperature,
-06,1,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 1,
-07,1,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 1,
-08,1,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 2,
-09,1,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 2,
+06,2,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 1,
+06,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 3,second byte on an engine with banks 3 and 4 (J1979 2002; Wikipedia's table and the DBC give one byte); typed with no web access: check against a public table before merge
+07,2,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 1,
+07,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 3,as 06's second byte
+08,2,linear,0,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 2,
+08,2,linear,1,8,0,100/128,-100,%,-100,99.2,Short-term fuel trim bank 4,as 06's second byte
+09,2,linear,0,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 2,
+09,2,linear,1,8,0,100/128,-100,%,-100,99.2,Long-term fuel trim bank 4,as 06's second byte
 0A,1,linear,0,8,0,3,0,kPa,0,765,Fuel pressure (gauge),
 0B,1,linear,0,8,0,1,0,kPa,0,255,Intake manifold absolute pressure,
 0C,2,linear,0,16,0,1/4,0,RPM,0,16383.75,Engine speed,

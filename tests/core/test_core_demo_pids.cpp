@@ -23,6 +23,42 @@ TEST(CoreTest, TheMockDisclaimsNothingUnderAProfileWithNoPids)
     }
 }
 
+TEST(CoreTest, AFuelTrimsSecondByteIsBankThreeOrFour)
+{
+    using Values = std::vector<std::pair<uint16_t, double>>;
+    const auto sig = [](uint32_t pid, uint32_t field) {
+        return static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(pid, field));
+    };
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+              ECUIO_OK);
+    ValuesCapture cap;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
+              ECUIO_OK);
+    const auto reply = [&](std::initializer_list<uint8_t> bytes) {
+        const ecuio_frame_t f = value_frame(ECUIO_OBD2_ECU_ARB_ID, bytes);
+        ecuio_session_dispatch_callbacks(session, &f);
+        return id_values(cap.batches.back());
+    };
+
+    EXPECT_EQ(reply({0x41, 0x06, 0x82, 0x7D}),
+              (Values{{sig(0x06, 0), 1.5625}, {sig(0x06, 1), -2.34375}}));
+    EXPECT_EQ(reply({0x41, 0x07, 0x7C, 0x83}),
+              (Values{{sig(0x07, 0), -3.125}, {sig(0x07, 1), 2.34375}}));
+    EXPECT_EQ(reply({0x41, 0x08, 0x81, 0x7B}),
+              (Values{{sig(0x08, 0), 0.78125}, {sig(0x08, 1), -3.90625}}));
+    EXPECT_EQ(reply({0x41, 0x09, 0x7E, 0x84}),
+              (Values{{sig(0x09, 0), -1.5625}, {sig(0x09, 1), 3.125}}));
+
+    EXPECT_EQ(reply({0x41, 0x06, 0x82}), (Values{{sig(0x06, 0), 1.5625}}))
+        << "a car with two banks answers one byte";
+    EXPECT_EQ(reply({0x41, 0x06, 0x82, 0x0D, 0x32}),
+              (Values{{sig(0x06, 0), 1.5625}, {ECUIO_OBD2_SIG_SPEED_ID, 50.0}}))
+        << "and its pack splits by the length it answered alone";
+    EXPECT_EQ(unsplit(session), 0u);
+    ecuio_session_destroy(session);
+}
+
 TEST(CoreTest, APackedReplyDecodesEachRecord)
 {
     {
