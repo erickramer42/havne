@@ -229,11 +229,7 @@ inline void terms_line(Line& l, uint32_t package, const ConsentFacts& f)
     }
     l.key("title");
     const std::string title = title_of(f);
-    if (title.empty()) {
-        l.raw("null");
-    } else {
-        l.string(title.c_str(), title.size());
-    }
+    l.string_or_null(title.c_str(), title.size());
     l.key("lines");
     l.ch('[');
     const std::string lines = havne_lines(f);

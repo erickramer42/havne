@@ -1,0 +1,19 @@
+{
+  "havne_conditions": 1,
+  "name": "Checks no condition binds",
+  "notes": "Synthetic: written for Havne's tests; on mock:// isotp binds no_check and the gap is disabled, so the session's own thresholds run",
+  "checks": { "gap": 0.5 },
+  "conditions": [
+    {
+      "key": "wire",
+      "name": "ISO-TP broken",
+      "when": { "check": "isotp" }
+    },
+    {
+      "key": "quiet",
+      "name": "Bus quiet",
+      "when": { "check": "gap" },
+      "enabled": false
+    }
+  ]
+}

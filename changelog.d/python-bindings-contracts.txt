@@ -1,0 +1,5 @@
+### Fixed
+- A Python `havne.Error` from a queue or recorder call no longer carries the words of an earlier failed session create or start, and a recorder's `folder` is read again when the folder changes between its two reads.
+
+### Added
+- The generated Python bindings carry `ECUIO_OBD2_PID_SIG_ID` as a function, with its base and stride.

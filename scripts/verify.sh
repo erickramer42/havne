@@ -275,6 +275,8 @@ fi
 if [ "$dry" = 1 ]; then
     run_or_skip() { if [ "$2" = 1 ]; then note "$1" "run${3:+: $3}"; else note "$1" skip; fi; }
     [ "$have_win32" = 1 ] && run_or_skip win32 "$do_win32"
+    [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$plan" != qml ] \
+        && note clang "run: clang_syntax.py check build --changed (skips where clang is not found)"
     run_or_skip build "$do_build" "$([ "$do_app" = 0 ] && echo "verify_no_app (no app)")"
     run_or_skip ctest "$((do_main * do_tests))" "${regex:-the whole suite}"
     [ "$have_win32" = 1 ] && run_or_skip cross-arch "$do_cross"
@@ -396,6 +398,13 @@ cached() {
     grep -q '^sccache hits ' "$LOGDIR/$1.log" && printf ', %s/%s cached' "$hits" "$((hits + misses))"
     [ -z "$jobs" ] || printf ', %s jobs' "$jobs"
 }
+
+if [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$plan" != qml ]; then
+    py=$(python_cmd) || py=""
+    if [ -n "$py" ]; then
+        "$py" -I scripts/clang_syntax.py check build --changed ${base:+"$base"} || exit 1
+    fi
+fi
 
 if [ "$do_build" = 1 ]; then
     if [ "$do_win32" = 1 ] && [ "$have_win32" = 1 ]; then

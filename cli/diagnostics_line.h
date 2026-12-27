@@ -60,12 +60,7 @@ inline void diagnostics_outcome(Line& l, uint8_t outcome, uint8_t service,
 // A code's title (ecuio_dtc_title), or null when the list has none
 inline void dtc_title(Line& l, uint16_t code)
 {
-    const char* title = ecuio_dtc_title(code);
-    if (*title == '\0') {
-        l.raw("null");
-    } else {
-        l.string(title, SIZE_MAX);
-    }
+    l.string_or_null(ecuio_dtc_title(code));
 }
 
 // A typed code's line (`havne-cli dtc`): the code as written, its
@@ -117,11 +112,7 @@ inline void inspection_line(Line& l, const ecuio_inspection_t& i,
     l.key("verdict");
     l.string(inspection_word(i.verdict), SIZE_MAX);
     l.key("model_year");
-    if (model_year == 0) {
-        l.raw("null");
-    } else {
-        l.u64(model_year);
-    }
+    l.u64_or_null(model_year != 0, model_year);
     l.key("incomplete");
     l.ch('[');
     bool first = true;
@@ -137,11 +128,7 @@ inline void inspection_line(Line& l, const ecuio_inspection_t& i,
     }
     l.ch(']');
     l.key("allowed");
-    if (model_year == 0) {
-        l.raw("null");
-    } else {
-        l.u64(i.allowed);
-    }
+    l.u64_or_null(model_year != 0, i.allowed);
     l.key("reports");
     l.u64(i.reports);
     l.key("rule");

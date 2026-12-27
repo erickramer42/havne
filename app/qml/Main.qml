@@ -261,6 +261,13 @@ ApplicationWindow {
         openConnect()
         settingsView.backLeaves = true
     }
+    Connections {
+        target: settingsView
+        function onAutoConnected() {
+            if (root.currentPage === root.dashboardPage)
+                dashboardView.drivePart.enterDrive()
+        }
+    }
     property string replayPending: ""
     function replayRecording(uri) {
         settingsView.pickRecording(uri)
@@ -534,6 +541,8 @@ ApplicationWindow {
                         connectVehicleUri: settingsView.connectFromPart.vehicleUri
                         connectAdapters: settingsView.connectFromPart.connectAdapters
                         connectProfileWords: settingsView.connectFromPart.connectProfileWords
+                        reconnectOffer: settingsView.connectLastOffer
+                        onReconnectAnswered: yes => settingsView.setConnectLast(yes)
                         onConnectListShown: root.listAdapters()
                         onConnectToUri: uri => settingsView.connectFromPart.connectFromList(uri)
                         onOtherAddressRequested: root.openConnectFromDash()
@@ -541,7 +550,6 @@ ApplicationWindow {
                         onAlertRequested: condition => root.openAlertDraft(condition)
                         driveHideMs: settingsView.driveHideMs
                         driveOrientation: settingsView.driveOrientation
-                        driveTabBarHeight: tabSlot.visible ? tabSlot.bar.height : zoomRoot.insetBottom
                         driveInsetTop: zoomRoot.insetTop
                         driveInsetBottom: zoomRoot.insetBottom
                         driveLogTime: root.logTimeText(Bridge.logElapsedMs)

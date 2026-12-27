@@ -635,6 +635,57 @@ CASE_ROW(recording_names, a_security_access_is_cut_from_the_recording,
     EXPECT_EQ(events.find("  cut  "), std::string::npos);
 }
 
+std::vector<std::pair<uint32_t, std::vector<uint8_t>>>
+heard_by_callback(const char* uri,
+                  const std::vector<std::vector<uint8_t>>& frames)
+{
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> heard;
+    Bound bound;
+    make_session(&bound, made(), uri);
+    const ecuio_frame_callback_t take = [](const ecuio_frame_t* f, void* u) {
+        static_cast<std::vector<std::pair<uint32_t, std::vector<uint8_t>>>*>(u)
+            ->emplace_back(f->flags, std::vector<uint8_t>(
+                                         f->data, f->data + f->data_length));
+    };
+    EXPECT_EQ(ecuio_register_frame_callback(bound.session.get(), take, &heard),
+              ECUIO_OK);
+    auto f = std::make_unique<ecuio_frame_t>();
+    for (const std::vector<uint8_t>& bytes : frames) {
+        *f = ecuio_frame_t{};
+        f->arbitration_id = 0x7E8;
+        f->flags = ECUIO_FRAME_FLAG_REASSEMBLED;
+        f->data_length = static_cast<uint16_t>(bytes.size());
+        std::memcpy(f->data, bytes.data(), bytes.size());
+        ecuio_session_dispatch_callbacks(bound.session.get(), f.get());
+    }
+    return heard;
+}
+
+CASE_ROW(recording_names, a_frame_callback_is_handed_a_seed_and_memory_cut,
+         no_fixture)
+{
+    DoorOpen open;
+    const std::vector<std::vector<uint8_t>> frames = {
+        {0x67, 0x01, 0x11, 0x22, 0x33, 0x44},
+        {0x63, 0x11, 0x22, 0x33},
+        {0x62, 0xF4, 0x0D, 0x5A}};
+    const uint32_t cut =
+        ECUIO_FRAME_FLAG_REASSEMBLED | ECUIO_FRAME_FLAG_ACCESS_CUT;
+    const auto heard = heard_by_callback("elm327://bench", frames);
+    ASSERT_EQ(heard.size(), 3u);
+    EXPECT_EQ(heard[0].first, cut);
+    EXPECT_EQ(heard[0].second,
+              (std::vector<uint8_t>{0x67, 0x01, 0x00, 0x00, 0x00, 0x00}));
+    EXPECT_EQ(heard[1].first, cut);
+    EXPECT_EQ(heard[1].second, (std::vector<uint8_t>{0x63, 0x00, 0x00, 0x00}));
+    EXPECT_EQ(heard[2].first, ECUIO_FRAME_FLAG_REASSEMBLED);
+    EXPECT_EQ(heard[2].second, frames[2]);
+    const auto simulated = heard_by_callback("mock://x", frames);
+    ASSERT_EQ(simulated.size(), 3u);
+    EXPECT_EQ(simulated[0].first, ECUIO_FRAME_FLAG_REASSEMBLED);
+    EXPECT_EQ(simulated[0].second, frames[0]);
+}
+
 CASE_ROW(recording_names, a_memory_reads_answer_is_cut_from_the_recording,
          no_fixture)
 {

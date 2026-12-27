@@ -46,10 +46,29 @@ struct ecuio_conversation_part {
     uint8_t fingerprint[32] = {}; /* its plugin's (ecuio_plugin_fingerprint) */
     /* The operation tier's plans, in the manifest's order; none without it */
     std::vector<ecuio_operation::plan> operations;
+    std::vector<std::vector<ecuio_operation::plan>> picks;
     bool has_publisher = false;   /* format 3: a consent can name it */
     bool tier = true;
     std::vector<ecuio_conversation_part_ecu> expected;
 };
+
+inline const ecuio_operation::plan*
+ecuio_part_plan_in(const ecuio_conversation_part& part, size_t at,
+                   const std::string& map)
+{
+    if (at >= part.operations.size()) {
+        return nullptr;
+    }
+    if (!part.operations[at].by_file) {
+        return &part.operations[at];
+    }
+    for (const std::vector<ecuio_operation::plan>& each : part.picks) {
+        if (at < each.size() && each[at].memory.id == map) {
+            return &each[at];
+        }
+    }
+    return nullptr;
+}
 
 using ecuio_conversation_part_ref =
     std::shared_ptr<const ecuio_conversation_part>;

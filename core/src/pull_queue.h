@@ -54,6 +54,9 @@ void ecuio_queue_put_values(ecuio_queue_t* queue,
 void ecuio_queue_put_conditions(ecuio_queue_t* queue,
                                 const ecuio_condition_event_t* events,
                                 uint32_t count);
+void ecuio_queue_put_checks(ecuio_queue_t* queue,
+                            const ecuio_check_finding_t* findings,
+                            uint32_t count);
 
 /* The session's close, after the worker has stopped: the queue takes no
  * more entries, and its readers are woken to read what's left */

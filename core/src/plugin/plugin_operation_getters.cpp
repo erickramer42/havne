@@ -42,6 +42,22 @@ ecuio_status_t range_of(const ecuio_plugin_t* plugin, uint32_t operation,
     return ECUIO_OK;
 }
 
+bool quiets_for_good(const plan& p)
+{
+    return p.helper.quiet_session != 0 && p.closing.empty();
+}
+
+bool any_pick_quiets_for_good(const ecuio_plugin_t* plugin, uint32_t operation,
+                              const plan& p)
+{
+    if (!p.by_file) {
+        return quiets_for_good(p);
+    }
+    return std::any_of(
+        plugin->picks.begin(), plugin->picks.end(),
+        [&](const auto& map) { return quiets_for_good(map[operation]); });
+}
+
 } // namespace
 
 extern "C" {
@@ -79,8 +95,10 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
     o.ident_count = static_cast<uint32_t>(p->idents.size());
     o.unlock_sessions = ecuio_operation::unlock_sessions(*p);
     o.image_bytes = ecuio_operation::image_bytes(*p);
-    o.flags = (p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u) |
-              (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u);
+    o.flags =
+        (p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u) |
+        (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u) |
+        (p->by_file ? ECUIO_OPERATION_MAP_BY_FILE : 0u);
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
     o.memory_map = p->has_map ? p->map_index + 1 : 0u;
@@ -299,7 +317,7 @@ ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
     for (const ecuio_operation::closing_step& s : p->closing) {
         c |= ecuio_operation::routine_fits(s) ? ECUIO_CONFIRM_ROUTINE : 0u;
     }
-    if (p->helper.quiet_session != 0 && p->closing.empty()) {
+    if (any_pick_quiets_for_good(plugin, operation, *p)) {
         c |= ECUIO_CONFIRM_NO_WAY_BACK;
     }
     *out = c;

@@ -19,7 +19,8 @@ rules are in [the field reference](../reference/plugin-manifest.md), and `havne-
   you import, and `havne-cli` reads the paths you give it.
 - **More only with consent.** A plugin may also carry a module that talks to a car's module, or plans Havne runs
   against one. Those tiers name a publisher and need the person's consent first (see the end of this guide). The
-  rest of it is the data tier, which every plugin has.
+  rest of it is the data tier, which every plugin has. A signals-only plugin that declares a module
+  `"session": "extended"` needs the consent too on a car, since Havne then enters that session on the module.
 
 A plugin comes as a folder (`manifest.json`, `data/`, `fixtures/`) or packed into one file named
 `<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. You write the folder; Havne
@@ -232,10 +233,9 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../s
 - **`requires.core`** is the oldest Havne core that reads the plugin. Raise it only when the plugin starts using
   something a newer core added (a newer manifest format, a signal file feature). An older core refuses the
   plugin and says which version it needs.
-- **`havne_plugin`** is the manifest's format, 1 to 3. A format a reader doesn't know is refused, so a plugin
-  needing the conversation tier is format 2 or later and the publisher is format 3.
-  Format 4 is designed and not built ([ADR-0077](../adr/writes.md), [ADR-0078](../adr/requests.md)). Its flash plan
-  must declare a check after the write and may name a dump plan to read back ([ADR-0085](../adr/flash.md)).
+- **`havne_plugin`** is the manifest's format, 1 to 4. A format a reader doesn't know is refused, so a plugin
+  needing the conversation tier is format 2 or later and the publisher is format 3. Format 4 is
+  built in part ([ADR-0077](../adr/writes.md), [ADR-0078](../adr/clients.md)). Its flash plan must declare a check after the write; reading the flash back is planned and has no key yet ([ADR-0085](../adr/flash.md)). Format 4 names one `protocol` and one `target` ECU, states the memory maps once and lists plans over their regions ([keys](../reference/plugin-manifest-4.md)); it loads only on a core that knows it (an older core refuses it as an unknown format, so `requires.core` can stay lower), derives its tiers and refuses `kwp2000`. Its key module (a WebAssembly module exporting `ecuio_abi` 2, `ecuio_buffer` and `key(level, seed_len)`, importing nothing) runs once the person consents; a trap, a spent budget or another length refuses that unlock. `flash --file <image> --image <sha256>` takes the one map the file size and marks fit (a map that states no marks is picked by size alone, and the run says so), else refuses naming them, and runs once dump plans read the flash back, so for now it prints the plan only.
 - **`id`** is the plugin's identity: importing a plugin whose id is already there replaces it, once no session
   decodes with it.
 - **`lineage`** is 32 hex digits Havne writes when it wraps a signal file, and keeps through every change; two

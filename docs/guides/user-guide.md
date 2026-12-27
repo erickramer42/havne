@@ -44,6 +44,13 @@ An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `el
   (on Windows, **More Bluetooth settings, COM Ports** names it), as does a bound or `/dev/cu.*` port, and
   `havne-cli` uses one ([linux.md, Adapters](../linux.md#adapters)).
 
+The lists group and never hide. Your recent adapters come first and the rest sit under **Other devices**; with no
+recent one, the likely adapters (a known name, the serial profile) show and every other paired device sits under
+**Other devices**, still selectable. On Windows a Bluetooth COM port reads as "COM5, OBDLink MX+". Under
+**Settings > Connection**, **Connect to the last adapter when Havne opens** is off until you turn it on (Dash offers it
+once, after your first good connect). It tries once, the picked vehicle's adapter first, never the demo or a
+recording; on a phone with Dash showing, a good connect goes on to the drive view.
+
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
 
@@ -97,7 +104,8 @@ A value never received shows a dash, never a made-up 0, and one older than 3 s d
 
 Each change is saved as it's made, and the desktop and the phone keep a layout each. Out of edit mode, the
 Left and Right arrows (a swipe on a phone) change pages. **Reset peaks** clears the peak marks; **Night**
-dims the page.
+dims the page. On a phone the gauges fit the screen's height, and in the drive view they keep that fit when
+the controls come and go.
 
 ## Log a drive
 
@@ -196,7 +204,7 @@ To clear the codes:
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
 some driving completes them. `havne-cli enhanced-codes <uri>` ends with the modules that answered, the silent ones and the ones not reached, by address. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
-request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)). `havne-cli monitors <uri>` reads what a module's on-board monitors measured against their limits (Service 06): one line a test with its raw and scaled value, its limits and pass or fail, and the raw words with the unit-and-scaling ID where core has no source for the ID ([ADR-0084](../adr/exports.md)). It reads only, and the app has no screen for it yet.
+request and prints each answer, or the refusal by name ([ADR-0071](../adr/core.md)). After another tool's failed flash, `havne-cli triage <uri>` (or **Copy triage** on Diagnostics) says whether each module answers, is likely in its bootloader and recoverable over OBD by a flash tool, or doesn't answer; `--text` gives a text to share with no VIN or serial ([ADR-0080](../adr/exports.md)). With `--plugin <package>` (and the URI's `profile=` naming one of its variants), each module the plugin's `expected` list names that stays silent or isn't asked is listed as a gap, such as "expected at 0x7E9, silent" ([plugins.md](plugins.md)). `havne-cli monitors <uri>` reads what a module's on-board monitors measured against their limits (Service 06): one line a test with its raw and scaled value, its limits and pass or fail, and the raw words with the unit-and-scaling ID where core has no source for the ID ([ADR-0084](../adr/diagnostics.md)). It reads only, and the app has no screen for it yet.
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](../images/desktop-diagnostics.png)
 
@@ -261,7 +269,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 ## Copy, flash and recover a module
 
 A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
-**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; writes have run on one car's engine module over one adapter, and nowhere else. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
@@ -271,6 +279,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](../adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
+   A [format 4](plugins.md#versions) plugin holds several maps and takes the file you pick: `havne-cli flash --file <file> --image <sha256>`
+   names the one map the file's size and marks fit and the sectors it writes (a map that states no marks is picked by size alone, and
+   the line says so); a file that fits none or several is refused, naming them. Until the plugin's dump plans can read the flash back, that is where it ends: a dry run, exit 0, no question and no connection.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
    take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while", Disconnect and closing the window say the write runs to its end and close nothing, and it hides
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe. `havne-cli` asks you to keep its
@@ -279,7 +290,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
-   plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
+   plan's own clear instead); any other end sends none. `--keep-codes` or Python's `clear_caused=False` drops the clear after a write, but never a plan's own close's: that still clears (`havne-cli` refuses `--keep-codes` for such a plan).
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte; `read_back` (`ECUIO_OPERATION_CHECK_READ_BACK`) says so only when every sector was, never after a recovery that went on from its written sectors or with a step's data packed.
 7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module is
@@ -297,7 +308,11 @@ row at the end of Settings) and from a failed connect's **Show activity**. **Set
 the theme) and Advanced, whose **developer mode** adds a frame-rate badge, the Recordings viewer's frame
 test, Export's raw frames and the adapter relay.
 
-On a phone, **Drive** on Dash shows the gauges with every bar hidden and keeps the screen on. Tap the gauges
+On a phone, the top bar's **More** menu holds **Disconnect** and **Activity**, Codes keeps its buttons in
+one row, and Settings' side list scrolls when its pages don't fit.
+
+On a phone, **Drive** on Dash shows the gauges with every bar hidden, the tab bar included, and keeps the
+screen on; the status line says "Tap for the controls" until you do. Tap the gauges
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
 drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the
 gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and the status line
