@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -526,11 +527,22 @@ def unread_case(c):
     if code != 3 or of_type(rows, "confirm") \
             or len(of_type(rows, "candidate")) != 1:
         return f"unread, a wrong name: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("recover", ["--journal", names[0]],
-                              flash="1,boot", plugin=c.pinned, env_extra=unread)
-    if code != 4 or ended(rows).get("end") != "identity_unmatched" \
-            or f"<pkg> --journal {names[0]}" in err \
-            or "writing" not in c.journal():
+    path = os.path.join(c.backups, names[0])
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("hex": ")([0-9A-Fa-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept)
+    with open(path, "w") as f:
+        f.write(other)
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
+                              plugin=c.pinned, env_extra=unread)
+    after = c.journal()
+    with open(path, "w") as f:
+        f.write(kept)
+    if other == kept or code != 4 \
+            or ended(rows).get("end") != "identity_unmatched" \
+            or f"<pkg> --journal {names[0]}" in err or "writing" not in after:
         return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]],
                               flash=boot + ",silent", plugin=c.pinned,

@@ -339,10 +339,12 @@ inline void judge_identity(session_run& o)
                          journaled ? m.idents : nullptr,
                          journaled ? m.ident_count : 0, o.identity_words,
                          sizeof o.identity_words)) {
-        if (o.bind_answered) {
-            size_t at = std::strlen(o.identity_words);
+        if (o.bind_answered &&
+            std::strstr(o.identity_words, "didn't answer") != nullptr) {
+            size_t at = 0;
             ecuio_append_text(o.identity_words, sizeof o.identity_words, at,
-                              ", so confirm this is its car");
+                              "module didn't answer a listed id: confirm "
+                              "this is its car");
         }
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);

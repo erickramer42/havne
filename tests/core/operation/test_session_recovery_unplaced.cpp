@@ -702,7 +702,9 @@ CASE_ROW(unplaced, the_report_asks_the_car_only_where_its_confirm_counts,
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t over = b.until_ended(20000);
         ASSERT_EQ(over.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-        EXPECT_NE(std::string(over.words).find(", so confirm this is its car"),
+        EXPECT_NE(std::string(over.words)
+                      .find("(module didn't answer a listed id: confirm "
+                            "this is its car"),
                   std::string::npos)
             << over.words;
         EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u)
