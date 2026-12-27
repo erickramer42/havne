@@ -19,7 +19,8 @@ from ._version import __version__
 from ._lib import path as library_path, version as core_version
 from .errors import (CheckFailed, Error, ExprRefused, LibraryNotFound, LibraryVersionError,
                      TooSoon, status_name)
-from .session import Frame, ModuleState, Recorder, RecorderState, Session, Stream, Value
+from ._recorder import Recorder, RecorderState
+from .session import Frame, ModuleState, Session, Stream, Value
 from ._conversation import Conversation
 from ._operation import Operation, OperationCode, OperationState, Recovery, WriteHeldWarning
 from .consent import (ConsentLine, ConsentRecord, ConsentStore, confirm_lines,
