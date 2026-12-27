@@ -10,7 +10,6 @@ app/bridge/bridge_diagnostics_entries.cpp	diagnosticsEntry	176	-
 app/bridge/bridge_diagnostics_entries.cpp	inspectionEntry	85	-
 app/bridge/bridge_diagnostics_text.cpp	channelDiagnosticsText	106	-
 app/bridge/bridge_recordings.cpp	recordingRowOf	102	-
-app/bridge/bridge_sessioninfo.cpp	sessionInfoText	125	41
 app/bridge/bridge_store.cpp	readImport	85	-
 app/bridge/bridge_support.cpp	channelSupportText	94	-
 app/recording/framefilter.cpp	matches	83	59

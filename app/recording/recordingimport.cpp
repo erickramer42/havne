@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest.Import* (test_bridge); QML: QmlTest.recordings*
 
 #include "recordingimport.h"
+#include "bridge/corewords.h"
 #include "platform/urlwrite.h"
 
 #include <QByteArray>
@@ -192,11 +193,8 @@ QVariantMap run(const Job& job)
         return canceled();
     }
     if (status != ECUIO_OK) {
-        const QString detail = QString::fromUtf8(ecuio_last_error_detail());
-        return refused(
-            !detail.isEmpty()
-                ? detail
-                : QStringLiteral("the import failed (status %1)").arg(status));
+        return refused(detailOr(
+            QStringLiteral("the import failed (status %1)").arg(status)));
     }
     // A CSV that carries dates is stamped with its first row's time, not the
     // import's: the row then says when the drive was
@@ -421,11 +419,8 @@ QByteArray guessText(const QString& path, const QByteArray& unit,
             }
         }
         if (rc != ECUIO_OK) {
-            const QString detail = QString::fromUtf8(ecuio_last_error_detail());
-            *words =
-                !detail.isEmpty()
-                    ? detail
-                    : QStringLiteral("the guess failed (status %1)").arg(rc);
+            *words = detailOr(
+                QStringLiteral("the guess failed (status %1)").arg(rc));
             return {};
         }
     }

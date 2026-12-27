@@ -3,6 +3,7 @@
 
 #include "healthreport.h"
 
+#include "corewords.h"
 #include "countwords.h"
 #include "platform/urlwrite.h"
 
@@ -157,12 +158,9 @@ QVariantMap writeHealthReport(ecuio_health_options_t options, const QUrl& url,
             : ecuio_health_export(&options, &report);
     if (rc != ECUIO_OK) {
         // Core's words name no path and no value
-        const QString detail = QString::fromUtf8(ecuio_last_error_detail());
-        return refused(detail.isEmpty()
-                           ? QStringLiteral("the report couldn't be written "
-                                            "(status %1)")
-                                 .arg(static_cast<int>(rc))
-                           : detail);
+        return refused(detailOr(
+            QStringLiteral("the report couldn't be written (status %1)")
+                .arg(static_cast<int>(rc))));
     }
     QFile written(path);
     if (!written.open(QIODevice::ReadOnly)) {

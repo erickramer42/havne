@@ -316,11 +316,7 @@ inline void variant_line(Line& l, const char* id, const std::string& profile,
     l.u64(set.count - own);
     ecus_field(l, set);
     l.key("license");
-    if (source.license[0] != '\0') {
-        l.string(source.license, std::strlen(source.license));
-    } else {
-        l.raw("null");
-    }
+    l.string_or_null(source.license);
     l.key("share_alike");
     l.raw((source.flags & ECUIO_SOURCE_SHARE_ALIKE) != 0 ? "true" : "false");
     l.ch('}');
@@ -469,11 +465,7 @@ inline void fixture_line(Line& l, const char* file, const char* variant,
     l.key("result");
     l.string(fixture_word(result), SIZE_MAX);
     l.key("got");
-    if (have) {
-        l.number(got);
-    } else {
-        l.raw("null");
-    }
+    l.number_or_null(have, got);
     if (why != nullptr) {
         l.key("why");
         l.string(why, std::strlen(why));
@@ -605,11 +597,7 @@ inline void match_line(Line& l, const ecuio_plugin_t* p,
     l.key("wmi");
     l.string(vin.wmi, std::strlen(vin.wmi));
     l.key("model_year");
-    if (vin.model_year != 0) {
-        l.u64(vin.model_year);
-    } else {
-        l.raw("null");
-    }
+    l.u64_or_null(vin.model_year != 0, vin.model_year);
     l.key("variants");
     l.ch('[');
     for (uint32_t i = 0; i < count; ++i) {
@@ -660,19 +648,11 @@ inline void written_line(Line& l, Written action, const char* variant,
     l.key("version");
     l.string(version, std::strlen(version));
     l.key("lineage");
-    if (lineage[0] != '\0') {
-        l.string(lineage, std::strlen(lineage));
-    } else {
-        l.raw("null");
-    }
+    l.string_or_null(lineage);
     l.key("bytes");
     l.u64(bytes);
     l.key("notes");
-    if (!notes.empty()) {
-        l.string(notes.c_str(), notes.size());
-    } else {
-        l.raw("null");
-    }
+    l.string_or_null(notes.c_str(), notes.size());
     l.ch('}');
 }
 

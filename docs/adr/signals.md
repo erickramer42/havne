@@ -104,10 +104,12 @@ field (every set would fill it); converting at decode time (recordings follow th
 **Decision:**
 - One set: `obd2` holds a def for every linear field, and for each single-byte bit field and enumeration a public
   table names (PIDs 03, 12, 13, 1C, 1D, 1E, 51: ENUM defs over the set's enum table, one yes-or-no def a sensor
-  for 13 and 1D; also 5F, the four status bits of 65, four bits each of 7D and 7E, and A9's switch); the probe
-  drops what a car lacks. A status bit of 65 or A9 has a value only while the reply's own support bit is set, and
-  is listed absent otherwise; bank 3 or 4 of the trims 06-09 is listed unsupported when PID 1D, answered alone,
-  names no sensor of that bank. C8 waits for a public table of its bits. Complex PIDs wait for the ABI. Defs are hand-written and
+  for 13 and 1D; also 5F, the four status bits and the recommended gear of 65, four bits each of 7D and 7E, A9's
+  switch and C8's three lamps, the gear, 5F's Euro VI and C8 from OBDb's SAEJ1979 set alone); the probe
+  drops what a car lacks. A field of 65 or A9 has a value only while the reply's own support bit is set, and
+  is listed absent otherwise, as is a reading J1979 marks unused (an FF trim of 14-1B, a sensor of 66-68 the
+  support byte leaves out); bank 3 or 4 of the trims 06-09 is listed unsupported when PID 1D, answered alone,
+  names no sensor of that bank. Complex PIDs wait for the ABI. Defs are hand-written and
   checked against the CSV (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.
@@ -127,11 +129,13 @@ field (every set would fill it); converting at decode time (recordings follow th
   single record fails, and three in a row end packing on the channel until a link recovery
   (`ECUIO_SUPPORT_PACKED`, `_UNPACKED`). A reply that would fail a pack while the channel is out of step counts
   for nothing. ELM327's count digit comes from `reply_len` (`elm327_pack_count`).
-- The wire stays as sent: core's decode splits a reply into records by J1979 lengths (`ECUIO_OBD2_PID_BYTES`,
-  checked by `Obd2TableTest`), each decoded as if alone, and learns a PID's length from the ECU's own replies
-  (the test car answers 55 and 56 with one byte). A reply that does not split into known-length records, each
-  PID once, ending at its end, decodes its first record alone and is counted
-  (`ecuio_session_get_unsplit_replies`). Replay splits the same way (`core/src/obd2_reply.h`).
+- The wire stays as sent: core splits a reply into records by J1979 lengths (`ECUIO_OBD2_PID_BYTES`, `Obd2TableTest`),
+  each decoded as if alone, learning a PID's length from the ECU's own replies (the test car answers 55 and 56 with one
+  byte; unlearned, as in a recording begun late, a trim record of 06-09 or 55-58 may be one byte where its two bytes
+  don't split: two bytes are tried first, since no learned length also means a car seen answering both, so
+  `41 06 82 0C 0D 32` reads as 06 with bank 3 and 0D, not as 06 and 0C). A reply
+  that won't split, each PID once, to its end, decodes its first record alone and is counted, replay alike
+  (`ecuio_session_get_unsplit_replies`). An FF trim (PIDs 14-1B) and a PID 66-68 field its support bit clears have no value.
 - Live hides what the car lacks, judged in core. `ecuio_session_get_unsupported_signals` lists defs whose PID the
   answered bitmaps leave out (a range never answered judges nothing; once the walk is complete and the last
   answered bitmap's link bit is clear, later ranges count as answered with nothing set).

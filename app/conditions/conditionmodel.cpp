@@ -47,7 +47,6 @@ QHash<int, QByteArray> ConditionModel::roleNames() const
             {ValueRole, "value"},
             {UnitRole, "unit"},
             {DecimalsRole, "decimals"},
-            {SinceMsRole, "sinceMs"},
             {DefIdsRole, "defIds"},
             {StaleSinceMsRole, "staleSinceMs"}};
 }
@@ -151,8 +150,6 @@ QVariant ConditionModel::data(const QModelIndex& index, int role) const
         return QString::fromUtf8(shown(r, 0.0, r.valueTerm).unit);
     case DecimalsRole:
         return shown(r, 0.0, r.valueTerm).decimal_places;
-    case SinceMsRole:
-        return hasValue ? static_cast<qint64>(st.since_us / 1000) : qint64{-1};
     case DefIdsRole: {
         QVariantList ids;
         for (const Term& t : r.terms) {
@@ -270,7 +267,7 @@ void ConditionModel::applyStates(const ecuio_condition_state_t* states,
         const QModelIndex at = index(static_cast<int>(i));
         emit dataChanged(at, at,
                          {LiveRole, StateRole, StaleRole, UnavailableRole,
-                          WhyRole, FiredRole, ValueRole, SinceMsRole});
+                          WhyRole, FiredRole, ValueRole});
         if (m_setGeneration != generation) {
             return;
         }

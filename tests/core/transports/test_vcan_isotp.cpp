@@ -186,7 +186,7 @@ isotp_rx& fresh_rx()
     r.timed = true;
     return r;
 }
-} // namespace
+}
 
 TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
 {

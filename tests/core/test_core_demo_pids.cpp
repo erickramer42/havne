@@ -99,9 +99,22 @@ TEST(CoreTest, AStatusBitIsReadOnlyWhereItsSupportBitIsSet)
             EXPECT_TRUE(cap.batches[b].values.empty());
         }
     }
-    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0x65, 2), sig(0xA9, 0)}))
+    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0x65, 2), sig(0x65, 4),
+                                               sig(0xA9, 0)}))
         << "a bit never supported is hidden as a field never sent is";
     EXPECT_EQ(reply({0x41, 0x65, 0x04, 0x04}), (Values{{sig(0x65, 2), 1.0}}));
+    EXPECT_EQ(reply({0x41, 0x65, 0x10, 0x5F}), (Values{{sig(0x65, 4), 5.0}}))
+        << "the recommended gear is B's high four bits, where A's bit 4 is set";
+    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0xA9, 0)}));
+    EXPECT_EQ(reply({0x41, 0x5F, 0x11}), (Values{{sig(0x5F, 0), 17.0}}));
+    EXPECT_EQ(reply({0x41, 0xC8, 0x12}),
+              (Values{{sig(0xC8, 0), 1.0},
+                      {sig(0xC8, 1), 0.0},
+                      {sig(0xC8, 2), 2.0}}));
+    EXPECT_EQ(reply({0x41, 0xC8, 0xE1}),
+              (Values{{sig(0xC8, 0), 2.0},
+                      {sig(0xC8, 1), 0.0},
+                      {sig(0xC8, 2), 1.0}}));
     EXPECT_EQ(reply({0x41, 0xA9, 0x01, 0x01, 0x00, 0x00}),
               (Values{{sig(0xA9, 0), 1.0}}));
     EXPECT_EQ(reply({0x41, 0xA9, 0x01, 0xFE, 0xFF, 0xFF}),
@@ -120,6 +133,102 @@ TEST(CoreTest, AStatusBitIsReadOnlyWhereItsSupportBitIsSet)
                       {sig(0x7E, 2), 1.0},
                       {sig(0x7E, 3), 0.0}}));
     EXPECT_EQ(unsplit(session), 0u);
+    ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, AReadingJ1979MarksUnusedIsListedAbsent)
+{
+    using Values = std::vector<std::pair<uint16_t, double>>;
+    const auto sig = [](uint32_t pid, uint32_t field) {
+        return static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(pid, field));
+    };
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+              ECUIO_OK);
+    ValuesCapture cap;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
+              ECUIO_OK);
+    const auto reply = [&](std::initializer_list<uint8_t> bytes) {
+        const ecuio_frame_t f = value_frame(ECUIO_OBD2_ECU_ARB_ID, bytes);
+        ecuio_session_dispatch_callbacks(session, &f);
+        return id_values(cap.batches.back());
+    };
+    const auto absent = [&] {
+        uint32_t n = 0;
+        EXPECT_EQ(ecuio_session_get_absent_signals(session, nullptr, 0, &n),
+                  ECUIO_OK);
+        std::vector<uint16_t> ids(n);
+        EXPECT_EQ(ecuio_session_get_absent_signals(session, ids.data(), n, &n),
+                  ECUIO_OK);
+        return ids;
+    };
+
+    EXPECT_EQ(reply({0x41, 0x06, 0x82, 0x0C, 0x1A, 0xF8}),
+              (Values{{sig(0x06, 0), 1.5625}, {ECUIO_OBD2_SIG_RPM_ID, 1726.0}}))
+        << "a one-byte trim splits from its pack with nothing learned";
+    EXPECT_EQ(unsplit(session), 0u);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_EQ(reply({0x41, 0x14, 0x80, 0xFF}).size(), 1u);
+        EXPECT_EQ(reply({0x41, 0x67, 0x01, 0x5A, 0x64}).size(), 1u);
+        EXPECT_EQ(reply({0x41, 0x66, 0x02, 0x00, 0x10, 0x00, 0x20}).size(), 1u);
+    }
+    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0x14, 1), sig(0x66, 0),
+                                               sig(0x67, 1)}));
+    EXPECT_EQ(reply({0x41, 0x14, 0x80, 0x80}).size(), 2u);
+    EXPECT_EQ(absent(), (std::vector<uint16_t>{sig(0x66, 0), sig(0x67, 1)}))
+        << "a trim read once is carried";
+    ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, AFieldJ1979MarksAsNoReadingHasNoValue)
+{
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(
+        ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+        ECUIO_OK);
+    ValuesCapture cap;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
+              ECUIO_OK);
+    using Pairs = std::vector<std::pair<uint16_t, double>>;
+    const struct {
+        std::vector<uint8_t> reply;
+        Pairs want;
+    } cases[] = {
+        {{0x41, 0x14, 0x80, 0xFF}, {{ECUIO_OBD2_PID_SIG_ID(0x14, 0), 0.64}}},
+        {{0x41, 0x1B, 0x80, 0x80},
+         {{ECUIO_OBD2_PID_SIG_ID(0x1B, 0), 0.64},
+          {ECUIO_OBD2_PID_SIG_ID(0x1B, 1), 0.0}}},
+        {{0x41, 0x67, 0x01, 0x5A, 0x64},
+         {{ECUIO_OBD2_PID_SIG_ID(0x67, 0), 50.0}}},
+        {{0x41, 0x68, 0x02, 0x5A, 0x64, 0, 0, 0, 0},
+         {{ECUIO_OBD2_PID_SIG_ID(0x68, 1), 60.0}}},
+        {{0x41, 0x66, 0x02, 0x00, 0x10, 0x00, 0x20},
+         {{ECUIO_OBD2_PID_SIG_ID(0x66, 1), 1.0}}},
+        {{0x41, 0x66, 0x03, 0x00, 0x10, 0x00, 0x20},
+         {{ECUIO_OBD2_PID_SIG_ID(0x66, 0), 0.5},
+          {ECUIO_OBD2_PID_SIG_ID(0x66, 1), 1.0}}},
+        {{0x41, 0x55, 0x80, 0x0C, 0x1A, 0xF8},
+         {{ECUIO_OBD2_PID_SIG_ID(0x55, 0), 0.0},
+          {ECUIO_OBD2_SIG_RPM_ID, 1726.0}}},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(::testing::PrintToString(c.reply));
+        const size_t before = cap.count();
+        ecuio_frame_t frame = value_frame(ECUIO_OBD2_ECU_ARB_ID, {});
+        for (const uint8_t b : c.reply) {
+            frame.data[frame.data_length++] = b;
+        }
+        ecuio_session_dispatch_callbacks(session, &frame);
+        ASSERT_EQ(cap.count(), before + 1);
+        const Pairs got = id_values(cap.batches.back());
+        ASSERT_EQ(got.size(), c.want.size());
+        for (size_t k = 0; k < got.size(); ++k) {
+            EXPECT_EQ(got[k].first, c.want[k].first) << k;
+            EXPECT_NEAR(got[k].second, c.want[k].second, 1e-9) << k;
+        }
+    }
+    EXPECT_EQ(unsplit(session), 0u)
+        << "a packed reply with a record shorter than J1979's splits";
     ecuio_session_destroy(session);
 }
 

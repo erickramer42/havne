@@ -76,6 +76,7 @@ TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
         def(0x621E02, 3, 3, 16),
         def(0x4168, 2, 3, 8),
         def(0x410C, 2, 2, 16),
+        def(0x4106, 2, 2, 8),
     };
     const ecuio_signal_set_t set = set_of(defs);
     const uint32_t rx = 0x7E8;
@@ -113,6 +114,10 @@ TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
     const Bytes pack = {0x41, 0x0C, 0x1A, 0xF8, 0x68, 0x2A};
     EXPECT_EQ(late(pack, now + ECUIO_ENGINE_WAIT_US), ecuio_reply::none);
     EXPECT_EQ(e.requests[3].reply_frames, 0u) << "a pack's reply";
+    const Bytes trim = {0x41, 0x06, 0x82};
+    EXPECT_EQ(late(trim, now + ECUIO_ENGINE_WAIT_US), ecuio_reply::none);
+    EXPECT_EQ(e.requests[4].reply_frames, 1u)
+        << "a trim's one byte, from a car without bank 3";
 
     e.requests[0].reply_frames = 1;
     ecuio_engine_channel& ch = e.chans[0];

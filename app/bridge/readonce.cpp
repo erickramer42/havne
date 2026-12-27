@@ -231,7 +231,8 @@ QString ReadOnce::uriFor(const QString& adapterUri, const Request& r,
     const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
     if ((scheme.flags & ECUIO_URI_SCHEME_LIVE) == 0) {
         *why = QStringLiteral(
-            "Read once needs an adapter: j2534://, elm327:// or socketcan://");
+            "Read once needs an adapter: j2534://, elm327://, dvi:// or "
+            "socketcan://");
         return {};
     }
     const qsizetype q = uri.indexOf(QLatin1Char('?'));
@@ -408,13 +409,7 @@ void onFrame(const ecuio_frame_t* frame, void* user)
 
 QString failure(const char* what, ecuio_status_t rc)
 {
-    QString words = QStringLiteral("%1: %2").arg(
-        QString::fromUtf8(what), QString::fromUtf8(ecuio_status_string(rc)));
-    const char* detail = ecuio_last_error_detail();
-    if (detail != nullptr && detail[0] != '\0') {
-        words += QStringLiteral(": ") + QString::fromUtf8(detail);
-    }
-    return words;
+    return QString::fromUtf8(what) + QStringLiteral(": ") + failureText(rc);
 }
 
 } // namespace

@@ -331,7 +331,7 @@ SessionBridge::mergeTogether(const PluginStore::Parts& parts,
         rc = m_pluginStore.registerMerged(made, talker);
     }
     if (rc != ECUIO_OK) {
-        const QString words = bridgetext::detailOr(rc);
+        const QString words = detailOr(rc);
         ecuio_signal_file_free(made);
         *answer = answerOf(false, QStringLiteral("refused"), words);
         emit logMessage(QStringLiteral("Read together refused: %1").arg(words));

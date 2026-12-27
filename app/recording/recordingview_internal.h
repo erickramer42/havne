@@ -8,6 +8,7 @@
 #include "recording_frameset.h"
 #include "platform/urlwrite.h"
 
+#include "bridge/corewords.h"
 #include "bridge/healthreport.h"
 
 #include <QByteArray>
@@ -87,15 +88,6 @@ inline bool signedUs(double ms, int64_t* out)
 
 // Why a folder of values alone (a CSV import) has no check or decode
 constexpr const char* kNoFrames = "the recording has no frames";
-
-inline QString detailOr(ecuio_status_t rc)
-{
-    const char* detail = ecuio_last_error_detail();
-    if (detail != nullptr && detail[0] != '\0') {
-        return QString::fromUtf8(detail);
-    }
-    return QString::fromUtf8(ecuio_status_string(rc));
-}
 
 } // namespace recordingview_detail
 

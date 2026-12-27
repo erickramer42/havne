@@ -525,6 +525,35 @@ TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
     EXPECT_EQ(c[1].lowest, 50.0);
 }
 
+TEST(RecordingFramesTest, ARecordingBegunAfterTheSingleRepliesSplitsAShortRecord)
+{
+    Folder f;
+    std::string csv = kFramesHeader;
+    for (uint64_t s = 0; s < 3; ++s) {
+        csv += row(s * 1000000 + 100000, 0x7E8,
+                   {0x41, 0x55, 0x80, 0x0C, 0x1A, static_cast<uint8_t>(s)},
+                   ECUIO_FRAME_FLAG_REASSEMBLED);
+    }
+    f.write("frames.csv", csv);
+    Opened r(f.utf8(), profile("obd2"));
+    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+    const uint32_t rpm = r.find("RPM");
+    const uint32_t trim = r.find("Rear O2 Short Trim B1");
+    ASSERT_NE(rpm, UINT32_MAX) << "PID 55's one byte, then RPM";
+    ASSERT_NE(trim, UINT32_MAX);
+    EXPECT_EQ(r.find("Rear O2 Short Trim B3"), UINT32_MAX)
+        << "no bank 3 byte, so no trim of 0C read as one";
+    EXPECT_EQ(r.signal(rpm).samples, 3u);
+    ecuio_recording_test_set_cache_limit(r.r, 0);
+    for (uint64_t s = 0; s < 3; ++s) {
+        const auto c = r.columns(rpm, s * 1000000, (s + 1) * 1000000, 1);
+        EXPECT_EQ(c[0].lowest, (0x1A00 + s) / 4.0) << "second " << s;
+        EXPECT_EQ(r.columns(trim, s * 1000000, (s + 1) * 1000000, 1)[0].lowest,
+                  0.0)
+            << s;
+    }
+}
+
 TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)
 {
     Folder f;

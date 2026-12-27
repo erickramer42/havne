@@ -85,6 +85,26 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
     EXPECT_EQ(wide.out.at, 5u) << wide.detail;
 }
 
+TEST(SignalExprTest, AConstantIsTheDoubleNearestItsDigits)
+{
+    File f = load(file_of(2));
+    ASSERT_TRUE(f) << ecuio_last_error_detail();
+    const struct {
+        const char* expr;
+        double want;
+    } cases[] = {{"a * 0.3", 0.3},
+                 {"a * 0.7", 0.7},
+                 {"a * .5", 0.5},
+                 {"a * 7.", 7.0},
+                 {"a * 123456789.123456789", 123456789.123456789}};
+    for (const auto& c : cases) {
+        const Checked k = check(f.get(), nullptr, c.expr);
+        ASSERT_EQ(k.status, ECUIO_OK) << c.expr << ": " << k.detail;
+        ASSERT_EQ(k.out.program.constant_count, 1u) << c.expr;
+        EXPECT_EQ(k.out.program.constants[0], c.want) << c.expr;
+    }
+}
+
 TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
 {
     const std::vector<std::string> chain = {computed("e", "a + 1"),

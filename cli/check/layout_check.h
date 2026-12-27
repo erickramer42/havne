@@ -312,11 +312,7 @@ inline void layout_line(Line& l, const Verdict& v)
     l.key("as");
     l.string(v.as.c_str(), SIZE_MAX);
     l.key("form");
-    if (v.form.empty()) {
-        l.raw("null");
-    } else {
-        l.string(v.form.c_str(), SIZE_MAX);
-    }
+    l.string_or_null(v.form.c_str());
     if (v.read) {
         l.key("pages");
         l.u64(static_cast<uint64_t>(v.pages));

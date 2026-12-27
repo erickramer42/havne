@@ -37,15 +37,6 @@ inline bool codes_answered_nothing(const ecuio_module_codes_t& r)
            r.list_outcome == ECUIO_DIAG_UNANSWERED;
 }
 
-inline void codes_string_or_null(Line& l, const char* s)
-{
-    if (*s == '\0') {
-        l.raw("null");
-    } else {
-        l.string(s, SIZE_MAX);
-    }
-}
-
 inline void codes_reply(Line& l, uint8_t nrc)
 {
     const uint8_t reply[3] = {0x7F, 0x19, nrc};
@@ -118,7 +109,7 @@ inline void codes_list_arrays(Line& l, const ecuio_module_codes_t& r,
         l.string(ecuio_dtc_status_state(r.codes[i].status), SIZE_MAX);
     });
     codes_array(l, "class", n, [&](uint32_t i) {
-        codes_string_or_null(l, ecuio_dtc_status_class(r.codes[i].status));
+        l.string_or_null(ecuio_dtc_status_class(r.codes[i].status));
     });
     codes_array(l, "lamp", n, [&](uint32_t i) {
         l.raw(ecuio_dtc_status_lamp(r.codes[i].status) ? "true" : "false");
@@ -128,7 +119,7 @@ inline void codes_list_arrays(Line& l, const ecuio_module_codes_t& r,
                                standard, r.codes[i].code, r.format));
     });
     codes_array(l, "titles", n, [&](uint32_t i) {
-        codes_string_or_null(l, ecuio_dtc_title_uds(r.codes[i].code, r.format));
+        l.string_or_null(ecuio_dtc_title_uds(r.codes[i].code, r.format));
     });
 }
 

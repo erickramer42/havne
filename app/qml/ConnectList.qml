@@ -48,6 +48,7 @@ Rectangle {
              : uri.startsWith("replay://") ? qsTr("Recording")
              : uri.startsWith("j2534://") ? qsTr("J2534 adapter")
              : uri.startsWith("elm327://") ? qsTr("ELM327 adapter")
+             : uri.startsWith("dvi://") ? qsTr("OBDX Pro in DVI")
              : uri.startsWith("socketcan://") ? qsTr("CAN interface")
              : ""
     }

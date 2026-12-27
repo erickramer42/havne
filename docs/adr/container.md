@@ -7,7 +7,8 @@ The one indexed, compressed file that follows a recording's folder, and how it h
 **Status:** Accepted as a design (2026-12-24); nothing of it is built, and its sizes are reckoned, not measured
 (the last item gates them). Built, it amends ADR-0017 (what a recording is on disk), ADR-0049 sections 1, 2, 5,
 7 and 8 (the files written, the open, the torn tail, the deferral) and ADR-0023 (what `replay://` opens).
-Formats 1 to 4 stay readable.
+Formats 1 to 4 stay readable. ADR-0096 (designed, not built) amends the frame record here: a K-line frame's ID is
+the key `0x40000000 | address`, past 29 bits, flagged `ECUIO_FRAME_FLAG_KLINE`.
 
 **Context:** A recording is a folder of text files. A classic frame is a `frames.csv` row of about 55 bytes, so
 a saturated 500 kbit/s bus (about 4,000 frames/s) writes about 800 MB an hour and reaches FAT32's 4 GiB limit in

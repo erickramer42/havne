@@ -6,7 +6,7 @@
 #include "ecuio/sim.h"
 #include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
-#include "vcan_bus.h"
+#include "vcan_sim.h"
 
 #include <gtest/gtest.h>
 
@@ -21,12 +21,9 @@ CASE_ROWS(modules_key, case_rows::None);
 
 CASE_ROW(modules_key, the_modules_key_unlocks_the_simulated_ecu, no_fixture)
 {
-    ecuio_sim_t* sim = nullptr;
-    ASSERT_EQ(ecuio_sim_create_with("mock://sim?values=canned",
-                                    vcan_bus::interface_name(), 0, &sim),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_sim_test_set_strict(sim, 1);
+    const vcan_bus::Sim sim("mock://sim?values=canned");
+    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
+    ecuio_sim_test_set_strict(sim.get(), 1);
     conversation_session::DoorOpen open;
     conversation_session::Registered reg;
     ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
@@ -49,7 +46,6 @@ CASE_ROW(modules_key, the_modules_key_unlocks_the_simulated_ecu, no_fixture)
         EXPECT_TRUE(s->talk->bound[0].ended_in_session)
             << "the module's end came before the engine's 10 01";
     }
-    ecuio_sim_destroy(sim);
 }
 
 struct VcanAsCan {
@@ -82,11 +78,8 @@ bool binds(const char* profile, uint32_t* wanted,
 CASE_ROW(modules_key, vcan_binds_without_consent_and_a_cars_link_doesnt,
          no_fixture)
 {
-    ecuio_sim_t* sim = nullptr;
-    ASSERT_EQ(ecuio_sim_create_with("mock://sim?values=canned",
-                                    vcan_bus::interface_name(), 0, &sim),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    const vcan_bus::Sim sim("mock://sim?values=canned");
+    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     conversation_session::Registered reg;
     ASSERT_NO_FATAL_FAILURE(conversation_session::register_made(
         &reg, conversation_session::made3()));
@@ -103,7 +96,6 @@ CASE_ROW(modules_key, vcan_binds_without_consent_and_a_cars_link_doesnt,
         EXPECT_EQ(wanted, 10u) << "wanted at create, not once applied";
     }
     EXPECT_EQ(ecuio_profile_unregister(reg.name), ECUIO_OK);
-    ecuio_sim_destroy(sim);
 }
 
 TEST_F(SocketCanConversationTest, TheModulesKeyUnlocksTheSimulatedEcu)

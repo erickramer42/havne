@@ -46,20 +46,11 @@ inline void vin_fields(Line& l, const char* vin, uint32_t latest_model_year)
         return;
     }
     l.key("model_year");
-    if (v.model_year == 0) {
-        l.raw("null");
-    } else {
-        l.u64(v.model_year);
-    }
+    l.u64_or_null(v.model_year != 0, v.model_year);
     l.key("year_earlier");
     l.raw((v.flags & ECUIO_VIN_YEAR_EARLIER) ? "true" : "false");
-    const char* make = ecuio_vin_make(v.wmi);
     l.key("make");
-    if (*make == '\0') {
-        l.raw("null");
-    } else {
-        l.string(make, SIZE_MAX);
-    }
+    l.string_or_null(ecuio_vin_make(v.wmi));
     l.key("wmi");
     l.string(v.wmi, sizeof v.wmi);
     const char check[2] = {v.check_digit, '\0'};

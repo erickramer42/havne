@@ -118,6 +118,7 @@ constexpr CannedPid kCannedPids[] = {
     {0xA2, 2, {0x01, 0xE0}},
     {0xA6, 4, {0x00, 0x01, 0xE2, 0x40}},
     {0xA9, 4, {0x01, 0x01, 0x00, 0x00}},
+    {0xC8, 1, {0x12}},
 };
 
 inline const CannedPid* canned_pid(unsigned pid)
@@ -387,6 +388,7 @@ inline bool supports_pid(unsigned pid)
     case 0x60:
     case 0x80:
     case 0xA0:
+    case 0xC0:
     case 0x00:
     case 0x01:
     case 0x04:
@@ -659,6 +661,7 @@ inline bool answer(const unsigned char* req, size_t req_len,
     case 0x60:
     case 0x80:
     case 0xA0:
+    case 0xC0:
         pid_bitmap(pid, out + 2);
         *out_len = 6;
         break;

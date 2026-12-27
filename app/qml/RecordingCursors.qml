@@ -164,7 +164,16 @@ Item {
         if (!s || isNaN(from))
             return
         part.host.stepsB = part.host.arrowsMoveB
-        part.host.recording.step(s.index, from, forward)
+        part.host.stepFrom = from
+        part.host.stepAsk = part.host.recording.step(s.index, from, forward)
+    }
+    function stepAnswered(request, t) {
+        if (request !== part.host.stepAsk)
+            return
+        part.host.stepAsk = 0
+        const now = part.host.stepsB ? part.host.cursorBMs : part.host.cursorMs
+        if (t >= 0 && now === part.host.stepFrom)
+            part.moveKeyed(t, part.host.stepsB)
     }
     function cursorToEnd(last) {
         part.moveKeyed(part.snapped(last ? part.durationMs() : 0), part.host.arrowsMoveB)

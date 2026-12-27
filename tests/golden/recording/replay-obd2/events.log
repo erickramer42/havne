@@ -255,6 +255,7 @@ signal  7E8:415F:2.0:8,Emission Requirements,enum,,0,0,5
 label  7E8:415F:2.0:8,14,HD Vehicles (EURO IV) B1
 label  7E8:415F:2.0:8,15,HD Vehicles (EURO V) B2
 label  7E8:415F:2.0:8,16,HD Vehicles (EURO EEV) C
+label  7E8:415F:2.0:8,17,HD Vehicles (EURO VI)
 signal  7E8:4161:2.0:8,Driver Demand Torque,number,%,0,0,1
 signal  7E8:4162:2.0:8,Actual Engine Torque,number,%,0,0,1
 signal  7E8:4163:2.0:16,Engine Reference Torque,number,N·m,0,0,1
@@ -275,6 +276,7 @@ label  7E8:4165:3.2:1,1,In gear
 signal  7E8:4165:3.3:1,Aux Glow Plug Lamp,enum,,0,0,1
 label  7E8:4165:3.3:1,0,Off
 label  7E8:4165:3.3:1,1,On
+signal  7E8:4165:3.4:4,Aux Recommended Gear,number,,0,0,1
 signal  7E8:4166:3.0:16,MAF Sensor A,number,g/s,2,0,2
 signal  7E8:4166:5.0:16,MAF Sensor B,number,g/s,2,0,2
 signal  7E8:4167:3.0:8,Coolant Temp Sensor 1,number,°C,0,0,1
@@ -311,6 +313,18 @@ signal  7E8:41A6:2.0:32,Odometer,number,km,1,0,6
 signal  7E8:41A9:3.0:1,ABS Disable Switch,enum,,0,0,6
 label  7E8:41A9:3.0:1,0,No
 label  7E8:41A9:3.0:1,1,Yes
+signal  7E8:41C8:2.4:2,PCD Warning Lamp,enum,,0,0,5
+label  7E8:41C8:2.4:2,0,Off
+label  7E8:41C8:2.4:2,1,On
+label  7E8:41C8:2.4:2,2,Blinking
+signal  7E8:41C8:2.2:2,NCD Warning Lamp,enum,,0,0,5
+label  7E8:41C8:2.2:2,0,Off
+label  7E8:41C8:2.2:2,1,On
+label  7E8:41C8:2.2:2,2,Blinking
+signal  7E8:41C8:2.0:2,NCD and PCD Warning Lamp,enum,,0,0,5
+label  7E8:41C8:2.0:2,0,Off
+label  7E8:41C8:2.0:2,1,On
+label  7E8:41C8:2.0:2,2,Blinking
 signal  id:7011,Boost,number,kPa,0,0,2
 caller  havne-cli 0.3.6
 columns  local time, seconds since the recording started (host_us / 1e6 in the CSV files), kind, text

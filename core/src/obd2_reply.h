@@ -54,6 +54,61 @@ enum class ecuio_obd2_reply : uint8_t {
                   split: its first record decodes, the rest don't */
 };
 
+// trap: a trim's second byte is bank 3 or 4 (06-09, 55-58), and a car without that bank answers one byte
+constexpr bool ecuio_obd2_trim_may_lack_its_second_byte(uint8_t pid)
+{
+    return (pid >= 0x06u && pid <= 0x09u) || (pid >= 0x55u && pid <= 0x58u);
+}
+
+// trap: a pack holds two records, five bytes or more, so a trim's three-byte reply is its own
+constexpr bool ecuio_obd2_reply_is_its_pids_own(uint8_t pid, uint32_t len)
+{
+    return len == 2u + ECUIO_OBD2_PID_BYTES[pid] ||
+           (len == 3 && ecuio_obd2_trim_may_lack_its_second_byte(pid));
+}
+
+namespace ecuio_obd2_detail {
+
+struct split_walk {
+    const uint8_t* reply;
+    uint32_t len;
+    const uint8_t* learned;
+    ecuio_obd2_record* out;
+    bool seen[256];
+};
+
+inline bool split_from(split_walk& w, uint32_t at, uint32_t count,
+                       uint32_t* n)
+{
+    if (at == w.len) {
+        *n = count;
+        return true;
+    }
+    const uint8_t pid = w.reply[at];
+    const uint32_t known =
+        w.learned[pid] != 0 ? w.learned[pid] : ECUIO_OBD2_PID_BYTES[pid];
+    if (known == 0 || w.seen[pid] || count == ECUIO_OBD2_MAX_RECORDS) {
+        return false;
+    }
+    w.seen[pid] = true;
+    // trap: the longer record is tried first: learned is 0 for a car seen answering both bytes too, and its packs must not be cut
+    const uint32_t least =
+        ecuio_obd2_trim_may_lack_its_second_byte(pid) ? 1 : known;
+    for (uint32_t bytes = known; bytes >= least; --bytes) {
+        if (at + 1 + bytes <= w.len) {
+            w.out[count] = {pid, static_cast<uint16_t>(at + 1),
+                            static_cast<uint16_t>(bytes)};
+            if (split_from(w, at + 1 + bytes, count + 1, n)) {
+                return true;
+            }
+        }
+    }
+    w.seen[pid] = false;
+    return false;
+}
+
+}
+
 /* What reply (len bytes) holds. learned[pid] is a PID's data length as
  * this ECU sends it alone, where shorter than J1979's (0 = the table's).
  * A reply no longer than its first PID's length is that PID's alone (core
@@ -86,28 +141,26 @@ inline ecuio_obd2_reply ecuio_obd2_split(const uint8_t* reply, uint16_t len,
     if (data <= known) {
         return alone();
     }
-
-    bool seen[256] = {};
-    uint32_t count = 0;
-    uint32_t at = 1;
-    while (at < len) {
-        const uint8_t pid = reply[at];
-        const uint32_t bytes =
-            learned[pid] != 0 ? learned[pid] : ECUIO_OBD2_PID_BYTES[pid];
-        if (bytes == 0 || seen[pid] || count == ECUIO_OBD2_MAX_RECORDS ||
-            at + 1 + bytes > len) {
-            break;
-        }
-        seen[pid] = true;
-        out[count++] = {pid, static_cast<uint16_t>(at + 1),
-                        static_cast<uint16_t>(bytes)};
-        at += 1 + bytes;
-    }
-    if (at == len && count >= 2) {
-        *n = count;
+    ecuio_obd2_detail::split_walk w{reply, len, learned, out, {}};
+    if (ecuio_obd2_detail::split_from(w, 1, 0, n)) {
         return ecuio_obd2_reply::split;
     }
     return data <= table ? alone() : ecuio_obd2_reply::unsplit;
+}
+
+inline bool ecuio_obd2_field_unused(const uint8_t* record, uint16_t len,
+                                    uint16_t at, uint16_t width)
+{
+    if (at < 3 || at >= len || record[0] != 0x41u) {
+        return false;
+    }
+    const uint8_t pid = record[1];
+    if (pid >= 0x14u && pid <= 0x1Bu) {
+        return at == 3 && record[at] == 0xFFu;
+    }
+    const uint32_t bit = (at - 3u) / width;
+    return pid >= 0x66u && pid <= 0x68u && bit < 8 &&
+           ((record[2] >> bit) & 1u) == 0;
 }
 
 #endif /* ECUIO_OBD2_REPLY_H */

@@ -133,8 +133,6 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.unasked;
         case KeyRole:
             return QString::fromUtf8(e.key);
-        case UnitFlippedRole:
-            return unitsOf(e) != m_units;
         case ModuleRole:
             return e.module;
         case ModuleNameRole:
@@ -183,7 +181,6 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {ModuleNameRole, "moduleName"},
             {TagRole, "tag"},
             {UnaskedWhyRole, "unaskedWhy"},
-            {UnitFlippedRole, "unitFlipped"},
             {SignalLabelRole, "signalLabel"}};
 }
 
@@ -515,8 +512,7 @@ void SignalListModel::notifyUnitsChanged(int first, int last)
 {
     emit dataChanged(index(first), index(last),
                      {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
-                      DecimalsRole, RangeLowRole, RangeHighRole,
-                      UnitFlippedRole});
+                      DecimalsRole, RangeLowRole, RangeHighRole});
     emit valuesUpdated();   // the chart redraws its history in the new units
 }
 

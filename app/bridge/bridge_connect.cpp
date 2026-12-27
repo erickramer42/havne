@@ -176,6 +176,8 @@ void SessionBridge::applySessionMembers(ecuio_session_t* session,
     m_connected.store(true, std::memory_order_release);
     m_adapterVersions = news->haveInfo ? versionsText(info) : QString();
     m_vin.clear(); // this car's comes with its identity
+    m_reportsVin.clear();
+    m_reportsSessionOffered = sessionOffered(uri);
     m_currentUri = uri;
     m_currentScheme = uriScheme(uri);
     m_currentFrameCount = 0;

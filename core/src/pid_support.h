@@ -107,12 +107,11 @@ inline bool ecuio_def_marked_unsupported(const ecuio_signal_def_t& d,
     return false;
 }
 
-// trap: Data B's status bits of PIDs 65 and A9 count only where Data A's same bit is set (service01.csv)
+// trap: Data B's fields of PIDs 65 and A9 count only where Data A's bit at the field's lowest bit is set (service01.csv)
 inline bool ecuio_service01_bit_unsupported(const ecuio_signal_def_t& d,
                                             const uint8_t* data, uint16_t len)
 {
-    if (!ecuio_service01_keyed(d) || d.start_byte != 3 || d.bit_length != 1 ||
-        len < 3) {
+    if (!ecuio_service01_keyed(d) || d.start_byte != 3 || len < 3) {
         return false;
     }
     const unsigned pid = d.mux_key & 0xFFu;

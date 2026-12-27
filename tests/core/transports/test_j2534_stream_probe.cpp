@@ -14,17 +14,18 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    wait_for_writes(get_write_count, 10, 200);
+    wait_for_writes(get_write_count, 11, 200);
     expect_write(0, 0x01, 0x00);
     expect_write(1, 0x01, 0x20);
     expect_write(2, 0x01, 0x40);
     expect_write(3, 0x01, 0x60);
     expect_write(4, 0x01, 0x80);
     expect_write(5, 0x01, 0xA0);
-    expect_write(6, 0x01, 0x13);
-    expect_write(7, 0x01, 0x1D);
-    expect_write(8, 0x01, 0x04);
-    expect_write(9, 0x01, 0x0C);
+    expect_write(6, 0x01, 0xC0);
+    expect_write(7, 0x01, 0x13);
+    expect_write(8, 0x01, 0x1D);
+    expect_write(9, 0x01, 0x04);
+    expect_write(10, 0x01, 0x0C);
 
     ecuio_channel_support_t s = {};
     EXPECT_TRUE(wait_for_support(session, s, [](const ecuio_channel_support_t& r) {
@@ -32,14 +33,15 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     }, 2000)) << "flags " << s.flags;
     EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
     EXPECT_EQ(s.rx_id, 0x7E8u);
-    EXPECT_EQ(s.ranges, 0x3Fu);
+    EXPECT_EQ(s.ranges, 0x7Fu);
     const uint8_t want[32] = {0xBF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
                               0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x0F,
-                              0x00, 0x04, 0x00, 0x01, 0x44, 0x80, 0x00, 0x00};
+                              0x00, 0x04, 0x00, 0x01, 0x44, 0x80, 0x00, 0x01,
+                              0x01};
     EXPECT_EQ(memcmp(s.pid_bitmap, want, sizeof(want)), 0);
-    EXPECT_EQ(s.pids_supported, 107u);
-    EXPECT_EQ(s.pids_through, 0xC0u) << "A0's bitmap covers A1 to C0";
-    EXPECT_EQ(s.requests, 104u);
+    EXPECT_EQ(s.pids_supported, 108u);
+    EXPECT_EQ(s.pids_through, 0xE0u) << "C0's bitmap covers C1 to E0";
+    EXPECT_EQ(s.requests, 105u);
     EXPECT_EQ(s.dropped, 0u);
 
     const ecuio_signal_set_t* set = ecuio_session_signal_set(session);

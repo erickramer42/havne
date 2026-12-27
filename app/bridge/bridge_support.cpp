@@ -491,10 +491,9 @@ bool SessionBridge::applyDefaultPick(ecuio_session_t* session, bool withTicks,
             line = pickText(set, ids, m_minSweepMs, m_pickPolled);
             picked = true;
         } else {
-            const QString detail = QString::fromUtf8(ecuio_last_error_detail());
+            const QString detail = detailOr(rc);
             (void)ecuio_session_set_focus(session, nullptr, 0);
-            line =
-                whole + (detail.isEmpty() ? failureText(rc) : detail) + unpaced;
+            line = whole + detail + unpaced;
         }
     }
     if (line == m_pickLine) {

@@ -2,7 +2,7 @@
 #include "ecuio/core.h"
 #include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
-#include "vcan_bus.h"
+#include "vcan_session_support.h"
 
 #include <gtest/gtest.h>
 
@@ -120,14 +120,11 @@ TEST_F(SocketCanTurnsTest, AOneRequestEcuDoesntSlowABusyOne)
 {
     SlowEcus ecus(30ms);
     ASSERT_TRUE(ecus.ok());
-    const std::string uri =
-        std::string("socketcan://") + vcan_bus::interface_name() +
+    vcan_bus::SocketSession s(
         "?profile=uds-generic&did=7E8:D801,7E8:D802,7E8:D803,7E8:D804,"
-        "7E8:D805,7E8:D806,7E9:D901&identify=0&diagnose=0";
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        "7E8:D805,7E8:D806,7E9:D901&identify=0&diagnose=0");
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK);
     const Clock::time_point end = Clock::now() + 10s;
     while (Clock::now() < end) {
         const std::vector<Event> ev = ecus.events();
@@ -141,8 +138,7 @@ TEST_F(SocketCanTurnsTest, AOneRequestEcuDoesntSlowABusyOne)
         }
         std::this_thread::sleep_for(10ms);
     }
-    ecuio_session_close(s);
-    ecuio_session_destroy(s);
+    ecuio_session_close(s.get());
 
     const std::vector<Event> ev = ecus.events();
     bool engine_out = false;

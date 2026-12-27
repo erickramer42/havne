@@ -44,16 +44,6 @@ QString shaOf(const QByteArray& bytes)
         QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-// Core's words: the detail, else the status
-QString coreWords(ecuio_status_t rc)
-{
-    const char* detail = ecuio_last_error_detail();
-    if (detail != nullptr && detail[0] != '\0') {
-        return QString::fromUtf8(detail);
-    }
-    return QString::fromUtf8(ecuio_status_string(rc));
-}
-
 QVariantMap refusal(const QString& words)
 {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("words"), words}};
@@ -79,7 +69,12 @@ QVariantMap consentFactsOf(const ecuio_plugin_t* plugin)
     const bool printed = ecuio_plugin_fingerprint(plugin, &print) == ECUIO_OK;
     const QByteArray bytes(reinterpret_cast<const char*>(print.fingerprint),
                            sizeof print.fingerprint);
+    uint32_t set = 0;
+    if (ecuio_plugin_consent_set(plugin, &set) != ECUIO_OK) {
+        set = 0;
+    }
     return {{QStringLiteral("conversation"), talks},
+            {QStringLiteral("consentSet"), static_cast<int>(set)},
             {QStringLiteral("publisher"),
              named ? QString::fromUtf8(publisher.name) : QString()},
             {QStringLiteral("fingerprint"),
@@ -95,7 +90,7 @@ ecuio_plugin_t* loadPackage(const QByteArray& bytes, QString* words)
         ecuio_plugin_load(bytes.constData(), static_cast<size_t>(bytes.size()),
                           nullptr, nullptr, &plugin);
     if (rc != ECUIO_OK) {
-        *words = coreWords(rc);
+        *words = detailOr(rc);
         return nullptr;
     }
     return plugin;
@@ -429,7 +424,7 @@ bool PluginStore::take(const QString& sha, const QByteArray& bytes,
         const ecuio_status_t rc =
             ecuio_plugin_register(h.plugin, i, profile, sizeof profile);
         if (rc != ECUIO_OK) {
-            *words = coreWords(rc);
+            *words = detailOr(rc);
             (void)ecuio_plugin_free(h.plugin); // its profiles go with it
             return false;
         }

@@ -290,6 +290,8 @@ struct BridgeState
         QElapsedTimer clock;
     } m_codesVisit;
     QString m_vin;            // the first channel's, this session; never leaves the bridge
+    QString m_reportsVin;
+    bool m_reportsSessionOffered = false;
     QString m_vehicleLabel;   // the picked vehicle's, for the recording folder
 
     // This session's delivery figures (deliveryStats), GUI thread only

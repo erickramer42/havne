@@ -55,11 +55,7 @@ inline const char* format_word(uint32_t format)
 
 inline void us_or_null(Line& l, uint64_t us)
 {
-    if (us == ECUIO_RECORDING_NONE) {
-        l.raw("null");
-    } else {
-        l.u64(us);
-    }
+    l.u64_or_null(us != ECUIO_RECORDING_NONE, us);
 }
 
 inline void signed_us(Line& l, int64_t us)
@@ -93,11 +89,7 @@ inline void opened_line(Line& l, uint32_t recording,
     l.key("duration_us");
     l.u64(i.duration_us);
     l.key("utc_start_us");
-    if (i.utc_start_us == 0) {
-        l.raw("null");
-    } else {
-        l.u64(i.utc_start_us);
-    }
+    l.u64_or_null(i.utc_start_us != 0, i.utc_start_us);
     l.key("signals");
     l.u64(i.signal_count);
     l.key("markers");
@@ -246,17 +238,9 @@ inline void signal_line(Line& l, uint32_t recording, uint32_t index,
     l.u64(s.samples);
     if (!text) {
         l.key("lowest");
-        if (s.samples == 0) {
-            l.raw("null");
-        } else {
-            l.number(s.lowest);
-        }
+        l.number_or_null(s.samples != 0, s.lowest);
         l.key("highest");
-        if (s.samples == 0) {
-            l.raw("null");
-        } else {
-            l.number(s.highest);
-        }
+        l.number_or_null(s.samples != 0, s.highest);
     }
     l.key("first_us");
     us_or_null(l, s.first_us);

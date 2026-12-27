@@ -207,7 +207,8 @@ ecuio_reply ecuio_engine_take_positive(ecuio_request_engine* e,
     const bool pid = r.len == 2 && r.bytes[0] == 0x01;
     const bool learns =
         out >= 0 &&
-        (ch.in_step || !pid || len == 2u + ECUIO_OBD2_PID_BYTES[r.bytes[1]]);
+        (ch.in_step || !pid ||
+         ecuio_obd2_reply_is_its_pids_own(r.bytes[1], len));
     ch.outstanding = ECUIO_ENGINE_NONE;
     ch.in_step = true;
     if (out >= 0) {
@@ -244,7 +245,7 @@ void ecuio_engine_late_frames(ecuio_request_engine* e, uint32_t c,
     const bool did = len >= 3 && data[0] == 0x62;
     const bool pid_reply = len >= 2 && data[0] == 0x41;
     const bool pid = pid_reply && ECUIO_OBD2_PID_BYTES[data[1]] != 0 &&
-                     len == 2u + ECUIO_OBD2_PID_BYTES[data[1]];
+                     ecuio_obd2_reply_is_its_pids_own(data[1], len);
     if (!did && !pid_reply) {
         return;
     }

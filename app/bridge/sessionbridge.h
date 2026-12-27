@@ -142,16 +142,9 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // sits in Main's header, on every page, so the Dashboard may not exist
     // when the refusal lands
     Q_PROPERTY(QString logNotice READ logNotice NOTIFY logNoticeChanged)
-    // The armed recorder (ADR-0063): Armed holds the one recorder
-    // slot as a log does (recordingActive holds), and writes nothing until
-    // a condition that records fires. armedRecording: a window is writing
-    // (the only time a Mark goes anywhere); armedWindows: the windows
-    // opened so far; armedFolder: the newest window's folder name, "" before
-    // the first
     Q_PROPERTY(bool armedActive READ armedActive NOTIFY armedStateChanged)
     Q_PROPERTY(bool armedRecording READ armedRecording NOTIFY armedStateChanged)
     Q_PROPERTY(int armedWindows READ armedWindows NOTIFY armedStateChanged)
-    Q_PROPERTY(QString armedFolder READ armedFolder NOTIFY armedStateChanged)
     // Why Armed can't start now, "" when it can (and while it runs): not
     // connected, a log or Record sessions holds the recorder, a replay,
     // or no enabled condition records
@@ -551,6 +544,7 @@ public:
     Q_INVOKABLE void identifyForTesting(const QString& vin)
     {
         m_vin = vin;
+        m_reportsVin = vin;
         emit vehicleIdentified();
     }
 
@@ -630,7 +624,6 @@ public:
     bool armedActive() const { return m_armedActive; }
     bool armedRecording() const { return m_armedInWindow; }
     int armedWindows() const { return m_armedWindows; }
-    QString armedFolder() const { return m_armedFolder; }
     QString armedWhy() const { return m_armedWhy; }
     // Start armed: a recorder opened with ECUIO_RECORD_ARMED through the
     // log's openRecorder and attached to the running session, which
