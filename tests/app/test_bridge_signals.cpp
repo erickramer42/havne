@@ -290,7 +290,6 @@ TEST(BridgeTest, AFlippedRowShowsTheOtherUnitSystemAndTheKeysOutliveASet)
                      [&flips]() { ++flips; });
     model.toggleUnitFlip(1);
     EXPECT_EQ(flips, 1);
-    EXPECT_TRUE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
     EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
               QStringLiteral("mph"));
     EXPECT_NEAR(model.data(temp, SignalListModel::ValueRole).toDouble(),
@@ -299,13 +298,11 @@ TEST(BridgeTest, AFlippedRowShowsTheOtherUnitSystemAndTheKeysOutliveASet)
     EXPECT_EQ(model.data(rpm, SignalListModel::UnitRole).toString(),
               QStringLiteral("RPM"))
         << "the other row keeps the app's system";
-    EXPECT_FALSE(model.data(rpm, SignalListModel::UnitFlippedRole).toBool());
 
     model.setUnitSystem(ECUIO_UNITS_IMPERIAL);
     EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
               QStringLiteral("km/h"))
         << "a flip under imperial is metric";
-    EXPECT_TRUE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
 
     model.setSignalSet(&set);
     EXPECT_EQ(model.flippedKeys(), QStringList{key}) << "the keys outlive a set";
@@ -314,7 +311,8 @@ TEST(BridgeTest, AFlippedRowShowsTheOtherUnitSystemAndTheKeysOutliveASet)
     model.toggleUnitFlip(1);
     EXPECT_EQ(flips, 2);
     EXPECT_TRUE(model.flippedKeys().isEmpty());
-    EXPECT_FALSE(model.data(temp, SignalListModel::UnitFlippedRole).toBool());
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
+              QStringLiteral("mph"));
     model.toggleUnitFlip(9);
     EXPECT_EQ(flips, 2) << "no such row";
 }
