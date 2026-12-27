@@ -107,6 +107,7 @@ int c_abi_operation(void)
          ECUIO_RECOVERY_RESTORE_RAW == 8u &&
          ECUIO_RECOVERY_OWN_RESTORE == 0x10u &&
          ECUIO_RECOVERY_FILE_AT_HAND == 0x20u &&
+         ECUIO_RECOVERY_SAME_CAR == 0x40u &&
          sizeof(ecuio_recovery_candidate_t) == 472u &&
          offsetof(ecuio_recovery_candidate_t, pins) == 4u &&
          offsetof(ecuio_recovery_candidate_t, utc) == 8u &&

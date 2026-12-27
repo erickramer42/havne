@@ -10,6 +10,7 @@ ColumnLayout {
     property var vehicles: ({})
     property int picked: -1
     property bool sameCar: false
+    property bool flashing: false
     readonly property var answers: [qsTr("Yes: the flash began on the car connected now"),
                                     qsTr("No, or I'm not sure")]
 
@@ -44,8 +45,10 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         wrapMode: Text.Wrap
-        text: root.sameCar
-              ? qsTr("This flash began before the car's VIN was read, so its journal can't be tied to this car, and the module's boot ids don't place it. Yes recovers the module by the journal's ids, every sector written: say yes only if this is the car the flash began on. No recovers it only where its bootloader answers an id the journal holds; else nothing is sent and the bench package is left. Either way a boot id that differs from the journal's stops the recovery before anything is erased.")
+        text: root.sameCar && root.flashing
+              ? qsTr("The module holds a flash begun before the car's VIN was read, so its journal can't be tied to this car, and the module's boot ids may not place it. Yes flashes the module by the journal's ids, every sector written: say yes only if this is the car the flash began on; a boot id that differs from the journal's still stops the flash before anything is erased. No flashes it only where the module answers its own ids and the plan lists them; else nothing is sent and the module stays held.")
+              : root.sameCar
+              ? qsTr("This flash began before the car's VIN was read, so its journal can't be tied to this car, and the module's boot ids may not place it. Yes recovers the module by the journal's ids, every sector written: say yes only if this is the car the flash began on. No recovers it only where its bootloader answers an id the journal holds; else nothing is sent and the bench package is left. Either way a boot id that differs from the journal's stops the recovery before anything is erased.")
               : qsTr("The car's VIN can't be read, so Havne can't tell whose journal this is. Pick the journal of the car connected now. A wrong pick makes the recovery fail: the module's boot ids are checked against the journal's, and nothing is erased or written when they differ.")
         color: Theme.warning
     }

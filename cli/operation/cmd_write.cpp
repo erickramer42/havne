@@ -70,14 +70,16 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
 }
 
 void say_held(const ecuio_session_t* session, uint32_t channel,
-              bool same_car_given)
+              bool by_flash = false)
 {
     const ecuio_module_recovery_t r = recovery_of(session, channel);
     if (cli::recovery_holds(r.state)) {
         std::fprintf(stderr,
                      "havne-cli: the module stays part-written: recover it "
                      "before the vehicle is driven: %s\n",
-                     cli::recover_command(r, same_car_given).c_str());
+                     (by_flash ? cli::flash_over_command(r)
+                               : cli::recover_command(r))
+                         .c_str());
     }
 }
 
@@ -140,6 +142,7 @@ struct Begun {
     uint32_t channel = 0;
     bool recovering = false;
     uint32_t pick = UINT32_MAX;
+    bool by_flash = false;
 };
 
 int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
@@ -192,7 +195,8 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
                                "flash began on, so a journal begun with its "
                                "VIN unread is recovered by the journal's ids; "
                                "a pinned id the module answers otherwise still "
-                               "stops the run"}});
+                               "stops the run",
+                               false, false, ""}});
     }
     out.flush();
     return ask_run(&a, true);
@@ -262,7 +266,7 @@ bool files_unchanged(Output& out, const WriteArgs& a)
 }
 
 int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
-                const Begun& b)
+                Begun& b)
 {
     const auto until =
         std::chrono::steady_clock::now() +
@@ -290,6 +294,8 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kNotStarted;
     }
     const std::string why = ecuio_last_error_detail();
+    b.by_flash = a.kind == cli::WriteKind::recover &&
+                 why.rfind("the flash was begun ", 0) == 0;
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
@@ -323,9 +329,14 @@ ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
     return r;
 }
 
-std::string recover_named(const WriteArgs& a, const ecuio_module_recovery_t& r)
+std::string recover_named(const WriteArgs& a, const ecuio_operation_state_t& s,
+                          const ecuio_module_recovery_t& r)
 {
-    std::string c = cli::recover_command(r, a.same_car);
+    if (a.kind == cli::WriteKind::recover &&
+        s.end == ECUIO_OPERATION_END_OUTSIDE_PLAN) {
+        return cli::flash_over_command(r);
+    }
+    std::string c = cli::recover_command(r);
     if (a.journal != nullptr && r.state == ECUIO_RECOVERY_NEEDED &&
         (r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
         c += " --journal ";
@@ -342,7 +353,7 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s: %s\n", kind,
                      cli::dump_end_word(s.end),
                      s.words[0] != '\0' ? s.words : r.words,
-                     recover_named(a, r).c_str());
+                     recover_named(a, s, r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
         std::fprintf(stderr, "havne-cli: %s\n",
                      cli::write_whole_words(s.end, s.checks).c_str());
@@ -410,23 +421,23 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
         g_interrupted.store(true);
     }
     if (!talking && !g_interrupted.load()) {
-        say_held(session, channel, a.same_car);
+        say_held(session, channel);
         return kExitConnect;
     }
     if (!g_interrupted.load() && !files_unchanged(out, a)) {
-        say_held(session, channel, a.same_car);
+        say_held(session, channel);
         return kExitConnect;
     }
     if (!g_interrupted.load() &&
         !confirm_write(out, session, a, channel, b.recovering)) {
-        say_held(session, channel, a.same_car);
+        say_held(session, channel);
         return kExitUsage;
     }
     const int refused = g_interrupted.load()
                             ? kNotStarted
                             : start_write(out, session, a, b);
     if (refused >= 0) {
-        say_held(session, channel, a.same_car);
+        say_held(session, channel, b.by_flash);
     }
     if (refused == kNotStarted) {
         ecuio_operation_state_t s{};

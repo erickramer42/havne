@@ -692,10 +692,21 @@ CASE_ROW(unplaced, the_report_asks_the_car_only_where_its_confirm_counts,
     {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(
-            reconnect(b, unsafe_journal, 1, {}, pinned_flash()));
-        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+            reconnect(b, unsafe_journal, 1, silent(), pinned_flash()));
         EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u)
-            << "a plan not overwrite-safe recovers by the journal's ids";
+            << "with the VIN unread there is no car to confirm";
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u)
+            << "a flash over it needs the word on any plan";
+        const CarLink car(b);
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t over = b.until_ended(20000);
+        ASSERT_EQ(over.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+        EXPECT_NE(std::string(over.words).find(", so confirm this is its car"),
+                  std::string::npos)
+            << over.words;
+        EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u)
+            << "a flash that failed leaves the question standing";
     }
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, safe_journal, 1, silent(), safe));

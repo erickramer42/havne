@@ -450,7 +450,9 @@ class _Run:
         to end); beside file= it is held to own_sha256=, or to the hash read
         at the call. same_car=True is your word that this is the car a
         journal begun with its VIN unread began on (a Recovery flagged
-        ECUIO_RECOVERY_SAME_CAR): the flash goes by the journal's ids"""
+        ECUIO_RECOVERY_SAME_CAR, on any plan): the flash goes by the
+        journal's ids; without it, only where the module answers every id
+        the plan lists"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  (e.ECUIO_OPERATION_SAME_CAR if same_car else 0))
         if own_restore:
@@ -513,10 +515,12 @@ class _Run:
         image the flash's images again, else the copy (or with raw=True the
         file, with sha256= on a car's bus) its journal pinned. The car's own
         journal is the one recovered (named by its VIN), else one whose car's
-        VIN wasn't read. A Recovery flagged ECUIO_RECOVERY_SAME_CAR goes by
-        its journal's ids only with same_car=True, your word that this is
-        the car the flash began on; else only where the bootloader answers
-        an id the journal pins. The codes are cleared as flash() clears
+        VIN wasn't read. On an overwrite-safe plan, a Recovery flagged
+        ECUIO_RECOVERY_SAME_CAR goes by its journal's ids only with
+        same_car=True, your word that this is the car the flash began on;
+        else only where the bootloader answers an id the journal pins. One
+        begun by another plugin or plan, or naming no sector, goes on by
+        flash(same_car=True). The codes are cleared as flash() clears
         them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER |

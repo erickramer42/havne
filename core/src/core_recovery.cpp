@@ -256,10 +256,7 @@ ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s, uint32_t c,
     const size_t at = slot_index(s, c, std::string());
     const bool ran_past =
         at < s->recovery[c].size() && s->recovery[c][at].past_floor.utc != 0;
-    const ecuio_conversation_part* part = s->conversation.get();
-    const bool safe = part != nullptr && out.operation < part->operations.size() &&
-                      part->operations[out.operation].writes.overwrite_safe;
-    if (!car_key.empty() && own == unknown && safe &&
+    if (!car_key.empty() && own == unknown &&
         out.state == ECUIO_RECOVERY_NEEDED && !ran_past) {
         out.flags |= ECUIO_RECOVERY_SAME_CAR;
     }

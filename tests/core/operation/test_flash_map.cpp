@@ -131,6 +131,16 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
     EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
                  "the journal names no sector to recover: flash the plan's "
                  "image over it to write every sector; nothing was sent");
+    plan own = p;
+    ASSERT_FALSE(own.steps.empty());
+    own.steps[0].file.clear();
+    ASSERT_TRUE(ecuio_operation::restore_only(own));
+    ecuio_operation::flash_begin_from(r, own, kFlashWireMost, {});
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "the journal names no sector to recover: flash a file of "
+                 "your own over it with this plan to write every sector; "
+                 "nothing was sent")
+        << "a plan with no image names a file of the person's own";
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost,
                                       {{kBase + kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::none) << "a sector of the plan's resumes";

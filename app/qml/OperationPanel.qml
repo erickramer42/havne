@@ -45,6 +45,7 @@ Rectangle {
     onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
     onSameCarAskedChanged: sameCarPick.picked = -1
+    onOverHeldChanged: sameCarPick.picked = -1
     onRunStateChanged: { if (running && runState.pastFloor === true) pastFloor = true }
     onRunningChanged: { pastFloor = false; if (running) ownRestoreBox.checked = false }
 
@@ -94,7 +95,7 @@ Rectangle {
     readonly property bool powerReady: !powerAsked || checklist.complete
     readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
     readonly property string pickedPrint: needsPick && pick.picked >= 0 ? candidates[pick.picked].fingerprint ?? "" : ""
-    readonly property bool needsSameCar: recovering && sameCarAsked && !needsPick
+    readonly property bool needsSameCar: (recovering || overHeld) && sameCarAsked && !needsPick
     readonly property bool pickReady: (!needsPick || pick.picked >= 0) && (!needsSameCar || sameCarPick.picked >= 0)
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
@@ -312,6 +313,7 @@ Rectangle {
             visible: root.needsSameCar && root.asking
             Layout.fillWidth: true
             sameCar: true
+            flashing: !root.recovering
         }
         RecoveryChecklist {
             id: checklist

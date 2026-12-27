@@ -204,9 +204,9 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     r.flags = ECUIO_RECOVERY_SAME_CAR;
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli recover <uri> --plugin <pkg> --same-car");
-    EXPECT_EQ(cli::recover_command(r, true),
-              "havne-cli recover <uri> --plugin <pkg>")
-        << "a run that had --same-car isn't told it again";
+    EXPECT_EQ(cli::flash_over_command(r),
+              "havne-cli flash <uri> --plugin <pkg> --same-car")
+        << "where a recover is refused, the flash over it goes on";
     r.flags = ECUIO_RECOVERY_RESTORE;
     std::snprintf(r.image, sizeof r.image, "copy.havnedump");
     EXPECT_EQ(cli::recover_command(r),

@@ -721,6 +721,38 @@ TEST(BridgeTest, AJournalWithNoCarReadIsACandidateRowNamingTheFlashesPlugin)
     EXPECT_FALSE(row.value(QStringLiteral("vinKnown")).toBool());
 }
 
+TEST(BridgeTest, AJournalBegunWithTheVinUnreadIsHeldAskingTheCarOnceItIsRead)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    {
+        FakeEnvArm noVin("ECUIO_FAKE_NO_VIN", "1");
+        FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+                  "recovery_needed");
+        ASSERT_EQ(r.op()->held().size(), 1);
+        EXPECT_FALSE(r.op()
+                         ->held()
+                         .first()
+                         .toMap()
+                         .value(QStringLiteral("sameCar"))
+                         .toBool())
+            << "no car to confirm while the VIN is unread";
+    }
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    EXPECT_TRUE(spinUntil(
+        [&]() {
+            const QVariantList h = r.op()->held();
+            return !h.isEmpty() &&
+                   h.first().toMap().value(QStringLiteral("sameCar")).toBool();
+        },
+        10000, 20))
+        << "the VIN read now, the held row asks whether it is the same car";
+}
+
 TEST(BridgeTest,
      AnUnfinishedFlashIsListedWithNoCarAndItsExportSaysWhenThereIsNoImage)
 {

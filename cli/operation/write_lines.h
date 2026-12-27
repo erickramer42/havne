@@ -216,13 +216,21 @@ inline std::string recover_base(const ecuio_module_recovery_t& r)
            " --image <its SHA-256>";
 }
 
-inline std::string recover_command(const ecuio_module_recovery_t& r,
-                                   bool same_car_given = false)
+inline std::string recover_command(const ecuio_module_recovery_t& r)
 {
     const bool asks = r.state != ECUIO_RECOVERY_UNREADABLE &&
-                      (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0 &&
-                      !same_car_given;
+                      (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0;
     return recover_base(r) + (asks ? " --same-car" : "");
+}
+
+inline std::string flash_over_command(const ecuio_module_recovery_t& r)
+{
+    if ((r.flags & ECUIO_RECOVERY_RESTORE) != 0 ||
+        r.state == ECUIO_RECOVERY_UNREADABLE) {
+        return recover_command(r);
+    }
+    return std::string("havne-cli flash <uri> --plugin <pkg>") +
+           ((r.flags & ECUIO_RECOVERY_SAME_CAR) != 0 ? " --same-car" : "");
 }
 
 } // namespace cli

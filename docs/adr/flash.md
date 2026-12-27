@@ -225,9 +225,12 @@ unlisted or unanswered one ends IDENTITY_UNMATCHED with nothing erased, and its 
 own match. Recovery over refusal (owner 12-26): `ECUIO_OPERATION_SAME_CAR` is the person's word that the module is on
 the car the flash began on, so the run goes by the journal's ids from sector 0; an answered pinned id that differs
 still stops it, and a dump or a copy's restore refuses the flag. Without it an overwrite-safe plan's recovery runs only
-on an answered pinned id and its refusal names the confirm. `ECUIO_RECOVERY_SAME_CAR` marks such a journal in the
-report, so each front end asks: the app's **Is this the car connected now?** (nothing preselected), havne-cli's
-`--same-car` (a confirm line, and named in the recover command it prints), Python's `same_car=True`. A journal naming
+on an answered pinned id and its refusal names the confirm, and a flash over it on any plan runs only where the module
+answers its own ids and the plan lists them. `ECUIO_RECOVERY_SAME_CAR` marks such a journal in the report from where
+it was found alone (the VIN read, the unread VIN's journal shown, not run past its floor this session), on any plan and
+steady after a failed flash, so each front end asks: the app's **Is this the car connected now?** on Recover and Flash
+(nothing preselected), havne-cli's `--same-car` (a confirm line, named in each command it prints while the flag shows,
+and on `flash` where a recover is refused: another plugin or plan, no sector), Python's `same_car=True`. A journal naming
 no sector goes by a flash of the plan's image, which takes the plan's sectors. Left to the owner: a candidate pinning
 no id, and a recovery of a plan not overwrite-safe, which goes by the journal's ids with no confirm. Constant change:
 `ECUIO_OPERATION_SAME_CAR` 0x200 and `ECUIO_RECOVERY_SAME_CAR` 0x40, both new.

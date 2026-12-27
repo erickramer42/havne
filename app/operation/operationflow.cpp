@@ -205,12 +205,14 @@ QVariantMap candidateRow(const ecuio_recovery_candidate_t& k, uint32_t channel,
 uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
 {
     const QString kind = ask.value(QStringLiteral("kind")).toString();
+    if (ask.value(QStringLiteral("sameCar")).toBool() &&
+        (kind == QLatin1String("recover") || kind == QLatin1String("flash") ||
+         kind == QLatin1String("flash_file"))) {
+        flags |= ECUIO_OPERATION_SAME_CAR;
+    }
     if (kind == QLatin1String("recover")) {
         return flags | ECUIO_OPERATION_RECOVER |
                (picksCandidate(ask) ? ECUIO_OPERATION_RECOVER_CANDIDATE : 0u) |
-               (ask.value(QStringLiteral("sameCar")).toBool()
-                    ? ECUIO_OPERATION_SAME_CAR
-                    : 0u) |
                (ask.value(QStringLiteral("raw")).toBool()
                     ? ECUIO_OPERATION_RAW_IMAGE
                     : 0u);

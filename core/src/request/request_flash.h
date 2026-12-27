@@ -1,8 +1,11 @@
 #ifndef ECUIO_REQUEST_FLASH_H
 #define ECUIO_REQUEST_FLASH_H
 
+#include "bounded_text.h"
 #include "recovery_open.h"
 #include "request_operation_steps.h"
+
+#include <cstring>
 
 namespace ecuio_operation {
 
@@ -336,6 +339,11 @@ inline void judge_identity(session_run& o)
                          journaled ? m.idents : nullptr,
                          journaled ? m.ident_count : 0, o.identity_words,
                          sizeof o.identity_words)) {
+        if (o.bind_answered) {
+            size_t at = std::strlen(o.identity_words);
+            ecuio_append_text(o.identity_words, sizeof o.identity_words, at,
+                              ", so confirm this is its car");
+        }
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);
         return;

@@ -527,6 +527,12 @@ def unread_case(c):
             or len(of_type(rows, "candidate")) != 1:
         return f"unread, a wrong name: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]],
+                              flash="1,boot", plugin=c.pinned, env_extra=unread)
+    if code != 4 or ended(rows).get("end") != "identity_unmatched" \
+            or f"<pkg> --journal {names[0]}" in err \
+            or "writing" not in c.journal():
+        return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0]],
                               flash=boot + ",silent", plugin=c.pinned,
                               env_extra=unread)
     w = ended(rows)
