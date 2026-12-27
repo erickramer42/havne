@@ -115,6 +115,41 @@ PhoneKit {
             find(page, "clearCancel").clicked()
     }
 
+    function test_theCodesActionsAreOneRowOfTouchTargets_data() {
+        return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 },
+                { tag: "800", w: 800, h: 360 }, { tag: "915", w: 915, h: 412 }]
+    }
+
+    function test_theCodesActionsAreOneRowOfTouchTargets(data) {
+        const main = mainAt(data.w, data.h)
+        main.testMobile = true
+        main.font.pixelSize = 16
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
+        const page = find(main.contentItem, "diagnosticsPage")
+        main.gotoPage(stackIndex(page))
+        tryVerify(() => find(page, "clearCodes").enabled, 5000, "the report is read")
+        verify(waitForPolish(main), "laid out")
+        const names = ["readAgain", "saveReport", "copyTriage", "clearCodes"]
+        const rows = {}
+        for (const n of names) {
+            const b = find(page, n)
+            verify(b.visible, n + " shows")
+            verify(b.height * Theme.zoom >= 47.5, n + " is " + b.height + " dp tall")
+            const at = b.mapToItem(main.contentItem, 0, 0)
+            verify(at.x >= 0 && at.x + b.width <= main.contentItem.width + 0.5, n + " is on screen: " + at.x)
+            rows[n] = Math.round(at.y)
+        }
+        const narrow = data.w < 560
+        compare(rows.readAgain, rows.saveReport, "Read and Report share a row")
+        compare(rows.readAgain, rows.copyTriage, "so does Copy triage")
+        if (narrow) {
+            verify(rows.clearCodes > rows.readAgain, "Clear codes is on the status row, apart from Read")
+            verify(!find(page, "diagnosticsHeader").visible, "the tab already says Codes")
+        } else {
+            compare(rows.clearCodes, rows.readAgain, "one row on a wide page")
+        }
+    }
+
     function test_theTwoCursorsFitAPhone_data() {
         return [{ tag: "320", w: 320 }]
     }

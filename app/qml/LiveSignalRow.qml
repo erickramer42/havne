@@ -8,6 +8,7 @@ Rectangle {
     required property int index
     required property int row
     required property string name
+    required property string signalLabel
     required property string unit
     required property double value
     required property int decimals
@@ -29,7 +30,7 @@ Rectangle {
     height: host.rowHeight
     color: signalDelegate.index % 2 === 0 ? Theme.surface : Theme.bg
     Accessible.role: Accessible.ListItem
-    Accessible.name: signalDelegate.name + (signalDelegate.tag !== "" ? ", " + signalDelegate.tag : "")
+    Accessible.name: signalDelegate.signalLabel + (signalDelegate.tag !== "" ? ", " + signalDelegate.tag : "")
                      + ": " + valueLabel.text
                      + (alertLevel === 2 ? qsTr(", danger alert")
                         : alertLevel === 1 ? qsTr(", warning alert") : "")
@@ -46,8 +47,8 @@ Rectangle {
             checked: signalDelegate.subscribed
             onToggled: Bridge.signalModel.toggleSubscribed(signalDelegate.row)
             Accessible.name: signalDelegate.isText
-                             ? qsTr("Ask %1").arg(signalDelegate.name)
-                             : qsTr("Plot %1").arg(signalDelegate.name)
+                             ? qsTr("Ask %1").arg(signalDelegate.signalLabel)
+                             : qsTr("Plot %1").arg(signalDelegate.signalLabel)
         }
         Rectangle {
             id: swatch
@@ -69,7 +70,7 @@ Rectangle {
             id: nameLabel
             objectName: "nameLabel"
             Accessible.ignored: true
-            text: signalDelegate.name
+            text: signalDelegate.signalLabel
             color: Theme.text
             Layout.fillWidth: true
             Layout.minimumWidth: Math.min(implicitWidth,
@@ -154,6 +155,15 @@ Rectangle {
             opacity: signalDelegate.hasValue
                      && signalDelegate.ageMs > signalDelegate.host.staleMs
                          ? 0.45 : 1.0
+            TapHandler {
+                objectName: "unitFlipTap"
+                acceptedButtons: Qt.RightButton
+                onTapped: Bridge.signalModel.toggleUnitFlip(signalDelegate.row)
+            }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onLongPressed: Bridge.signalModel.toggleUnitFlip(signalDelegate.row)
+            }
         }
     }
 }

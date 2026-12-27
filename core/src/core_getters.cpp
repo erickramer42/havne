@@ -4,7 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "clear_busy.h"
-#include "isotp.h"
+#include "module_pair.h"
 #include "part_written.h"
 #include "session.h"
 #include "conversation_bind.h"
@@ -182,6 +182,11 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
                 std::memcpy(text, label, sizeof text);
                 break;
             }
+        }
+        const auto replayed = session->replay_labels.find(id);
+        if (replayed != session->replay_labels.end() &&
+            !replayed->second.empty() && std::strcmp(text, def->name) == 0) {
+            std::snprintf(text, sizeof text, "%s", replayed->second.c_str());
         }
     }
     const uint32_t n = static_cast<uint32_t>(std::strlen(text));
@@ -458,6 +463,11 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
                 return ecuio_refuse_part_written_held(session,
                                                       targets[k].channel);
             }
+            if (const ecuio_status_t one =
+                    ecuio_refuse_unpaired(session, targets[k].channel);
+                one != ECUIO_OK) {
+                return one;
+            }
         }
         for (uint32_t k = 0; k < count; ++k) {
             const ecuio_channel_diagnostics_t& d =
@@ -501,11 +511,10 @@ ecuio_status_t module_clear_gate(const ecuio_session_t* session,
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
         named |= 1u << t.channel;
-        if (isotp_functional_id(session->module_tx[t.channel])) {
-            ecuio_detail_set("a module's own clear goes to its physical ID: "
-                             "channel %u is functional",
-                             static_cast<unsigned>(t.channel));
-            return ECUIO_ERR_INVALID_ARGUMENT;
+        if (const ecuio_status_t one =
+                ecuio_refuse_unpaired(session, t.channel);
+            one != ECUIO_OK) {
+            return one;
         }
     }
     for (uint32_t k = 0; k < count; ++k) {

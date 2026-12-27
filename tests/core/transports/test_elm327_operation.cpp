@@ -285,6 +285,20 @@ TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
     EXPECT_GT(v.volts_mv, 0u);
 }
 
+TEST_F(Elm327OperationTest, AResetAnsweringTheBatteryReadGetsItsSetupAgain)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.reset_on = "STVR"; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        EXPECT_EQ(a.k.reset_on, nullptr) << "the battery read was asked";
+        EXPECT_GE(a.resets, 2u) << "the setup ran again after the reset";
+    });
+}
+
 TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
 {
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
@@ -443,6 +457,29 @@ TEST_F(Elm327OperationTest, AModulePastTheLongestWaitIsHeardWithoutAskingAgain)
     fake_elm327::with([](fake_elm327::adapter& a) {
         EXPECT_EQ(a.lates_heard, 3u) << "each slow answer heard late";
         EXPECT_EQ(a.reads, kLowBytes / 0x80) << "no block asked again";
+    });
+}
+
+TEST_F(Elm327OperationTest, AnAnswerCutAtAListensPromptIsNeverJoinedToLaterFrames)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        a.k.read_delay_ms = 1100;
+        a.k.read_answers_past_st = true;
+        a.k.late_waits_for_window = true;
+        a.k.read_slow_reads = 1;
+        a.k.late_cut_lines = 2;
+    });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
+              session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        EXPECT_EQ(a.k.late_cut_lines, 0u) << "the late answer was cut";
+        EXPECT_GT(a.reads, kLowBytes / 0x80)
+            << "the cut block was joined, not asked again";
     });
 }
 

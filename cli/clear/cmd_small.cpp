@@ -13,6 +13,7 @@
 #include "vin_line.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "session_lines.h"
 #include "common.h"
@@ -43,8 +44,7 @@ void say_no_engine_speed(ecuio_session_t* session, bool uds)
     for (uint32_t c = 0; ecuio_session_get_module(session, c, &m) == ECUIO_OK;
          ++c) {
         wide = wide || m.rx_id > 0x7FFu;
-        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
-        if (engine == 0 && !functional &&
+        if (engine == 0 && cli::one_module_ids(m.rx_id, m.tx_id) &&
             (m.rx_id == ECUIO_OBD2_ECU_ARB_ID ||
              m.rx_id == ECUIO_OBD2_ECU_ARB_ID_29BIT)) {
             engine = m.rx_id;
@@ -195,9 +195,8 @@ int run_module_clear_command(const ModuleClearArgs& args)
         if (ecuio_session_get_module(session, c, &m) != ECUIO_OK) {
             continue;
         }
-        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
         const bool named = args.ecus.empty()
-                               ? !functional
+                               ? cli::one_module_ids(m.rx_id, m.tx_id)
                                : std::find(args.ecus.begin(), args.ecus.end(),
                                            m.rx_id) != args.ecus.end();
         if (named) {
@@ -374,9 +373,7 @@ int check_clear_args(const char* uri, bool uds, bool own, bool yes,
                      bool running, bool moving)
 {
     if (uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: clear needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("clear needs a URI");
     }
     if (own && !uds) {
         std::fprintf(stderr, "havne-cli: --ecu and --group name a module's "
@@ -425,9 +422,7 @@ int cmd_clear(int argc, char** argv)
         } else if (a == "--moving") {
             moving = true;
         } else if (a.rfind("--", 0) == 0 || uri != nullptr) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             uri = argv[i];
         }

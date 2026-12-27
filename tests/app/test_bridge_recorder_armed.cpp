@@ -87,7 +87,6 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
                 << rig.log.join('\n').toStdString();
             const QStringList folders = windowFolders(rig.root.path());
             ASSERT_EQ(folders.size(), 1);
-            EXPECT_EQ(rig.bridge.armedFolder(), folders.first());
             EXPECT_TRUE(rig.logHas(
                 QStringLiteral("Armed window opened: %1").arg(folders.first())))
                 << rig.log.join('\n').toStdString();

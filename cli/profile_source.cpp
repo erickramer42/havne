@@ -323,16 +323,23 @@ bool attach_conditions(Output& out, ecuio_session_t* session,
         ecuio_condition_set_free(set);
         return false;
     }
+    shown->check_bound = false;
     for (uint32_t i = 0; i < count; ++i) {
         ecuio_condition_set_get(set, i, &shown->infos[i]);
         shown->keys[i] = shown->infos[i].key;
+        const bool bound =
+            (shown->states[i].flags & ECUIO_CONDITION_UNAVAILABLE) == 0;
         for (uint32_t k = 0; k < shown->infos[i].term_count && k < 8; ++k) {
             ecuio_condition_term_t t{};
-            if (ecuio_condition_set_get_term(set, i, k, &t) == ECUIO_OK &&
-                t.kind == ECUIO_TERM_LINK) {
+            if (ecuio_condition_set_get_term(set, i, k, &t) != ECUIO_OK) {
+                continue;
+            }
+            if (t.kind == ECUIO_TERM_LINK) {
                 shown->link_terms[i] =
                     static_cast<uint8_t>(shown->link_terms[i] | 1u << k);
             }
+            shown->check_bound =
+                shown->check_bound || (bound && t.kind == ECUIO_TERM_CHECK);
         }
     }
     for (uint32_t i = 0; i < count; ++i) {

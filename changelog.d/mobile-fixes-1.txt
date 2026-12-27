@@ -1,0 +1,8 @@
+### Changed
+- Phone: the drive view's controls sheet no longer brings back the tab bar (Exit drive is in the sheet), and "Tap for the controls" shows in the status line instead of over the gauges.
+- Phone: on a narrow top bar, Disconnect moves into a three-dot menu beside Start log and Arm, which leaves the link status its address.
+- Phone: Codes puts Read, Report and Copy triage on one row of 48 dp buttons, with Clear codes on the status line, and drops the repeated title.
+- Settings: the category list beside the page (a wide phone in landscape or a short window) scrolls, and scrolls the opened category into view.
+
+### Fixed
+- Phone: the drive view's gauge grid fits the screen in portrait and landscape instead of scrolling, so the bottom row and its MIN/MAX lines are no longer cut off.

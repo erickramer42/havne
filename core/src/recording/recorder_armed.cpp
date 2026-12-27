@@ -157,6 +157,15 @@ void ecuio_recorder::follow(const record_head& rh, const uint8_t* body,
         win_link_episodes = lb.episodes;
         return;
     }
+    if (rh.type == kRecordLabels && size >= sizeof(labels_body)) {
+        labels_body lb;
+        std::memcpy(&lb, body, sizeof lb);
+        if (lb.channel < channels && lb.channel < ECUIO_MAX_CHANNELS) {
+            tail_label_layout[lb.channel] = lb.layout;
+            tail_label_mask[lb.channel] = lb.mask;
+        }
+        return;
+    }
     each_event(rh.type, body, size, [this](const event_body& e) {
         if (e.condition < tail_cond.size()) {
             tail_state& s = tail_cond[e.condition];
@@ -190,6 +199,9 @@ void ecuio_recorder::write_record(const record_head& rh, const uint8_t* body,
         break;
     case kRecordConditions:
         take_conditions(body, size);
+        break;
+    case kRecordLabels:
+        take_labels(body, size);
         break;
     default:
         break;
@@ -285,6 +297,7 @@ void ecuio_recorder::open_window(window& w, uint64_t at, uint64_t host_us)
     win_dropped = 0;
     win_last_host = host_us;
     event_out += window_header(w);
+    open_labels(host_us);
     begin_rows();
     /* Each condition standing ON at the window's start */
     const uint64_t t_us = first_frame_t_us(at);

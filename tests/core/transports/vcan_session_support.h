@@ -3,20 +3,23 @@
 #define ECUIO_TESTS_VCAN_SESSION_SUPPORT_H
 
 #include "ecuio/core.h"
+#include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <initializer_list>
+#include <cstdio>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vcan_bus {
-inline bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
+inline bool put(int fd, uint32_t id, const std::vector<uint8_t>& data)
 {
     can_frame f{};
     f.can_id = id;
@@ -56,6 +59,78 @@ protected:
     std::string detail_;
 };
 
+inline int32_t state_of(const SocketSession& s, uint32_t* episodes = nullptr)
+{
+    int32_t last = -1;
+    uint32_t count = 0;
+    EXPECT_EQ(ecuio_session_get_error_state(s.get(), &last, &count), ECUIO_OK);
+    if (episodes != nullptr) {
+        *episodes = count;
+    }
+    return last;
+}
+
+class Unproven
+{
+public:
+    explicit Unproven(int64_t quiet_us)
+    {
+        ecuio_socketcan_set_vcan_unproven(quiet_us);
+    }
+    ~Unproven() { ecuio_socketcan_set_vcan_unproven(0); }
+    Unproven(const Unproven&) = delete;
+    Unproven& operator=(const Unproven&) = delete;
+};
+
+inline ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did,
+                                  const char* name,
+                                  uint8_t kind = ECUIO_VALUE_UINT,
+                                  uint8_t bits = 8, double scale = 1.0,
+                                  double offset = 0.0)
+{
+    ecuio_signal_def_t d{};
+    d.id = id;
+    d.message_id = rx;
+    d.mux_length = 3;
+    d.mux_key = 0x620000u | did;
+    d.kind = kind;
+    d.byte_order =
+        kind == ECUIO_VALUE_TEXT ? ECUIO_BYTE_ORDER_LE : ECUIO_BYTE_ORDER_BE;
+    d.start_byte = 3;
+    d.bit_length = kind == ECUIO_VALUE_TEXT ? 0 : bits;
+    d.scale = scale;
+    d.offset = offset;
+    std::snprintf(d.name, sizeof d.name, "%s", name);
+    return d;
+}
+
+struct DidProfile {
+    std::string name;
+    std::vector<ecuio_signal_def_t> defs;
+    std::vector<ecuio_channel_decl_t> channels;
+    ecuio_signal_set_t set{};
+
+    DidProfile(const char* n, std::vector<ecuio_signal_def_t> d,
+               std::vector<ecuio_channel_decl_t> c)
+        : name(n), defs(std::move(d)), channels(std::move(c))
+    {
+        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        set.count = static_cast<uint32_t>(defs.size());
+        set.defs = defs.data();
+        set.channel_count = static_cast<uint32_t>(channels.size());
+        set.channels = channels.data();
+        ecuio_validation_t why{};
+        EXPECT_EQ(ecuio_profile_register(name.c_str(), &set, &why), ECUIO_OK)
+            << why.code << " at " << why.index;
+    }
+    ~DidProfile()
+    {
+        EXPECT_EQ(ecuio_profile_unregister(name.c_str()), ECUIO_OK);
+    }
+    DidProfile(const DidProfile&) = delete;
+    DidProfile& operator=(const DidProfile&) = delete;
+};
+
 struct Values {
     std::mutex mutex;
     std::map<uint16_t, double> number;
@@ -78,11 +153,7 @@ struct Values {
         ASSERT_EQ(ecuio_register_values_callback(s, &Values::on_values, this),
                   ECUIO_OK);
     }
-    bool has(uint16_t id)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        return number.count(id) != 0 || text.count(id) != 0;
-    }
+    bool has(uint16_t id) { return has_all({id}); }
     bool has_all(const std::vector<uint16_t>& ids)
     {
         std::lock_guard<std::mutex> lock(mutex);

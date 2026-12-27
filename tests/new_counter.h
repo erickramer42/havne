@@ -9,6 +9,7 @@
 namespace new_counter {
 inline thread_local unsigned long t_news = 0;
 inline thread_local unsigned long t_fail_at = 0;
+inline thread_local std::size_t t_fail_size = 0;
 
 inline unsigned long on_this_thread()
 {
@@ -19,6 +20,13 @@ inline void fail_new(unsigned long n)
 {
     t_fail_at = n == 0 ? 0 : t_news + n;
 }
+
+inline std::size_t fail_new_of(std::size_t at_least)
+{
+    const std::size_t was = t_fail_size;
+    t_fail_size = at_least;
+    return was;
+}
 } // namespace new_counter
 
 namespace new_counter {
@@ -27,6 +35,10 @@ inline void* counted(std::size_t size) noexcept
     ++t_news;
     if (t_fail_at != 0 && t_news == t_fail_at) {
         t_fail_at = 0;
+        return nullptr;
+    }
+    if (t_fail_size != 0 && size >= t_fail_size) {
+        t_fail_size = 0;
         return nullptr;
     }
     return std::malloc(size != 0 ? size : 1);

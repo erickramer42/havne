@@ -12,8 +12,9 @@ usage: havne-cli stream <uri> [--values] [--count N] [--seconds S]
                          [--signals <file> | --plugin <pkg>]
                          [--together <profiles> [--plugin <pkg>]...
                          [--signals <file>]...]
-                         [--conditions <file>] [--pick ranked]
-                         [--allow-sleep] [--consent-store <path>]
+                         [--conditions <file>] [--anomalies]
+                         [--pick ranked] [--allow-sleep]
+                         [--consent-store <path>]
                          [--consent <fingerprint>]
                          [--unlock <ecu>:<level> [--security-store <path>]
                          [--vehicle <label>]]
@@ -44,6 +45,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          A replay:// with neither reads with its recording's own
          signals.json when its hash still matches and the URI
          selects the recorded profile or none.
+         --values also writes a label line (id, key, label, t_us)
+         when the session settles a signal's label (an O2 sensor's
+         "O2 B1S1 Voltage", from the car's own answer) or changes
+         it, t_us the newest frame's; a signal's name in the signals
+         line stays its identity. A replay:// shows the label its
+         recording's named line gave from that line's time on, the
+         label line coming with the first poll after it.
          --conditions attaches a condition file: a conditions
          line says which of its conditions the session can judge,
          and a condition line follows each change, at its own time;
@@ -54,6 +62,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          --conditions judges by its recording's own conditions.json
          when its hash still matches (the line's source says
          recording).
+         --anomalies runs the frames check on the session's frames:
+         an anomalies line gives its thresholds (a --conditions
+         set's checks when a condition it can judge has a check
+         term), then an anomaly line each finding, on the
+         session's time, open while a gap, rate drop or overflow
+         is under way and again when it settles; the end line's
+         anomalies_dropped counts those with no line.
          --plugin loads a plugin (a folder or a packed file) and
          registers its variants as plugin.<id>.<variant>; the URI's
          profile= names the one to read (a plugin with one variant
@@ -62,10 +77,10 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          in the store (--consent-store names another than the
          app's), and the session line says it. Without one a
          terminal shows the terms and asks, recording your yes;
-         a script gives --consent <fingerprint> (the 64 digits,
-         or 8 or more of its first) or runs plugins consent
-         first. log, dump, flash, restore and recover take it
-         the same way.
+         a script runs plugins consent first, and may name the
+         version with --consent <fingerprint> (the 64 digits),
+         which records nothing. log, dump, flash, restore and
+         recover take it the same way.
          --together reads profiles as one set, merged in the
          order named: obd2 (its signals) or obd2-modules (its
          modules alone, so the emissions codes are still read),
@@ -334,6 +349,9 @@ flash    writes a plugin's images into a module, every sector:
          place of the images, to any flash plan: it holds the
          plan's ranges end to end, --image is its SHA-256, and the
          module's hardware must be one the plan lists.
+         A format 4 plan takes the file of the one memory map its
+         marks and size fit, and none or several refuse before
+         anything is sent.
          Your own restore (a copy you made, or a file of your own)
          is optional: --own-restore records it, and a flash
          without it records none. --own-restore takes the next
@@ -413,7 +431,8 @@ recover  writes again what a module left part-written needs, as
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
                       [--signals <file>]...]
-       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> [--seconds S]
+       havne-cli sim <uri> --elm327 pty|tcp:[<address>:]<port>
+                      [--seconds S]
                       [--log <file>]
                       [--signals <file> | --plugin <pkg>]
                       [--together <profiles> [--plugin <pkg>]...
@@ -442,8 +461,11 @@ sim      (Linux) answers OBD-II requests on a virtual CAN interface
          127.0.0.1 unless an address is named (one the LAN can
          reach is your choice), port 0 for one the system picks.
          elm327://127.0.0.1:<port> connects Havne to it; so do
-         python-OBD and other ELM327 apps. Ends at Ctrl+C or
-         after S seconds.
+         python-OBD and other ELM327 apps. --elm327 pty (Linux
+         and macOS) serves a pseudo-terminal instead, for a tool
+         that takes only a serial port: the elm327 line's
+         "listen" is the slave's path (/dev/pts/3), which is the
+         tool's port. Ends at Ctrl+C or after S seconds.
          --log <file> writes every request and reply to a file as
          JSON lines (the file is emptied first), each with its
          microseconds since the sim began, CAN ID and bytes, and
@@ -547,7 +569,8 @@ frames   writes a recording's frames from --from to --to seconds
 ## export
 
 ```text
-       havne-cli export <recording> <out> --format folder|csv|pcapng
+       havne-cli export <recording> <out>
+                      --format folder|csv|pcapng|asc
                       [--from S] [--to S] [--raw]
                       [--layout wide|long] [--rows sweep|<ms>]
                       [--units metric|imperial] [--signal <name>]...
@@ -560,16 +583,16 @@ frames   writes a recording's frames from --from to --to seconds
 export   writes a recording from --from to --to seconds to <out>
          for another tool: pcapng, its frames for Wireshark, a
          message an adapter delivered whole as the frames its ECU
-         sent, each marked made up; csv, its values one row a
+         sent, each marked made up; asc, the same frames as Vector's
+         ASCII trace, classic CAN only; csv, its values one row a
          sample (time_s,signal,unit,value) after a comment line;
          folder, a copy of the recording to send (name <out> by
          its time, such as 20261106-142233: the source's name can
          hold the vehicle's label), the caller's notes left out,
          markers' labels kept as typed but for VIN-shaped
          tokens, masked (masks.txt counts them). Scrubbed unless
-         --raw:
-         identification replies and text signals left out, then
-         each file checked for the car's identity; a check that
+         --raw: identification replies and text signals left out,
+         then each file checked for the car's identity; a check that
          finds any writes nothing. --estimate writes no file: the
          wide CSV's rows and bytes, exact, at --rows' interval, or
          for one row per sweep, every 100 ms and every 250 ms. An

@@ -216,6 +216,8 @@ void ecuio_elm327_get_timeouts_ms(uint32_t* prompt_ms,
  * never decreases). The public clock's own count is untouched. */
 void ecuio_elm327_test_add_slept(uint64_t us);
 
+void ecuio_session_test_add_slept(ecuio_session_t* session, uint64_t us);
+
 /* TEST-ONLY: how often a session that asks only its picks, with nothing
  * picked and its link down, asks one request to see whether an ECU
  * answers (ms; request_setup.h's ecuio_unpicked_pass); 0 restores 5 s.

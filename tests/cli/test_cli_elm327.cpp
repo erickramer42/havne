@@ -140,8 +140,12 @@ TEST(CliElm327Test, AddressesAndLines)
     EXPECT_EQ(a.port, 65535);
     ASSERT_TRUE(cli::parse_elm327_address("tcp:0.0.0.0:23", &a));
     EXPECT_EQ(a.ip, 0u);
+    ASSERT_TRUE(cli::parse_elm327_address("pty", &a));
+    EXPECT_TRUE(a.pty);
+    ASSERT_TRUE(cli::parse_elm327_address("tcp:1", &a));
+    EXPECT_FALSE(a.pty);
     for (const char* bad :
-         {"35000", "udp:35000", "tcp:", "tcp:65536", "tcp:035000", "tcp:-1",
+         {"pty:1", "PTY", "35000", "udp:35000", "tcp:", "tcp:65536", "tcp:035000", "tcp:-1",
           "tcp:1.2.3:5", "tcp:1.2.3.4.5:5", "tcp:256.0.0.1:5", "tcp:01.2.3.4:5",
           "tcp:localhost:5", "tcp:1.2.3.4:", "tcp::5", "tcp:1..3.4:5",
           "tcp:[::1]:5"}) {

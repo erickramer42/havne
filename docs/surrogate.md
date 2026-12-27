@@ -1,10 +1,10 @@
 # The J2534 surrogate
 
 The surrogate is the out-of-process host that loads a vendor J2534 DLL
-and relays the session's calls over a pipe ([ADR-0025](adr/j2534.md);
+and relays the session's calls over a pipe ([ADR-0025](adr/j2534-backend.md);
 [ADR-0008](adr/j2534.md) and [ADR-0014](adr/j2534.md) for the design
 and its single-threaded shape). This is its operational detail on
-Windows ([ADR-0070](adr/j2534.md) for the Linux child); [j2534.md](j2534.md) covers the rest.
+Windows ([ADR-0070](adr/j2534-backend.md) for the Linux child); [j2534.md](j2534.md) covers the rest.
 
 **Spawn.** The client opens the session log, finds the exe, and creates
 the pipe and the job object. It launches the surrogate (`<exe> <dll> <pipe>`) suspended, inside a `KILL_ON_JOB_CLOSE` job.
@@ -95,13 +95,13 @@ the child's stdout/stderr and the client's own lines.
 **Late replies.** When a transaction times out, the client remembers
 its request ID and, before the next request, reads and discards that
 late reply so the next isn't paired with it. A late `OP_READ` reply's
-frames are dropped with it (`drain_pending: dropped N frame(s)`); that
-takes a read the child answers more than 500 ms past its own timeout.
+frames are dropped with it (`drain_pending: dropped N frame(s)`) and the next frame carries `BUFFER_OVERFLOW`;
+that takes a read the child answers more than 500 ms past its own timeout. A segmented write's deadline adds the vendor's timeout and 2 ms a consecutive frame (`write_deadline_ms`).
 
 **Unresponsive children.** If the late reply doesn't arrive within the next
 request's timeout either, the child is wedged, not slow: the client logs `child
 unresponsive` and every later transaction fails at once, since otherwise a
-teardown would pay a full 3 s per filter. Close then kills the child through
+teardown would pay a full 3 s per filter; a failed pipe does the same. Close then kills the child through
 the job object without waiting for a polite exit. A disconnect from a wedged
 child costs about 6 s at worst.
 

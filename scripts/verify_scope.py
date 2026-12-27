@@ -30,6 +30,7 @@
 # name's own regex, which verify.sh uses to refuse a name matching nothing.
 
 import importlib.util
+import itertools
 import os
 import re
 import sys
@@ -117,7 +118,7 @@ AREA_TABLE = [
     (r"core/src/socketcan_", area(["can"], "none")),
     (r"core/src/(recording|recorder|export|import|csv|candump|pcapng|frames|frame_rows|scrub|health"
      r"|folder_files|dtc_titles)", area(["files", "bridge", "cli"], "all")),
-    (r"core/src/(signal|computed|condition|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all")),
+    (r"core/src/(signal|computed|condition|live_check|frame_check|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all")),
     (r"core/src/(wasm_|guest_abi)", area(["sandbox", "signals", "bridge"], "none")),
     (r"core/src/(request_|obd2|uds_|pid_support|refused_signals|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
      r"|security_|tier2|profile_|diagnostics|vin|health|host_clock|queue|pull_queue|precise_wait)",
@@ -854,7 +855,16 @@ def selftest():
     regex = own("docs/a.md", "scripts/docs_only.py")[1]
     check("docs beside a script run the docs lint and its self-test", (bool(re.search(regex, "DocsOnlyTest.Lint")),
           bool(re.search(regex, "DocsOnlyTest.SelfTest"))), (True, True))
-    check("a script alone skips the docs lint", bool(re.search(own("scripts/docs_only.py")[1], "DocsOnlyTest.Lint")), False)
+    kinds_own = {"docs/a.md": ["DocsOnlyTest.Lint"], "README.md": ["DocsOnlyTest.Lint"],
+                 "scripts/docs_only.py": ["DocsOnlyTest.SelfTest"],
+                 "scripts/api_check.py": ["ApiCheckTest.SelfTest"],
+                 ".github/workflows/ci.yml": ["DocsOnlyTest.SelfTest", "VerifyScopeTest.SelfTest"]}
+    for a, b in itertools.combinations(kinds_own, 2):
+        mixed = own(a, b)
+        check(f"{a} with {b} is scripts", mixed[0], SCRIPTS)
+        for n in kinds_own[a] + kinds_own[b]:
+            check(f"{a} with {b} runs {n}", bool(re.search(mixed[1], n)), True)
+    check("a script alone skips the docs lint",bool(re.search(own("scripts/docs_only.py")[1], "DocsOnlyTest.Lint")), False)
     check("two scripts run both self-tests", all(re.search(own("scripts/api_check.py", "scripts/abi_report.py")[1], n)
           for n in ["ApiCheckTest.SelfTest", "AbiReportTest.SelfTest"]), True)
     kind, regex, cross = own(".github/workflows/ci.yml", ".github/workflows/release.yaml")

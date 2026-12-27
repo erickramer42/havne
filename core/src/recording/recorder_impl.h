@@ -409,6 +409,8 @@ struct ecuio_recorder {
         uint32_t term = 0;
     };
     std::vector<tail_state> tail_cond;
+    uint8_t tail_label_layout[ECUIO_MAX_CHANNELS] = {};
+    uint8_t tail_label_mask[ECUIO_MAX_CHANNELS] = {};
     /* The newest record a full ring let go before its time */
     uint64_t early_upto_us = 0;
     bool early_any = false;
@@ -456,6 +458,7 @@ struct ecuio_recorder {
     void take_modules(const uint8_t* body, size_t size);
     void take_sessions(const uint8_t* body, size_t size);
     void take_labels(const uint8_t* body, size_t size);
+    void open_labels(uint64_t host_us);
     void take_operation(const uint8_t* body, size_t size);
     void take_carried();
 

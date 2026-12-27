@@ -144,6 +144,8 @@ QVariantMap stateMap(const ecuio_operation_state_t& s, uint32_t warned)
                            static_cast<int>(strnlen(s.words, sizeof s.words)))},
         {QStringLiteral("whole"),
          QString::fromStdString(cli::write_whole_words(s.end, s.checks))},
+        {QStringLiteral("sectorsWhole"),
+         s.sectors > 0 && s.sectors_done >= s.sectors},
     };
 }
 
@@ -520,6 +522,9 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
     m_cancelAsked = false;
     m_startStop->store(false);
     m_since.start();
+    m_last = ecuio_operation_state_t{};
+    m_state.clear();
+    m_warned = 0;
     emit stateChanged();
     launch(ask, m_sessions);
     return answer(true, QStringLiteral("Starting"));
@@ -654,7 +659,7 @@ void OperationFlow::poll()
     }
     // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison)
     readHeld();
-    if (std::memcmp(&s, &m_last, sizeof s) != 0) {
+    if (!m_starting && std::memcmp(&s, &m_last, sizeof s) != 0) {
         m_last = s;
         m_warned |= shownChecks(s.checks);
         m_state = stateMap(s, m_warned);

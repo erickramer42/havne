@@ -14,15 +14,6 @@ namespace ecuio_elm327 {
 
 namespace {
 
-/* BUFFER FULL: the adapter dropped lines it couldn't send in time. The
- * next frame dispatched says so (ADR-0026 "passive
- * listening"); the link's state is unchanged. */
-void note_overflow(transport* t)
-{
-    t->overflow_pending = true;
-    elm327_log_write(t->log, "BUFFER FULL: frames were lost");
-}
-
 /* Stops the monitor with one space and reads to the prompt within
  * timeout_ms, its lines still taken. A space because both chips ignore
  * one at the prompt: a stop that crosses a monitor already ended can't

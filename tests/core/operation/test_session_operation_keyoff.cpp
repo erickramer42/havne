@@ -240,6 +240,36 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
     }
 }
 
+TEST(SessionOperationTest, AnUnsentClosingRoutineStopsTheClearsPastThePolls)
+{
+    Bench b;
+    key_off_after(b, -1);
+    b.unsent = [](const Bytes& q) { return q == kRoutine; };
+    uint32_t polls = 0;
+    b.script = [&b, &polls](const Bytes& q, size_t, Answer*) {
+        return q == kWake &&
+               b.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF &&
+               polls++ > 0;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_NE(v.end, ECUIO_OPERATION_END_NONE) << v.words;
+    ASSERT_GE(polls, 2u) << "polls settled after the routine";
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+    for (const auto& f : b.functional) {
+        EXPECT_NE(f.second, kObdClear);
+    }
+    for (const Beside& m : b.beside) {
+        EXPECT_EQ(last_of(m.heard, kClearAll), m.heard.size());
+        EXPECT_EQ(last_of(m.heard, kObdClear), m.heard.size());
+    }
+    const std::vector<std::string> lines = closing_lines(b.s);
+    EXPECT_TRUE(has_line(lines, "run closing  7E8  31 01 02 00  unsent"));
+    EXPECT_TRUE(has_line(lines, "run closing  7E8  14 FF FF FF  skipped: a "
+                                "closing request wasn't sent"));
+}
+
 void until_burst_sent(Bench& b)
 {
     for (int i = 0; i < 20000 && !b.s->operation->burst_sent; ++i) {

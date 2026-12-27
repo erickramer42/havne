@@ -11,6 +11,7 @@ hardware. The decisions behind it are [ADR-0046](adr/simulator.md).
 |---|---|---|
 | `havne-cli sim <uri> --on vcan0` | A virtual CAN interface, as 0x7E8 to requests on 0x7DF and 0x7E0 | Linux |
 | `havne-cli sim <uri> --elm327 tcp:35000` | A TCP port, as an ELM327 adapter ([elm327.md](elm327.md)) | All |
+| `havne-cli sim <uri> --elm327 pty` | A pseudo-terminal, as an ELM327 adapter on a serial port: the `elm327` line's `listen` is its path | Linux, macOS |
 
 On a bus it answers only on a `vcan` interface, never on a car's bus; `--desk-bus` allows a real controller on a
 desk with no car. Once another node sends on one of its reply IDs it goes silent for good and ends `yielded`,
@@ -205,4 +206,4 @@ on any platform.
   frames share the bus, each 111 bits; `havne-cli sim --elm327` refuses
   it. With none of these keys a reply starts at once and a busy module
   ignores another request.
-- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/requests.md)); no address reaches it yet.
+- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/clients.md)); no address reaches it yet.

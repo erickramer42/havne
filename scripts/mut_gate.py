@@ -300,6 +300,13 @@ def selftest():
         assert judged(plan, {}) == 1, "a plan none of whose lines was judged fails"
         assert judged(plan, {"f:1": res["f:1"]}) == 0, "a line past the caps alone warns"
         assert judged([], None) == 0, "an empty plan passes"
+        os.remove(pf)
+        try:
+            judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=d))
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("a missing plan fails")
         (Path(d) / "f").write_text("a\n    if (i <= n)\n    if (i <= m)\n")
         one = [{"file": "f", "line": 2, "cands": ["T"], "remaining": []}]
         sv = {"f:2": {"mutant": "if (i < n)", "cand_kills": []}}

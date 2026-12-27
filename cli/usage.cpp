@@ -50,6 +50,13 @@ void usage_stream(FILE* to)
         "         A replay:// with neither reads with its recording's own\n"
         "         signals.json when its hash still matches and the URI\n"
         "         selects the recorded profile or none.\n"
+        "         --values also writes a label line (id, key, label, t_us)\n"
+        "         when the session settles a signal's label (an O2 sensor's\n"
+        "         \"O2 B1S1 Voltage\", from the car's own answer) or changes\n"
+        "         it, t_us the newest frame's; a signal's name in the signals\n"
+        "         line stays its identity. A replay:// shows the label its\n"
+        "         recording's named line gave from that line's time on, the\n"
+        "         label line coming with the first poll after it.\n"
         "         --conditions attaches a condition file: a conditions\n"
         "         line says which of its conditions the session can judge,\n"
         "         and a condition line follows each change, at its own time;\n"
@@ -59,7 +66,14 @@ void usage_stream(FILE* to)
         "         received, or arrives after all. A replay:// with no\n"
         "         --conditions judges by its recording's own conditions.json\n"
         "         when its hash still matches (the line's source says\n"
-        "         recording).\n");
+        "         recording).\n"
+        "         --anomalies runs the frames check on the session's frames:\n"
+        "         an anomalies line gives its thresholds (a --conditions\n"
+        "         set's checks when a condition it can judge has a check\n"
+        "         term), then an anomaly line each finding, on the\n"
+        "         session's time, open while a gap, rate drop or overflow\n"
+        "         is under way and again when it settles; the end line's\n"
+        "         anomalies_dropped counts those with no line.\n");
     usage_stream_plugins(to);
 }
 
@@ -75,10 +89,10 @@ void usage_stream_plugins(FILE* to)
         "         in the store (--consent-store names another than the\n"
         "         app's), and the session line says it. Without one a\n"
         "         terminal shows the terms and asks, recording your yes;\n"
-        "         a script gives --consent <fingerprint> (the 64 digits,\n"
-        "         or 8 or more of its first) or runs plugins consent\n"
-        "         first. log, dump, flash, restore and recover take it\n"
-        "         the same way.\n"
+        "         a script runs plugins consent first, and may name the\n"
+        "         version with --consent <fingerprint> (the 64 digits),\n"
+        "         which records nothing. log, dump, flash, restore and\n"
+        "         recover take it the same way.\n"
         "         --together reads profiles as one set, merged in the\n"
         "         order named: obd2 (its signals) or obd2-modules (its\n"
         "         modules alone, so the emissions codes are still read),\n"
@@ -150,8 +164,9 @@ void usage_stream_log_synopsis(FILE* to)
         "                         [--signals <file> | --plugin <pkg>]\n"
         "                         [--together <profiles> [--plugin <pkg>]...\n"
         "                         [--signals <file>]...]\n"
-        "                         [--conditions <file>] [--pick ranked]\n"
-        "                         [--allow-sleep] [--consent-store <path>]\n"
+        "                         [--conditions <file>] [--anomalies]\n"
+        "                         [--pick ranked] [--allow-sleep]\n"
+        "                         [--consent-store <path>]\n"
         "                         [--consent <fingerprint>]\n"
         "                         [--unlock <ecu>:<level> [--security-store "
         "<path>]\n"
@@ -292,15 +307,15 @@ void usage_sim_synopsis(FILE* to)
             "                      [--signals <file> | --plugin <pkg>]\n"
             "                      [--together <profiles> [--plugin <pkg>]...\n"
             "                      [--signals <file>]...]\n"
-            "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
-            "[--seconds S]\n"
+            "       havne-cli sim <uri> --elm327 pty|tcp:[<address>:]<port>\n"
+            "                      [--seconds S]\n"
             "                      [--log <file>]\n"
             "                      [--signals <file> | --plugin <pkg>]\n"
             "                      [--together <profiles> [--plugin <pkg>]...\n"
             "                      [--signals <file>]...]\n");
 }
 
-void usage_operations(FILE* to)
+void usage_operations_dump(FILE* to)
 {
     std::fprintf(
         to,
@@ -329,7 +344,13 @@ void usage_operations(FILE* to)
         "         its name, one copy line each: the module, the ranges and\n"
         "         the image's SHA-256. Given two or more, a compare line\n"
         "         says whether they hold the same image from the same\n"
-        "         addresses. Exit 3: a copy didn't verify.\n"
+        "         addresses. Exit 3: a copy didn't verify.\n");
+}
+
+void usage_operations_flash(FILE* to)
+{
+    std::fprintf(
+        to,
         "flash    writes a plugin's images into a module, every sector:\n"
         "         --image names each image by its SHA-256 (plugins check\n"
         "         lists them) and is optional for a plan with one image,\n"
@@ -338,6 +359,9 @@ void usage_operations(FILE* to)
         "         place of the images, to any flash plan: it holds the\n"
         "         plan's ranges end to end, --image is its SHA-256, and the\n"
         "         module's hardware must be one the plan lists.\n"
+        "         A format 4 plan takes the file of the one memory map its\n"
+        "         marks and size fit, and none or several refuse before\n"
+        "         anything is sent.\n"
         "         Your own restore (a copy you made, or a file of your own)\n"
         "         is optional: --own-restore records it, and a flash\n"
         "         without it records none. --own-restore takes the next\n"
@@ -348,7 +372,13 @@ void usage_operations(FILE* to)
         "         holding the power: a script adds --battery-support,\n"
         "         or the run warns.\n"
         "         The journal, and the copies restore takes, are in the\n"
-        "         backups folder (the app's, or --folder).\n"
+        "         backups folder (the app's, or --folder).\n");
+}
+
+void usage_operations_recover(FILE* to)
+{
+    std::fprintf(
+        to,
         "restore  writes a copy in the backups folder back, or with --raw a\n"
         "         file of the plan's ranges end to end, as flash --file does;\n"
         "         --image is its\n"
@@ -381,6 +411,13 @@ void usage_operations(FILE* to)
         "         of an unfinished flash holds nothing: once the car's VIN\n"
         "         is in, each live session names its module and the recover\n"
         "         command on standard error.\n");
+}
+
+void usage_operations(FILE* to)
+{
+    usage_operations_dump(to);
+    usage_operations_flash(to);
+    usage_operations_recover(to);
 }
 
 void usage_dids(FILE* to)
@@ -511,7 +548,8 @@ static void usage_recordings_synopsis(FILE* to)
         "       havne-cli info <recording> [--gap S] [--rate-drop X] "
         "[--settle S]\n"
         "       havne-cli frames <recording> [--from S] [--to S]\n"
-        "       havne-cli export <recording> <out> --format folder|csv|pcapng\n"
+        "       havne-cli export <recording> <out>\n"
+        "                      --format folder|csv|pcapng|asc\n"
         "                      [--from S] [--to S] [--raw]\n"
         "                      [--layout wide|long] [--rows sweep|<ms>]\n"
         "                      [--units metric|imperial] [--signal <name>]...\n"
@@ -599,8 +637,11 @@ void usage(FILE* to)
         "         127.0.0.1 unless an address is named (one the LAN can\n"
         "         reach is your choice), port 0 for one the system picks.\n"
         "         elm327://127.0.0.1:<port> connects Havne to it; so do\n"
-        "         python-OBD and other ELM327 apps. Ends at Ctrl+C or\n"
-        "         after S seconds.\n"
+        "         python-OBD and other ELM327 apps. --elm327 pty (Linux\n"
+        "         and macOS) serves a pseudo-terminal instead, for a tool\n"
+        "         that takes only a serial port: the elm327 line's\n"
+        "         \"listen\" is the slave's path (/dev/pts/3), which is the\n"
+        "         tool's port. Ends at Ctrl+C or after S seconds.\n"
         "         --log <file> writes every request and reply to a file as\n"
         "         JSON lines (the file is emptied first), each with its\n"
         "         microseconds since the sim began, CAN ID and bytes, and\n"
@@ -715,16 +756,16 @@ void usage(FILE* to)
         "export   writes a recording from --from to --to seconds to <out>\n"
         "         for another tool: pcapng, its frames for Wireshark, a\n"
         "         message an adapter delivered whole as the frames its ECU\n"
-        "         sent, each marked made up; csv, its values one row a\n"
+        "         sent, each marked made up; asc, the same frames as Vector's\n"
+        "         ASCII trace, classic CAN only; csv, its values one row a\n"
         "         sample (time_s,signal,unit,value) after a comment line;\n"
         "         folder, a copy of the recording to send (name <out> by\n"
         "         its time, such as 20261106-142233: the source's name can\n"
         "         hold the vehicle's label), the caller's notes left out,\n"
         "         markers' labels kept as typed but for VIN-shaped\n"
         "         tokens, masked (masks.txt counts them). Scrubbed unless\n"
-        "         --raw:\n"
-        "         identification replies and text signals left out, then\n"
-        "         each file checked for the car's identity; a check that\n"
+        "         --raw: identification replies and text signals left out,\n"
+        "         then each file checked for the car's identity; a check that\n"
         "         finds any writes nothing. --estimate writes no file: the\n"
         "         wide CSV's rows and bytes, exact, at --rows' interval, or\n"
         "         for one row per sweep, every 100 ms and every 250 ms. An\n"

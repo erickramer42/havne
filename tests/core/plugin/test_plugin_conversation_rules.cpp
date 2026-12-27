@@ -24,8 +24,8 @@ CASE_ROW(module_lacking, the_tiers_and_the_groups_rules_refuse_in_their_words,
          no_fixture)
 {
     expect_refused({
-        {"format 4", [](Made& m) { m.format = "4"; },
-         "\"havne_plugin\" is format 4, and this Havne reads formats 1 to 3"},
+        {"format 5", [](Made& m) { m.format = "5"; },
+         "\"havne_plugin\" is format 5, and this Havne reads formats 1 to 4"},
         {"the tier in format 1", [](Made& m) { m.format = "1"; },
          "tier \"conversation\" is format 2's: its manifest starts with "
          "\"havne_plugin\": 2"},

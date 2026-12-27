@@ -1,5 +1,6 @@
 import json
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -292,6 +293,47 @@ def gateway(cli):
     expect(len(end) == 1 and end[0]["reason"] == "seconds", "end: %r" % end)
 
 
+def pty_port(cli):
+    if os.name == "nt":
+        print("a pty needs Linux or macOS: skipped")
+        return SKIP
+    p = subprocess.Popen(
+        [cli, "sim", "mock://emu?values=canned", "--elm327", "pty",
+         "--seconds", "20"], stdout=subprocess.PIPE, text=True)
+    try:
+        path = None
+        for line in p.stdout:
+            j = json.loads(line)
+            if j["type"] == "elm327":
+                path = j["listen"]
+                break
+        expect(path is not None and path.startswith("/dev/"), "listen %r" % path)
+        fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+
+        def send(cmd):
+            os.write(fd, cmd.encode() + b"\r")
+            buf = b""
+            end = time.monotonic() + 5
+            while not buf.endswith(b">") and time.monotonic() < end:
+                if select.select([fd], [], [], 0.2)[0]:
+                    buf += os.read(fd, 4096)
+            return buf.decode()
+
+        try:
+            out = send("ATZ")
+            expect(out == "ATZ\r\r\rELM327 v1.4b\r\r>", "the banner: %r" % out)
+            expect(send("AT E0") == "AT E0\rOK\r\r>", "echo off")
+            expect(send("ATL0") == "OK\r\r>", "linefeeds off")
+            expect(send("ATSP6") == "OK\r\r>", "protocol")
+            out = send("010C")
+            expect(out == "41 0C 1F 40\r\r>", "the canned 2000 rpm: %r" % out)
+        finally:
+            os.close(fd)
+    finally:
+        p.terminate()
+        p.wait(timeout=30)
+
+
 def python_obd(cli):
     try:
         import obd  # noqa: F401
@@ -485,7 +527,8 @@ def main():
              "modules": modules, "gateway": gateway, "journal-note": journal_note,
              "codes-silent": codes_silent, "codes-many": codes_many, "slow-adapter": slow_adapter,
              "interrupt": interrupt,
-             "clear-keeps": clear_keeps, "python-obd": python_obd, "log": log}
+             "clear-keeps": clear_keeps, "python-obd": python_obd, "log": log,
+             "pty": pty_port}
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)
     modes["car"] = lambda: car(cli, package)

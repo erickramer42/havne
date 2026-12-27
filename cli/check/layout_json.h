@@ -4,6 +4,8 @@
 #ifndef HAVNE_CLI_LAYOUT_JSON_H
 #define HAVNE_CLI_LAYOUT_JSON_H
 
+#include "hex_digit.h"
+
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
@@ -234,17 +236,11 @@ private:
         }
         unsigned r = 0;
         for (size_t k = 0; k < 4; ++k) {
-            const char c = s[at + k];
-            r <<= 4;
-            if (c >= '0' && c <= '9') {
-                r |= static_cast<unsigned>(c - '0');
-            } else if (c >= 'a' && c <= 'f') {
-                r |= static_cast<unsigned>(c - 'a' + 10);
-            } else if (c >= 'A' && c <= 'F') {
-                r |= static_cast<unsigned>(c - 'A' + 10);
-            } else {
+            const int d = hex_value(s[at + k]);
+            if (d < 0) {
                 return false;
             }
+            r = (r << 4) | static_cast<unsigned>(d);
         }
         *v = r;
         return true;

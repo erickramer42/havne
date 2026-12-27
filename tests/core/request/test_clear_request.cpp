@@ -273,6 +273,29 @@ CASE_ROW(speeds_are, no_engine_module_means_no_rpm_for_every_target, fixture)
     EXPECT_EQ(held.set_of(kClear), Chans{1});
 }
 
+CASE_ROW(speeds_are, a_functional_or_unpaired_channel_is_never_cleared_or_asked,
+         fixture)
+{
+    static Clears m;
+    ASSERT_NO_FATAL_FAILURE(m.make(3));
+    m.e.chans[1].functional = true;
+    m.e.chans[2].unpaired = true;
+    EXPECT_FALSE(m.request({1})) << "a functional 04";
+    EXPECT_FALSE(m.request({2})) << "an unpaired 04";
+    m.until(m.now + 3000 * kMs);
+    EXPECT_TRUE(m.senders(kRpm).empty());
+    EXPECT_TRUE(m.senders(kClear).empty());
+
+    static Clears f;
+    ASSERT_NO_FATAL_FAILURE(f.make(2));
+    f.e.chans[0].functional = true;
+    ASSERT_TRUE(f.request({1}));
+    f.until(f.now + 3000 * kMs);
+    EXPECT_TRUE(f.senders(kRpm).empty()) << "a functional 01 0C";
+    EXPECT_TRUE(f.senders(kClear).empty());
+    EXPECT_EQ(f.clear_of(1), ECUIO_CLEAR_NO_ENGINE_SPEED);
+}
+
 CASE_ROW(speeds_are, the_allow_flags_apply_to_the_whole_request, fixture)
 {
     const auto driving = [](uint32_t, const Bytes& q) {
@@ -557,6 +580,8 @@ CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
         {"functional", listed,
          [](Clears& m) { m.e.chans[1].functional = true; }, 0,
          ECUIO_CLEAR_REPORT_CHANGED, false},
+        {"unpaired", listed, [](Clears& m) { m.e.chans[1].unpaired = true; }, 0,
+         ECUIO_CLEAR_REPORT_CHANGED, false},
     };
     for (const Row& row : rows) {
         const auto held = std::make_unique<Clears>();
@@ -623,13 +648,15 @@ CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
     const struct {
         bool engine_row;
         uint32_t rx0, rx1, tx0, engine;
-    } rows[] = {{true, 0x760, 0x7E9, 0x7E0, 0},
+    } rows[] = {{true, 0x760, 0x7E9, 0x740, 0},
+                {true, 0x760, 0x7E9, 0x7E0, kNone},
                 {false, 0x7E8, 0x7E9, 0x7E0, 0},
-                {false, 0x18DAF110, 0x7E9, 0x7E0, 0},
+                {false, 0x18DAF110, 0x7E9, 0x7E0, kNone},
                 {false, 0x760, 0x7E9, 0x7E0, kNone},
                 {false, 0x7E8, 0x7E9, 0x7DF, kNone},
+                {false, 0x7E8, 0x7E9, 0x7E1, kNone},
                 {false, 0x7E8, 0x7E8, 0x7E0, 0},
-                {true, 0x760, 0x7E8, 0x7E0, 0}};
+                {true, 0x760, 0x7E8, 0x740, 0}};
     for (const auto& row : rows) {
         const bool engine = row.engine != kNone;
         const auto held = std::make_unique<Clears>();
@@ -639,7 +666,7 @@ CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
             return q == kRpm ? rpm : Clears::answer(q);
         };
         ASSERT_NO_FATAL_FAILURE(m.make(2, row.engine_row));
-        const uint32_t rx[] = {row.rx0, row.rx1}, tx[] = {row.tx0, 0x7E1};
+        const uint32_t rx[] = {row.rx0, row.rx1}, tx[] = {row.tx0, row.rx1 - 8};
         ecuio_setup_channels(&m.e, rx, tx, 2);
         m.read_codes({1});
         std::vector<uint8_t> got;
@@ -795,12 +822,20 @@ CASE_ROW(modules_own, a_modules_clear_call_refuses_then_clears_the_mock,
     EXPECT_EQ(ecuio_session_read_diagnostics_channel(s, 0), ECUIO_ERR_IN_USE);
     s->part_written.fetch_and(~1u);
     const uint32_t tx = s->module_tx[0];
-    s->module_tx[0] = 0x7DF;
-    EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a module's own clear goes to its physical ID: channel 0 is "
-                 "functional");
+    const ecuio_clear_target_t obd = {0, d.generation, {0, 0}};
+    for (const uint32_t other : {0x7DFu, 0x18DB10F1u, s->module_rx[0]}) {
+        s->module_tx[0] = other;
+        EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << other;
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "channel 0's request ID isn't one module's own (a "
+                     "functional ID, or not its reply ID's pair): it is "
+                     "never unlocked, written, reset or cleared");
+        EXPECT_EQ(ecuio_session_clear_diagnostics_set(s, &obd, 1, 0),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << "a functional or unpaired 04: " << other;
+    }
     s->module_tx[0] = tx;
     s->codes.askable = false;
     EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0),

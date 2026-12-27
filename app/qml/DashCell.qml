@@ -50,7 +50,9 @@ GaugeCard {
     readonly property string kind: cell && typeof cell.kind === "string" ? cell.kind : ""
     readonly property var options: cell && cell.options ? cell.options : ({})
     readonly property string cellUnit: cell && typeof cell.unit === "string" ? cell.unit : ""
-    readonly property string label: cell && typeof cell.label === "string" ? cell.label : ""
+    readonly property string storedLabel: cell && typeof cell.label === "string" ? cell.label : ""
+    readonly property string label: entry !== null && storedLabel === entry.name && entry.signalLabel !== ""
+                                    ? entry.signalLabel : storedLabel
     readonly property SignalHub.Entry entry: card.host.signalHub.lookup(card.host.lookupRefs(cell && cell.refs ? cell.refs : []))
 
     readonly property bool hasValue: Bridge.connected && entry !== null && entry.hasValue

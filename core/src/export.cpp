@@ -163,6 +163,7 @@ ecuio_status_t check_options(const ecuio_export_options_t* options,
     }
     switch (options->format) {
     case ECUIO_EXPORT_PCAPNG:
+    case ECUIO_EXPORT_ASC:
     case ECUIO_EXPORT_CSV:
     case ECUIO_EXPORT_FOLDER:
         break;

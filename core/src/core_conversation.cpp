@@ -14,6 +14,7 @@
 #include "error_detail.h"
 #include "operation/operation_session.h"
 #include "request/request_engine_ident.h"
+#include "module_pair.h"
 #include "part_written.h"
 #include "session.h"
 
@@ -449,6 +450,10 @@ ecuio_status_t ecuio_session_security_unlock_ex(ecuio_session_t* session,
     }
     if (ecuio_module_part_written(session, channel)) {
         return ecuio_refuse_part_written(session, channel);
+    }
+    if (const ecuio_status_t one = ecuio_refuse_unpaired(session, channel);
+        one != ECUIO_OK) {
+        return one;
     }
     const ecuio_operation::session_run* o =
         session->operation_live.load(std::memory_order_acquire);

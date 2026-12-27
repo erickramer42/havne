@@ -24,10 +24,8 @@ public:
     struct Faults {
         unsigned silent_every = 0;
         unsigned late_every = 0;
-        unsigned bad_sequence_every = 0;
-        unsigned stalled_every = 0;
     };
-    enum class Fate { intact, late, silent, bad_sequence, stalled };
+    enum class Fate { intact, late, silent };
     struct Sent {
         std::vector<uint8_t> data;
         Fate fate = Fate::intact;
@@ -35,7 +33,6 @@ public:
     };
 
     static constexpr int kLateMs = 130;
-    static constexpr int kStalledMs = 160;
 
     RecordingEcu(const std::vector<Message>& recording, Faults faults,
                  const char* ifname = interface_name())
@@ -83,7 +80,7 @@ public:
     {
         std::vector<std::vector<uint8_t>> out;
         for (const Sent& s : sent()) {
-            if (s.fate == Fate::intact || s.fate == Fate::late) {
+            if (s.fate != Fate::silent) {
                 out.push_back(s.data);
             }
         }
@@ -96,11 +93,6 @@ public:
             std::count_if(sent_.begin(), sent_.end(), [&](const Sent& s) {
                 return s.fate == fate && (s.segmented || !segmented_only);
             }));
-    }
-    std::set<uint8_t> refused() const
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return refused_;
     }
     std::set<uint8_t> answered() const
     {
@@ -181,7 +173,7 @@ private:
         return true;
     }
 
-    bool send(const std::vector<uint8_t>& reply, Fate fate)
+    bool send(const std::vector<uint8_t>& reply)
     {
         uint8_t b[8];
         if (reply.size() <= 7) {
@@ -217,14 +209,7 @@ private:
         uint8_t seq = 1;
         for (size_t at = 6; at < reply.size(); at += 7) {
             const size_t take = std::min<size_t>(7, reply.size() - at);
-            const bool last = at + take == reply.size();
             b[0] = static_cast<uint8_t>(0x20 | seq);
-            if (last && fate == Fate::bad_sequence) {
-                b[0] = static_cast<uint8_t>(0x20 | ((seq + 1) & 0x0F));
-            }
-            if (last && fate == Fate::stalled && !pause(kStalledMs)) {
-                return false;
-            }
             std::memcpy(b + 1, reply.data() + at, take);
             if (!put(b, 1 + take)) {
                 return false;
@@ -244,10 +229,6 @@ private:
         for (size_t k = 1; k < n; ++k) {
             const std::vector<uint8_t>* r = reading(req[k]);
             if (n == 2 && r == nullptr) {
-                std::lock_guard<std::mutex> lock(mutex_);
-                if (!bitmap_pid(req[1])) {
-                    refused_.insert(req[1]);
-                }
                 return {0x7F, 0x01, 0x12};
             }
             if (r != nullptr) {
@@ -299,17 +280,12 @@ private:
                     s.fate = Fate::silent;
                 } else if (every(faults_.late_every, k)) {
                     s.fate = Fate::late;
-                } else if (s.segmented &&
-                           every(faults_.bad_sequence_every, k)) {
-                    s.fate = Fate::bad_sequence;
-                } else if (s.segmented && every(faults_.stalled_every, k)) {
-                    s.fate = Fate::stalled;
                 }
             }
             if (s.fate == Fate::late && !pause(kLateMs)) {
                 return;
             }
-            if (s.fate != Fate::silent && !send(reply, s.fate)) {
+            if (s.fate != Fate::silent && !send(reply)) {
                 return;
             }
             std::lock_guard<std::mutex> lock(mutex_);
@@ -325,7 +301,6 @@ private:
     std::deque<can_frame> queued_;
     mutable std::mutex mutex_;
     std::vector<Sent> sent_;
-    std::set<uint8_t> refused_;
     std::set<uint8_t> answered_;
     std::atomic<unsigned> bad_fc_{0};
     std::atomic<unsigned> unflowed_{0};

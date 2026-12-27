@@ -168,6 +168,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     check(bare.ok == again.ok && strcmp(bare.why, again.why) == 0);
     check(bare.ok == (bare.why[0] == '\0'));
     check_words(bare.why);
+    const wanted_export key_wanted = {"key", "ii:i"};
+    if (ecuio_wasm::check_module(module, n, &key_wanted, 1).ok) {
+        check(ecuio_wasm::exports_name(module, n, "key"));
+    }
 
     /* The wanted exports this module has, of their types */
     wanted_export wants[kWantedCount];

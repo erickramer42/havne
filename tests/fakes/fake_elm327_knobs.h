@@ -39,6 +39,15 @@ struct knobs {
     int longer_pid = -1;
     uint32_t multi_frame_prompt_ms_before_fw_1_1_12_447 = 0;
     const char* banner_in_reply = nullptr;
+    const char* reset_on = nullptr;
+    const char* chatter_on = nullptr;
+    const char* buffer_full_on = nullptr;
+    const char* banner_after = nullptr;
+    const char* banner_cut_after = nullptr;
+    const char* other_ff_on = nullptr;
+    uint32_t other_ff_rx = 0;
+    const char* stamp_on = nullptr;
+    uint32_t late_cut_lines = 0;
     bool stop_resets = false;
     bool no_prompt = false;
     const char* vbatt = nullptr;

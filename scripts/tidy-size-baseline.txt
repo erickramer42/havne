@@ -15,7 +15,7 @@ app/bridge/bridge_store.cpp	readImport	85	-
 app/bridge/bridge_support.cpp	channelSupportText	94	-
 app/recording/framefilter.cpp	matches	83	59
 app/recording/framelistmodel.cpp	refresh	91	-
-app/main.cpp	main	131	-
+app/main.cpp	main	117	-
 app/plugins/pluginstore_import.cpp	wrap	96	46
 app/bridge/readonce.cpp	requestFrom	95	-
 app/recording/recordingimport.cpp	run	135	60
@@ -23,7 +23,7 @@ app/recording/recordingimport.cpp	runGuess	120	-
 app/recording/recordingview.cpp	finish	135	-
 app/recording/recordingview_asks.cpp	answerAsks	159	72
 app/recording/recordingview_conditions.cpp	pairConditions	156	60
-app/signals/signallistmodel.cpp	sliced	-	43
+app/signals/signallistmodel_chart.cpp	sliced	-	43
 cli/clear/clear_run.h	run_clear	138	56
 cli/check/cmd_check.cpp	run_conditions_check	117	-
 cli/cmd_health.cpp	run_health_session	117	-
@@ -40,7 +40,6 @@ cli/usage.cpp	usage	273	-
 core/src/candump.h	parse_line	176	77
 core/src/signal/computed.h	ecuio_computed_check	-	43
 core/src/signal/computed.h	ecuio_computed_run	121	85
-core/src/condition_eval.cpp	make	94	-
 core/src/condition_file.cpp	read_signal_term	85	-
 core/src/core.cpp	ecuio_session_create	199	57
 core/src/core_dispatch.cpp	ecuio_session_dispatch_callbacks	131	57
@@ -89,7 +88,6 @@ core/src/recording/recording_reader_source.cpp	read_signals	125	62
 core/src/recording/recording_rows.h	nearest_double	-	46
 core/src/recording/recording_rows.h	parse_number	100	66
 core/src/transports/replay_transport.cpp	ecuio_replay_transport_attach	86	-
-core/src/transports/replay_transport.cpp	replay_worker	102	59
 core/src/request/request_engine_ident.cpp	ecuio_identity_format	-	41
 core/src/request/request_params.h	ecuio_request_param	91	54
 core/src/request/request_setup.h	ecuio_build_requests	166	55

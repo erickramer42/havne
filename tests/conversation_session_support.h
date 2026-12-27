@@ -240,10 +240,10 @@ struct Bound {
     Session session;
 };
 
-inline void make_session(Bound* out, const conversation_test::Made& m,
-                         const char* uri = "elm327://bench")
+inline void make_session_of(Bound* out, const std::string& package,
+                            const char* uri = "elm327://bench")
 {
-    out->plugin = conversation_test::load_packed(m.json());
+    out->plugin = conversation_test::load_packed(package);
     ASSERT_NE(out->plugin, nullptr) << ecuio_last_error_detail();
     char name[64] = {};
     ASSERT_EQ(ecuio_plugin_register(out->plugin.get(), 0, name, sizeof name),
@@ -260,6 +260,12 @@ inline void make_session(Bound* out, const conversation_test::Made& m,
     ASSERT_EQ(s->module_tx[0], 0x7E0u);
 }
 
+inline void make_session(Bound* out, const conversation_test::Made& m,
+                         const char* uri = "elm327://bench")
+{
+    make_session_of(out, m.json(), uri);
+}
+
 struct Bench {
     static constexpr uint32_t kSameChannel = UINT32_MAX;
 
@@ -274,6 +280,7 @@ struct Bench {
     uint32_t channel = 0;
     uint32_t mate_channel = kSameChannel;
     uint32_t hook_channel = kSameChannel;
+    bool one_byte_seed = false;
 
     void start(ecuio_session_t* session, uint32_t on = 0, bool pair = false)
     {
@@ -305,6 +312,10 @@ struct Bench {
     Bytes answer(const Bytes& q, uint32_t c)
     {
         Ecu& who = module_on(c);
+        if (one_byte_seed && q.size() >= 2 && q[0] == 0x27) {
+            who.heard.push_back(q);
+            return q[1] == 0x01 ? Bytes{0x67, 0x01, 0x5A} : Bytes{0x67, 0x02};
+        }
         if (q == engine_talk_test::kGated && who.security.unlocked == 0) {
             who.heard.push_back(q);
             return {0x7F, 0x22, 0x33};

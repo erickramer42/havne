@@ -9,10 +9,10 @@ LOADERS = ("core/src/signal/signal_file.cpp", "core/src/signal/signal_file_parts
            "core/src/plugin/plugin_conversation.cpp", "core/src/plugin/plugin_publisher.cpp",
            "core/src/plugin/plugin_operations.cpp",
            "core/src/plugin/plugin_operation_closing.cpp", "core/src/plugin/plugin.cpp",
-           "core/src/plugin/plugin_memory.cpp",
+           "core/src/plugin/plugin_memory.cpp", "core/src/plugin/plugin_format4.cpp",
            "core/src/condition_file.cpp")
 RULES = "core/src/signal/signal_file_rules.cpp"
-SCHEMAS = ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file")
+SCHEMAS = ("signal-file", "plugin-manifest", "plugin-manifest-4", "plugin-fixtures", "condition-file")
 
 CALLS = {
     ("signal_file_parts.cpp", '"an ECU"', 1): ("signal-file", "/$defs/ecu"),
@@ -60,6 +60,22 @@ CALLS = {
     ("plugin_operation_closing.cpp", '"a closing step"', 1):
         ("plugin-manifest", "/$defs/operationClosing"),
     ("plugin_operations.cpp", "\"a flash's step\"", 1): ("plugin-manifest", "/$defs/operationImage"),
+    ("plugin_manifest.cpp", '"a format 4 manifest"', 1): ("plugin-manifest-4", ""),
+    ("plugin_conversation.cpp", '"a format 4 conversation"', 1):
+        ("plugin-manifest-4", "/$defs/conversation"),
+    ("plugin_conversation.cpp", '"a format 4 security level"', 1):
+        ("plugin-manifest-4", "/$defs/securityLevel"),
+    ("plugin_memory.cpp", '"a format 4 memory map"', 1): ("plugin-manifest-4", "/$defs/memoryMap"),
+    ("plugin_memory.cpp", '"a format 4 memory range"', 1):
+        ("plugin-manifest-4", "/$defs/memoryRange"),
+    ("plugin_memory.cpp", '"a memory map\'s file window"', 1):
+        ("plugin-manifest-4", "/$defs/fileWindow"),
+    ("plugin_memory.cpp", '"a file mark"', 1): ("plugin-manifest-4", "/$defs/fileMark"),
+    ("plugin_operations.cpp", '"a format 4 kernel"', 1):
+        ("plugin-manifest-4", "/$defs/operationKernel"),
+    ("plugin_format4.cpp", '"a format 4 operation"', 1): ("plugin-manifest-4", "/$defs/operation"),
+    ("plugin_format4.cpp", '"a format 4 flash"', 1):
+        ("plugin-manifest-4", "/$defs/operationFlash"),
     ("plugin.cpp", '"a fixture file"', 1): ("plugin-fixtures", ""),
     ("plugin.cpp", '"a value fixture"', 1): ("plugin-fixtures", "/$defs/value"),
     ("condition_file.cpp", '"the file"', 1): ("condition-file", ""),
@@ -76,6 +92,8 @@ CALLS = {
 OPEN = {
     ("plugin-manifest", "/$defs/pageFile"):
         "a page is a layout file, which keeps keys it doesn't know (ADR-0057)",
+    ("plugin-manifest-4", "/$defs/code"):
+        "the keys of plugin-manifest.schema.json's code, checked there; a folder may leave the hash out",
 }
 
 WORDS = [
@@ -102,6 +120,14 @@ LISTS = [
      ("plugin-manifest", "/$defs/operationStep/properties/step/enum")),
     ("core/src/plugin/plugin_operations.cpp", r'required\(v, "session", what\),\s*\{(.*?)\}',
      ("plugin-manifest", "/$defs/operationStep/properties/session/enum")),
+    ("core/src/plugin/plugin_format4.cpp", r'word_of\(protocol,\s*\{(.*?)\}',
+     ("plugin-manifest-4", "/properties/protocol/enum")),
+    ("core/src/plugin/plugin_format4.cpp", r'required\(op, "kind", what\),\s*\{(.*?)\}',
+     ("plugin-manifest-4", "/$defs/operation/properties/kind/enum")),
+    ("core/src/plugin/plugin_format4.cpp", r'required\(op, "method", what\),\s*\{(.*?)\}',
+     ("plugin-manifest-4", "/$defs/operation/properties/method/enum")),
+    ("core/src/plugin/plugin_format4.cpp", r'word_of\(\*session,\s*\{(.*?)\}',
+     ("plugin-manifest-4", "/$defs/operation/properties/session/enum")),
     ("core/src/plugin/plugin_conversation.cpp", r"kBinaryKinds\[\] = \{(.*?)\};",
      ("plugin-manifest", "/$defs/binaryFile/properties/kind/enum")),
     ("core/src/plugin/plugin_operations.cpp", r'required\(op, "kind", what\),\s*\{(.*?)\}',

@@ -8,7 +8,7 @@ name: CI
 # build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
 # app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
 # the merge queue and a manual deep run cover them. A draft runs the light jobs
-# (scope, cited-tests, workflow-check) and skips ci-fast; its ci-result job runs
+# (scope, cited-tests, workflow-check, clang-syntax) and skips ci-fast; its ci-result job runs
 # under the name `ci-result (draft)` and judges nothing, so no `ci-result`
 # (not even a skipped one) stands on a draft's head SHA; marking it ready runs
 # the rest.
@@ -358,6 +358,21 @@ jobs:
             echo "::error::the branch adds comments; say it in code, or one trap: line"
             exit 1
           fi
+
+  clang-syntax:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Refuse what Clang's warnings find that GCC and MSVC miss
+        run: |
+          cmake -B build-clang -G Ninja -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          python3 -P scripts/clang_syntax.py selftest
+          python3 -P scripts/clang_syntax.py check build-clang
 
   core-and-tests:
     needs: scope
@@ -2832,7 +2847,7 @@ jobs:
   # The whole run's verdict, the required check: a PR merges only when
   # every job it ran passed
   ci-result:
-    needs: [scope, cited-tests, workflow-check, core-and-tests, abi, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, cited-tests, workflow-check, clang-syntax, core-and-tests, abi, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, ios-simulator-smoke, tla, mutation-gate, mutation-judge,

@@ -232,7 +232,7 @@ CASE_ROW(closing_step, a_closing_clear_needs_its_confirmation, fixture)
     EXPECT_EQ(other.begin(kMayClear), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a module was left part-written: a clear sent to every "
-                 "module would reach it; reconnect to recover it");
+                 "module would reach it; recover it first");
 }
 
 CASE_ROW(closing_step, a_closing_routine_is_skipped_outside_the_runs_session, b)

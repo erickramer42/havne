@@ -253,8 +253,10 @@ QString SessionBridge::clearDiagnostics()
     }
     const std::vector<ecuio_status_t> rc =
         cli::ask_clears(m_session, targets, ECUIO_CLEAR_ALLOW_RUNNING);
+    bool sent = false;
     for (uint32_t i = 0; i < n; ++i) {
         if (rc[i] == ECUIO_OK) {
+            sent = true;
             m_clearAsked[channels[i]] = true;
             m_clearAskedGeneration[channels[i]] = reports[i].generation;
         } else {
@@ -263,7 +265,7 @@ QString SessionBridge::clearDiagnostics()
                     .arg(hexId(reports[i].rx_id), clearNotSent(rc[i])));
         }
     }
-    return shown;
+    return sent ? shown : QString();
 }
 
 QString SessionBridge::saveClearFile(const QByteArray& text)

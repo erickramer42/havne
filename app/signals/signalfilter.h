@@ -48,7 +48,8 @@ public:
     // A row with no module (-1) passes only while no module is chosen
     Q_INVOKABLE bool matches(const QString& name, const QString& unit,
                              int group, bool plotted, bool asked = true,
-                             int module = -1) const;
+                             int module = -1,
+                             const QString& label = QString()) const;
     Q_INVOKABLE bool chosen(int group) const;
     Q_INVOKABLE void toggleGroup(int group);
     Q_INVOKABLE void toggleModule(int module);
@@ -58,7 +59,7 @@ public:
     // each once, a code core doesn't know counted as Other
     Q_INVOKABLE QVariantList groupChoices(const QVariantList& codes) const;
     // rows: [{ module, moduleName }]; gives [{ index, name }] in module order
-    Q_INVOKABLE QVariantList moduleChoices(const QVariantList& rows) const;
+    QVariantList moduleChoices(const QVariantList& rows) const;
 
     // A code core doesn't name is Other's (ADR-0050)
     static int known(int group);

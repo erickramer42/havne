@@ -7,7 +7,8 @@ The one indexed, compressed file that follows a recording's folder, and how it h
 **Status:** Accepted as a design (2026-12-24); nothing of it is built, and its sizes are reckoned, not measured
 (the last item gates them). Built, it amends ADR-0017 (what a recording is on disk), ADR-0049 sections 1, 2, 5,
 7 and 8 (the files written, the open, the torn tail, the deferral) and ADR-0023 (what `replay://` opens).
-Formats 1 to 4 stay readable.
+Formats 1 to 4 stay readable. ADR-0096 (designed, not built) amends the frame record here: a K-line frame's ID is
+the key `0x40000000 | address`, past 29 bits, flagged `ECUIO_FRAME_FLAG_KLINE`.
 
 **Context:** A recording is a folder of text files. A classic frame is a `frames.csv` row of about 55 bytes, so
 a saturated 500 kbit/s bus (about 4,000 frames/s) writes about 800 MB an hour and reaches FAT32's 4 GiB limit in
@@ -101,3 +102,9 @@ if the gate asks); frames and values in chunks of their own (a better ratio, but
 rejoin); stored per-second summaries (derived data the freeze would lock; a later kind can add them); a side
 index file (ADR-0049: a second format); fixed-width records (about twice the bytes before LZ4); converting old
 recordings at start (evidence rewritten unasked); keeping both writers (the drift ADR-0049 ended).
+
+**Note (2026-12-25), `channel_id` is the bus:** a frame record's `channel_id` is the index of the bus that
+heard the frame, as `ecuio_frame_t` defines it, and the freeze locks that meaning. It is never a module's or a
+responder's index: ADR-0095 gives each responder of a functional ask a channel of the session's own, a module
+index, and a reader tells responders apart by the frame's arbitration ID alone. A session on one bus writes 0,
+so a field that later meant a module would be a new format number (the reader rule above).

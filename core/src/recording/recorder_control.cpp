@@ -11,6 +11,7 @@
 
 #include "recorder.h"
 #include "count_words.h"
+#include "error_detail.h"
 #include "recorder_includes.h"
 
 #include <memory>
@@ -57,6 +58,7 @@ void push_focus(ecuio_recorder_t* r, const focus_named& f)
 ecuio_status_t push_text(ecuio_recorder_t* recorder, const char* utf8,
                          item_kind kind)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr || utf8 == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
@@ -123,6 +125,7 @@ ecuio_status_t ecuio_recorder_mark(ecuio_recorder_t* recorder,
 ecuio_status_t ecuio_recorder_get_state(const ecuio_recorder_t* recorder,
                                         ecuio_recorder_state_t* out)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
@@ -164,6 +167,7 @@ ecuio_status_t ecuio_recorder_get_folder(const ecuio_recorder_t* recorder,
                                          char* utf8, uint32_t capacity,
                                          uint32_t* out_len)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr || out_len == nullptr ||
         (utf8 == nullptr && capacity > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -183,6 +187,7 @@ ecuio_status_t ecuio_recorder_get_folder(const ecuio_recorder_t* recorder,
 ecuio_status_t ecuio_recorder_close(ecuio_recorder_t* recorder,
                                     const char* utf8_why)
 {
+    ecuio_detail_clear();
     if (recorder == nullptr) {
         return ECUIO_OK;
     }

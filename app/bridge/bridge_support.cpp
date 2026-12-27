@@ -324,6 +324,24 @@ void SessionBridge::pollUnaskedSignals()
     m_signalModel->applyUnasked(m_unaskedIds);
 }
 
+void SessionBridge::pollSignalLabels()
+{
+    if (!m_connected.load(std::memory_order_acquire) || m_session == nullptr) {
+        return;
+    }
+    const ecuio_session_t* session = m_session;
+    m_signalModel->refreshLabels([session](uint16_t id) {
+        char buf[32] = {};
+        uint32_t length = 0;
+        return ecuio_session_get_signal_label(session, id, buf, sizeof buf,
+                                              &length) == ECUIO_OK
+                   ? QString::fromUtf8(
+                         buf, static_cast<qsizetype>(
+                                  std::min<size_t>(length, sizeof buf - 1)))
+                   : QString();
+    });
+}
+
 void SessionBridge::setPickGauges(const QVariantList& cells)
 {
     if (cells == m_pickGauges) {
@@ -473,10 +491,9 @@ bool SessionBridge::applyDefaultPick(ecuio_session_t* session, bool withTicks,
             line = pickText(set, ids, m_minSweepMs, m_pickPolled);
             picked = true;
         } else {
-            const QString detail = QString::fromUtf8(ecuio_last_error_detail());
+            const QString detail = detailOr(rc);
             (void)ecuio_session_set_focus(session, nullptr, 0);
-            line =
-                whole + (detail.isEmpty() ? failureText(rc) : detail) + unpaced;
+            line = whole + detail + unpaced;
         }
     }
     if (line == m_pickLine) {
