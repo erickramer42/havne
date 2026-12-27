@@ -293,12 +293,15 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     if (o.recover) {
         m = o.recover_before.mark;
         m.matched = o.recover_matched;
-    } else {
+    }
+    if (!o.recover || o.bind_answered) {
+        m.ident_count = 0;
         for (uint32_t i = 0; i < o.p->idents.size(); ++i) {
             if (o.r.ident_size[i] == 0) {
                 continue;
             }
             journal_ident& d = m.idents[m.ident_count++];
+            d = journal_ident{};
             d.did = o.p->idents[i].did;
             d.role = o.p->idents[i].role;
             d.size = o.r.ident_size[i];

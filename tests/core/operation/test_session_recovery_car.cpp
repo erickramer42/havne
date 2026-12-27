@@ -139,6 +139,52 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
     }
 }
 
+CASE_ROW(car_vin, a_flash_bound_by_the_modules_id_journals_that_id, no_fixture)
+{
+    const ecuio_operation::journal_record answered = record_after(silent());
+    ecuio_operation::journal_record unlisted = answered;
+    unlisted.mark.written = 1;
+    unlisted.mark.erased = 2;
+    const ecuio_operation::journal_ident* id = nullptr;
+    for (uint32_t k = 0; k < answered.mark.ident_count; ++k) {
+        if (answered.mark.idents[k].did == 0xD221) {
+            id = &answered.mark.idents[k];
+            unlisted.mark.idents[k].value[id->size - 1] = '2';
+        }
+    }
+    ASSERT_NE(id, nullptr);
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unlisted, 1, silent()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    b.node.s.flash.boot = false;
+    {
+        const CarLink car(b);
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    }
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why,
+                                            ecuio_operation::journal_key("")),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    ASSERT_EQ(j.mark.ident_count, 1u);
+    EXPECT_EQ(std::string(reinterpret_cast<const char*>(j.mark.idents[0].value),
+                          j.mark.idents[0].size),
+              std::string(reinterpret_cast<const char*>(id->value), id->size))
+        << "the id the module answered, not the journal's before it";
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    b.node.s.flash.boot = true;
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED)
+        << "a silent bootloader's recovery matches by that journal: "
+        << v.words;
+}
+
 TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
 {
     CASE_ROWS_RUN(car_vin);
