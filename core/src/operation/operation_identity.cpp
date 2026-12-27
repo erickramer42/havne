@@ -240,6 +240,14 @@ bool hardware_bound(const plan& p, const uint8_t* size,
     return true;
 }
 
+static bool unanswered_on_confirm(char* why, size_t cap, const char* role,
+                                  unsigned did)
+{
+    std::snprintf(why, cap, "%s id %04X not answered: confirm this is its car",
+                  role, did);
+    return false;
+}
+
 bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
                      const journal_ident* journaled, uint32_t count, char* why,
@@ -257,10 +265,7 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         asked = true;
         const char* role = role_word(d.role);
         if (size[i] == 0 && confirm_car) {
-            std::snprintf(why, cap,
-                          "%s id %04X not answered: confirm this is its car",
-                          role, static_cast<unsigned>(d.did));
-            return false;
+            return unanswered_on_confirm(why, cap, role, d.did);
         }
         if (size[i] == 0) {
             std::snprintf(why, cap,
