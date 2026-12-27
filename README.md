@@ -20,7 +20,7 @@ Havne reads and logs a car's modules, clears codes and dumps a module's memory, 
 
 Engineering:
 
-- **Vendor drivers run out of process.** A crashing J2534 driver ends its surrogate, not the app ([ADR-0025](docs/adr/j2534.md)).
+- **Vendor drivers run out of process.** A crashing J2534 driver ends its surrogate, not the app ([ADR-0025](docs/adr/j2534-backend.md)).
 - **Fast paths, measured.** The worker sustains 450,000 to 483,000 frames a second, over 80 times a loaded classic CAN bus; CI gates a floor and two ratios ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
 - **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests ([ADR-0015](docs/adr/requests.md)).
 - **A stable C ABI.** CI compiles the headers as strict C and compares the ABI with the last release's ([ADR-0001](docs/adr/core.md)).
@@ -32,7 +32,7 @@ For users:
 - **Live data:** a Dashboard of gauges, a table and chart, Night in amber or red, and a phone's drive view ([ADR-0057](docs/adr/app.md), [ADR-0059](docs/adr/app.md)).
 - **Diagnose:** stored, pending and permanent codes with titles, readiness and the freeze frame, and every module's own trouble codes; a clear asks first ([ADR-0037](docs/adr/diagnostics.md)).
 - **Unlock, flash and restore:** consented, held to each module's declared memory map, with a journal that recovers an unfinished flash from Home; writes have run on one car's engine module over one adapter ([ADR-0066](docs/adr/writes.md), [ADR-0072](docs/adr/flash.md)).
-- **Your own signals:** signal files and plugins for Service 01 PIDs and Service 22 DIDs, each refused at load with line and column ([signal-files.md](docs/signal-files.md), [ADR-0051](docs/adr/signals.md)).
+- **Your own signals:** signal files and plugins for Service 01 PIDs and Service 22 DIDs, each refused at load with line and column ([signal-files.md](docs/signal-files.md), [ADR-0051](docs/adr/signal-files.md)).
 - **Alerts and armed recording:** a condition file raises an alert band and records around each firing ([condition-files.md](docs/condition-files.md)).
 - **Record, review, share:** the Recordings page pans, zooms and overlays runs; exports are scrubbed and searched for the VIN before they are written ([ADR-0049](docs/adr/recordings.md), [ADR-0054](docs/adr/exports.md)).
 - **No hardware needed:** a simulated car runs every page, and `havne-cli sim` serves it as an ELM327 adapter ([ADR-0031](docs/adr/clients.md)).

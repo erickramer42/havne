@@ -3,7 +3,8 @@
 An address tells Havne where a session's frames come from and how to read them. It is the text in Settings'
 Connection field, the argument `havne-cli` takes (`stream`, `log`, `clear` and the rest) and what the Python
 bindings take to open a session. The [user guide](guides/user-guide.md) says where each task starts; this page is
-every form and option.
+every form and the options that choose a scheme; the profile, `did` and request options are in
+[addresses-options.md](addresses-options.md).
 
 ```
 <scheme>://<where>[?<key>=<value>[&<key>=<value>...]]

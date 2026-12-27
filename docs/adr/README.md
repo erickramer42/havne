@@ -61,7 +61,7 @@ Trouble codes, vehicle identification, readiness and what is decoded on the devi
 - Vehicle identification (0021)
 - Reading trouble codes (0037)
 - Clearing trouble codes (0038)
-- On-board monitor results, Service 06, read only (0084, moved here from exports)
+- On-board monitor results, Service 06, read only (0084)
 
 ## [diagnostics-device](diagnostics-device.md)
 
@@ -88,11 +88,8 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
-- On-board monitor results, Service 06, read only (0084)
 - A survey of a car's diagnostic interface, read only (0087)
 - Calibration tables, read side (0089)
-
-(0084 moved to [diagnostics](diagnostics.md).)
 
 ## [j2534](j2534.md)
 
