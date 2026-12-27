@@ -88,17 +88,13 @@ inline void clear_line(Line& l, const ecuio_channel_diagnostics_t& d,
         l.hex_bytes(reply, sizeof reply);
     }
     l.key("rpm");
-    if (outcome_word == nullptr && (d.flags & ECUIO_DIAG_CLEAR_RPM) != 0) {
-        l.u64(d.clear_rpm);
-    } else {
-        l.raw("null");
-    }
+    l.u64_or_null(outcome_word == nullptr &&
+                      (d.flags & ECUIO_DIAG_CLEAR_RPM) != 0,
+                  d.clear_rpm);
     l.key("kmh");
-    if (outcome_word == nullptr && (d.flags & ECUIO_DIAG_CLEAR_KMH) != 0) {
-        l.u64(d.clear_kmh);
-    } else {
-        l.raw("null");
-    }
+    l.u64_or_null(outcome_word == nullptr &&
+                      (d.flags & ECUIO_DIAG_CLEAR_KMH) != 0,
+                  d.clear_kmh);
     l.ch('}');
 }
 

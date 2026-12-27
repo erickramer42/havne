@@ -17,10 +17,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -30,19 +28,11 @@
 
 namespace {
 using namespace std::chrono_literals;
+using vcan_bus::put;
+using vcan_bus::state_of;
 using vcan_bus::wait_for;
 
-struct Seen {
-    uint32_t id;
-    uint32_t flags;
-    uint64_t t_us;
-    std::vector<uint8_t> data;
-};
-
 struct Collector {
-    std::mutex mutex;
-    std::vector<Seen> frames;
-    std::vector<std::vector<double>> values;
     std::atomic<bool> hold_first{false};
     std::atomic<bool> gate_open{false};
     std::atomic<unsigned long> news_at_10{0}, news_at_200{0};
@@ -64,113 +54,46 @@ struct Collector {
             c->overflow_at.load() == 0) {
             c->overflow_at = n;
         }
-        if (n <= 10) {
-            std::lock_guard<std::mutex> lock(c->mutex);
-            c->frames.push_back(
-                {f->arbitration_id, f->flags, f->timestamp_us,
-                 std::vector<uint8_t>(f->data, f->data + f->data_length)});
-        }
         if (n == 10) {
             c->news_at_10 = new_counter::on_this_thread();
         } else if (n == 200) {
             c->news_at_200 = new_counter::on_this_thread();
         }
     }
-
-    static void on_values(const ecuio_value_batch_t* b, void* user)
-    {
-        auto* c = static_cast<Collector*>(user);
-        std::vector<double> v;
-        for (uint32_t i = 0; i < b->count; ++i) {
-            v.push_back(b->values[i].value);
-        }
-        std::lock_guard<std::mutex> lock(c->mutex);
-        c->values.push_back(std::move(v));
-    }
-
-    std::vector<Seen> snapshot()
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        return frames;
-    }
 };
 
 class Session : public vcan_bus::SocketSession
 {
 public:
-    explicit Session(const std::string& query, Collector* c,
-                     bool values = false)
-        : SocketSession(query)
+    Session(const std::string& query, Collector* c) : SocketSession(query)
     {
         if (status_ != ECUIO_OK) {
             return;
         }
         ecuio_register_frame_callback(s_, Collector::on_frame, c);
-        if (values) {
-            ecuio_register_values_callback(s_, Collector::on_values, c);
-        }
         status_ = ecuio_session_start(s_);
     }
-    int32_t state() const
-    {
-        int32_t e = 0;
-        uint32_t n = 0;
-        ecuio_session_get_error_state(s_, &e, &n);
-        return e;
-    }
 };
-
-vcan_bus::Fd writer()
-{
-    vcan_bus::Fd fd = vcan_bus::open_raw();
-    const int on = 1;
-    if (fd.ok()) {
-        ::setsockopt(fd.get(), SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &on, sizeof on);
-    }
-    return fd;
-}
-
-bool send(int fd, canid_t id, const std::vector<uint8_t>& data,
-          bool fd_frame = false, uint8_t fd_flags = 0)
-{
-    if (fd_frame) {
-        canfd_frame f{};
-        f.can_id = id;
-        f.len = static_cast<uint8_t>(data.size());
-        f.flags = fd_flags;
-        if (!data.empty()) {
-            std::memcpy(f.data, data.data(), data.size());
-        }
-        return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-    }
-    can_frame f{};
-    f.can_id = id;
-    f.len = static_cast<uint8_t>(data.size());
-    if (!data.empty()) {
-        std::memcpy(f.data, data.data(), data.size());
-    }
-    return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-}
 
 class SocketCanBusTest : public vcan_bus::RequireBus
 {};
 } // namespace
 
-TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlagged)
+TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlaggedAndNoneAllocates)
 {
     Collector c;
     c.hold_first = true;
     Session s("?filter=0x5A6", &c);
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    vcan_bus::Fd w = writer();
+    vcan_bus::Fd w = vcan_bus::open_raw();
     std::this_thread::sleep_for(50ms);
-    ASSERT_TRUE(send(w.get(), 0x5A6, {0, 0}));
+    ASSERT_TRUE(put(w.get(), 0x5A6, {0, 0}));
     ASSERT_TRUE(wait_for([&] { return c.count.load() >= 1; }));
     constexpr int kSent = 5000;
     for (int i = 0; i < kSent; ++i) {
         const uint8_t b0 = static_cast<uint8_t>(i),
                       b1 = static_cast<uint8_t>(i >> 8);
-        if (!send(w.get(), 0x5A6, {b0, b1})) {
+        if (!put(w.get(), 0x5A6, {b0, b1})) {
             std::this_thread::sleep_for(1ms);
             --i;
         }
@@ -184,33 +107,18 @@ TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlagged)
         before = n;
         return still;
     }, 20s));
+    ASSERT_GE(before, 200);
+    EXPECT_EQ(c.news_at_200.load(), c.news_at_10.load())
+        << "operator new on the worker between frames 10 and 200";
     EXPECT_LT(before, kSent)
         << "the socket held the whole flood: make it bigger";
     EXPECT_EQ(c.overflow_at.load(), 0)
         << "flagged before any frame queued after the loss";
-    ASSERT_TRUE(send(w.get(), 0x5A6, {0xFF, 0xFF}));
+    ASSERT_TRUE(put(w.get(), 0x5A6, {0xFF, 0xFF}));
     ASSERT_TRUE(wait_for([&] { return c.count.load() > before; }));
     EXPECT_EQ(c.overflow_at.load(), before + 1)
         << "the frame after the loss carries OVERFLOW";
-    EXPECT_EQ(s.state(), ECUIO_OK) << "a loss isn't a link failure";
-}
-
-TEST_F(SocketCanBusTest, TheWorkerAllocatesNothingPerFrame)
-{
-    Collector c;
-    Session s("?filter=0x5A7", &c);
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    vcan_bus::Fd w = writer();
-    std::this_thread::sleep_for(50ms);
-    for (int i = 0; i < 300; ++i) {
-        ASSERT_TRUE(send(w.get(), 0x5A7, {static_cast<uint8_t>(i)}));
-        if (i % 50 == 49) {
-            std::this_thread::sleep_for(20ms);
-        }
-    }
-    ASSERT_TRUE(wait_for([&] { return c.count.load() >= 200; }));
-    EXPECT_EQ(c.news_at_200.load(), c.news_at_10.load())
-        << "operator new on the worker between frames 10 and 200";
+    EXPECT_EQ(state_of(s), ECUIO_OK) << "a loss isn't a link failure";
 }
 
 TEST_F(SocketCanBusTest, TheInterfaceGoingDownIsAHardFailureThatRecovers)
@@ -228,21 +136,20 @@ TEST_F(SocketCanBusTest, TheInterfaceGoingDownIsAHardFailureThatRecovers)
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     const std::string name = vcan_bus::interface_name();
     ASSERT_EQ(std::system(("ip link set " + name + " down").c_str()), 0);
-    const bool failed =
-        wait_for([&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; });
+    const bool failed = wait_for(
+        [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; });
     ASSERT_EQ(std::system(("ip link set " + name + " up").c_str()), 0);
-    EXPECT_TRUE(failed) << "state " << s.state();
-    vcan_bus::Fd w = writer();
+    EXPECT_TRUE(failed) << "state " << state_of(s);
+    vcan_bus::Fd w = vcan_bus::open_raw();
     ASSERT_TRUE(wait_for(
         [&] {
-            send(w.get(), 0x5A8, {1});
-            return s.state() == ECUIO_OK;
+            (void)put(w.get(), 0x5A8, {1});
+            return state_of(s) == ECUIO_OK;
         },
         8000ms))
-        << "state " << s.state();
-    int32_t e = 0;
+        << "state " << state_of(s);
     uint32_t episodes = 0;
-    ecuio_session_get_error_state(s.get(), &e, &episodes);
+    (void)state_of(s, &episodes);
     EXPECT_EQ(episodes, 1u);
 }
 
@@ -331,11 +238,11 @@ TEST_F(SocketCanBusTest, TwoRecordingsOfOneBusLineUpOnTheirUtcStarts)
         b.open(root + "/b", 210ms, 270ms);
         ASSERT_NE(b.session, nullptr);
 
-        vcan_bus::Fd w = writer();
+        vcan_bus::Fd w = vcan_bus::open_raw();
         ASSERT_TRUE(w.ok());
         std::this_thread::sleep_for(50ms);
         for (size_t i = 0; i < kFrames; ++i) {
-            ASSERT_TRUE(send(w.get(), 0x5AA, {static_cast<uint8_t>(i), 0x55}));
+            ASSERT_TRUE(put(w.get(), 0x5AA, {static_cast<uint8_t>(i), 0x55}));
             std::this_thread::sleep_for(10ms);
         }
         ASSERT_TRUE(wait_for([&] {

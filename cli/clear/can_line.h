@@ -65,12 +65,7 @@ inline void can_line(Line& l, const ecuio_can_interface_t& c)
     l.key("bitrate");
     l.u64(c.bitrate);
     l.key("state");
-    const char* state = ecuio_can_state_name(c.state);
-    if (*state == '\0') {
-        l.raw("null");
-    } else {
-        l.string(state, SIZE_MAX);
-    }
+    l.string_or_null(ecuio_can_state_name(c.state));
     l.key("modes");
     can_modes(l, c.modes);
     l.key("modes_supported");

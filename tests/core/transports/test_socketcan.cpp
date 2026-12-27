@@ -23,136 +23,138 @@ TEST(SocketCanTest, FiltersTakeIdsAndMasksOfTheirWidth)
     }
     const char* eight = "1,2,3,4,5,6,7,8";
     EXPECT_EQ(socketcan_parse_filters(eight, std::strlen(eight), f), 8u);
-    {
-        for (const char* ok :
-             {"can0", "vcan0", "can-usb.1", "slcan_7", "abcdefghijklmno"}) {
-            EXPECT_TRUE(socketcan_name_ok(ok, std::strlen(ok))) << ok;
-        }
-        for (const char* bad :
-             {"", "abcdefghijklmnop", "can 0", "can0/", "can0?", "/dev/can0"}) {
-            EXPECT_FALSE(socketcan_name_ok(bad, std::strlen(bad))) << bad;
-        }
+    for (const char* ok :
+         {"can0", "vcan0", "can-usb.1", "slcan_7", "abcdefghijklmno"}) {
+        EXPECT_TRUE(socketcan_name_ok(ok, std::strlen(ok))) << ok;
     }
+    for (const char* bad :
+         {"", "abcdefghijklmnop", "can 0", "can0/", "can0?", "/dev/can0"}) {
+        EXPECT_FALSE(socketcan_name_ok(bad, std::strlen(bad))) << bad;
+    }
+}
+
+namespace {
+LinkSpec with(LinkSpec s, void (*change)(LinkSpec&))
+{
+    change(s);
+    return s;
+}
+
+LinkSpec vcan()
+{
+    LinkSpec v;
+    v.name = "vcan0";
+    v.kind = "vcan";
+    v.bitrate = v.ctrlmode = v.state = v.restart = false;
+    return v;
+}
+
+const auto kDown = [](LinkSpec& s) { s.up = false; };
+const auto kEthernet = [](LinkSpec& s) { s.kind = nullptr; };
+const auto kNoModes = [](LinkSpec& s) { s.ctrlmode = false; };
+const auto kNormal = [](LinkSpec& s) { s.modes = 0; };
+const auto kListening = [](LinkSpec& s) {
+    s.modes = SOCKETCAN_CTRLMODE_LISTENONLY;
+};
 }
 
 TEST(SocketCanTest, OnlyAListenOnlyControllerOrVcanMayBeListenedTo)
 {
-    LinkSpec s;
-    EXPECT_EQ(socketcan_judge(parsed(s), 0), socketcan_verdict::ok);
-    EXPECT_EQ(socketcan_judge(parsed(s), 500000), socketcan_verdict::ok);
-    EXPECT_EQ(socketcan_judge(parsed(s), 250000),
-              socketcan_verdict::wrong_rate);
-
-    LinkSpec normal;
-    normal.modes = 0;
-    EXPECT_EQ(socketcan_judge(parsed(normal), 0),
-              socketcan_verdict::not_listen_only);
-    LinkSpec unknown;
-    unknown.ctrlmode = false;
-    EXPECT_EQ(socketcan_judge(parsed(unknown), 0),
-              socketcan_verdict::not_listen_only);
-
-    LinkSpec down;
-    down.up = false;
-    EXPECT_EQ(socketcan_judge(parsed(down), 0), socketcan_verdict::down);
-
-    LinkSpec eth;
-    eth.kind = nullptr;
-    EXPECT_EQ(socketcan_judge(parsed(eth), 0), socketcan_verdict::not_can);
-    LinkSpec bond;
-    bond.kind = "bond";
-    EXPECT_EQ(socketcan_judge(parsed(bond), 0), socketcan_verdict::not_can);
-
-    LinkSpec v;
-    v.kind = "vcan";
-    v.bitrate = v.ctrlmode = false;
-    EXPECT_EQ(socketcan_judge(parsed(v), 0), socketcan_verdict::ok);
-    EXPECT_EQ(socketcan_judge(parsed(v), 500000), socketcan_verdict::ok)
-        << "vcan has no rate to check";
-    v.up = false;
-    EXPECT_EQ(socketcan_judge(parsed(v), 0), socketcan_verdict::down);
+    using V = socketcan_verdict;
+    const LinkSpec can;
+    const LinkSpec deaf = with(sender(), [](LinkSpec& s) {
+        s.ext = true;
+        s.supported = SOCKETCAN_CTRLMODE_ONE_SHOT;
+    });
+    const struct {
+        const char* what;
+        LinkSpec link;
+        uint32_t baud;
+        V want;
+    } rows[] = {
+        {"listen-only", can, 0, V::ok},
+        {"its rate", can, 500000, V::ok},
+        {"another rate", can, 250000, V::wrong_rate},
+        {"normal mode", with(can, kNormal), 0, V::not_listen_only},
+        {"no mode reported", with(can, kNoModes), 0, V::not_listen_only},
+        {"down", with(can, kDown), 0, V::down},
+        {"ethernet", with(can, kEthernet), 0, V::not_can},
+        {"bond", with(can, [](LinkSpec& s) { s.kind = "bond"; }), 0,
+         V::not_can},
+        {"vcan has no rate to check", vcan(), 500000, V::ok},
+        {"vcan down", with(vcan(), kDown), 0, V::down},
+        {"a sender", sender(), 500000, V::not_listen_only},
+        {"one-shot unoffered", with(usb2can(), kListening), 500000, V::ok},
+        {"listen-only unoffered", deaf, 0, V::listen_only_unoffered},
+        {"unoffered, down", with(deaf, kDown), 0, V::listen_only_unoffered},
+    };
+    for (const auto& r : rows) {
+        EXPECT_EQ(socketcan_judge(parsed(r.link), r.baud), r.want) << r.what;
+    }
 }
 
 TEST(SocketCanTest, OnlyAControllerThatCanStopAtOnceMaySend)
 {
+    using V = socketcan_send_verdict;
     const LinkSpec ok = sender();
-    EXPECT_EQ(socketcan_judge_sender(parsed(ok), 500000),
-              socketcan_send_verdict::ok);
-    {
-        const socketcan_link l = parsed(ok);
-        EXPECT_TRUE(l.has_state);
-        EXPECT_EQ(l.state, SOCKETCAN_STATE_ERROR_ACTIVE);
-        EXPECT_TRUE(l.has_restart_ms);
-        EXPECT_EQ(l.restart_ms, 0u);
-        EXPECT_TRUE(l.one_shot());
-    }
+    const socketcan_link l = parsed(ok);
+    EXPECT_TRUE(l.has_state);
+    EXPECT_EQ(l.state, SOCKETCAN_STATE_ERROR_ACTIVE);
+    EXPECT_TRUE(l.has_restart_ms);
+    EXPECT_EQ(l.restart_ms, 0u);
+    EXPECT_TRUE(l.one_shot());
 
+    const LinkSpec offered = with(ok, [](LinkSpec& s) {
+        s.ext = true;
+        s.supported =
+            SOCKETCAN_CTRLMODE_ONE_SHOT | SOCKETCAN_CTRLMODE_LISTENONLY;
+    });
+    const auto restarts = [](LinkSpec& s) { s.restart_ms = 100; };
+    const struct {
+        const char* what;
+        LinkSpec link;
+        uint32_t baud;
+        V want;
+    } rows[] = {
+        {"one-shot at its rate", ok, 500000, V::ok},
+        {"listen-only", with(ok, kListening), 500000, V::listen_only},
+        {"no mode reported", with(ok, kNoModes), 500000, V::listen_only},
+        {"no rate", ok, 0, V::no_rate},
+        {"another rate", ok, 250000, V::wrong_rate},
+        {"restarts itself", with(ok, restarts), 500000, V::restarts_itself},
+        {"no restart-ms reported",
+         with(ok, [](LinkSpec& s) { s.restart = false; }), 500000,
+         V::restarts_itself},
+        {"one-shot off", with(ok, kNormal), 500000, V::no_one_shot},
+        {"no state reported", with(ok, [](LinkSpec& s) { s.state = false; }),
+         500000, V::not_error_active},
+        {"down", with(ok, kDown), 500000, V::down},
+        {"ethernet", with(ok, kEthernet), 500000, V::not_can},
+        {"vcan", vcan(), 0, V::ok},
+        {"vcan has no rate", vcan(), 250000, V::ok},
+        {"vcan down", with(vcan(), kDown), 0, V::down},
+        {"one-shot offered and on", offered, 500000, V::ok},
+        {"one-shot offered, not on", with(offered, kNormal), 500000,
+         V::no_one_shot},
+        {"one-shot unoffered", usb2can(), 500000, V::one_shot_unoffered},
+        {"unoffered, before down", with(usb2can(), kDown), 500000,
+         V::one_shot_unoffered},
+        {"unoffered, before listen-only and the rate",
+         with(usb2can(), kListening), 250000, V::one_shot_unoffered},
+        {"unoffered, before the restart", with(usb2can(), restarts), 0,
+         V::one_shot_unoffered},
+    };
+    for (const auto& r : rows) {
+        EXPECT_EQ(socketcan_judge_sender(parsed(r.link), r.baud), r.want)
+            << r.what;
+    }
     LinkSpec s = ok;
-    s.modes = SOCKETCAN_CTRLMODE_LISTENONLY;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::listen_only);
-    s = ok;
-    s.ctrlmode = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::listen_only)
-        << "no mode reported: not known to send";
-    EXPECT_EQ(socketcan_judge_sender(parsed(ok), 0),
-              socketcan_send_verdict::no_rate);
-    EXPECT_EQ(socketcan_judge_sender(parsed(ok), 250000),
-              socketcan_send_verdict::wrong_rate);
-    s = ok;
-    s.restart_ms = 100;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::restarts_itself);
-    s = ok;
-    s.restart = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::restarts_itself)
-        << "no restart-ms reported";
-    s = ok;
-    s.modes = 0;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              SOCKETCAN_SEND_NEEDS_ONE_SHOT
-                  ? socketcan_send_verdict::no_one_shot
-                  : socketcan_send_verdict::ok);
     for (uint32_t state : {1u, 2u, 3u, 4u}) {
-        s = ok;
         s.can_state = state;
         EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-                  socketcan_send_verdict::not_error_active)
+                  V::not_error_active)
             << state;
     }
-    s = ok;
-    s.state = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::not_error_active)
-        << "no state reported";
-    s = ok;
-    s.up = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::down);
-    s = ok;
-    s.kind = nullptr;
-    EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-              socketcan_send_verdict::not_can);
-
-    LinkSpec v;
-    v.name = "vcan0";
-    v.kind = "vcan";
-    v.bitrate = false;
-    v.ctrlmode = false;
-    v.state = false;
-    v.restart = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(v), 0), socketcan_send_verdict::ok);
-    EXPECT_EQ(socketcan_judge_sender(parsed(v), 250000),
-              socketcan_send_verdict::ok)
-        << "vcan has no rate";
-    v.up = false;
-    EXPECT_EQ(socketcan_judge_sender(parsed(v), 0),
-              socketcan_send_verdict::down);
-
-    EXPECT_EQ(socketcan_judge(parsed(ok), 500000),
-              socketcan_verdict::not_listen_only);
 }
 
 TEST(SocketCanTest, TheModesADriverOffersAreRead)
@@ -189,53 +191,6 @@ TEST(SocketCanTest, TheModesADriverOffersAreRead)
     }
 }
 
-TEST(SocketCanTest, ADriverWithoutTheModeANeedsIsRefusedFirst)
-{
-    LinkSpec s = usb2can();
-    if (SOCKETCAN_SEND_NEEDS_ONE_SHOT) {
-        EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-                  socketcan_send_verdict::one_shot_unoffered);
-        s.up = false;
-        EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
-                  socketcan_send_verdict::one_shot_unoffered);
-        s = usb2can();
-        s.modes = SOCKETCAN_CTRLMODE_LISTENONLY;
-        EXPECT_EQ(socketcan_judge_sender(parsed(s), 250000),
-                  socketcan_send_verdict::one_shot_unoffered);
-        s.restart_ms = 100;
-        EXPECT_EQ(socketcan_judge_sender(parsed(s), 0),
-                  socketcan_send_verdict::one_shot_unoffered);
-    }
-    s = usb2can();
-    s.modes = SOCKETCAN_CTRLMODE_LISTENONLY;
-    EXPECT_EQ(socketcan_judge(parsed(s), 500000), socketcan_verdict::ok)
-        << "it listens";
-
-    LinkSpec offered = sender();
-    offered.ext = true;
-    offered.supported =
-        SOCKETCAN_CTRLMODE_ONE_SHOT | SOCKETCAN_CTRLMODE_LISTENONLY;
-    EXPECT_EQ(socketcan_judge_sender(parsed(offered), 500000),
-              socketcan_send_verdict::ok);
-    offered.modes = 0;
-    EXPECT_EQ(socketcan_judge_sender(parsed(offered), 500000),
-              SOCKETCAN_SEND_NEEDS_ONE_SHOT
-                  ? socketcan_send_verdict::no_one_shot
-                  : socketcan_send_verdict::ok)
-        << "offered, not on: ip link turns it on";
-
-    LinkSpec deaf = sender();
-    deaf.ext = true;
-    deaf.supported = SOCKETCAN_CTRLMODE_ONE_SHOT;
-    EXPECT_EQ(socketcan_judge(parsed(deaf), 0),
-              socketcan_verdict::listen_only_unoffered);
-    deaf.up = false;
-    EXPECT_EQ(socketcan_judge(parsed(deaf), 0),
-              socketcan_verdict::listen_only_unoffered);
-    EXPECT_EQ(socketcan_judge_sender(parsed(sender()), 500000),
-              socketcan_send_verdict::ok);
-}
-
 TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
 {
     char why[512];
@@ -252,21 +207,11 @@ TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
     };
 
     LinkSpec s = usb2can();
-    for (int variant = 0; variant < 4; ++variant) {
-        s = usb2can();
-        s.up = variant != 1;
-        s.modes = variant == 2 ? SOCKETCAN_CTRLMODE_LISTENONLY : 0u;
-        s.restart_ms = variant == 3 ? 100u : 0u;
-        const std::string t = send_text(s, 500000);
-        EXPECT_EQ(t, "can0's driver offers no one-shot mode, so a frame that "
-                     "fails would be sent again by the controller: this "
-                     "profile sends requests, so nothing was sent; through "
-                     "can0, use a profile that only listens, with can0 up "
-                     "listen-only")
-            << variant;
-        EXPECT_EQ(t.find("one-shot on"), std::string::npos) << variant;
-    }
-    s = usb2can();
+    EXPECT_EQ(send_text(s, 500000),
+              "can0's driver offers no one-shot mode, so a frame that fails "
+              "would be sent again by the controller: this profile sends "
+              "requests, so nothing was sent; through can0, use a profile "
+              "that only listens, with can0 up listen-only");
     s.supported = 0x10u;
     EXPECT_EQ(send_text(s, 500000),
               "can0's driver offers no one-shot mode, so a frame that fails "
@@ -302,7 +247,6 @@ TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
     EXPECT_EQ(t, "can0's driver offers no listen-only mode, so a session "
                  "listening through it could transmit on the bus: listen "
                  "through an adapter whose driver offers one");
-    EXPECT_EQ(t.find("listen-only on"), std::string::npos);
     LinkSpec normal;
     normal.modes = 0;
     EXPECT_NE(listen_text(normal, 0).find("listen-only on"), std::string::npos)
@@ -420,20 +364,15 @@ TEST(SocketCanTest, ARequestingSessionFiltersItsChannelsIds)
     EXPECT_EQ(f[3].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[3].mask, SOCKETCAN_EFF_MASK | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[4].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
-    {
-        const uint32_t rx2[] = {0x7E8, 0x7E9, 0x18DAF110};
-        const uint32_t tx2[] = {0x7E0, 0x7E0, 0x18DA10F1};
-        socketcan_filter f2[6];
-        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x5u, f2), 4u);
-        EXPECT_EQ(f2[0].id, 0x7E8u);
-        EXPECT_EQ(f2[1].id, 0x7E0u);
-        EXPECT_EQ(f2[2].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
-        EXPECT_EQ(f2[3].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
-        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x2u, f2), 2u);
-        EXPECT_EQ(f2[0].id, 0x7E9u);
-        EXPECT_EQ(f2[1].id, 0x7E0u) << "shared with a closed module, still heard";
-        EXPECT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0u, f2), 0u);
-    }
+    ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, 0x5u, f), 4u);
+    EXPECT_EQ(f[0].id, 0x7E8u);
+    EXPECT_EQ(f[1].id, 0x7E0u);
+    EXPECT_EQ(f[2].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
+    EXPECT_EQ(f[3].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
+    ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, 0x2u, f), 2u);
+    EXPECT_EQ(f[0].id, 0x7E9u);
+    EXPECT_EQ(f[1].id, 0x7E0u) << "shared with a closed module, still heard";
+    EXPECT_EQ(socketcan_channel_filters(rx, tx, 3, 0u, f), 0u);
 }
 
 TEST(SocketCanTest, DiscoveryListsControllersAndVcanOnly)

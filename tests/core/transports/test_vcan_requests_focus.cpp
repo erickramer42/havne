@@ -39,65 +39,6 @@ struct BurstGate {
     }
 };
 
-bool send_vin_past_a_burst(int fd, BurstGate& g, const char* vin,
-                           std::chrono::steady_clock::time_point* first,
-                           bool* segmented, bool* on_time)
-{
-    constexpr int kBurst = 256;
-    constexpr int kGates = 5;
-    constexpr int kBatch = 50;
-    constexpr int kTrailing = 12;
-    static_assert(1 + kGates * kBatch + kTrailing > kBurst, "past the burst");
-    const std::vector<uint8_t> warning = {
-        0, CAN_ERR_CRTL_RX_WARNING, 0, 0, 0, 0, 0, 0};
-    const std::vector<uint8_t> filler = {0xFF, 0, 0, 0, 0, 0, 0, 0};
-    if (!put(fd, CAN_ERR_FLAG | CAN_ERR_CRTL, warning) || !g.wait_parked(1)) {
-        return false;
-    }
-    (void)put(fd, vcan_bus::kReply, {0x03, 0x7F, 0x09, 0x78, 0, 0, 0, 0});
-    (void)put(fd, vcan_bus::kReply,
-              {0x10, 0x14, 0x49, 0x02, 0x01, uint8_t(vin[0]), uint8_t(vin[1]),
-               uint8_t(vin[2])});
-    *first = std::chrono::steady_clock::now();
-    for (int k = 1; k <= kGates; ++k) {
-        for (int i = k == 1 ? 1 : 0; i < kBatch - 1; ++i) {
-            (void)put(fd, vcan_bus::kRequest, filler);
-        }
-        (void)put(fd, CAN_ERR_FLAG | CAN_ERR_CRTL, warning);
-        g.release();
-        if (!g.wait_parked(k + 1)) {
-            return false;
-        }
-    }
-    for (int i = 0; i < kTrailing; ++i) {
-        (void)put(fd, vcan_bus::kRequest, filler);
-    }
-    can_frame f;
-    bool flowed = false;
-    const auto end = std::chrono::steady_clock::now() + 1s;
-    while (!flowed && std::chrono::steady_clock::now() < end) {
-        flowed = vcan_bus::read_for(fd, &f, sizeof f, 20) ==
-                     static_cast<long>(sizeof f) &&
-                 f.can_id == vcan_bus::kRequest && (f.data[0] & 0xF0) == 0x30;
-    }
-    if (!flowed) {
-        return false;
-    }
-    std::vector<uint8_t> cf1 = {0x21}, cf2 = {0x22};
-    for (int k = 3; k < 10; ++k) {
-        cf1.push_back(uint8_t(vin[k]));
-    }
-    for (int k = 10; k < 17; ++k) {
-        cf2.push_back(uint8_t(vin[k]));
-    }
-    *segmented =
-        put(fd, vcan_bus::kReply, cf1) && put(fd, vcan_bus::kReply, cf2);
-    *on_time = std::chrono::steady_clock::now() - *first <= 100ms;
-    std::this_thread::sleep_for(200ms);
-    g.release();
-    return true;
-}
-
 struct HeldWorkerRun {
     bool on_time = false;
     bool in_order = false;
@@ -107,27 +48,85 @@ struct HeldWorkerRun {
     std::string text;
 };
 
+bool warn(int fd)
+{
+    return put(fd, CAN_ERR_FLAG | CAN_ERR_CRTL, {0, CAN_ERR_CRTL_RX_WARNING});
+}
+
+std::chrono::steady_clock::time_point send_first_frame(int fd)
+{
+    const char* vin = fake_ecu::kVin;
+    (void)put(fd, vcan_bus::kReply,
+              {0x10, 0x14, 0x49, 0x02, 0x01, uint8_t(vin[0]), uint8_t(vin[1]),
+               uint8_t(vin[2])});
+    return std::chrono::steady_clock::now();
+}
+
+bool send_the_rest(int fd, std::chrono::steady_clock::time_point first,
+                   std::chrono::milliseconds after_flow, HeldWorkerRun* r)
+{
+    if (!vcan_bus::each_frame(fd, 1000, [](const can_frame& f) {
+            return f.can_id == vcan_bus::kRequest && (f.data[0] & 0xF0) == 0x30;
+        })) {
+        return false;
+    }
+    std::this_thread::sleep_for(after_flow);
+    const std::string vin = fake_ecu::kVin;
+    std::vector<uint8_t> cf1 = {0x21}, cf2 = {0x22};
+    cf1.insert(cf1.end(), vin.begin() + 3, vin.begin() + 10);
+    cf2.insert(cf2.end(), vin.begin() + 10, vin.begin() + 17);
+    r->segmented =
+        put(fd, vcan_bus::kReply, cf1) && put(fd, vcan_bus::kReply, cf2);
+    r->on_time = std::chrono::steady_clock::now() - first <= 100ms;
+    return true;
+}
+
+void send_vin_past_a_burst(int fd, BurstGate& g, HeldWorkerRun* r)
+{
+    constexpr int kBurst = 256;
+    constexpr int kGates = 5;
+    constexpr int kBatch = 50;
+    constexpr int kTrailing = 12;
+    static_assert(1 + kGates * kBatch + kTrailing > kBurst, "past the burst");
+    if (!warn(fd) || !g.wait_parked(1)) {
+        return;
+    }
+    (void)put(fd, vcan_bus::kReply, {0x03, 0x7F, 0x09, 0x78});
+    const auto first = send_first_frame(fd);
+    for (int k = 1; k <= kGates; ++k) {
+        for (int i = k == 1 ? 1 : 0; i < kBatch - 1; ++i) {
+            (void)put(fd, vcan_bus::kRequest, {0xFF});
+        }
+        (void)warn(fd);
+        g.release();
+        if (!g.wait_parked(k + 1)) {
+            return;
+        }
+    }
+    for (int i = 0; i < kTrailing; ++i) {
+        (void)put(fd, vcan_bus::kRequest, {0xFF});
+    }
+    if (send_the_rest(fd, first, 0ms, r)) {
+        std::this_thread::sleep_for(200ms);
+        g.release();
+    }
+}
+
 HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
 {
     HeldWorkerRun r;
     vcan_bus::Fd bus = vcan_bus::open_raw();
-    EXPECT_TRUE(bus.ok());
-    if (!bus.ok()) {
+    vcan_bus::Fd listener = vcan_bus::open_raw();
+    EXPECT_TRUE(bus.ok() && listener.ok());
+    if (!bus.ok() || !listener.ok()) {
         return r;
     }
     std::atomic<bool> stop{false};
-    std::atomic<bool> segmented{false};
-    std::atomic<bool> on_time{false};
-    vcan_bus::Fd listener = vcan_bus::open_raw();
-    EXPECT_TRUE(listener.ok());
     const can_filter reply_only{vcan_bus::kReply, CAN_SFF_MASK};
     EXPECT_EQ(setsockopt(listener.get(), SOL_CAN_RAW, CAN_RAW_FILTER,
                          &reply_only, sizeof reply_only),
               0);
-    const int stamps = 1;
-    EXPECT_EQ(setsockopt(listener.get(), SOL_SOCKET, SO_TIMESTAMPNS, &stamps,
-                         sizeof stamps),
-              0);
+    EXPECT_TRUE(vcan_bus::stamp_frames(listener.get()));
     std::thread ecu([&] {
         const int cpu = sched_getcpu();
         if (cpu >= 0) {
@@ -136,7 +135,6 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
             CPU_SET(cpu, &one);
             (void)pthread_setaffinity_np(pthread_self(), sizeof one, &one);
         }
-        const char* vin = fake_ecu::kVin;
         bool vin_sent = false;
         can_frame f;
         while (!stop.load()) {
@@ -152,42 +150,12 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
                 }
                 vin_sent = true;
                 if (gate != nullptr) {
-                    auto first = std::chrono::steady_clock::now();
-                    bool seg = false, ontime = false;
-                    (void)send_vin_past_a_burst(bus.get(), *gate, vin, &first,
-                                                &seg, &ontime);
-                    segmented = seg;
-                    on_time = ontime;
+                    send_vin_past_a_burst(bus.get(), *gate, &r);
                     continue;
                 }
-                (void)put(bus.get(), vcan_bus::kReply,
-                          {0x10, 0x14, 0x49, 0x02, 0x01, uint8_t(vin[0]),
-                           uint8_t(vin[1]), uint8_t(vin[2])});
-                const auto first = std::chrono::steady_clock::now();
-                (void)put(bus.get(), CAN_ERR_FLAG | CAN_ERR_CRTL,
-                          {0, CAN_ERR_CRTL_RX_WARNING, 0, 0, 0, 0, 0, 0});
-                bool flowed = false;
-                const auto end = std::chrono::steady_clock::now() + 1s;
-                while (!flowed && std::chrono::steady_clock::now() < end) {
-                    flowed = vcan_bus::read_for(bus.get(), &f, sizeof f, 20) ==
-                                 static_cast<long>(sizeof f) &&
-                             f.can_id == vcan_bus::kRequest &&
-                             (f.data[0] & 0xF0) == 0x30;
-                }
-                if (!flowed) {
-                    continue;
-                }
-                std::this_thread::sleep_for(10ms);
-                std::vector<uint8_t> cf1 = {0x21}, cf2 = {0x22};
-                for (int k = 3; k < 10; ++k) {
-                    cf1.push_back(uint8_t(vin[k]));
-                }
-                for (int k = 10; k < 17; ++k) {
-                    cf2.push_back(uint8_t(vin[k]));
-                }
-                segmented = put(bus.get(), vcan_bus::kReply, cf1) &&
-                            put(bus.get(), vcan_bus::kReply, cf2);
-                on_time = std::chrono::steady_clock::now() - first <= 100ms;
+                const auto first = send_first_frame(bus.get());
+                (void)warn(bus.get());
+                (void)send_the_rest(bus.get(), first, 10ms, &r);
                 continue;
             }
             unsigned char reply[ECUIO_PT_MSG_DATA_SIZE];
@@ -196,7 +164,6 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
                 n <= 7) {
                 std::vector<uint8_t> sf = {uint8_t(n)};
                 sf.insert(sf.end(), reply, reply + n);
-                sf.resize(8, vcan_bus::kPad);
                 (void)put(bus.get(), vcan_bus::kReply, sf);
             }
         }
@@ -223,29 +190,10 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
     ecu.join();
     std::vector<uint8_t> pcis;
     int64_t first_ns = -1, last_ns = -1;
-    for (;;) {
-        can_frame f;
-        iovec iov{&f, sizeof f};
-        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(timespec))];
-        msghdr msg{};
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = control;
-        msg.msg_controllen = sizeof control;
-        if (!listener.ok() ||
-            recvmsg(listener.get(), &msg, MSG_DONTWAIT) !=
-                static_cast<ssize_t>(sizeof f)) {
-            break;
-        }
-        int64_t ns = -1;
-        for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr;
-             c = CMSG_NXTHDR(&msg, c)) {
-            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_TIMESTAMPNS) {
-                timespec ts;
-                std::memcpy(&ts, CMSG_DATA(c), sizeof ts);
-                ns = static_cast<int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
-            }
-        }
+    can_frame f{};
+    int64_t ns = -1;
+    while (vcan_bus::read_stamped(listener.get(), &f, 0, &ns) ==
+           static_cast<long>(sizeof f)) {
         if (f.can_id == vcan_bus::kReply && f.len == 8 &&
             (f.data[0] == 0x10 || f.data[0] == 0x21 || f.data[0] == 0x22)) {
             pcis.push_back(f.data[0]);
@@ -257,10 +205,9 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
         }
     }
     r.in_order = pcis == std::vector<uint8_t>{0x10, 0x21, 0x22};
-    r.on_time = on_time.load() && first_ns >= 0 && last_ns >= first_ns &&
+    r.on_time = r.on_time && first_ns >= 0 && last_ns >= first_ns &&
                 last_ns - first_ns <= 100000000;
     r.held = held.load();
-    r.segmented = segmented.load();
     return r;
 }
 
@@ -288,110 +235,51 @@ TEST_F(
     }
 }
 
-class Unproven
+bool asks_the_engine(const can_frame& f)
 {
-public:
-    explicit Unproven(int64_t quiet_us)
-    {
-        ecuio_socketcan_set_vcan_unproven(quiet_us);
-    }
-    ~Unproven() { ecuio_socketcan_set_vcan_unproven(0); }
-    Unproven(const Unproven&) = delete;
-    Unproven& operator=(const Unproven&) = delete;
-};
+    return (f.can_id & (CAN_ERR_FLAG | CAN_SFF_MASK)) == vcan_bus::kRequest;
+}
 
 unsigned requests_within(int fd, int ms)
 {
     unsigned n = 0;
-    const auto end =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    for (;;) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-            end - std::chrono::steady_clock::now());
-        if (left.count() <= 0) {
-            return n;
-        }
-        can_frame f{};
-        if (vcan_bus::read_for(fd, &f, sizeof f,
-                               static_cast<int>(left.count())) ==
-                static_cast<long>(sizeof f) &&
-            (f.can_id & CAN_ERR_FLAG) == 0 &&
-            (f.can_id & CAN_SFF_MASK) == vcan_bus::kRequest) {
-            ++n;
-        }
+    (void)vcan_bus::each_frame(fd, ms, [&](const can_frame& f) {
+        n += asks_the_engine(f) ? 1u : 0u;
+        return false;
+    });
+    return n;
+}
+
+TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByAReplyOrByQuiet)
+{
+    {
+        const Unproven unproven(60'000'000);
+        vcan_bus::Ecu ecu;
+        Session s("?profile=obd2&identify=0&diagnose=0");
+        ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+        ecuio_channel_support_t sup{};
+        EXPECT_TRUE(wait_report(
+            ecuio_session_get_channel_support, s.get(), sup,
+            [](const auto& x) {
+                return (x.flags & ECUIO_SUPPORT_COMPLETE) != 0;
+            },
+            5000ms))
+            << "the walk needs requests past the first";
+        EXPECT_EQ(state_of(s), ECUIO_OK);
     }
-}
-
-TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByTheEcusReply)
-{
-    Unproven unproven(60'000'000);
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ecuio_channel_support_t sup{};
-    EXPECT_TRUE(wait_report(
-        ecuio_session_get_channel_support, s.get(), sup,
-        [](const auto& x) { return (x.flags & ECUIO_SUPPORT_COMPLETE) != 0; },
-        5000ms))
-        << "the walk needs requests past the first";
-    int32_t e = -1;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
-}
-
-TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByQuietAfterItsEcho)
-{
-    Unproven unproven(25'000);
+    const Unproven unproven(25'000);
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
     Session s("?profile=obd2&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     EXPECT_GE(requests_within(listener.get(), 1500), 2u)
         << "sending stopped after the first echo";
-    int32_t e = -1;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_NE(e, ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+    EXPECT_NE(state_of(s), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
 }
 
-TEST_F(SocketCanRequestTest, AnErrorFrameAfterTheFirstEchoHalts)
+TEST_F(SocketCanRequestTest, AnErrorFrameAfterTheFirstEchoHaltsForGood)
 {
-    Unproven unproven(1'000'000);
-    vcan_bus::Fd listener = vcan_bus::open_raw();
-    ASSERT_TRUE(listener.ok());
-    Session s("?profile=obd2&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    can_frame f{};
-    bool first = false;
-    const auto end = std::chrono::steady_clock::now() + 2000ms;
-    while (!first && std::chrono::steady_clock::now() < end) {
-        first = vcan_bus::read_for(listener.get(), &f, sizeof f, 100) ==
-                    static_cast<long>(sizeof f) &&
-                (f.can_id & CAN_SFF_MASK) == vcan_bus::kRequest;
-    }
-    ASSERT_TRUE(first) << "no first request";
-    can_frame err{};
-    err.can_id = CAN_ERR_FLAG | CAN_ERR_ACK;
-    err.len = 8;
-    ASSERT_EQ(::write(listener.get(), &err, sizeof err),
-              static_cast<ssize_t>(sizeof err));
-    int32_t e = -1;
-    uint32_t n = 0;
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_error_state(s.get(), &e, &n) == ECUIO_OK &&
-                   e == ECUIO_ERR_TRANSPORT_HARD_FAILURE;
-        },
-        1000ms))
-        << "an error after the first echo left the rate proven";
-    EXPECT_EQ(requests_within(listener.get(), 1500), 0u)
-        << "a request sent after the error";
-}
-
-TEST_F(SocketCanRequestTest, AHaltedSessionsFailureStaysWithNothingPicked)
-{
-    Unproven unproven(1'000'000);
+    const Unproven unproven(1'000'000);
     const CarProfile profile("socketcan-halted-car");
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
@@ -400,23 +288,15 @@ TEST_F(SocketCanRequestTest, AHaltedSessionsFailureStaysWithNothingPicked)
     const uint16_t pick = car_sized::id_of(7);
     ASSERT_EQ(ecuio_session_set_focus(s.get(), &pick, 1), ECUIO_OK)
         << ecuio_last_error_detail();
-    can_frame f{};
-    bool first = false;
-    const auto end = std::chrono::steady_clock::now() + 2000ms;
-    while (!first && std::chrono::steady_clock::now() < end) {
-        first = vcan_bus::read_for(listener.get(), &f, sizeof f, 100) ==
-                    static_cast<long>(sizeof f) &&
-                (f.can_id & CAN_SFF_MASK) == vcan_bus::kRequest;
-    }
-    ASSERT_TRUE(first) << "the pick's request never went out";
-    can_frame err{};
-    err.can_id = CAN_ERR_FLAG | CAN_ERR_ACK;
-    err.len = 8;
-    ASSERT_EQ(::write(listener.get(), &err, sizeof err),
-              static_cast<ssize_t>(sizeof err));
+    ASSERT_TRUE(vcan_bus::each_frame(listener.get(), 2000, asks_the_engine))
+        << "the pick's request never went out";
+    ASSERT_TRUE(put(listener.get(), CAN_ERR_FLAG | CAN_ERR_ACK, {}));
     ASSERT_TRUE(wait_for(
         [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
-        1000ms));
+        1000ms))
+        << "an error after the first echo left the rate proven";
+    EXPECT_EQ(requests_within(listener.get(), 1500), 0u)
+        << "a request sent after the error";
     ASSERT_EQ(ecuio_session_set_focus(s.get(), nullptr, 0), ECUIO_OK);
     const auto still = std::chrono::steady_clock::now() + 2500ms;
     while (std::chrono::steady_clock::now() < still) {

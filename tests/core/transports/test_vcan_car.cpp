@@ -35,80 +35,36 @@ using vcan_bus::wait_for;
 
 using Session = vcan_bus::SocketSession;
 using vcan_bus::put;
+using vcan_bus::read_stamped;
 using vcan_bus::Values;
 
-ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, bool text,
-                           const char* name)
+vcan_bus::DidProfile modules(const char* name, uint32_t count)
 {
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_length = 3;
-    d.mux_key = 0x620000u | did;
-    d.kind = text ? ECUIO_VALUE_TEXT : ECUIO_VALUE_UINT;
-    d.byte_order = text ? ECUIO_BYTE_ORDER_LE : ECUIO_BYTE_ORDER_BE;
-    d.start_byte = 3;
-    d.bit_length = text ? 0 : 8;
-    d.scale = 1.0;
-    std::snprintf(d.name, sizeof d.name, "%s", name);
-    return d;
-}
-
-struct Modules {
-    std::string name;
     std::vector<ecuio_signal_def_t> defs;
     std::vector<ecuio_channel_decl_t> channels;
-    ecuio_signal_set_t set{};
-
-    Modules(const char* n, uint32_t count) : name(n)
-    {
-        for (uint32_t i = 0; i < count; ++i) {
-            ecuio_channel_decl_t c{};
-            c.rx_id = 0x740u + i;
-            c.tx_id = 0x700u + i;
-            channels.push_back(c);
-            char label[32];
-            std::snprintf(label, sizeof label, "Module %02u Byte", i);
-            defs.push_back(did_def(static_cast<uint16_t>(100 + i), c.rx_id,
-                                   0x2000, false, label));
-            std::snprintf(label, sizeof label, "Module %02u Name Text", i);
-            defs.push_back(did_def(static_cast<uint16_t>(200 + i), c.rx_id,
-                                   0x4A00, true, label));
-        }
-        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        set.count = static_cast<uint32_t>(defs.size());
-        set.defs = defs.data();
-        set.channel_count = static_cast<uint32_t>(channels.size());
-        set.channels = channels.data();
-        ecuio_validation_t why{};
-        EXPECT_EQ(ecuio_profile_register(name.c_str(), &set, &why), ECUIO_OK)
-            << why.code << " at " << why.index;
+    for (uint32_t i = 0; i < count; ++i) {
+        channels.push_back({0x740u + i, 0x700u + i, 0, 0, {}});
+        const std::string label = "Module " + std::to_string(i);
+        defs.push_back(vcan_bus::did_def(static_cast<uint16_t>(100 + i),
+                                         0x740u + i, 0x2000,
+                                         (label + " Byte").c_str()));
+        defs.push_back(vcan_bus::did_def(
+            static_cast<uint16_t>(200 + i), 0x740u + i, 0x4A00,
+            (label + " Name Text").c_str(), ECUIO_VALUE_TEXT));
     }
-    ~Modules() { EXPECT_EQ(ecuio_profile_unregister(name.c_str()), ECUIO_OK); }
-    Modules(const Modules&) = delete;
-    Modules& operator=(const Modules&) = delete;
-};
+    return vcan_bus::DidProfile(name, defs, channels);
+}
 
 std::set<uint32_t> single_replies(int fd, int ms)
 {
     std::set<uint32_t> ids;
-    const auto end =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    for (;;) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-                              end - std::chrono::steady_clock::now())
-                              .count();
-        if (left <= 0) {
-            return ids;
-        }
-        can_frame f{};
-        if (vcan_bus::read_for(fd, &f, sizeof f, static_cast<int>(left)) <= 0) {
-            continue;
-        }
+    (void)vcan_bus::each_frame(fd, ms, [&](const can_frame& f) {
         if ((f.data[0] & 0xF0) == 0x00 && f.data[1] == 0x62) {
             ids.insert(f.can_id & CAN_SFF_MASK);
         }
-    }
+        return false;
+    });
+    return ids;
 }
 
 class SimCarBusTest : public vcan_bus::RequireBus
@@ -118,7 +74,7 @@ class SimCarBusTest : public vcan_bus::RequireBus
 TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
 {
     constexpr uint32_t kModules = 9;
-    Modules m("sim-car-bus-nine", kModules);
+    const vcan_bus::DidProfile m = modules("sim-car-bus-nine", kModules);
     Sim sim("mock://sim?profile=sim-car-bus-nine&cf=30000");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     std::vector<uint16_t> names;
@@ -128,9 +84,7 @@ TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
     Values values;
     Session s("?profile=sim-car-bus-nine&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ASSERT_EQ(
-        ecuio_register_values_callback(s.get(), &Values::on_values, &values),
-        ECUIO_OK);
+    values.listen(s.get());
     ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK);
     EXPECT_TRUE(wait_for([&] { return values.has_all(names); }, 5000ms))
         << "every module's name";
@@ -146,7 +100,7 @@ TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
 
 TEST_F(SimCarBusTest, AFaultAimedAtOneModuleSilencesItAlone)
 {
-    Modules m("sim-car-bus-aimed", 3);
+    const vcan_bus::DidProfile m = modules("sim-car-bus-aimed", 3);
     Sim sim("mock://sim?profile=sim-car-bus-aimed&faults=silent:1@741");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     Fd raw = vcan_bus::open_raw();
@@ -158,9 +112,6 @@ TEST_F(SimCarBusTest, AFaultAimedAtOneModuleSilencesItAlone)
     EXPECT_TRUE(single_replies(raw.get(), 300).empty());
     EXPECT_EQ(sim.stats().silent, 2u);
 }
-
-namespace {
-} // namespace
 
 namespace {
 double ms_since(std::chrono::steady_clock::time_point from)
@@ -225,7 +176,7 @@ Paced paced_read(int fd, uint32_t tx, uint32_t rx, uint8_t stmin)
 
 TEST_F(SimCarBusTest, AModulesRepliesKeepItsTiming)
 {
-    Modules m("sim-car-bus-timing", 2);
+    const vcan_bus::DidProfile m = modules("sim-car-bus-timing", 2);
     Sim sim("mock://sim?profile=sim-car-bus-timing&delay=40000:40000"
             "&fc=20000&cf=15000,30000@741");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
@@ -265,7 +216,7 @@ TEST_F(SimCarBusTest, AModulesRepliesKeepItsTiming)
 
 TEST_F(SimCarBusTest, ABusyModuleAnswersBusyRepeatRequest)
 {
-    Modules m("sim-car-bus-busy", 1);
+    const vcan_bus::DidProfile m = modules("sim-car-bus-busy", 1);
     Sim sim("mock://sim?profile=sim-car-bus-busy&delay=60000:60000&busy=21");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     Fd raw = vcan_bus::open_raw();
@@ -292,36 +243,9 @@ TEST_F(SimCarBusTest, ABusyModuleAnswersBusyRepeatRequest)
 }
 
 namespace {
-long read_stamped(int fd, can_frame* f, int timeout_ms, int64_t* ns)
-{
-    pollfd p{fd, POLLIN, 0};
-    if (::poll(&p, 1, timeout_ms) != 1) {
-        return -1;
-    }
-    iovec io{f, sizeof *f};
-    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(timespec))];
-    msghdr msg{};
-    msg.msg_iov = &io;
-    msg.msg_iovlen = 1;
-    msg.msg_control = control;
-    msg.msg_controllen = sizeof control;
-    const long got = static_cast<long>(::recvmsg(fd, &msg, 0));
-    *ns = -1;
-    for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr;
-         c = CMSG_NXTHDR(&msg, c)) {
-        if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_TIMESTAMPNS) {
-            timespec ts{};
-            std::memcpy(&ts, CMSG_DATA(c), sizeof ts);
-            *ns = static_cast<int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
-        }
-    }
-    return got;
-}
-
 bool stamps_on_arrival(int fd)
 {
-    const int on = 1;
-    if (setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on) != 0) {
+    if (!vcan_bus::stamp_frames(fd)) {
         return false;
     }
     Fd probe = vcan_bus::open_raw();
@@ -355,7 +279,7 @@ TEST_F(SimCarBusTest, TheBusCarriesOneFrameAtATime)
     ASSERT_TRUE(raw.ok());
     ASSERT_TRUE(stamps_on_arrival(raw.get()))
         << "the kernel never stamped a frame as it arrived";
-    Modules m("sim-car-bus-rate", 4);
+    const vcan_bus::DidProfile m = modules("sim-car-bus-rate", 4);
     Sim sim("mock://sim?profile=sim-car-bus-rate&bus=125");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     ASSERT_TRUE(put(raw.get(), 0x7DF, {0x03, 0x22, 0x4A, 0x00}));

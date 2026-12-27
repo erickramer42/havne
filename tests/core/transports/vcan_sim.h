@@ -19,9 +19,11 @@ namespace vcan_bus {
 class Sim
 {
 public:
-    explicit Sim(const std::string& uri)
+    explicit Sim(const std::string& uri, uint32_t options = 0,
+                 ecuio_sim_log_callback_t log = nullptr, void* user = nullptr)
     {
-        status_ = ecuio_sim_create(uri.c_str(), interface_name(), &sim_);
+        status_ = ecuio_sim_create_logged(uri.c_str(), interface_name(),
+                                          options, log, user, &sim_);
         detail_ = ecuio_last_error_detail();
     }
     ~Sim() { ecuio_sim_destroy(sim_); }

@@ -202,11 +202,7 @@ inline void condition_set_line(Line& l, const char* name, uint32_t conditions,
 {
     l.raw("{\"type\":\"condition_set\"");
     l.key("name");
-    if (name[0] != '\0') {
-        word(l, name);
-    } else {
-        l.raw("null");
-    }
+    l.string_or_null(name);
     l.key("conditions");
     l.u64(conditions);
     l.key("gap_us");
@@ -286,17 +282,9 @@ inline void condition_term(Line& l, const ecuio_condition_term_t& t,
     l.key("level");
     l.number(t.level);
     l.key("clear");
-    if ((t.flags & ECUIO_TERM_HAS_CLEAR) != 0) {
-        l.number(t.clear);
-    } else {
-        l.raw("null");
-    }
+    l.number_or_null((t.flags & ECUIO_TERM_HAS_CLEAR) != 0, t.clear);
     l.key("max_age_us");
-    if (t.max_age_us != 0) {
-        l.u64(t.max_age_us);
-    } else {
-        l.raw("null");
-    }
+    l.u64_or_null(t.max_age_us != 0, t.max_age_us);
     if (binding != nullptr) {
         l.key("resolved");
         const uint32_t taken = binding->reference[index];
@@ -441,11 +429,7 @@ inline void condition_def_line(Line& l, const ecuio_condition_info_t& info,
             word(l, condition_why_word(binding->why));
         }
         l.key("why_term");
-        if (binding->why_term < info.term_count) {
-            l.u64(binding->why_term);
-        } else {
-            l.raw("null");
-        }
+        l.u64_or_null(binding->why_term < info.term_count, binding->why_term);
     }
     l.ch('}');
 }
@@ -470,11 +454,7 @@ inline void conditions_line(Line& l, const char* name, const char* source,
 {
     l.raw("{\"type\":\"conditions\"");
     l.key("name");
-    if (name[0] != '\0') {
-        word(l, name);
-    } else {
-        l.raw("null");
-    }
+    l.string_or_null(name);
     l.key("source");
     word(l, source);
     l.key("generation");

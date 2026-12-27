@@ -92,9 +92,6 @@ class RecordingView : public QObject
     // for signals.csv, else the profile frames.csv decoded through, or
     // "signals.json" for the recording's own signal file
     Q_PROPERTY(QString decodedWith READ decodedWith NOTIFY stateChanged)
-    // The profile events.log's header names ("" for none), and whether
-    // the folder's signals.json is the file it names, its bytes unchanged
-    Q_PROPERTY(QString recordedProfile READ recordedProfile NOTIFY stateChanged)
     Q_PROPERTY(bool ownSignalFile READ ownSignalFile NOTIFY stateChanged)
     // Whether the folder holds a frames.csv: a CSV import holds values
     // alone, so it has no frames to check, decode or replay
@@ -149,7 +146,6 @@ public:
     QVariantMap check() const { return m_check; }
     bool stale() const { return m_stale; }
     QString decodedWith() const { return m_decodedWith; }
-    QString recordedProfile() const { return m_recordedProfile; }
     bool ownSignalFile() const { return m_ownSignalFile; }
     bool hasFrames() const { return m_hasFrames; }
     bool pullsLackSignals() const;

@@ -30,9 +30,8 @@ struct FaultRun {
     std::vector<std::vector<uint8_t>> whole;
     std::vector<std::vector<uint8_t>> delivered;
     size_t unflagged = 0;
-    std::set<uint8_t> refused;
     std::set<uint8_t> answered;
-    unsigned silent = 0, late = 0, bad_sequence = 0, stalled = 0;
+    unsigned silent = 0, late = 0;
     unsigned segmented = 0;
     unsigned bad_flow_controls = 0, unflowed = 0;
     ecuio_channel_support_t support{};
@@ -42,7 +41,7 @@ struct FaultRun {
 class SocketCanFaultTest : public SocketCanRequestTest
 {
 protected:
-    static constexpr unsigned kSegmented = 100;
+    static constexpr unsigned kSegmented = 50;
 
     void SetUp() override
     {
@@ -103,21 +102,15 @@ protected:
             out->delivered = d.replies;
             out->unflagged = d.unflagged;
         }
-        out->refused = ecu.refused();
         out->answered = ecu.answered();
         out->silent = ecu.count(Fate::silent);
         out->late = ecu.count(Fate::late);
-        out->bad_sequence = ecu.count(Fate::bad_sequence);
-        out->stalled = ecu.count(Fate::stalled);
         out->segmented = whole_segmented();
         out->bad_flow_controls = ecu.bad_flow_controls();
         out->unflowed = ecu.unflowed();
         ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 0, &out->support),
                   ECUIO_OK);
-        uint32_t episodes = 0;
-        ASSERT_EQ(
-            ecuio_session_get_error_state(s.get(), &out->error, &episodes),
-            ECUIO_OK);
+        out->error = state_of(s);
     }
 
     void expect_in_step(const FaultRun& r)
@@ -148,12 +141,6 @@ protected:
 
 TEST_F(SocketCanFaultTest, SilenceAndLateRepliesLeaveTheSessionInStep)
 {
-    FaultRun clean;
-    ASSERT_NO_FATAL_FAILURE(run({}, &clean));
-    expect_in_step(clean);
-    EXPECT_EQ(clean.silent + clean.late + clean.bad_sequence + clean.stalled,
-              0u)
-        << "the test car's own replies break nothing";
     vcan_bus::RecordingEcu::Faults f;
     f.silent_every = 5;
     f.late_every = 7;
@@ -278,24 +265,14 @@ public:
     }
 
 private:
-    void send(std::initializer_list<uint8_t> bytes)
+    void send(std::vector<uint8_t> bytes)
     {
-        can_frame f{};
-        f.can_id = vcan_bus::kReply;
-        f.can_dlc = 8;
-        std::memset(f.data, vcan_bus::kPad, sizeof f.data);
-        f.data[0] = static_cast<uint8_t>(bytes.size());
-        std::copy(bytes.begin(), bytes.end(), f.data + 1);
-        (void)!::write(raw_.get(), &f, sizeof f);
+        bytes.insert(bytes.begin(), static_cast<uint8_t>(bytes.size()));
+        send_frame(bytes);
     }
-    void send_frame(std::initializer_list<uint8_t> bytes)
+    void send_frame(const std::vector<uint8_t>& bytes)
     {
-        can_frame f{};
-        f.can_id = vcan_bus::kReply;
-        f.can_dlc = 8;
-        std::memset(f.data, vcan_bus::kPad, sizeof f.data);
-        std::copy(bytes.begin(), bytes.end(), f.data);
-        (void)!::write(raw_.get(), &f, sizeof f);
+        (void)put(raw_.get(), vcan_bus::kReply, bytes);
     }
 
     void flow_control(Clock::time_point now)

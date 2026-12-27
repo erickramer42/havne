@@ -101,7 +101,7 @@ QByteArray wrapped(const QByteArray& file, const QString& id,
         ecuio_plugin_wrap(file.constData(), static_cast<size_t>(file.size()),
                           &options, &out.text, &out.length);
     if (rc != ECUIO_OK) {
-        *words = coreWords(rc);
+        *words = detailOr(rc);
         return {};
     }
     return out.bytes();
@@ -431,7 +431,7 @@ QVariantMap PluginStore::putInto(const QString& sha, const QString& variant,
         variant.isEmpty() ? nullptr : variantText.constData(), file.constData(),
         static_cast<size_t>(file.size()), &out.text, &out.length);
     if (rc != ECUIO_OK) {
-        return refusal(coreWords(rc));
+        return refusal(detailOr(rc));
     }
     // On success the detail is core's note for the user: read before
     // another core call
@@ -470,7 +470,7 @@ QVariantMap PluginStore::drop(const QString& sha, const QString& variant)
         before.constData(), static_cast<size_t>(before.size()),
         variantText.constData(), &out.text, &out.length);
     if (rc != ECUIO_OK) {
-        return refusal(coreWords(rc));
+        return refusal(detailOr(rc));
     }
     const QByteArray text = out.bytes();
     return noted(install(text, shaOf(text), id, QStringLiteral("try again")),

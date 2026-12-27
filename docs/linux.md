@@ -158,7 +158,7 @@ havne-cli stream socketcan://can0
 ```
 
 **Asking the car** (`obd2`, `uds-generic`) sends requests through ISO-TP
-in core ([ADR-0040](adr/transports.md)), so the
+in core ([ADR-0040](adr/socketcan.md)), so the
 controller transmits. A controller at the wrong rate disturbs the car's
 bus, so Havne sends only through one brought up to stop at once: in
 normal mode at the rate `?baud=` states, never restarting itself after

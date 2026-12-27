@@ -17,11 +17,7 @@ namespace {
 void text_or_null(cli::Line& l, const char* key, const char* text, size_t cap)
 {
     l.key(key);
-    if (text[0] == '\0') {
-        l.raw("null");
-    } else {
-        l.string(text, cap);
-    }
+    l.string_or_null(text, cap);
 }
 
 void write_part_line(Output& out, const ecuio_signal_file_t* merged,

@@ -27,11 +27,7 @@ inline constexpr size_t kKeyFieldBytes = 48;
 inline void key_field(Line& l, const char* key, size_t size)
 {
     l.key("key");
-    if (key == nullptr || key[0] == '\0') {
-        l.raw("null");
-    } else {
-        l.string(key, size);
-    }
+    l.string_or_null(key, size);
 }
 
 // The key each def of set is kept under, in the set's order

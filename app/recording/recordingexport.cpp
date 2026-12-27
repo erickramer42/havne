@@ -3,6 +3,7 @@
 //          QmlTest.phone; MANUAL SMOKE: the test phone (a provider's folder)
 
 #include "recordingexport.h"
+#include "bridge/corewords.h"
 #include "bridge/countwords.h"
 #include "platform/urlwrite.h"
 
@@ -104,10 +105,8 @@ std::vector<const char*> pointers(const QList<QByteArray>& names)
 // Core's words for a refused call, read on the thread that made it
 QString coreWords(ecuio_status_t status)
 {
-    const QString detail = QString::fromUtf8(ecuio_last_error_detail());
-    return !detail.isEmpty()
-               ? detail
-               : QStringLiteral("the export failed (status %1)").arg(status);
+    return detailOr(
+        QStringLiteral("the export failed (status %1)").arg(status));
 }
 
 ecuio_status_t exportTo(const Job& job, const QString& out,

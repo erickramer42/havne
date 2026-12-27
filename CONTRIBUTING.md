@@ -25,10 +25,10 @@ document that holds the detail. Then, by what you want to do:
 | Understand why something is built the way it is | The [ADR index](docs/adr/README.md). Search it before proposing a change: the decision, and the alternatives it turned down, may already be written up |
 | Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/transports.md) (transports by URI) and [ADR-0016](docs/adr/signals.md) (the def layout) |
 | Add a PID or a profile | [ADR-0013](docs/adr/requests.md) (profiles), [ADR-0015](docs/adr/requests.md) (how a def's mux key becomes a request), and architecture.md's note on the pairs that must change together. Check a PID's formula against a public SAE J1979 table, never from memory: the fakes answer from the same assumption, so the tests can't catch a wrong one |
-| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/j2534.md), [0014](docs/adr/j2534.md) and [0025](docs/adr/j2534.md) |
-| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/elm327.md) and [ADR-0028](docs/adr/elm327.md) |
+| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/j2534.md), [0014](docs/adr/j2534.md) and [0025](docs/adr/j2534-backend.md) |
+| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/elm327.md) and [ADR-0028](docs/adr/app-streams.md) |
 | Work on the UI | architecture.md's "The UI layer", [ADR-0005](docs/adr/core.md) (10 Hz updates), the QML tests in `tests/qml/` |
-| Work on Android | [ADR-0028](docs/adr/elm327.md), [ADR-0029](docs/adr/releases.md), [docs/mobile-build.md](docs/mobile-build.md); the signed release APK: [ADR-0030](docs/adr/releases.md) and [docs/packaging.md](docs/packaging.md) |
+| Work on Android | [ADR-0028](docs/adr/app-streams.md), [ADR-0029](docs/adr/releases.md), [docs/mobile-build.md](docs/mobile-build.md); the signed release APK: [ADR-0030](docs/adr/releases.md) and [docs/packaging.md](docs/packaging.md) |
 | Know how a change is verified | [docs/testing.md](docs/testing.md): the tiers, each verified behavior with its test, and the gaps |
 | Fuzz a parser | [docs/testing.md](docs/testing.md), the fuzzing section |
 | Report a security problem | [SECURITY.md](SECURITY.md), privately; the threat model is [docs/security-assurance.md](docs/security-assurance.md) |
