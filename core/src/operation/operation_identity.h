@@ -51,7 +51,7 @@ uint32_t pin_count(const ident_expect& x);
 
 bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
                const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,
-               size_t cap, bool vin_unread_began = false);
+               size_t cap, bool vin_unread_began);
 
 bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],

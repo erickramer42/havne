@@ -650,8 +650,7 @@ CASE_ROW(unplaced, a_confirmed_car_still_stops_on_a_pinned_id_that_differs,
         {unnamed, ecuio_sim_flash_faults{}, 0u,
          ECUIO_OPERATION_END_IDENTITY_UNMATCHED,
          "the bootloader answered none of the journal's pinned ids, and the "
-         "flash began with the car's VIN unread: confirm this is the car it "
-         "began on"},
+         "flash began with the car's VIN unread: confirm this is its car"},
         {unnamed, ecuio_sim_flash_faults{}, ECUIO_OPERATION_SAME_CAR,
          ECUIO_OPERATION_END_RECOVERED, nullptr},
     };
