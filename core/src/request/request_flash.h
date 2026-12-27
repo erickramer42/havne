@@ -1,7 +1,6 @@
 #ifndef ECUIO_REQUEST_FLASH_H
 #define ECUIO_REQUEST_FLASH_H
 
-#include "bounded_text.h"
 #include "recovery_open.h"
 #include "request_operation_steps.h"
 
@@ -338,14 +337,7 @@ inline void judge_identity(session_run& o)
     if (!hardware_listed(*o.p, r.boot_only, r.ident_size, r.ident_value,
                          journaled ? m.idents : nullptr,
                          journaled ? m.ident_count : 0, o.identity_words,
-                         sizeof o.identity_words)) {
-        if (o.bind_answered &&
-            std::strstr(o.identity_words, "didn't answer") != nullptr) {
-            size_t at = 0;
-            ecuio_append_text(o.identity_words, sizeof o.identity_words, at,
-                              "module didn't answer a listed id: confirm "
-                              "this is its car");
-        }
+                         sizeof o.identity_words, o.bind_answered)) {
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);
         return;

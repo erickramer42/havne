@@ -135,7 +135,8 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
             << "the module's own id binds the flash, not the journal's: "
             << v.words;
         EXPECT_NE(std::string(v.words).find(answers ? "is none the plan lists"
-                                                    : "didn't answer"),
+                                                    : "not answered: confirm "
+                                                      "this is its car"),
                   std::string::npos)
             << v.words;
         EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";

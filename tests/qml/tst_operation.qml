@@ -484,11 +484,20 @@ TestCase {
         verify(find(open, "recoverSameCarWhy").text.indexOf("No flashes it") >= 0)
         find(open, "operationClose").clicked()
         find(card, "opRecover").clicked()
-        verify(open.sameCarAsked, "so does its recover")
+        verify(!open.sameCarAsked, "a recover of a plan not overwrite-safe goes by the journal's ids: nothing to ask")
+        find(open, "operationClose").clicked()
+        page.plans = [Object.assign({}, flashPlan, { overwriteSafe: true })]
+        const safeCard = find(page, "ecu_0x7E8")
+        find(safeCard, "opFlash_write").clicked()
+        verify(open.sameCarAsked, "a flash asks on any plan")
+        find(open, "operationClose").clicked()
+        find(safeCard, "opRecover").clicked()
+        verify(open.sameCarAsked, "a recover asks where the plan is overwrite-safe")
         verify(find(open, "recoverSameCarWhy").text.indexOf("may not place it") >= 0)
         find(open, "operationClose").clicked()
+        page.plans = [flashPlan]
         page.held = [heldEntry]
-        find(card, "opRecover").clicked()
+        find(find(page, "ecu_0x7E8"), "opRecover").clicked()
         verify(!open.sameCarAsked, "a journal not flagged asks nothing")
 
         const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })

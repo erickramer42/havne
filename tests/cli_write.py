@@ -336,6 +336,39 @@ def raw_case(c):
     return None
 
 
+def recover_altered(c, path, kept, text):
+    with open(path, "w") as f:
+        f.write(text)
+    code, rows, err = c.write("recover", [])
+    with open(path, "w") as f:
+        f.write(kept)
+    return code, err
+
+
+def recover_by_flash(c):
+    """Where a recover can't go, the command named is a flash over it"""
+    path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
+                if n.endswith(".havnejournal"))
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("plugin":\s*")([0-9a-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept, count=1)
+    code, err = recover_altered(c, path, kept, other)
+    if other == kept or code == 0 \
+            or "the flash was begun by another plugin" not in err \
+            or "driven: havne-cli flash <uri> --plugin <pkg>\n" not in err:
+        return f"held, another plugin's recover: exit {code} {err!r}"
+    bare = json.loads(kept)
+    bare["sectors"] = []
+    bare.pop("erased", None)
+    code, err = recover_altered(c, path, kept, json.dumps(bare))
+    if code == 0 or "names no sector" not in err \
+            or ": havne-cli flash <uri> --plugin <pkg>\n" not in err:
+        return f"held, a journal naming no sector: exit {code} {err!r}"
+    return None
+
+
 def held_case(c):
     own = ["--image", c.image, "--own-restore", c.raw]
     code, rows, err = c.write("flash", own, flash="silent")
@@ -346,6 +379,9 @@ def held_case(c):
             or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
             or words:
         return f"held: exit {code} {w!r} {words!r} {err!r}"
+    why = recover_by_flash(c)
+    if why:
+        return why
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
     w = ended(rows)

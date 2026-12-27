@@ -243,7 +243,7 @@ bool hardware_bound(const plan& p, const uint8_t* size,
 bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
                      const journal_ident* journaled, uint32_t count, char* why,
-                     size_t cap)
+                     size_t cap, bool confirm_car)
 {
     bool asked = false;
     for (size_t i = 0; i < p.idents.size(); ++i) {
@@ -256,6 +256,12 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         }
         asked = true;
         const char* role = role_word(d.role);
+        if (size[i] == 0 && confirm_car) {
+            std::snprintf(why, cap,
+                          "%s id %04X not answered: confirm this is its car",
+                          role, static_cast<unsigned>(d.did));
+            return false;
+        }
         if (size[i] == 0) {
             std::snprintf(why, cap,
                           "the module didn't answer its %s id %04X: the "

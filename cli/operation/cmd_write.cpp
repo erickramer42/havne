@@ -294,8 +294,7 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kNotStarted;
     }
     const std::string why = ecuio_last_error_detail();
-    b.by_flash = a.kind == cli::WriteKind::recover &&
-                 why.rfind("the flash was begun ", 0) == 0;
+    b.by_flash = cli::flash_over_refused(a.kind, why);
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
@@ -332,8 +331,7 @@ ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
 std::string recover_named(const WriteArgs& a, const ecuio_operation_state_t& s,
                           const ecuio_module_recovery_t& r)
 {
-    if (a.kind == cli::WriteKind::recover &&
-        s.end == ECUIO_OPERATION_END_OUTSIDE_PLAN) {
+    if (cli::flash_over_named(a.kind, s.end, r.sectors)) {
         return cli::flash_over_command(r);
     }
     std::string c = cli::recover_command(r);

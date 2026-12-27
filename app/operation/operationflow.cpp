@@ -370,6 +370,9 @@ void OperationFlow::readPlans()
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0},
                 {QStringLiteral("restoreOnly"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) != 0},
+                {QStringLiteral("overwriteSafe"),
+                 flash &&
+                     (f.flags & ECUIO_OPERATION_FLASH_OVERWRITE_SAFE) != 0},
             });
         }
     }

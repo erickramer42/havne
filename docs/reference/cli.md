@@ -407,9 +407,11 @@ recover  writes again what a module left part-written needs, as
          journal begun with it unread goes by its own ids with
          --same-car, your word that this is the car the flash
          began on. Without it a flash goes on only where the
-         module answers every id the plan lists, a recover only
-         where the bootloader answers a pinned id alike; else
-         nothing is sent.
+         module answers every id the plan lists, and a recover
+         of an overwrite-safe plan only where the bootloader
+         answers a pinned id alike; else nothing is erased or
+         written. A recover of another plan goes by the
+         journal's ids without it.
          Exit 4: a write ended with nothing written; 5: the module
          was left part-written: recover it before the vehicle is
          driven.
