@@ -6,8 +6,11 @@ Havne is a cross-platform ECU reader and logger in early development.
 It reads, and it can clear trouble codes. It can also copy, flash,
 restore and recover a module, but only by the plans of a plugin you
 imported and consented to, behind its safety gates and confirmations
-(see [Plugins](#plugins)); writes have been proven against Havne's
-simulated ECU only. Clearing and writing both change the car. Errors in
+(see [Plugins](#plugins)); writes have run on one car's engine module,
+over one adapter, and nowhere else. A flash, restore or recovery offers
+no Cancel once it starts, and a hang-up or window close past its first
+erase is held until the write ends. Clearing and writing both change the
+car. Errors in
 this software, its configuration, a plugin, or your use of them, in
 clearing or in writing, may result in:
 
@@ -23,9 +26,12 @@ possible. Never flash a vehicle with an unstable power supply.**
 Havne sends diagnostic reads: OBD-II Services 01 ("current data"), 02
 ("freeze frame data"), 03, 07 and 0A (the stored, pending and
 permanent trouble codes) and 09 ("vehicle information"), and UDS
-Service 0x22 ("read data by identifier")
+Service 0x22 ("read data by identifier") and each module's own
+trouble codes. On cars older than CAN OBD-II it reads over an ELM327
+adapter on J1850 PWM or VPW, ISO 9141 or KWP. With a plugin you
+consented to, it also unlocks a module and dumps or copies its memory
 ([ADR-0015](docs/adr/requests.md),
-[ADR-0037](docs/adr/diagnostics.md)).
+[ADR-0037](docs/adr/diagnostics.md), [ADR-0069](docs/adr/transports.md)).
 
 It can clear trouble codes with OBD-II Service 04 ("clear diagnostic
 information") from the Codes page's **Clear codes**, and a module's own
@@ -60,23 +66,33 @@ session ends ([ADR-0060](docs/adr/requests.md),
 write, routine or security-access request in that session. An ECU may
 refuse the session (Havne then reads it in the default one), and some
 behave differently while a tester holds them in it, so run it parked.
-**It has run only against Havne's fakes and its simulated vehicle.**
+**The session has run on one car's modules, and only as the runs in
+[docs/bench.md](docs/bench.md) show.**
 
 It reaches a vehicle through:
 
 - a **J2534 Pass-Thru** adapter, through the vendor's library (a DLL on Windows, a shared library on Linux);
 - an **ELM327-compatible** adapter over USB, Bluetooth or WiFi, on
-  Windows, Linux and macOS;
+  Windows, Linux and macOS (`elm327://`);
+- an **OBDX Pro** through its own frames (`dvi://`), on the same links;
+- a **SocketCAN** interface on Linux (`socketcan://`);
 - an **Android phone** (Android 12 or later) and a Bluetooth adapter.
+
+Writes go only over J2534, SocketCAN on `vcan`, `mock://` and
+`replay://`; any other link refuses a write at its start.
 
 It has been tested against its simulated vehicle and fake adapters, on
 the bench with real adapters and no vehicle, and in sessions on
-**one** vehicle with **two** adapters (the OBDX Pro VX, as a J2534
-adapter and in its ELM327 mode, and the OBDLink MX+ over Bluetooth),
-from a laptop and from an Android phone. It has **not** been validated
-beyond that: other vehicles, other adapters, Bluetooth LE adapters,
-29-bit CAN addressing, several ECUs answering at once and the iOS app
-on a device are all untested. [README.md](README.md) tracks what is
+**one** vehicle with **three** adapters (the OBDX Pro VX, as a J2534
+adapter and in its ELM327 mode, the OBDX Pro over `dvi://`, and the
+OBDLink MX+ over Bluetooth), from a laptop and from an Android phone.
+`dvi://` has run only against a fake adapter, and J2534 on Linux only
+without a vendor's library. It has **not** been validated beyond that:
+other vehicles, other adapters, Bluetooth LE adapters, 29-bit CAN
+addressing, several ECUs answering at once, the older-car protocols on
+a car, a recovery on a car, any write over another adapter, the Mac app
+on a Mac and the iOS app past its launch are all untested.
+[README.md](README.md) and [docs/bench.md](docs/bench.md) track what is
 and isn't verified. Do not rely on its readings for safety-related
 decisions.
 
@@ -147,8 +163,9 @@ for what to remove.
 ## Intended purpose
 
 - **Diagnostics:** read and log vehicle data
-- **Calibration (planned, not built):** view and edit maps for
-  supported vehicles
+- **Calibration (a map editor is not built):** a plugin's flash can
+  write a calibration file you supply, held to the module's declared
+  memory map
 - **Research:** understand diagnostic protocol behavior
 
 ## Not intended for
