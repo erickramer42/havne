@@ -47,11 +47,7 @@ inline bool parse_fingerprint(const char* text, uint8_t out[32])
     for (size_t i = 0; i < 32; ++i) {
         uint8_t b = 0;
         for (size_t k = 0; k < 2; ++k) {
-            const char c = text[i * 2 + k];
-            const int v = (c >= '0' && c <= '9')   ? c - '0'
-                          : (c >= 'a' && c <= 'f') ? c - 'a' + 10
-                          : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                                                   : -1;
+            const int v = hex_value(text[i * 2 + k]);
             if (v < 0) {
                 return false;
             }
@@ -233,11 +229,7 @@ inline void terms_line(Line& l, uint32_t package, const ConsentFacts& f)
     }
     l.key("title");
     const std::string title = title_of(f);
-    if (title.empty()) {
-        l.raw("null");
-    } else {
-        l.string(title.c_str(), title.size());
-    }
+    l.string_or_null(title.c_str(), title.size());
     l.key("lines");
     l.ch('[');
     const std::string lines = havne_lines(f);

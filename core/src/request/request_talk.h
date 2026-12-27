@@ -399,6 +399,27 @@ inline const uint8_t* ecuio_engine_pdu_of(const ecuio_engine_talk_state& t,
     return talk ? t.pdu : bytes;
 }
 
+inline bool ecuio_talk_pending_capped(ecuio_talk_kind k)
+{
+    return k == ecuio_talk_kind::dids || k == ecuio_talk_kind::probe ||
+           k == ecuio_talk_kind::monitors;
+}
+
+// trap: a dids talk echoes the service alone, so a late 62 to another 22 would answer it
+inline bool ecuio_talk_dids_asked(const ecuio_engine_talk_state& t,
+                                  const uint8_t* data, uint16_t len)
+{
+    if (t.kind != ecuio_talk_kind::dids || len < 3) {
+        return true;
+    }
+    for (uint32_t k = 1; k + 1 < t.len; k += 2) {
+        if (data[1] == t.pdu[k] && data[2] == t.pdu[k + 1]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* ecuio_engine_pdu_of, with a write's bytes in wide */
 inline const uint8_t* ecuio_engine_wire_of(const ecuio_engine_talk_state& t,
                                            const uint8_t* wide, bool once,

@@ -6,6 +6,7 @@
 #include "view_lines.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 
@@ -227,9 +228,7 @@ int cmd_view(int argc, char** argv)
         } else if (a == "--plugin" && has_value) {
             view.plugin_path = argv[++i];
         } else if (a.rfind("--", 0) == 0) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             view.folders.push_back(argv[i]);
         }

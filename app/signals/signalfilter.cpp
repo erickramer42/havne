@@ -66,7 +66,8 @@ bool SignalFilter::active() const
 }
 
 bool SignalFilter::matches(const QString& name, const QString& unit, int group,
-                           bool plotted, bool asked, int module) const
+                           bool plotted, bool asked, int module,
+                           const QString& label) const
 {
     if (!m_modules.empty() && m_modules.count(module) == 0) {
         return false;
@@ -85,8 +86,9 @@ bool SignalFilter::matches(const QString& name, const QString& unit, int group,
     }
     const QString n = name.toCaseFolded();
     const QString u = unit.toCaseFolded();
+    const QString l = label.toCaseFolded();
     for (const QString& w : m_words) {
-        if (!n.contains(w) && !u.contains(w)) {
+        if (!n.contains(w) && !u.contains(w) && !l.contains(w)) {
             return false;
         }
     }

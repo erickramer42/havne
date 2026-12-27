@@ -389,15 +389,17 @@ TEST(ScrubFramesTest, ASeedAKeyOrMemoryNoCaptureCutIsLeftOut)
         {3000, 0x7E8, whole | ECUIO_FRAME_FLAG_ACCESS_CUT,
          {0x67, 0x01, 0x00, 0x00, 0x00, 0x00}},
         {4000, 0x7E8, 0, {0x06, 0x67, 0x01, 0x11, 0x22, 0x33, 0x44}},
+        {4500, 0x7E8, ECUIO_FRAME_FLAG_ACCESS_CUT,
+         {0x06, 0x67, 0x01, 0x00, 0x00, 0x00, 0x00}},
         {5000, 0x123, 0, {0x63, 0x11, 0x22}},
         {6000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
         {7000, 0x7E8, whole, {0x67, 0x01}},
     };
     Scrubbed r(s);
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 0, 1, 1, 1}));
+    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 0, 1, 1, 1, 1}));
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS], 3u);
-    EXPECT_EQ(r.report.frames, 4u);
+    EXPECT_EQ(r.report.frames, 5u);
 }
 
 TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)

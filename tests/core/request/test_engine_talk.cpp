@@ -178,3 +178,89 @@ TEST(EngineTalkTest, ATalkWaitsExactlyTheTimeItAsksFor)
             << "then its wait";
     }
 }
+
+namespace {
+int64_t sent_talk(ecuio_request_engine* e, const Bytes& pdu, uint8_t echo,
+                  ecuio_talk_kind kind, int64_t now)
+{
+    EXPECT_EQ(ecuio_engine_offer_talk(e, 0, request(pdu, echo, kind, 0), now),
+              ecuio_talk_offer::taken);
+    const int32_t r = ecuio_engine_due(e, 0, now);
+    EXPECT_EQ(r, ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(e, 0, r, true, now);
+    return now;
+}
+}
+
+TEST(EngineTalkTest, AReadTalkAnswered78WithoutEndIsGivenUpAtTheBound)
+{
+    struct Case {
+        Bytes pdu;
+        uint8_t echo;
+        ecuio_talk_kind kind;
+        bool capped;
+    };
+    const Case cases[] = {
+        {{0x22, 0xF1, 0x90}, 1, ecuio_talk_kind::dids, true},
+        {{0x3E, 0x00}, 2, ecuio_talk_kind::probe, true},
+        {{0x06, 0x21}, 2, ecuio_talk_kind::monitors, true},
+        {kRow, 3, ecuio_talk_kind::plain, false},
+    };
+    for (const Case& k : cases) {
+        SCOPED_TRACE(static_cast<int>(k.kind));
+        static ecuio_request_engine e;
+        engine(&e, 0);
+        const int64_t sent =
+            sent_talk(&e, k.pdu, k.echo, k.kind, 5 * ECUIO_ENGINE_GAP_US);
+        const uint8_t pending[3] = {ECUIO_NEGATIVE_RESPONSE, k.pdu[0],
+                                    ECUIO_NRC_RESPONSE_PENDING};
+        int64_t now = sent + 5 * kMs;
+        for (; now < sent + ECUIO_ENGINE_PENDING_MOST_US; now += 4990 * kMs) {
+            ASSERT_FALSE(ecuio_engine_expire(&e, 0, now));
+            ASSERT_EQ(ecuio_engine_on_frame(&e, 0, pending, 3, now, nullptr),
+                      ecuio_reply::pending);
+        }
+        const int64_t bound = sent + ECUIO_ENGINE_PENDING_MOST_US;
+        if (!k.capped) {
+            EXPECT_GT(e.chans[0].deadline_us, bound)
+                << "a conversation's talk keeps its own bound";
+            continue;
+        }
+        EXPECT_EQ(e.chans[0].deadline_us, bound);
+        EXPECT_FALSE(ecuio_engine_expire(&e, 0, bound - 1));
+        EXPECT_TRUE(ecuio_engine_expire(&e, 0, bound));
+        EXPECT_EQ(taken(&e), ecuio_talk_end::unanswered)
+            << "the channel's one-shot is free again";
+    }
+}
+
+TEST(EngineTalkTest, ADidReadIsAnsweredOnlyByA62NamingADidItAsked)
+{
+    static ecuio_request_engine e;
+    engine(&e, 0);
+    int64_t now = 5 * ECUIO_ENGINE_GAP_US;
+    const auto frame = [&](const Bytes& f) {
+        return ecuio_engine_on_frame(&e, 0, f.data(),
+                                     static_cast<uint16_t>(f.size()),
+                                     now += kMs, nullptr);
+    };
+    (void)sent_talk(&e, {0x22, 0xF1, 0x90}, 1, ecuio_talk_kind::dids, now);
+    EXPECT_EQ(frame({0x62, 0xAA, 0xBB, 0x12, 0x34}), ecuio_reply::none)
+        << "a late reply to another 22";
+    EXPECT_EQ(taken(&e), ecuio_talk_end::none);
+    EXPECT_EQ(frame({0x62, 0xF1, 0x90, 0x31}), ecuio_reply::positive);
+    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+
+    now += 5 * ECUIO_ENGINE_GAP_US;
+    (void)sent_talk(&e, {0x22, 0xF1, 0x90, 0xF1, 0x8C}, 1,
+                    ecuio_talk_kind::dids, now);
+    EXPECT_EQ(frame({0x62, 0xF1, 0x8C, 0x01}), ecuio_reply::positive)
+        << "a module that dropped the first DID still names an asked one";
+    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+
+    now += 5 * ECUIO_ENGINE_GAP_US;
+    (void)sent_talk(&e, {0x22, 0xF1, 0x90}, 1, ecuio_talk_kind::dids, now);
+    EXPECT_EQ(frame({0x62}), ecuio_reply::positive)
+        << "a 62 too short to name a DID matches on the service";
+    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+}

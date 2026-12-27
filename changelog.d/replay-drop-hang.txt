@@ -1,0 +1,2 @@
+### Fixed
+- A looping replay whose faults drop or overflow every frame (`?loop=1&faults=drop:100`) no longer spins a core and hangs closing the session: a dropped frame now keeps its place in the pace and the worker still checks for the close.

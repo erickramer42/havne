@@ -43,6 +43,46 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
+TEST(J2534SurrogateTest, RequestIdsSkipZeroOnWrap)
+{
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    h->next_request_id = 0xFFFFFFFFu;
+    for (int i = 0; i < 2; ++i) {
+        unsigned char out[8] = {};
+        uint32_t out_len = 0;
+        EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                        nullptr, 0, out, sizeof(out), &out_len),
+                  ECUIO_OK)
+            << i;
+    }
+    EXPECT_EQ(h->next_request_id, 2u);
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
+TEST(J2534SurrogateTest, ASegmentedWriteGetsADeadlineByItsLength)
+{
+    using ecuio_sur_client::write_deadline_ms;
+    EXPECT_EQ(write_deadline_ms(3000, 4 + 7, 1000), 3000u);
+    EXPECT_EQ(write_deadline_ms(3000, 4 + 8, 1000),
+              3000u + 1000u + ecuio_sur_client::kWriteMsPerConsecutiveFrame);
+    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_MSG_MAX, 1000),
+              3000u + 1000u +
+                  ((ECUIO_SUR_MSG_MAX - 4 - 6 + 6) / 7) *
+                      ecuio_sur_client::kWriteMsPerConsecutiveFrame);
+    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_LONG_MSG_MAX, UINT32_MAX),
+              UINT32_MAX);
+    const uint32_t frames = (4095 - 6 + 6) / 7;
+    EXPECT_EQ(write_deadline_ms(3000, ECUIO_SUR_LONG_MSG_MAX, 1000),
+              3000u + 1000u +
+                  frames * ecuio_sur_client::kWriteMsPerConsecutiveFrame);
+    EXPECT_LT(write_deadline_ms(3000, 100, 1000),
+              write_deadline_ms(3000, ECUIO_SUR_LONG_MSG_MAX, 1000));
+}
+
 TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
 {
     EnvArm lenient_read("ECUIO_FAKE_LENIENT_READ", "1");

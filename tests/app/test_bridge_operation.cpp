@@ -322,6 +322,23 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
     }
 }
 
+TEST(BridgeTest, AStartedRunShowsNothingOfTheLastRunsEnd)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(), "written");
+    EXPECT_TRUE(r.op()->state().value("sectorsWhole").toBool());
+    ASSERT_TRUE(
+        r.op()->start(r.ask(QStringLiteral("flash"))).value("ok").toBool());
+    r.op()->poll();
+    EXPECT_TRUE(r.op()->state().value("end").toString().isEmpty())
+        << "core still holds the last run's end until the worker starts";
+    EXPECT_FALSE(r.op()->state().value("sectorsWhole").toBool());
+    EXPECT_TRUE(spinUntil([&]() { return !r.op()->running(); }, 30000, 20));
+}
+
 TEST(BridgeTest, AFlashCanceledBeforeItsFirstEraseEndsCleanAndHoldsNothing)
 {
     Running r;

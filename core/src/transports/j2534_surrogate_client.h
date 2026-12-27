@@ -75,6 +75,34 @@ constexpr uint32_t kExitUnknown = 0xFFFFFFFFu;
 
 void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...);
 
+inline uint32_t take_request_id(ecuio_j2534_sur_handle_t* h)
+{
+    if (h->next_request_id == 0) {
+        h->next_request_id = 1;
+    }
+    return h->next_request_id++;
+}
+
+// trap: a segmented write holds the child past its timeout, one frame at a time
+constexpr uint32_t kWriteMsPerConsecutiveFrame = 2;
+inline uint32_t write_deadline_ms(uint32_t transact_ms, uint32_t len,
+                                  uint32_t timeout_ms)
+{
+    constexpr uint32_t kFirstFramePayload = 6;
+    constexpr uint32_t kConsecutivePayload = 7;
+    constexpr uint32_t kIdBytes = 4;
+    if (len <= kIdBytes + kConsecutivePayload) {
+        return transact_ms;
+    }
+    const uint32_t payload = len - kIdBytes;
+    const uint32_t frames =
+        (payload - kFirstFramePayload + kConsecutivePayload - 1) /
+        kConsecutivePayload;
+    const uint64_t total = uint64_t{transact_ms} + timeout_ms +
+                           uint64_t{frames} * kWriteMsPerConsecutiveFrame;
+    return total > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(total);
+}
+
 /* One request and its reply (the definition says how) */
 bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
               ecuio_sur_response_t* out_resp, uint32_t timeout_ms,

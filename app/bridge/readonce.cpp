@@ -408,13 +408,7 @@ void onFrame(const ecuio_frame_t* frame, void* user)
 
 QString failure(const char* what, ecuio_status_t rc)
 {
-    QString words = QStringLiteral("%1: %2").arg(
-        QString::fromUtf8(what), QString::fromUtf8(ecuio_status_string(rc)));
-    const char* detail = ecuio_last_error_detail();
-    if (detail != nullptr && detail[0] != '\0') {
-        words += QStringLiteral(": ") + QString::fromUtf8(detail);
-    }
-    return words;
+    return QString::fromUtf8(what) + QStringLiteral(": ") + failureText(rc);
 }
 
 } // namespace

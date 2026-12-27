@@ -81,7 +81,8 @@ Rectangle {
     }
     readonly property bool picksImage: kind === "flash" && fileOffered
     readonly property bool ownFile: picksImage && source !== null && source.key === "file"
-    readonly property var shownLines: ownFile ? fileLines : lines
+    readonly property bool restoresFile: kind === "restore" && source !== null && source.key === "file"
+    readonly property var shownLines: ownFile || restoresFile ? fileLines : lines
     readonly property var ownRestoreLine: kind === "flash" ? shownLines.find(l => l.key === "own-restore") ?? null : null
     readonly property bool recovering: kind === "recover"
     readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true) || picksImage
@@ -99,6 +100,12 @@ Rectangle {
                                             && (source.key !== "file" || (pickedFile !== "" && pickedSha !== "")))
     readonly property bool asking: !running && !done && refusal === ""
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
+    readonly property bool writeWhole: beyondFloor && runState.sectorsWhole === true
+    readonly property string writeStateWords: writeWhole
+        ? qsTr("The write is whole. Canceling now to close is safe.")
+        : beyondFloor
+          ? qsTr("The write did not finish: the module holds a part-written image and stays held until it is recovered.")
+          : qsTr("Nothing was written to the module. Canceling now to close is safe.")
 
     function primaryWords() {
         switch (kind) {
@@ -217,7 +224,7 @@ Rectangle {
                 visible: root.atIgnitionOff && root.noInterrupt
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("The write is whole. Canceling now to close is safe.")
+                text: root.writeStateWords
                 color: Theme.text
             }
             ThemedButton {

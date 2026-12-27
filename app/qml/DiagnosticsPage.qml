@@ -32,7 +32,7 @@ Page {
     readonly property bool clearing: ecus.some(e => e.clearing || e.enhanced.clearing)
     readonly property bool canClear: Bridge.connected &&
         Bridge.clearTargets.length > 0 && !clearing &&
-        Bridge.clearMoving.length === 0
+        Bridge.clearMoving.length === 0 && !Bridge.operation.running
     function canClearModule(e) {
         return Bridge.connected && e.enhanced.clearable && !clearing &&
                Bridge.clearMoving.length === 0 && !Bridge.operation.running
@@ -227,8 +227,8 @@ Page {
     function operationOpen(plan, kind) {
         operating = { plan: plan, kind: kind,
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))),
-                      fileLines: kind !== "flash" ? []
-                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, "flash_file"))) }
+                      fileLines: kind !== "flash" && kind !== "restore" ? []
+                                 : JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind === "flash" ? "flash_file" : "restore_file"))) }
         operationNote = ""
         operationDone = false
         savedCopy = ""
@@ -389,7 +389,7 @@ Page {
         if (clearing)
             return qsTr("Clearing: reading the engine and vehicle speeds, then clearing")
         if (clearFailed)
-            return qsTr("Nothing was cleared: the report couldn't be saved first (the Activity page says why)")
+            return qsTr("Nothing was cleared: the report wasn't saved or the clear wasn't sent (the Activity page says why)")
         if (moduleNotSent !== "")
             return qsTr("Nothing was sent to ECU %1 (the Activity page says why)").arg(moduleNotSent)
         if (savedTo !== "")
@@ -534,6 +534,7 @@ Page {
             rowSpacing: Theme.spacing
             PageHeader {
                 objectName: "diagnosticsHeader"
+                visible: !headerGrid.twoRows
                 title: Theme.compact ? qsTr("Codes") : qsTr("Diagnostics")
             }
             Item {
@@ -544,8 +545,9 @@ Page {
                 id: actions
                 objectName: "diagnosticsActions"
                 readonly property bool twoRows: headerGrid.twoRows
+                readonly property real touchMin: Theme.compact ? Theme.touchTarget : 0
                 Layout.fillWidth: twoRows
-                columns: twoRows ? 2 : 4
+                columns: twoRows ? 3 : 4
                 columnSpacing: Theme.spacing
                 rowSpacing: Theme.spacing
                 ThemedButton {
@@ -553,11 +555,13 @@ Page {
                     objectName: "saveReport"
                     visible: Bridge.connected
                     enabled: !root.confirming
-                    text: qsTr("Save report…")
-                    Layout.row: actions.twoRows ? 1 : 0
-                    Layout.column: 0
-                    Layout.columnSpan: actions.twoRows ? 2 : 1
+                    compact: actions.twoRows
+                    text: actions.twoRows ? qsTr("Report…") : qsTr("Save report…")
+                    Accessible.name: qsTr("Save the health report")
+                    Layout.row: 0
+                    Layout.column: actions.twoRows ? 1 : 0
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: reportDialog.open()
                 }
                 ThemedButton {
@@ -565,21 +569,24 @@ Page {
                     objectName: "readAgain"
                     visible: Bridge.connected
                     enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    compact: actions.twoRows
                     text: qsTr("Read")
                     Layout.row: 0
                     Layout.column: actions.twoRows ? 0 : 1
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: Bridge.readDiagnostics()
                 }
                 ThemedButton {
                     id: clearCodes
                     objectName: "clearCodes"
+                    parent: actions.twoRows ? statusRow : actions
                     visible: Bridge.connected
                     enabled: root.canClear && !root.confirming
+                    flat: actions.twoRows
                     text: qsTr("Clear codes…")
                     Layout.row: 0
-                    Layout.column: actions.twoRows ? 1 : 2
-                    Layout.fillWidth: actions.twoRows
+                    Layout.column: actions.twoRows ? -1 : 2
                     onClicked: root.confirming = true
                 }
                 ThemedButton {
@@ -587,11 +594,12 @@ Page {
                     objectName: "copyTriage"
                     visible: Bridge.connected
                     enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    compact: actions.twoRows
                     text: qsTr("Copy triage")
-                    Layout.row: actions.twoRows ? 2 : 0
-                    Layout.column: actions.twoRows ? 0 : 3
-                    Layout.columnSpan: actions.twoRows ? 2 : 1
+                    Layout.row: 0
+                    Layout.column: actions.twoRows ? 2 : 3
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: Bridge.requestTriage()
                 }
                 Connections {
@@ -628,6 +636,8 @@ Page {
         }
 
         RowLayout {
+            id: statusRow
+            readonly property real touchMin: Theme.compact ? Theme.touchTarget : 0
             Layout.fillWidth: true
             spacing: Theme.spacing
 

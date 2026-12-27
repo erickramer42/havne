@@ -136,7 +136,7 @@ bool close_read(ecuio_socketcan_transport* t, int64_t left_us)
 void leave_sessions(ecuio_socketcan_transport* t)
 {
     ecuio_request_engine& e = t->engine;
-    if (t->fd < 0) {
+    if (t->fd < 0 || t->proof.halted) {
         return;
     }
     ecuio_request q[ECUIO_MAX_CHANNELS];
@@ -379,7 +379,7 @@ struct request_sends {
             wait_ms = static_cast<int>(
                 std::max<int64_t>(0, std::min<int64_t>(ms, kWaitMs)));
         }
-        *asks = asking;
+        *asks = asking && !socketcan_bus_off_halt(t->proof);
         return wait_ms;
     }
 };
@@ -500,8 +500,10 @@ ecuio_pass wait_pass(ecuio_socketcan_transport* t, worker_state& w,
     if (ready == 0) {
         if (!asking && !sends.pending.active) {
             if (ecuio_engine_unpicked(&e)) {
-                if (!t->proof.halted) { /* a halt's failure stays */
+                if (!t->proof.halted) {
                     ecuio_unpicked_pass(&e, h, w.unpicked_check, now_us(t));
+                } else if (socketcan_bus_off_halt(t->proof)) {
+                    link_on_unpicked(h);
                 }
             } else {
                 link_on_read(h, false, false, true); /* a quiet window */
@@ -530,7 +532,8 @@ void error_frame(ecuio_socketcan_transport* t, worker_state& w,
     if (!t->proof.proven) {
         w.sends.settle(socketcan_sent::error);
     } else if (socketcan_error_is_hard(can_id)) {
-        link_on_read(h, true, false, false); /* bus-off */
+        t->proof.halted = true;
+        link_on_read(h, true, false, false);
     }
 }
 
@@ -598,7 +601,7 @@ bool isotp_frame(ecuio_socketcan_transport* t, worker_state& w,
         }
         isotp_message m;
         const isotp_result res = isotp_take(iso, f, newest, &m);
-        if (res == isotp_result::first) {
+        if (res == isotp_result::first && !t->proof.halted) {
             /* ISO 15765-4: within 25 ms of the First Frame */
             (void)write_frame(t->fd,
                               isotp_flow_control(isotp_flow_control_id(

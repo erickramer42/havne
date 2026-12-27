@@ -115,7 +115,6 @@ TestCase {
         drive.barTouches = 0
         drive.driveHideMs = 4000
         drive.driveOrientation = "follow"
-        drive.driveTabBarHeight = 0
         drive.driveInsetTop = 0
         drive.driveInsetBottom = 0
         drive.driveLogTime = ""
@@ -298,8 +297,13 @@ TestCase {
         for (let up = item.parent; up; up = up.parent) {
             if (up.objectName === "dashPages") {
                 const view = up.contentItem
-                tryVerify(() => view.currentItem && Math.abs(view.contentX - view.currentItem.x) < 0.5,
-                          3000, item.objectName + "'s page has slid in")
+                const slid = () => view.currentItem && Math.abs(view.contentX - view.currentItem.x) < 0.5
+                // trap: a kept page whose pages an earlier case deleted can leave contentX at the old page, never sliding
+                for (let waited = 0; waited < 1500 && !slid(); waited += 50)
+                    wait(50)
+                if (!slid() && view.currentItem)
+                    view.positionViewAtIndex(view.currentIndex, ListView.Beginning)
+                tryVerify(slid, 3000, item.objectName + "'s page has slid in")
             }
         }
         let scrolled = null

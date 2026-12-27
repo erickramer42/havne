@@ -42,6 +42,7 @@ struct ecuio_bound_channel {
     ecuio_wasm::instance* instance = nullptr;
     uint32_t buffer_at = 0; /* the guest's exchange buffer */
     uint32_t budget = 0;
+    int32_t key_module_session = 0;
     ecuio_conversation conversation;
     /* The caller's word: word_level written, then word_seq moved on */
     std::atomic<uint8_t> word_level{0};

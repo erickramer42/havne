@@ -1,0 +1,2 @@
+### Fixed
+- A closing routine that was refused or never sent now stops the plan's clears for the rest of the close. A later wake or ignition-off poll that settled used to lift the stop, so the clears still went out after the routine had failed.

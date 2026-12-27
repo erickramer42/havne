@@ -58,10 +58,7 @@ struct DriveCycle {
     uint64_t tick = 0;
 
     /* Drag-run bookkeeping. */
-    float run_s = 0.0f;
     float distance_m = 0.0f;
-    float drag_et_s = 0.0f;
-    float drag_trap_kmh = 0.0f;
     uint32_t loops = 0;        /* completed loops back to KeyOn */
 
     float phase_s() const { return static_cast<float>(phase_ticks) * kTickS; }
@@ -144,7 +141,6 @@ private:
             /* Off the two-step: the clutch takes up the drive and pulls
              * the engine down to ~3500 rpm while it slips */
             pull_away(1, 3500.0f, 0.4f, 300.0f);
-            run_s = 0.0f;
             distance_m = 0.0f;
             break;
         default:
@@ -328,8 +324,6 @@ private:
                 shift_to(gear + 1, kShiftTicks);
             }
             if (distance_m >= kQuarterMileM) {
-                drag_et_s = run_s;
-                drag_trap_kmh = v_mps * 3.6f;
                 enter(Phase::Shutdown);
             }
             break;
@@ -558,7 +552,6 @@ private:
         speed_kmh = wheel_mps * 3.6f;
         odo_m_ += v_mps * kTickS;
         if (phase == Phase::DragRun) {
-            run_s += kTickS;
             distance_m += v_mps * kTickS;
         }
 

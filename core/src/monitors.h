@@ -16,11 +16,6 @@ constexpr uint32_t kBitmapLen = 6;
 constexpr uint32_t kMidsMax = 248;
 constexpr uint8_t kLastBitmap = 0xE0;
 
-inline bool is_bitmap(uint8_t mid)
-{
-    return (mid & 0x1Fu) == 0;
-}
-
 struct walk {
     uint8_t base = 0;
     bool listing = true;

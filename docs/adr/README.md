@@ -17,15 +17,17 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 - A car-sized profile (0065)
 - A screen-grab hook for scripted runs (0079)
 - One navigation whose form follows the window's height (0082)
+- Connecting without hunting: grouped adapters and a reconnect on open (0097)
 
 ## [clients](clients.md)
 
-The clients over the C ABI: the command-line client, the plugin framework, Python bindings.
+The clients over the C ABI: the command-line client, the plugin framework, Python bindings and KWP2000 on the K-line.
 
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
-- Python as a library for security research tools (0086)
+- KWP2000 on the K-line, a plan's second protocol (0078)
+- The K-line dialect in the plan runner, one key for a K-line module, journal format 2 (0096)
 
 ## [conditions](conditions.md)
 
@@ -59,15 +61,22 @@ Trouble codes, vehicle identification, readiness and what is decoded on the devi
 - Vehicle identification (0021)
 - Reading trouble codes (0037)
 - Clearing trouble codes (0038)
-- VIN decode on the device (0043)
-- Trouble-code titles on the device (0044)
-- Inspection readiness (0045)
+- On-board monitor results, Service 06, read only (0084)
+
+## [diagnostics-device](diagnostics-device.md)
+
+VIN decode, trouble-code titles and inspection readiness (0043, 0044, 0045), split from diagnostics.
 
 ## [elm327](elm327.md)
 
-The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter emulator.
+The ELM327 transport.
 
 - ELM327 transport (0026)
+
+## [app-streams](app-streams.md)
+
+App-fed Bluetooth streams, the phone relay and the adapter emulator, split from elm327.
+
 - App-fed streams (0028)
 - The phone relays a paired Bluetooth adapter to a computer over USB (0047)
 - The ELM327 emulator (0055)
@@ -79,13 +88,12 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
-- On-board monitor results, Service 06, read only (0084)
 - A survey of a car's diagnostic interface, read only (0087)
 - Calibration tables, read side (0089)
 
 ## [j2534](j2534.md)
 
-J2534 on Windows and Linux: the surrogates, loader routing, the shared types and the vendor-call relay.
+J2534 loader routing, the shared types, the vendor-call relay and the surrogate child.
 
 - Host 32-bit J2534 DLLs in an x86 surrogate process (0008)
 - Route in-proc vs surrogate at the loader by PE machine type (0009)
@@ -93,18 +101,28 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 - Vendor-call relay (0011)
 - J2534 transport adoption (0012)
 - Single-threaded surrogate child; reads travel over the pipe (0014)
+
+## [j2534-backend](j2534-backend.md)
+
+The one backend, the Linux loader and the surrogate's token, split from j2534.
+
 - One J2534 backend (0025)
 - J2534 on Linux loads a library named by path in a child process (0070)
 - The Windows surrogate under a restricted token, low integrity opt-in (0091, proposed)
 
 ## [recordings](recordings.md)
 
-Session recordings, the shared writer and reader, the session clock, reply timing and the one store.
+Session recordings, the shared writer and reader, and the session clock.
 
 - Session recording (0017)
 - Session time counts sleep (0033)
-- Reply timing per request (0042)
 - Recordings in core (0049)
+
+## [recordings-store](recordings-store.md)
+
+The one store, reply timing and session-time labels, split from recordings.
+
+- Reply timing per request (0042)
 - One store (0064)
 - Session-time signal labels (0083)
 
@@ -116,13 +134,19 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Signed Android releases (0030)
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
+- Updates: an opt-in check, provenance before any offer, no installer while unsigned (0093)
+
+## [gates](gates.md)
+
+What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer, the docs map and the fast lane.
+
 - A changed-line mutation gate on safety pull requests (0073)
 - A change updates its docs or CI refuses it (0075)
 - A fast required lane and sharded long jobs (0076)
 
 ## [requests](requests.md)
 
-The request engine, protocol profiles, session info, declared sessions and KWP2000 on the K-line.
+The request engine, protocol profiles, session info, declared sessions.
 
 - Protocol profiles (0013)
 - Request engine (0015)
@@ -130,16 +154,27 @@ The request engine, protocol profiles, session info, declared sessions and KWP20
 - `uds-generic` (0020)
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
-- KWP2000 on the K-line, a plan's second protocol (0078)
+
+## [research](research.md)
+
+What a security research tool may send through core and the checks core holds at the wire for it.
+
+- Python as a library for security research tools (0086)
+- The research library's wire: STmin, functional bursts, sweeps, replay, private bytes (0090)
 
 ## [signals](signals.md)
 
-Signal definitions, decoding, units, coverage, signal files and computed signals.
+Signal definitions, decoding, units and coverage.
 
 - Signal decoding (0004)
 - Signal definition layout (0016)
 - Display units (0022)
 - Full Service 01 coverage in one set (0039)
+
+## [signal-files](signal-files.md)
+
+Finding a signal, signal files and computed signals, split from signals.
+
 - Finding a signal among many (0050)
 - Signal files (0051)
 - Computed signals in format 2 (0062)
@@ -149,19 +184,25 @@ Signal definitions, decoding, units, coverage, signal files and computed signals
 The simulated ECU as a product.
 
 - The simulated ECU as a product (0046)
+- ECU definition files for the simulator (0094)
 
 ## [transports](transports.md)
 
-Transport selection by URI, connect failures, replay, fault injection, SocketCAN and legacy OBD-II.
+Transport selection by URI, connect failures, replay, fault injection and legacy OBD-II.
 
 - Transports selected by URI; failures surface at create (0007)
 - Connect failures say why (0018)
 - Replay transport (0023)
-- SocketCAN (0032)
-- SocketCAN requests (0040)
 - Fault injection on a replay (0041)
 - Legacy OBD-II through an ELM327 (0069)
 - dvi:// enters OBDX's DVI from ELM327 mode on the same byte stream (0074)
+
+## [socketcan](socketcan.md)
+
+SocketCAN listening and requests, split from transports.
+
+- SocketCAN (0032)
+- SocketCAN requests (0040)
 
 ## [writes](writes.md)
 
@@ -169,6 +210,7 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 - The conversation tier and the write gates (0066)
 - Plugin format 4 and the plugins folder (0077)
+- Tier 2's gateway routes, 2C and 2A, and a functional ask more than one module answers (0095)
 
 ## [flash](flash.md)
 

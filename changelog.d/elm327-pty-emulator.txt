@@ -1,0 +1,2 @@
+### Added
+- `havne-cli sim <uri> --elm327 pty` (Linux and macOS) serves the simulated ELM327 adapter on a pseudo-terminal, for tools that take only a serial port; the `elm327` line's `listen` is its path.

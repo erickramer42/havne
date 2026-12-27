@@ -11,6 +11,7 @@
 #ifndef ECUIO_EXPORT_ENGINE_H
 #define ECUIO_EXPORT_ENGINE_H
 
+#include "asc_log.h"
 #include "error_detail.h"
 #include "folder_files.h"
 #include "frame_reassembly.h"
@@ -252,6 +253,7 @@ public:
         : o_(o), r_(r), raw_((o.flags & ECUIO_EXPORT_RAW) != 0),
           folder_(o.format == ECUIO_EXPORT_FOLDER),
           wide_(o.format == ECUIO_EXPORT_CSV && o.layout == ECUIO_CSV_WIDE),
+          asc_(o.format == ECUIO_EXPORT_ASC),
           made_(new ecuio_frame_t{}), probe_(new ecuio_frame_t{}),
           tx_(new isotp_tx)
     {}
@@ -364,6 +366,12 @@ private:
     /* Messages reassembled from the wire: an identification reply's
      * frames left out, a text or hex def's, a torn one's on a reply ID */
     bool judge(std::vector<message_end>& ends);
+
+    bool on_wire(const ecuio_frame_t& f) const
+    {
+        return reassembly::on_the_wire(f) &&
+               !(asc_ && ecuio_asc::unwritable(f));
+    }
 
     bool is_dropped(uint64_t index) const
     {
@@ -514,7 +522,7 @@ private:
             }
             const ecuio_frame_t& f = rows_in.frame();
             const seg s{index++, rows_in.host_us()};
-            const bool wire = reassembly::on_the_wire(f);
+            const bool wire = on_wire(f);
             if (wire) {
                 ends.clear();
                 (void)rs.take(s, f, ends);
@@ -732,6 +740,7 @@ private:
     const bool raw_;
     const bool folder_;
     const bool wide_;
+    const bool asc_;
     scrub::values values_;
     std::vector<uint64_t> dropped_;
     file_ptr file_;

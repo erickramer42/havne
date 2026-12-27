@@ -172,7 +172,7 @@ GaugeCard {
                 Layout.columnSpan: panelCard.narrow ? 2 : 4
                 Layout.preferredWidth: 0
                 elide: Text.ElideRight
-                text: panelCard.entry ? qsTr("Signal: %1").arg(panelCard.entry.name) : ""
+                text: panelCard.entry ? qsTr("Signal: %1").arg(panelCard.entry.signalLabel) : ""
             }
             Caption {
                 objectName: "panelFromCaption"

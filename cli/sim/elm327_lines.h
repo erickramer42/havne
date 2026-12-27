@@ -26,6 +26,7 @@ namespace cli {
 struct Elm327Address {
     uint32_t ip = 0x7F000001u; /* 127.0.0.1 */
     uint16_t port = 0;
+    bool pty = false;
 };
 
 namespace elm327_detail {
@@ -58,6 +59,11 @@ inline bool decimal(const std::string& s, uint32_t max, uint32_t* out)
  * host names; false otherwise */
 inline bool parse_elm327_address(const char* text, Elm327Address* out)
 {
+    if (text != nullptr && std::strcmp(text, "pty") == 0) {
+        *out = Elm327Address{};
+        out->pty = true;
+        return true;
+    }
     if (text == nullptr || std::strncmp(text, "tcp:", 4) != 0) {
         return false;
     }

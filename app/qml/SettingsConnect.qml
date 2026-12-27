@@ -120,6 +120,33 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 0
         ThemedCheckBox {
+            id: reconnectBox
+            objectName: "connectLastBox"
+            Layout.fillWidth: true
+            text: qsTr("Connect to the last adapter when Havne opens")
+            checked: root.host.connectLast
+            onToggled: {
+                root.host.setConnectLast(checked)
+                checked = Qt.binding(() => root.host.connectLast)
+            }
+            contentItem: Label {
+                textFormat: Text.PlainText
+                text: reconnectBox.text
+                color: Theme.text
+                wrapMode: Text.Wrap
+                leftPadding: reconnectBox.indicator.width + reconnectBox.spacing
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "connectLastNote"
+            text: qsTr("One try, the picked vehicle's adapter first, never the demo or a recording.")
+            color: Theme.textDim
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        ThemedCheckBox {
             id: awakeBox
             objectName: "keepAwakeBox"
             Layout.fillWidth: true

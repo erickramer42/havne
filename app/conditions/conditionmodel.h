@@ -47,7 +47,6 @@ public:
                          // NaN before one
         UnitRole,        // its display unit
         DecimalsRole,
-        SinceMsRole, // session time of its last change, ms; -1 before
         DefIdsRole,  // for each term, the def id it binds, -1 for none
         // While stale: when the input it went stale on last took a value,
         // in the wall clock's ms since the epoch; -1 otherwise or with none

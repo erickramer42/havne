@@ -4,10 +4,9 @@ Conditions: named tests of a session that core judges on the worker, for alerts,
 
 ## ADR-0063: Conditions: one model in core, stored as data and judged on the worker
 
-**Status:** Accepted. Built: the loader, evaluator, signal and link terms, recording, replay, the armed recorder,
-the focus keeping a condition's inputs, and the app's Alerts. A check term (the frames check run live, the note
-of 2026-12-24) and `ecuio_recording_evaluate` are designed and not built: a check term binds
-`ECUIO_CONDITION_WHY_NO_CHECK`.
+**Status:** Accepted. Built: the loader, evaluator, signal, link and check terms (the frames check run live, the
+note of 2026-12-24), recording, replay, the armed recorder, the focus keeping a condition's inputs, and the app's
+Alerts. `ecuio_recording_evaluate` is designed and not built.
 
 **Context:** Triggered logging, alerts and markers all ask "does this hold". The UI sees coalesced values and
 `havne-cli` has no gauges, so judging belongs in core once. A worker allocates nothing per frame; signals arrive
@@ -178,3 +177,31 @@ task, and a check sends nothing.
   instant as ON and OFF at one time (the evaluator joins changes at one time into one event, so nothing would
   fire); a clock tick for a silent bus; a threshold or an ID of a term's own (a file format step); a table that
   grows on the worker; a receive timeout as a new ISO-TP rule (the check has none).
+
+**Note (2026-12-24), the live checks built.** Built as the note above gives them, with these choices of the build:
+- A drop under way when a gap or a sleep opens settles at the quiet's start, so a recording check gives a drop
+  before the gap that ends it, where it gave it after; a drop that never returns ends at the last frame of the
+  bus with a count of 0. The recording check passes on settled findings alone; its goldens kept their lines.
+- A replay's sleeps are not read yet: a replay judges its `asleep` stretch as a gap, as it did before.
+- `isotp` binds on a listening SocketCAN session alone. A replay's `complete` frame flags say every frame was
+  kept, not that the frames crossed the bus as they were sent (an ELM327 or J2534 recording's replies are
+  reassembled), so a replay binds it `ECUIO_CONDITION_WHY_NO_CHECK`.
+- A set the worker takes, at a frame or at a change of the link, starts its check terms from the detector's
+  state then, its ID and flags included, so a set attached while a gap or a drop is open reads ON at once.
+- The C API's contract. `ecuio_session_set_checks` may be called at any time before the close; NULL switches
+  findings off. While a condition the session can judge has a check term, the set's thresholds run and the
+  call's wait until the set goes. Findings come on the worker, a frame's or a link change's in one call, under
+  the frame callback's contract. `ECUIO_CHECK_SESSION_IDS` is the IDs the session's table judges; an ID past
+  it is counted and not judged, and sets `ECUIO_CHECK_IDS_FULL` on the summary and `ECUIO_CONDITION_IDS_FULL`
+  on each available condition with a check term. A finding with `ECUIO_CHECK_FINDING_OPEN` is a run's open;
+  its settle comes again without it. An event's `code` is a link term's link state or a check term's kind,
+  `arbitration_id` and `reserved0` a check term's finding ID and flags; each is 0 for any other term. A header
+  comment is refused by `comment_check.py`, so the contract lives here.
+- `stream --anomalies` writes an `anomalies` line with the thresholds in force (`source` says whether the set's
+  checks or the defaults), then an `anomaly` line a finding with `info --check`'s keys and `open`; the `end`
+  line's `anomalies_dropped` counts those with no line.
+- The unregister is `ecuio_unregister_checks_callback`, idempotent as the other unregisters are.
+- The vcan cases are `CheckTermBusTest`'s (`rate_drop` through `late:20@7E9`, `isotp` through `bad_sequence`
+  and the requesting session's `NO_CHECK`); the detector's own cases are `LiveCheckTest`'s and the session's
+  `ConditionCheckTest`'s, on frames dispatched with their own times. The armed recorder, gap and late-ID vcan
+  cases and the three-way equality are not built.

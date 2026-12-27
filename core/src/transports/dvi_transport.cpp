@@ -331,6 +331,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
         return st;
     }
     t->epoch = host_clock::now();
+    t->handed = true;
     wrap->impl = t.release();
     session->transport = wrap;
     return ECUIO_OK;

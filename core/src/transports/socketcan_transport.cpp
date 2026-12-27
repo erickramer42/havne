@@ -123,18 +123,27 @@ int probe_socket(int ifindex, const uint32_t* group, uint32_t n, bool ext29)
     if (fd < 0) {
         return -1;
     }
-    struct can_filter f[ECUIO_MAX_CHANNELS];
+    struct can_filter f[ECUIO_MAX_CHANNELS + 1];
     for (uint32_t i = 0; i < n; ++i) {
         f[i].can_id = group[i] | (ext29 ? CAN_EFF_FLAG : 0u);
         f[i].can_mask =
             (ext29 ? CAN_EFF_MASK : CAN_SFF_MASK) | CAN_EFF_FLAG | CAN_RTR_FLAG;
     }
+    f[n].can_id = ext29 ? (ECUIO_PROBE_TX_29 | CAN_EFF_FLAG) : ECUIO_PROBE_TX_11;
+    f[n].can_mask =
+        (ext29 ? CAN_EFF_MASK : CAN_SFF_MASK) | CAN_EFF_FLAG | CAN_RTR_FLAG;
+    const int on = 1;
+    const can_err_mask_t errors = CAN_ERR_MASK;
     struct sockaddr_can addr;
     std::memset(&addr, 0, sizeof addr);
     addr.can_family = AF_CAN;
     addr.can_ifindex = ifindex;
-    if (setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, f,
-                   static_cast<socklen_t>(n * sizeof f[0])) != 0 ||
+    if (setsockopt(fd, SOL_CAN_RAW, CAN_RAW_ERR_FILTER, &errors,
+                   sizeof errors) != 0 ||
+        setsockopt(fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &on, sizeof on) !=
+            0 ||
+        setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, f,
+                   static_cast<socklen_t>((n + 1) * sizeof f[0])) != 0 ||
         bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof addr) != 0) {
         close(fd);
         return -1;
@@ -145,7 +154,7 @@ int probe_socket(int ifindex, const uint32_t* group, uint32_t n, bool ext29)
 /* A probe group's request and its replies: one functional 01 00 as a
  * Single Frame, then each Single Frame heard, until the one-shot's wait
  * has passed */
-void probe_group(int fd, bool ext29, ecuio_probe* p)
+bool probe_group(int fd, bool ext29, ecuio_probe* p)
 {
     struct can_frame q;
     std::memset(&q, 0, sizeof q);
@@ -156,31 +165,43 @@ void probe_group(int fd, bool ext29, ecuio_probe* p)
     q.data[1] = ECUIO_PROBE_REQUEST[0];
     q.data[2] = ECUIO_PROBE_REQUEST[1];
     if (write(fd, &q, sizeof q) != static_cast<ssize_t>(sizeof q)) {
-        return;
+        return false;
     }
     ++p->requests;
+    const uint32_t tx = ext29 ? ECUIO_PROBE_TX_29 : ECUIO_PROBE_TX_11;
+    bool echoed = false;
+    bool error_frame = false;
     const auto until = std::chrono::steady_clock::now() +
                        std::chrono::microseconds(ECUIO_ENGINE_WAIT_US);
-    for (;;) {
+    while (!error_frame) {
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
             until - std::chrono::steady_clock::now());
         struct pollfd pfd = {fd, POLLIN, 0};
         if (left.count() <= 0 ||
             poll(&pfd, 1, static_cast<int>(left.count())) <= 0) {
-            return;
+            break;
         }
         struct can_frame r;
         while (read(fd, &r, sizeof r) == static_cast<ssize_t>(sizeof r)) {
-            const uint8_t len = r.data[0] & 0x0F;
-            if ((r.can_id & (CAN_ERR_FLAG | CAN_RTR_FLAG)) != 0 ||
-                (r.data[0] >> 4) != 0 || len + 1u > r.can_dlc) {
-                continue;
+            if ((r.can_id & CAN_ERR_FLAG) != 0) {
+                error_frame = true;
+                break;
             }
             const uint32_t id =
                 r.can_id & (ext29 ? CAN_EFF_MASK : CAN_SFF_MASK);
+            if (id == tx) {
+                echoed = true;
+                continue;
+            }
+            const uint8_t len = r.data[0] & 0x0F;
+            if ((r.can_id & CAN_RTR_FLAG) != 0 || (r.data[0] >> 4) != 0 ||
+                len + 1u > r.can_dlc) {
+                continue;
+            }
             ecuio_probe_take(*p, id, r.data + 1, len);
         }
     }
+    return socketcan_probe_goes_on(echoed, error_frame);
 }
 
 /* The start's emissions probe (request_probe.h) on a session that asks
@@ -205,8 +226,11 @@ ecuio_status_t probe_modules(ecuio_session_t* session,
         if (fd < 0) {
             break;
         }
-        probe_group(fd, ext29, &p);
+        const bool goes_on = probe_group(fd, ext29, &p);
         close(fd);
+        if (!goes_on) {
+            break;
+        }
     }
     if (req.rx_id == 0 && !req.has_poll &&
         ecuio_probe_join(p, r.rx_ids, r.tx_ids, &r.chan_count) > 0) {
@@ -692,6 +716,7 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
             new ecuio_transport_t{&kSocketCanTransportOps, nullptr};
         session->transport->impl = impl.release();
         session->judges_link = true;
+        session->wire_frames = !requesting;
         return ECUIO_OK;
     });
     if (made != ECUIO_OK) {

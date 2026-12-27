@@ -1,10 +1,14 @@
 
 #include "isotp.h"
+#include "module_pair.h"
+#include "session.h"
 
 #include <gtest/gtest.h>
 
 #include <cstring>
 #include <initializer_list>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -125,6 +129,39 @@ TEST(IsoTpTest, TheReceiverCountsWhatItDropsAndWhatItCantParse)
     }
 }
 
+TEST(IsoTpTest, OnlyOneModulesPairIsPhysical)
+{
+    for (const uint32_t tx : {0x7DFu, 0x18DB33F1u, 0x18DB10F1u, 0x18DBFEF1u}) {
+        EXPECT_TRUE(isotp_functional_id(tx)) << std::hex << tx;
+        EXPECT_FALSE(isotp_physical_pair(0x18DAF110u, tx)) << std::hex << tx;
+    }
+    for (const uint32_t tx : {0x7E0u, 0x18DA10F1u, 0x18DB33F2u, 0x18DC33F1u}) {
+        EXPECT_FALSE(isotp_functional_id(tx)) << std::hex << tx;
+    }
+    EXPECT_TRUE(isotp_physical_pair(0x7E8, 0x7E0));
+    EXPECT_TRUE(isotp_physical_pair(0x641, 0x241)) << "not OBD's IDs";
+    EXPECT_TRUE(isotp_physical_pair(0x18DAF110u, 0x18DA10F1u));
+    EXPECT_FALSE(isotp_physical_pair(0x18DAF111u, 0x18DA10F1u))
+        << "another module's reply";
+    EXPECT_FALSE(isotp_physical_pair(0x7E8, 0x7E8));
+    EXPECT_FALSE(isotp_physical_pair(0x7E9, 0x7E0)) << "?txid= on another rx";
+    EXPECT_FALSE(isotp_physical_pair(0x7E8, 0x700));
+    EXPECT_FALSE(isotp_physical_pair(0x18DAF110u, 0x18DB10F2u))
+        << "18DB from another tester";
+    EXPECT_TRUE(isotp_physical_pair(0x7C8, 0x7C0));
+    EXPECT_TRUE(isotp_physical_pair(0x7FE, 0x7FF));
+    EXPECT_TRUE(isotp_physical_pair(0x7FF, 0x7FE));
+    for (const auto& p : {std::pair<uint32_t, uint32_t>{0x18DAF110u, 0x7E0u},
+                          {0x7E8u, 0x18DA10F1u},
+                          {0x18DAF1C0u, 0x7C0u},
+                          {0x800u, 0x7FFu},
+                          {0x7FFu, 0x800u}}) {
+        EXPECT_FALSE(isotp_physical_pair(p.first, p.second))
+            << "widths differ: " << std::hex << p.first << " " << p.second;
+    }
+    EXPECT_EQ(isotp_flow_control_id(0x18DAF110u, 0x18DB10F1u), 0x18DA10F1u);
+}
+
 TEST(IsoTpTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
 {
     EXPECT_EQ(isotp_flow_control_id(0x7E8, 0x7DF), 0x7E0u);
@@ -187,5 +224,20 @@ TEST(IsoTpTest, TheSenderRefusesWhatItCantCarryAndKeepsItsPaceAndWaitCount)
     ASSERT_EQ(isotp_tx_next(t, 0, &f), isotp_tx_step::frame);
     EXPECT_EQ(isotp_tx_flow(t, can(0x7E0, {0x31, 0, 0}), 0),
               isotp_flow_result::wait);
+}
+
+TEST(IsoTpTest, ModuleIndexAtTheEdgeOfTheListsIsRefused)
+{
+    const auto s = std::make_unique<ecuio_session>();
+    s->module_rx = {0x7E8u};
+    s->module_tx = {0x7E0u, 0x7E1u};
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 0), ECUIO_OK);
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 1), ECUIO_ERR_INVALID_ARGUMENT)
+        << "index equal to the reply list's size";
+    s->module_rx = {0x7E8u, 0x7E9u};
+    s->module_tx = {0x7E0u};
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 1), ECUIO_ERR_INVALID_ARGUMENT)
+        << "index equal to the request list's size";
+    EXPECT_EQ(ecuio_refuse_unpaired(s.get(), 2), ECUIO_ERR_INVALID_ARGUMENT);
 }
 } // namespace

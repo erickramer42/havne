@@ -44,13 +44,13 @@ def interval_p50(cli, dll, gap, seconds):
                        capture_output=True, text=True, timeout=60, env=env)
     t = [r for r in rows(p.stdout) if r.get("type") == "timing"]
     if p.returncode != 0 or len(t) != 1 or t[0]["intervals"] < 2:
-        raise AssertionError("gap=%d: exit %d %r" % (gap, p.returncode, p.stderr))
+        raise AssertionError("gap=%d: exit %d, timing %r" % (gap, p.returncode, t))
     return t[0]["interval_p50_us"]
 
 
 def slow(cli, dll):
     try:
-        paced = interval_p50(cli, dll, 1500, 4)
+        paced = interval_p50(cli, dll, 1500, 7)
         free = interval_p50(cli, dll, 0, 2)
     except AssertionError as e:
         return fail(str(e))

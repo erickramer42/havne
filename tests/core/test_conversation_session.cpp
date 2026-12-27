@@ -446,6 +446,13 @@ CASE_ROW(mark_goes2, a_word_that_arrives_busy_keeps_the_running_words_level,
               ECUIO_OK);
     ecuio_step_conversations(b.session.get(), bench.e.get(), bench.now);
     EXPECT_EQ(ch.word_taken, 0x01);
+    ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 0, 0x03, 1, 1),
+              ECUIO_OK);
+    ch.conversation.word = true;
+    ch.conversation.report.level = 0x01;
+    ecuio_conversations_end(b.session.get(), bench.e.get());
+    EXPECT_EQ(ch.word_taken, 0x01);
+    EXPECT_EQ(ch.conversation.report.level, 0x01);
 }
 
 CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)

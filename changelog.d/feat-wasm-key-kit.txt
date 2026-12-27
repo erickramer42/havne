@@ -1,0 +1,2 @@
+### Added
+- A conversation plugin's module may be a key module: it exports `key(level, seed_len)` beside `ecuio_abi` (answering 2) and `ecuio_buffer`, and computes a security-access key from the seed and its level alone. Core runs every other step itself, so the module causes no request; a trap, a spent budget or a key of another length ends the module's conversation with no key sent, and every later unlock in the session is refused; and the consent, the attempt counts and the delay are as for any module.

@@ -93,7 +93,6 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
         ASSERT_TRUE(waitFor([&] { return settled(v); }));
         ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
         EXPECT_EQ(v.decodedWith(), QStringLiteral("obd2"));
-        EXPECT_EQ(v.recordedProfile(), QStringLiteral("obd2"));
         EXPECT_FALSE(v.ownSignalFile());
         EXPECT_TRUE(v.check().value(QStringLiteral("ran")).toBool());
         const QVariantMap rpm = signalNamed(v, "RPM");

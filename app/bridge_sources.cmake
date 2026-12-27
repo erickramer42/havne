@@ -27,6 +27,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridgeseams.h
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridgestate.h
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridgetext.h
+    ${CMAKE_CURRENT_LIST_DIR}/bridge/corewords.h
     ${CMAKE_CURRENT_LIST_DIR}/bridge/choicerows.h
     ${CMAKE_CURRENT_LIST_DIR}/operation/consent_words.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operation/consent_words.h
@@ -41,6 +42,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/bridge/sessionbridge.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/sessionbridge.h
     ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel_chart.cpp
     ${CMAKE_CURRENT_LIST_DIR}/signals/signallistmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/signals/signalmodules.cpp
     ${CMAKE_CURRENT_LIST_DIR}/signals/signalmodules.h

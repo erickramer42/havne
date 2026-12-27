@@ -95,6 +95,8 @@ qt_add_library(app_ui STATIC
     platform/accessiblehold.h
     platform/phonewindow.cpp
     platform/phonewindow.h
+    platform/sessionendguard.cpp
+    platform/sessionendguard.h
     platform/windowtheme.cpp
     platform/windowtheme.h
 )

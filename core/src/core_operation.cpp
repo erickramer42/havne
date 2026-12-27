@@ -24,6 +24,7 @@
 #include "operation/operation_session.h"
 #include "recording/recorder.h"
 #include "request/request_engine_ident.h"
+#include "module_pair.h"
 #include "part_written.h"
 #include "recovery_open.h"
 #include "session.h"
@@ -266,7 +267,7 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
     if (every && s->part_written.load() != 0) {
         return refuse(ECUIO_ERR_IN_USE,
                       "a module was left part-written: a clear sent to every "
-                      "module would reach it; reconnect to recover it");
+                      "module would reach it; recover it first");
     }
     if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -290,8 +291,8 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
                            const plan& p, bool write)
 {
     const ecuio_status_t link = write ? judge_link(s) : ECUIO_OK;
-    if (link != ECUIO_OK) {
-        return link;
+    if (link != ECUIO_OK || ecuio_refuse_unpaired(s, channel) != ECUIO_OK) {
+        return link != ECUIO_OK ? link : ECUIO_ERR_INVALID_ARGUMENT;
     }
     /* A kernel read writes only to RAM: the flash's gates aren't its */
     const bool flash = write && !ecuio_operation::kernel_read(p);
@@ -649,6 +650,12 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
     }
     if (st != ECUIO_OK) {
         o.src = ecuio_operation::restore_source{};
+    } else if (o.recover) {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        if (ecuio_module_recovery_t* r =
+                ecuio_recovery_of(s, channel, o.journal_key)) {
+            r->attempts = o.attempts;
+        }
     }
     return st;
 }
@@ -723,6 +730,9 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     const bool restore = image != nullptr;
     ecuio_status_t st = judge_request(q, restore, sha != nullptr);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
+    st = st == ECUIO_OK ? ecuio_operation::flash_plan_picked(
+                              s, q, channel, folder, image, sha, &p)
+                        : st;
     if (st != ECUIO_OK) {
         return st;
     }
@@ -783,13 +793,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     checks |= o->src.checks;
-    if (o->recover) {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        if (ecuio_module_recovery_t* r =
-                ecuio_recovery_of(s, channel, o->journal_key)) {
-            r->attempts = o->attempts;
-        }
-    }
     claim.on = false;
     o->clear_caused =
         !p->has_flash || (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;

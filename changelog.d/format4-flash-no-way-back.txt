@@ -1,0 +1,3 @@
+### Fixed
+- A format 4 flash whose kernel sends a functional 10 82 and whose plan has no closing now shows the no-way-back line in its write confirmation, as a format 3 plan's does. The listed flash carries no helper of its own, so the confirmation now asks the plan each memory map picks, the one that runs. Which requests are sent is unchanged.
+- The format 4 manifest reference says core also declares 10 03 for a plugin with no "operations".

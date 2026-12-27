@@ -118,13 +118,10 @@ void OperationFlow::exportJournal(const QString& name, const QUrl& to)
         const bool ok =
             ecuio_journal_export(dir.constData(), file.constData(),
                                  into.toUtf8().constData()) == ECUIO_OK;
-        const char* why = ecuio_last_error_detail();
-        return QVariantMap{
-            {QStringLiteral("ok"), ok},
-            {QStringLiteral("name"), QString()},
-            {QStringLiteral("words"),
-             ok ? QStringLiteral("Bench flash package saved")
-                : QString::fromUtf8(
-                      why != nullptr && *why != '\0' ? why : "Not exported")}};
+        return QVariantMap{{QStringLiteral("ok"), ok},
+                           {QStringLiteral("name"), QString()},
+                           {QStringLiteral("words"),
+                            ok ? QStringLiteral("Bench flash package saved")
+                               : detailOr(QStringLiteral("Not exported"))}};
     });
 }

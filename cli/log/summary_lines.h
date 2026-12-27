@@ -222,11 +222,7 @@ inline bool in_window(const SignalTally& t, uint32_t epoch)
 inline void ms_field(Line& l, const char* name, uint64_t us, bool known)
 {
     l.key(name);
-    if (known) {
-        l.number(static_cast<double>(us) / 1000.0);
-    } else {
-        l.raw("null");
-    }
+    l.number_or_null(known, static_cast<double>(us) / 1000.0);
 }
 
 // A rate or a time in seconds, to a thousandth
