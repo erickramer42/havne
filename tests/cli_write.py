@@ -580,6 +580,12 @@ def unread_case(c):
             or ended(rows).get("end") != "identity_unmatched" \
             or f"<pkg> --journal {names[0]}" in err or "writing" not in after:
         return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash="1",
+                              plugin=c.pinned, env_extra=unread)
+    if code != 4 or ended(rows).get("end") != "identity_unmatched" \
+            or f"--journal {names[0]} --same-car" not in err \
+            or "writing" not in c.journal():
+        return f"unread, a silent bootloader: exit {code} {ended(rows)!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]],
                               flash=boot + ",silent", plugin=c.pinned,
                               env_extra=unread)
@@ -589,11 +595,40 @@ def unread_case(c):
             or f"--journal {names[0]}" not in err \
             or "writing" not in c.journal():
         return f"unread, held again: exit {code} {w!r} {err!r}"
-    code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
-                              plugin=c.pinned, env_extra=unread)
+    code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
+                              flash="1", plugin=c.pinned, env_extra=unread)
     if code != 0 or ended(rows).get("end") != "recovered" \
+            or "compare them with the module's label" not in err \
             or "writing" in c.journal():
-        return f"unread, picked: exit {code} {ended(rows)!r} {err!r}"
+        return f"unread, picked on the word: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
+def unpinned_case(c):
+    """A candidate whose journal pins no id is refused with nothing sent and
+    the command with --same-car named; --same-car shows the journal's label
+    numbers and recovers every sector"""
+    c.identify = "1"
+    own = ["--image", c.image, "--own-restore", c.raw]
+    code, rows, err = c.write("flash", own, flash="silent")
+    names = [n for n in os.listdir(c.backups) if n.endswith(".havnejournal")]
+    if code != 5 or len(names) != 1:
+        return f"unpinned, held: exit {code} {names!r} {err!r}"
+    unread = {"ECUIO_FAKE_NO_VIN": "1"}
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash="1",
+                              env_extra=unread)
+    if code == 0 or ended(rows) \
+            or "nothing was sent" not in err \
+            or f"--journal {names[0]} --same-car" not in err \
+            or "writing" not in c.journal():
+        return f"unpinned, no word: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
+                              flash="1", env_extra=unread)
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "compare them with the module's label" not in err \
+            or "you confirm this is the car the flash began on" not in err \
+            or "writing" in c.journal():
+        return f"unpinned, on the word: exit {code} {ended(rows)!r} {err!r}"
     return None
 
 
@@ -920,6 +955,7 @@ CASES = {"written": written_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
          "keyoff_past": keyoff_past_case,
          "keyoff_unwritten": keyoff_unwritten_case, "unread": unread_case,
+         "unpinned": unpinned_case,
          "codes": codes_case, "refusals": refusals_case}
 
 

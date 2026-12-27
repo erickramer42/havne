@@ -1004,7 +1004,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
-        set(_write_modes keyoff_words,keyoff_unwritten,unread,refusals,raw)
+        set(_write_modes keyoff_words,keyoff_unwritten,unread,unpinned,refusals,raw)
         if(WIN32)
             set(_write_modes written,restore,corrupt,read_back,read_silent,held,same_car,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         else()

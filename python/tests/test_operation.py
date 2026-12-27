@@ -49,11 +49,11 @@ def kit(tmp_path, monkeypatch):
             "env": monkeypatch}
 
 
-def started(kit, flash="1", plugin="plugin", **knobs):
+def started(kit, flash="1", plugin="plugin", identify="0", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify={identify}&diagnose=0"
     s = havne.Session(uri, plugin=kit[plugin])
     with havne.ConsentStore(kit["store"]) as store:
         s.apply_consent(store)
@@ -65,8 +65,8 @@ def started(kit, flash="1", plugin="plugin", **knobs):
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1", plugin="plugin", **knobs):
-    with started(kit, flash, plugin, **knobs) as s:
+def fake(kit, flash="1", plugin="plugin", identify="0", **knobs):
+    with started(kit, flash, plugin, identify, **knobs) as s:
         yield s
 
 
@@ -192,6 +192,40 @@ def test_the_car_is_confirmed_only_by_same_car(kit, monkeypatch, call, same_car)
             getattr(s, call)(FLASH, kit["folder"], same_car=same_car, **WORDS).wait(60)
     assert flags, "the run was asked"
     assert bool(flags[0] & havne.c.ECUIO_OPERATION_SAME_CAR) == same_car
+
+
+def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
+    def begun(s):
+        try:
+            return s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        except havne.Error as e:
+            assert e.status == havne.c.ECUIO_ERR_TOO_SOON, e
+            return None
+
+    with fake(kit, "silent", identify="1") as s:
+        stopped = until("the car's VIN is read", lambda: begun(s)).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    with fake(kit, identify="1", ECUIO_FAKE_NO_VIN="1") as s:
+        until("no module answered the VIN",
+              lambda: s.recovery_candidates(0) or None)
+        with pytest.raises(havne.Error) as unplaced:
+            s.recover(FLASH, kit["folder"], **WORDS)
+        assert "pick it among the module's candidates" in str(unplaced.value)
+        listed = until("the candidate is listed", lambda: s.recovery_candidates(0))
+        assert len(listed) == 1, listed
+        k = listed[0]
+        assert (k.index, k.recovery.state) == (0, "needed"), k
+        assert k.journal.endswith(".havnejournal") and k.vin and k.utc > 0, k
+        assert (k.part, k.hardware, k.ecu_name) != ("", "", ""), k
+        try:
+            ended = s.recover(FLASH, kit["folder"], candidate=k.index, **WORDS).wait(60)
+            assert ended.end == "identity_unmatched", ended.words
+            assert "confirm this is its car" in ended.words
+        except havne.Error as refused:
+            assert "nothing was sent" in str(refused), refused
+        run = s.recover(FLASH, kit["folder"], candidate=k.index, same_car=True, **WORDS)
+        recovered = run.wait(60)
+        assert recovered.end == "recovered", recovered.words
 
 
 CANCELS = [
