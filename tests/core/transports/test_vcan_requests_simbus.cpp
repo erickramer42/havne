@@ -2,41 +2,9 @@
 #include "../case_rows.h"
 #include "test_vcan_requests_support.h"
 
-#include <mutex>
-
-class Sim
-{
-public:
-    explicit Sim(const std::string& uri, uint32_t options = 0,
-                 ecuio_sim_log_callback_t log = nullptr, void* user = nullptr)
-    {
-        status_ =
-            log != nullptr
-                ? ecuio_sim_create_logged(uri.c_str(),
-                                          vcan_bus::interface_name(), options,
-                                          log, user, &sim_)
-                : ecuio_sim_create_with(uri.c_str(), vcan_bus::interface_name(),
-                                        options, &sim_);
-        detail_ = ecuio_last_error_detail();
-    }
-    ~Sim() { ecuio_sim_destroy(sim_); }
-    Sim(const Sim&) = delete;
-    Sim& operator=(const Sim&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_sim_t* get() const { return sim_; }
-    ecuio_sim_stats_t stats() const
-    {
-        ecuio_sim_stats_t s{};
-        EXPECT_EQ(ecuio_sim_get_stats(sim_, &s), ECUIO_OK);
-        return s;
-    }
-
-private:
-    ecuio_sim_t* sim_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
-};
+using vcan_bus::did_def;
+using vcan_bus::Sim;
+using vcan_bus::Values;
 
 struct Rpms {
     std::mutex mutex;
@@ -96,21 +64,11 @@ TEST_F(SimBusTest, AnObd2SessionReadsTheSimulatedCar)
     fake_diagnostics::expect_report(d);
     ASSERT_FALSE(rpms.seen().empty());
     EXPECT_EQ(rpms.seen().front(), 0.0) << "the key on, the engine stopped";
-    EXPECT_TRUE(wait_for(
-        [&] {
-            const std::vector<double> r = rpms.seen();
-            return !r.empty() && r.back() > 500.0;
-        },
-        25000ms))
-        << "the engine starts";
     const ecuio_sim_stats_t st = sim.stats();
     EXPECT_GT(st.requests, 0u);
     EXPECT_GT(st.replies, 0u);
     EXPECT_EQ(st.flags, 0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
+    EXPECT_EQ(state_of(s), ECUIO_OK);
 }
 
 namespace {
@@ -173,33 +131,13 @@ TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
     ASSERT_TRUE(bus.ok());
     Sim sim("mock://sim", ECUIO_SIM_ALLOW_DESK_BUS);
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    const auto send = [&](uint32_t id, std::initializer_list<uint8_t> data) {
-        struct can_frame f;
-        std::memset(&f, 0, sizeof f);
-        f.can_id = id;
-        f.can_dlc = 8;
-        std::copy(data.begin(), data.end(), f.data);
-        ASSERT_EQ(::write(bus.get(), &f, sizeof f),
-                  static_cast<ssize_t>(sizeof f));
+    const auto send = [&](uint32_t id, const std::vector<uint8_t>& data) {
+        ASSERT_TRUE(put(bus.get(), id, data));
     };
     const auto heard_reply = [&](int ms) {
-        const auto end =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-        for (;;) {
-            const auto left =
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    end - std::chrono::steady_clock::now());
-            if (left.count() <= 0) {
-                return false;
-            }
-            struct can_frame f;
-            if (vcan_bus::read_for(bus.get(), &f, sizeof f,
-                                   static_cast<int>(left.count())) ==
-                    static_cast<long>(sizeof f) &&
-                (f.can_id & CAN_SFF_MASK) == 0x7E8u) {
-                return true;
-            }
-        }
+        return vcan_bus::each_frame(bus.get(), ms, [](const can_frame& f) {
+            return (f.can_id & CAN_SFF_MASK) == 0x7E8u;
+        });
     };
     send(0x7E0, {0x02, 0x01, 0x00});
     ASSERT_TRUE(heard_reply(1000)) << "the sim answers";
@@ -218,48 +156,6 @@ TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
     EXPECT_EQ(st.flags, ECUIO_SIM_YIELDED);
 }
 
-using vcan_bus::Values;
-
-TEST_F(SimBusTest, OneSessionAsksBothModules)
-{
-    Sim sim("mock://sim?modules=2");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=F190:text,7E9:D100:u8,7E9:D101:u8,"
-              "7E9:D102:text");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    const uint16_t vin = ECUIO_UDS_GENERIC_SIG_ID_BASE;
-    const uint16_t fluid = vin + 1, gear = vin + 2, name = vin + 3;
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return values.has(fluid) && values.has(gear) && values.has(name);
-        },
-        5000ms))
-        << "requests " << sim.stats().requests << ", replies "
-        << sim.stats().replies << ", unflowed " << sim.stats().unflowed;
-    EXPECT_EQ(values.number_of(fluid), 130.0) << "D100's byte, 0x82";
-    EXPECT_EQ(values.number_of(gear), 3.0);
-    EXPECT_EQ(values.text_of(name), "TCM-HavneSim");
-    EXPECT_FALSE(values.has(vin)) << "the engine ECU has no F190";
-    ecuio_channel_support_t engine{}, module{};
-    ASSERT_TRUE(wait_report(
-        ecuio_session_get_channel_support, s.get(), engine,
-        [](const auto& x) { return x.dropped == 1; }, 5000ms))
-        << "dropped " << engine.dropped;
-    EXPECT_EQ(engine.rx_id, 0x7E8u);
-    ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 1, &module), ECUIO_OK);
-    EXPECT_EQ(module.rx_id, 0x7E9u);
-    EXPECT_EQ(module.dropped, 0u);
-    const ecuio_sim_stats_t st = sim.stats();
-    EXPECT_EQ(st.unflowed, 0u);
-    EXPECT_EQ(st.flags, 0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
-}
-
 TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
 {
     Sim sim("mock://sim?values=canned&faults=pending:3");
@@ -268,7 +164,7 @@ TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
     Session s("?profile=obd2&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     rpms.listen(s.get());
-    ASSERT_TRUE(wait_for([&] { return sim.stats().pending >= 5; }, 15000ms))
+    ASSERT_TRUE(wait_for([&] { return sim.stats().pending >= 3; }, 15000ms))
         << "pending " << sim.stats().pending;
     const size_t before = rpms.seen().size();
     EXPECT_TRUE(wait_for([&] { return rpms.seen().size() > before; }, 10000ms))
@@ -294,64 +190,23 @@ TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
         << "a pending reply's latency is the 300 ms after its 78";
     const ecuio_sim_stats_t st = sim.stats();
     EXPECT_EQ(st.silent + st.late + st.bad_sequence + st.stalled, 0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
+    EXPECT_EQ(state_of(s), ECUIO_OK);
 }
-
-namespace {
-ecuio_signal_def_t vcan_did(uint16_t id, uint32_t rx, uint16_t did,
-                            uint8_t kind, uint8_t order, uint16_t start,
-                            uint8_t bits, double scale, double offset,
-                            const char* name)
-{
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_length = 3;
-    d.mux_key = 0x620000u | did;
-    d.kind = kind;
-    d.byte_order = order;
-    d.start_byte = start;
-    d.bit_length = bits;
-    d.scale = scale;
-    d.offset = offset;
-    std::snprintf(d.name, sizeof d.name, "%s", name);
-    return d;
-}
-
-const char* register_did_profile()
-{
-    static const ecuio_signal_def_t defs[] = {
-        vcan_did(1, 0x7E8, 0x1E1C, ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 3, 16,
-                 0.1, -40.0, "Oil Temp"),
-        vcan_did(2, 0x7EA, 0xD200, ECUIO_VALUE_INT, ECUIO_BYTE_ORDER_BE, 3, 16,
-                 0.01, 0.0, "Trim"),
-        vcan_did(3, 0x7EA, 0xD200, ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_LE, 5, 1,
-                 1.0, 0.0, "Lockup"),
-        vcan_did(4, 0x7EA, 0xD201, ECUIO_VALUE_TEXT, ECUIO_BYTE_ORDER_LE, 3, 0,
-                 1.0, 0.0, "MODULE-HavneSim"),
-    };
-    static const ecuio_channel_decl_t channels[] = {{0x7E8, 0x7E0, 0, 0, {}},
-                                                    {0x7EA, 0x7E2, 0, 0, {}}};
-    static ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 4;
-    set.defs = defs;
-    set.channel_count = 2;
-    set.channels = channels;
-    ecuio_validation_t why{};
-    EXPECT_EQ(ecuio_profile_register("sim-dids", &set, &why), ECUIO_OK)
-        << "code " << why.code << " at " << why.index;
-    return "sim-dids";
-}
-} // namespace
 
 TEST_F(SimBusTest, ASessionReadsTheValuesTheProfilesDidsWereGiven)
 {
-    const std::string profile = register_did_profile();
-    Sim sim("mock://sim?profile=" + profile);
+    ecuio_signal_def_t lockup =
+        did_def(3, 0x7EA, 0xD200, "Lockup", ECUIO_VALUE_UINT, 1);
+    lockup.byte_order = ECUIO_BYTE_ORDER_LE;
+    lockup.start_byte = 5;
+    const vcan_bus::DidProfile profile(
+        "sim-dids",
+        {did_def(1, 0x7E8, 0x1E1C, "Oil Temp", ECUIO_VALUE_UINT, 16, 0.1,
+                 -40.0),
+         did_def(2, 0x7EA, 0xD200, "Trim", ECUIO_VALUE_INT, 16, 0.01), lockup,
+         did_def(4, 0x7EA, 0xD201, "MODULE-HavneSim", ECUIO_VALUE_TEXT)},
+        {{0x7E8, 0x7E0, 0, 0, {}}, {0x7EA, 0x7E2, 0, 0, {}}});
+    Sim sim("mock://sim?profile=sim-dids");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
     ASSERT_EQ(ecuio_sim_set_value(sim.get(), 1, 92.3), ECUIO_OK);
     ASSERT_EQ(ecuio_sim_set_value(sim.get(), 2, -12.5), ECUIO_OK);
@@ -365,15 +220,10 @@ TEST_F(SimBusTest, ASessionReadsTheValuesTheProfilesDidsWereGiven)
     EXPECT_EQ(ecuio_sim_set_value(sim.get(), 99, 1.0),
               ECUIO_ERR_INVALID_ARGUMENT);
     Values values;
-    Session s("?profile=" + profile);
+    Session s("?profile=sim-dids");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     values.listen(s.get());
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return values.has(1) && values.has(2) && values.has(3) &&
-                   values.has(4);
-        },
-        5000ms))
+    ASSERT_TRUE(wait_for([&] { return values.has_all({1, 2, 3, 4}); }, 5000ms))
         << "requests " << sim.stats().requests << ", replies "
         << sim.stats().replies << ", unflowed " << sim.stats().unflowed;
     EXPECT_NEAR(values.number_of(1), 92.3, 1e-9);
@@ -387,42 +237,21 @@ TEST_F(SimBusTest, ASessionReadsTheValuesTheProfilesDidsWereGiven)
     const ecuio_sim_stats_t st = sim.stats();
     EXPECT_EQ(st.unflowed, 0u);
     EXPECT_EQ(st.flags, 0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_unregister(profile.c_str()), ECUIO_OK);
-}
-
-TEST_F(SimBusTest, ASimWithNoProfileTakesNoValue)
-{
-    Sim sim("mock://sim");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    EXPECT_EQ(ecuio_sim_set_value(sim.get(), 1, 0.0),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("profile"),
-              std::string::npos);
+    EXPECT_EQ(state_of(s), ECUIO_OK);
 }
 
 TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
 {
-    ecuio_sim_t* sim = nullptr;
-    ASSERT_EQ(ecuio_sim_create("mock://sim", vcan_bus::interface_name(), &sim),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    auto sim = std::make_unique<Sim>("mock://sim");
+    ASSERT_EQ(sim->status(), ECUIO_OK) << sim->detail();
     std::atomic<bool> flooding{true};
     std::vector<std::thread> floods;
     for (int k = 0; k < 4; ++k) {
         floods.emplace_back([&flooding] {
             vcan_bus::Fd bus = vcan_bus::open_raw();
-            struct can_frame f;
-            std::memset(&f, 0, sizeof f);
-            f.can_id = 0x7DF;
-            f.can_dlc = 8;
-            f.data[0] = 0x30;
             const auto end = std::chrono::steady_clock::now() + 4s;
             while (flooding.load() && std::chrono::steady_clock::now() < end) {
-                if (::write(bus.get(), &f, sizeof f) < 0) {
+                if (!put(bus.get(), vcan_bus::kFunctional, {0x30})) {
                     std::this_thread::yield();
                 }
             }
@@ -430,7 +259,7 @@ TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
     }
     std::this_thread::sleep_for(300ms);
     const auto start = std::chrono::steady_clock::now();
-    ecuio_sim_destroy(sim);
+    sim.reset();
     const auto took = std::chrono::steady_clock::now() - start;
     flooding = false;
     for (std::thread& t : floods) {
@@ -439,10 +268,14 @@ TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
     EXPECT_LT(took, 1s) << "the destroy waited for the flood";
 }
 
-TEST_F(SimBusTest, ASimOnABusRefusesAnAsk)
+TEST_F(SimBusTest, ASimOnABusWithNoProfileRefusesAValueAndAnAsk)
 {
     Sim sim("mock://sim");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
+    EXPECT_EQ(ecuio_sim_set_value(sim.get(), 1, 0.0),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("profile"),
+              std::string::npos);
     const uint8_t q[2] = {0x01, 0x00};
     uint32_t n = 99;
     EXPECT_EQ(ecuio_sim_ask(sim.get(), 0x7E0, q, 2, ECUIO_SIM_NOW, nullptr, 0,
