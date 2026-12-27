@@ -59,7 +59,7 @@ public:
     // each once, a code core doesn't know counted as Other
     Q_INVOKABLE QVariantList groupChoices(const QVariantList& codes) const;
     // rows: [{ module, moduleName }]; gives [{ index, name }] in module order
-    Q_INVOKABLE QVariantList moduleChoices(const QVariantList& rows) const;
+    QVariantList moduleChoices(const QVariantList& rows) const;
 
     // A code core doesn't name is Other's (ADR-0050)
     static int known(int group);
