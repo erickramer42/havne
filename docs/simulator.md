@@ -206,4 +206,4 @@ on any platform.
   frames share the bus, each 111 bits; `havne-cli sim --elm327` refuses
   it. With none of these keys a reply starts at once and a busy module
   ignores another request.
-- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/requests.md)); no address reaches it yet.
+- The simulator also holds a K-line module with a KWP2000 bootloader ([ADR-0078](adr/clients.md)); no address reaches it yet.
