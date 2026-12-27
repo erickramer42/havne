@@ -187,7 +187,6 @@ isotp_rx& fresh_rx()
     return r;
 }
 }
-}
 
 TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
 {
