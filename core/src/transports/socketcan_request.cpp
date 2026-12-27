@@ -379,7 +379,7 @@ struct request_sends {
             wait_ms = static_cast<int>(
                 std::max<int64_t>(0, std::min<int64_t>(ms, kWaitMs)));
         }
-        *asks = asking;
+        *asks = asking && !socketcan_bus_off_halt(t->proof);
         return wait_ms;
     }
 };
@@ -500,8 +500,10 @@ ecuio_pass wait_pass(ecuio_socketcan_transport* t, worker_state& w,
     if (ready == 0) {
         if (!asking && !sends.pending.active) {
             if (ecuio_engine_unpicked(&e)) {
-                if (!t->proof.halted) { /* a halt's failure stays */
+                if (!t->proof.halted) {
                     ecuio_unpicked_pass(&e, h, w.unpicked_check, now_us(t));
+                } else if (socketcan_bus_off_halt(t->proof)) {
+                    link_on_unpicked(h);
                 }
             } else {
                 link_on_read(h, false, false, true); /* a quiet window */

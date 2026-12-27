@@ -4,7 +4,7 @@ A signal file describes signals no built-in set has: a manufacturer's
 DID, a PID decoded your own way, a value computed from others. It is
 JSON with no code that the app and `havne-cli` read alike
 (`ecuio_signal_file_load`, `signals.h`). The reasons are in
-[ADR-0051](adr/signals.md).
+[ADR-0051](adr/signal-files.md).
 
 ## A first file
 

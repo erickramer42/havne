@@ -11,8 +11,7 @@ CASE_ROW(clear_sends04, a_clear_with_the_callers_word_sends_at_a_running_engine,
         SCOPED_TRACE(kmh < 0 ? "standing" : "moving");
         fake_ecu::reset_diagnostics();
         fake_ecu::diagnostics().speed_kmh = kmh;
-        Session s;
-        ASSERT_EQ(s.create(uri("?probe=0&identify=0")), ECUIO_OK);
+        Session s{uri("?probe=0&identify=0")};
         s.start();
         ecuio_channel_diagnostics_t d{};
         const auto settled = [&] {
@@ -22,13 +21,7 @@ CASE_ROW(clear_sends04, a_clear_with_the_callers_word_sends_at_a_running_engine,
                    (d.flags & ECUIO_DIAG_COMPLETE) != 0 &&
                    (d.flags & ECUIO_DIAG_CLEARING) == 0;
         };
-        ASSERT_TRUE(wait_for(
-            [&] {
-                return ecuio_session_get_channel_diagnostics(s.s, 0, &d) ==
-                           ECUIO_OK &&
-                       (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-            },
-            8000));
+        ASSERT_TRUE(s.diagnosed(0, &d, 8000));
         ASSERT_EQ(ecuio_session_clear_diagnostics_with(
                       s.s, 0, d.generation, ECUIO_CLEAR_ALLOW_RUNNING),
                   ECUIO_OK);
@@ -60,17 +53,10 @@ CASE_ROW(clear_sends04, a_clear_sends_04_only_with_the_engine_stopped, fixture)
         SCOPED_TRACE(off ? "engine off" : "engine running");
         fake_ecu::reset_diagnostics();
         fake_ecu::diagnostics().engine_off = off;
-        Session s;
-        ASSERT_EQ(s.create(uri("?probe=0&identify=0")), ECUIO_OK);
+        Session s{uri("?probe=0&identify=0")};
         s.start();
         ecuio_channel_diagnostics_t d{};
-        ASSERT_TRUE(wait_for(
-            [&] {
-                return ecuio_session_get_channel_diagnostics(s.s, 0, &d) ==
-                           ECUIO_OK &&
-                       (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-            },
-            8000));
+        ASSERT_TRUE(s.diagnosed(0, &d, 8000));
         ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation),
                   ECUIO_OK);
         ASSERT_TRUE(wait_for(
@@ -85,24 +71,13 @@ CASE_ROW(clear_sends04, a_clear_sends_04_only_with_the_engine_stopped, fixture)
             EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
             EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u);
             EXPECT_EQ(d.lists[ECUIO_DIAG_PERMANENT].held, 1u);
-            EXPECT_EQ(on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                          return a.service04;
-                      }),
-                      1u);
-            EXPECT_EQ(on_fake<uint32_t>(
-                          [](fake_elm327::adapter& a) { return a.exact04; }),
-                      1u)
+            EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 1u);
+            EXPECT_EQ(fake_value(&fake_elm327::adapter::exact04), 1u)
                 << "04 alone, no count digit";
-            EXPECT_GT(on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                          return a.speed_before_04;
-                      }),
-                      0u);
+            EXPECT_GT(fake_value(&fake_elm327::adapter::speed_before_04), 0u);
         } else {
             EXPECT_EQ(d.clear, ECUIO_CLEAR_ENGINE_RUNNING);
-            EXPECT_EQ(on_fake<uint32_t>([](fake_elm327::adapter& a) {
-                          return a.service04;
-                      }),
-                      0u);
+            EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
             fake_diagnostics::expect_report(d);
         }
     }
@@ -113,20 +88,11 @@ CASE_ROW(clear_sends04, a_clear_reaches_a_module_past_the_fourth, fixture)
 {
     SixModules modules;
     fake_ecu::reset_diagnostics();
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C,7E9:D801,7EA:D802,"
-                           "7EB:D803,7EC:D804,7ED:D805&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=uds-generic&did=1E1C,7E9:D801,7EA:D802,"
+                  "7EB:D803,7EC:D804,7ED:D805&identify=0")};
     s.start();
     ecuio_channel_diagnostics_t d{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_diagnostics(s.s, 5, &d) ==
-                       ECUIO_OK &&
-                   (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-        },
-        15000));
+    ASSERT_TRUE(s.diagnosed(5, &d, 15000));
     EXPECT_EQ(d.rx_id, 0x7EDu);
     ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 5, d.generation), ECUIO_OK);
     ASSERT_TRUE(wait_for(
@@ -150,10 +116,7 @@ TEST_F(Elm327SessionTest, AClearSends04OnlyWithTheEngineStopped)
 
 TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=F1A1&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{uri("?profile=uds-generic&did=F1A1&identify=0")};
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("62 F1 A1") >= 1; }, 5000));
     Capture::Frame f{};
@@ -171,11 +134,8 @@ TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
 TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
 {
     SixModules modules;
-    Session s;
-    ASSERT_EQ(s.create(uri(kSixModulesQuery)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    Session s{uri(kSixModulesQuery)};
+    const ecuio_session_info_t info = s.info();
     EXPECT_EQ(info.module_count, 6u);
     EXPECT_EQ(info.channel_count, uint32_t{ECUIO_SESSION_INFO_MAX_CHANNELS});
     for (uint32_t c = 0; c < 6; ++c) {
@@ -233,17 +193,8 @@ TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
     ASSERT_EQ(ecuio_session_set_focus(s.s, &sixth, 1), ECUIO_OK)
         << ecuio_last_error_detail();
     s.start();
-    const auto dids = [] {
-        std::vector<std::string> out;
-        for (const std::string& cmd : fake_commands()) {
-            if (cmd.size() >= 6 && cmd.compare(0, 2, "22") == 0) {
-                out.push_back(cmd.substr(0, 6));
-            }
-        }
-        return out;
-    };
-    ASSERT_TRUE(wait_for([&] { return dids().size() >= 6; }, 5000));
-    const std::vector<std::string> focused = dids();
+    ASSERT_TRUE(wait_for([&] { return dids_asked().size() >= 6; }, 5000));
+    const std::vector<std::string> focused = dids_asked();
     for (size_t k = 1; k < focused.size(); ++k) {
         EXPECT_EQ(focused[k], "22D805") << k;
     }

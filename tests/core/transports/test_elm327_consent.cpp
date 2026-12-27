@@ -31,6 +31,10 @@ struct Registered {
         }
     }
     ~Registered() { (void)ecuio_profile_unregister(name); }
+    std::string uri_of() const
+    {
+        return uri(std::string("?profile=") + name + "&identify=0&diagnose=0");
+    }
     Registered(const Registered&) = delete;
     Registered& operator=(const Registered&) = delete;
 };
@@ -39,11 +43,7 @@ std::string log_of(const char* dir, Registered& r, bool consented)
 {
     const LogDir logs(dir);
     {
-        Session s;
-        EXPECT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{r.uri_of()};
         if (consented) {
             give_and_apply("elm327-consent.json", r.plugin.get(), s.s);
         }
@@ -82,11 +82,7 @@ CASE_ROW(wire_log, the_session_says_whether_a_part_wants_consent, fixture)
     for (const bool consented : {false, true}) {
         Registered r(made3());
         ASSERT_NE(r.plugin, nullptr);
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{r.uri_of()};
         EXPECT_EQ(conversation_session::wants_consent(s.s), 1u);
         if (consented) {
             give_and_apply("elm327-consent-wants.json", r.plugin.get(), s.s);
@@ -111,11 +107,7 @@ CASE_ROW(consent_after,
 {
     Registered r(made3(true));
     ASSERT_NE(r.plugin, nullptr);
-    Session s;
-    ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                           "&identify=0&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    Session s{r.uri_of()};
     const std::vector<std::string> at_attach = fake_commands();
     ASSERT_LT(index_of(at_attach, "ATCFC0"), at_attach.size())
         << "attach set the adapter up to listen";
@@ -139,11 +131,7 @@ CASE_ROW(consent_after, a_consent_after_a_passive_setup_probes_at_start,
     ASSERT_NE(r.plugin, nullptr);
     const LogDir logs("elm327-consent-probe");
     {
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{r.uri_of()};
         const std::vector<std::string> at_attach = fake_commands();
         ASSERT_EQ(index_of(at_attach, kProbeCommand), at_attach.size())
             << "a listening attach probes nothing";
@@ -210,27 +198,13 @@ struct ProbeOff {
     ProbeOff& operator=(const ProbeOff&) = delete;
 };
 
-static size_t count_of(const std::string& text, const std::string& what)
-{
-    size_t n = 0;
-    for (size_t at = text.find(what); at != std::string::npos;
-         at = text.find(what, at + what.size())) {
-        ++n;
-    }
-    return n;
-}
-
 TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
 {
     Registered r(made3_with_bcm());
     ASSERT_NE(r.plugin, nullptr);
     const LogDir logs("elm327-probe-refused");
     {
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{r.uri_of()};
         ASSERT_NO_FATAL_FAILURE(
             give_and_apply("elm327-probe-refused.json", r.plugin.get(), s.s));
         set_knobs([](fake_elm327::knobs& k) { k.refuse = "ATSH7DF"; });
@@ -253,11 +227,7 @@ TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
     const LogDir logs("elm327-probe-off");
     const ProbeOff off;
     {
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
+        Session s{r.uri_of()};
         ASSERT_NO_FATAL_FAILURE(
             give_and_apply("elm327-probe-off.json", r.plugin.get(), s.s));
         s.start();

@@ -209,3 +209,23 @@ TEST(MergeTest, TheLongestNoteFitsItsRoom)
         }
     }
 }
+
+TEST(MergeTest, ASignalKeepsItsDescriptionInTheMergedSet)
+{
+    const std::string about = R"(,"description":"The battery's voltage")";
+    File a = load(doc("Alpha", num("volts", "D100", about) + "," +
+                                   calc("half", "volts / 2", about)));
+    File b = load(doc("Beta", num("temp", "D101")));
+    const Merged m = merge({a.get(), b.get()});
+    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
+    const ecuio_signal_file_t* f = m.file.get();
+    for (const char* key : {"volts", "half", "temp"}) {
+        const ecuio_signal_def_t* d = ecuio_signal_file_find(f, key);
+        ASSERT_NE(d, nullptr) << key;
+        const bool described = std::string(key) != "temp";
+        EXPECT_EQ((d->flags & ECUIO_DEF_FLAG_DESCRIBED) != 0, described) << key;
+        EXPECT_STREQ(ecuio_signal_file_description(f, d),
+                     described ? "The battery's voltage" : "")
+            << key;
+    }
+}

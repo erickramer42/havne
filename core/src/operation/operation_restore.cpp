@@ -6,6 +6,7 @@
 #include "folder_files.h"
 #include "operation_flash_start.h"
 #include "operation_identity.h"
+#include "operation_pick.h"
 #include "session.h"
 #include "sha256.h"
 
@@ -38,6 +39,31 @@ void hash_ranges(const plan& p, restore_source* out)
     }
 }
 
+std::string q(const std::string& text)
+{
+    return "'" + text + "'";
+}
+
+bool cut_regions(const plan& p, std::vector<uint8_t>* bytes)
+{
+    std::vector<uint8_t> cut;
+    cut.reserve(static_cast<size_t>(image_bytes(p)));
+    for (const step& s : p.steps) {
+        if (s.address < p.memory.window_address ||
+            s.address - p.memory.window_address > bytes->size() ||
+            s.bytes > bytes->size() - (s.address - p.memory.window_address)) {
+            return false;
+        }
+        const auto from =
+            static_cast<std::ptrdiff_t>(s.address - p.memory.window_address);
+        cut.insert(cut.end(), bytes->begin() + from,
+                   bytes->begin() + from +
+                       static_cast<std::ptrdiff_t>(s.bytes));
+    }
+    bytes->swap(cut);
+    return true;
+}
+
 } // namespace
 
 ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
@@ -50,7 +76,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     if (f == nullptr) {
         return refuse(what + " can't be read: " + why);
     }
-    const uint64_t want = image_bytes(p);
+    const uint64_t want = file_bytes_of(p);
     out->bytes.resize(static_cast<size_t>(want) + 1);
     const size_t got =
         std::fread(out->bytes.data(), 1, out->bytes.size(), f.get());
@@ -60,14 +86,26 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     }
     if (got != want) {
         out->bytes.clear();
-        return refuse(
-            what + " holds " + std::string(got > want ? "more" : "fewer") +
-            " bytes than this plan's ranges (" + std::to_string(want) + ")");
+        return refuse(what + " holds " +
+                      std::string(got > want ? "more" : "fewer") +
+                      " bytes than this plan's " +
+                      (p.memory.has_window ? "file window (" : "ranges (") +
+                      std::to_string(want) + ")");
     }
     out->bytes.resize(got);
     out->raw = true;
     out->path = ecuio_files::absolute(path);
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
+    if (const char* fault = p.by_file ? file_fault(p, out->bytes) : nullptr) {
+        out->bytes.clear();
+        return refuse(what + " doesn't fit the plan's memory map " +
+                      q(p.memory.id) + ": " + fault);
+    }
+    if (p.by_file && p.memory.has_window && !cut_regions(p, &out->bytes)) {
+        out->bytes.clear();
+        return refuse(what + " doesn't hold the plan's regions inside the "
+                             "map's file window: nothing was sent");
+    }
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;
     }
@@ -80,6 +118,10 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
                          const std::string& folder, const char* name,
                          restore_source* out)
 {
+    if (p.by_file) {
+        return refuse("a format 4 flash is restored from a file the person "
+                      "picks, never from a copy: nothing was sent");
+    }
     ecuio_dump_info_t& info = out->record;
     info = ecuio_dump_info_t{};
     info.struct_size = sizeof info;

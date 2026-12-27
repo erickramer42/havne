@@ -148,7 +148,6 @@ public:
         ModuleRole,    // ecuio_signal_set_def_module's index, -1 for none
         ModuleNameRole,
         TagRole, // what tells apart the rows of one name, "" for a name one row has
-        UnitFlippedRole,
         SignalLabelRole,
         DescriptionRole,
         UnaskedWhyRole

@@ -187,3 +187,18 @@ TEST(ConversationRegistryTest, OutOfMemoryAnywhereInRegisterOrCreateIsAnswered)
         }
     }
 }
+
+TEST(ConversationRegistryTest, APlanIsFoundOnlyInsideThePartsList)
+{
+    ecuio_conversation_part part;
+    part.operations.reserve(2);
+    part.operations.resize(2);
+    part.operations.pop_back();
+    part.operations[0].by_file = true;
+    part.picks.resize(1);
+    part.picks[0].resize(1);
+    part.picks[0][0].memory.id = "map-a";
+    EXPECT_EQ(ecuio_part_plan_in(part, 0, "map-a"), &part.picks[0][0]);
+    EXPECT_EQ(ecuio_part_plan_in(part, 0, "map-z"), nullptr);
+    EXPECT_EQ(ecuio_part_plan_in(part, 1, "map-a"), nullptr);
+}

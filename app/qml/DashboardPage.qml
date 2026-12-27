@@ -347,7 +347,6 @@ Page {
     property alias driveLogSize: drive.driveLogSize
     property alias driveLogTime: drive.driveLogTime
     property alias driveOrientation: drive.driveOrientation
-    property alias driveTabBarHeight: drive.driveTabBarHeight
 
     function copySelected() {
         const c = DashboardEdit.copyCell(doc, pageIndex, selected)
@@ -686,23 +685,5 @@ Page {
         visible: root.form === "phone" && root.pages.length > 1 && !drive.driving
         count: swipe.count
         currentIndex: swipe.currentIndex
-    }
-
-    Rectangle {
-        objectName: "driveHint"
-        visible: drive.driving && drive.driveHintUp
-        z: 1
-        anchors.centerIn: swipe
-        width: driveHintText.implicitWidth + 24
-        height: driveHintText.implicitHeight + 12
-        radius: Theme.radius
-        color: Theme.bg
-        Label {
-            textFormat: Text.PlainText
-            id: driveHintText
-            anchors.centerIn: parent
-            text: qsTr("Tap for the controls")
-            color: Theme.textDim
-        }
     }
 }
