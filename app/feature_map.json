@@ -1121,6 +1121,25 @@
    "objectName": "disconnectButton"
   },
   {
+   "name": "More",
+   "type": "HeaderButton",
+   "file": "MainHeader.qml",
+   "objectName": "headerMore",
+   "id": "headerMore"
+  },
+  {
+   "name": "Disconnect",
+   "type": "PlainMenuItem",
+   "file": "MainHeader.qml",
+   "objectName": "moreDisconnect"
+  },
+  {
+   "name": "Activity",
+   "type": "PlainMenuItem",
+   "file": "MainHeader.qml",
+   "objectName": "moreActivity"
+  },
+  {
    "name": "Tab bar page",
    "type": "TabButton",
    "file": "MainTabBar.qml",

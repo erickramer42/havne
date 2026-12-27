@@ -22,7 +22,8 @@ PhoneKit {
         verify(!start.visible, "nothing to log before a connect")
         compare(Harness.connectNow("mock://logged"), "", "mock://logged connects")
         tryVerify(() => start.visible && start.enabled, 5000, "Start log once connected")
-        verify(disconnect.visible)
+        verify(!disconnect.visible && find(main.contentItem, "headerMore").visible,
+               "Disconnect is in the overflow menu on a narrow bar")
         waitForRendering(main.contentItem)
         verify(!title.visible, "the name gives way to Start log on a phone")
         const pillText = find(main.contentItem, "linkPillText")
@@ -61,7 +62,7 @@ PhoneKit {
         stop.clicked()
         verify(!Bridge.logActive, "the log stopped")
         verify(!stop.visible && !readout.visible)
-        verify(start.visible && disconnect.visible, "Start log and Disconnect again")
+        verify(start.visible && find(main.contentItem, "headerMore").visible, "Start log and the menu again")
         const recordings = find(main.contentItem, "recordingsPage")
         compare(main.currentPage, main.recordingsPage, "on Recordings")
         tryVerify(() => recordings.viewing, 5000, "the log's folder opens")
@@ -139,6 +140,44 @@ PhoneKit {
         compare(main.replayPending, "", "nothing left waiting")
         verify(main.goBack(), "Back is the app's")
         compare(main.currentPage, main.recordingsPage, "back to Recordings")
+    }
+
+    function test_aNarrowTopBarMovesDisconnectIntoItsMenu_data() {
+        return [{ tag: "360", w: 360, h: 800, narrow: true }, { tag: "412", w: 412, h: 915, narrow: true },
+                { tag: "800", w: 800, h: 360, narrow: false }, { tag: "915", w: 915, h: 412, narrow: false }]
+    }
+    function test_aNarrowTopBarMovesDisconnectIntoItsMenu(data) {
+        const main = mainAt(data.w, data.h)
+        main.testMobile = true
+        main.font.pixelSize = 16
+        const more =find(main.contentItem, "headerMore")
+        const disconnect = find(main.contentItem, "disconnectButton")
+        verify(!more.visible, "nothing to overflow without a session")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
+        tryVerify(() => find(main.contentItem, "startLogButton").visible, 5000, "connected")
+        verify(waitForPolish(main), "laid out")
+        compare(more.visible, data.narrow, "the menu button shows on a narrow bar only")
+        compare(disconnect.visible, !data.narrow, "and Disconnect shows beside it on a wide one")
+        const row = find(main.contentItem, "headerRow")
+        for (const name of ["startLogButton", "armedButton"]) {
+            const b = find(main.contentItem, name)
+            verify(b.visible, name + " stays on the bar")
+            const right = b.mapToItem(row, b.width, 0).x
+            verify(right <= row.width + 0.5, name + " inside the bar: " + right + " of " + row.width)
+        }
+        if (!data.narrow)
+            return
+        verify(more.width * Theme.zoom >= 47.5 && more.height * Theme.zoom >= 47.5,
+               "48 dp: " + more.width + " x " + more.height)
+        const pillText = find(main.contentItem, "linkPillText")
+        verify(!pillText.truncated, "the state word fits: " + pillText.text)
+        const menu = find(more, "headerMoreMenu")
+        more.clicked()
+        tryVerify(() => menu.opened, 2000, "the menu opens")
+        const item = find(menu.contentItem, "moreDisconnect")
+        verify(item.implicitHeight >= 48, "its rows are 48 dp")
+        verify(find(menu.contentItem, "moreActivity"), "with Activity")
+        menu.close()
     }
 
     function test_theHeadersConnectGivesWayToTheList_data() {

@@ -187,8 +187,8 @@ and core cannot take the interface down unprivileged.
   times, then the next row; any error frame or state change, or no echo three times, stops all sending this
   session (`TRANSPORT_HARD_FAILURE`, one episode, telling the user to take the interface down and reconnect)
   and the session goes on listening. Once proven, link health is J2534's: a request with no echo is a failed
-  write; bus-off is a hard failure and the session never sends again. `vcan` starts proven
-  (`ecuio_socketcan_set_vcan_unproven` is test-only). A long request's failure counts by reason
+  write; bus-off is a hard failure, the session never sends again, and its failure ends once the bus reads clean.
+  `vcan` starts proven (`ecuio_socketcan_set_vcan_unproven` is test-only). A long request's failure counts by reason
   (`socketcan_send_failed`): a refused write or unechoed frame is a failed write; no Flow Control in N_Bs is
   one module's silence; an overflow or an unfollowable Flow Control counts nothing.
 - URI (section 4): `socketcan://<interface>?profile=obd2&baud=500000[&filter=<rx id>][&txid=][&poll=]

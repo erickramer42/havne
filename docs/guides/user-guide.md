@@ -104,7 +104,8 @@ A value never received shows a dash, never a made-up 0, and one older than 3 s d
 
 Each change is saved as it's made, and the desktop and the phone keep a layout each. Out of edit mode, the
 Left and Right arrows (a swipe on a phone) change pages. **Reset peaks** clears the peak marks; **Night**
-dims the page.
+dims the page. On a phone the gauges fit the screen's height, and in the drive view they keep that fit when
+the controls come and go.
 
 ## Log a drive
 
@@ -310,7 +311,11 @@ row at the end of Settings) and from a failed connect's **Show activity**. **Set
 the theme) and Advanced, whose **developer mode** adds a frame-rate badge, the Recordings viewer's frame
 test, Export's raw frames and the adapter relay.
 
-On a phone, **Drive** on Dash shows the gauges with every bar hidden and keeps the screen on. Tap the gauges
+On a phone, the top bar's **More** menu holds **Disconnect** and **Activity**, Codes keeps its buttons in
+one row, and Settings' side list scrolls when its pages don't fit.
+
+On a phone, **Drive** on Dash shows the gauges with every bar hidden, the tab bar included, and keeps the
+screen on; the status line says "Tap for the controls" until you do. Tap the gauges
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
 drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the
 gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and the status line
