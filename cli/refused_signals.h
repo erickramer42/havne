@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <vector>
 
 namespace cli {
@@ -72,12 +71,7 @@ inline void refused_line(Line& l, const std::vector<RefusedSignal>& refused,
         l.key("reply");
         l.hex_bytes(reply, sizeof reply);
         l.key("nrc");
-        const char* name = ecuio_nrc_name(r.nrc);
-        if (*name == '\0') {
-            l.raw("null");
-        } else {
-            l.string(name, std::strlen(name));
-        }
+        l.string_or_null(ecuio_nrc_name(r.nrc));
         l.ch('}');
     }
     l.ch(']');

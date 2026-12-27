@@ -563,11 +563,7 @@ inline void imported_line(Line& l, const ImportArgs& a,
         l.key("rows_no_time");
         l.u64(r.rows_no_time);
         l.key("utc_start_us");
-        if (r.utc_start_us == 0) {
-            l.raw("null");
-        } else {
-            l.u64(r.utc_start_us);
-        }
+        l.u64_or_null(r.utc_start_us != 0, r.utc_start_us);
         l.key("duration_us");
         l.u64(r.duration_us);
         l.ch('}');

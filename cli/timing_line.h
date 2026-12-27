@@ -41,11 +41,7 @@ inline const char* timing_clock_name(uint32_t clock)
 inline void timing_quantile(Line& l, const char* key, uint32_t us, bool has)
 {
     l.key(key);
-    if (has) {
-        l.u64(us);
-    } else {
-        l.raw("null");
-    }
+    l.u64_or_null(has, us);
 }
 
 // One row of a snapshot taken at snapshot_us (session time), the
