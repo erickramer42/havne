@@ -6,8 +6,8 @@ Havne is a cross-platform ECU reader and logger in early development.
 It reads, and it can clear trouble codes. It can also copy, flash,
 restore and recover a module, but only by the plans of a plugin you
 imported and consented to, behind its safety gates and confirmations
-(see [Plugins](#plugins)); writes have run on one car's engine module
-over one adapter, and nowhere else. Clearing and writing both change the car. Errors in
+(see [Plugins](#plugins)); writes have been proven against Havne's
+simulated ECU only. Clearing and writing both change the car. Errors in
 this software, its configuration, a plugin, or your use of them, in
 clearing or in writing, may result in:
 
