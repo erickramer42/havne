@@ -109,5 +109,77 @@
     "anchor": "exports_name",
     "mutant": "while (all.at <= all.end) {",
     "reason": "at the end the cursor's first read sets bad, the take after it stays bad, and the check after that returns false, the same as leaving the loop"
+  },
+  {
+    "file": "core/src/folder_files.h",
+    "line": "(replace ? MOVEFILE_REPLACE_EXISTING : 0) |",
+    "mutant": "(replace ? MOVEFILE_REPLACE_EXISTING : 1) |",
+    "reason": "inside rename_to's Windows branch, which the Linux gate never compiles; the Windows build's rename cases run it"
+  },
+  {
+    "file": "core/src/operation/operation_restore.cpp",
+    "line": "while (p < end) {",
+    "mutant": "while (p <= end) {",
+    "reason": "at the end the one more length read sees the string's terminating NUL, a one-byte character, and the cursor passes the end: the same true as leaving the loop"
+  },
+  {
+    "file": "core/src/recording/recorder_impl.h",
+    "line": "long flags_word_at = -1;",
+    "mutant": "long flags_word_at = -2;",
+    "reason": "every read of it asks for a value below zero (none), so -1 and -2 mean the same"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "flags_word_at = -1;",
+    "anchor": "note_header",
+    "mutant": "flags_word_at = -2;",
+    "reason": "every read of it asks for a value below zero (none), so -1 and -2 mean the same"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "flags_word_at = -1;",
+    "anchor": "frames_gap",
+    "mutant": "flags_word_at = -2;",
+    "reason": "every read of it asks for a value below zero (none), so -1 and -2 mean the same"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "flags_word_at = -1;",
+    "anchor": "close_files",
+    "mutant": "flags_word_at = -2;",
+    "reason": "every read of it asks for a value below zero (none), so -1 and -2 mean the same"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "write(events, event_out);",
+    "anchor": "note_header",
+    "mutant": "(void)0; // write(events, event_out);",
+    "reason": "a header is noted where nothing is pending (a window opens on a file just made, a recording's header is its first item), so event_out is empty and the write moves no byte"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "write(events, event_out);",
+    "anchor": "frames_gap",
+    "mutant": "(void)0; // write(events, event_out);",
+    "reason": "the text still pending is appended after the seek back to the end whether or not it was written first, so the file ends the same"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "in_file += static_cast<size_t>(",
+    "mutant": "in_file += static_cast<=size_t>(",
+    "reason": "inside note_header's Windows branch, which the Linux gate never compiles; the Windows build's recorder cases run it"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "header.begin() + static_cast<std::ptrdiff_t>(at), '\\n'));",
+    "mutant": "header.begin() + static_cast<=std::ptrdiff_t>(at), '\\n'));",
+    "reason": "inside note_header's Windows branch, which the Linux gate never compiles; the Windows build's recorder cases run it"
+  },
+  {
+    "file": "core/src/recording/recorder_writer.cpp",
+    "line": "fail(errno != 0 ? errno : EIO);",
+    "anchor": "frames_gap",
+    "mutant": "fail(errno == 0 ? errno : EIO);",
+    "reason": "the branch of a flush, seek or write on an open recording file failing, which no test input can make; the code kept is only the number the failure is named by"
   }
 ]

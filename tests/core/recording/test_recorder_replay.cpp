@@ -114,27 +114,32 @@ TEST(RecorderTest, AReplayThatStopsEarlySaysSoInALinkLine)
     }
 }
 
-TEST(RecorderTest, AReplayReadsAFlagsLineBehindALongHeaderLine)
+TEST(RecorderTest, AReplayReadsAFlagsLineBehindAHeaderLineUpToItsCap)
 {
-    Root root;
-    const fs::path source = root.path / "source";
-    fs::create_directories(source);
-    std::ofstream(source / "frames.csv", std::ios::binary)
-        << "host_us,timestamp_us,id,flags,data\n"
-           "5000000,5000000,0x7E8,0x0,41 0C 1F 40\n"
-           "5100000,5100000,0x7E8,0x0,41 0C 1F 40\n";
-    std::ofstream(source / "events.log", std::ios::binary)
-        << "ecuio session recording, format 4 (ADR-0049)\n"
-        << "uri  mock://" << std::string(1000, 'u') << "\n"
-        << "frame flags  complete\n\n";
-    const std::string uri =
-        "replay://" + (source / "frames.csv").generic_u8string() + "?speed=max";
-    Recording rec(root, uri.c_str());
-    ASSERT_NE(rec.recorder, nullptr);
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-    EXPECT_NE(rec.file("events.log").find("\nframe flags  complete\n"),
-              std::string::npos)
-        << rec.file("events.log");
+    const auto flags_after = [](size_t line_bytes) {
+        Root root;
+        const fs::path source = root.path / "source";
+        fs::create_directories(source);
+        std::ofstream(source / "frames.csv", std::ios::binary)
+            << "host_us,timestamp_us,id,flags,data\n"
+               "5000000,5000000,0x7E8,0x0,41 0C 1F 40\n"
+               "5100000,5100000,0x7E8,0x0,41 0C 1F 40\n";
+        std::ofstream(source / "events.log", std::ios::binary)
+            << "ecuio session recording, format 4 (ADR-0049)\n"
+            << "uri  mock://" << std::string(line_bytes - 12, 'u') << "\n"
+            << "frame flags  complete\n\n";
+        const std::string uri = "replay://" +
+                                (source / "frames.csv").generic_u8string() +
+                                "?speed=max";
+        Recording rec(root, uri.c_str());
+        EXPECT_NE(rec.recorder, nullptr);
+        EXPECT_EQ(rec.finish(), ECUIO_OK);
+        return rec.file("events.log").find("\nframe flags  complete\n") !=
+               std::string::npos;
+    };
+    EXPECT_TRUE(flags_after(1000)) << "a long line is read through";
+    EXPECT_TRUE(flags_after(1086)) << "the longest line the reader holds";
+    EXPECT_FALSE(flags_after(1087)) << "one byte more is no header line";
 }
 
 TEST(RecorderTest, ARingDropFlagsTheNextFrameAndEndsTheCompleteHeader)
