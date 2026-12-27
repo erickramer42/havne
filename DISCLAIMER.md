@@ -84,10 +84,10 @@ Writes go only over J2534, SocketCAN on `vcan`, `mock://` and
 It has been tested against its simulated vehicle and fake adapters, on
 the bench with real adapters and no vehicle, and in sessions on
 **one** vehicle with **three** adapters (the OBDX Pro VX, as a J2534
-adapter and in its ELM327 mode, the OBDX Pro over `dvi://`, and the
-OBDLink MX+ over Bluetooth), from a laptop and from an Android phone.
-`dvi://` has run only against a fake adapter, and J2534 on Linux only
-without a vendor's library. It has **not** been validated beyond that:
+adapter and in its ELM327 mode; the OBDLink MX+ over Bluetooth; and an
+Innomaker USB2CAN on SocketCAN, listening only, on the OBD splitter),
+from a laptop and from an Android phone. `dvi://` has run only against
+a fake adapter, and J2534 on Linux only without a vendor's library. It has **not** been validated beyond that:
 other vehicles, other adapters, Bluetooth LE adapters, 29-bit CAN
 addressing, several ECUs answering at once, the older-car protocols on
 a car, a recovery on a car, any write over another adapter, the Mac app
