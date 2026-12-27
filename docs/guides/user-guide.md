@@ -44,6 +44,13 @@ An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `el
   (on Windows, **More Bluetooth settings, COM Ports** names it), as does a bound or `/dev/cu.*` port, and
   `havne-cli` uses one ([linux.md, Adapters](../linux.md#adapters)).
 
+The lists group and never hide. Your recent adapters come first and the rest sit under **Other devices**; with no
+recent one, the likely adapters (a known name, the serial profile) show and every other paired device sits under
+**Other devices**, still selectable. On Windows a Bluetooth COM port reads as "COM5, OBDLink MX+". Under
+**Settings > Connection**, **Connect to the last adapter when Havne opens** is off until you turn it on (Dash offers it
+once, after your first good connect). It tries once, the picked vehicle's adapter first, never the demo or a
+recording; on a phone with Dash showing, a good connect goes on to the drive view.
+
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
 
@@ -59,6 +66,9 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
 3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
+5. To see one signal in the other unit system (a km/h row in mph, or the reverse), right-click its value or
+   long-press it; do the same again to undo. The choice is kept across sessions and a change of the app's
+   system, and recordings keep the decoded value.
 
 A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 
@@ -94,7 +104,8 @@ A value never received shows a dash, never a made-up 0, and one older than 3 s d
 
 Each change is saved as it's made, and the desktop and the phone keep a layout each. Out of edit mode, the
 Left and Right arrows (a swipe on a phone) change pages. **Reset peaks** clears the peak marks; **Night**
-dims the page.
+dims the page. On a phone the gauges fit the screen's height, and in the drive view they keep that fit when
+the controls come and go.
 
 ## Log a drive
 
@@ -187,7 +198,7 @@ To clear the codes:
 2. Press **Clear codes...**. Havne says what a clear erases and asks first; **Clear codes** goes ahead,
    **Cancel** sends nothing.
 3. Havne saves the report to the recordings folder, then clears. If the report can't be saved, nothing is
-   sent. The page then shows what the ECU reports after the clear.
+   sent. The page then shows what the ECU reports after the clear. A module asked on a functional ID (`0x7DF`, `18DBxxF1`) or on a request ID that isn't its reply ID's pair is never cleared: `havne-cli clear` leaves it out.
 
 **Clear codes...** stays off while a copy or write runs on a module.
 
@@ -248,7 +259,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   fingerprint, the publisher's name and the date; nothing of the car.
 - **Withdraw it** in Settings, Signals, under Plugins. `havne-cli plugins` prints the terms, gives, lists
   and withdraws consent ([cli.md, plugins](../reference/cli.md#plugins)); with no consent a `stream` or `log`
-  sends nothing, and the app and `havne-cli` share one consent file.
+  sends nothing, and the app and `havne-cli` share one consent file. A run's `--consent <fingerprint>` (all 64 digits) only names the version a script expects: it records nothing, so give consent first with `plugins consent --give`.
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
@@ -258,7 +269,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 ## Copy, flash and recover a module
 
 A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
-**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car.
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a write has run only against the simulated ECU, never on a car. Each run asks the engine module its speed first: an engine read running stops it, and where none answers the run says "engine-off not confirmed: no engine module answered" and goes on under your confirmation.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
    **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
@@ -268,6 +279,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](../adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
+   A [format 4](plugins.md#versions) plugin holds several maps and takes the file you pick: `havne-cli flash --file <file> --image <sha256>`
+   names the one map the file's size and marks fit and the sectors it writes (a map that states no marks is picked by size alone, and
+   the line says so); a file that fits none or several is refused, naming them. Until the plugin's dump plans can read the flash back, that is where it ends: a dry run, exit 0, no question and no connection.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
    take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while", Disconnect and closing the window say the write runs to its end and close nothing, and it hides
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe. `havne-cli` asks you to keep its
@@ -294,7 +308,11 @@ row at the end of Settings) and from a failed connect's **Show activity**. **Set
 the theme) and Advanced, whose **developer mode** adds a frame-rate badge, the Recordings viewer's frame
 test, Export's raw frames and the adapter relay.
 
-On a phone, **Drive** on Dash shows the gauges with every bar hidden and keeps the screen on. Tap the gauges
+On a phone, the top bar's **More** menu holds **Disconnect** and **Activity**, Codes keeps its buttons in
+one row, and Settings' side list scrolls when its pages don't fit.
+
+On a phone, **Drive** on Dash shows the gauges with every bar hidden, the tab bar included, and keeps the
+screen on; the status line says "Tap for the controls" until you do. Tap the gauges
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
 drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the
 gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and the status line

@@ -17,14 +17,17 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 - A car-sized profile (0065)
 - A screen-grab hook for scripted runs (0079)
 - One navigation whose form follows the window's height (0082)
+- Connecting without hunting: grouped adapters and a reconnect on open (0097)
 
 ## [clients](clients.md)
 
-The clients over the C ABI: the command-line client, the plugin framework, Python bindings.
+The clients over the C ABI: the command-line client, the plugin framework, Python bindings and KWP2000 on the K-line.
 
 - The command-line client (0031)
 - The plugin framework (0052)
 - Python bindings (0053)
+- KWP2000 on the K-line, a plan's second protocol (0078)
+- The K-line dialect in the plan runner, one key for a K-line module, journal format 2 (0096)
 
 ## [conditions](conditions.md)
 
@@ -127,7 +130,7 @@ What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer
 
 ## [requests](requests.md)
 
-The request engine, protocol profiles, session info, declared sessions and KWP2000 on the K-line.
+The request engine, protocol profiles, session info, declared sessions.
 
 - Protocol profiles (0013)
 - Request engine (0015)
@@ -135,7 +138,6 @@ The request engine, protocol profiles, session info, declared sessions and KWP20
 - `uds-generic` (0020)
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
-- KWP2000 on the K-line, a plan's second protocol (0078)
 
 ## [research](research.md)
 

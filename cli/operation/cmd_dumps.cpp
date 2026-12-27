@@ -1,6 +1,7 @@
 #include "dump_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 
@@ -131,9 +132,7 @@ int cmd_dumps(int argc, char** argv)
     std::vector<const char*> files;
     for (int i = 3; i < argc; ++i) {
         if (std::strncmp(argv[i], "--", 2) == 0) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         }
         files.push_back(argv[i]);
     }

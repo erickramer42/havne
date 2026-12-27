@@ -45,10 +45,21 @@ QVariantList pairedClassicDevices(bool* ok)
             !props.contains(QStringLiteral("Class"))) {
             continue;
         }
+        bool serial = false;
+        for (const QString& uuid :
+             plain(props.value(QStringLiteral("UUIDs"))).toStringList()) {
+            serial = serial || isSerialProfileUuid(uuid);
+        }
         rows.append(
             pairedRow(plain(props.value(QStringLiteral("Alias"))).toString(),
                       plain(props.value(QStringLiteral("Address"))).toString(),
-                      plain(props.value(QStringLiteral("Class"))).toUInt()));
+                      plain(props.value(QStringLiteral("Class"))).toUInt(),
+                      serial));
     }
     return rows;
+}
+
+QVariantMap bluetoothComPorts()
+{
+    return {};
 }

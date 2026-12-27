@@ -12,17 +12,9 @@ class Elm327ModulesTest : public ::testing::Test
 {
 protected:
     fake_elm327::installed fake_;
+    ModuleDids modules_{"7B8:D801=00 11;7B9:D802=00 12"};
 };
 
-struct ThreeModules {
-    ThreeModules()
-    {
-        EXPECT_TRUE(fake_ecu::set_module_dids("7B8:D801=00 11;7B9:D802=00 12"));
-    }
-    ~ThreeModules() { fake_ecu::set_module_dids(nullptr); }
-    ThreeModules(const ThreeModules&) = delete;
-    ThreeModules& operator=(const ThreeModules&) = delete;
-};
 const char kThreeModules[] = "?profile=uds-generic&did=1E1C,7B8:D801,7B9:D802"
                              "&identify=0&diagnose=0";
 
@@ -47,16 +39,35 @@ bool states_reach(ecuio_session_t* s, const std::vector<uint32_t>& want)
         },
         5000);
 }
+
+void focus_on(Session& s, std::initializer_list<uint16_t> modules)
+{
+    std::vector<uint16_t> picks;
+    for (const uint16_t m : modules) {
+        picks.push_back(
+            static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + m));
+    }
+    ASSERT_EQ(ecuio_session_set_focus(s.s, picks.data(),
+                                      static_cast<uint32_t>(picks.size())),
+              ECUIO_OK);
+}
+
+void expect_a_setup_after(Session& s, uint32_t before)
+{
+    EXPECT_TRUE(wait_for(
+        [&] { return fake_value(&fake_elm327::adapter::resets) > before; },
+        5000))
+        << "the reset left the adapter unset up";
+    uint32_t episodes = 99;
+    EXPECT_TRUE(wait_for([&] { return s.state(&episodes) == ECUIO_OK; }, 5000));
+    EXPECT_EQ(episodes, 0u) << "not a hard failure";
+}
 } // namespace
 
 TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
 {
-    ThreeModules modules;
-    Session s;
-    ASSERT_EQ(s.create(uri(kThreeModules)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    uint16_t pick = ECUIO_UDS_GENERIC_SIG_ID_BASE + 1;
-    ASSERT_EQ(ecuio_session_set_focus(s.s, &pick, 1), ECUIO_OK);
+    Session s{uri(kThreeModules)};
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {1}));
     s.start();
     ASSERT_TRUE(states_reach(s.s, {0, 0, ECUIO_SUPPORT_CLOSED}));
     ASSERT_TRUE(wait_for([] { return fake_count("ATCF7A8") >= 1; }, 5000));
@@ -65,8 +76,7 @@ TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
         a.commands = 0;
         return 0;
     });
-    pick = ECUIO_UDS_GENERIC_SIG_ID_BASE + 2;
-    ASSERT_EQ(ecuio_session_set_focus(s.s, &pick, 1), ECUIO_OK);
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {2}));
     ASSERT_TRUE(states_reach(s.s, {0, ECUIO_SUPPORT_CLOSED, 0}));
     EXPECT_TRUE(wait_for([] { return fake_count("ATCM7AE") >= 1; }, 5000))
         << "the filter never followed the pick";
@@ -74,39 +84,76 @@ TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
 
 TEST_F(Elm327ModulesTest, AResetAnsweringAHeaderSwitchGetsItsSetupAgain)
 {
-    ThreeModules modules;
-    Session s;
-    ASSERT_EQ(s.create(uri(kThreeModules)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const uint16_t picks[2] = {ECUIO_UDS_GENERIC_SIG_ID_BASE + 1,
-                               ECUIO_UDS_GENERIC_SIG_ID_BASE + 2};
-    ASSERT_EQ(ecuio_session_set_focus(s.s, picks, 2), ECUIO_OK);
+    Session s{uri(kThreeModules)};
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {1, 2}));
     s.start();
     ASSERT_TRUE(states_reach(s.s, {0, 0, 0}));
     ASSERT_TRUE(wait_for([] { return fake_count("ATSH7B") >= 4; }, 5000))
         << "the two modules' headers switch";
-    const auto resets = [] {
-        return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.resets; });
-    };
-    const uint32_t before = resets();
+    const uint32_t before = fake_value(&fake_elm327::adapter::resets);
     set_knobs([](fake_elm327::knobs& k) { k.reset_on = "ATSH7B"; });
-    EXPECT_TRUE(wait_for([&] { return resets() > before; }, 5000))
-        << "a reset in a header's answer left the adapter unset up";
-    uint32_t episodes = 99;
-    EXPECT_TRUE(wait_for([&] { return s.state(&episodes) == ECUIO_OK; }, 5000));
-    EXPECT_EQ(episodes, 0u) << "not a hard failure";
+    expect_a_setup_after(s, before);
+}
+
+TEST_F(Elm327ModulesTest, AResetBetweenTheFiltersTwoCommandsGetsItsSetupAgain)
+{
+    Session s{uri(kThreeModules)};
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {1}));
+    s.start();
+    ASSERT_TRUE(states_reach(s.s, {0, 0, ECUIO_SUPPORT_CLOSED}));
+    ASSERT_TRUE(wait_for([] { return fake_count("ATCM7AF") >= 1; }, 5000));
+    const uint32_t before = fake_value(&fake_elm327::adapter::resets);
+    set_knobs([](fake_elm327::knobs& k) { k.banner_after = "ATCF"; });
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {2}));
+    ASSERT_TRUE(wait_for(
+        [] {
+            return on_fake<bool>(
+                [](fake_elm327::adapter& a) { return a.k.banner_after == nullptr; });
+        },
+        5000))
+        << "the filter was typed again";
+    expect_a_setup_after(s, before);
+}
+
+TEST_F(Elm327ModulesTest, ACutHoldsTheModuleWhoseMessageItLeftUnderWay)
+{
+    Session s{uri(kThreeModules)};
+    ASSERT_NO_FATAL_FAILURE(focus_on(s, {1, 2}));
+    s.start();
+    ASSERT_TRUE(states_reach(s.s, {0, 0, 0}));
+    ASSERT_TRUE(wait_for([] { return fake_count("22D8021") >= 2; }, 5000))
+        << "both modules polled with the digit";
+    (void)on_fake<int>([](fake_elm327::adapter& a) {
+        a.commands = 0;
+        return 0;
+    });
+    set_knobs([](fake_elm327::knobs& k) {
+        k.other_ff_on = "22D8011";
+        k.other_ff_rx = 0x7B9;
+        k.stamp_on = "22D802";
+    });
+    int64_t cut = 0;
+    int64_t next = 0;
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return on_fake<bool>([&](fake_elm327::adapter& a) {
+                cut = a.cut_us;
+                next = a.stamped_us;
+                return next != 0;
+            });
+        },
+        5000))
+        << "7B9's module asked again after the cut";
+    EXPECT_GE(next - cut, 900000)
+        << "7B9's module asked while its message was still under way";
+    EXPECT_EQ(s.state(), ECUIO_OK);
 }
 
 TEST_F(Elm327ModulesTest, AnUndeclaredAnswererJoinsTheTable)
 {
-    ThreeModules modules;
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=7B8:D801&identify=0"
-                           "&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    Session s{uri("?profile=uds-generic&did=7B8:D801&identify=0"
+                  "&diagnose=0")};
+    const ecuio_session_info_t info = s.info();
     ASSERT_EQ(info.module_count, 2u);
     ecuio_channel_decl_t m{};
     ASSERT_EQ(ecuio_session_get_module(s.s, 1, &m), ECUIO_OK);

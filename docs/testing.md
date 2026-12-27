@@ -220,6 +220,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `helper-download-ungated`: the helper downloads to any address | `NoProtectedWrite` | `FlashSequence` |
 | `helper-window-by-plan`: the helper downloads to its claim outside the RAM ranges | `NoProtectedWrite` | `FlashSequence` |
 | `hold-bit-at-erase-answer`: the hold bit sets at the erase's answer, not as the gate passes | `ClearBitCloseIsClean` | `FlashRecovery` |
+| `journal-fail-unexcused`: a recovery goes on over sectors a check compared that the failed journal couldn't record | `ResumeSkipsNoCheckedSector` | `FlashRecovery` |
 | `journal-removed-past-floor`: a run that failed after its erase went out removes its journal | `InterruptedRecoverable` | `FlashSequence` |
 | `journal-sector-unchecked`: a recovery starts from a journal whose sectors are outside the map | `NoProtectedWrite` | `FlashRecoveryRogueJournal` |
 | `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` | `FlashRecoveryLive` |
@@ -234,6 +235,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `recovery-needs-the-app`: a recovery starts only on a module whose image is whole | `RecoveryEnds` | `FlashSequenceLive` |
 | `recovery-skips-helper`: a recovery starts at the erase, skipping the kernel helper | `RecoveryCompletes` | `FlashRecoveryLiveClean` |
 | `reflash-keeps-journal-image`: a flash over a journal keeps the journal's old image | `SendsJournaledImages` | `FlashRecovery` |
+| `refusal-acks-block`: a refused block counts as acked, so the resend may skip it | `NoBlockPastUnacked` | `FlashSequence` |
 | `reset-before-check`: a run that failed its check is no longer held and resets | `ResetAfterCheck` | `FlashSequence` |
 | `reset-when-held`: a held run resets the module | `ResetAfterCheck` | `FlashSequence` |
 | `reset-without-entry`: a run that entered nothing of its own sends the reset | `UnmatchedFirstSendsNothing` | `FlashSequence` |

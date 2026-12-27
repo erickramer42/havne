@@ -159,13 +159,13 @@ and core cannot take the interface down unprivileged.
 **Decision:**
 - ISO-TP is one module for every transport (section 1): `core/src/isotp.h`, pure, header-only, no I/O or
   clock, so every rule is a unit test and a fuzz target.
-  - The receiver keeps one slot per reply ID (eight), reassembles Single, First and Consecutive Frames, and
+  - The receiver keeps one slot per reply ID (eight; 32 now), reassembles Single, First and Consecutive Frames, and
     with flow control on answers each First Frame with ClearToSend, BS 0, STmin 0. A Consecutive Frame later
     than N_Cr ends its message unfinished; a 32-bit escape length is refused. `elm327_isotp` is the receiver
     with flow control off and no timer, so ELM327 shares one reassembly (`fuzz_elm327_reply`).
   - The sender paces by the receiver's block size and STmin (0x00-0x7F ms, 0xF1-0xF9 as 100-900 microseconds,
     a reserved value as 127 ms); a wait frame restarts N_Bs; an overflow ends the send. The engine's longest
-    request fits a Single Frame (`static_assert`).
+    request fits a Single Frame (**note 2026-12-25**: no longer, a longer one is sent multi-frame).
   - Every frame core sends has DLC 8, padded 0x00; shorter received frames are taken when they hold what
     their PCI says. Finished and dropped messages and unusable frames are counted, not logged per frame.
   - A segmented reply's Flow Control after a functional request goes on the physical request ID paired with
@@ -187,8 +187,8 @@ and core cannot take the interface down unprivileged.
   times, then the next row; any error frame or state change, or no echo three times, stops all sending this
   session (`TRANSPORT_HARD_FAILURE`, one episode, telling the user to take the interface down and reconnect)
   and the session goes on listening. Once proven, link health is J2534's: a request with no echo is a failed
-  write; bus-off is a hard failure and the session never sends again. `vcan` starts proven
-  (`ecuio_socketcan_set_vcan_unproven` is test-only). A long request's failure counts by reason
+  write; bus-off is a hard failure, the session never sends again, and its failure ends once the bus reads clean.
+  `vcan` starts proven (`ecuio_socketcan_set_vcan_unproven` is test-only). A long request's failure counts by reason
   (`socketcan_send_failed`): a refused write or unechoed frame is a failed write; no Flow Control in N_Bs is
   one module's silence; an overflow or an unfollowable Flow Control counts nothing.
 - URI (section 4): `socketcan://<interface>?profile=obd2&baud=500000[&filter=<rx id>][&txid=][&poll=]
@@ -292,7 +292,7 @@ ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
   address at create); a listening session gets PASS filters and listen-only mode. The adapter frames writes.
 - A request is one write `10 LEN ID4 bytes` (`11` past 255); replies are `08` frames with the PCI, reassembled
   by `isotp.h` as for SocketCAN. One request is out at a time; link health is ELM327's. Left out: frame `06`
-  and adapter timestamps, the start probe, hardware reassembly, BLE, the app.
+  and adapter timestamps, hardware reassembly, the app (**note 2026-12-25**: the start probe and BLE, built since).
 
 **Bench checks (the owner's go):** `22 01 01`, `24 02 05 01`, `06`'s two uses, Flow Control from the FLOW
 filter, the filter count, the entry from ELM327 and from DVI, Wi-Fi, BLE, USB, Known Issue #42.

@@ -92,7 +92,19 @@ inline isotp_can isotp_flow_control(uint32_t to_id)
 /* Whether tx is a functional request ID, which every module hears */
 constexpr bool isotp_functional_id(uint32_t tx)
 {
-    return tx == 0x7DFu || tx == 0x18DB33F1u;
+    return tx == 0x7DFu || (tx & 0xFFFF00FFu) == 0x18DB00F1u;
+}
+
+constexpr bool isotp_physical_pair(uint32_t rx, uint32_t tx)
+{
+    const bool obd =
+        (tx >= 0x7E0u && tx <= 0x7E7u) || (rx >= 0x7E8u && rx <= 0x7EFu);
+    const bool normal_fixed = (tx & 0xFFFF0000u) == 0x18DA0000u;
+    const uint32_t swap =
+        0x18DA0000u | ((tx & 0xFFu) << 8) | ((tx >> 8) & 0xFFu);
+    return !isotp_functional_id(tx) && (tx & 0xFFFF0000u) != 0x18DB0000u &&
+           (tx <= 0x7FFu) == (rx <= 0x7FFu) && tx != rx &&
+           (!obd || rx == tx + 8) && (!normal_fixed || rx == swap);
 }
 
 /* The ID a Flow Control frame goes out on for a reply from rx to a

@@ -523,7 +523,7 @@ inline uint8_t elm327_response_count(const uint8_t* bytes, size_t n,
                                      const elm327_one_frame_pids& one,
                                      const elm327_long_dids& long_dids)
 {
-    if (tx_id == 0x7DFu || tx_id == 0x18DB33F1u) {
+    if (isotp_functional_id(tx_id)) {
         return 0;
     }
     if (n == 2 && bytes[0] == 0x01 && elm327_one_frame(one, bytes[1])) {
@@ -546,7 +546,7 @@ inline uint8_t elm327_response_count(const uint8_t* bytes, size_t n,
  * or more than 15 frames. */
 inline uint8_t elm327_pack_count(uint32_t reply_len, uint32_t tx_id)
 {
-    if (reply_len == 0 || tx_id == 0x7DFu || tx_id == 0x18DB33F1u) {
+    if (reply_len == 0 || isotp_functional_id(tx_id)) {
         return 0;
     }
     const uint32_t frames = isotp_frames(reply_len);

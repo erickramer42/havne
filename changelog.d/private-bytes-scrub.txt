@@ -1,0 +1,3 @@
+### Fixed
+- Privacy: a seed, key or memory read on a plugin's channel now reaches frame callbacks, frame queues and the Log page already cut, as the recording keeps it, and the Log page's scrubbed export leaves out any seed, key or memory no capture cut. Before, they went out in hex.
+- Security access: an unlock still waiting when the session closes no longer counts a failed attempt at the next start. No seed was asked for it.

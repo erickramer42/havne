@@ -25,6 +25,7 @@
 using ecuio_sur_client::child_exited;
 using ecuio_sur_client::fetch_vendor_text;
 using ecuio_sur_client::sur_log;
+using ecuio_sur_client::take_request_id;
 using ecuio_sur_client::transact;
 
 extern "C" {
@@ -38,7 +39,7 @@ ecuio_status_t ecuio_j2534_sur_connect_channel(ecuio_j2534_sur_handle_t* h,
     if (baud == 0) baud = ECUIO_PT_BAUD_ISO15765_500K;
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_CONNECT;
     req.u.connect.protocol_id = ECUIO_PT_PROTOCOL_ISO15765;
     req.u.connect.flags = flags;
@@ -70,7 +71,7 @@ ecuio_status_t ecuio_j2534_sur_disconnect_channel(ecuio_j2534_sur_handle_t* h,
 {
     if (h == nullptr) return ECUIO_ERR_NULL_ARGUMENT;
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_DISCONNECT;
     req.u.disconnect.channel_id = channel;
     ecuio_sur_response_t resp = {};
@@ -97,7 +98,7 @@ ecuio_status_t ecuio_j2534_sur_write_frame(ecuio_j2534_sur_handle_t* h,
     if (out_num_written != nullptr) *out_num_written = 0;
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     const bool long_one = len > ECUIO_SUR_MSG_MAX;
     if (long_one) {
         req.opcode = ECUIO_SUR_OP_WRITE_LONG;
@@ -115,8 +116,10 @@ ecuio_status_t ecuio_j2534_sur_write_frame(ecuio_j2534_sur_handle_t* h,
     }
 
     ecuio_sur_response_t resp = {};
-    if (!transact(h, req, &resp, h->transact_ms, nullptr,
-                  long_one ? data : nullptr, long_one ? len : 0)) {
+    if (!transact(h, req, &resp,
+                  ecuio_sur_client::write_deadline_ms(h->transact_ms, len,
+                                                      timeout_ms),
+                  nullptr, long_one ? data : nullptr, long_one ? len : 0)) {
         return ECUIO_ERR_SURROGATE_FAILED;
     }
     if (resp.status != static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR)) {
@@ -147,7 +150,7 @@ ecuio_status_t ecuio_j2534_sur_ioctl(ecuio_j2534_sur_handle_t* h,
     if (out_len != nullptr) *out_len = 0;
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_IOCTL;
     req.u.ioctl.channel_id = channel;
     req.u.ioctl.ioctl_id = ioctl_id;
@@ -184,7 +187,7 @@ ecuio_status_t ecuio_j2534_sur_read_version(ecuio_j2534_sur_handle_t* h,
     for (char* o : out) o[0] = '\0';
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_READ_VERSION;
     ecuio_sur_response_t resp = {};
     if (!transact(h, req, &resp, h->transact_ms)) {
@@ -228,7 +231,7 @@ ecuio_status_t ecuio_j2534_sur_start_msg_filter(ecuio_j2534_sur_handle_t* h,
     *out_filter_id = 0;
 
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_START_FILTER;
     req.u.start_filter.channel_id = channel;
     req.u.start_filter.filter_type = filter_type;
@@ -267,7 +270,7 @@ ecuio_status_t ecuio_j2534_sur_stop_msg_filter(ecuio_j2534_sur_handle_t* h,
 {
     if (h == nullptr) return ECUIO_ERR_NULL_ARGUMENT;
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_STOP_FILTER;
     req.u.stop_filter.channel_id = channel;
     req.u.stop_filter.filter_id = filter_id;
@@ -298,7 +301,7 @@ ecuio_status_t ecuio_j2534_sur_read_msg(ecuio_j2534_sur_handle_t* h,
     const auto read = [h, timeout_ms](ecuio_sur_response_t* resp,
                                       ecuio_pt_rx_t* frames) {
         ecuio_sur_request_t req = {};
-        req.request_id = h->next_request_id++;
+        req.request_id = take_request_id(h);
         req.opcode = ECUIO_SUR_OP_READ;
         req.u.read.timeout_ms = timeout_ms;
         return transact(h, req, resp, timeout_ms + 500, frames);
@@ -320,7 +323,7 @@ ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* h,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     ecuio_sur_request_t req = {};
-    req.request_id = h->next_request_id++;
+    req.request_id = take_request_id(h);
     req.opcode = ECUIO_SUR_OP_INJECT;
     memcpy(req.u.inject.data, data, len);
     req.u.inject.len = len;
@@ -350,7 +353,7 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
     const bool alive = had_child && !child_exited(h, 0, &code);
     if (h->pipe_connected && alive) {
         ecuio_sur_request_t req = {};
-        req.request_id = h->next_request_id++;
+        req.request_id = take_request_id(h);
         req.opcode = ECUIO_SUR_OP_SHUTDOWN;
         ecuio_sur_response_t resp = {};
         /* fails at once if unresponsive */
