@@ -23,6 +23,58 @@ TEST(CoreTest, TheMockDisclaimsNothingUnderAProfileWithNoPids)
     }
 }
 
+TEST(CoreTest, AFieldJ1979MarksAsNoReadingHasNoValue)
+{
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(
+        ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+        ECUIO_OK);
+    ValuesCapture cap;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
+              ECUIO_OK);
+    using Pairs = std::vector<std::pair<uint16_t, double>>;
+    const struct {
+        std::vector<uint8_t> reply;
+        Pairs want;
+    } cases[] = {
+        {{0x41, 0x14, 0x80, 0xFF}, {{ECUIO_OBD2_PID_SIG_ID(0x14, 0), 0.64}}},
+        {{0x41, 0x1B, 0x80, 0x80},
+         {{ECUIO_OBD2_PID_SIG_ID(0x1B, 0), 0.64},
+          {ECUIO_OBD2_PID_SIG_ID(0x1B, 1), 0.0}}},
+        {{0x41, 0x67, 0x01, 0x5A, 0x64},
+         {{ECUIO_OBD2_PID_SIG_ID(0x67, 0), 50.0}}},
+        {{0x41, 0x68, 0x02, 0x5A, 0x64, 0, 0, 0, 0},
+         {{ECUIO_OBD2_PID_SIG_ID(0x68, 1), 60.0}}},
+        {{0x41, 0x66, 0x02, 0x00, 0x10, 0x00, 0x20},
+         {{ECUIO_OBD2_PID_SIG_ID(0x66, 1), 1.0}}},
+        {{0x41, 0x66, 0x03, 0x00, 0x10, 0x00, 0x20},
+         {{ECUIO_OBD2_PID_SIG_ID(0x66, 0), 0.5},
+          {ECUIO_OBD2_PID_SIG_ID(0x66, 1), 1.0}}},
+        {{0x41, 0x55, 0x80, 0x0C, 0x1A, 0xF8},
+         {{ECUIO_OBD2_PID_SIG_ID(0x55, 0), 0.0},
+          {ECUIO_OBD2_SIG_RPM_ID, 1726.0}}},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(::testing::PrintToString(c.reply));
+        const size_t before = cap.count();
+        ecuio_frame_t frame = value_frame(ECUIO_OBD2_ECU_ARB_ID, {});
+        for (const uint8_t b : c.reply) {
+            frame.data[frame.data_length++] = b;
+        }
+        ecuio_session_dispatch_callbacks(session, &frame);
+        ASSERT_EQ(cap.count(), before + 1);
+        const Pairs got = id_values(cap.batches.back());
+        ASSERT_EQ(got.size(), c.want.size());
+        for (size_t k = 0; k < got.size(); ++k) {
+            EXPECT_EQ(got[k].first, c.want[k].first) << k;
+            EXPECT_NEAR(got[k].second, c.want[k].second, 1e-9) << k;
+        }
+    }
+    EXPECT_EQ(unsplit(session), 0u)
+        << "a packed reply with a record shorter than J1979's splits";
+    ecuio_session_destroy(session);
+}
+
 TEST(CoreTest, APackedReplyDecodesEachRecord)
 {
     {

@@ -159,6 +159,17 @@ TEST(MonitorWalkTest, PassIsInsideTheLimitsReadSignedOnlyWhereTheTableSaysSo)
         << "a minimum above the maximum judges nothing";
 }
 
+TEST(MonitorWalkTest, ATestWithItsValueAndLimitsAllZeroHasNotCompleted)
+{
+    const ecuio_monitor_test_t none = test_of(0x0B, 0, 0, 0);
+    EXPECT_EQ(none.verdict, ECUIO_MONITOR_VERDICT_NONE)
+        << "J1979: not completed since the codes were cleared";
+    EXPECT_NE(none.flags & ECUIO_MONITOR_TEST_SCALED, 0u) << "still scaled";
+    EXPECT_EQ(test_of(0x0B, 0, 0, 1).verdict, ECUIO_MONITOR_VERDICT_PASS);
+    EXPECT_EQ(test_of(0x0B, 1, 0, 0).verdict, ECUIO_MONITOR_VERDICT_FAIL);
+    EXPECT_EQ(test_of(0x81, 0, 0xFFF6, 0).verdict, ECUIO_MONITOR_VERDICT_PASS);
+}
+
 TEST(MonitorWalkTest, AnUnknownIdIsJudgedOnlyWhereSignednessCannotChangeIt)
 {
     ASSERT_EQ(ecuio_monitor_uas_find(0x3A), nullptr);

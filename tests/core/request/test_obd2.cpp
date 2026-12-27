@@ -325,6 +325,89 @@ TEST_F(Obd2TableTest, EveryObd2DefMatchesItsRow)
     }
 }
 
+TEST(Obd2ReplyTest, OnlyASecondaryTrimRecordSplitsAsOneByteUnlearned)
+{
+    uint8_t learned[256] = {};
+    ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
+    uint32_t n = 0;
+    const uint8_t taught[] = {0x41, 0x68, 0x01, 0x5A, 0x5A};
+    EXPECT_EQ(ecuio_obd2_split(taught, sizeof taught, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    ASSERT_EQ(learned[0x68], 3u);
+    const uint8_t within[] = {0x41, 0x68, 0x01, 0x5A, 0x0D, 0x32};
+    EXPECT_EQ(ecuio_obd2_split(within, sizeof within, learned, out, &n),
+              ecuio_obd2_reply::whole)
+        << "PID 68 is never shorter than this car sent it";
+    EXPECT_EQ(n, 0u);
+    EXPECT_EQ(learned[0x68], 4u);
+    for (const uint8_t pid : {0x54, 0x59}) {
+        const uint8_t fixed[] = {0x41, pid, 0x80, 0x0D, 0x32};
+        EXPECT_EQ(ecuio_obd2_split(fixed, sizeof fixed, learned, out, &n),
+                  ecuio_obd2_reply::unsplit)
+            << int{pid};
+    }
+    const uint8_t s58[] = {0x41, 0x58, 0x80, 0x0D, 0x32};
+    ASSERT_EQ(ecuio_obd2_split(s58, sizeof s58, learned, out, &n),
+              ecuio_obd2_reply::split);
+    EXPECT_EQ(out[0].bytes, 1u);
+
+    std::memset(learned, 0, sizeof learned);
+    const uint8_t past[] = {0x41, 0x55, 0x80, 0x0C, 0x1A, 0xF8};
+    ASSERT_EQ(ecuio_obd2_split(past, sizeof past, learned, out, &n),
+              ecuio_obd2_reply::split);
+    ASSERT_EQ(n, 2u);
+    EXPECT_EQ(out[0].pid, 0x55);
+    EXPECT_EQ(out[0].start, 2u);
+    EXPECT_EQ(out[0].bytes, 1u);
+    EXPECT_EQ(out[1].pid, 0x0C);
+    EXPECT_EQ(out[1].start, 4u);
+    EXPECT_EQ(out[1].bytes, 2u);
+    EXPECT_EQ(learned[0x55], 0u) << "a split teaches nothing";
+    const uint8_t both[] = {0x41, 0x55, 0x80, 0x0C, 0x05, 0x5A};
+    ASSERT_EQ(ecuio_obd2_split(both, sizeof both, learned, out, &n),
+              ecuio_obd2_reply::split);
+    EXPECT_EQ(out[0].bytes, 2u) << "the known length first";
+    EXPECT_EQ(out[1].pid, 0x05);
+    const uint8_t again[] = {0x41, 0x55, 0x80, 0x0C, 0x0D, 0x1A, 0x0D, 0x32};
+    ASSERT_EQ(ecuio_obd2_split(again, sizeof again, learned, out, &n),
+              ecuio_obd2_reply::split)
+        << "PID 0D, seen on the way that failed, is free on the next";
+    ASSERT_EQ(n, 3u);
+    EXPECT_EQ(out[2].pid, 0x0D);
+    EXPECT_EQ(out[2].start, 7u);
+    const uint8_t twice[] = {0x41, 0x0D, 0x32, 0x0D, 0x33};
+    EXPECT_EQ(ecuio_obd2_split(twice, sizeof twice, learned, out, &n),
+              ecuio_obd2_reply::unsplit);
+}
+
+TEST(Obd2ReplyTest, OnlyAFieldTheSupportByteOrAnFfTrimMarksIsUnused)
+{
+    uint8_t r[12] = {0x41, 0x67, 0x7F, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    EXPECT_TRUE(ecuio_obd2_field_unused(r, sizeof r, 10, 1)) << "bit 7";
+    r[2] = 0x80;
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 10, 1));
+    r[2] = 0;
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 11, 1))
+        << "past the support byte's eight bits";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 2, 1)) << "byte A";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, 11, 11, 1)) << "past the reply";
+    r[1] = 0x69;
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    r[1] = 0x65;
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    const uint8_t trim[] = {0x41, 0x14, 0xFF, 0xFF, 0xFF};
+    EXPECT_TRUE(ecuio_obd2_field_unused(trim, sizeof trim, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 2, 1))
+        << "the voltage";
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 4, 1));
+    const uint8_t other[] = {0x13, 0x14, 0xFF, 0xFF};
+    EXPECT_FALSE(ecuio_obd2_field_unused(other, sizeof other, 3, 1));
+    const uint8_t s13[] = {0x41, 0x13, 0xFF, 0xFF};
+    EXPECT_FALSE(ecuio_obd2_field_unused(s13, sizeof s13, 3, 1));
+    const uint8_t s1c[] = {0x41, 0x1C, 0xFF, 0xFF};
+    EXPECT_FALSE(ecuio_obd2_field_unused(s1c, sizeof s1c, 3, 1));
+}
+
 TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)
 {
     struct Want {

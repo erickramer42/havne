@@ -10,6 +10,7 @@
 
 #include "ecuio/signals.h"
 #include "json.h"
+#include "recording/recording_rows.h"
 #include "signal_file_build.h"
 
 #include <algorithm>
@@ -527,23 +528,8 @@ private:
             if (!digits) {
                 fail(start, "has a point with no digits");
             }
-            /* Decimal digits by hand, never strtod, whose decimal point is
-             * the locale's */
-            double whole = 0.0;
-            double frac = 0.0;
-            double scale = 1.0;
-            bool after = false;
-            for (size_t i = start; i < pos_; ++i) {
-                if (s_[i] == '.') {
-                    after = true;
-                } else if (after) {
-                    scale /= 10.0;
-                    frac += (s_[i] - '0') * scale;
-                } else {
-                    whole = whole * 10.0 + (s_[i] - '0');
-                }
-            }
-            const double value = whole + frac;
+            const double value = ecuio_recording_rows::nearest_double(
+                s_.data() + start, pos_ - start);
             if (!std::isfinite(value)) {
                 fail(start, "has a number too large");
             }

@@ -199,7 +199,8 @@ ISO 15031-5 define it, and paywall the tables; the public ones are manufacturers
 - Pass or fail is the limits' rule alone: a test passes when minimum <= value <= maximum, read signed when its
   unit-and-scaling ID is in the signed range (0x81-0xFE) and the table lists it. A test whose ID the table does
   not list is judged only when value, minimum and maximum are all below 0x8000 (signedness cannot change the
-  answer) and has no verdict otherwise; one whose minimum exceeds its maximum has none.
+  answer) and has no verdict otherwise; one whose minimum exceeds its maximum has none, nor one all `0000` (J1979's
+  test not completed since the codes were cleared).
 - Scaling is a table of IDs whose scale, unit and offset two public sources state alike
   (`tests/fixtures/obd2/service06_scaling.csv` names them; `core/src/monitor_scaling.h` is checked against it
   row for row). An ID in one source only, or on which they differ, is not in it: the test reports its raw words
