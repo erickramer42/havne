@@ -32,7 +32,8 @@ from ._core import check, lib, text, utf8, with_profile
 from ._conversation import _Talk
 from ._checks import _Checks, finding
 from ._focus import TEXT_KINDS, _Focus
-from ._operation import _Run, drop_session, hold_to_end, keep_after, own_session
+from ._operation import (_Run, drop_session, hold_to_end, keep_after, keeping_stops,
+                         own_session)
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -214,9 +215,10 @@ class Stream:
 
 class Recorder:
     """A recording of a session (ADR-0049), opened before or after its
-    start (ADR-0056) and counting from then; it outlives the
-    session, so notes and marks go on until close(); state() says what it
-    wrote and lost.
+    start (ADR-0056) and counting from then; core's recorder outlives its
+    session's destroy, but Session.close() closes the recorders it opened,
+    so notes and marks go on until the session's close or close(), the
+    first; state() says what it wrote and lost.
 
     armed=True (ADR-0063) writes nothing until a condition of the
     session's set with record turns ON, then a folder per window, from its
@@ -226,6 +228,7 @@ class Recorder:
     or Error (ECUIO_ERR_INVALID_ARGUMENT, "no condition records")."""
 
     def __init__(self, session, root, label=None, armed=False):
+        handle = session._handle()
         self._closed_state = None
         # Every use of the handle and close() hold it, so no call runs on a freed one;
         # reentrant: the session's finalizer may close it on a thread that holds it
@@ -244,7 +247,7 @@ class Recorder:
             if file:
                 check(lib.ecuio_recorder_signal_file(self._r, file),
                       "ecuio_recorder_signal_file")
-            check(lib.ecuio_session_record(session._handle(), self._r), "ecuio_session_record")
+            check(lib.ecuio_session_record(handle, self._r), "ecuio_session_record")
         except Exception:
             lib.ecuio_recorder_close(self._r, None)
             self._r = None
@@ -339,6 +342,8 @@ class Session(_Talk, _Run, _Focus, _Checks):
         self.signal_file = signals
         self._plugin, self._variant = plugin, None
         if signals is not None:
+            # trap: core keeps the last file registered under a profile name
+            signals._register()
             uri = with_profile(uri, signals.profile)
         elif plugin is not None:
             uri = with_profile(uri, plugin.register(variant))
@@ -952,34 +957,56 @@ class Session(_Talk, _Run, _Focus, _Checks):
         for the whole write (a WriteHeldWarning says so) and the run ends
         without its ignition-off question: the person is leaving, and the
         codes the write set stay. A Ctrl+C meanwhile is raised after the
-        close."""
+        close, whenever it is pressed: every step of the close runs. A
+        recorder whose close failed raises its Error after the others
+        closed (after the Ctrl+C, as its cause, when both)."""
         if self._s is None:
             return
-        held = hold_to_end(self._s, "the session's close")
-        self._s = None
-        self._finalizer()
-        for st in list(self._streams):
-            st.close()   # each says it ended, before any read
+        failed = None
+        with keeping_stops() as pressed:
+            held = hold_to_end(self._s, "the session's close")
+            self._s = None
+            try:
+                self._finalizer()
+            except Exception as err:   # noqa: BLE001 (raised after the streams')
+                failed = err
+            for st in list(self._streams):
+                st.close()   # each says it ended, before any read
+        held = held or (pressed[0] if pressed else None)
         if held is not None:
+            if failed is not None:
+                raise held from failed
             raise held
+        if failed is not None:
+            raise failed
 
 
 def _close_session(s, queues, recorders):
     """Session.close()'s order, from close() or the finalizer: a flash
     past its first erase held to its end, the session closed (its worker
-    joined), its queues, the session destroyed, then its recorders. A
-    Ctrl+C or terminate signal held meanwhile is sent again after, unless
-    the interpreter is already exiting"""
-    held = hold_to_end(s, "the session's close")
-    drop_session(s)
-    lib.ecuio_session_close(s)
-    for q in queues:
-        q.close()
-    lib.ecuio_session_destroy(s)
-    for r in recorders:
-        r.close()
+    joined), its queues, the session destroyed, then its recorders, each
+    closed though another's close failed (the first Error is raised after).
+    A Ctrl+C or terminate signal pressed meanwhile is held, never raised
+    between the steps, and sent again after, unless the interpreter is
+    already exiting"""
+    failed = None
+    with keeping_stops() as pressed:
+        held = hold_to_end(s, "the session's close")
+        drop_session(s)
+        lib.ecuio_session_close(s)
+        for q in queues:
+            q.close()
+        lib.ecuio_session_destroy(s)
+        for r in recorders:
+            try:
+                r.close()
+            except Exception as err:   # noqa: BLE001 (the next recorder still closes)
+                failed = failed or err
+    held = held or (pressed[0] if pressed else None)
     if isinstance(held, (KeyboardInterrupt, SystemExit)) and not _exit["exiting"]:
         keep_after(held)
+    if failed is not None:
+        raise failed
 
 
 _exit = {"watched": False, "exiting": False}
