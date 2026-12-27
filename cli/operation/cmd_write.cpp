@@ -194,7 +194,8 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
+    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u) |
+              (a.same_car ? ECUIO_OPERATION_SAME_CAR : 0u);
     if (pick != UINT32_MAX) {
         r.flags |= ECUIO_OPERATION_RECOVER_CANDIDATE;
         r.candidate = pick;

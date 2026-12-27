@@ -115,7 +115,8 @@ int c_abi_operation(void)
          offsetof(ecuio_recovery_candidate_t, recovery) == 48u &&
          offsetof(ecuio_recovery_candidate_t, fingerprint) == 344u &&
          offsetof(ecuio_recovery_candidate_t, journal) == 376u &&
-         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u;
+         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u &&
+         ECUIO_OPERATION_SAME_CAR == 0x200u;
     ok = ok && sizeof(ecuio_journal_entry_t) == 528u &&
          offsetof(ecuio_journal_entry_t, state) == 4u &&
          offsetof(ecuio_journal_entry_t, flags) == 8u &&

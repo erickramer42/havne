@@ -301,7 +301,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    it: under another, **Recover...** names it and offers no start. `havne-cli recover` waits for the VIN; with no module
    answering it lists candidate journals and recovers the one you name (`--journal`); one held again past its erase
    exits 5 and names `recover ... --journal <name>`. With the car's VIN read, a flash over a journal it can't place (an
-   unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased.
+   unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
+   journal is then recovered by its own ids once you confirm the module is on the car the flash began on
+   (`--same-car`, for `flash` or `recover`); without that word nothing is sent, and the bench package is left.
 
 ## The Activity page, Settings and the drive view
 

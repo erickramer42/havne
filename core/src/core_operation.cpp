@@ -152,7 +152,8 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore,
            ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
            ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
            ECUIO_OPERATION_MAY_CLEAR | ECUIO_OPERATION_MAY_CLEAR_CAUSED |
-           ECUIO_OPERATION_RECOVER_CANDIDATE)) != 0) {
+           ECUIO_OPERATION_RECOVER_CANDIDATE | ECUIO_OPERATION_SAME_CAR)) !=
+        0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -787,6 +788,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
                        ? q.candidate
                        : UINT32_MAX;
     o->candidate_channel = channel;
+    o->same_car = (q.flags & ECUIO_OPERATION_SAME_CAR) != 0;
     std::unique_ptr<dump_sink> sink;
     st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {

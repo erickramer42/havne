@@ -2,6 +2,7 @@
 #include "session_flash_support.h"
 
 #include "../../../core/src/operation/operation_journal.h"
+#include "../../../core/src/request/request_flash.h"
 
 #include <gtest/gtest.h>
 
@@ -17,6 +18,11 @@ constexpr char kCarB[] = "ZZZFAKE11M0000002";
 constexpr char kNothing[] =
     "the folder holds no unfinished flash of this module: there is nothing to "
     "recover";
+constexpr char kSameCarAsked[] =
+    "the flash began with the car's VIN unread, and the journal holds no id "
+    "the bootloader answers: recovering by its ids assumes this is the car it "
+    "began on, so confirm that, else the bench package is left; nothing was "
+    "sent";
 
 CASE_ROWS(car_vin, case_rows::None);
 
@@ -92,12 +98,9 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
         if (!by_flash) {
             const size_t before = b.sent.size();
             EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
-            EXPECT_STREQ(ecuio_last_error_detail(),
-                         "the journal holds none of the ids the plan says the "
-                         "bootloader answers, so it can't be matched to this "
-                         "module: a journal the car's VIN can't place is "
-                         "recovered only on a match");
-            EXPECT_EQ(b.count(0x31, before), 0u) << "nothing sent";
+            EXPECT_STREQ(ecuio_last_error_detail(), kSameCarAsked);
+            EXPECT_EQ(b.count(0x10, before) + b.count(0x31, before), 0u)
+                << "nothing sent before the confirm";
             continue;
         }
         b.node.s.flash.boot = false;
@@ -183,6 +186,64 @@ CASE_ROW(car_vin, a_flash_bound_by_the_modules_id_journals_that_id, no_fixture)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED)
         << "a silent bootloader's recovery matches by that journal: "
         << v.words;
+}
+
+CASE_ROW(car_vin, the_car_confirmed_recovers_an_unread_vins_journal_by_its_ids,
+         no_fixture)
+{
+    Flash f = sim_flash();
+    f.flash_extra = R"(, "overwrite_safe": true)";
+    ecuio_operation::journal_record unnamed = record_after(silent(), f);
+    unnamed.mark.written = 1;
+    unnamed.mark.erased = 2;
+    for (const bool by_flash : {false, true}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 1, {}, f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        b.node.s.flash.boot = true;
+        const CarLink car(b);
+        const ecuio_status_t st =
+            by_flash ? start(b, nullptr, ECUIO_OPERATION_SAME_CAR)
+                     : recover(b, nullptr, ECUIO_OPERATION_SAME_CAR);
+        ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(b.state().sectors, 2u)
+            << "every sector, none taken as written";
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED)
+            << "a bootloader answering no id is bound by the journal's ids "
+               "once the car is confirmed: "
+            << v.words;
+        EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+    }
+}
+
+CASE_ROW(car_vin, a_recovery_journals_and_judges_by_its_journals_ids,
+         no_fixture)
+{
+    ecuio_operation::plan p;
+    p.has_flash = true;
+    p.idents.resize(1);
+    p.idents[0].did = 0xD221;
+    p.idents[0].values = {{'J'}};
+    ecuio_operation::session_run o;
+    EXPECT_FALSE(o.same_car) << "a run assumes no confirm of the car";
+    o.p = &p;
+    o.recover = true;
+    ecuio_operation::journal_ident& d = o.recover_before.mark.idents[0];
+    o.recover_before.mark.ident_count = 1;
+    d.did = 0xD221;
+    d.role = p.idents[0].role;
+    d.size = 1;
+    d.value[0] = 'J';
+    o.r.boot_only = true;
+    const ecuio_operation::journal_mark m = ecuio_operation::mark_of(
+        o, ecuio_operation::journal_state::writing, 1, 2);
+    ASSERT_EQ(m.ident_count, 1u)
+        << "a recover run keeps the old journal's ids, not the answered none";
+    EXPECT_EQ(m.idents[0].value[0], 'J');
+    ecuio_operation::judge_identity(o);
+    EXPECT_FALSE(o.unlisted) << "judged by the journal's id: "
+                             << o.identity_words;
 }
 
 TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)

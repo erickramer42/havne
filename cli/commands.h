@@ -128,6 +128,7 @@ struct WriteArgs : OperationArgs {
     const char* journal = nullptr;
     bool own = false;
     bool keep_codes = false;
+    bool same_car = false;
     const char* own_file = nullptr;
     std::string own_sha;
     std::string copy_name;

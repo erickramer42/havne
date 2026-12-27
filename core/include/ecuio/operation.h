@@ -68,6 +68,7 @@ extern "C" {
 /* The person confirmed clearing whole each module where the run set a code */
 #define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
 #define ECUIO_OPERATION_RECOVER_CANDIDATE 0x100u
+#define ECUIO_OPERATION_SAME_CAR 0x200u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
