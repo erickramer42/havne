@@ -11,6 +11,7 @@
 #include <QString>
 #include <QVariantMap>
 
+#include "bridge/corewords.h"
 #include "ecuio/core.h"
 
 namespace plugin_store {
@@ -30,8 +31,6 @@ struct Named {
 
 // The bytes' SHA-256 in hex
 QString shaOf(const QByteArray& bytes);
-// Core's words: the detail, else the status
-QString coreWords(ecuio_status_t rc);
 // An answer of ok false with these words
 QVariantMap refusal(const QString& words);
 // A package's own words for itself, read and freed; false with *words

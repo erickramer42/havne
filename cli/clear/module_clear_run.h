@@ -24,16 +24,6 @@ inline void module_clear_group(Line& l, uint32_t group)
     l.hex_bytes(g, sizeof g);
 }
 
-inline void module_clear_number(Line& l, const char* key, bool read, uint64_t v)
-{
-    l.key(key);
-    if (read) {
-        l.u64(v);
-    } else {
-        l.raw("null");
-    }
-}
-
 inline void module_clear_line(Line& l, const ecuio_module_codes_t& r,
                               uint32_t group,
                               const char* outcome_word = nullptr)
@@ -54,12 +44,12 @@ inline void module_clear_line(Line& l, const ecuio_module_codes_t& r,
         l.key("reply");
         l.hex_bytes(reply, sizeof reply);
     }
-    module_clear_number(l, "rpm",
-                        own && (r.flags & ECUIO_MODULE_CODES_CLEAR_RPM) != 0,
-                        r.clear_rpm);
-    module_clear_number(l, "kmh",
-                        own && (r.flags & ECUIO_MODULE_CODES_CLEAR_KMH) != 0,
-                        r.clear_kmh);
+    l.key("rpm");
+    l.u64_or_null(own && (r.flags & ECUIO_MODULE_CODES_CLEAR_RPM) != 0,
+                  r.clear_rpm);
+    l.key("kmh");
+    l.u64_or_null(own && (r.flags & ECUIO_MODULE_CODES_CLEAR_KMH) != 0,
+                  r.clear_kmh);
     l.ch('}');
 }
 

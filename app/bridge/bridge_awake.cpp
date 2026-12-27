@@ -8,6 +8,7 @@
 // AndroidSession gates the service's wake lock on the switch.
 
 #include "sessionbridge.h"
+#include "corewords.h"
 
 #include <utility>
 
@@ -35,12 +36,8 @@ void SessionBridge::holdAwake(ecuio_session_t* session)
     const ecuio_status_t rc = ecuio_session_keep_awake(
         session, ECUIO_AWAKE_SYSTEM, "Havne: reading a vehicle");
     if (rc != ECUIO_OK) {
-        const char* detail = ecuio_last_error_detail();
-        m_awakeRefusal =
-            QStringLiteral("Couldn't keep the computer awake: %1")
-                .arg(QString::fromUtf8(*detail != '\0'
-                                           ? detail
-                                           : ecuio_status_string(rc)));
+        m_awakeRefusal = QStringLiteral("Couldn't keep the computer awake: %1")
+                             .arg(detailOr(rc));
     }
 #else
     (void)session;

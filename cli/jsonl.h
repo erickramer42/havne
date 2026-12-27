@@ -152,6 +152,23 @@ public:
         return s != nullptr ? 2 + 6 * n : 4;
     }
 
+    void string_or_null(const char* s, size_t n = SIZE_MAX)
+    {
+        if (s == nullptr || n == 0 || s[0] == '\0') {
+            raw("null", 4);
+        } else {
+            string(s, n);
+        }
+    }
+    void u64_or_null(bool known, uint64_t v)
+    {
+        known ? u64(v) : raw("null", 4);
+    }
+    void number_or_null(bool known, double v)
+    {
+        known ? number(v) : raw("null", 4);
+    }
+
     // The line's end. False if anything didn't fit: drop the line.
     bool finish()
     {
