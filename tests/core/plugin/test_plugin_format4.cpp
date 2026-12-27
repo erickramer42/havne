@@ -240,6 +240,42 @@ TEST(PluginFormat4Test, ALoadedPlanIsLoweredForEachMap)
     EXPECT_EQ(p->helpers.size(), 1u);
 }
 
+TEST(PluginFormat4Test, AListedFlashConfirmsItsPicksNoWayBack)
+{
+    const Pack pack;
+    const std::string kernel =
+        R"(, "kernel": {"ram": {"address": "00F00000", "bytes": 16384}, )"
+        R"("start": ["0201"], "stays": true, "routine": "0201", "functional": )"
+        R"([{"request": "10 82"}], "file": "helper.bin", "sha256": ")" +
+        sha_of(pack.helper) + "\"}";
+    const struct {
+        std::string extra;
+        uint32_t confirm;
+    } rows[] = {
+        {"", 0},
+        {kernel, ECUIO_CONFIRM_NO_WAY_BACK},
+        {kernel + R"(, "closing": [{"request": "31 01 FF 02"}])",
+         ECUIO_CONFIRM_ROUTINE},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.extra);
+        const Plugin p = conversation_test::load_packed(
+            swap(pack.json(), R"("regions": ["cal", "app"]})",
+                 R"("regions": ["cal", "app"])" + row.extra + "}"));
+        ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+        ASSERT_EQ(p->operations.size(), 1u);
+        EXPECT_FALSE(p->operations[0].has_kernel);
+        for (const auto& map : p->picks) {
+            EXPECT_EQ(map[0].helper.quiet_session,
+                      row.extra.empty() ? 0 : 0x82);
+        }
+        uint32_t confirm = 0xA5A5A5A5u;
+        ASSERT_EQ(ecuio_plugin_operation_confirm(p.get(), 0, &confirm),
+                  ECUIO_OK);
+        EXPECT_EQ(confirm, row.confirm);
+    }
+}
+
 TEST(PluginFormat4Test, TheKeyModuleIsGuestAbiTwoOnTheTarget)
 {
     const Plugin p = conversation_test::load_packed(Pack().json());
