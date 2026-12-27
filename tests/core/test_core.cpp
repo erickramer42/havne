@@ -2,6 +2,7 @@
 #include "../new_counter.h"
 
 #include "core_test_support.h"
+#include "out_of_memory_create.h"
 
 using namespace core_test;
 
@@ -199,57 +200,12 @@ TEST(CoreTest, MockSessionInfoNamesTheBackend)
 
 TEST(CoreTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {
-    const char* const six_modules =
+    expect_create_answers_out_of_memory("mock://demo", 1);
+    expect_create_answers_out_of_memory("mock://x?profile=obd2", 1);
+    expect_create_answers_out_of_memory(
         "mock://x?profile=uds-generic&did=7E8:D100:u8,7E9:D101:u8,"
-        "7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8";
-    const char* const uris[] = {
-        "mock://demo",
-        "mock://x?profile=obd2",
-        six_modules,
-    };
-    for (const char* uri : uris) {
-        SCOPED_TRACE(uri);
-        ecuio_session_t* s = nullptr;
-        const unsigned long before = news_on_this_thread();
-        ASSERT_EQ(ecuio_session_create(uri, &s), ECUIO_OK)
-            << ecuio_last_error_detail();
-        const unsigned long news = news_on_this_thread() - before;
-        ecuio_session_info_t whole{};
-        ASSERT_EQ(ecuio_session_get_info(s, &whole), ECUIO_OK);
-        ecuio_session_destroy(s);
-        ASSERT_GT(news, 5u);
-        unsigned long refused = 0;
-        for (unsigned long n = 1; n <= news; ++n) {
-            s = nullptr;
-            ecuio_status_t rc = ECUIO_OK;
-            bool threw = false;
-            fail_new_on_this_thread(n);
-            try {
-                rc = ecuio_session_create(uri, &s);
-            } catch (...) {
-                threw = true;
-            }
-            fail_new_on_this_thread(0);
-            ASSERT_FALSE(threw) << "create threw at allocation " << n;
-            if (rc == ECUIO_OK) {
-                ASSERT_NE(s, nullptr) << "at " << n;
-                ecuio_session_info_t info{};
-                EXPECT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-                EXPECT_EQ(info.module_count, whole.module_count) << "at " << n;
-                ecuio_channel_support_t last{};
-                EXPECT_EQ(ecuio_session_get_channel_support(
-                              s, whole.module_count - 1, &last),
-                          ECUIO_OK)
-                    << "at " << n;
-                ecuio_session_destroy(s);
-            } else {
-                ++refused;
-                EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
-                EXPECT_EQ(s, nullptr) << "at " << n;
-            }
-        }
-        EXPECT_GT(refused, 0u);
-    }
+        "7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8",
+        6);
 }
 
 TEST(CoreTest, MockReportsTheFakeEcusDiagnostics)
