@@ -175,6 +175,25 @@ def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit, again):
         assert s.recoveries()[0].state == "recovered"
 
 
+@pytest.mark.parametrize("call", ["flash", "recover"])
+@pytest.mark.parametrize("same_car", [False, True])
+def test_the_car_is_confirmed_only_by_same_car(kit, monkeypatch, call, same_car):
+    from havne import _operation
+    flags = []
+    real = _operation.lib.ecuio_session_operation_start_from
+
+    def seen(handle, q, folder, own):
+        flags.append(q._obj.flags)
+        return real(handle, q, folder, own)
+
+    monkeypatch.setattr(_operation.lib, "ecuio_session_operation_start_from", seen)
+    with fake(kit) as s:
+        with contextlib.suppress(havne.Error):
+            getattr(s, call)(FLASH, kit["folder"], same_car=same_car, **WORDS).wait(60)
+    assert flags, "the run was asked"
+    assert bool(flags[0] & havne.c.ECUIO_OPERATION_SAME_CAR) == same_car
+
+
 CANCELS = [
     ("before the floor", "unlocking", None, "canceled", 0),
     ("past the floor", "writing", "past the point of no return: the write runs to its end",

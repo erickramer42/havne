@@ -96,6 +96,24 @@ constexpr char kIgnitionOffStopWords[] =
     "stopping at the ignition-off question: the write is whole and "
     "journaled, and the plan's clear of trouble codes isn't sent";
 
+constexpr char kIgnitionOffStopUnwrittenWords[] =
+    "stopping at the ignition-off question: nothing was written, and the "
+    "plan's clear of trouble codes isn't sent";
+
+constexpr char kIgnitionOffHeldUnwrittenWords[] =
+    "nothing was written, but the ignition-off question can't be stopped "
+    "here: turn the ignition off to send the plan's clear of trouble codes, "
+    "or close this window to leave the codes as they are";
+
+constexpr char kIgnitionOffStopReadWords[] =
+    "stopping at the ignition-off question: a read writes nothing, and the "
+    "module's session is left without the plan's clear of trouble codes";
+
+constexpr char kIgnitionOffHeldReadWords[] =
+    "a read writes nothing, but the ignition-off question can't be stopped "
+    "here: turn the ignition off to send the plan's clear of trouble codes, "
+    "or close this window to leave the codes as they are";
+
 constexpr char kIgnitionOffHeldWords[] =
     "the write is whole and journaled, but the ignition-off question can't "
     "be stopped here: turn the ignition off to send the plan's clear of "
@@ -231,6 +249,7 @@ constexpr RecoveryFlag kRecoveryFlags[] = {
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
     {ECUIO_RECOVERY_OWN_RESTORE, "own_restore"},
     {ECUIO_RECOVERY_FILE_AT_HAND, "file_at_hand"},
+    {ECUIO_RECOVERY_SAME_CAR, "same_car"},
 };
 
 enum class WriteKind { flash, restore, restore_raw, recover, flash_file };

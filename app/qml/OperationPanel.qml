@@ -25,6 +25,7 @@ Rectangle {
     property string pickedSha: ""
     property string pickedLabel: ""
     property var candidates: []
+    property bool sameCarAsked: false
     property var vehicles: ({})
     property int noAnswers: 0
     property bool benchOffered: true
@@ -43,6 +44,8 @@ Rectangle {
     onPlanChanged: freshQuestion()
     onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
+    onSameCarAskedChanged: sameCarPick.picked = -1
+    onOverHeldChanged: sameCarPick.picked = -1
     onRunStateChanged: { if (running && runState.pastFloor === true) pastFloor = true }
     onRunningChanged: { pastFloor = false; if (running) ownRestoreBox.checked = false }
 
@@ -51,6 +54,7 @@ Rectangle {
         sourceBox.currentIndex = -1
         ownRestoreBox.checked = false
         pick.picked = -1
+        sameCarPick.picked = -1
         checklist.clear()
     }
 
@@ -91,7 +95,8 @@ Rectangle {
     readonly property bool powerReady: !powerAsked || checklist.complete
     readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
     readonly property string pickedPrint: needsPick && pick.picked >= 0 ? candidates[pick.picked].fingerprint ?? "" : ""
-    readonly property bool pickReady: !needsPick || pick.picked >= 0
+    readonly property bool needsSameCar: (recovering || overHeld) && sameCarAsked && !needsPick
+    readonly property bool pickReady: (!needsPick || pick.picked >= 0) && (!needsSameCar || sameCarPick.picked >= 0)
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool planImageShown: picksImage && plan.restoreOnly !== true && (source === null || source.key === "plan")
@@ -132,12 +137,14 @@ Rectangle {
         batteryBox.checked = false
         checklist.clear()
         pick.picked = -1
+        sameCarPick.picked = -1
     }
     function ask() {
         const a = { index: plan.index, kind: kind,
                     parked: powerAsked ? checklist.keyOnChecked : parkedBox.checked,
                     battery: powerAsked ? checklist.chargerChecked : batteryBox.checked,
                     candidate: needsPick && pick.picked >= 0 ? root.candidates[pick.picked].index : -1,
+                    sameCar: needsSameCar && sameCarPick.picked === 0,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
         if (ownFile) {
@@ -299,6 +306,14 @@ Rectangle {
             Layout.fillWidth: true
             candidates: root.candidates
             vehicles: root.vehicles
+        }
+        RecoveryPick {
+            id: sameCarPick
+            objectName: "recoverySameCar"
+            visible: root.needsSameCar && root.asking
+            Layout.fillWidth: true
+            sameCar: true
+            flashing: !root.recovering
         }
         RecoveryChecklist {
             id: checklist

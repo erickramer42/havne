@@ -70,6 +70,7 @@ Option flag_option(const char* w, WriteArgs* a)
                : std::strcmp(w, "--yes") == 0             ? &a->yes
                : std::strcmp(w, "--clear-caused") == 0    ? &a->clear_caused
                : std::strcmp(w, "--keep-codes") == 0      ? &a->keep_codes
+               : std::strcmp(w, "--same-car") == 0        ? &a->same_car
                                                           : nullptr;
     if (to == nullptr) {
         return Option::other;

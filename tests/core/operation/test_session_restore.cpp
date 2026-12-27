@@ -583,6 +583,35 @@ CASE_ROW(restore_writes, a_dump_the_sim_gave_is_written_back_and_read_to_match, 
     EXPECT_EQ(image_at(b.folder.at(again)), original)
         << "a second read of the module matches the first copy";
 }
+
+CASE_ROW(restore_writes, a_flash_of_your_own_file_takes_the_same_car_word, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    Bytes tune = image_two_sectors();
+    tune[5] ^= 0x5A;
+    ASSERT_EQ(flash_file(b, raw_of(b, tune), sha_of(tune),
+                         kFlags | ECUIO_OPERATION_SAME_CAR),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
+}
+
+CASE_ROW(restore_writes, a_copys_restore_takes_no_same_car_word, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string copy = copy_of(b, b.region(kCode, 2 * kSector));
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_SAME_CAR),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the car is confirmed only for a flash or a recovery: a dump "
+                 "or a copy's restore takes no journal");
+    EXPECT_EQ(b.sent.size(), sent);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
 } // namespace
 
 TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)

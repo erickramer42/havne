@@ -477,6 +477,28 @@ TestCase {
         find(card, "opRecover").clicked()
         compare(open.kind, "recover")
         compare(find(open, "operationStart").text, "Recover this module")
+        find(open, "operationClose").clicked()
+        page.held = [Object.assign({}, heldEntry, { sameCar: true })]
+        find(card, "opFlash_write").clicked()
+        verify(open.sameCarAsked, "a flash over a flagged journal asks the car")
+        verify(find(open, "recoverSameCarWhy").text.indexOf("No flashes it") >= 0)
+        find(open, "operationClose").clicked()
+        find(card, "opRecover").clicked()
+        verify(!open.sameCarAsked, "a recover of a plan not overwrite-safe goes by the journal's ids: nothing to ask")
+        find(open, "operationClose").clicked()
+        page.plans = [Object.assign({}, flashPlan, { overwriteSafe: true })]
+        const safeCard = find(page, "ecu_0x7E8")
+        find(safeCard, "opFlash_write").clicked()
+        verify(open.sameCarAsked, "a flash asks on any plan")
+        find(open, "operationClose").clicked()
+        find(safeCard, "opRecover").clicked()
+        verify(open.sameCarAsked, "a recover asks where the plan is overwrite-safe")
+        verify(find(open, "recoverSameCarWhy").text.indexOf("may not place it") >= 0)
+        find(open, "operationClose").clicked()
+        page.plans = [flashPlan]
+        page.held = [heldEntry]
+        find(find(page, "ecu_0x7E8"), "opRecover").clicked()
+        verify(!open.sameCarAsked, "a journal not flagged asks nothing")
 
         const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })
         verify(band.shown)
@@ -564,6 +586,55 @@ TestCase {
         compare(spy.signalArguments[0][0].candidate, candidateA.index, "the pick maps to the candidate's own index")
         p.candidates = [candidateA]
         verify(!find(p, "recoverCandidate_0").checked, "a changed list drops the pick")
+    }
+
+    function test_anUnreadVinsJournalAsksWhetherThisIsTheCar() {
+        const p = recoverPanel({ sameCarAsked: true })
+        const start = find(p, "operationStart")
+        tickPower(p, powerBoxes)
+        verify(find(p, "recoverySameCar").visible)
+        verify(!find(p, "recoveryPick").visible, "no candidate to pick")
+        compare(find(p, "recoverSameCarTitle").text, "Is this the car connected now?")
+        verify(find(p, "recoverSameCarWhy").text.indexOf("say yes only if this is the car the flash began on") >= 0)
+        verify(!find(p, "recoverSameCar_0").checked && !find(p, "recoverSameCar_1").checked, "nothing preselected")
+        verify(!start.enabled, "no start without an answer")
+        spy.target = p
+        spy.signalName = "startChosen"
+        spy.clear()
+        find(p, "recoverSameCar_1").clicked()
+        verify(start.enabled)
+        start.clicked()
+        compare(spy.signalArguments[0][0].sameCar, false, "no confirm on a no")
+        p.clearAnswers()
+        verify(!find(p, "recoverSameCar_1").checked, "every run asks again")
+        tickPower(p, powerBoxes)
+        find(p, "recoverSameCar_0").clicked()
+        start.clicked()
+        compare(spy.signalArguments[1][0].sameCar, true, "the yes confirms the car")
+        p.sameCarAsked = false
+        verify(!find(p, "recoverySameCar").visible)
+    }
+
+    function test_aFlashOverAnUnreadVinsJournalAsksTheSameQuestion() {
+        const p = panel({ kind: "flash", plan: flashPlan, vehicles: book, overHeld: true, sameCarAsked: true })
+        const start = find(p, "operationStart")
+        tickPower(p, powerBoxes)
+        verify(find(p, "recoverySameCar").visible)
+        const why = find(p, "recoverSameCarWhy").text
+        verify(why.indexOf("No flashes it only where the module answers its own ids") >= 0, why)
+        verify(!find(p, "recoverSameCar_0").checked && !find(p, "recoverSameCar_1").checked, "nothing preselected")
+        verify(!start.enabled, "no start without an answer")
+        spy.target = p
+        spy.signalName = "startChosen"
+        spy.clear()
+        find(p, "recoverSameCar_0").clicked()
+        verify(start.enabled)
+        start.clicked()
+        compare(spy.signalArguments[0][0].sameCar, true, "the yes confirms the car")
+        p.plan = Object.assign({}, flashPlan)
+        verify(!find(p, "recoverSameCar_0").checked, "another plan asks again")
+        p.overHeld = false
+        verify(!find(p, "recoverySameCar").visible, "a flash over nothing held isn't asked")
     }
 
     function test_aBootloaderThatStaysSilentGetsARetryThenABenchPackage() {

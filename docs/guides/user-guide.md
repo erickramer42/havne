@@ -287,8 +287,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe. `havne-cli` asks you to keep its
    window and the link open until it ends; Ctrl+C, `SIGTERM`, a hang-up or `SIGQUIT` stops the run before the first erase and is held past it. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
    after its ignition-off question; leaving `with Session`, or `SIGTERM`, `SIGHUP`, `SIGQUIT` or Ctrl+Break (a session made on the main thread), stops the run before the first erase and past it waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
-   the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
-   stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
+   the question until the module goes quiet; Ctrl+C there, even after one before the erase, says the write is whole and
+   journaled (or that nothing was written, or that a read writes nothing) and whether the question was stopped. If it
+   wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
    plan's own clear instead); any other end sends none. `--keep-codes` or Python's `clear_caused=False` drops the clear after a write, but never a plan's own close's: that still clears (`havne-cli` refuses `--keep-codes` for such a plan).
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
@@ -298,7 +299,17 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    the adapter and battery connected to the end. With no VIN read it asks **Is this the car connected now?**, nothing
    preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash recovers
    it: under another, **Recover...** names it and offers no start. `havne-cli recover` waits for the VIN; with no module
-   answering it lists candidate journals and recovers the one you name (`--journal`).
+   answering it lists candidate journals and recovers the one you name (`--journal`); one held again past its erase
+   exits 5 and names `recover ... --journal <name>`. With the car's VIN read, a flash over a journal it can't place (an
+   unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
+   journal is then recovered by its own ids once you confirm the module is on the car the flash began on:
+   **Flash...** over it asks **Is this the car connected now?**, nothing preselected, as **Recover...** does on an
+   overwrite-safe plan; havne-cli takes `--same-car` (for `flash` or `recover`, shown among its confirm lines and named
+   in each command it prints, on `flash` where a recover is refused); Python takes `same_car=True`. Without that word a
+   recovery of an overwrite-safe plan runs only where the bootloader answers an id the journal pins, and a flash only
+   where the module answers its own ids and the plan lists them, else nothing is erased or written and the bench
+   package is left; a recovery of another plan goes by the journal's ids without it. A pinned id answered otherwise
+   stops it either way. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
 
 ## The Activity page, Settings and the drive view
 

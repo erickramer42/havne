@@ -152,7 +152,8 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore,
            ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
            ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
            ECUIO_OPERATION_MAY_CLEAR | ECUIO_OPERATION_MAY_CLEAR_CAUSED |
-           ECUIO_OPERATION_RECOVER_CANDIDATE)) != 0) {
+           ECUIO_OPERATION_RECOVER_CANDIDATE | ECUIO_OPERATION_SAME_CAR)) !=
+        0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -579,10 +580,11 @@ std::string folder_key(const std::string& folder)
 }
 
 ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
-                          uint32_t channel, bool recover, const char* copy,
+                          uint32_t channel, uint32_t flags, const char* copy,
                           const char* folder, const char* image,
                           const ecuio_operation::file_names* sha)
 {
+    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
     const bool restore = image != nullptr;
     if (ecuio_operation::restore_only(p) && !restore) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -603,7 +605,7 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
         ecuio_module_part_written(s, channel)) {
         return ecuio_refuse_part_written(s, channel);
     }
-    return ECUIO_OK;
+    return ecuio_operation::same_car_judged(p, flags, restore, sha != nullptr);
 }
 
 /* The attempt's mark; a recovery's attempt is counted only with it, so a
@@ -736,8 +738,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
-    const bool recover = (q.flags & ECUIO_OPERATION_RECOVER) != 0;
-    st = judge_hold(s, *p, channel, recover, copy, folder, image, sha);
+    st = judge_hold(s, *p, channel, q.flags, copy, folder, image, sha);
     st = st == ECUIO_OK
              ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
              : st;
@@ -787,6 +788,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
                        ? q.candidate
                        : UINT32_MAX;
     o->candidate_channel = channel;
+    o->same_car = (q.flags & ECUIO_OPERATION_SAME_CAR) != 0;
     std::unique_ptr<dump_sink> sink;
     st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {

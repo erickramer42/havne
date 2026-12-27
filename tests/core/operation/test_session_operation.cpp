@@ -43,9 +43,11 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     q.struct_size = sizeof q - 1;
     refused(ECUIO_ERR_INVALID_ARGUMENT,
             "the request's struct_size is smaller than the struct");
-    q = request(0x80000000u);
-    refused(ECUIO_ERR_INVALID_ARGUMENT,
-            "the request sets a flag this Havne doesn't know");
+    for (const uint32_t unknown : {0x400u, 0x80000000u}) {
+        q = request(unknown);
+        refused(ECUIO_ERR_INVALID_ARGUMENT,
+                "the request sets a flag this Havne doesn't know");
+    }
     q = request();
     q.reserved[3] = 1;
     refused(ECUIO_ERR_INVALID_ARGUMENT,
@@ -67,6 +69,11 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     refused(ECUIO_ERR_INVALID_ARGUMENT,
             "the operation's module isn't one this session talks to");
     s->module_tx[0] = 0x7E0;
+    q.flags |= ECUIO_OPERATION_SAME_CAR;
+    refused(ECUIO_ERR_INVALID_ARGUMENT,
+            "the car is confirmed only for a flash or a recovery: a dump or a "
+            "copy's restore takes no journal");
+    q.flags &= ~ECUIO_OPERATION_SAME_CAR;
     ecuio_test_conversation_binding(0);
     refused(ECUIO_ERR_CONSENT_REQUIRED,
             "no consent was given to the plugin whose plan this is");
