@@ -611,6 +611,19 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
            bytes == h.file_bytes && modified == h.file_modified;
 }
 
+ecuio_status_t same_car_judged(const plan& p, uint32_t flags, bool restore,
+                               bool file)
+{
+    const bool takes = (flags & ECUIO_OPERATION_RECOVER) != 0 ||
+                       (p.has_flash && (!restore || file));
+    if ((flags & ECUIO_OPERATION_SAME_CAR) != 0 && !takes) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the car is confirmed only for a flash or a recovery: "
+                      "a dump or a copy's restore takes no journal");
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore)
 {

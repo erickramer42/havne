@@ -607,19 +607,6 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
     return ECUIO_OK;
 }
 
-ecuio_status_t judge_same_car(const plan& p, uint32_t flags, bool restore,
-                              bool file)
-{
-    const bool takes = (flags & ECUIO_OPERATION_RECOVER) != 0 ||
-                       (p.has_flash && (!restore || file));
-    if ((flags & ECUIO_OPERATION_SAME_CAR) != 0 && !takes) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the car is confirmed only for a flash or a recovery: "
-                      "a dump or a copy's restore takes no journal");
-    }
-    return ECUIO_OK;
-}
-
 /* The attempt's mark; a recovery's attempt is counted only with it, so a
  * refused mark puts the journal back as it was */
 ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
@@ -752,7 +739,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     }
     const bool recover = (q.flags & ECUIO_OPERATION_RECOVER) != 0;
     st = judge_hold(s, *p, channel, recover, copy, folder, image, sha);
-    st = st == ECUIO_OK ? judge_same_car(*p, q.flags, restore, sha != nullptr)
+    st = st == ECUIO_OK ? ecuio_operation::same_car_judged(*p, q.flags, restore,
+                                                           sha != nullptr)
                         : st;
     st = st == ECUIO_OK
              ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
