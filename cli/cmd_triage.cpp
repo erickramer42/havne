@@ -1,6 +1,7 @@
 
 #include "triage_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 #include "plugins/plugin_lines.h"
@@ -25,28 +26,17 @@ namespace {
 
 using clock = std::chrono::steady_clock;
 
-constexpr uint64_t kMaxTimeoutS = 3600;
-
-bool wait_until(clock::time_point deadline, const std::function<bool()>& done)
-{
-    while (!done()) {
-        if (g_interrupted.load() || clock::now() >= deadline) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    return true;
-}
+constexpr auto kPollEvery = std::chrono::milliseconds(20);
 
 void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
                  clock::time_point identity_by, cli::TriageModule& m)
 {
     const auto by = clock::now() + std::chrono::seconds(timeout_s);
-    wait_until(identity_by, [&] {
+    wait_until(identity_by, kPollEvery, [&] {
         return cli::triage_identity_done(
             ecuio_session_get_channel_identity(s, c, &m.identity), m.identity);
     });
-    wait_until(by, [&] {
+    wait_until(by, kPollEvery, [&] {
         return ecuio_session_get_channel_diagnostics(s, c, &m.diagnostics) !=
                    ECUIO_OK ||
                (m.diagnostics.flags & ECUIO_DIAG_ASKED) == 0 ||
@@ -54,12 +44,13 @@ void read_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
     });
     uint32_t read_id = 0;
     if (ecuio_session_read_module_codes(s, c, 0, &read_id) == ECUIO_OK) {
-        wait_until(clock::now() + std::chrono::seconds(timeout_s), [&] {
-            return ecuio_session_get_module_codes(s, c, &m.codes) ==
-                       ECUIO_OK &&
-                   (m.codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
-                   m.codes.read_id >= read_id;
-        });
+        wait_until(
+            clock::now() + std::chrono::seconds(timeout_s), kPollEvery, [&] {
+                return ecuio_session_get_module_codes(s, c, &m.codes) ==
+                           ECUIO_OK &&
+                       (m.codes.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+                       m.codes.read_id >= read_id;
+            });
     }
     (void)ecuio_session_get_channel_support(s, c, &m.support);
 }
@@ -69,7 +60,7 @@ void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
 {
     const auto by = clock::now() + std::chrono::seconds(timeout_s);
     auto a = std::make_unique<ecuio_did_answer_t>();
-    if (!wait_until(by, [&] {
+    if (!wait_until(by, kPollEvery, [&] {
             return ecuio_session_get_did_answer(s, a.get()) != ECUIO_OK ||
                    a->state != ECUIO_DID_READ_WAITING;
         })) {
@@ -79,7 +70,7 @@ void probe_module(ecuio_session_t* s, uint32_t c, uint64_t timeout_s,
     if (ecuio_session_probe_module(s, c, &id) != ECUIO_OK) {
         return;
     }
-    wait_until(by, [&] {
+    wait_until(by, kPollEvery, [&] {
         return ecuio_session_get_did_answer(s, a.get()) == ECUIO_OK &&
                a->read_id == id && a->state != ECUIO_DID_READ_WAITING;
     });
@@ -186,17 +177,10 @@ int cmd_triage(int argc, char** argv)
     TriageArgs a;
     for (int i = 2; i < argc; ++i) {
         const std::string o = argv[i];
-        uint64_t s = 0;
         if (o == "--timeout" && i + 1 < argc) {
-            const char* v = argv[++i];
-            if (!parse_count(v, s) || s == 0 || s > kMaxTimeoutS) {
-                std::fprintf(stderr,
-                             "havne-cli: --timeout takes seconds (1 to %llu), "
-                             "not '%s'\n",
-                             static_cast<unsigned long long>(kMaxTimeoutS), v);
+            if (!parse_timeout(argv[++i], a.timeout_s)) {
                 return kExitUsage;
             }
-            a.timeout_s = s;
         } else if (o == "--text") {
             a.text = true;
         } else if (o == "--plugin") {
@@ -208,17 +192,13 @@ int cmd_triage(int argc, char** argv)
             }
             a.plugin = argv[++i];
         } else if (o.rfind("--", 0) == 0 || a.uri != nullptr) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             a.uri = argv[i];
         }
     }
     if (a.uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: triage needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("triage needs a URI");
     }
     return run_triage(a);
 }

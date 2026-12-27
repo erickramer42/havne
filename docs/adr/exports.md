@@ -37,7 +37,7 @@ file should not need to know what to look for.
 
   | Struct | Layout |
   |---|---|
-  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (the check's alone, so 0), VIN_MASKED 5 (tokens); `failed_class` 80 (class plus one, 0 none), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
+  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (the check's alone, so 0), VIN_MASKED 5 (tokens), ACCESS 6 (frames in memory alone: a seed, key or memory no capture cut); `failed_class` 80 (class plus one, 0 none), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
   | `ecuio_import_report_t`, 80 bytes | `values` 48, `rows_no_time` 64 |
   | `ecuio_export_options_t`, 56 + 2 pointers | `layout` 24 + 2 pointers, `columns_utf8` 40 + 2 pointers |
   | `ecuio_csv_guess_t`, 48 bytes | `map_offset` 16, `reserved` 24 |
@@ -48,7 +48,8 @@ file should not need to know what to look for.
   is `ECUIO_ERR_INVALID_ARGUMENT`. Writers are deterministic. Output goes to `<out>.partial-<pid>-<n>` made
   with an exclusive create, renamed without replacing where the file system allows, removed on any failure; an
   existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
-  rules. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
+  rules, and (note 2026-12-25) leave out a seed, key or memory no capture cut (ADR-0066's `27`, `67`, `63`, `76`, `36`; `ECUIO_EXPORT_LEFT_OUT_ACCESS`); one core cut is kept. On a bound channel such a frame reaches frame callbacks and queues cut, as its recording keeps it.
+  Constant change: `ECUIO_EXPORT_LEFT_OUT_ACCESS` 6 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 7. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
 - **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, 227; `if_tsresol` 6), FD flag kept, times the UTC
   start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and
   Consecutive Frames, each with a packet comment that it was made up; a frame stored as it arrived is written
@@ -165,45 +166,6 @@ per-second summaries, and the CLI must print what the viewer computes.
 
 **Why:** Refused: several y-axes on one plot, user-assigned panes, cursors fixed at the edges, a mean from raw
 rows (slow on a phone), a time-weighted mean (disagrees with the analyst's sheet) and a pause that records.
-
-## ADR-0084: On-board monitor results (Service 06, CAN form), read only
-
-**Status:** Accepted.
-
-**Context:** The monitors in Service 01's readiness bits say whether a test ran; Service 06 says what it measured
-against its limits, which is what separates a catalyst about to fail from one that passed. SAE J1979 and
-ISO 15031-5 define it, and paywall the tables; the public ones are manufacturers' and open-source readers'.
-
-**Decision:**
-- One read, no write path: `ecuio_session_read_monitors(session, channel, &read_id)` starts it and returns at
-  once; `ecuio_session_get_monitors` copies the last report (`ecuio_monitor_report_t`, `struct_size` first).
-  One read runs at a time (`ECUIO_ERR_INVALID_ARGUMENT` while one does). It runs through the engine's one-shot
-  slot as a talk kind of its own whose ceiling is `06` and one MID byte (`request_talk.h`); `06` stays out of
-  the request table (`ecuio_engine_service_allowed`) and of every list, so nothing else can enrol it.
-- The walk: `06 00`, then `06 20`, `06 40` ... while bit 0 of the last bitmap is set (`06 E0` is the last);
-  then `06 <MID>` for each MID a bitmap lists, in order. A MID's reply is `46` and records of nine bytes, each
-  beginning with the MID: TID, unit-and-scaling ID, value, minimum, maximum (16 bits each, big-endian). A refused
-  or unanswered first bitmap ends the read with that outcome (an ECU with no Service 06); a later refusal, a
-  silent MID or a reply that does not parse is skipped, the rest is read, and `ECUIO_MONITORS_PARTIAL` says so.
-  At most `ECUIO_MONITOR_TESTS_MAX` tests are kept, `ECUIO_MONITORS_TRUNCATED` when more came.
-- Pass or fail is the limits' rule alone: a test passes when minimum <= value <= maximum, read signed when its
-  unit-and-scaling ID is in the signed range (0x81-0xFE) and the table lists it. A test whose ID the table does
-  not list is judged only when value, minimum and maximum are all below 0x8000 (signedness cannot change the
-  answer) and has no verdict otherwise; one whose minimum exceeds its maximum has none.
-- Scaling is a table of IDs whose scale, unit and offset two public sources state alike
-  (`tests/fixtures/obd2/service06_scaling.csv` names them; `core/src/monitor_scaling.h` is checked against it
-  row for row). An ID in one source only, or on which they differ, is not in it: the test reports its raw words
-  and its ID, `ECUIO_MONITOR_TEST_SCALED` clear, and no guessed unit.
-- `havne-cli monitors <uri> [--ecu <rx>] [--timeout <s>]` writes one `monitor` line per test (MID, TID, ID, raw
-  words, scaled value and unit where known, verdict) and a closing `monitors` line; Python's `Session.read_monitors` returns
-  the same fields. No app screen yet.
-- The simulated ECU answers `06` for the bitmaps and four MIDs, one of them failing its limits, so the CLI,
-  Python and tests read the same results as the fakes give.
-
-**Why:** A walk in core keeps every front end from parsing frames and from keeping its own
-scaling table. Costs: a read is dozens of requests on a slow adapter, so it is asked for, never part of the
-connect; a car's own Service 06 form was not available to check the nine-byte record against (the form is the
-open-source readers' and the manufacturers' published tables'), so the first car run is the test of it.
 
 ## ADR-0087: A survey of a car's diagnostic interface that writes nothing to a module, as one shareable file
 

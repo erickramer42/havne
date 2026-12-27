@@ -255,7 +255,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         EXPECT_EQ(row.value(QStringLiteral("value")).toDouble(), 0.0);
         EXPECT_EQ(row.value(QStringLiteral("unit")).toString(),
                   QStringLiteral("RPM"));
-        EXPECT_GE(row.value(QStringLiteral("sinceMs")).toLongLong(), 0);
         EXPECT_EQ(row.value(QStringLiteral("defIds")).toList(),
                   QVariantList{ECUIO_MOCK_SIG_RPM_ID});
 

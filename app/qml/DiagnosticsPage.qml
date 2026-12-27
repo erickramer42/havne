@@ -536,6 +536,7 @@ Page {
             rowSpacing: Theme.spacing
             PageHeader {
                 objectName: "diagnosticsHeader"
+                visible: !headerGrid.twoRows
                 title: Theme.compact ? qsTr("Codes") : qsTr("Diagnostics")
             }
             Item {
@@ -546,8 +547,9 @@ Page {
                 id: actions
                 objectName: "diagnosticsActions"
                 readonly property bool twoRows: headerGrid.twoRows
+                readonly property real touchMin: Theme.compact ? Theme.touchTarget : 0
                 Layout.fillWidth: twoRows
-                columns: twoRows ? 2 : 4
+                columns: twoRows ? 3 : 4
                 columnSpacing: Theme.spacing
                 rowSpacing: Theme.spacing
                 ThemedButton {
@@ -555,11 +557,13 @@ Page {
                     objectName: "saveReport"
                     visible: Bridge.connected
                     enabled: !root.confirming
-                    text: qsTr("Save report…")
-                    Layout.row: actions.twoRows ? 1 : 0
-                    Layout.column: 0
-                    Layout.columnSpan: actions.twoRows ? 2 : 1
+                    compact: actions.twoRows
+                    text: actions.twoRows ? qsTr("Report…") : qsTr("Save report…")
+                    Accessible.name: qsTr("Save the health report")
+                    Layout.row: 0
+                    Layout.column: actions.twoRows ? 1 : 0
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: reportDialog.open()
                 }
                 ThemedButton {
@@ -567,21 +571,24 @@ Page {
                     objectName: "readAgain"
                     visible: Bridge.connected
                     enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    compact: actions.twoRows
                     text: qsTr("Read")
                     Layout.row: 0
                     Layout.column: actions.twoRows ? 0 : 1
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: Bridge.readDiagnostics()
                 }
                 ThemedButton {
                     id: clearCodes
                     objectName: "clearCodes"
+                    parent: actions.twoRows ? statusRow : actions
                     visible: Bridge.connected
                     enabled: root.canClear && !root.confirming
+                    flat: actions.twoRows
                     text: qsTr("Clear codes…")
                     Layout.row: 0
-                    Layout.column: actions.twoRows ? 1 : 2
-                    Layout.fillWidth: actions.twoRows
+                    Layout.column: actions.twoRows ? -1 : 2
                     onClicked: root.confirming = true
                 }
                 ThemedButton {
@@ -589,11 +596,12 @@ Page {
                     objectName: "copyTriage"
                     visible: Bridge.connected
                     enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    compact: actions.twoRows
                     text: qsTr("Copy triage")
-                    Layout.row: actions.twoRows ? 2 : 0
-                    Layout.column: actions.twoRows ? 0 : 3
-                    Layout.columnSpan: actions.twoRows ? 2 : 1
+                    Layout.row: 0
+                    Layout.column: actions.twoRows ? 2 : 3
                     Layout.fillWidth: actions.twoRows
+                    Layout.preferredWidth: actions.twoRows ? 0 : -1
                     onClicked: Bridge.requestTriage()
                 }
                 Connections {
@@ -630,6 +638,8 @@ Page {
         }
 
         RowLayout {
+            id: statusRow
+            readonly property real touchMin: Theme.compact ? Theme.touchTarget : 0
             Layout.fillWidth: true
             spacing: Theme.spacing
 

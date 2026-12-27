@@ -11,6 +11,7 @@
 #include "../../fakes/fake_diagnostics.h"
 #include "../../fakes/fake_ecus.h"
 #include "test_vcan_fixture_support.h"
+#include "unpicked_support.h"
 #include "vcan_session_support.h"
 #include "vcan_sim.h"
 #include "../../fakes/vcan_recording_ecu.h"
@@ -61,6 +62,9 @@ public:
 };
 
 namespace {
+using vcan_bus::put;
+using vcan_bus::state_of;
+using vcan_bus::Unproven;
 using vcan_bus::wait_for;
 
 template <class Get, class T, class Done>
@@ -82,37 +86,3 @@ protected:
     }
     void TearDown() override { fake_ecu::reset_diagnostics(); }
 };
-
-inline bool put(int fd, canid_t id, const std::vector<uint8_t>& data)
-{
-    can_frame f{};
-    f.can_id = id;
-    f.len = static_cast<uint8_t>(data.size());
-    std::memcpy(f.data, data.data(), data.size());
-    return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-}
-
-namespace {
-struct CarProfile {
-    const char* name;
-    explicit CarProfile(const char* n) : name(n)
-    {
-        EXPECT_EQ(ecuio_profile_register(n, car_sized::set(), nullptr),
-                  ECUIO_OK);
-    }
-    ~CarProfile() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }
-    CarProfile(const CarProfile&) = delete;
-    CarProfile& operator=(const CarProfile&) = delete;
-};
-
-inline int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
-{
-    int32_t last = -1;
-    uint32_t count = 0;
-    EXPECT_EQ(ecuio_session_get_error_state(s.get(), &last, &count), ECUIO_OK);
-    if (episodes != nullptr) {
-        *episodes = count;
-    }
-    return last;
-}
-} // namespace

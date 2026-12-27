@@ -14,7 +14,17 @@ ColumnLayout {
     signal chosen(string key)
     spacing: 0
 
+    function rowFor(key) {
+        for (let i = 0; i < rows.count; ++i) {
+            const r = rows.itemAt(i)
+            if (r && r.objectName === "settingsRow_" + key)
+                return r
+        }
+        return null
+    }
+
     Repeater {
+        id: rows
         model: list.pages
         ThemedButton {
             id: row

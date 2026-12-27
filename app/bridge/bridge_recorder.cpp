@@ -279,8 +279,7 @@ bool SessionBridge::startLog()
         m_session, ids.data(), static_cast<uint32_t>(ids.size()),
         static_cast<uint32_t>(m_minSweepMs), 0);
     if (rc != ECUIO_OK) {
-        const QString detail = QString::fromUtf8(ecuio_last_error_detail());
-        return refuse(detail.isEmpty() ? failureText(rc) : detail);
+        return refuse(detailOr(rc));
     }
     QString why;
     ecuio_recorder_t* recorder = openRecorder(

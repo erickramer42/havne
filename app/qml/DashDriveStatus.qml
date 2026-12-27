@@ -14,7 +14,7 @@ Item {
     y: driveStatus.host.driveInsetTop
     width: driveStatus.host.width
     height: 28
-    readonly property real chipOverhang: exitChip.visible ? Math.max(0, exitChip.height - height) : 0
+    readonly property real chipOverhang: driveStatus.visible ? Math.max(0, Theme.touchTarget - height) : 0
     ThemedButton {
         id: exitChip
         objectName: "driveExitChip"
@@ -54,7 +54,8 @@ Item {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontGlance
             color: Theme.textDim
-            text: qsTr("· %1").arg(SessionLabel.address(Bridge.uriLabel))
+            text: driveStatus.host.drivePart.driveHintUp ? qsTr("Tap for the controls")
+                : qsTr("· %1").arg(SessionLabel.address(Bridge.uriLabel))
         }
         Label {
             textFormat: Text.PlainText

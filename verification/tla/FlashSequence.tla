@@ -25,7 +25,11 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* Cancel: core_operation.cpp ecuio_session_operation_cancel_clean, which
 \* the plain _cancel calls: refused, nothing stored, from flash_offer's gate
 \* passing the first erase until flash_finish marks the write whole.
-\* Timeout: flash_silence. Read: the read-back after a passed check
+\* Timeout: flash_silence. BlockRefused: operation_flash.h
+\* flash_refused_block, a 36 refused 73 resent once, 92 or 93 up to
+\* kFlashPausesMost times: the run stays at that block with its counter, as
+\* the gate's acked does (each resend a fault, so bounded); any other
+\* refusal is Answer's fail. Read: the read-back after a passed check
 \* (operation_flash.h flash_read_back_taken, flash_verify.h), the plan
 \* declaring a read of every sector; CorruptBlock is a block the module
 \* takes wrong while its check still passes. A read names the sector its
@@ -107,7 +111,10 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* ceiling (ecuio_tier3_closing_allowed); the first flash's extended
 \* session (the engine's entry, before its ids); the journal's VIN key and the
 \* candidate pick (FlashRecovery.tla says the same); the view's ERASED and
-\* WROTE bits (FlashRecovery.tla latches them).
+\* WROTE bits (FlashRecovery.tla latches them); a plan that reads back
+\* fewer than every sector (no read_back, a packed step): its check alone
+\* ends WRITTEN, unverified, without ECUIO_OPERATION_CHECK_READ_BACK, so
+\* WrittenIsWhole speaks for a plan that reads every sector.
 
 None == 9
 Addr == 0..5
@@ -594,6 +601,15 @@ Drop == wire.st \in {"req", "rep"} /\ Fault(Lost, mod)
 
 Wrong == wire.st = "rep" /\ Fault([wire EXCEPT !.pos = FALSE], mod)
 
+BlockRefused ==
+    /\ wire.st = "rep"
+    /\ wire.q.svc = "block"
+    /\ ~wire.pos
+    /\ faults < MaxFaults
+    /\ faults' = faults + 1
+    /\ wire' = NoWire
+    /\ UNCHANGED <<fixed, closed, jmatch, mod, run, gate, disk, runs, hist>>
+
 CheckFails ==
     /\ wire.st = "req"
     /\ wire.q.svc = "check"
@@ -724,7 +740,8 @@ Worker ==
 
 Next ==
     \/ Start \/ StartRecovery \/ Worker
-    \/ PowerLoss \/ Drop \/ Wrong \/ CheckFails \/ Pending \/ Cancel
+    \/ PowerLoss \/ Drop \/ Wrong \/ BlockRefused \/ CheckFails \/ Pending
+    \/ Cancel
     \/ CorruptBlock \/ KeyOff \/ CloseCancel \/ Restarted
     \/ ReturnBeside \/ CloseGiveUp
 

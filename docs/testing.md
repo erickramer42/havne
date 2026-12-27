@@ -107,7 +107,7 @@ What each area pins; the tests are the rows.
 - **Viewer.** The model and chart (markers, findings, cursor, labels that fit at 200 to 600 px), statistics, stretches by their rules, comparisons of two recordings on their UTC starts, the frames table, cancels and Export.
 - **Live and Dashboard.** Live's list, strip chart and pause; the Dashboard's layout file, gauges, colors and holds; the Activity page; Home; and the look (theme, type, controls, zoom, accessibility). The QML tests fail on a binding error.
 - **Conditions and alerts** ([ADR-0063](adr/conditions.md)). The loader's every refusal with its line, a focus keeping an attached condition's signals asked, and a recording's lost condition events counted by the reader, `view` and `info`, Python and the viewer.
-- **havne-cli** ([ADR-0031](adr/app.md)). Its lines, ring and exit codes (a usage error exits 2, a missed connect deadline 3, a stop from outside 0), `log`, `stream --record`, `view`, `info`, `signals check`, `plugins`, `diagnostics`, `vin`, `clear`, paths outside any one code page, and the golden-output comparator.
+- **havne-cli** ([ADR-0031](adr/clients.md)). Its lines, ring and exit codes (a usage error exits 2, a missed connect deadline 3, a stop from outside 0), `log`, `stream --record`, `view`, `info`, `signals check`, `plugins`, `diagnostics`, `vin`, `clear`, paths outside any one code page, and the golden-output comparator.
 - **Python bindings and the wheel.** The shared core exports exactly what the public headers declare, in the x64 tree and the x86 one; the `havne` package's declarations are the headers' byte for byte; the wheel is built and installed in a fresh venv; offline lookups match `havne-cli` field for field.
 - **Builds and the release zip.** The full app builds and ctest passes on Windows (MSVC 2022), macOS (AppleClang) and Linux (GCC). Pinned: the Linux AppImage, the core packages and their reproducibility, the SBOM, the downloads' notices, a release's PDBs, the CLI beside `havne.exe`, and the release zip as a user gets it.
 - **Android and iOS.** The APK builds, packages and is signed or refused; the phone's Bluetooth, background sessions and open dialogs are pinned as far as the desktop reaches, and every page is checked at a phone's width and density. The iOS device build compiles, and the app launches on the Simulator and draws.
@@ -220,6 +220,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `helper-download-ungated`: the helper downloads to any address | `NoProtectedWrite` | `FlashSequence` |
 | `helper-window-by-plan`: the helper downloads to its claim outside the RAM ranges | `NoProtectedWrite` | `FlashSequence` |
 | `hold-bit-at-erase-answer`: the hold bit sets at the erase's answer, not as the gate passes | `ClearBitCloseIsClean` | `FlashRecovery` |
+| `journal-fail-unexcused`: a recovery goes on over sectors a check compared that the failed journal couldn't record | `ResumeSkipsNoCheckedSector` | `FlashRecovery` |
 | `journal-removed-past-floor`: a run that failed after its erase went out removes its journal | `InterruptedRecoverable` | `FlashSequence` |
 | `journal-sector-unchecked`: a recovery starts from a journal whose sectors are outside the map | `NoProtectedWrite` | `FlashRecoveryRogueJournal` |
 | `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` | `FlashRecoveryLive` |
@@ -234,6 +235,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `recovery-needs-the-app`: a recovery starts only on a module whose image is whole | `RecoveryEnds` | `FlashSequenceLive` |
 | `recovery-skips-helper`: a recovery starts at the erase, skipping the kernel helper | `RecoveryCompletes` | `FlashRecoveryLiveClean` |
 | `reflash-keeps-journal-image`: a flash over a journal keeps the journal's old image | `SendsJournaledImages` | `FlashRecovery` |
+| `refusal-acks-block`: a refused block counts as acked, so the resend may skip it | `NoBlockPastUnacked` | `FlashSequence` |
 | `reset-before-check`: a run that failed its check is no longer held and resets | `ResetAfterCheck` | `FlashSequence` |
 | `reset-when-held`: a held run resets the module | `ResetAfterCheck` | `FlashSequence` |
 | `reset-without-entry`: a run that entered nothing of its own sends the reset | `UnmatchedFirstSendsNothing` | `FlashSequence` |

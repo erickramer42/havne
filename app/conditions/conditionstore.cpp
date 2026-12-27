@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "conditionstore.h"
+#include "bridge/corewords.h"
 #include "ecuio/recording.h"
 
 #include <QDir>
@@ -16,10 +17,7 @@ ConditionSetPtr loadConditionSet(const QByteArray& bytes, QString* words)
     const ecuio_status_t rc = ecuio_condition_set_load(
         bytes.constData(), static_cast<size_t>(bytes.size()), &set);
     if (rc != ECUIO_OK) {
-        const char* detail = ecuio_last_error_detail();
-        *words = detail != nullptr && detail[0] != '\0'
-                     ? QString::fromUtf8(detail)
-                     : QString::fromUtf8(ecuio_status_string(rc));
+        *words = detailOr(rc);
         return nullptr;
     }
     return ConditionSetPtr(set);

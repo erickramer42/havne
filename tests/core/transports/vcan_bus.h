@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <vector>
@@ -144,6 +145,58 @@ inline long read_for(int fd, void* buf, size_t cap, int timeout_ms)
     return static_cast<long>(::read(fd, buf, cap));
 }
 
+template <typename Done> bool each_frame(int fd, int ms, Done done)
+{
+    using std::chrono::steady_clock;
+    const auto end = steady_clock::now() + std::chrono::milliseconds(ms);
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              end - steady_clock::now())
+                              .count();
+        if (left <= 0) {
+            return false;
+        }
+        can_frame f{};
+        if (read_for(fd, &f, sizeof f, static_cast<int>(left)) ==
+                static_cast<long>(sizeof f) &&
+            done(f)) {
+            return true;
+        }
+    }
+}
+
+inline bool stamp_frames(int fd)
+{
+    const int on = 1;
+    return ::setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on) == 0;
+}
+
+inline long read_stamped(int fd, can_frame* f, int timeout_ms, int64_t* ns)
+{
+    pollfd p{fd, POLLIN, 0};
+    if (::poll(&p, 1, timeout_ms) != 1) {
+        return -1;
+    }
+    iovec io{f, sizeof *f};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(timespec))];
+    msghdr msg{};
+    msg.msg_iov = &io;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof control;
+    const long got = static_cast<long>(::recvmsg(fd, &msg, 0));
+    *ns = -1;
+    for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr;
+         c = CMSG_NXTHDR(&msg, c)) {
+        if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_TIMESTAMPNS) {
+            timespec ts{};
+            std::memcpy(&ts, CMSG_DATA(c), sizeof ts);
+            *ns = static_cast<int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+        }
+    }
+    return got;
+}
+
 class Ecu {
 public:
     explicit Ecu(long unsupported_nrc = -1,
@@ -266,41 +319,6 @@ inline std::vector<Message> read_frames_csv(const char* path, size_t max = SIZE_
     return out;
 }
 
-inline size_t play(const std::vector<Message>& messages, double speed,
-                   const char* ifname = interface_name())
-{
-    Fd s = open_raw(ifname);
-    if (!s.ok()) {
-        return 0;
-    }
-    const auto start = std::chrono::steady_clock::now();
-    const int64_t first = messages.empty() ? 0 : messages.front().host_us;
-    size_t sent = 0;
-    for (const Message& m : messages) {
-        if (m.data.size() > 7) {
-            break;
-        }
-        if (speed > 0) {
-            const auto due = start + std::chrono::microseconds(static_cast<int64_t>(
-                                         static_cast<double>(m.host_us - first) / speed));
-            std::this_thread::sleep_until(due);
-        }
-        can_frame f{};
-        f.can_id = can_id(m.id);
-        f.can_dlc = 8;
-        std::memset(f.data, kPad, sizeof(f.data));
-        f.data[0] = static_cast<uint8_t>(m.data.size());
-        std::memcpy(f.data + 1, m.data.data(), m.data.size());
-        while (::write(s.get(), &f, sizeof(f)) != static_cast<ssize_t>(sizeof(f))) {
-            if (errno != ENOBUFS) {
-                return sent;
-            }
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-        }
-        ++sent;
-    }
-    return sent;
-}
 template <typename Pred>
 bool wait_for(Pred pred,
               std::chrono::milliseconds limit = std::chrono::seconds(3))

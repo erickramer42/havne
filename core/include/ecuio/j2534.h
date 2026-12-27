@@ -40,6 +40,20 @@ typedef struct ecuio_j2534_device {
                                    * [0]: architecture (1=x86, 2=x64, 0=unknown) */
 } ecuio_j2534_device_t;
 
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_j2534_device_t) == 360, "ecuio_j2534_device_t size is ABI");
+static_assert(offsetof(ecuio_j2534_device_t, vendor_name) == 4, "j2534 device vendor_name offset is ABI");
+static_assert(offsetof(ecuio_j2534_device_t, dll_path) == 68, "j2534 device dll_path offset is ABI");
+static_assert(offsetof(ecuio_j2534_device_t, supported_protocols) == 324, "j2534 device protocols offset is ABI");
+static_assert(offsetof(ecuio_j2534_device_t, reserved) == 328, "j2534 device reserved offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_j2534_device_t) == 360, "ecuio_j2534_device_t size is ABI");
+_Static_assert(offsetof(ecuio_j2534_device_t, vendor_name) == 4, "j2534 device vendor_name offset is ABI");
+_Static_assert(offsetof(ecuio_j2534_device_t, dll_path) == 68, "j2534 device dll_path offset is ABI");
+_Static_assert(offsetof(ecuio_j2534_device_t, supported_protocols) == 324, "j2534 device protocols offset is ABI");
+_Static_assert(offsetof(ecuio_j2534_device_t, reserved) == 328, "j2534 device reserved offset is ABI");
+#endif
+
 /*
  * Discover J2534 vendor function libraries.
  *

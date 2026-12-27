@@ -1,5 +1,6 @@
 #include "operationflow.h"
 
+#include "bridge/corewords.h"
 #include "ecuio/dump.h"
 #include "platform/urlwrite.h"
 
@@ -25,12 +26,6 @@ QVariantMap mapOf(const CopyAnswer& a)
             {QStringLiteral("name"), a.name}};
 }
 
-QString lastWords(const char* fallback)
-{
-    const char* d = ecuio_last_error_detail();
-    return QString::fromUtf8(d != nullptr && *d != '\0' ? d : fallback);
-}
-
 QByteArray pathIn(const QString& name)
 {
     return QDir(OperationFlow::folder()).filePath(name).toUtf8();
@@ -41,7 +36,7 @@ CopyAnswer verifyAt(const QByteArray& path)
     CopyAnswer a;
     ecuio_dump_t* d = nullptr;
     if (ecuio_dump_open(path.constData(), &d) != ECUIO_OK) {
-        a.words = lastWords("The copy can't be opened");
+        a.words = detailOr(QStringLiteral("The copy can't be opened"));
         return a;
     }
     char given[ECUIO_DUMP_NAME_MAX] = {};
@@ -49,7 +44,7 @@ CopyAnswer verifyAt(const QByteArray& path)
         ecuio_dump_verify(d, nullptr, nullptr, given, sizeof given) == ECUIO_OK;
     a.words = a.ok ? QStringLiteral("Sound: its image, its record and its "
                                     "name all check")
-                   : lastWords("The copy is damaged");
+                   : detailOr(QStringLiteral("The copy is damaged"));
     ecuio_dump_info_t info{};
     info.struct_size = sizeof info;
     if (a.ok && ecuio_dump_get_info(d, &info) == ECUIO_OK) {
@@ -73,13 +68,14 @@ CopyAnswer exportAt(const QByteArray& path, const QUrl& to)
         return a;
     }
     if (ecuio_dump_open(path.constData(), &d) != ECUIO_OK) {
-        a.words = lastWords("The copy can't be opened");
+        a.words = detailOr(QStringLiteral("The copy can't be opened"));
         return a;
     }
     const bool made = ecuio_dump_export(d, ECUIO_DUMP_EXPORT_RESTORE,
                                         scratch.path().toUtf8().constData(),
                                         nullptr, nullptr, nullptr) == ECUIO_OK;
-    a.words = made ? QString() : lastWords("The copy wasn't exported");
+    a.words =
+        made ? QString() : detailOr(QStringLiteral("The copy wasn't exported"));
     ecuio_dump_close(d);
     if (!made) {
         return a;
@@ -120,7 +116,8 @@ CopyAnswer importFrom(const QUrl& from)
         ecuio_dump_import(path.toUtf8().constData(), dir.toUtf8().constData(),
                           given, sizeof given) == ECUIO_OK;
     a.name = QString::fromUtf8(given);
-    a.words = a.ok ? QStringLiteral("Imported") : lastWords("Not imported");
+    a.words = a.ok ? QStringLiteral("Imported")
+                   : detailOr(QStringLiteral("Not imported"));
     return a;
 }
 
@@ -196,7 +193,8 @@ void OperationFlow::removeCopy(const QString& name)
         CopyAnswer a;
         a.name = name;
         a.ok = ecuio_dump_remove(dir.constData(), file.constData()) == ECUIO_OK;
-        a.words = a.ok ? QStringLiteral("Removed") : lastWords("Not removed");
+        a.words = a.ok ? QStringLiteral("Removed")
+                       : detailOr(QStringLiteral("Not removed"));
         return mapOf(a);
     });
 }

@@ -4,6 +4,7 @@
 #include "sessionbridge.h"
 #include "ecuio/vin.h"
 #include "bridgetext.h"
+#include "diagnostics_line.h"
 
 #include <QByteArray>
 #include <QStringList>
@@ -121,18 +122,7 @@ BridgeFormats::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
                                 uint32_t units)
 {
     const auto outcome = [](uint8_t o) {
-        switch (o) {
-        case ECUIO_DIAG_ANSWERED:
-            return QStringLiteral("answered");
-        case ECUIO_DIAG_REFUSED:
-            return QStringLiteral("refused");
-        case ECUIO_DIAG_UNANSWERED:
-            return QStringLiteral("unanswered");
-        case ECUIO_DIAG_UNSUPPORTED:
-            return QStringLiteral("unsupported");
-        default:
-            return QStringLiteral("unasked");
-        }
+        return QString::fromLatin1(cli::diagnostics_outcome_word(o));
     };
     const auto nrc = [](uint8_t o, uint8_t service, uint8_t code) {
         return o == ECUIO_DIAG_REFUSED

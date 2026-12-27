@@ -30,11 +30,9 @@ DriveViewKit {
                "the first cell " + top(first) + " ends above the sheet at " + top(b.sheet))
         verify(top(line) + line.height <= top(b.sheet), "nothing covers the status line")
         verify(!b.head.visible, "no header")
-        if (s.main.navForm === "bar")
-            fuzzyCompare(top(b.sheet) + b.sheet.height, top(b.tab), 0.5, "the sheet sits on the tab bar")
-        else
-            fuzzyCompare(top(b.sheet) + b.sheet.height, s.main.contentItem.height, 0.5,
-                         "no tab bar: the sheet sits on the bottom edge")
+        verify(!b.tab.visible, "no tab bar in the reveal")
+        fuzzyCompare(top(b.sheet) + b.sheet.height, s.main.contentItem.height, 0.5,
+                     "the sheet sits on the bottom edge")
         waitForRendering(s.main.contentItem)
         const shown = []
         for (const row of ["driveSessionRow", "driveViewRow"]) {
@@ -237,21 +235,6 @@ DriveViewKit {
         verify(!dashSaved(s), "and clears the setting")
     }
 
-    function test_aTabLeavesTheViewForGood_data() {
-        return [{ tag: "another page", index: 1, page: 2 }, { tag: "Dash's own tab", index: 0, page: 1 }]
-    }
-
-    function test_aTabLeavesTheViewForGood(data) {
-        const s = driven()
-        enterOn(s)
-        revealedOn(s)
-        const bar = find(s.main.contentItem, "tabBar")
-        mouseClick(bar.itemAt(data.index))
-        compare(s.dash.drivePart.driving, false, "a tab is Exit drive")
-        compare(s.main.currentPage, data.page)
-        verify(!dashSaved(s))
-    }
-
     function test_backRevealsThenLeaves() {
         const s = driven()
         enterOn(s)
@@ -323,17 +306,39 @@ DriveViewKit {
         uiStore.setValue("driveOrientation", "side")
         uiStore.sync()
         const s = driven()
-        const hint = find(s.dash, "driveHint")
+        const address = find(s.dash, "driveStatusAddress")
         compare(PhoneWindow.orientation, "follow", "before")
         for (let i = 1; i <= 3; ++i) {
             s.dash.drivePart.enterDrive()
-            verify(hint.visible, "entry " + i)
+            compare(address.text, qsTr("Tap for the controls"), "entry " + i + ": the status line carries it")
             compare(PhoneWindow.orientation, "side", "held while the view is on")
             s.dash.drivePart.leaveDrive(true)
             compare(PhoneWindow.orientation, "follow", "released on leaving")
         }
         s.dash.drivePart.enterDrive()
-        verify(!hint.visible, "not on the fourth")
+        verify(address.text.startsWith("· "), "not on the fourth: the address")
+    }
+
+    function test_theGridFitsTheDriveViewAtPhoneSizes_data() {
+        return [{ tag: "360x800", w: 360, h: 800 }, { tag: "412x915", w: 412, h: 915 },
+                { tag: "800x360", w: 800, h: 360 }, { tag: "915x412", w: 915, h: 412 }]
+    }
+
+    function test_theGridFitsTheDriveViewAtPhoneSizes(data) {
+        const s = driven()
+        s.main.width = data.w
+        s.main.height = data.h
+        enterOn(s)
+        const page = find(s.dash, "dashPage_0")
+        tryVerify(() => page.contentHeight + page.topMargin <= page.height + 0.5, 2000,
+                  "nothing scrolls: " + page.contentHeight + " + " + page.topMargin + " in " + page.height)
+        revealedOn(s)
+        const sh = bars(s)
+        verify(!sh.tab.visible, "the reveal has no tab bar")
+        const sheetTop = sh.sheet.mapToItem(s.main.contentItem, 0, 0).y
+        verify(sheetTop >= 0, "the sheet is on screen: " + sheetTop)
+        fuzzyCompare(sheetTop + sh.sheet.height, s.main.contentItem.height, 0.5, "on the bottom edge")
+        verify(find(s.dash, "driveExit").height * Theme.zoom >= 47.5, "Exit drive is 48 dp")
     }
 
     function test_theScreenSleepsWithoutASession() {

@@ -97,8 +97,10 @@ inline constexpr version kPluginFormat2 = {{0, 9, 0}};
 /* Format 3 (ADR-0066): the publisher block */
 inline constexpr version kPluginFormat3 = {{0, 9, 1}};
 
+inline constexpr version kPluginFormat4 = {{0, 9, 3}};
+
 inline constexpr version kPluginFormatSince[] = {
-    kPackage, kPackage, kPluginFormat2, kPluginFormat3};
+    kPackage, kPackage, kPluginFormat2, kPluginFormat3, kPluginFormat4};
 static_assert(sizeof kPluginFormatSince / sizeof kPluginFormatSince[0] ==
                   ECUIO_PLUGIN_FORMAT_MAX + 1,
               "a new plugin format needs its row in kPluginFormatSince");
