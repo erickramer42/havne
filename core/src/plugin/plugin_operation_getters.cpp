@@ -48,16 +48,14 @@ bool quiets_for_good(const plan& p)
 }
 
 bool any_pick_quiets_for_good(const ecuio_plugin_t* plugin, uint32_t operation,
-                 const plan& p)
+                              const plan& p)
 {
     if (!p.by_file) {
         return quiets_for_good(p);
     }
-    return std::any_of(plugin->picks.begin(), plugin->picks.end(),
-                       [&](const auto& map) {
-                           return operation < map.size() &&
-                                  quiets_for_good(map[operation]);
-                       });
+    return std::any_of(
+        plugin->picks.begin(), plugin->picks.end(),
+        [&](const auto& map) { return quiets_for_good(map[operation]); });
 }
 
 } // namespace
