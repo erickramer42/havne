@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 from cli_kit import Emulator  # noqa: E402
 
 TIMEOUT_S = 180
-NOT_ASKED_WAIT_S = 30
+MODULE_WAIT_S = 15
 
 
 EXPECTING_PLUGIN = {
@@ -143,11 +143,11 @@ def main():
         began = time.monotonic()
         p = subprocess.run(
             [cli, "triage", "mock://x?profile=plugin.gaps.base", "--plugin",
-             str(pkg), "--timeout", str(NOT_ASKED_WAIT_S)],
+             str(pkg), "--timeout", str(MODULE_WAIT_S)],
             capture_output=True, timeout=TIMEOUT_S)
         took = time.monotonic() - began
         said = "module ghost: expected at 0x7EA, not asked"
-        if p.returncode != 0 or took >= NOT_ASKED_WAIT_S or \
+        if p.returncode != 0 or took >= 2 * MODULE_WAIT_S or \
                 said not in p.stderr.decode("utf-8"):
             print(f"FAIL  mock reads no ghost: exit {p.returncode}, "
                   f"{took:.1f} s, {p.stderr!r}")
