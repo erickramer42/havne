@@ -21,7 +21,8 @@ TestCase {
                                             image: "", words: heldWords })
     readonly property var candidateA: ({ channel: 0, index: 0, ecu: "0x7E8", vinKey: "ka", vinKnown: true,
                                          utc: 1700000000, pins: 2, state: "needed", restore: false,
-                                         nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "", journal: "ja" })
+                                         nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "", journal: "ja",
+                                         part: "PART-1", hardware: "HW-2", ecuName: "Engine", file: "tune.bin" })
     readonly property var candidateB: ({ channel: 0, index: 1, ecu: "0x7E8", vinKey: "", vinKnown: false,
                                          utc: 1700086400, pins: 2, state: "needed", restore: false,
                                          nothingErased: true, sectors: 8, sectorsWritten: 0, image: "", words: "", journal: "jb" })
@@ -484,7 +485,9 @@ TestCase {
         verify(find(open, "recoverSameCarWhy").text.indexOf("No flashes it") >= 0)
         find(open, "operationClose").clicked()
         find(card, "opRecover").clicked()
-        verify(!open.sameCarAsked, "a recover of a plan not overwrite-safe goes by the journal's ids: nothing to ask")
+        verify(open.sameCarAsked, "a recover asks on a plan not overwrite-safe too (one rule for every plan)")
+        compare(find(open, "recoverSameCarTitle").text, "Is this the car the flash began on?")
+        verify(find(open, "recoverSameCarWhy").text.indexOf("No recovers it only where its bootloader answers an id the journal holds") >= 0)
         find(open, "operationClose").clicked()
         page.plans = [Object.assign({}, flashPlan, { overwriteSafe: true })]
         const safeCard = find(page, "ecu_0x7E8")
@@ -567,10 +570,11 @@ TestCase {
         verify(find(p, "recoveryPick").visible)
         compare(find(p, "recoverPickTitle").text, "Is this the car connected now?")
         const why = find(p, "recoverPickWhy").text
-        verify(why.indexOf("A wrong pick makes the recovery fail") >= 0, why)
-        verify(why.indexOf("boot ids are checked") >= 0, why)
+        verify(why.indexOf("compare with the module's label") >= 0, why)
+        verify(why.indexOf("differs from the journal's stops the recovery before anything is erased") >= 0, why)
         verify(!find(p, "recoverCandidate_0").checked && !find(p, "recoverCandidate_1").checked, "nothing preselected")
         verify(!start.enabled, "no start without a pick")
+        verify(!find(p, "recoverySameCar").visible, "the car question follows the pick")
         compare(find(p, "recoverCandidate_0").text.indexOf("A car whose VIN wasn't recorded"), 0)
         verify(find(p, "recoverCandidate_1").text.indexOf("Bench car") === 0, find(p, "recoverCandidate_1").text)
         verify(find(p, "recoverCandidate_1").text.indexOf("3 of 8 sectors written") > 0)
@@ -579,11 +583,26 @@ TestCase {
         find(p, "recoverCandidate_1").toggle()
         find(p, "recoverCandidate_1").toggled()
         verify(find(p, "recoverCandidate_1").checked, "a second tap keeps the pick")
+        verify(find(p, "recoverySameCar").visible, "a pick asks the car (E4, E4c)")
+        compare(find(p, "recoverSameCarTitle").text, "Is this the car the flash began on?")
+        const shown = find(p, "recoverSameCarWhy").text
+        for (const w of ["Bench car", "part " + candidateA.part, "hardware " + candidateA.hardware,
+                         "ECU " + candidateA.ecuName, "file " + candidateA.file,
+                         "Compare them with the label on the module", "No sends nothing"])
+            verify(shown.indexOf(w) >= 0, w + ": " + shown)
+        verify(!find(p, "recoverSameCar_0").checked && !find(p, "recoverSameCar_1").checked, "nothing preselected")
+        verify(!start.enabled, "no start before the car is answered")
+        find(p, "recoverSameCar_1").clicked()
+        verify(!start.enabled, "a No sends nothing")
+        find(p, "recoverSameCar_0").clicked()
         verify(start.enabled)
         spy.target = p
         spy.signalName = "startChosen"
         start.clicked()
         compare(spy.signalArguments[0][0].candidate, candidateA.index, "the pick maps to the candidate's own index")
+        verify(spy.signalArguments[0][0].sameCar, "the yes confirms the car")
+        find(p, "recoverCandidate_0").clicked()
+        verify(!find(p, "recoverSameCar_0").checked, "another pick asks again")
         p.candidates = [candidateA]
         verify(!find(p, "recoverCandidate_0").checked, "a changed list drops the pick")
     }
@@ -594,7 +613,7 @@ TestCase {
         tickPower(p, powerBoxes)
         verify(find(p, "recoverySameCar").visible)
         verify(!find(p, "recoveryPick").visible, "no candidate to pick")
-        compare(find(p, "recoverSameCarTitle").text, "Is this the car connected now?")
+        compare(find(p, "recoverSameCarTitle").text, "Is this the car the flash began on?")
         verify(find(p, "recoverSameCarWhy").text.indexOf("say yes only if this is the car the flash began on") >= 0)
         verify(!find(p, "recoverSameCar_0").checked && !find(p, "recoverSameCar_1").checked, "nothing preselected")
         verify(!start.enabled, "no start without an answer")
@@ -736,6 +755,8 @@ TestCase {
         verify(!find(open, "operationStart").visible, "no Start for the other plugin's journal")
         find(open, "recoverCandidate_1").clicked()
         compare(find(open, "operationRefusal").text, "")
+        verify(find(open, "operationStart").visible && !find(open, "operationStart").enabled, "the car is asked first")
+        find(open, "recoverSameCar_0").clicked()
         verify(find(open, "operationStart").visible && find(open, "operationStart").enabled)
         page.candidates = [Object.assign({}, candidateA, { fingerprint: printA })]
         verify(find(open, "operationRefusal").text.indexOf("This flash was begun by Talker") === 0,
