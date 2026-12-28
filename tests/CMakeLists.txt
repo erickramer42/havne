@@ -1818,6 +1818,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_bridge_fake_pick.cpp
         app/test_bridge_fake_awake.cpp
         app/test_bridge_consent.cpp app/test_bridge_operation.cpp app/test_bridge_property.cpp
+        app/test_bridge_recovery_parity.cpp
         app/test_bridge_property_driver.cpp
         app/test_bridge_declared.cpp
         app/test_bridge_signals.cpp

@@ -1,5 +1,5 @@
 #include "../dump_file_support.h"
-#include "../core/operation/session_flash_support.h"
+#include "write_plugins.h"
 
 #include <cstdio>
 #include <fstream>
@@ -10,6 +10,9 @@ namespace {
 using session_flash::Bytes;
 using session_flash::kCode;
 using session_flash::kSector;
+using write_plugins::bound_by_hardware;
+using write_plugins::flash_plugin;
+using write_plugins::pinned_plugin;
 
 bool write_text(const std::string& path, const std::string& text)
 {
@@ -18,15 +21,9 @@ bool write_text(const std::string& path, const std::string& text)
     return static_cast<bool>(f.flush());
 }
 
-// trap: a coverage stall of about 1 s outlasts a 1000 ms seed-to-key window
-bool write_plugin(const std::string& path, std::string text)
+bool write_plugin(const std::string& path, const std::string& text)
 {
-    const std::string from = R"("key_window_ms": 1000)";
-    for (size_t at = text.find(from); at != std::string::npos;
-         at = text.find(from, at)) {
-        text.replace(at, from.size(), R"("key_window_ms": 4000)");
-    }
-    return write_text(path, text);
+    return write_text(path, write_plugins::windowed(text));
 }
 
 std::string copy_of(const std::string& folder, const Bytes& bytes)
@@ -72,21 +69,6 @@ Bytes restored()
     return b;
 }
 
-void bound_by_hardware(flash_test::Flash& f)
-{
-    f.map.did = "D220";
-    f.map.values = R"(["4841564E4553494D2D48572D30303031"])";
-}
-
-std::string flash_plugin()
-{
-    flash_test::Flash f = session_flash::restoring_flash();
-    bound_by_hardware(f);
-    f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware"}])";
-    return session_flash::flash_made(f).json();
-}
-
 std::string plans_plugin()
 {
     flash_test::Flash two = session_flash::sim_flash();
@@ -130,15 +112,6 @@ std::string chain_plugin()
         f.json().substr(1);
     m.memory = f.map.json();
     return m.json();
-}
-
-std::string pinned_plugin()
-{
-    flash_test::Flash f = session_flash::restoring_flash();
-    bound_by_hardware(f);
-    f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true}])";
-    return session_flash::flash_made(f).json();
 }
 
 std::string kernel_close_plugin()
