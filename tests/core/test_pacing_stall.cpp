@@ -127,8 +127,8 @@ TEST(PacingTest, TheStallsDashboardKeepsEveryValueOnTimeThroughTheMxPlus)
         cfg.picks = dashboard_picks(true);
         const pacing::bench_result r = run(cfg);
         const seen s = seen_of(r, cfg.picks);
-        EXPECT_EQ(s.answered, 19u)
-            << "the 17 PIDs' 18 values and the transmission's DID";
+        EXPECT_EQ(s.answered, 21u)
+            << "the 17 PIDs' 20 values and the transmission's DID";
         EXPECT_LT(s.high_p50, 150.0) << "the slowest value's P50, ms";
         EXPECT_LT(s.worst, 200.0) << "the worst interval, ms";
         EXPECT_LT(s.high_p50, 1.25 * s.low_p50)

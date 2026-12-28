@@ -66,7 +66,8 @@ std::vector<PidRow> load_table(std::string* why)
 
 bool shown_as_text(unsigned pid)
 {
-    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u}) {
+    for (const unsigned p : {0x03u, 0x12u, 0x13u, 0x1Cu, 0x1Du, 0x1Eu, 0x51u,
+                             0x5Fu, 0x65u, 0x7Du, 0x7Eu, 0xA9u, 0xC8u}) {
         if (p == pid) {
             return true;
         }
@@ -153,7 +154,7 @@ protected:
             ASSERT_EQ(d.mux_key >> 8, 0x41u) << "a Service 01 reply";
             const unsigned pid = d.mux_key & 0xFFu;
             ASSERT_GE(d.start_byte, 2u);
-            if (d.kind == ECUIO_VALUE_ENUM) {
+            if (d.kind == ECUIO_VALUE_ENUM || pid == 0x65u) {
                 EXPECT_TRUE(shown_as_text(pid)) << "no row says it is text";
                 EXPECT_LE(d.start_byte - 2u +
                               (d.byte_length != 0 ? d.byte_length : 1u),
@@ -188,7 +189,7 @@ protected:
             for (uint32_t i = 0; i < set->count; ++i) {
                 const ecuio_signal_def_t& d = set->defs[i];
                 if ((d.mux_key & 0xFFu) == r.pid &&
-                    d.start_byte == 2 + r.start) {
+                    (shown_as_text(r.pid) || d.start_byte == 2 + r.start)) {
                     ++defs;
                 }
             }
@@ -366,8 +367,23 @@ TEST(Obd2ReplyTest, OnlyASecondaryTrimRecordSplitsAsOneByteUnlearned)
     const uint8_t both[] = {0x41, 0x55, 0x80, 0x0C, 0x05, 0x5A};
     ASSERT_EQ(ecuio_obd2_split(both, sizeof both, learned, out, &n),
               ecuio_obd2_reply::split);
-    EXPECT_EQ(out[0].bytes, 2u) << "the known length first";
+    EXPECT_EQ(out[0].bytes, 1u) << "never seen alone: one byte first";
+    EXPECT_EQ(out[1].pid, 0x0C);
+    const uint8_t alone[] = {0x41, 0x55, 0x80, 0x81};
+    EXPECT_EQ(ecuio_obd2_split(alone, sizeof alone, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    ASSERT_EQ(learned[0x55], 2u) << "a trim keeps the table's length too";
+    ASSERT_EQ(ecuio_obd2_split(both, sizeof both, learned, out, &n),
+              ecuio_obd2_reply::split);
+    EXPECT_EQ(out[0].bytes, 2u) << "the learned length first";
     EXPECT_EQ(out[1].pid, 0x05);
+    const uint8_t rpm[] = {0x41, 0x0C, 0x1A, 0xF8};
+    EXPECT_EQ(ecuio_obd2_split(rpm, 3, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    ASSERT_EQ(learned[0x0C], 1u);
+    EXPECT_EQ(ecuio_obd2_split(rpm, sizeof rpm, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    EXPECT_EQ(learned[0x0C], 0u) << "any other PID's table length stays 0";
     const uint8_t again[] = {0x41, 0x55, 0x80, 0x0C, 0x0D, 0x1A, 0x0D, 0x32};
     ASSERT_EQ(ecuio_obd2_split(again, sizeof again, learned, out, &n),
               ecuio_obd2_reply::split)
@@ -380,32 +396,155 @@ TEST(Obd2ReplyTest, OnlyASecondaryTrimRecordSplitsAsOneByteUnlearned)
               ecuio_obd2_reply::unsplit);
 }
 
+TEST(Obd2ReplyTest, ATrimOfOneOrTwoBytesSplitsWithNothingLearned)
+{
+    struct Rec {
+        unsigned pid, start, bytes;
+        bool operator==(const Rec& o) const
+        {
+            return pid == o.pid && start == o.start && bytes == o.bytes;
+        }
+    };
+    const auto split = [](const std::vector<uint8_t>& reply, uint8_t* learned) {
+        ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
+        uint32_t n = 0;
+        std::vector<Rec> recs;
+        if (ecuio_obd2_split(reply.data(), static_cast<uint16_t>(reply.size()),
+                             learned, out, &n) == ecuio_obd2_reply::split) {
+            for (uint32_t k = 0; k < n; ++k) {
+                recs.push_back({out[k].pid, out[k].start, out[k].bytes});
+            }
+        }
+        return recs;
+    };
+    using Recs = std::vector<Rec>;
+    const struct {
+        std::vector<uint8_t> reply;
+        Recs want;
+    } cases[] = {
+        {{0x41, 0x06, 0x82, 0x0C, 0x1A, 0xF8}, {{0x06, 2, 1}, {0x0C, 4, 2}}},
+        {{0x41, 0x07, 0x7C, 0x0D, 0x32}, {{0x07, 2, 1}, {0x0D, 4, 1}}},
+        {{0x41, 0x08, 0x81, 0x0C, 0x1A, 0xF8, 0x0D, 0x32},
+         {{0x08, 2, 1}, {0x0C, 4, 2}, {0x0D, 7, 1}}},
+        {{0x41, 0x09, 0x7E, 0x0D, 0x32, 0x0C, 0x1A, 0xF8},
+         {{0x09, 2, 1}, {0x0D, 4, 1}, {0x0C, 6, 2}}},
+        {{0x41, 0x06, 0x82, 0x07, 0x7F, 0x08, 0x81, 0x09, 0x7E, 0x0C, 0x1A,
+          0xF8, 0x0D, 0x32},
+         {{0x06, 2, 1},
+          {0x07, 4, 1},
+          {0x08, 6, 1},
+          {0x09, 8, 1},
+          {0x0C, 10, 2},
+          {0x0D, 13, 1}}},
+        {{0x41, 0x06, 0x82, 0x7D, 0x0C, 0x1A, 0xF8},
+         {{0x06, 2, 2}, {0x0C, 5, 2}}},
+        {{0x41, 0x09, 0x7E, 0x84, 0x0D, 0x32}, {{0x09, 2, 2}, {0x0D, 5, 1}}},
+        {{0x41, 0x06, 0x82, 0x55, 0x80, 0x0C, 0x1A, 0xF8},
+         {{0x06, 2, 1}, {0x55, 4, 1}, {0x0C, 6, 2}}},
+        {{0x41, 0x06, 0x82, 0x7D, 0x55, 0x80, 0x81, 0x0D, 0x32},
+         {{0x06, 2, 2}, {0x55, 5, 2}, {0x0D, 8, 1}}},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(::testing::PrintToString(c.reply));
+        uint8_t learned[256] = {};
+        EXPECT_TRUE(split(c.reply, learned) == c.want);
+    }
+
+    const std::vector<uint8_t> two_ways = {0x41, 0x06, 0x82, 0x0C, 0x0D, 0x32};
+    const Recs one_byte = {{0x06, 2, 1}, {0x0C, 4, 2}};
+    uint8_t learned[256] = {};
+    EXPECT_TRUE(split(two_ways, learned) == one_byte)
+        << "06 and 844 rpm, or 06 with bank 3 and 0D: one byte first";
+    EXPECT_TRUE(split({0x41, 0x06, 0x82, 0x7D}, learned).empty());
+    ASSERT_EQ(learned[0x06], 2u);
+    EXPECT_TRUE(split(two_ways, learned) == (Recs{{0x06, 2, 2}, {0x0D, 5, 1}}))
+        << "a car seen answering both bytes keeps both in its pack";
+    EXPECT_TRUE(split({0x41, 0x06, 0x82}, learned).empty());
+    ASSERT_EQ(learned[0x06], 1u);
+    EXPECT_TRUE(split(two_ways, learned) == one_byte);
+    EXPECT_TRUE(split({0x41, 0x06, 0x82, 0x7D}, learned).empty())
+        << "four bytes are the trim's own, never a pack of one record";
+    EXPECT_EQ(learned[0x06], 2u);
+
+    const std::vector<uint8_t> as_7c = {0x41, 0x06, 0x82, 0x07, 0x7C, 0x08, 0x81,
+                                        0x09, 0x7E, 0x0C, 0x1A, 0xF8, 0x0D,
+                                        0x32};
+    EXPECT_TRUE(split(as_7c, learned) == (Recs{{0x06, 2, 2}, {0x7C, 5, 9}}))
+        << "07's trim 7C read as PID 7C's nine bytes: 06's two bytes first";
+    for (const uint8_t seen : {0, 1}) {
+        learned[0x06] = seen;
+        EXPECT_EQ(split(as_7c, learned).size(), 6u) << int{seen};
+    }
+}
+
 TEST(Obd2ReplyTest, OnlyAFieldTheSupportByteOrAnFfTrimMarksIsUnused)
 {
     uint8_t r[12] = {0x41, 0x67, 0x7F, 1, 2, 3, 4, 5, 6, 7, 8, 9};
-    EXPECT_TRUE(ecuio_obd2_field_unused(r, sizeof r, 10, 1)) << "bit 7";
+    EXPECT_TRUE(ecuio_obd2_field_unused(r, sizeof r, 10, 0, 8)) << "bit 7";
     r[2] = 0x80;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 10, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 10, 0, 8));
     r[2] = 0;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 11, 1))
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 11, 0, 8))
         << "past the support byte's eight bits";
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 2, 1)) << "byte A";
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, 11, 11, 1)) << "past the reply";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 2, 0, 8)) << "byte A";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, 11, 11, 0, 8)) << "past the reply";
     r[1] = 0x69;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 0, 8));
     r[1] = 0x65;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 0, 8));
     const uint8_t trim[] = {0x41, 0x14, 0xFF, 0xFF, 0xFF};
-    EXPECT_TRUE(ecuio_obd2_field_unused(trim, sizeof trim, 3, 1));
-    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 2, 1))
+    EXPECT_TRUE(ecuio_obd2_field_unused(trim, sizeof trim, 3, 0, 8));
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 2, 0, 8))
         << "the voltage";
-    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 4, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 4, 0, 8));
     const uint8_t other[] = {0x13, 0x14, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(other, sizeof other, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(other, sizeof other, 3, 0, 8));
     const uint8_t s13[] = {0x41, 0x13, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(s13, sizeof s13, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(s13, sizeof s13, 3, 0, 8));
     const uint8_t s1c[] = {0x41, 0x1C, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(s1c, sizeof s1c, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(s1c, sizeof s1c, 3, 0, 8));
+}
+
+TEST(Obd2ReplyTest, OnlyAFieldOfThePidsOwnWidthAtASensorsStartIsJudged)
+{
+    struct Field {
+        uint16_t at;
+        uint8_t bit_offset;
+        uint16_t bits;
+    };
+    const auto unused = [](const uint8_t* r, uint16_t len, const Field& f) {
+        return ecuio_obd2_field_unused(r, len, f.at, f.bit_offset, f.bits);
+    };
+    uint8_t maf[] = {0x41, 0x66, 0x00, 0x00, 0x10, 0x00, 0x20};
+    for (const uint8_t support : {0x00, 0x01, 0x02, 0x03}) {
+        SCOPED_TRACE(int{support});
+        maf[2] = support;
+        EXPECT_EQ(unused(maf, sizeof maf, {3, 0, 16}), (support & 1u) == 0);
+        EXPECT_EQ(unused(maf, sizeof maf, {5, 0, 16}), (support & 2u) == 0);
+        for (const uint16_t at : {3, 4, 5, 6}) {
+            EXPECT_FALSE(unused(maf, sizeof maf, {at, 0, 8})) << at;
+        }
+        EXPECT_FALSE(unused(maf, sizeof maf, {4, 0, 16}))
+            << "two bytes that are no sensor's";
+        EXPECT_FALSE(unused(maf, sizeof maf, {3, 0, 32})) << "both sensors";
+    }
+    for (const uint8_t pid : {0x67, 0x68}) {
+        SCOPED_TRACE(int{pid});
+        const uint8_t temp[] = {0x41, pid, 0x00, 0x5A, 0x64};
+        EXPECT_TRUE(unused(temp, sizeof temp, {3, 0, 8}));
+        EXPECT_TRUE(unused(temp, sizeof temp, {4, 0, 8}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 16}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 4}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 4, 4}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 1, 8}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 0})) << "a text def";
+    }
+    const uint8_t trim[] = {0x41, 0x14, 0x80, 0xFF, 0xFF};
+    EXPECT_TRUE(unused(trim, sizeof trim, {3, 0, 8}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 4}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 16}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 4, 4}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 1}));
 }
 
 TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)
@@ -437,6 +576,22 @@ TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)
         {"O2 B4S2 Present (4 banks)", "No"},
         {"Power Take-Off", "Inactive"},
         {"Fuel Type", "Gasoline"},
+        {"Emission Requirements", "HD Vehicles (EURO V) B2"},
+        {"Aux PTO Status", "Not active"},
+        {"Aux Auto Trans Status", "In gear"},
+        {"Aux Glow Plug Lamp", "On"},
+        {"NOx Inside Control Area", "Yes"},
+        {"NOx Outside Control Area", "No"},
+        {"NOx Inside NTE Carve-Out Area", "No"},
+        {"NOx NTE Deficiency Active", "No"},
+        {"PM Inside Control Area", "No"},
+        {"PM Outside Control Area", "Yes"},
+        {"PM Inside NTE Carve-Out Area", "No"},
+        {"PM NTE Deficiency Active", "No"},
+        {"ABS Disable Switch", "Yes"},
+        {"PCD Warning Lamp", "On"},
+        {"NCD Warning Lamp", "Off"},
+        {"NCD and PCD Warning Lamp", "Blinking"},
     };
     const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
     ASSERT_EQ(ecuio_validate_signal_set(set, nullptr), 0);

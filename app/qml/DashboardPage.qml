@@ -16,7 +16,12 @@ Page {
     readonly property real gap: compact ? 10 : 16
     readonly property bool joined: true
     readonly property real cellGap: joined ? 0 : gap
-    readonly property real topGap: drive.driving ? 0 : phoneForm ? 12 : margin
+    readonly property real topGap: drive.driving ? 0 : phoneForm ? 12 + (sideTools ? drive.driveInsetTop : 0) : margin
+    readonly property bool sideTools: phoneForm && Theme.phoneLandscape && !drive.driving && !editing
+    readonly property real sideToolsWidth: 136
+    readonly property Item headerSlot: sideHeaderSlot
+    readonly property Item toolSlot: sideToolSlot
+    readonly property Item sideBarItem: sideBar
     readonly property bool stripShown: !phoneForm && (pages.length > 1 || editing)
     readonly property bool stripMeetsPanel: !phoneForm && stripShown && panel === "" && !drive.driving
     readonly property real gridTop: stripMeetsPanel ? 0 : topGap
@@ -586,11 +591,63 @@ Page {
     }
 
     Rectangle {
+        id: sideBar
+        objectName: "dashSideTools"
+        visible: root.sideTools
+        z: 2
+        anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+        width: visible ? root.sideToolsWidth : 0
+        color: Theme.surface
+        Rectangle {
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: root.hairlineWidth
+            color: Theme.hairline
+        }
+        Flickable {
+            id: sideFlick
+            objectName: "dashSideToolsScroll"
+            anchors.fill: parent
+            anchors.leftMargin: 4
+            anchors.rightMargin: 4
+            clip: true
+            contentWidth: width
+            contentHeight: sideColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: sideFlick.contentHeight > sideFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
+            Column {
+                id: sideColumn
+                width: sideFlick.width
+                spacing: 4
+                Item {
+                    id: sideHeaderSlot
+                    objectName: "dashSideHeaderSlot"
+                    width: parent.width
+                    height: children.length > 0 ? (children[0] as Item).height : 0
+                }
+                Rectangle {
+                    width: parent.width
+                    height: root.hairlineWidth
+                    color: Theme.hairline
+                    visible: sideHeaderSlot.height > 0
+                }
+                Item {
+                    id: sideToolSlot
+                    objectName: "dashSideToolSlot"
+                    width: parent.width
+                    height: children.length > 0 ? (children[0] as Item).implicitHeight : 0
+                }
+            }
+        }
+    }
+
+    Rectangle {
         id: undoOverlay
         z: 2
-        x: (root.width - width) / 2
+        x: swipe.x + (swipe.width - width) / 2
         anchors.bottom: swipe.bottom
-        width: Math.max(0, root.width - 2 * root.margin)
+        width: Math.max(0, swipe.width - 2 * root.margin)
         height: Theme.touchTarget + 8
         visible: history.undoLine !== "" && !drive.driving
         color: Theme.surface
@@ -636,10 +693,10 @@ Page {
         id: reconnectOffer
         objectName: "dashReconnectOffer"
         z: 2
-        x: (root.width - width) / 2
+        x: swipe.x + (swipe.width - width) / 2
         anchors.bottom: swipe.bottom
         anchors.bottomMargin: undoOverlay.visible ? undoOverlay.height + 8 : 0
-        width: Math.max(0, root.width - 2 * root.margin)
+        width: Math.max(0, swipe.width - 2 * root.margin)
         height: offerRow.implicitHeight + 16
         visible: root.reconnectOffer && Bridge.connected && !drive.driving && !root.editing
         color: Theme.surface

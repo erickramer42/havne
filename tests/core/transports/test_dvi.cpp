@@ -191,6 +191,13 @@ protected:
 
 }
 
+TEST_F(DviSessionTest, AGivenSerialRateOpensThePort)
+{
+    Session s{uri("?serial=4000000")};
+    std::lock_guard<std::mutex> g(fake_dvi::state().lock);
+    EXPECT_EQ(fake_dvi::state().last_serial, 4000000u);
+}
+
 TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
 {
     Session s{uri()};

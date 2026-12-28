@@ -387,12 +387,12 @@ ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
                       "confirm that, else the bench package is left; nothing "
                       "was sent");
     }
-    if (pin_count(pins) == 0) {
+    if (pin_count(pins) == 0 && !o.same_car) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the journal holds none of the ids the plan says the "
-                      "bootloader answers, so it can't be matched to this "
-                      "module: a journal the car's VIN can't place is "
-                      "recovered only on a match");
+                      "bootloader answers: compare its car, part and hardware "
+                      "numbers with the module's label and confirm this is "
+                      "its car; nothing was sent");
     }
     return by == recovery_by::other && o.candidate != UINT32_MAX
                ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -512,8 +512,7 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
                                                          folder, j.head));
     const bool unread_vins =
         !placed && !o.same_car && car_vin_of(s).state == vin_state::in;
-    o.unplaced = o.unplaced ||
-                 (p.writes.overwrite_safe && reflash == nullptr && unread_vins);
+    o.unplaced = o.unplaced || (reflash == nullptr && unread_vins);
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
     o.bind_answered = reflash != nullptr && unread_vins;
     o.before_operation = plan_of(s, j.head);

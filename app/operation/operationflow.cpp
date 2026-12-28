@@ -191,6 +191,18 @@ QVariantMap candidateRow(const ecuio_recovery_candidate_t& k, uint32_t channel,
         {QStringLiteral("journal"),
          QString::fromUtf8(k.journal, static_cast<int>(strnlen(
                                           k.journal, sizeof k.journal)))},
+        {QStringLiteral("part"),
+         QString::fromUtf8(k.part,
+                           static_cast<int>(strnlen(k.part, sizeof k.part)))},
+        {QStringLiteral("hardware"),
+         QString::fromUtf8(k.hardware, static_cast<int>(strnlen(
+                                           k.hardware, sizeof k.hardware)))},
+        {QStringLiteral("ecuName"),
+         QString::fromUtf8(k.ecu_name, static_cast<int>(strnlen(
+                                           k.ecu_name, sizeof k.ecu_name)))},
+        {QStringLiteral("file"),
+         QString::fromUtf8(k.file,
+                           static_cast<int>(strnlen(k.file, sizeof k.file)))},
         {QStringLiteral("fingerprint"),
          hexOf(k.fingerprint, sizeof k.fingerprint)},
         {QStringLiteral("image"),

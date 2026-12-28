@@ -41,7 +41,7 @@ SwipeView {
 
     objectName: "dashPages"
     anchors.left: parent.left
-    anchors.right: parent.right
+    anchors.right: swipe.host.sideTools ? swipe.host.sideBarItem.left : parent.right
     anchors.top: swipe.host.drivePart.driving ? swipe.host.driveStatusItem.bottom : swipe.host.topBarItem.bottom
     anchors.bottom: swipe.host.indicatorItem.visible ? swipe.host.indicatorItem.top : parent.bottom
     anchors.bottomMargin: swipe.host.drivePart.driving ? swipe.host.drivePart.driveInsetBottom : 0
@@ -124,10 +124,13 @@ SwipeView {
             readonly property real squarePitch: (columnWidth + swipe.host.cellGap) / 4
             readonly property real pagePitch: Math.max(1, Math.min(squarePitch,
                 (Math.max(160, height - swipe.host.gridTop - swipe.host.panelMargin) + swipe.host.cellGap) / tallest))
-            readonly property bool fills: swipe.host.drivePart.driving && swipe.host.phoneForm && rows > 0
+            readonly property bool fills: swipe.host.phoneForm && rows > 0
+                && (swipe.host.drivePart.driving
+                    || (swipe.host.sideTools && swipe.host.panel === "" && !swipe.host.connectShown))
             readonly property real pitch: fills
                 ? Math.max(0.6 * squarePitch, Math.min(2 * squarePitch,
-                      (height - topMargin - swipe.host.gridTop + swipe.host.cellGap) / rows))
+                      (height - topMargin - swipe.host.gridTop - swipe.host.panelMargin
+                       + swipe.host.cellGap) / rows))
                 : pagePitch
             readonly property int rows: boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0)
             onColumnsChanged: swipe.host.cancelHold()

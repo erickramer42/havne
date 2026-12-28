@@ -126,6 +126,10 @@ struct ecuio_recovery_slot {
     int64_t utc = 0;
     std::string vin;
     std::string fingerprint;
+    std::string part;
+    std::string hardware;
+    std::string ecu_name;
+    std::string file;
     uint32_t pins = 0;
     ecuio_operation::journal_began past_floor;
     ecuio_operation::journal_began claimed;

@@ -138,11 +138,12 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 
 ## [gates](gates.md)
 
-What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer, the docs map and the fast lane.
+What CI requires of a pull request: the mutation gate, coverage, ThreadSanitizer, the docs map, the fast lane and the model check of the flash journal and its recovery.
 
 - A changed-line mutation gate on safety pull requests (0073)
 - A change updates its docs or CI refuses it (0075)
 - A fast required lane and sharded long jobs (0076)
+- A model-checked spec of the flash journal and its recovery (0068)
 
 ## [requests](requests.md)
 
@@ -214,10 +215,9 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 ## [flash](flash.md)
 
-The flash sequence, its journal and recovery, and the model that checks them.
+The flash sequence, its journal and recovery.
 
 - The flash sequence, the journal and recovery (0066, the flash part)
-- A model-checked spec of the flash journal and its recovery (0068)
 - A format 4 flash declares its check, and may name a dump plan to read back (0085)
 - The module's memory map, an allow-list core holds every write to (0072)
 - Recovering a module another tool left part-written (0081)
