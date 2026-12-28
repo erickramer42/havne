@@ -47,6 +47,8 @@ constexpr uint32_t kSpeedMin = 100;
 constexpr uint32_t kSpeedMax = 100000;
 constexpr uint32_t kSpeedDefault = 1000;
 
+constexpr size_t kHeaderLineBytes = 1024 + 64;
+
 constexpr uint64_t kSpanMax = uint64_t{10} * 366 * 24 * 3600 * 1000000;
 
 uint64_t sat_add(uint64_t a, uint64_t b)
@@ -91,7 +93,7 @@ std::string source_frame_flags(const std::string& frames_csv)
     if (f == nullptr) {
         return older;
     }
-    std::vector<char> buf(256);
+    std::vector<char> buf(kHeaderLineBytes);
     bool too_long = false;
     std::string found = older;
     static const char kFirst[] = "ecuio session recording, format ";
