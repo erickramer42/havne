@@ -1,6 +1,6 @@
 # Flash decisions
 
-How a flash runs, what its journal holds and how an interrupted flash is recovered; the model that checks that recovery is in [flash-model.md](flash-model.md). What a plugin may send, the gates and the closing are in [writes.md](writes.md).
+How a flash runs, what its journal holds and how an interrupted flash is recovered; the model that checks that recovery is [ADR-0068 in gates.md](gates.md#adr-0068-a-model-checked-spec-of-the-flash-journal-and-its-recovery). What a plugin may send, the gates and the closing are in [writes.md](writes.md).
 
 ## ADR-0066, the flash part: the flash sequence, the journal and recovery
 
@@ -177,15 +177,15 @@ still stops it; a dump or a copy's restore refuses the flag. Without it an overw
 an answered pinned id, and a flash over it (any plan) only where the module answers its own ids and the plan lists
 them; the words name the confirm. `ECUIO_RECOVERY_SAME_CAR` marks such a journal from where it was found alone (VIN
 read, the unread VIN's journal shown, not run past its floor this session), steady after a failed flash, so each front
-end asks: the app's **Is this the car the flash began on?** on Recover (any plan, by the note below) and on Flash
-(nothing preselected), havne-cli's
+end asks: the app's **Is this the car the flash began on?** on Recover and Flash (nothing preselected), havne-cli's
 `--same-car` (a confirm line, in each command it prints, on `flash` where recover is refused), Python's `same_car=True`.
-A journal naming no sector goes by a flash of the plan's image. New: `ECUIO_OPERATION_SAME_CAR` 0x200,
-`ECUIO_RECOVERY_SAME_CAR` 0x40.
+A journal naming no sector goes by a flash of the plan's image. Owner's calls: a candidate pinning no id, a recovery
+of a plan not overwrite-safe unconfirmed. New: `ECUIO_OPERATION_SAME_CAR` 0x200, `ECUIO_RECOVERY_SAME_CAR` 0x40.
 
 **Note (2026-12-27), a candidate recovers on the person's word, one confirm rule for every plan (owner's decisions):**
 amends the 2026-12-23 note's "recovered only where the bootloader answers a pinned id, as a candidate is" and, for
-journaled runs, ADR-0081's typed label id. A picked candidate (no VIN answered) that pins no id, or whose bootloader
+journaled runs, ADR-0081's typed label id, and settles the note above's two owner's calls (a candidate pinning no id,
+a recovery of a plan not overwrite-safe unconfirmed), so its Recover question is asked on every plan. A picked candidate (no VIN answered) that pins no id, or whose bootloader
 answers none of its pins, now goes on with `ECUIO_OPERATION_RECOVER_CANDIDATE | ECUIO_OPERATION_SAME_CAR`: the person
 compares the journal's car, start time, part and hardware numbers, ECU name and file with the module's label (appended
 to `ecuio_recovery_candidate_t`: `part`, `hardware`, `ecu_name`, `file`; a caller whose `struct_size` ends at
