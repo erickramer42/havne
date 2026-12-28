@@ -449,8 +449,17 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
                         ++k;
                     }
                     if (k == names.size()) {
-                        refuse(m, what + "'s max_age names " + q(m.key) +
-                                      ", which its expr doesn't read");
+                        uint16_t id = 0;
+                        expr_kind kind = expr_kind::number;
+                        if (scope.find(m.key, &id, &kind)) {
+                            for (k = 0; k < p.input_count && p.input_ids[k] != id;
+                                 ++k) {
+                            }
+                        }
+                        if (k >= p.input_count) {
+                            refuse(m, what + "'s max_age names " + q(m.key) +
+                                          ", which its expr doesn't read");
+                        }
                     }
                     const auto aged = at_key.find(m.key);
                     if (aged != at_key.end() &&
@@ -462,7 +471,11 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
                         refuse(m.value, what + "'s max_age for " + q(m.key) +
                                             " takes 0.1 to 60 seconds");
                     }
-                    p.max_age_us[k] = static_cast<uint32_t>(std::llround(seconds * 1e6));
+                    const auto bound =
+                        static_cast<uint32_t>(std::llround(seconds * 1e6));
+                    if (p.max_age_us[k] == 0 || bound < p.max_age_us[k]) {
+                        p.max_age_us[k] = bound;
+                    }
                 }
             }
             if (f.computed.size() >= ECUIO_SET_MAX_TABLE) {

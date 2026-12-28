@@ -135,7 +135,7 @@ extending nothing can have no signal that reads a reply. `name`,
 | Key | Default | What it means |
 |---|---|---|
 | `byte` | required | First byte; 0 is the first data byte (J1979's A) |
-| `bits` | required for numbers | Width, 1 to 32 |
+| `bits` | 8 | Width, 1 to 32 (numbers and enums) |
 | `bit` | 0 | First bit within `byte`, 0 to 7, little-endian only |
 | `order` | `"be"` | `"be"` (whole bytes, `bits` a multiple of 8, `bit` 0) or `"le"` (needed for a field narrower than a byte) |
 | `signed` | `false` | Two's complement, sign-extended from `bits` |
@@ -162,8 +162,13 @@ Worked out in core from other signals; no `read` or `field`:
 
 - **`expr`:** `+ - * /` with the usual precedence, parentheses, decimal
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
-  At most 4 inputs and 16 operations (unary minus counts); at least one
-  input; no functions or conditionals. An input is a number, an
+  At most 4 inputs and 16 constants; at least one input. Format 1 allows
+  16 operations (unary minus counts) and no calls or comparisons; format
+  2 and 3 allow 33 steps and add `min`, `max`, `abs`, `clamp`, `sqrt`,
+  `round`, `floor`, `ceil`, comparisons (`< <= > >= == !=`, one per
+  expression part, not chained) and the conditions `if(cond, a, b)`,
+  `all`, `any` and `not`; the result must be a number, so a comparison
+  goes inside `if(...)`. An input is a number, an
   enumeration, or in formats 2 and 3 a computed signal (chains at most 8
   deep, no circle). Division by zero or a non-finite result gives no
   value.

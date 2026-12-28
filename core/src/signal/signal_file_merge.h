@@ -139,6 +139,7 @@ struct note {
     uint32_t count = 0;
     std::string key;  /* the key replaced or taken, or a module's id as
                          its part has it */
+    std::vector<std::string> reached;
     std::string text; /* why a module, a part or a signal is left out, or
                          a renamed module's id in the set */
 };
