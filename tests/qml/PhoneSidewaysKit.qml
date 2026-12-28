@@ -121,6 +121,18 @@ PhoneKit {
         }
     }
 
+    function test_aTallPageOnItsSideScrollsAtTheSmallestPitch() {
+        const { main, dash } = dashOnItsSide(832, 384)
+        const cell = () => ({ kind: "digital", w: 6, h: 12, label: "A", refs: ["id:1001"], unit: "RPM",
+                              options: { from: 0, to: 8000 } })
+        dash.doc = { format: 2, pages: [{ name: "P", cells: Array.from({ length: 12 }, cell) }] }
+        verify(waitForPolish(main), "laid out")
+        const page = find(dash, "dashPage_0")
+        verify(page.fills, "the grid fits what it can")
+        fuzzyCompare(page.pitch, 0.6 * page.squarePitch, 1e-6, "no smaller than the smallest pitch")
+        verify(page.contentHeight > page.height, "the rest scrolls: " + page.contentHeight + " in " + page.height)
+    }
+
     function test_uprightTheDashboardKeepsItsRows() {
         const { main, dash } = dashOnItsSide(384, 832)
         verify(!Theme.phoneLandscape && !dash.sideTools, "upright")
@@ -153,9 +165,15 @@ PhoneKit {
             verify(onGlass(b, main).x >= chart.x + chart.width - 0.5, n + " right of the chart")
         }
         compare(pastTheEdge(main.contentItem, main.contentItem, []).length, 0, "nothing past the edge")
+        compare(page.paneLimit, ChartLayout.paneMax, "the chart's panes are not capped")
+        tryVerify(() => page.chart.drawn !== null && page.chart.drawn.panes.length > 0, 5000, "panes drawn")
+        const panes = page.chart.drawn.panes.length
 
         find(page, "maximizeChart").clicked()
         verify(waitForPolish(main), "the list laid out")
+        compare(page.paneLimit, ChartLayout.paneMax, "List keeps the pane limit")
+        tryVerify(() => page.chart.drawn && page.chart.drawn.panes.length === panes, 2000,
+                  "List keeps the " + panes + " panes")
         const list = find(page, "signalList")
         verify(list.visible, "the list shows")
         const pane = onGlass(list, main)
