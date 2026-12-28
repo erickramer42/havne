@@ -97,6 +97,30 @@ PhoneKit {
         verify(!header.stacked, "other pages keep the header on top")
     }
 
+    function test_theLogNoticeOnItsSideStaysLeftOfTheColumn_data() { return sizes() }
+    function test_theLogNoticeOnItsSideStaysLeftOfTheColumn(data) {
+        const { main, dash } = dashOnItsSide(data.w, data.h)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnect ends")
+        Bridge.clearLogNotice()
+        try {
+            compare(Bridge.startLog(), false, "no log without a link")
+            const notice = find(dash, "dashLogNotice")
+            tryVerify(() => notice.visible && notice.width > 0, 2000, "the notice shows")
+            verify(waitForPolish(main), "laid out")
+            verify(dash.sideTools, "still on its side")
+            const column = onGlass(find(dash, "dashSideTools"), main)
+            const page = onGlass(dash, main)
+            const box = Qt.rect(page.x, page.y, column.x - page.x, page.height)
+            within(notice, box, main, "the notice")
+            const dismiss = find(dash, "dashLogNoticeDismiss")
+            verify(dismiss.visible, "Dismiss shows")
+            within(dismiss, box, main, "Dismiss")
+        } finally {
+            Bridge.clearLogNotice()
+        }
+    }
+
     function test_uprightTheDashboardKeepsItsRows() {
         const { main, dash } = dashOnItsSide(384, 832)
         verify(!Theme.phoneLandscape && !dash.sideTools, "upright")

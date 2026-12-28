@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property Loader stripLoader: stripHost
     visible: !topBar.host.drivePart.driving
     z: 1
-    x: (topBar.host.width - width) / 2
+    x: topBar.host.margin
     y: topBar.host.topGap
     width: Math.max(0, topBar.host.width - 2 * topBar.host.margin
                        - (topBar.host.sideTools ? topBar.host.sideToolsWidth : 0))
