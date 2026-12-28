@@ -6,7 +6,7 @@ import pytest
 import havne
 from havne import _conversation, _ecuio
 from havne._core import lib
-from havne import session as session_module
+from havne import _recorder as recorder_module
 
 BAD_URI = b"nonsense://nowhere"
 
@@ -75,8 +75,8 @@ class FolderLib:
 
 def test_a_folder_that_grows_between_the_two_calls_is_read_again(monkeypatch):
     fake = FolderLib([5, 12])
-    monkeypatch.setattr(session_module, "lib", fake)
-    r = object.__new__(session_module.Recorder)
+    monkeypatch.setattr(recorder_module, "lib", fake)
+    r = object.__new__(recorder_module.Recorder)
     r._r, r._lock = None, threading.RLock()
     assert r.folder == "f" * 12
     assert fake.rooms == [0, 6, 13]

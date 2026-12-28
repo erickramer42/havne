@@ -281,6 +281,7 @@ struct Bench {
     uint32_t mate_channel = kSameChannel;
     uint32_t hook_channel = kSameChannel;
     bool one_byte_seed = false;
+    int64_t pass_cap_us = ECUIO_CONVERSATION_PASS_US;
 
     void start(ecuio_session_t* session, uint32_t on = 0, bool pair = false)
     {
@@ -364,7 +365,7 @@ struct Bench {
             }
         }
         now += ECUIO_ENGINE_GAP_US;
-        ecuio_step_conversations(s, e.get(), now);
+        ecuio_step_conversations(s, e.get(), now, pass_cap_us);
     }
 
     void passes(int n)
