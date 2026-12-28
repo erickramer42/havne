@@ -426,7 +426,7 @@ bool recording_export::judge(std::vector<message_end>& ends)
                     left_out(s, kVinShaped, true);
                 }
             }
-        } else if (scrub::segment_reply_id(e.id, e.extended)) {
+        } else {
             for (const seg& s : e.frames) {
                 left_out(s, kUnattributable, true);
             }

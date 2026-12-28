@@ -210,7 +210,7 @@ TEST(ImportTest, ErrorRemoteFdAndOwnFramesKeepTheirFlags)
     EXPECT_EQ(read_file(f.path / "rec" / "frames.csv"),
               "host_us,timestamp_us,id,flags,data\n"
               "0,0,0x4,0x10,00 00 08 00 00 00 00 00\n"
-              "100,100,0x123,0x2,\n"
+              "100,100,0x123,0x2,00 00 00 00\n"
               "200,200,0x456,0x20C,AA BB\n"
               "300,300,0x7E0,0x20,02 01\n"
               "400,400,0x18DAF110,0x1,04 41\n");

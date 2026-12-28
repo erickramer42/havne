@@ -1213,9 +1213,7 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
                                                    frames, every segment of
                                                    a segmented one: Service
                                                    09, 62 F180-F1FF */
-#define ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE 1u /* segments on a diagnostic
-                                                   reply ID whose message
-                                                   can't be reassembled */
+#define ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE 1u
 #define ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES    2u /* text signals' values */
 #define ECUIO_EXPORT_LEFT_OUT_ACTIVITY       3u /* activity lines of a kind
                                                    the export doesn't know */
@@ -1233,6 +1231,8 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
                                                    failed check's class */
 #define ECUIO_EXPORT_LEFT_OUT_ACCESS         6u
 #define ECUIO_EXPORT_LEFT_OUT_COUNT          7u
+
+#define ECUIO_EXPORT_REPORT_ACCESS_UNCUT 0x1u
 
 /* ecuio_export_options_t.layout, the CSV's (ADR-0056) */
 #define ECUIO_CSV_WIDE 0u /* a column a signal, a row a sweep or a grid */
@@ -1294,7 +1294,7 @@ typedef struct ecuio_export_report {
                               out */
     uint32_t failed_class; /* the check's: a class plus one, 0 when it
                               passed or didn't run */
-    uint32_t flags;        /* zero */
+    uint32_t flags;
     uint64_t values;       /* CSV, folder: the values written; 0 for pcapng */
     uint64_t signal_count; /* CSV, folder: the signals they're of */
     uint32_t files;          /* folder: the files written */
@@ -1483,6 +1483,7 @@ ecuio_status_t ecuio_export_estimate_with(const ecuio_export_options_t* options,
 typedef int (*ecuio_scrub_frame_callback_t)(void* user_data, size_t index,
                                             ecuio_frame_t* out);
 
+/* trap: unlike ecuio_export's, uncut access frames are left out */
 /*
  * Frames in memory scrubbed as ecuio_export scrubs a recording's (ADR-0054
  * and its appendix "frames in memory"): get is called for each

@@ -80,7 +80,7 @@ bool ecuio_recording::read_markers(const std::string& folder)
             return false;
         }
         markers.push_back(marker_entry{host_us, label});
-        info.duration_us = (std::max)(info.duration_us, host_us);
+        rows::stretch(info.duration_us, host_us);
     }
     /* Marks from two threads may be stamped out of the order they were
      * queued in */

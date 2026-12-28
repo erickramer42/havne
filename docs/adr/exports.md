@@ -17,9 +17,17 @@ file should not need to know what to look for.
   every segment and counted. Text signals keep name and unit; values are left out (enum labels stay). The URI
   keeps scheme, profile and plain query pairs core reads; host, port, address and paths become `<address>` or
   `<path>`. The vehicle label becomes `<vehicle>`. Activity lines of unknown kinds are left out.
-  A segment on a diagnostic reply ID that cannot be reassembled is left out as unattributable (any `18DA` ID
-  either direction; frames over 8 bytes on a reply ID no adapter reassembled; identification replies on other
-  IDs read in normal and extended ISO-TP layouts, with their Consecutive Frames up to `ECUIO_FRAME_DATA_MAX`).
+  A segment on an ISO 15765-4 ID that cannot be reassembled is left out as unattributable, a request's as a
+  reply's (`7DF`, `7E0`-`7EF`, any `18DA` ID either direction: a torn key, `36` block or VIN write is no
+  safer than a torn reply; note 2026-12-27); so are frames over 8 bytes on a reply ID no adapter reassembled.
+  Identification replies on other IDs are read in normal and extended ISO-TP layouts, with their Consecutive
+  Frames up to `ECUIO_FRAME_DATA_MAX`.
+- **Access frames: cut at capture, not at export** (decided 2026-12-26, as the commercial tools do). A
+  capture cuts a security access's seed and key and a module's memory as it records them (ADR-0066). An
+  imported log was never captured, so a scrubbed pcapng, ASC or folder export of one writes its `27`/`67`,
+  `23`/`63` and `36`/`76` frames as the log holds them, sets `ECUIO_EXPORT_REPORT_ACCESS_UNCUT` (0x1) in the
+  report's `flags`, and `havne-cli` and the app say so in plain words. Frames in memory are the exception
+  (Section 2).
 - **Then checked, before the rename.** Core collects the recording's identity values and searches the written
   bytes (text and hex, both cases, spaced or not; values under 6 bytes are skipped) and for any VIN-shaped
   token (17 of the VIN alphabet with a letter and a digit, not all hex, alone between non-alphanumerics, or a
@@ -37,18 +45,18 @@ file should not need to know what to look for.
 
   | Struct | Layout |
   |---|---|
-  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (the check's alone, so 0), VIN_MASKED 5 (tokens), ACCESS 6 (frames in memory alone: a seed, key or memory no capture cut); `failed_class` 80 (class plus one, 0 none), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
+  | `ecuio_export_report_t`, 120 bytes | `left_out[8]` by `ECUIO_EXPORT_LEFT_OUT_*`: IDENTIFICATION 0, UNATTRIBUTABLE 1, TEXT_VALUES 2, ACTIVITY 3, VIN_SHAPED 4 (a message holding a VIN inside a longer run), VIN_MASKED 5 (tokens), ACCESS 6 (frames in memory alone: a seed, key or memory no capture cut); `failed_class` 80 (class plus one, 0 none), `flags` 84 (`ECUIO_EXPORT_REPORT_ACCESS_UNCUT` 0x1), `values` 88, `files` 104, `files_left_out` 108, `rows` 112 |
   | `ecuio_import_report_t`, 80 bytes | `values` 48, `rows_no_time` 64 |
   | `ecuio_export_options_t`, 56 + 2 pointers | `layout` 24 + 2 pointers, `columns_utf8` 40 + 2 pointers |
   | `ecuio_csv_guess_t`, 48 bytes | `map_offset` 16, `reserved` 24 |
 
-- **Section 2.** `ecuio_export(options, report)` (`FOLDER`, `CSV`, `PCAPNG`) and `ecuio_import(options,
+- **Section 2.** `ecuio_export(options, report)` (`FOLDER`, `CSV`, `PCAPNG`, `ASC`) and `ecuio_import(options,
   report)` (`CANDUMP`, `CSV`); `_with` variants take an `ecuio_cancel_t` (asked each pass, folder file and
   1024 rows; returns `ECUIO_ERR_CANCELED`, leaves nothing). An unknown format, flag or nonzero reserved word
   is `ECUIO_ERR_INVALID_ARGUMENT`. Writers are deterministic. Output goes to `<out>.partial-<pid>-<n>` made
   with an exclusive create, renamed without replacing where the file system allows, removed on any failure; an
   existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
-  rules, and (note 2026-12-25) leave out a seed, key or memory no capture cut (ADR-0066's `27`, `67`, `63`, `76`, `36`; `ECUIO_EXPORT_LEFT_OUT_ACCESS`); one core cut is kept. On a bound channel such a frame reaches frame callbacks and queues cut, as its recording keeps it.
+  rules for messages, and, unlike an export of a recording, (note 2026-12-25) leave out a seed, key or memory no capture cut (ADR-0066's `27`, `67`, `63`, `76`, `36`; `ECUIO_EXPORT_LEFT_OUT_ACCESS`); one core cut is kept. On a bound channel such a frame reaches frame callbacks and queues cut, as its recording keeps it.
   Constant change: `ECUIO_EXPORT_LEFT_OUT_ACCESS` 6 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 7. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
 - **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, 227; `if_tsresol` 6), FD flag kept, times the UTC
   start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and
@@ -58,7 +66,7 @@ file should not need to know what to look for.
   any unparsable line refuse the log (`line N: why`); a last line with no line end is dropped as torn. A frame
   up to 100 ms before its predecessor takes its time, further is refused. One recording is one bus
   (`interface_utf8` picks). The result is `frames.csv` as arrived (never `REASSEMBLED`) with no values of its
-  own. Two passes must agree ("the log changed while it was read").
+  own; a remote frame keeps its length as that many zero bytes, as a capture's row does. Two passes must agree ("the log changed while it was read").
 - **Section 5, CSV in.** A column map (`havne_column_map` 1; unknown keys refused by name; unit `s`, `ms`,
   `us`, `iso8601`, `time-of-day`; columns matched by header name, never index; a name or unit starting as a
   formula refused; map at most 1 MiB) over a strict RFC 4180 reader; a row with no time is left out and counted.

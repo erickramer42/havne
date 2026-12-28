@@ -264,10 +264,13 @@ TEST(ScrubFramesTest, ArgumentsACancelAndAFrameTooLongAreRefused)
     EXPECT_EQ(ecuio_scrub_frames(2, nullptr, &s, nullptr, 0, keep, &r),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(r.frames, 0u);
+    EXPECT_EQ(keep[0] + keep[1], 0) << "any failure leaves keep all zero";
     EXPECT_EQ(ecuio_scrub_frames(2, give, &s, nullptr, 0, nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
+    keep[0] = keep[1] = 7;
     EXPECT_EQ(ecuio_scrub_frames(2, give, &s, nullptr, 1, keep, nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(keep[0] + keep[1], 0);
     EXPECT_EQ(s.calls, 0u) << "refused before any frame is asked for";
     EXPECT_EQ(ecuio_scrub_frames(0, give, &s, nullptr, 0, nullptr, &r),
               ECUIO_OK);
@@ -340,9 +343,50 @@ TEST(ScrubFramesTest, AMalformedFrameInAMessageTearsAllOfIt)
         };
         Scrubbed r(s);
         ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-        EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 1}));
-        EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
+        EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 0}))
+            << "a torn segment on a request ID is left out too";
+        EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 4u);
     }
+}
+
+TEST(ScrubFramesTest, ATornMessageOnARequestIdIsLeftOut)
+{
+    const std::vector<Mem> frames = {
+        {1000, 0x7E0, 0, {0x10, 0x0A, 0x27, 0x02, 0x11, 0x22, 0x33, 0x44}},
+        {2000, 0x7DF, 0, {0x10, 0x09, 0x2E, 0xF1, 0x90, 0x41, 0x42, 0x43}},
+        {3000, 0x7E0, 0, {0x02, 0x01, 0x0C, 0, 0, 0, 0, 0}},
+    };
+    Source s;
+    s.frames = frames;
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1}));
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
+
+    Folder f;
+    recording(f, rows_of(frames));
+    Exported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
+    ASSERT_EQ(e.pcap.packets.size(), 1u);
+    EXPECT_EQ(e.report.flags, 0u) << "a capture's recording";
+}
+
+TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
+{
+    const std::string rows =
+        row(1000, 0x7E8, 0, {0x06, 0x67, 0x01, 0x11, 0x22, 0x33, 0x44}) +
+        row(2000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8});
+    Folder f;
+    recording(f, rows, "",
+              "import  candump log, interface can0\nprofile  raw\n");
+    Exported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(e.pcap.packets.size(), 2u) << "scrubbing is a capture's";
+    EXPECT_EQ(e.report.flags, ECUIO_EXPORT_REPORT_ACCESS_UNCUT);
+    Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
+    ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
+    EXPECT_EQ(raw.report.flags, 0u) << "raw says it isn't scrubbed already";
 }
 
 TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)

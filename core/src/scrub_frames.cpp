@@ -312,7 +312,7 @@ private:
                 } else if (vin_window(e.data.data(), e.data.size())) {
                     cls = kVinShaped;
                 }
-            } else if (scrub::segment_reply_id(e.id, e.extended)) {
+            } else {
                 cls = kUnattributable;
             }
             if (cls != ECUIO_EXPORT_LEFT_OUT_COUNT) {
@@ -389,11 +389,15 @@ ecuio_scrub_frames(size_t count, ecuio_scrub_frame_callback_t get,
     if (report != nullptr) {
         *report = ecuio_export_report_t{};
     }
-    if (get == nullptr || (keep == nullptr && count != 0)) {
+    if (keep == nullptr && count != 0) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if (flags != 0) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (get == nullptr || flags != 0) {
+        if (count != 0) {
+            std::memset(keep, 0, count);
+        }
+        return get == nullptr ? ECUIO_ERR_NULL_ARGUMENT
+                              : ECUIO_ERR_INVALID_ARGUMENT;
     }
     ecuio_detail_clear();
     ecuio_export_report_t r{};

@@ -217,7 +217,7 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     EXPECT_EQ(again.bytes, e.bytes);
 }
 
-TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
+TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAnyIso15765Id)
 {
     Folder f;
     recording(
@@ -230,11 +230,11 @@ TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
             row(5000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}));
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
-    EXPECT_EQ(e.report.frames, 2u);
-    ASSERT_EQ(e.pcap.packets.size(), 2u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7E0u);
-    EXPECT_EQ(e.pcap.packets[1].ts, kUtc + 5000);
+    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 4u)
+        << "the request ID's torn segment too";
+    EXPECT_EQ(e.report.frames, 1u);
+    ASSERT_EQ(e.pcap.packets.size(), 1u);
+    EXPECT_EQ(e.pcap.packets[0].ts, kUtc + 5000);
     EXPECT_EQ(e.bytes.find("SECRET"), std::string::npos);
 }
 
@@ -286,13 +286,13 @@ TEST(ExportTest, AValueInTheWrittenBytesFailsTheExport)
     Folder f;
     recording(
         f, row(1000, 0x7E8, kWhole, text_bytes({0x62, 0xF1, 0x8C}, "SN0042X")) +
-               row(2000, 0x7E0, 0, {0x21, 'S', 'N', '0', '0', '4', '2', 'X'}));
+               row(2000, 0x123, 0, {0x55, 'S', 'N', '0', '0', '4', '2', 'X'}));
     Exported e(f);
     EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
     EXPECT_EQ(e.detail,
-              "the check found an identification reply's value in the "
-              "export's file: nothing was written");
+              "the check found an identification reply's value in a message "
+              "the export would write: nothing was written");
     expect_no_file(f);
 }
 

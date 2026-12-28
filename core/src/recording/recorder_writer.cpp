@@ -519,7 +519,10 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
                    cut_text(fb.id, body + at, fb.length, kept));
     }
     at += fb.length;
-    frame_rows.fetch_add(1, std::memory_order_relaxed);
+    const bool counting = !failed();
+    if (counting) {
+        frame_rows.fetch_add(1, std::memory_order_relaxed);
+    }
 
     for (uint16_t v = 0; v < fb.values; ++v) {
         if (at + sizeof(value_head) > size) {
@@ -550,7 +553,9 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
             value_out += ',';
             value_out += d->unit;
             value_out += '\n';
-            value_rows.fetch_add(1, std::memory_order_relaxed);
+            if (counting) {
+                value_rows.fetch_add(1, std::memory_order_relaxed);
+            }
         }
         at += len;
     }
