@@ -12,11 +12,13 @@
 
 #include "recording/recording_rows.h"
 
+#include <chrono>
 #include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <unordered_set>
 #include <utility>
 
@@ -67,6 +69,48 @@ namespace {
  * duplicate check, so a large object costs n log n, not n squared */
 constexpr size_t kLinearKeys = 32;
 
+uint64_t process_seed() noexcept
+{
+    static const uint64_t seed = [] {
+        uint64_t v = static_cast<uint64_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+        int here = 0;
+        v ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&here)) << 17;
+        try {
+            std::random_device device;
+            v ^= (static_cast<uint64_t>(device()) << 32) | device();
+        } catch (...) {
+        }
+        return v;
+    }();
+    return seed;
+}
+
+uint64_t mix64(uint64_t x) noexcept
+{
+    x ^= x >> 33;
+    x *= 0xFF51AFD7ED558CCDull;
+    x ^= x >> 33;
+    x *= 0xC4CEB9FE1A85EC53ull;
+    x ^= x >> 33;
+    return x;
+}
+
+struct SeededHash {
+    uint64_t seed = process_seed();
+
+    size_t operator()(const std::string& s) const noexcept
+    {
+        uint64_t h = mix64(seed ^ s.size());
+        for (const unsigned char c : s) {
+            h = mix64(h ^ c);
+        }
+        return static_cast<size_t>(h);
+    }
+};
+
+using KeySet = std::unordered_set<std::string, SeededHash>;
+
 void append_utf8(std::string& out, uint32_t cp)
 {
     if (cp < 0x80) {
@@ -95,7 +139,8 @@ class Parser {
 public:
     Parser(const unsigned char* p, const unsigned char* end,
            const Limits& limits, Error* error)
-        : p_(p), end_(end), limits_(limits), error_(error)
+        : p_(p), end_(end), limits_(limits), error_(error),
+          meter_(limits.spent != nullptr ? limits.spent : &own_)
     {
     }
 
@@ -131,8 +176,25 @@ private:
     /* characters (non-continuation bytes) consumed on this line */
     uint32_t chars_ = 0;
     unsigned depth_ = 0;
+    size_t own_ = 0;
+    size_t* meter_;
 
     Pos here() const { return {line_, chars_ + 1}; }
+
+    bool charge(size_t n, Pos at)
+    {
+        if (*meter_ > limits_.max_memory || n > limits_.max_memory - *meter_) {
+            return fail(at, "the file builds more than " +
+                                (limits_.max_memory >= (size_t{1} << 20)
+                                     ? std::to_string(limits_.max_memory >> 20) +
+                                           " MiB"
+                                     : std::to_string(limits_.max_memory) +
+                                           " bytes") +
+                                " of values: it holds too many");
+        }
+        *meter_ += n;
+        return true;
+    }
 
     bool fail(Pos at, std::string words)
     {
@@ -217,6 +279,9 @@ private:
         const Pos at = here();
         out->line = at.line;
         out->column = at.column;
+        if (!charge(sizeof(Value), at)) {
+            return false;
+        }
         const unsigned char c = *p_;
         switch (c) {
         case '{':
@@ -225,7 +290,7 @@ private:
             return array(out, at);
         case '"':
             out->type = Type::string;
-            return string(&out->text);
+            return string(&out->text) && charge(out->text.size(), at);
         case 't':
             if (literal("true", 4)) {
                 out->type = Type::boolean;
@@ -333,7 +398,7 @@ private:
             --depth_;
             return true;
         }
-        std::unique_ptr<std::unordered_set<std::string>> keys;
+        std::unique_ptr<KeySet> keys;
         for (;;) {
             if (p_ == end_) {
                 return ends_inside("an object", at);
@@ -357,8 +422,8 @@ private:
             if (!string(&key)) {
                 return false;
             }
-            if (duplicate(*out, keys, key)) {
-                return fail(key_at, "duplicate key " + quoted(key));
+            if (!take_key(*out, keys, key, key_at)) {
+                return false;
             }
             skip_space();
             if (p_ == end_) {
@@ -400,10 +465,19 @@ private:
         }
     }
 
+    bool take_key(const Value& obj, std::unique_ptr<KeySet>& keys,
+                  const std::string& key, Pos at)
+    {
+        if (duplicate(obj, keys, key)) {
+            return fail(at, "duplicate key " + quoted(key));
+        }
+        return charge(sizeof(Member) - sizeof(Value) + 2 * key.size() + 64, at);
+    }
+
     /* Whether key is already among the object's members; past kLinearKeys
      * members, through the set, which then holds every key */
     static bool duplicate(const Value& obj,
-                          std::unique_ptr<std::unordered_set<std::string>>& keys,
+                          std::unique_ptr<KeySet>& keys,
                           const std::string& key)
     {
         const size_t n = obj.members.size();
@@ -416,7 +490,7 @@ private:
             return false;
         }
         if (!keys) {
-            keys = std::make_unique<std::unordered_set<std::string>>();
+            keys = std::make_unique<KeySet>();
             keys->reserve(n * 2);
             for (const Member& m : obj.members) {
                 keys->insert(m.key);

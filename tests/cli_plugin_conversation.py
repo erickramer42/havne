@@ -90,6 +90,22 @@ def main():
               and errors[0]["detail"].startswith("manifest.json, line "),
               f"a changed module: exit {code_b}, {errors}")
 
+        data_file = os.path.join(folder, "data", "base.json")
+        outside = os.path.join(scratch, "outside.json")
+        os.replace(data_file, outside)
+        try:
+            os.symlink(outside, data_file)
+        except (OSError, NotImplementedError):
+            os.replace(outside, data_file)
+        else:
+            code_k, lines_k = run(cli, "plugins", "check", folder)
+            errors = [l for l in lines_k if l.get("type") == "error"]
+            check(code_k == 3 and len(errors) == 1
+                  and "couldn't be read" in errors[0].get("detail", ""),
+                  f"a linked data file: exit {code_k}, {errors}")
+            os.remove(data_file)
+            os.replace(outside, data_file)
+
         signals = os.path.join(scratch, "extra.json")
         with open(signals, "w", encoding="utf-8", newline="\n") as f:
             json.dump({"havne_signals": 1, "name": "Extra", "source": {"name": "t"},

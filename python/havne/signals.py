@@ -27,6 +27,7 @@ import ctypes
 import itertools
 import math
 import os
+import stat
 import threading
 
 from . import _ecuio as e
@@ -443,6 +444,27 @@ class SignalFile:
         return f"SignalFile({self.name!r}, profile {self.profile!r})"
 
 
+def _plain_file_under(root, rel):
+    """Whether rel (forward slashes) under root is a regular file and no part
+    of it, folder or file, is a link (a symlink, a junction): a package's file
+    that names another place on disk isn't read."""
+    at = root
+    parts = rel.split("/")
+    for i, part in enumerate(parts):
+        at = os.path.join(at, part)
+        try:
+            st = os.lstat(at)
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode):
+            return False
+        if getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
+            return False
+        if not (stat.S_ISREG(st.st_mode) if i == len(parts) - 1 else stat.S_ISDIR(st.st_mode)):
+            return False
+    return True
+
+
 @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_char_p,
                   ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_size_t))
 def _read_file(user, rel, out_bytes, out_length):
@@ -456,6 +478,8 @@ def _read_file(user, rel, out_bytes, out_length):
             plugin = _loading[user]
         # One byte past core's bound, so an oversized file is still
         # refused by core, in its words, without reading all of it
+        if not _plain_file_under(plugin._folder, rel.decode("utf-8")):
+            return 1
         with open(os.path.join(plugin._folder, rel.decode("utf-8")), "rb") as f:
             plugin._last = ctypes.create_string_buffer(
                 f.read(e.ECUIO_SIGNAL_FILE_MAX_BYTES + 1))
@@ -483,6 +507,12 @@ class Plugin:
         self._handle = ctypes.POINTER(e.ecuio_plugin_t)()
         if os.path.isdir(path):
             self._folder = path
+            if not _plain_file_under(path, "manifest.json"):
+                if not os.path.lexists(os.path.join(path, "manifest.json")):
+                    raise FileNotFoundError(
+                        "the plugin's folder holds no manifest.json")
+                raise OSError("the plugin's manifest.json is no regular file "
+                              "of the folder (a link, or none)")
             with open(os.path.join(path, "manifest.json"), "rb") as f:
                 manifest = f.read(e.ECUIO_PLUGIN_MANIFEST_MAX + 1)
             with _loading_lock:

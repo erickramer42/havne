@@ -435,6 +435,39 @@ bool is_file(const char* path)
 #endif
 }
 
+bool is_plain_file_under(const std::string& root, const std::string& rel)
+{
+    std::string at = root;
+    size_t start = 0;
+    for (;;) {
+        size_t slash = rel.find('/', start);
+        const bool last = slash == std::string::npos;
+        if (last) {
+            slash = rel.size();
+        }
+        at += "/" + rel.substr(start, slash - start);
+#ifdef _WIN32
+        const DWORD a = GetFileAttributesW(cli::utf8_to_wide(at.c_str()).c_str());
+        if (a == INVALID_FILE_ATTRIBUTES ||
+            (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+            ((a & FILE_ATTRIBUTE_DIRECTORY) != 0) == last ||
+            (last && (a & FILE_ATTRIBUTE_DEVICE) != 0)) {
+            return false;
+        }
+#else
+        struct stat st{};
+        if (lstat(at.c_str(), &st) != 0 || S_ISLNK(st.st_mode) ||
+            !(last ? S_ISREG(st.st_mode) : S_ISDIR(st.st_mode))) {
+            return false;
+        }
+#endif
+        if (last) {
+            return true;
+        }
+        start = slash + 1;
+    }
+}
+
 bool parse_count(const char* text, uint64_t& out)
 {
     if (!text || !*text) {

@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import stat
 
 import pytest
 
@@ -56,6 +57,40 @@ def test_a_read_that_raises_is_a_file_that_cannot_be_read(tmp_path, monkeypatch)
         return real_open(path, *args, **kwargs)
 
     monkeypatch.setattr(havne.signals, "open", raising_open, raising=False)
+    with pytest.raises(havne.Error) as e:
+        havne.Plugin(folder)
+    assert e.value.name == "INVALID_ARGUMENT"
+    assert "data/base.json" in e.value.detail, e.value.detail
+
+def a_link_at(monkeypatch, linked):
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        st = real(path, *args, **kwargs)
+        if os.path.abspath(path) == os.path.abspath(linked):
+            return os.stat_result((stat.S_IFLNK | 0o777,) + tuple(st)[1:])
+        return st
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+def test_a_link_in_the_folder_is_not_followed_out_of_it(tmp_path, monkeypatch):
+    folder = copy_of_the_example(str(tmp_path / "linked"), "linked", "Oil Temp")
+    a_link_at(monkeypatch, os.path.join(folder, "data", "base.json"))
+    with pytest.raises(havne.Error) as e:
+        havne.Plugin(folder)
+    assert e.value.name == "INVALID_ARGUMENT"
+    assert "data/base.json" in e.value.detail, e.value.detail
+
+    a_link_at(monkeypatch, os.path.join(folder, "manifest.json"))
+    with pytest.raises(OSError) as e:
+        havne.Plugin(folder)
+    assert "no regular file" in str(e.value)
+
+def test_a_data_file_that_is_no_regular_file_is_not_read(tmp_path):
+    folder = copy_of_the_example(str(tmp_path / "dir"), "dir", "Oil Temp")
+    data = os.path.join(folder, "data", "base.json")
+    os.remove(data)
+    os.mkdir(data)
     with pytest.raises(havne.Error) as e:
         havne.Plugin(folder)
     assert e.value.name == "INVALID_ARGUMENT"
