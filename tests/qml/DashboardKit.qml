@@ -118,6 +118,15 @@ TestCase {
         return d
     }
 
+    function tabsDoc(n) {
+        const d = pagesDoc(n)
+        const one = d.pages[0].cells.filter(c => c.kind === "digital").slice(0, 1)
+        verify(one.length === 1, "the built-in layout has a digital cell")
+        for (const p of d.pages)
+            p.cells = JSON.parse(JSON.stringify(one))
+        return d
+    }
+
     function docOf(cells) {
         const d = DashboardBook.builtIn("desktop")
         d.pages = [{ name: "Test", cells: cells }]

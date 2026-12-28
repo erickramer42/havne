@@ -579,6 +579,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
      * its events are carried, never dropped with it */
     if (!put_pending(r) || !ring_has_room(r, size)) {
         ++r->pending_dropped;
+        r->frames_lost = true;
         r->records_dropped.fetch_add(1, std::memory_order_relaxed);
         for (uint32_t k = 0; k < nevents; ++k) {
             carry_event(r, event_at(k));
@@ -589,10 +590,13 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
     record_head rh{static_cast<uint32_t>(size), kRecordFrame,
                    r->pending_dropped};
     r->pending_dropped = 0;
+    const uint32_t lost = r->frames_lost ? ECUIO_FRAME_FLAG_OVERFLOW : 0u;
+    r->frames_lost = false;
     frame_body fb{host_us,
                   frame->timestamp_us,
                   frame->arbitration_id,
-                  frame->flags | (access_cut ? ECUIO_FRAME_FLAG_ACCESS_CUT : 0u),
+                  frame->flags | lost |
+                      (access_cut ? ECUIO_FRAME_FLAG_ACCESS_CUT : 0u),
                   length,
                   nvalues,
                   nevents};

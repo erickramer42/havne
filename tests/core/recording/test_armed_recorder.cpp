@@ -670,6 +670,35 @@ TEST(ArmedRecorderTest, AFullRingCutsThePreRollAndCountsIt)
     EXPECT_LT(rows.front().second, 6 * kS) << "and still holds some";
 }
 
+TEST(ArmedRecorderTest, ARingDropInAWindowEndsItsCompleteFrameFlags)
+{
+    Armed a(set_of(rpm_above("high", 2000,
+                             R"(,"record":{"before":1,"after":60})")),
+            2048);
+    uint64_t frames = 0;
+    for (uint64_t k = 0; k <= 12; ++k) {
+        a.rpm(k * 100 * kMs, k >= 5 ? 3000 : 1000);
+        ++frames;
+        ASSERT_NO_FATAL_FAILURE(a.settle());
+    }
+    ASSERT_EQ(a.state().windows, 1u);
+    ecuio_recorder_test_hold(a.rec, 1);
+    ASSERT_NO_FATAL_FAILURE(a.settle());
+    for (uint64_t k = 13; k <= 60; ++k) {
+        a.rpm(k * 100 * kMs, 3000);
+        ++frames;
+    }
+    ASSERT_GT(a.state().records_dropped, 0u);
+    ecuio_recorder_test_hold(a.rec, 0);
+    ASSERT_NO_FATAL_FAILURE(a.settle());
+    a.rpm(61 * 100 * kMs, 3000);
+    ++frames;
+    const std::vector<fs::path> folders = a.finish_windows(frames, 1);
+    ASSERT_EQ(folders.size(), 1u);
+    EXPECT_EQ(header_line(folders[0], "frame flags"), "overflow");
+    EXPECT_FALSE(kind_lines(folders[0], "drop").empty());
+}
+
 TEST(ArmedRecorderTest, ALinkLineLongAfterTheLastFrameOpensItsWindow)
 {
     Armed a(set_of(R"({"key":"quiet","name":"Quiet","when":{"link":"timeout"},)"

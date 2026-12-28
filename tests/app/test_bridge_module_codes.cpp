@@ -143,6 +143,12 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             log.filter(QStringLiteral("Enhanced codes: 1 not reached")).size(),
             1)
             << log.join(QLatin1Char(0x0A)).toStdString();
+        EXPECT_EQ(BridgeFormats::notReachedText(2, {0x7E8, 0, 0x7E9})
+                      .toStdString(),
+                  "Enhanced codes: 2 not reached (0x7E8, 0x7E9)")
+            << "the addresses, as the CLI end line's not_reached_ids";
+        EXPECT_EQ(BridgeFormats::notReachedText(1, {0}).toStdString(),
+                  "Enhanced codes: 1 not reached");
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {

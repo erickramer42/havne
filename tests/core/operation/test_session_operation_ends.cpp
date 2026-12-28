@@ -111,6 +111,19 @@ CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
     EXPECT_EQ(info_of(b, v).unlocks, 1u);
 }
 
+CASE_ROW(run_enters, an_adapter_firmware_text_past_the_files_cap_is_cut_not_refused,
+         b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    const std::string long_text(ECUIO_SESSION_INFO_TEXT_LEN - 1, 'v');
+    std::snprintf(b.s->info.firmware_version, sizeof b.s->info.firmware_version,
+                  "%s", long_text.c_str());
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(std::string(info_of(b, v).firmware), long_text.substr(0, 63));
+}
+
 CASE_ROW(run_enters, a_level_open_or_locked_again_at_the_run_is_judged_anew,
          fixture)
 {
