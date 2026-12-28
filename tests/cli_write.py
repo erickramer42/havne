@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -335,6 +336,39 @@ def raw_case(c):
     return None
 
 
+def recover_altered(c, path, kept, text):
+    with open(path, "w") as f:
+        f.write(text)
+    code, rows, err = c.write("recover", [])
+    with open(path, "w") as f:
+        f.write(kept)
+    return code, err
+
+
+def recover_by_flash(c):
+    """Where a recover can't go, the command named is a flash over it"""
+    path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
+                if n.endswith(".havnejournal"))
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("plugin":\s*")([0-9a-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept, count=1)
+    code, err = recover_altered(c, path, kept, other)
+    if other == kept or code == 0 \
+            or "the flash was begun by another plugin" not in err \
+            or "driven: havne-cli flash <uri> --plugin <pkg>\n" not in err:
+        return f"held, another plugin's recover: exit {code} {err!r}"
+    bare = json.loads(kept)
+    bare["sectors"] = []
+    bare.pop("erased", None)
+    code, err = recover_altered(c, path, kept, json.dumps(bare))
+    if code == 0 or "names no sector" not in err \
+            or ": havne-cli flash <uri> --plugin <pkg>\n" not in err:
+        return f"held, a journal naming no sector: exit {code} {err!r}"
+    return None
+
+
 def held_case(c):
     own = ["--image", c.image, "--own-restore", c.raw]
     code, rows, err = c.write("flash", own, flash="silent")
@@ -345,6 +379,9 @@ def held_case(c):
             or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
             or words:
         return f"held: exit {code} {w!r} {words!r} {err!r}"
+    why = recover_by_flash(c)
+    if why:
+        return why
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
     w = ended(rows)
@@ -463,6 +500,27 @@ def keyoff_words_case(c):
     return None
 
 
+def keyoff_unwritten_case(c):
+    """A Ctrl+C before the erase and a second at the ignition-off question
+    it leads to end with no clear sent, never saying the write is whole"""
+    give_consent(c.cli, c.kernel_close, c.store())
+    own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
+           "--own-restore"]
+    keyoff = {"ECUIO_FAKE_KEY_OFF_MS": "3000",
+              "ECUIO_FAKE_RESET_SILENT_MS": "150"}
+    code, rows, err, sent = kernel_write(
+        c, "flash", own, "helper,bare", plugin=c.kernel_close,
+        env_extra=dict(keyoff, **PACED,
+                       HAVNE_CLI_DUMP_CANCEL_AT="unlocking,ignition_off"))
+    w = ended(rows)
+    if (code != 4 or w.get("end") != "canceled"
+            or w.get("recovery") != "none" or "the write is whole" in err
+            or (os.name == "nt"
+                and first_at(sent, "07 E0 14 FF FF FF") != len(sent))):
+        return f"key off, canceled twice: exit {code} {w!r} {err!r}"
+    return None
+
+
 def keyoff_past_case(c):
     """A Ctrl+C past the floor doesn't carry over to the question, which
     repeats in place of the percent words until the clear goes out"""
@@ -505,11 +563,62 @@ def unread_case(c):
     if code != 3 or of_type(rows, "confirm") \
             or len(of_type(rows, "candidate")) != 1:
         return f"unread, a wrong name: exit {code} {rows!r} {err!r}"
+    path = os.path.join(c.backups, names[0])
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("hex": ")([0-9A-Fa-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept)
+    with open(path, "w") as f:
+        f.write(other)
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
+                              plugin=c.pinned, env_extra=unread)
+    after = c.journal()
+    with open(path, "w") as f:
+        f.write(kept)
+    if other == kept or code != 4 \
+            or ended(rows).get("end") != "identity_unmatched" \
+            or f"<pkg> --journal {names[0]}" in err or "writing" not in after:
+        return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0]],
+                              flash=boot + ",silent", plugin=c.pinned,
+                              env_extra=unread)
+    w = ended(rows)
+    if code != 5 or w.get("end") != "recovery_needed" \
+            or w.get("recovery") != "needed" \
+            or f"--journal {names[0]}" not in err \
+            or "writing" not in c.journal():
+        return f"unread, held again: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
                               plugin=c.pinned, env_extra=unread)
     if code != 0 or ended(rows).get("end") != "recovered" \
             or "writing" in c.journal():
         return f"unread, picked: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
+def same_car_case(c):
+    """Once the VIN is read, --same-car (shown among the confirm lines) takes
+    the ids of a journal begun with it unread, for flash and recover, on a
+    bootloader that answers none; a copy's restore refuses it"""
+    c.identify = "1"
+    own = ["--image", c.image, "--own-restore", c.raw]
+    unread = {"ECUIO_FAKE_NO_VIN": "1"}
+    asserted = "you confirm this is the car the flash began on"
+    for command, extra in (("flash", own), ("recover", [])):
+        for n in os.listdir(c.backups):
+            if n.endswith(".havnejournal"):
+                os.remove(os.path.join(c.backups, n))
+        code, rows, err = c.write("flash", own, flash="silent", env_extra=unread)
+        if code != 5 or "writing" not in c.journal():
+            return f"same car, held for {command}: exit {code} {err!r}"
+        code, rows, err = c.write(command, extra + ["--same-car"], flash="1,boot")
+        if code != 0 or ended(rows).get("end") != "recovered" \
+                or asserted not in err or "writing" in c.journal():
+            return f"same car, {command}: exit {code} {ended(rows)!r} {err!r}"
+    code, rows, err = c.write("restore", [c.copy, "--same-car"])
+    if code == 0 or "the car is confirmed only for a flash or a recovery" not in err:
+        return f"same car, a copy's restore: exit {code} {err!r}"
     return None
 
 
@@ -802,13 +911,15 @@ def reads_case(c):
 CASES = {"written": written_case,
          "restore": restore_case, "corrupt": corrupt_case,
          "read_back": read_back_case, "read_silent": read_silent_case, "raw": raw_case, "held": held_case,
+         "same_car": same_car_case,
          "restored": restored_case, "cancel": cancel_case,
          "hangup": hangup_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
-         "keyoff_past": keyoff_past_case, "unread": unread_case,
+         "keyoff_past": keyoff_past_case,
+         "keyoff_unwritten": keyoff_unwritten_case, "unread": unread_case,
          "codes": codes_case, "refusals": refusals_case}
 
 

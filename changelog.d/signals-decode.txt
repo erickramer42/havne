@@ -1,0 +1,6 @@
+### Fixed
+- A recording begun after the car's single Service 01 replies splits a packed reply whose PID 55 to 58 record is one byte (bank 1's trim alone): `41 55 80 0C 1A F8` reads as the trim and RPM, where it lost RPM and showed a bogus bank 3 trim.
+- An O2 sensor's short-term trim of FF (PIDs 14 to 1B: the sensor isn't used in trim) and a sensor of PIDs 66 to 68 that the reply's support byte leaves out have no value, where they showed as readings.
+- A Service 06 test whose value and limits are all `0000` (not completed since the codes were last cleared) has no verdict, where it read as passed.
+- An expression's constant is the double nearest its digits (`0.3` was a unit off).
+- A merged set with `"parts": []` refuses a signal with no `"part"`, as every other merged set does.

@@ -123,14 +123,22 @@ void SignalFilter::toggleModule(int module)
 // A chosen module the rows no longer have could never be unticked
 void SignalFilter::keepModules(const QVariantList& choices)
 {
-    std::set<int> present;
+    std::map<int, QString> present;
     for (const QVariant& c : choices) {
-        present.insert(c.toMap().value(QStringLiteral("index")).toInt());
+        const QVariantMap choice = c.toMap();
+        present.emplace(choice.value(QStringLiteral("index")).toInt(),
+                        choice.value(QStringLiteral("name")).toString());
     }
     const size_t before = m_modules.size();
     for (auto it = m_modules.begin(); it != m_modules.end();) {
-        it = present.count(*it) != 0 ? std::next(it) : m_modules.erase(it);
+        const auto now = present.find(*it);
+        const auto was = m_moduleNameAtIndex.find(*it);
+        const bool same = now != present.end() &&
+                          (was == m_moduleNameAtIndex.end() ||
+                           was->second == now->second);
+        it = same ? std::next(it) : m_modules.erase(it);
     }
+    m_moduleNameAtIndex = std::move(present);
     if (m_modules.size() != before) {
         emit changed();
     }

@@ -196,7 +196,7 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
     return c;
 }
 
-inline std::string recover_command(const ecuio_module_recovery_t& r)
+inline std::string recover_base(const ecuio_module_recovery_t& r)
 {
     const std::string image(r.image, strnlen(r.image, sizeof r.image));
     if (r.state == ECUIO_RECOVERY_UNREADABLE) {
@@ -214,6 +214,44 @@ inline std::string recover_command(const ecuio_module_recovery_t& r)
     return "havne-cli restore <uri> --plugin <pkg> " +
            (image.empty() ? std::string("<the copy>") : image) +
            " --image <its SHA-256>";
+}
+
+inline std::string recover_command(const ecuio_module_recovery_t& r)
+{
+    const bool asks = r.state != ECUIO_RECOVERY_UNREADABLE &&
+                      (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0;
+    return recover_base(r) + (asks ? " --same-car" : "");
+}
+
+inline std::string flash_over_command(const ecuio_module_recovery_t& r)
+{
+    if ((r.flags & ECUIO_RECOVERY_RESTORE_RAW) != 0 ||
+        r.state == ECUIO_RECOVERY_UNREADABLE) {
+        return recover_command(r);
+    }
+    const bool copy = (r.flags & ECUIO_RECOVERY_RESTORE) != 0;
+    return std::string("havne-cli flash <uri> --plugin <pkg>") +
+           (copy ? " --file <your file> --image <its SHA-256>" : "") +
+           ((r.flags & ECUIO_RECOVERY_SAME_CAR) != 0 ? " --same-car" : "");
+}
+
+inline bool held_run(WriteKind k)
+{
+    return k == WriteKind::recover || k == WriteKind::restore ||
+           k == WriteKind::restore_raw;
+}
+
+inline bool flash_over_refused(WriteKind k, const std::string& why)
+{
+    return held_run(k) && why.rfind("the flash was begun ", 0) == 0;
+}
+
+inline bool flash_over_named(WriteKind k, uint32_t end, uint16_t sectors)
+{
+    const bool flashing = k == WriteKind::flash || k == WriteKind::flash_file;
+    return (held_run(k) && end == ECUIO_OPERATION_END_OUTSIDE_PLAN &&
+            sectors == 0) ||
+           (flashing && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
 }
 
 } // namespace cli

@@ -345,8 +345,14 @@ TEST(BridgeTest, ADeclineIsRememberedForTheRun)
     {
         SessionBridge bridge;
         ASSERT_TRUE(k.setUp(bridge));
+        const auto review = [&]() { return bridge.consent()->screenFor(k.sha); };
+        ASSERT_FALSE(review().isEmpty());
+        EXPECT_FALSE(review().value(QStringLiteral("declined")).toBool());
         ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
         ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(review().value(QStringLiteral("declined")).toBool())
+            << "Review words the run's decline";
+        EXPECT_EQ(review().value(QStringLiteral("again")).toString(), QString());
         k.log.clear();
         bridge.connectSessionAsync(k.uri());
         ASSERT_TRUE(connects(bridge));
@@ -371,6 +377,16 @@ TEST(BridgeTest, AllowAppliesAndAWithdrawAsksAgain)
     EXPECT_EQ(
         given.first().toMap().value(QStringLiteral("fingerprint")).toString(),
         k.print);
+    EXPECT_EQ(bridge.consent()->againWords(k.print,
+                                           ECUIO_CONSENT_SET_CONVERSATION),
+              QString());
+    EXPECT_FALSE(bridge.consent()
+                     ->againWords(k.print, ECUIO_CONSENT_SET_CONVERSATION |
+                                               ECUIO_CONSENT_SET_WRITE)
+                     .isEmpty());
+    EXPECT_EQ(bridge.consent()->againWords(QString(64, QLatin1Char('b')),
+                                           ECUIO_CONSENT_SET_WRITE),
+              QString());
     ASSERT_TRUE(disconnectAndWait(bridge));
     bridge.connectSessionAsync(k.uri());
     ASSERT_TRUE(connects(bridge));
@@ -409,6 +425,10 @@ TEST(BridgeTest, AnOwnFilesRecordIsListedByNameAndWithdrawnByItsPrint)
               QStringLiteral("My car.json"));
     EXPECT_TRUE(r.value(QStringLiteral("file")).toBool());
     EXPECT_EQ(r.value(QStringLiteral("id")).toString(), QString());
+    EXPECT_FALSE(bridge.consent()
+                     ->againWords(print, ECUIO_CONSENT_SET_CONVERSATION)
+                     .isEmpty())
+        << "a record from before the words' version is asked again";
     bool withdrawn = false;
     QObject::connect(bridge.consent(), &ConsentFlow::withdrawn,
                      [&](bool ok, const QString&) { withdrawn = ok; });

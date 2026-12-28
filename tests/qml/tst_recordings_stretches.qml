@@ -264,10 +264,13 @@ RecordingsKit {
         Bridge.unitSystem = 1
         tryVerify(() => page.stretchUnits === 1, 5000, "asked again in the other unit")
         tryVerify(() => page.stretchList !== null, 10000, "and answered")
-        verify(page.rulesProblem.indexOf("621 mph") >= 0, "700 is no floor in mph: " + page.rulesProblem)
-        compare(page.comparePart.stretchesOf("pull").length, 2, "the defaults found them")
+        compare(page.rulesProblem, "", "700 km/h is a floor in mph too")
+        verify(Math.abs(page.stretchRules.cruiseFloor - 700 / 1.609344) < 1e-9,
+               "the floor keeps its speed: " + page.stretchRules.cruiseFloor)
+        verify(Math.abs(page.askedRules.cruiseFloor - 700 / 1.609344) < 1e-9, "and is asked by it")
         Bridge.unitSystem = 0
         tryVerify(() => page.stretchUnits === 0, 5000, "and back")
+        verify(Math.abs(page.stretchRules.cruiseFloor - 700) < 1e-9, String(page.stretchRules.cruiseFloor))
     }
 
     function test_theBandsFollowTheSwitchAndAReopenAsksAgain() {

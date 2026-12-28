@@ -190,3 +190,133 @@ TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
     }
 }
 
+
+namespace {
+int keep_event(void* user, const ecuio_condition_event_t* e)
+{
+    static_cast<std::vector<ecuio_condition_event_t>*>(user)->push_back(*e);
+    return 0;
+}
+
+int stop_at_first(void* user, const ecuio_condition_event_t*)
+{
+    ++*static_cast<int*>(user);
+    return 1;
+}
+}
+
+TEST(ConditionRecordingTest, ASetJudgedOverTheRecordingGivesTheSessionsEvents)
+{
+    const std::string json = set_of(on_rpm("high", R"("above":2000)") + "," +
+                                    on_rpm("low", R"("below":1500)"));
+    Recorded r(json);
+    ASSERT_NE(r.recorder, nullptr);
+    engine_speed(r.session.s, 1000000, 3000);
+    r.record();
+    engine_speed(r.session.s, 2000000, 3100);
+    engine_speed(r.session.s, 3000000, 1000);
+    engine_speed(r.session.s, 4000000, 3200);
+    engine_speed(r.session.s, 5000000, 1800);
+    r.close();
+    std::vector<ecuio_condition_event_t> given;
+    for (const ecuio_condition_event_t& e : r.events.all) {
+        if (e.timestamp_us >= 3000000) {
+            given.push_back(e);
+        }
+    }
+    ASSERT_EQ(given.size(), 5u);
+    const std::string folder = r.folder.generic_u8string();
+    ecuio_condition_set_t* set = nullptr;
+    ASSERT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
+              ECUIO_OK);
+
+    std::vector<ecuio_condition_event_t> got;
+    ecuio_recording_evaluation_t sum{};
+    sum.rows = 99;
+    ASSERT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
+                                       ecuio_obd2_signal_set(), nullptr,
+                                       keep_event, &got, &sum),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(sum.rows, 4u) << "the frames recorded: 2 s to 5 s";
+    EXPECT_EQ(sum.torn_rows, 0u);
+    ASSERT_EQ(got.size(), 7u);
+    EXPECT_EQ(sum.events, 7u);
+    EXPECT_EQ(sum.fired, 3u) << "high at 2 s and 4 s, low at 3 s";
+    EXPECT_EQ(got[0].timestamp_us, 2000000u);
+    EXPECT_EQ(got[0].condition, 0u);
+    EXPECT_EQ(got[0].state, ECUIO_CONDITION_ON);
+    EXPECT_EQ(got[0].flags, ECUIO_CONDITION_FIRED);
+    EXPECT_EQ(got[1].condition, 1u);
+    EXPECT_EQ(got[1].state, ECUIO_CONDITION_OFF);
+    EXPECT_EQ(got[1].flags, 0u);
+    for (size_t i = 0; i < given.size(); ++i) {
+        const ecuio_condition_event_t& g = given[i];
+        const ecuio_condition_event_t& e = got[i + 2];
+        EXPECT_EQ(e.timestamp_us, g.timestamp_us) << i;
+        EXPECT_EQ(e.condition, g.condition) << i;
+        EXPECT_EQ(e.state, g.state) << i;
+        EXPECT_EQ(e.flags, g.flags) << i;
+        EXPECT_EQ(e.term, g.term) << i;
+        EXPECT_EQ(e.value, g.value) << i;
+        EXPECT_EQ(e.generation, 0u) << i;
+    }
+
+    ecuio_recording_evaluation_t counted{};
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
+                                       ecuio_obd2_signal_set(), nullptr,
+                                       nullptr, nullptr, &counted),
+              ECUIO_OK);
+    EXPECT_EQ(counted.events, 7u);
+    EXPECT_EQ(counted.fired, 3u);
+    int calls = 0;
+    ecuio_recording_evaluation_t stopped{};
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
+                                       ecuio_obd2_signal_set(), nullptr,
+                                       stop_at_first, &calls, &stopped),
+              ECUIO_ERR_CANCELED);
+    EXPECT_EQ(calls, 1);
+    EXPECT_EQ(stopped.events, 1u);
+    EXPECT_EQ(ecuio_recording_evaluate(nullptr, set, ecuio_obd2_signal_set(),
+                                       nullptr, nullptr, nullptr, &sum),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(sum.rows, 0u) << "zeroed whatever the outcome";
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), nullptr,
+                                       ecuio_obd2_signal_set(), nullptr,
+                                       nullptr, nullptr, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set, nullptr, nullptr,
+                                       nullptr, nullptr, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_recording_evaluate((folder + "/none").c_str(), set,
+                                       ecuio_obd2_signal_set(), nullptr,
+                                       nullptr, nullptr, nullptr),
+              ECUIO_ERR_LOAD_FAILED);
+    ASSERT_STRNE(ecuio_last_error_detail(), "");
+    ecuio_signal_def_t bad = ecuio_obd2_signal_set()->defs[0];
+    bad.reserved0 = 1;
+    ecuio_signal_set_t refused = *ecuio_obd2_signal_set();
+    refused.defs = &bad;
+    refused.count = 1;
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set, &refused, nullptr,
+                                       nullptr, nullptr, nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(), "")
+        << "no earlier call's words on the refusal";
+    static const char kFile[] =
+        R"({"havne_signals":1,"name":"Own","source":{"name":"t"},)"
+        R"("ecus":[{"id":"pcm","rx":"7E8"}],)"
+        R"("signals":[{"key":"rpm","name":"Engine RPM","ecu":"pcm",)"
+        R"("read":{"service":"01","number":"0C"},)"
+        R"("field":{"byte":0,"bits":16,"order":"be"}}]})";
+    ecuio_signal_file_t* file = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(kFile, sizeof kFile - 1, &file), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_recording_evaluate(folder.c_str(), set,
+                                       ecuio_obd2_signal_set(), file, nullptr,
+                                       nullptr, nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a file whose set isn't the signal set";
+    ecuio_signal_file_free(file);
+    ecuio_condition_set_free(set);
+}

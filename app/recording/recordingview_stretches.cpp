@@ -176,6 +176,25 @@ QVariantMap RecordingView::stretchDefaults() const
     return out;
 }
 
+QVariantMap RecordingView::stretchRulesIn(const QVariantMap& rules, int from,
+                                          int to)
+{
+    if (from == to) {
+        return rules;
+    }
+    const double scale = speedPerKmh(static_cast<uint32_t>(to)) /
+                         speedPerKmh(static_cast<uint32_t>(from));
+    QVariantMap out = rules;
+    for (const StretchRule& r : kStretchRules) {
+        const auto it = out.find(QLatin1String(r.key));
+        if (r.unit == RuleUnit::Speed && it != out.end() &&
+            isNumber(it.value())) {
+            *it = it.value().toDouble() * scale;
+        }
+    }
+    return out;
+}
+
 QVariantMap RecordingView::stretchRuleNames() const
 {
     QVariantMap out;

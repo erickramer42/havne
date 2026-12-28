@@ -20,13 +20,30 @@ ColumnLayout {
         return all.filter(r => r.file === true || !plugins.some(p => p.id === r.id)
                                || plugins.some(p => p.id === r.id && p.fingerprint === r.fingerprint))
     }
-    function allowedRecord(plugin) {
+    function recordOf(plugin) {
         return root.records.find(r => r.fingerprint === plugin.fingerprint) ?? null
+    }
+    function againOf(plugin) {
+        return recordOf(plugin) === null ? "" : Bridge.consent.againWords(plugin.fingerprint, plugin.consentSet ?? 0)
+    }
+    function allowedRecord(plugin) {
+        return againOf(plugin) === "" ? recordOf(plugin) : null
     }
     function stateWords(plugin) {
         const record = allowedRecord(plugin)
-        return record !== null ? qsTr("Allowed for %1").arg(record.version)
-                               : qsTr("Not allowed. Reads signals only.")
+        if (record !== null)
+            return qsTr("Allowed for %1").arg(record.version)
+        const again = againOf(plugin)
+        return again !== "" ? qsTr("Asks again at the next connect: %1").arg(again)
+                            : qsTr("Not allowed. Reads signals only.")
+    }
+    property string withdrawing: ""
+    function withdrawnWords() {
+        const live = Bridge.connected && Bridge.consent.conversations.length > 0
+                     && root.talking.some(p => p.fingerprint === root.withdrawing)
+        return live ? qsTr("Consent withdrawn. The session open now keeps talking until it ends; "
+                           + "the next connect asks again.")
+                    : qsTr("Consent withdrawn.")
     }
     function givenOn(record) {
         return new Date(record.givenMs).toLocaleDateString(Qt.locale(), Locale.ShortFormat)
@@ -52,7 +69,8 @@ ColumnLayout {
             noteTimer.restart()
         }
         function onWithdrawn(ok, words) {
-            root.note = ok ? qsTr("Consent withdrawn.") : qsTr("Consent not withdrawn: %1").arg(words)
+            root.note = ok ? root.withdrawnWords() : qsTr("Consent not withdrawn: %1").arg(words)
+            root.withdrawing = ""
             noteTimer.restart()
         }
     }
@@ -166,7 +184,10 @@ ColumnLayout {
                 Accessible.name: (recordRow.modelData.file ? qsTr("Withdraw consent for %1").arg(recordRow.modelData.name)
                                                            : qsTr("Withdraw consent for %1 %2").arg(recordRow.modelData.id).arg(recordRow.modelData.version))
                                  + qsTr(", fingerprint %1").arg(recordRow.modelData.fingerprintShort.toUpperCase())
-                onClicked: Bridge.consent.withdraw(recordRow.modelData.id, recordRow.modelData.fingerprint)
+                onClicked: {
+                    root.withdrawing = recordRow.modelData.fingerprint
+                    Bridge.consent.withdraw(recordRow.modelData.id, recordRow.modelData.fingerprint)
+                }
             }
         }
     }

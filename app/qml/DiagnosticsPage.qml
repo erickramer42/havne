@@ -398,7 +398,9 @@ Page {
     }
 
     function ecuState(e) {
-        if (!e.asked) return qsTr("Not read: diagnose=0, poll= or a profile that asks nothing")
+        if (!e.asked)
+            return e.enhanced.asked ? qsTr("Standard codes not read: diagnose=0, poll= or a profile that asks nothing")
+                                    : qsTr("Not read: diagnose=0, poll= or a profile that asks nothing")
         if (e.clearing) return qsTr("Clearing…")
         if (!e.complete) return qsTr("Reading…")
         const lists = e.lists || []
@@ -839,6 +841,7 @@ Page {
                     refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
                     pickRefusal: operationPanel.pickedPrint !== "" ? root.pluginRefusal([operationPanel.pickedPrint]) : ""
                     overHeld: root.operating !== null && root.operating.kind === "flash" && root.heldOf(root.operating.plan) !== null
+                    sameCarAsked: root.operating !== null && (root.operating.kind === "flash" || root.operating.kind === "recover" && root.operating.plan.overwriteSafe === true) && root.heldOf(root.operating.plan)?.sameCar === true
                     vehicles: root.vehicles
                     noAnswers: root.recoverNoAnswers
                     benchOffered: root.benchName() !== ""

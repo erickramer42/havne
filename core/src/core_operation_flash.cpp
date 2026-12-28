@@ -379,6 +379,14 @@ ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
     if (!o.unplaced) {
         return ECUIO_OK;
     }
+    if (pin_count(pins) == 0 && o.candidate == UINT32_MAX) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the flash began with the car's VIN unread, and the "
+                      "journal holds no id the bootloader answers: recovering "
+                      "by its ids assumes this is the car it began on, so "
+                      "confirm that, else the bench package is left; nothing "
+                      "was sent");
+    }
     if (pin_count(pins) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the journal holds none of the ids the plan says the "
@@ -502,13 +510,17 @@ static ecuio_status_t recovery_begin(const ecuio_session* s, session_run& o,
     const bool placed = !o.unplaced && (!o.journal_key.empty() ||
                                         session_ran_past(s, o.candidate_channel,
                                                          folder, j.head));
-    o.unplaced =
-        o.unplaced || (p.writes.overwrite_safe && reflash == nullptr &&
-                       !placed && car_vin_of(s).state == vin_state::in);
+    const bool unread_vins =
+        !placed && !o.same_car && car_vin_of(s).state == vin_state::in;
+    o.unplaced = o.unplaced ||
+                 (p.writes.overwrite_safe && reflash == nullptr && unread_vins);
     o.reflash_other = reflash != nullptr && !plan_began(s, p, j.head);
+    o.bind_answered = reflash != nullptr && unread_vins;
     o.before_operation = plan_of(s, j.head);
-    const recovery_by by = o.reflash_other ? recovery_by::other
-                                           : recovery_choice(o, j.head, images);
+    const bool named_none = reflash != nullptr && j.head.sectors.empty();
+    const recovery_by by = o.reflash_other || named_none
+                               ? recovery_by::other
+                               : recovery_choice(o, j.head, images);
     bool matched = false;
     const ident_expect pins = pins_of(p, j.mark);
     st = st == ECUIO_OK ? unplaced_image(o, by, pins) : st;
@@ -597,6 +609,19 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
     int64_t modified = 0;
     return ecuio_files::stamp_of(folder + "/" + h.restore, &bytes, &modified) &&
            bytes == h.file_bytes && modified == h.file_modified;
+}
+
+ecuio_status_t same_car_judged(const plan& p, uint32_t flags, bool restore,
+                               bool file)
+{
+    const bool takes = (flags & ECUIO_OPERATION_RECOVER) != 0 ||
+                       (p.has_flash && (!restore || file));
+    if ((flags & ECUIO_OPERATION_SAME_CAR) != 0 && !takes) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the car is confirmed only for a flash or a recovery: "
+                      "a dump or a copy's restore takes no journal");
+    }
+    return ECUIO_OK;
 }
 
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,

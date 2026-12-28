@@ -75,9 +75,17 @@ inline int32_t signed_of(uint32_t word)
                            : static_cast<int32_t>(word);
 }
 
+inline bool not_completed_since_clear(const ecuio_monitor_test_t& t)
+{
+    return t.value == 0 && t.min == 0 && t.max == 0;
+}
+
 inline uint8_t verdict_of(const ecuio_monitor_test_t& t,
                           const ecuio_monitor_uas* uas)
 {
+    if (not_completed_since_clear(t)) {
+        return ECUIO_MONITOR_VERDICT_NONE;
+    }
     const bool plain = t.value < 0x8000u && t.min < 0x8000u && t.max < 0x8000u;
     if (uas == nullptr && !plain) {
         return ECUIO_MONITOR_VERDICT_NONE;

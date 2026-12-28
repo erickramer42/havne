@@ -48,6 +48,9 @@ ecuio_status_t flash_journal_map(const ecuio_session* s, uint32_t rx,
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore);
 
+ecuio_status_t same_car_judged(const plan& p, uint32_t flags, bool restore,
+                               bool file);
+
 /* The attempt is counted in the journal before anything is sent */
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                                       const plan& p, const std::string& folder,

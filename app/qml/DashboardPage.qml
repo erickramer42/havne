@@ -268,7 +268,7 @@ Page {
         if (after === now)
             return false
         if (step)
-            history.record(store[formKey] === "" || problem !== "" ? "" : now, after, step)
+            history.record(history.shownText(), after, step)
         const texts = DashboardBook.saveTexts(problem, store[formKey], next)
         if (texts.unread !== "")
             store[formKey + "Unread"] = texts.unread

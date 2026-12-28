@@ -231,7 +231,8 @@ QString ReadOnce::uriFor(const QString& adapterUri, const Request& r,
     const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
     if ((scheme.flags & ECUIO_URI_SCHEME_LIVE) == 0) {
         *why = QStringLiteral(
-            "Read once needs an adapter: j2534://, elm327:// or socketcan://");
+            "Read once needs an adapter: j2534://, elm327://, dvi:// or "
+            "socketcan://");
         return {};
     }
     const qsizetype q = uri.indexOf(QLatin1Char('?'));

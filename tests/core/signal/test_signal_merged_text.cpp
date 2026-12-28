@@ -213,6 +213,9 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
         {doc_with_base_modules(),
          "\"base_modules\" is a merged set's: a file with no \"parts\" takes "
          "none"},
+        {merged("", sig("x", "D100", ""), R"("base_modules":"obd2",)"),
+         "signal 'x' needs a \"part\": each signal of a merged set names the "
+         "part it came from"},
         {merged("7", x), "part 0 is a number, not an object"},
         {merged(R"({"name":"P","format":3,"source":{"name":"s"}})", x),
          "part 0 needs a \"profile\""},

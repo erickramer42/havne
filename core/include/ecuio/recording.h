@@ -352,6 +352,7 @@ _Static_assert(offsetof(ecuio_recording_info_t, condition_events) == 56,
 /* A number shown as a word (format 3 or later): read as a number, its
  * labels from ecuio_recording_get_labels */
 #define ECUIO_RECORDING_SIGNAL_ENUM 0x2u
+#define ECUIO_RECORDING_SIGNAL_DESCRIBED 0x4u
 
 typedef struct ecuio_recording_signal {
     char name[32];          /* as ecuio_signal_def_t holds them; in a
@@ -737,6 +738,9 @@ ecuio_status_t ecuio_recording_get_signal(const ecuio_recording_t* r,
 ecuio_status_t ecuio_recording_get_marker(const ecuio_recording_t* r,
                                           uint32_t index,
                                           ecuio_recording_marker_t* out);
+
+const char* ecuio_recording_signal_description(const ecuio_recording_t* r,
+                                               uint32_t index);
 
 /*
  * An enum signal's labels (ECUIO_RECORDING_SIGNAL_ENUM), raw values

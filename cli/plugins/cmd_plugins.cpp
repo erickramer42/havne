@@ -356,6 +356,8 @@ VariantUses write_variant_lines(Output& out, const ecuio_plugin_t* p,
                 BigLine b(cli::def_line_bytes(set, set.defs[i]));
                 cli::def_line(b.line, set, set.defs[i], gauge,
                               ecuio_signal_file_expr(
+                                  ecuio_plugin_variant_file(p, v), &set.defs[i]),
+                              ecuio_signal_file_description(
                                   ecuio_plugin_variant_file(p, v), &set.defs[i]));
                 write_line(out, b.line);
             }

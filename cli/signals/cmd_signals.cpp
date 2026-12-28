@@ -40,7 +40,8 @@ void write_check_lines(Output& out, const ecuio_signal_file_t* file)
             BigLine b(cli::def_line_bytes(set, set.defs[i]));
             cli::def_line(b.line, set, set.defs[i],
                           ecuio_signal_file_gauge(file, &set.defs[i]),
-                          ecuio_signal_file_expr(file, &set.defs[i]));
+                          ecuio_signal_file_expr(file, &set.defs[i]),
+                          ecuio_signal_file_description(file, &set.defs[i]));
             write_line(out, b.line);
         }
     }

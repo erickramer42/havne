@@ -362,6 +362,12 @@ class SignalFile:
         one that gives no gauge"""
         return _gauge(self._handle, key)
 
+    def description(self, key):
+        """The description of the signal named key, as the file writes it;
+        "" for no such signal, or one that gives none"""
+        return text(lib.ecuio_signal_file_description(
+            self._handle, lib.ecuio_signal_file_find(self._handle, utf8(key))))
+
     def expr(self, key):
         """The expression of the computed signal named key, as the file
         writes it; None for no such signal, or one that isn't computed"""
