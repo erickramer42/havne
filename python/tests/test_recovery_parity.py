@@ -52,8 +52,9 @@ class Cli:
         rows = [json.loads(l) for l in done.stdout.splitlines() if l.strip()]
         writes = [r for r in rows if r.get("type") == "write"]
         if not writes:
-            assert done.returncode != 0, (rows, done.stderr)
-            return "refused", done.stderr
+            errors = [r for r in rows if r.get("type") == "error"]
+            assert done.returncode != 0 and errors, (rows, done.stderr)
+            return "refused", (havne.status_name(errors[-1]["code"]), errors[-1]["detail"])
         return writes[-1].get("end"), done.stderr
 
 
@@ -92,8 +93,10 @@ class Python:
                         op = s.recover(FLASH, k["folder"], **words)
                     break
                 except havne.Error as e:
-                    if e.name != "TOO_SOON" or time.time() > again:
-                        return "refused", e.detail
+                    if e.name != "TOO_SOON":
+                        return "refused", (e.name, e.detail)
+                    if time.time() > again:
+                        pytest.fail(f"still too soon after 10 s: {e.detail}")
                     time.sleep(0.05)
             run = op.wait(60)
             return run.end, run.words
@@ -150,5 +153,9 @@ def test_each_front_end_reaches_every_recovery_case(tmp_path, monkeypatch, front
         end, words = fe.run(step["action"], step["vin"], step["flash"], step["confirm"])
         if end != step["end"]:
             pytest.fail(f"{step['row']}: {end}, not {step['end']}\n{words}")
+        if end == "refused":
+            status, detail = words
+            assert status == step["status"] and step["words"] in detail, (
+                step["row"], status, detail)
         want = before if step["bytes"] == "held" else TABLE["image_sha256"]
         assert digest(memory) == want, (step["row"], "bytes", digest(memory))

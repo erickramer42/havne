@@ -38,8 +38,9 @@ struct Front {
     }
 
     QString run(const QString& action, bool vin, const QByteArray& flash,
-                const QJsonArray& confirm)
+                const QJsonArray& confirm, QString& words)
     {
+        words.clear();
         const std::unique_ptr<FakeEnvArm> noVin =
             vin ? nullptr : std::make_unique<FakeEnvArm>("ECUIO_FAKE_NO_VIN", "1");
         const FakeEnvArm armed("ECUIO_FAKE_FLASH", flash.constData());
@@ -79,15 +80,21 @@ struct Front {
         QString end;
         QObject scope;
         QObject::connect(op(), &OperationFlow::ended, &scope,
-                         [&end](const QString& e, const QString&) { end = e; });
+                         [&end, &words](const QString& e, const QString& w) {
+                             end = e;
+                             words = w;
+                         });
         QObject::connect(op(), &OperationFlow::started, &scope,
-                         [&end](bool ok, const QString&) {
+                         [&end, &words](bool ok, const QString& w) {
                              if (!ok) {
                                  end = QStringLiteral("refused");
+                                 words = w;
                              }
                          });
-        if (!op()->start(ask).value(QStringLiteral("ok")).toBool()) {
+        const QVariantMap began = op()->start(ask);
+        if (!began.value(QStringLiteral("ok")).toBool()) {
             end = QStringLiteral("refused");
+            words = began.value(QStringLiteral("words")).toString();
         } else if (!spinUntil([&]() { return !end.isEmpty(); }, 30000, 20)) {
             end = QStringLiteral("no end");
         }
@@ -109,16 +116,18 @@ QString scenarioFails(const QJsonObject& table, const QJsonObject& sc,
     }
     const FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     f.bridge.setVehicleLabel(QStringLiteral("bench"));
+    QString words;
     const QString held = f.run(QStringLiteral("flash"),
                                sc.value(QStringLiteral("held_vin")).toBool(),
                                table.value(QStringLiteral("held_flash"))
                                    .toString()
                                    .toLatin1(),
-                               {});
+                               {}, words);
     const QByteArray heldBytes = digestOf(memory);
     if (held != QLatin1String("recovery_needed") ||
         heldBytes != table.value(QStringLiteral("held_sha256")).toString().toLatin1()) {
-        return QStringLiteral("held: %1 %2").arg(held, QString::fromLatin1(heldBytes));
+        return QStringLiteral("held: %1 %2 %3")
+            .arg(held, QString::fromLatin1(heldBytes), words);
     }
     for (const QJsonValue& v : sc.value(QStringLiteral("steps")).toArray()) {
         const QJsonObject s = v.toObject();
@@ -127,16 +136,20 @@ QString scenarioFails(const QJsonObject& table, const QJsonObject& sc,
             s.value(QStringLiteral("action")).toString(),
             s.value(QStringLiteral("vin")).toBool(),
             s.value(QStringLiteral("flash")).toString().toLatin1(),
-            s.value(QStringLiteral("confirm")).toArray());
+            s.value(QStringLiteral("confirm")).toArray(), words);
         const QByteArray want =
             s.value(QStringLiteral("bytes")).toString() == QLatin1String("held")
                 ? before
                 : table.value(QStringLiteral("image_sha256")).toString().toLatin1();
         const QByteArray now = digestOf(memory);
-        if (end != s.value(QStringLiteral("end")).toString() || now != want) {
-            return QStringLiteral("%1: %2, bytes %3")
+        const bool refusedInItsWords =
+            end != QLatin1String("refused") ||
+            words.contains(s.value(QStringLiteral("words")).toString());
+        if (end != s.value(QStringLiteral("end")).toString() || now != want ||
+            !refusedInItsWords) {
+            return QStringLiteral("%1: %2, bytes %3: %4")
                 .arg(s.value(QStringLiteral("row")).toString(), end,
-                     QString::fromLatin1(now));
+                     QString::fromLatin1(now), words);
         }
     }
     return {};
