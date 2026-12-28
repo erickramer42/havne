@@ -57,6 +57,8 @@ struct BridgeFormats
                                     uint32_t units);
     static QString moduleClearText(const ecuio_module_codes_t& codes,
                                    uint32_t units);
+    static QString notReachedText(uint32_t count,
+                                  const std::vector<uint32_t>& ids);
     // A clear's saved reports, as havne-cli writes them (ADR-0031): a
     // start line, then one diagnostics line per report, each followed by its
     // module's enhanced_codes line when codes (parallel to reports) hold a read
