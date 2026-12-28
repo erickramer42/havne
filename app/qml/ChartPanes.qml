@@ -137,8 +137,14 @@ Item {
         }
         const s = part.host.paneMenuSignal
         const want = key === "new" ? part.newPaneKey()
-                   : key === "" && ChartViews.pairOf(s.name) !== "" ? "unit" : key
+                   : key === "" && part.hasPartner(s) ? "unit" : key
         part.noteKept(part.setPaneOf(s, want))
+    }
+    function hasPartner(s) {
+        const pair = ChartViews.pairOf(s.name)
+        return pair !== "" && part.host.recording.signalList.some(x => x.key !== s.key && !x.isText
+                                                                       && part.host.plotted[x.index] === true
+                                                                       && ChartViews.pairOf(x.name) === pair)
     }
     function noteKept(kept) {
         part.host.paneNote = kept ? "" : qsTr("That signal can't join a pane: a view keeps at most %1 signals").arg(ChartViews.viewsMaxSignals)

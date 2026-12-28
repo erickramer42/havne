@@ -23,8 +23,16 @@ LiveViewKit {
         Bridge.vehicleLabel = ""
     }
 
-    function plottedPage() {
-        const page = createTemporaryObject(pageComponent, testCase)
+    function plottedPage(grown) {
+        const page = createTemporaryObject(pageComponent, grown ? testCase.parent : testCase)
+        if (grown) {
+            const win = page.Window.window
+            grownFrom = [win.width, win.height]
+            win.width = page.width
+            win.height = page.height
+            tryVerify(() => win.width >= page.width && win.height >= page.height, 5000, "the window grown")
+            verify(waitForPolish(win), "the grown window laid out")
+        }
         connectMock(page)
         const chart = findChild(page, "chart")
         tryVerify(() => chart.drawn !== null && chart.drawn.panes.length > 0
@@ -141,7 +149,7 @@ LiveViewKit {
 
     function test_aSwatchDraggedOntoAPaneMovesTheSignal(data) {
         Bridge.vehicleLabel = "Bench car"
-        const page = plottedPage()
+        const page = plottedPage(true)
         const moved = twoPanes(page)
         const swatch = findChild(liveRow(page, moved.row), "swatch")
         const from = swatch.mapToItem(page, swatch.width / 2, swatch.height / 2)
@@ -168,7 +176,7 @@ LiveViewKit {
     }
 
     function test_aLiveLabelTouchDraggedOntoAPaneMovesIt() {
-        const page = plottedPage()
+        const page = plottedPage(true)
         const chart = page.chart
         const moved = twoPanes(page)
         tryVerify(() => page.panesPart.labelBoxes.some(b => b.row === moved.row), 5000, "its label is drawn")
@@ -204,6 +212,8 @@ LiveViewKit {
         page.panesPart.choosePane("more")
         compare(page.paneCount, ChartLayout.paneMax + 1)
         compare(page.viewsBook["Bench car"].count, ChartLayout.paneMax + 1, "kept with the vehicle's layout")
+        tryVerify(() => String(liveStore.value("views", "")).indexOf("\"count\":" + (ChartLayout.paneMax + 1)) >= 0,
+                  5000, "stored")
         const again = createTemporaryObject(pageComponent, testCase)
         connectMock(again)
         compare(again.paneCount, ChartLayout.paneMax + 1, "a new page reads it back")
