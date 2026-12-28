@@ -222,12 +222,39 @@ def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
         assert (k.index, k.recovery.state) == (0, "needed"), k
         assert k.journal.endswith(".havnejournal") and k.vin and k.utc > 0, k
         assert (k.part, k.hardware, k.ecu_name) != ("", "", ""), k
+        assert k.pins == 0, k
+        with pytest.raises(havne.Error) as refused:
+            s.recover(FLASH, kit["folder"], candidate=k.index, **WORDS)
+        assert refused.value.name == "INVALID_ARGUMENT", refused.value.detail
+        assert refused.value.detail == (
+            "the journal holds none of the ids the plan says the bootloader answers: "
+            "compare its car, part and hardware numbers with the module's label and "
+            "confirm this is its car; nothing was sent")
+        held = s.recovery_candidates(0)[0].recovery
+        assert (held.state, held.sectors_written) == (k.recovery.state,
+                                                     k.recovery.sectors_written), held
+        sha = hashlib.sha256(kit["raw"].read_bytes()).hexdigest()
+        picks = [("no image", {}), ("copy", {"image": kit["copy"]}),
+                 ("raw", {"image": kit["raw"], "raw": True, "sha256": sha})]
+        asked, lib = [], havne._operation.lib
+        reals = {n: getattr(lib, n) for n in ("ecuio_session_operation_start_from",
+                                              "ecuio_session_operation_restore",
+                                              "ecuio_session_operation_flash_file")}
+        for n, real in reals.items():
+            setattr(lib, n, lambda h, q, *rest, real=real:
+                    asked.append(q._obj.candidate) or real(h, q, *rest))
         try:
-            ended = s.recover(FLASH, kit["folder"], candidate=k.index, **WORDS).wait(60)
-            assert ended.end == "identity_unmatched", ended.words
-            assert "confirm this is its car" in ended.words
-        except havne.Error as refused:
-            assert "nothing was sent" in str(refused), refused
+            for what, image in picks:
+                asked.clear()
+                with pytest.raises(havne.Error) as unlisted:
+                    s.recover(FLASH, kit["folder"], candidate=1, same_car=True, **image,
+                              **WORDS)
+                assert asked == [1], (what, asked)
+                assert "no such candidate journal" in unlisted.value.detail, (
+                    what, unlisted.value.detail)
+        finally:
+            for n, real in reals.items():
+                setattr(lib, n, real)
         run = s.recover(FLASH, kit["folder"], candidate=k.index, same_car=True, **WORDS)
         recovered = run.wait(60)
         assert recovered.end == "recovered", recovered.words

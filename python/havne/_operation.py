@@ -416,11 +416,12 @@ class _Run:
                              "or recover()")
         return index
 
-    def _request(self, plan, flags):
+    def _request(self, plan, flags, candidate=None):
         q = e.ecuio_operation_request_t()
         q.struct_size = ctypes.sizeof(q)
         q.operation = self._plan_of(plan)
         q.flags = flags
+        q.candidate = 0 if candidate is None else candidate
         return q
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
@@ -483,20 +484,21 @@ class _Run:
               "ecuio_session_operation_start_from")
         return Operation(self)
 
-    def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None):
-        q = self._request(plan, flags)
+    def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
+              candidate=None):
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_flash_file(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
             "ecuio_session_operation_flash_file")
         return Operation(self)
 
-    def _restore(self, plan, folder, image, raw, flags, sha256=None):
+    def _restore(self, plan, folder, image, raw, flags, sha256=None, candidate=None):
         if raw and sha256 is not None:
-            return self._file(plan, folder, image, sha256, flags)
+            return self._file(plan, folder, image, sha256, flags, candidate=candidate)
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
-        q = self._request(plan, flags)
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_restore(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
@@ -537,9 +539,8 @@ class _Run:
                  (e.ECUIO_OPERATION_SAME_CAR if same_car else 0) |
                  (e.ECUIO_OPERATION_RECOVER_CANDIDATE if candidate is not None else 0))
         if image is not None:
-            return self._restore(plan, folder, image, raw, flags, sha256)
-        q = self._request(plan, flags)
-        q.candidate = 0 if candidate is None else candidate
+            return self._restore(plan, folder, image, raw, flags, sha256, candidate)
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")
