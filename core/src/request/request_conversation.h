@@ -124,13 +124,31 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
     ecuio_conversation_publish(s, t, b, now_us);
 }
 
-inline void ecuio_step_conversations(ecuio_session_t* s,
-                                     ecuio_request_engine* e, int64_t now_us)
+// trap: a call's budget bounds one call, not 32 channels' steps; a pass past this leaves the rest to the next, which starts with them
+constexpr int64_t ECUIO_CONVERSATION_PASS_US = 20000;
+
+inline void ecuio_step_conversations(
+    ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us,
+    int64_t pass_cap_us = ECUIO_CONVERSATION_PASS_US)
 {
     ecuio_operation::take_armed(s, e, now_us);
     ecuio_session_talk* t = s->talk.get();
-    for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
-        ecuio_step_one(s, *t, t->bound[k], e, now_us);
+    if (t != nullptr && t->count > 0) {
+        const auto began = std::chrono::steady_clock::now();
+        const uint32_t n = t->count;
+        uint32_t k = t->resume < n ? t->resume : 0;
+        t->resume = 0;
+        for (uint32_t i = 0; i < n; ++i, k = (k + 1) % n) {
+            ecuio_step_one(s, *t, t->bound[k], e, now_us);
+            const int64_t spent_us =
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - began)
+                    .count();
+            if (i + 1 < n && spent_us >= pass_cap_us) {
+                t->resume = (k + 1) % n;
+                break;
+            }
+        }
     }
     ecuio_operation::on_pass(s, e, now_us);
 }

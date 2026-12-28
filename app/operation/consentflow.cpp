@@ -15,7 +15,6 @@
 #include <QThread>
 #include <QTimer>
 
-#include <cstring>
 #include <future>
 #include <iterator>
 #include <utility>
@@ -679,8 +678,9 @@ QString ConsentFlow::againWords(const QString& fingerprint, int set) const
     if (print.size() != 32) {
         return {};
     }
+    const QString want = QString::fromLatin1(print.toHex());
     for (const ecuio_consent_record_t& r : m_recordsRead) {
-        if (std::memcmp(r.fingerprint, print.constData(), 32) != 0) {
+        if (hexOf(r.fingerprint, 32) != want) {
             continue;
         }
         uint32_t why = 0;

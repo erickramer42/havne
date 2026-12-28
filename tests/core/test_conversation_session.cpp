@@ -618,6 +618,37 @@ CASE_ROW(mark_goes2, a_call_runs_under_the_manifests_budget, fixture)
     }
 }
 
+CASE_ROW(mark_goes2, a_pass_out_of_time_leaves_the_rest_to_the_next_first,
+         fixture)
+{
+    GuestShape asks;
+    asks.polls = true;
+    for (const bool out_of_time : {false, true}) {
+        SCOPED_TRACE(out_of_time);
+        Bound b;
+        ASSERT_NO_FATAL_FAILURE(
+            make_session(&b, conversation_session::made_pair(asks)));
+        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+            << ecuio_last_error_detail();
+        Bench bench;
+        ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get(), 0, true));
+        bench.pass_cap_us = out_of_time ? 0 : ECUIO_CONVERSATION_PASS_US;
+        const auto asked = [&](uint32_t c) {
+            return bench.report_of(c).requests > 0;
+        };
+        for (int i = 0; i < 40 && !asked(0) && !asked(1); ++i) {
+            bench.pass();
+        }
+        ASSERT_TRUE(asked(0) || asked(1))
+            << int(bench.report_of(0).state) << " "
+            << int(bench.report_of(0).fault);
+        EXPECT_EQ(asked(0) && asked(1), !out_of_time);
+        bench.pass();
+        EXPECT_TRUE(asked(0) && asked(1))
+            << "the channel left over goes first";
+    }
+}
+
 CASE_ROW(mark_goes2, one_session_unlocks_every_gated_module, fixture)
 {
     Bound b;

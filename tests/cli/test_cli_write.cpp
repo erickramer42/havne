@@ -201,17 +201,51 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     r.flags = ECUIO_RECOVERY_OWN_RESTORE;
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli recover <uri> --plugin <pkg>");
+    r.flags = ECUIO_RECOVERY_SAME_CAR;
+    EXPECT_EQ(cli::recover_command(r),
+              "havne-cli recover <uri> --plugin <pkg> --same-car");
+    EXPECT_EQ(cli::flash_over_command(r),
+              "havne-cli flash <uri> --plugin <pkg> --same-car")
+        << "where a recover is refused, the flash over it goes on";
     r.flags = ECUIO_RECOVERY_RESTORE;
     std::snprintf(r.image, sizeof r.image, "copy.havnedump");
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli restore <uri> --plugin <pkg> copy.havnedump --image "
               "<its SHA-256>");
+    r.flags |= ECUIO_RECOVERY_SAME_CAR;
+    EXPECT_EQ(cli::flash_over_command(r),
+              "havne-cli flash <uri> --plugin <pkg> --file <your file> "
+              "--image <its SHA-256> --same-car")
+        << "a copy's restore refused over the held module goes by a flash";
     r.flags = ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW;
     std::snprintf(r.image, sizeof r.image, "%s", std::string(64, '9').c_str());
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli flash <uri> --plugin <pkg> --file <the file whose "
               "SHA-256 begins 999999999999> --image <its SHA-256>");
+    EXPECT_EQ(cli::flash_over_command(r), cli::recover_command(r));
+    using K = cli::WriteKind;
+    const uint32_t outside = ECUIO_OPERATION_END_OUTSIDE_PLAN;
+    const uint32_t unmatched = ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
+    EXPECT_TRUE(cli::flash_over_named(K::recover, outside, 0));
+    EXPECT_TRUE(cli::flash_over_named(K::restore, outside, 0));
+    EXPECT_TRUE(cli::flash_over_named(K::restore_raw, outside, 0));
+    EXPECT_FALSE(cli::flash_over_named(K::recover, outside, 1))
+        << "a sector outside the plan: a flash over it goes no further";
+    EXPECT_FALSE(cli::flash_over_named(K::flash, outside, 0));
+    EXPECT_TRUE(cli::flash_over_named(K::flash, unmatched, 2));
+    EXPECT_TRUE(cli::flash_over_named(K::flash_file, unmatched, 2));
+    EXPECT_FALSE(cli::flash_over_named(K::recover, unmatched, 2));
+    EXPECT_FALSE(cli::flash_over_named(
+        K::flash, ECUIO_OPERATION_END_RECOVERY_NEEDED, 2));
+    const std::string plugin = "the flash was begun by another plugin: x";
+    EXPECT_TRUE(cli::flash_over_refused(K::recover, plugin));
+    EXPECT_TRUE(cli::flash_over_refused(K::restore, plugin));
+    EXPECT_TRUE(cli::flash_over_refused(K::restore_raw, plugin));
+    EXPECT_FALSE(cli::flash_over_refused(K::flash, plugin));
+    EXPECT_FALSE(cli::flash_over_refused(K::recover, "nothing to recover"));
+    EXPECT_FALSE(cli::flash_over_refused(K::recover, "x the flash was begun "));
     r.state = ECUIO_RECOVERY_UNREADABLE;
+    r.flags |= ECUIO_RECOVERY_SAME_CAR;
     EXPECT_EQ(cli::recover_command(r),
               "repair the module's journal in the backups folder, or move it "
               "out of the folder");

@@ -251,7 +251,16 @@ ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s, uint32_t c,
                        own->state == ECUIO_RECOVERY_NONE)) {
         own = unknown != nullptr ? unknown : own;
     }
-    return own != nullptr ? *own : ecuio_module_recovery_t{};
+    ecuio_module_recovery_t out =
+        own != nullptr ? *own : ecuio_module_recovery_t{};
+    const size_t at = slot_index(s, c, std::string());
+    const bool ran_past =
+        at < s->recovery[c].size() && s->recovery[c][at].past_floor.utc != 0;
+    if (!car_key.empty() && own == unknown &&
+        out.state == ECUIO_RECOVERY_NEEDED && !ran_past) {
+        out.flags |= ECUIO_RECOVERY_SAME_CAR;
+    }
+    return out;
 }
 
 void ecuio_recovery_open(ecuio_session* s) noexcept

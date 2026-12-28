@@ -125,14 +125,18 @@ TEST(IdentityRenderTest,
     }
     why[0] = '\0';
     EXPECT_FALSE(ecuio_operation::pins_held(p, x, other.size, other.value, why,
-                                            sizeof why));
+                                            sizeof why, false));
     fits("pins_held mismatch", why);
 
     reads unread;
     why[0] = '\0';
-    EXPECT_FALSE(ecuio_operation::pins_held(p, x, unread.size, unread.value,
-                                            why, sizeof why));
-    fits("pins_held none answered", why);
+    for (const bool vin_unread_began : {false, true}) {
+        why[0] = '\0';
+        EXPECT_FALSE(ecuio_operation::pins_held(p, x, unread.size, unread.value,
+                                                why, sizeof why,
+                                                vin_unread_began));
+        fits("pins_held none answered", why);
+    }
 
     why[0] = '\0';
     EXPECT_EQ(ecuio_operation::judge_read(p, x, other.size, other.value, why,

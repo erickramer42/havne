@@ -121,12 +121,43 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
         {{kBase, kSector}, {kBase + 2 * kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::outside_plan);
     EXPECT_TRUE(next_request(r).empty());
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "a sector the run would write isn't its plan's, or its "
+                 "memory map doesn't allow it: nothing was sent");
+    plan imaged = p;
+    ASSERT_FALSE(imaged.steps.empty());
+    imaged.steps[0].file = "image.bin";
+    ecuio_operation::flash_begin_from(r, imaged, kFlashWireMost, {});
+    EXPECT_EQ(r.result, flash_end::outside_plan)
+        << "a journal naming no sector isn't passed by the check alone";
+    EXPECT_TRUE(next_request(r).empty());
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "the journal names no sector to recover: flash the plan's "
+                 "image over it to write every sector; nothing was sent");
+    ASSERT_TRUE(ecuio_operation::restore_only(p));
+    ecuio_operation::flash_begin_from(r, p, kFlashWireMost, {});
+    EXPECT_STREQ(ecuio_operation::flash_unsent_words(r),
+                 "the journal names no sector to recover: flash a file of "
+                 "your own over it with this plan to write every sector; "
+                 "nothing was sent")
+        << "a plan with no image names a file of the person's own";
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost,
                                       {{kBase + kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::none) << "a sector of the plan's resumes";
     const Bytes resumed = next_request(r);
     ASSERT_FALSE(resumed.empty());
     EXPECT_EQ(resumed[0], 0x31);
+    plan most = map_plan();
+    most.steps[0].bytes = uint64_t{ECUIO_PLUGIN_MAX_SECTORS} * kSector;
+    most.steps[0].blob.assign(most.steps[0].bytes, 0x5A);
+    most.writes.sectors.clear();
+    for (uint32_t i = 0; i < ECUIO_PLUGIN_MAX_SECTORS; ++i) {
+        most.writes.sectors.push_back({kBase + i * kSector, kSector});
+    }
+    ecuio_operation::flash_begin_from(r, most, kFlashWireMost,
+                                      most.writes.sectors);
+    EXPECT_EQ(r.result, flash_end::none) << "a journal naming the most sectors";
+    EXPECT_EQ(r.chosen, ECUIO_PLUGIN_MAX_SECTORS);
     {
         struct Case {
             const char* label;
@@ -148,6 +179,7 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
             EXPECT_EQ(r.result, flash_end::outside_plan) << c.label;
             EXPECT_TRUE(next_request(r).empty()) << c.label;
             EXPECT_FALSE(ecuio_operation::flash_erase_out(r)) << c.label;
+            EXPECT_FALSE(r.journal_named_none) << c.label;
         }
     }
 }

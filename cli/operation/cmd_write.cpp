@@ -69,14 +69,17 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
     }
 }
 
-void say_held(const ecuio_session_t* session, uint32_t channel)
+void say_held(const ecuio_session_t* session, uint32_t channel,
+              bool by_flash = false)
 {
     const ecuio_module_recovery_t r = recovery_of(session, channel);
     if (cli::recovery_holds(r.state)) {
         std::fprintf(stderr,
                      "havne-cli: the module stays part-written: recover it "
                      "before the vehicle is driven: %s\n",
-                     cli::recover_command(r).c_str());
+                     (by_flash ? cli::flash_over_command(r)
+                               : cli::recover_command(r))
+                         .c_str());
     }
 }
 
@@ -139,6 +142,7 @@ struct Begun {
     uint32_t channel = 0;
     bool recovering = false;
     uint32_t pick = UINT32_MAX;
+    bool by_flash = false;
 };
 
 int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
@@ -184,6 +188,16 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
 {
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
+    if (a.same_car) {
+        write_confirm(out, {cli::ConfirmLine{
+                               "same-car",
+                               "--same-car: you confirm this is the car the "
+                               "flash began on, so a journal begun with its "
+                               "VIN unread is recovered by the journal's ids; "
+                               "a pinned id the module answers otherwise still "
+                               "stops the run",
+                               false, false, ""}});
+    }
     out.flush();
     return ask_run(&a, true);
 }
@@ -194,7 +208,8 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
+    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u) |
+              (a.same_car ? ECUIO_OPERATION_SAME_CAR : 0u);
     if (pick != UINT32_MAX) {
         r.flags |= ECUIO_OPERATION_RECOVER_CANDIDATE;
         r.candidate = pick;
@@ -251,7 +266,7 @@ bool files_unchanged(Output& out, const WriteArgs& a)
 }
 
 int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
-                const Begun& b)
+                Begun& b)
 {
     const auto until =
         std::chrono::steady_clock::now() +
@@ -279,6 +294,7 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kNotStarted;
     }
     const std::string why = ecuio_last_error_detail();
+    b.by_flash = cli::flash_over_refused(a.kind, why);
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
@@ -286,6 +302,45 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         show_candidates(out, session, b.channel);
     }
     return cli::dump_start_is_usage(st) ? kExitUsage : kExitConnect;
+}
+
+bool end_holds(uint32_t end)
+{
+    return end == ECUIO_OPERATION_END_RECOVERY_NEEDED ||
+           end == ECUIO_OPERATION_END_CHECK_FAILED;
+}
+
+ecuio_module_recovery_t ended_recovery(const ecuio_session_t* session,
+                                       const ecuio_operation_state_t& s,
+                                       const WriteArgs& a, uint32_t channel)
+{
+    ecuio_module_recovery_t r = recovery_of(session, channel);
+    uint32_t pick = 0;
+    ecuio_recovery_candidate_t k;
+    if (a.journal != nullptr && end_holds(s.end) &&
+        candidate_named(session, channel, a.journal, &pick) &&
+        candidate_at(session, channel, pick, &k)) {
+        r = k.recovery;
+    }
+    if (end_holds(s.end) && !cli::recovery_holds(r.state)) {
+        r.state = ECUIO_RECOVERY_NEEDED;
+    }
+    return r;
+}
+
+std::string recover_named(const WriteArgs& a, const ecuio_operation_state_t& s,
+                          const ecuio_module_recovery_t& r)
+{
+    if (cli::flash_over_named(a.kind, s.end, r.sectors)) {
+        return cli::flash_over_command(r);
+    }
+    std::string c = cli::recover_command(r);
+    if (a.journal != nullptr && r.state == ECUIO_RECOVERY_NEEDED &&
+        (r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
+        c += " --journal ";
+        c += a.journal;
+    }
+    return c;
 }
 
 void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
@@ -296,7 +351,7 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s: %s\n", kind,
                      cli::dump_end_word(s.end),
                      s.words[0] != '\0' ? s.words : r.words,
-                     cli::recover_command(r).c_str());
+                     recover_named(a, s, r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
         std::fprintf(stderr, "havne-cli: %s\n",
                      cli::write_whole_words(s.end, s.checks).c_str());
@@ -313,7 +368,7 @@ int finish_write(Output& out, const ecuio_session_t* session,
                  const ecuio_operation_state_t& s, const WriteArgs& a,
                  uint32_t channel)
 {
-    const ecuio_module_recovery_t r = recovery_of(session, channel);
+    const ecuio_module_recovery_t r = ended_recovery(session, s, a, channel);
     char buf[cli::kWriteLineBytes];
     cli::Line l(buf, sizeof buf);
     cli::write_end_line(l, a.kind, s, r.state);
@@ -380,7 +435,7 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
                             ? kNotStarted
                             : start_write(out, session, a, b);
     if (refused >= 0) {
-        say_held(session, channel);
+        say_held(session, channel, b.by_flash);
     }
     if (refused == kNotStarted) {
         ecuio_operation_state_t s{};

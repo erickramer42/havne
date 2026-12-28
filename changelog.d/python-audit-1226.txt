@@ -1,0 +1,2 @@
+### Fixed
+- Python: `Session(signals=file)` decodes with that file even when another file with the same name was loaded after it; a Ctrl+C pressed while `Session.close()` runs no longer skips the destroy or leaves a recorder open, and a recorder whose close fails no longer drops the held Ctrl+C or the other recorders' closes; `SignalFile(path=)` and `Plugin(path)` read at most one byte past core's size bound; `Session.record()` on a closed session makes no folder.

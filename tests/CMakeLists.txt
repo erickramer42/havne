@@ -662,6 +662,11 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording cli_info_conditions.py
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             cli_conditions_drop.py $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 200 COST 5)
@@ -1004,9 +1009,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
-        set(_write_modes keyoff_words,unread,refusals,raw)
+        set(_write_modes keyoff_words,keyoff_unwritten,unread,refusals,raw)
         if(WIN32)
-            set(_write_modes written,restore,corrupt,read_back,read_silent,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
+            set(_write_modes written,restore,corrupt,read_back,read_silent,held,same_car,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         else()
             set(_write_modes ${_write_modes},hangup)
         endif()

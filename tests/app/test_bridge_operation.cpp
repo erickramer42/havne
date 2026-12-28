@@ -407,6 +407,23 @@ TEST(BridgeTest, ACloseStopsAFlashBeforeItsFirstEraseAndWaitsPastIt)
     EXPECT_EQ(held, (std::vector<bool>{false, true}));
 }
 
+TEST(BridgeTest, APlanRowSaysWhetherItsFlashIsOverwriteSafe)
+{
+    flash_test::Flash f = session_flash::restoring_flash();
+    session_flash::bound(f);
+    f.flash_extra += R"(, "overwrite_safe": true)";
+    f.op_extra = R"(, "leave": "reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+    for (const bool safe : {false, true}) {
+        Running r;
+        ASSERT_TRUE(
+            r.up(safe ? session_flash::flash_made(f).json() : flashPackage()));
+        EXPECT_EQ(
+            r.op()->plans().at(0).toMap().value("overwriteSafe").toBool(),
+            safe);
+    }
+}
+
 TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
 {
     Running r;
@@ -670,11 +687,12 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     ASSERT_TRUE(r.up(flashPackage()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     EXPECT_TRUE(r.op()->candidates().isEmpty());
-    const auto sent = [&r](int candidate) {
+    const auto sent = [&r](int candidate, bool sameCar = false) {
         QVariantMap ask = r.ask(QStringLiteral("recover"));
         if (candidate >= 0) {
             ask.insert(QStringLiteral("candidate"), candidate);
         }
+        ask.insert(QStringLiteral("sameCar"), sameCar);
         EXPECT_TRUE(r.endOf(ask).startsWith(QStringLiteral("not started: ")))
             << "no journal is held, so core refuses either way";
         return std::make_pair(r.op()->startFlagsForTesting(),
@@ -683,7 +701,24 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     const auto none = sent(-1);
     EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER, ECUIO_OPERATION_RECOVER);
     EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER_CANDIDATE, 0u);
+    EXPECT_EQ(none.first & ECUIO_OPERATION_SAME_CAR, 0u)
+        << "no confirm of the car without the person's yes";
     EXPECT_EQ(none.second, -1);
+    EXPECT_EQ(sent(-1, true).first & ECUIO_OPERATION_SAME_CAR,
+              ECUIO_OPERATION_SAME_CAR);
+    for (const QString& kind :
+         {QStringLiteral("flash"), QStringLiteral("flash_file")}) {
+        for (const bool yes : {false, true}) {
+            QVariantMap ask = r.ask(kind);
+            ask.insert(QStringLiteral("image"), QStringLiteral("own.bin"));
+            ask.insert(QStringLiteral("sameCar"), yes);
+            EXPECT_TRUE(
+                r.endOf(ask).startsWith(QStringLiteral("not started: ")));
+            EXPECT_EQ(r.op()->startFlagsForTesting() & ECUIO_OPERATION_SAME_CAR,
+                      yes ? ECUIO_OPERATION_SAME_CAR : 0u)
+                << kind.toStdString() << " carries the person's answer";
+        }
+    }
     const auto picked = sent(1);
     EXPECT_EQ(picked.first & (ECUIO_OPERATION_RECOVER |
                               ECUIO_OPERATION_RECOVER_CANDIDATE),
@@ -714,6 +749,38 @@ TEST(BridgeTest, AJournalWithNoCarReadIsACandidateRowNamingTheFlashesPlugin)
     EXPECT_EQ(row.value(QStringLiteral("fingerprint")).toString(), print)
         << "the candidate names the plugin that began its flash";
     EXPECT_FALSE(row.value(QStringLiteral("vinKnown")).toBool());
+}
+
+TEST(BridgeTest, AJournalBegunWithTheVinUnreadAsksTheCarOnceTheVinIsRead)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    {
+        FakeEnvArm noVin("ECUIO_FAKE_NO_VIN", "1");
+        FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+                  "recovery_needed");
+        ASSERT_EQ(r.op()->held().size(), 1);
+        const QVariantMap row = r.op()->held().first().toMap();
+        ASSERT_TRUE(row.contains(QStringLiteral("sameCar")))
+            << "the held row carries the report's flag";
+        EXPECT_FALSE(row.value(QStringLiteral("sameCar")).toBool())
+            << "no car to confirm while the VIN is unread";
+    }
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    QString identifying = r.k.uri();
+    ASSERT_TRUE(identifying.contains(QStringLiteral("identify=0")));
+    r.bridge.connectSessionAsync(identifying.replace(
+        QStringLiteral("identify=0"), QStringLiteral("identify=1")));
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    EXPECT_TRUE(spinUntil(
+        [&]() {
+            return !r.op()->held().isEmpty() &&
+                   r.op()->held().first().toMap().value("sameCar").toBool();
+        },
+        10000, 20))
+        << "the VIN read now, the unread VIN's journal asks the car";
 }
 
 TEST(BridgeTest,

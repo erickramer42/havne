@@ -199,3 +199,49 @@ TEST(SignalFileTest, AShareAlikeLicenseIsKnownInEachSpelling)
     EXPECT_EQ(source_of(none).flags, 0u) << "no license, none";
 }
 
+
+TEST(SignalFileTest, ADescriptionIsReadFlaggedAndBounded)
+{
+    const auto described = [](const std::string& rest) {
+        return one(
+            R"({"key":"a","name":"A","read":{"service":"22","number":"D100"},)"
+            R"("field":{"byte":0})" +
+            rest + "}");
+    };
+    const auto plain = load(described(""));
+    ASSERT_NE(plain, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_def_t* none = ecuio_signal_file_find(plain.get(), "a");
+    ASSERT_NE(none, nullptr);
+    EXPECT_EQ(none->flags & ECUIO_DEF_FLAG_DESCRIBED, 0u);
+    EXPECT_STREQ(ecuio_signal_file_description(plain.get(), none), "");
+
+    const std::string longest(ECUIO_SIGNAL_DESCRIPTION_MAX, 'x');
+    const auto f = load(described(R"(,"description":")" + longest + R"(")"));
+    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_def_t* d = ecuio_signal_file_find(f.get(), "a");
+    ASSERT_NE(d, nullptr);
+    EXPECT_EQ(d->flags, ECUIO_DEF_FLAG_DESCRIBED);
+    EXPECT_EQ(ecuio_signal_file_description(f.get(), d), longest);
+    EXPECT_EQ(ecuio_validate_signal_set(ecuio_signal_file_set(f.get()), nullptr),
+              ECUIO_VALIDATE_OK);
+    const ecuio_signal_def_t copy = *d;
+    EXPECT_STREQ(ecuio_signal_file_description(f.get(), &copy), "")
+        << "found by the def's address";
+    EXPECT_STREQ(ecuio_signal_file_description(nullptr, d), "");
+    EXPECT_STREQ(ecuio_signal_file_description(f.get(), nullptr), "");
+
+    const auto shortest = load(described(R"(,"description":"x")"));
+    ASSERT_NE(shortest, nullptr) << ecuio_last_error_detail();
+    EXPECT_STREQ(ecuio_signal_file_description(
+                     shortest.get(), ecuio_signal_file_find(shortest.get(), "a")),
+                 "x");
+
+    EXPECT_NE(refusal(described(R"(,"description":")" + longest + R"(x")"))
+                  .find("description"),
+              std::string::npos);
+    EXPECT_NE(refusal(described(R"(,"description":"")")), "");
+    EXPECT_NE(refusal(described(R"(,"description":"=1+1")")).find("description"),
+              std::string::npos)
+        << "a formula";
+    EXPECT_NE(refusal(described(R"(,"description":7)")), "");
+}

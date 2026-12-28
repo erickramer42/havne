@@ -4,6 +4,8 @@
 #include "recovery_open.h"
 #include "request_operation_steps.h"
 
+#include <cstring>
+
 namespace ecuio_operation {
 
 struct no_sink {
@@ -292,13 +294,17 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     journal_mark m;
     if (o.recover) {
         m = o.recover_before.mark;
-        m.matched = o.recover_matched;
-    } else {
+        m.matched = o.bind_answered ? o.verdict == identity::match
+                                    : o.recover_matched;
+    }
+    if (!o.recover || o.bind_answered) {
+        m.ident_count = 0;
         for (uint32_t i = 0; i < o.p->idents.size(); ++i) {
             if (o.r.ident_size[i] == 0) {
                 continue;
             }
             journal_ident& d = m.idents[m.ident_count++];
+            d = journal_ident{};
             d.did = o.p->idents[i].did;
             d.role = o.p->idents[i].role;
             d.size = o.r.ident_size[i];
@@ -327,10 +333,11 @@ inline void judge_identity(session_run& o)
 {
     run& r = o.r;
     const journal_mark& m = o.recover_before.mark;
+    const bool journaled = o.recover && !o.bind_answered;
     if (!hardware_listed(*o.p, r.boot_only, r.ident_size, r.ident_value,
-                         o.recover ? m.idents : nullptr,
-                         o.recover ? m.ident_count : 0, o.identity_words,
-                         sizeof o.identity_words)) {
+                         journaled ? m.idents : nullptr,
+                         journaled ? m.ident_count : 0, o.identity_words,
+                         sizeof o.identity_words, o.bind_answered)) {
         o.unlisted = true;
         stop(r, run_end::identity_unmatched);
         return;
@@ -346,7 +353,8 @@ inline void judge_identity(session_run& o)
     char why[sizeof o.identity_words] = {};
     if (o.unplaced &&
         !pins_held(*o.p, o.current_expect, r.ident_size, r.ident_value,
-                   o.identity_words, sizeof o.identity_words)) {
+                   o.identity_words, sizeof o.identity_words,
+                   o.candidate == UINT32_MAX)) {
         stop(r, run_end::identity_unmatched);
         return;
     }

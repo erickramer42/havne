@@ -24,6 +24,17 @@ def test_a_signal_file_decodes_a_session():
     with open(os.path.join(SIGNALS, "extras.json"), encoding="utf-8") as f:
         assert havne.SignalFile(f.read()).name == "Desk extras"
 
+def test_a_signals_description_is_read_by_its_key():
+    f = havne.SignalFile(
+        '{"havne_signals": 1, "name": "Told", "source": {"name": "t"},'
+        ' "ecus": [{"id": "pcm", "rx": "7E8"}], "signals": ['
+        '{"key": "gear", "name": "Gear", "ecu": "pcm", "read": {"service": "22",'
+        ' "number": "D100"}, "field": {"byte": 0}, "description": "The gear the box is in"},'
+        '{"key": "oil", "name": "Oil", "ecu": "pcm", "read": {"service": "22",'
+        ' "number": "D101"}, "field": {"byte": 0}}]}')
+    assert f.description("gear") == "The gear the box is in"
+    assert f.description("oil") == "" and f.description("none") == ""
+
 def test_a_refused_file_says_where_and_what_to_fix():
     with pytest.raises(havne.Error) as e:
         havne.SignalFile('{"havne_signals": 1,\n "name": 7}')
