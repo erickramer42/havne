@@ -91,10 +91,12 @@ inline bool split_from(split_walk& w, uint32_t at, uint32_t count,
         return false;
     }
     w.seen[pid] = true;
-    // trap: the longer record is tried first: learned is 0 for a car seen answering both bytes too, and its packs must not be cut
-    const uint32_t least =
-        ecuio_obd2_trim_may_lack_its_second_byte(pid) ? 1 : known;
-    for (uint32_t bytes = known; bytes >= least; --bytes) {
+    // trap: a trim never seen alone (learned 0) tries one byte first, as most cars answer and a late recording holds only packs; one seen alone tries that length, then the other
+    const bool trim = ecuio_obd2_trim_may_lack_its_second_byte(pid);
+    const uint32_t first = trim && w.learned[pid] == 0 ? 1u : known;
+    const uint32_t lengths[2] = {first, first == 1u ? 2u : 1u};
+    for (uint32_t k = 0; k < (trim ? 2u : 1u); ++k) {
+        const uint32_t bytes = lengths[k];
         if (at + 1 + bytes <= w.len) {
             w.out[count] = {pid, static_cast<uint16_t>(at + 1),
                             static_cast<uint16_t>(bytes)};
@@ -119,6 +121,7 @@ inline bool split_from(split_walk& w, uint32_t at, uint32_t count,
  * records go to out (*n). A reply that won't split is the first PID's
  * alone when within the table's length (a longer one than this ECU sent
  * before), else unsplit. */
+// trap: a trim (06-09, 55-58) keeps in learned the length it answered alone, the table's 2 too: its 0 means only "never seen alone"
 inline ecuio_obd2_reply ecuio_obd2_split(const uint8_t* reply, uint16_t len,
                                          uint8_t* learned,
                                          ecuio_obd2_record* out, uint32_t* n)
@@ -129,10 +132,13 @@ inline ecuio_obd2_reply ecuio_obd2_split(const uint8_t* reply, uint16_t len,
     }
     const uint8_t first = reply[1];
     const uint16_t table = ECUIO_OBD2_PID_BYTES[first];
-    const uint16_t known = learned[first] != 0 ? learned[first] : table;
+    const bool trim = ecuio_obd2_trim_may_lack_its_second_byte(first);
+    const uint16_t known =
+        learned[first] != 0 && !trim ? learned[first] : table;
     const uint16_t data = static_cast<uint16_t>(len - 2);
     const auto alone = [&]() {
-        learned[first] = data < table ? static_cast<uint8_t>(data) : 0;
+        learned[first] =
+            data < table || trim ? static_cast<uint8_t>(data) : 0;
         return ecuio_obd2_reply::whole;
     };
     if (known == 0) {

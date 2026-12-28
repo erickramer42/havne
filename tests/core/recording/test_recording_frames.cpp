@@ -552,6 +552,39 @@ TEST(RecordingFramesTest, ARecordingBegunAfterTheSingleRepliesSplitsAShortRecord
                   0.0)
             << s;
     }
+
+    const auto pack = [](uint64_t s) {
+        return row(s * 1000000 + 100000, 0x7E8,
+                   {0x41, 0x06, 0x82, 0x0C, 0x0D, 0x32},
+                   ECUIO_FRAME_FLAG_REASSEMBLED);
+    };
+    Folder g;
+    g.write("frames.csv", kFramesHeader + pack(0) + pack(1));
+    Opened idle(g.utf8(), profile("obd2"));
+    ASSERT_EQ(idle.rc, ECUIO_OK) << ecuio_last_error_detail();
+    const uint32_t idle_rpm = idle.find("RPM");
+    ASSERT_NE(idle_rpm, UINT32_MAX) << "a one-byte car at 844 rpm";
+    EXPECT_EQ(idle.find("Vehicle Speed"), UINT32_MAX);
+    EXPECT_EQ(idle.find("Short Term Fuel Trim B3"), UINT32_MAX);
+    EXPECT_EQ(idle.columns(idle_rpm, 1000000, 2000000, 1)[0].lowest, 844.5);
+
+    Folder h;
+    h.write("frames.csv",
+            kFramesHeader +
+                row(100000, 0x7E8, {0x41, 0x06, 0x82, 0x7D},
+                    ECUIO_FRAME_FLAG_REASSEMBLED) +
+                pack(1) + pack(2));
+    Opened both(h.utf8(), profile("obd2"));
+    ASSERT_EQ(both.rc, ECUIO_OK) << ecuio_last_error_detail();
+    const uint32_t speed = both.find("Vehicle Speed");
+    const uint32_t b3 = both.find("Short Term Fuel Trim B3");
+    ASSERT_NE(speed, UINT32_MAX) << "seen answering both bytes: 06 and 0D";
+    ASSERT_NE(b3, UINT32_MAX);
+    EXPECT_EQ(both.find("RPM"), UINT32_MAX);
+    ecuio_recording_test_set_cache_limit(both.r, 0);
+    EXPECT_EQ(both.columns(speed, 2000000, 3000000, 1)[0].lowest, 50.0)
+        << "read again from a mark that holds the table's length";
+    EXPECT_EQ(both.columns(b3, 2000000, 3000000, 1)[0].lowest, -90.625);
 }
 
 TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)

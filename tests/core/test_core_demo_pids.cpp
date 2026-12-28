@@ -43,6 +43,11 @@ TEST(CoreTest, AFuelTrimsSecondByteIsBankThreeOrFour)
 
     EXPECT_EQ(reply({0x41, 0x06, 0x82, 0x7D}),
               (Values{{sig(0x06, 0), 1.5625}, {sig(0x06, 1), -2.34375}}));
+    EXPECT_EQ(reply({0x41, 0x06, 0x82, 0x0C, 0x0D, 0x32}),
+              (Values{{sig(0x06, 0), 1.5625},
+                      {sig(0x06, 1), -90.625},
+                      {ECUIO_OBD2_SIG_SPEED_ID, 50.0}}))
+        << "a car seen answering both bytes keeps both in its pack";
     EXPECT_EQ(reply({0x41, 0x07, 0x7C, 0x83}),
               (Values{{sig(0x07, 0), -3.125}, {sig(0x07, 1), 2.34375}}));
     EXPECT_EQ(reply({0x41, 0x08, 0x81, 0x7B}),

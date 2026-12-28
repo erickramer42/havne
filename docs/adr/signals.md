@@ -131,9 +131,10 @@ field (every set would fill it); converting at decode time (recordings follow th
   for nothing. ELM327's count digit comes from `reply_len` (`elm327_pack_count`).
 - The wire stays as sent: core splits a reply into records by J1979 lengths (`ECUIO_OBD2_PID_BYTES`, `Obd2TableTest`),
   each decoded as if alone, learning a PID's length from the ECU's own replies (the test car answers 55 and 56 with one
-  byte; unlearned, as in a recording begun late, a trim record of 06-09 or 55-58 may be one byte where its two bytes
-  don't split: two bytes are tried first, since no learned length also means a car seen answering both, so
-  `41 06 82 0C 0D 32` reads as 06 with bank 3 and 0D, not as 06 and 0C). A reply
+  byte). A trim record of 06-09 or 55-58 is one byte or two: the length the car answered alone is tried first, the
+  table's two bytes kept as a learned length too, then the other. Never seen alone, as in a recording begun late,
+  one byte is tried first, as most cars answer: `41 06 82 0C 0D 32` reads as 06 and 0C (844 rpm), and as 06 with
+  bank 3 and 0D only for a car seen answering both bytes. A reply
   that won't split, each PID once, to its end, decodes its first record alone and is counted, replay alike
   (`ecuio_session_get_unsplit_replies`). An FF trim (PIDs 14-1B) and a PID 66-68 field its support bit clears have no value.
 - Live hides what the car lacks, judged in core. `ecuio_session_get_unsupported_signals` lists defs whose PID the

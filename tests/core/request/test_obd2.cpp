@@ -367,8 +367,23 @@ TEST(Obd2ReplyTest, OnlyASecondaryTrimRecordSplitsAsOneByteUnlearned)
     const uint8_t both[] = {0x41, 0x55, 0x80, 0x0C, 0x05, 0x5A};
     ASSERT_EQ(ecuio_obd2_split(both, sizeof both, learned, out, &n),
               ecuio_obd2_reply::split);
-    EXPECT_EQ(out[0].bytes, 2u) << "the known length first";
+    EXPECT_EQ(out[0].bytes, 1u) << "never seen alone: one byte first";
+    EXPECT_EQ(out[1].pid, 0x0C);
+    const uint8_t alone[] = {0x41, 0x55, 0x80, 0x81};
+    EXPECT_EQ(ecuio_obd2_split(alone, sizeof alone, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    ASSERT_EQ(learned[0x55], 2u) << "a trim keeps the table's length too";
+    ASSERT_EQ(ecuio_obd2_split(both, sizeof both, learned, out, &n),
+              ecuio_obd2_reply::split);
+    EXPECT_EQ(out[0].bytes, 2u) << "the learned length first";
     EXPECT_EQ(out[1].pid, 0x05);
+    const uint8_t rpm[] = {0x41, 0x0C, 0x1A, 0xF8};
+    EXPECT_EQ(ecuio_obd2_split(rpm, 3, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    ASSERT_EQ(learned[0x0C], 1u);
+    EXPECT_EQ(ecuio_obd2_split(rpm, sizeof rpm, learned, out, &n),
+              ecuio_obd2_reply::whole);
+    EXPECT_EQ(learned[0x0C], 0u) << "any other PID's table length stays 0";
     const uint8_t again[] = {0x41, 0x55, 0x80, 0x0C, 0x0D, 0x1A, 0x0D, 0x32};
     ASSERT_EQ(ecuio_obd2_split(again, sizeof again, learned, out, &n),
               ecuio_obd2_reply::split)
@@ -436,21 +451,30 @@ TEST(Obd2ReplyTest, ATrimOfOneOrTwoBytesSplitsWithNothingLearned)
     }
 
     const std::vector<uint8_t> two_ways = {0x41, 0x06, 0x82, 0x0C, 0x0D, 0x32};
+    const Recs one_byte = {{0x06, 2, 1}, {0x0C, 4, 2}};
     uint8_t learned[256] = {};
+    EXPECT_TRUE(split(two_ways, learned) == one_byte)
+        << "06 and 844 rpm, or 06 with bank 3 and 0D: one byte first";
+    EXPECT_TRUE(split({0x41, 0x06, 0x82, 0x7D}, learned).empty());
+    ASSERT_EQ(learned[0x06], 2u);
     EXPECT_TRUE(split(two_ways, learned) == (Recs{{0x06, 2, 2}, {0x0D, 5, 1}}))
-        << "06 with bank 3 and 0D, or 06 and 0C: the longer trim first";
-    learned[0x06] = 1;
-    EXPECT_TRUE(split(two_ways, learned) == (Recs{{0x06, 2, 1}, {0x0C, 4, 2}}))
-        << "a car seen answering one byte splits one way";
+        << "a car seen answering both bytes keeps both in its pack";
+    EXPECT_TRUE(split({0x41, 0x06, 0x82}, learned).empty());
+    ASSERT_EQ(learned[0x06], 1u);
+    EXPECT_TRUE(split(two_ways, learned) == one_byte);
+    EXPECT_TRUE(split({0x41, 0x06, 0x82, 0x7D}, learned).empty())
+        << "four bytes are the trim's own, never a pack of one record";
+    EXPECT_EQ(learned[0x06], 2u);
 
     const std::vector<uint8_t> as_7c = {0x41, 0x06, 0x82, 0x07, 0x7C, 0x08, 0x81,
                                         0x09, 0x7E, 0x0C, 0x1A, 0xF8, 0x0D,
                                         0x32};
-    std::memset(learned, 0, sizeof learned);
     EXPECT_TRUE(split(as_7c, learned) == (Recs{{0x06, 2, 2}, {0x7C, 5, 9}}))
-        << "07's trim 7C read as PID 7C's nine bytes: the longer 06 first";
-    learned[0x06] = 1;
-    EXPECT_EQ(split(as_7c, learned).size(), 6u);
+        << "07's trim 7C read as PID 7C's nine bytes: 06's two bytes first";
+    for (const uint8_t seen : {0, 1}) {
+        learned[0x06] = seen;
+        EXPECT_EQ(split(as_7c, learned).size(), 6u) << int{seen};
+    }
 }
 
 TEST(Obd2ReplyTest, OnlyAFieldTheSupportByteOrAnFfTrimMarksIsUnused)
