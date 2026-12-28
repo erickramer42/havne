@@ -164,7 +164,7 @@ TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
          "unknown key 'signed'"},
         {one(std::string(kNumber) +
              R"(,{"key":"c","name":"C","kind":"computed","expr":"a","max_age":{"b":1}})"),
-         "which its expr doesn't read"},
+         "'s max_age names 'b', which its expr doesn't read"},
         {one(std::string(kNumber) +
              R"(,{"key":"c","name":"C","kind":"computed","expr":"a","max_age":{"a":61}})"),
          "takes 0.1 to 60 seconds"},
