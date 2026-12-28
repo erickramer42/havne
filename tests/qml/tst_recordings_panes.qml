@@ -321,12 +321,14 @@ RecordingsKit {
         return chart.drawn.panes[tr.pane].key
     }
 
-    function dragPath(item, from, to, touch) {
+    function dragPath(item, from, to, touch, holdMs) {
         const steps = 12
         const at = k => ({ x: from.x + (to.x - from.x) * k / steps, y: from.y + (to.y - from.y) * k / steps })
         if (touch) {
             const seq = touchEvent(item)
             seq.press(0, item, from.x, from.y).commit()
+            if (holdMs)
+                wait(holdMs)
             for (let k = 1; k <= steps; ++k)
                 seq.move(0, item, at(k).x, at(k).y).commit()
             seq.release(0, item, to.x, to.y).commit()
@@ -386,13 +388,59 @@ RecordingsKit {
             const target = chart.drawn.panes[2].key
             const to = chart.mapToItem(page, chart.drawn.left + chart.drawn.plotW / 2,
                                        chart.drawn.panes[2].top + chart.drawn.panes[2].h / 2)
-            dragPath(page, from, to, data.touch)
+            find(button, "paneDragArea").pressAndHoldInterval = 100
+            dragPath(page, from, to, data.touch, data.touch ? 250 : 0)
             tryVerify(() => chart.drawn.panes.length === 2, 5000, "two panes left")
             compare(paneKeyOf(chart, throttle.index), target, "the throttle joined the temperature pane")
             verify(!page.paneMenu.opened, "a drag opens no menu")
-            mouseClick(button)
+            mousePress(button)
+            verify(button.down, "the grip's press shows on its button")
+            mouseRelease(button)
             tryVerify(() => page.paneMenu.opened, 2000, "a click on the grip still opens the menu")
             page.paneMenu.close()
+        } finally {
+            restore()
+        }
+    }
+
+    function test_aTouchFlickUpFromARowsGripLeavesItsPane() {
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            const throttle = rowOf(page, "Throttle")
+            const before = paneKeyOf(chart, throttle.index)
+            const button = find(throttle.item, "paneButton")
+            const from = button.mapToItem(page, button.width / 2, button.height / 2)
+            const p = chart.drawn.panes[2]
+            const onChart = chart.mapFromItem(page, from.x, 0)
+            const to = { x: from.x, y: chart.mapToItem(page, 0, p.top + p.h / 2).y }
+            verify(page.panesPart.dropPaneAt(onChart.x, p.top + p.h / 2) === 2, "the flick ends over a pane")
+            dragPath(page, from, to, true, 0)
+            verify(!page.paneMenu.opened, "a flick opens no menu")
+            compare(page.panesPart.dragRow, -1, "nothing held")
+            compare(paneKeyOf(chart, throttle.index), before, "a flick up or down is the list's")
+        } finally {
+            restore()
+        }
+    }
+
+    function test_aDropFindsItsPaneByKeyAfterARepaint() {
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            const throttle = rowOf(page, "Throttle").index
+            const kept = JSON.stringify(page.viewAssign)
+            const p = chart.drawn.panes[2]
+            page.panesPart.dragOver(throttle, chart.mapToItem(null, chart.drawn.left + chart.drawn.plotW / 2,
+                                                              p.top + p.h / 2))
+            compare(page.panesPart.dropKey, p.key)
+            page.panesPart.setPaneCount(1)
+            tryVerify(() => chart.drawn.panes.length === 1, 5000, "the panes change under the drag")
+            verify(!page.panesPart.dragEnd(throttle), "a pane no longer drawn takes nothing")
+            compare(JSON.stringify(page.viewAssign), kept)
+            compare(page.panesPart.dropKey, "")
         } finally {
             restore()
         }

@@ -123,7 +123,7 @@ ChartLayoutKit {
         const names = ["RPM", "Engine Load", "Short Term Fuel Trim B1", "Long Term Fuel Trim B1",
                        "Short Term Fuel Trim B2", "O2 S1 Lambda (V)", "Wideband AFR", "Coolant Temp"]
         const host = (plotted, assign) => ({
-            recording: { signalList: names.map((n, i) => ({ index: i, name: n, isText: false })) },
+            recording: { signalList: names.map((n, i) => ({ index: i, key: "", name: n, isText: false })) },
             plotted: plotted, viewAssign: assign, panesByKey: false })
         const some = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 7: true }
         const part = createTemporaryObject(panesComponent, kit, { host: host(some, {}) })
@@ -141,6 +141,9 @@ ChartLayoutKit {
         compare(part.assignRows()[1], undefined)
         part.host = host(all, { "Engine Load": "unit %" })
         compare(part.assignRows()[0], undefined, "a partner on a unit's pane draws nobody after it")
+        const row = i => part.host.recording.signalList[i]
+        verify(part.hasPartner(row(0)), "a keyless RPM has its load to stay out of")
+        verify(!part.hasPartner(row(4)), "a lone bank's trim has none")
 
         const l = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "%", -10, 10),
                          ramp(3, "%", -5, 5)], 600,

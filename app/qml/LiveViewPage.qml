@@ -52,7 +52,7 @@ Page {
     property var plotted: ({})
     property var paneRanges: ({})
     property var paneBoxes: []
-    property var paneMenuSignal: ({ key: "", name: "" })
+    property var paneMenuSignal: ({ index: -1, key: "", name: "" })
     property var paneMenuItems: []
     property string paneNote: ""
     readonly property string viewName: Bridge.connected ? vehicleKey() : ""

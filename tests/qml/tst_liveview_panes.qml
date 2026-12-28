@@ -158,8 +158,10 @@ LiveViewKit {
         const steps = 12
         const at = k => ({ x: from.x + (to.x - from.x) * k / steps, y: from.y + (to.y - from.y) * k / steps })
         if (data.touch) {
+            findChild(liveRow(page, moved.row), "swatchDrag").pressAndHoldInterval = 100
             const seq = touchEvent(page)
             seq.press(0, page, from.x, from.y).commit()
+            wait(250)
             for (let k = 1; k <= steps; ++k)
                 seq.move(0, page, at(k).x, at(k).y).commit()
             seq.release(0, page, to.x, to.y).commit()

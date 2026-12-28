@@ -116,7 +116,7 @@ Item {
         const s = part.host.recording.signalList.find(x => x.index === index)
         if (s === undefined || s.isText || part.host.plotted[index] !== true)
             return
-        part.host.paneMenuSignal = { key: s.key, name: s.name }
+        part.host.paneMenuSignal = { index: s.index, key: s.key, name: s.name }
         const here = part.assignRows()[index]
         const items = [{ text: qsTr("By unit"), key: "", checked: here === undefined }]
         for (const c of part.paneChoices())
@@ -141,8 +141,9 @@ Item {
         part.noteKept(part.setPaneOf(s, want))
     }
     function hasPartner(s) {
+        // trap: a recording without keys gives every row the key "", so the row is told by its index
         const pair = ChartViews.pairOf(s.name)
-        return pair !== "" && part.host.recording.signalList.some(x => x.key !== s.key && !x.isText
+        return pair !== "" && part.host.recording.signalList.some(x => x.index !== s.index && !x.isText
                                                                        && part.host.plotted[x.index] === true
                                                                        && ChartViews.pairOf(x.name) === pair)
     }
@@ -155,6 +156,7 @@ Item {
 
     property int dragRow: -1
     property int dropPane: -1
+    property string dropKey: ""
     property point dragAt: Qt.point(0, 0)
     function dropPaneAt(x, y) {
         const l = part.host.chart.drawn
@@ -167,16 +169,20 @@ Item {
         const at = part.host.chart.mapFromItem(null, scenePos.x, scenePos.y)
         part.dragAt = at
         part.dropPane = part.dropPaneAt(at.x, at.y)
+        part.dropKey = part.dropPane >= 0 ? part.host.chart.drawn.panes[part.dropPane].key : ""
         part.dragRow = row
     }
     function dragCancel() {
         part.dragRow = -1
         part.dropPane = -1
+        part.dropKey = ""
     }
     function dragEnd(row) {
-        const i = part.dropPane
+        // trap: the live chart repaints during a drag, so the pane is found again by its key
+        const key = part.dropKey
         part.dragCancel()
-        return i >= 0 && part.moveToPane(row, part.host.chart.drawn.panes[i].key)
+        const l = part.host.chart.drawn
+        return key !== "" && !!l && l.panes.some(p => p.key === key) && part.moveToPane(row, key)
     }
     function moveToPane(index, key) {
         const s = part.host.recording.signalList.find(x => x.index === index)

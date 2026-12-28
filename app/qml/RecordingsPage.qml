@@ -145,7 +145,7 @@ Page {
     readonly property var viewAssign: viewEntry !== undefined ? viewEntry.assign : ({})
     readonly property var paneShares: viewEntry !== undefined ? viewEntry.shares : ({})
     readonly property bool panesByKey: recording.info.format >= 4
-    property var paneMenuSignal: ({ key: "", name: "" })
+    property var paneMenuSignal: ({ index: -1, key: "", name: "" })
     property var paneMenuItems: []
     readonly property string paneFoldNote: {
         const l = chart.drawn
