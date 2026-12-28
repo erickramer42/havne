@@ -244,10 +244,12 @@ bool hardware_bound(const plan& p, const uint8_t* size,
     return true;
 }
 
-static bool unanswered_on_confirm(char* why, size_t cap, const char* role,
-                                  unsigned did)
+static bool short_on_confirm(char* why, size_t cap, const char* role,
+                             unsigned did, bool answered)
 {
-    std::snprintf(why, cap, "%s id %04X not answered: confirm this is its car",
+    std::snprintf(why, cap,
+                  answered ? "%s id %04X not listed: flash a plan that lists it"
+                           : "%s id %04X not answered: confirm this is its car",
                   role, did);
     return false;
 }
@@ -268,8 +270,9 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         }
         asked = true;
         const char* role = role_word(d.role);
-        if (size[i] == 0 && confirm_car) {
-            return unanswered_on_confirm(why, cap, role, d.did);
+        if (confirm_car &&
+            (size[i] == 0 || !listed_value(d, value[i], size[i]))) {
+            return short_on_confirm(why, cap, role, d.did, size[i] != 0);
         }
         if (size[i] == 0) {
             std::snprintf(why, cap,
@@ -278,12 +281,6 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                           role, static_cast<unsigned>(d.did),
                           p.has_flash ? "boot ranges hold" : "memory map holds",
                           role);
-            return false;
-        }
-        if (!listed_value(d, value[i], size[i]) && confirm_car) {
-            std::snprintf(why, cap,
-                          "%s id %04X not listed: flash a plan that lists it",
-                          role, static_cast<unsigned>(d.did));
             return false;
         }
         if (!listed_value(d, value[i], size[i])) {
