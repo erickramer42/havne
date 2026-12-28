@@ -169,7 +169,8 @@ int main(int argc, char** argv)
 
     std::error_code ec;
     const std::filesystem::path logs =
-        std::filesystem::temp_directory_path(ec) / "havne-bench-timing";
+        std::filesystem::temp_directory_path(ec) /
+        ("havne-bench-timing-" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directories(logs, ec);
     ecuio_elm327_set_log_dir(logs.string().c_str());
     {
