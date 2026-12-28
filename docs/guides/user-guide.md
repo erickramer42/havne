@@ -311,6 +311,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    where the module answers its own ids and the plan lists them, else nothing is erased or written and the bench
    package is left; a recovery of another plan goes by the journal's ids without it. A pinned id answered otherwise
    stops it either way. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
+   A format 4 plugin's **Recover...** writes the file its journal names again, and is refused, with nothing sent, when that file is gone or has changed since the flash.
 
 ## The Activity page, Settings and the drive view
 

@@ -529,10 +529,10 @@ TEST(SessionFlashMapTest, ARecoveryNamingNoFileRefusesAChangedOrMissingFile)
     ASSERT_EQ(std::remove(path.c_str()), 0);
     const ecuio_operation_request_t q =
         request(kFlags | ECUIO_OPERATION_RECOVER);
-    EXPECT_NE(ecuio_session_operation_start(r.b.s, &q,
+    EXPECT_EQ(ecuio_session_operation_start(r.b.s, &q,
                                             r.b.folder.str().c_str()),
-              ECUIO_OK);
-    EXPECT_FALSE(detail().empty());
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the image can't be read: ")) << detail();
     EXPECT_EQ(r.b.sent.size(), sent);
     EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
 }
@@ -600,6 +600,9 @@ TEST(SessionFlashMapTest, TheGatesRefuseARecoveryBeforeItsJournalIsRead)
                                                  nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_TRUE(says(kParked)) << detail();
+    r.b.s->consent_applied = false;
+    EXPECT_EQ(recover(r.b), ECUIO_ERR_CONSENT_REQUIRED) << detail();
+    r.b.s->consent_applied = true;
     EXPECT_EQ(r.b.sent.size(), sent);
     EXPECT_EQ(restore(r.b, "", nullptr,
                       kFlags | ECUIO_OPERATION_RECOVER |
@@ -608,4 +611,16 @@ TEST(SessionFlashMapTest, TheGatesRefuseARecoveryBeforeItsJournalIsRead)
         << "parked, the journal is read and refused: " << detail();
     EXPECT_TRUE(says("isn't one this Havne reads")) << detail();
     EXPECT_EQ(r.b.sent.size(), sent);
+
+    Rig dvi;
+    dvi.b.uri = "dvi://bench";
+    arm(dvi.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&dvi));
+    const CarLink bench(dvi.b);
+    put_journal(dvi.b, R"({"havne_journal": 1, "state": "writing"})");
+    const size_t before = dvi.b.sent.size();
+    EXPECT_EQ(recover(dvi.b), ECUIO_ERR_NOT_IMPLEMENTED) << detail();
+    EXPECT_TRUE(says("dvi:// is proven against a simulated adapter only"))
+        << detail();
+    EXPECT_EQ(dvi.b.sent.size(), before);
 }
