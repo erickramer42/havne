@@ -567,6 +567,12 @@ if(TARGET havne-cli)
         app_py_add_test(NAME CliReplayTest.ACutRecordingEndsTheStream cli_recording_changed.py
             $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliReplayTest.ACutRecordingEndsTheLog cli_recording_changed.py
+            $<TARGET_FILE:havne-cli> log
+            PROPERTIES TIMEOUT 30)
+        app_py_add_test(NAME CliPluginTest.OneVariantNeedsNoProfile cli_plugin_profile.py
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliReplayTest.AnAbsentFieldIsNamed cli_absent.py
             $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 30)
@@ -590,6 +596,9 @@ if(TARGET havne-cli)
         endif()
         set(_cli_dids_pace ${CMAKE_CURRENT_SOURCE_DIR}/cli_dids_pace.py)
         app_py_add_test(NAME CliDidsRunTest.Elm327TakesGapAndPackframesNotHold ${_cli_dids_pace} elm
+            $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliDidsRunTest.EcuFindsAModulePastTheFourth ${_cli_dids_pace} fifth
             $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 60)
         if(WIN32)

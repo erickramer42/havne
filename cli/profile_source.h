@@ -58,6 +58,7 @@ bool attach_conditions(Output& out, ecuio_session_t* session,
 void poll_conditions(Output& out, ecuio_session_t* session, ShownConditions* s);
 ecuio_status_t register_variants(ecuio_plugin_t* p, std::string* why);
 int use_plugin(const char* path, const char* uri);
+int use_plugin(const char* path, const char** uri, std::string* opened);
 int take_profile_source(const char* signals, const char* plugin,
                         const char** uri, std::string* opened);
 

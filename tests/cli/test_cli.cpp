@@ -20,6 +20,35 @@ TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
     EXPECT_EQ(str("\x7F"), "\"\x7F\"");
 }
 
+TEST(CliDiagnosticsTest, TheFullestReportFitsItsLine)
+{
+    ecuio_channel_diagnostics_t d{};
+    d.rx_id = 0x18DAF110u;
+    d.readiness = ECUIO_DIAG_ANSWERED;
+    d.flags = ECUIO_DIAG_CYCLE | ECUIO_DIAG_FREEZE_FRAME;
+    d.monitor_count = ECUIO_DIAG_MAX_MONITORS;
+    for (ecuio_dtc_list_t& list : d.lists) {
+        list.outcome = ECUIO_DIAG_ANSWERED;
+        list.held = ECUIO_DIAG_MAX_DTCS;
+        list.reported = 255;
+        for (uint16_t& code : list.codes) {
+            code = 0x0C1D;
+        }
+    }
+    d.freeze = ECUIO_DIAG_ANSWERED;
+    d.freeze_dtc = 0x0C1D;
+    d.freeze_count = ECUIO_DIAG_MAX_FREEZE;
+    for (ecuio_freeze_value_t& f : d.freeze_values) {
+        f.def_id = 0x0C;
+        f.value = -1.2345678901234567e-300;
+    }
+    std::vector<char> buf(cli::kDiagnosticsLineBytes);
+    cli::Line l(buf.data(), buf.size());
+    cli::diagnostics_line(l, d);
+    EXPECT_FALSE(l.full());
+    EXPECT_GT(l.size(), 8192u) << "past the room it had";
+}
+
 TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
 {
     ecuio_channel_diagnostics_t d{};
