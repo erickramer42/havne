@@ -148,8 +148,6 @@ public:
         return out_.empty() ? INT64_MAX : out_.front().at;
     }
 
-    bool monitoring() const { return monitoring_; }
-
     /* Commands and requests taken since construction */
     uint64_t commands = 0;
     uint64_t requests = 0;

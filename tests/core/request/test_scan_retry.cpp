@@ -101,11 +101,6 @@ struct Scan {
         ecuio_engine_support(&e, c, &s);
         return s;
     }
-    bool asks_scan(uint32_t c)
-    {
-        return ecuio_engine_due(&e, c, now + ECUIO_ENGINE_GAP_US) ==
-               ECUIO_ENGINE_ONCE;
-    }
 };
 } // namespace
 

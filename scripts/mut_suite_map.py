@@ -49,11 +49,6 @@ def known_suites(root):
     return known
 
 
-def only_known(map_, known):
-    out = {p: [s for s in v if s in known] for p, v in map_.items()}
-    return {p: v for p, v in out.items() if v}
-
-
 def stale(map_, root):
     return sorted({s for v in map_.values() for s in v} - known_suites(root))
 

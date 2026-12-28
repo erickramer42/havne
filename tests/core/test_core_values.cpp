@@ -4,15 +4,6 @@
 using namespace core_test;
 
 namespace {
-struct OrderCtx {
-    ecuio_session_t* session = nullptr;
-    int frames = 0;
-    std::vector<int> frames_at_values;
-    int late_batches = 0;
-};
-} // namespace
-
-namespace {
 struct ValuesSwap {
     ecuio_session_t* session = nullptr;
     int removed = 0;
@@ -181,9 +172,6 @@ TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
         EXPECT_EQ(ecuio_profile_unregister("test-text-slots"), ECUIO_OK);
     }
 }
-
-namespace {
-} // namespace
 
 TEST(CoreTest, ComputingValuesAllocatesNothing)
 {

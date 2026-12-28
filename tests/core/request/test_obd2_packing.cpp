@@ -7,8 +7,6 @@ struct Split {
     ecuio_obd2_reply reply;
     std::vector<std::pair<unsigned, std::vector<uint8_t>>> records;
 };
-
-using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 } // namespace
 
 namespace {

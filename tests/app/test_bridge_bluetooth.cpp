@@ -78,11 +78,6 @@ TEST(BridgeTest, BtConnectAnswersEachLinkEvent)
 }
 
 namespace {
-using BtState = FakeBtSocket::SocketState;
-
-} // namespace
-
-namespace {
 struct RelayFakeState {
     int opens = 0;
     int closes = 0;
