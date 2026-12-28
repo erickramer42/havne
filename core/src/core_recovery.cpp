@@ -7,6 +7,7 @@
 #include "operation/operation_identity.h"
 #include "session.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -107,6 +108,11 @@ void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
     slot.utc = j.head.utc;
     slot.vin = j.head.vin;
     slot.fingerprint = j.head.fingerprint;
+    slot.part = j.head.part;
+    slot.hardware = j.head.hardware;
+    slot.ecu_name = j.head.ecu_name;
+    const std::string& named = j.head.path.empty() ? j.head.restore : j.head.path;
+    slot.file = named.substr(named.find_last_of("/\\") + 1);
     slot.pins = pins;
 }
 
@@ -352,7 +358,8 @@ ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
     if (session == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if (out->struct_size < sizeof *out) {
+    const uint32_t caller = out->struct_size;
+    if (caller < offsetof(ecuio_recovery_candidate_t, part)) {
         ecuio_detail_set("the candidate's struct_size is smaller than the "
                          "struct");
         return ECUIO_ERR_INVALID_ARGUMENT;
@@ -375,24 +382,30 @@ ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
         ecuio_detail_set("the module has no candidate %u", index);
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    *out = ecuio_recovery_candidate_t{};
-    out->struct_size = sizeof *out;
-    out->pins = slot->pins;
-    out->utc = slot->utc;
-    std::snprintf(out->vin, sizeof out->vin, "%s", slot->vin.c_str());
-    out->recovery = slot->r;
-    out->recovery.struct_size = sizeof out->recovery;
+    ecuio_recovery_candidate_t k{};
+    k.struct_size = caller < sizeof k ? caller : sizeof k;
+    k.pins = slot->pins;
+    k.utc = slot->utc;
+    std::snprintf(k.vin, sizeof k.vin, "%s", slot->vin.c_str());
+    k.recovery = slot->r;
+    k.recovery.struct_size = sizeof k.recovery;
     (void)ecuio_operation::journal_fingerprint(slot->fingerprint,
-                                               out->fingerprint);
+                                               k.fingerprint);
+    std::snprintf(k.part, sizeof k.part, "%s", slot->part.c_str());
+    std::snprintf(k.hardware, sizeof k.hardware, "%s", slot->hardware.c_str());
+    std::snprintf(k.ecu_name, sizeof k.ecu_name, "%s", slot->ecu_name.c_str());
+    std::snprintf(k.file, sizeof k.file, "%s", slot->file.c_str());
     try {
-        std::snprintf(out->journal, sizeof out->journal, "%s",
+        std::snprintf(k.journal, sizeof k.journal, "%s",
                       ecuio_operation::journal_name(session->module_rx[channel],
                                                     slot->key)
                           .c_str());
     } catch (const std::bad_alloc&) {
-        *out = ecuio_recovery_candidate_t{};
+        std::memset(out, 0, k.struct_size);
+        out->struct_size = caller;
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
+    std::memcpy(out, &k, k.struct_size);
     return ECUIO_OK;
 }
 

@@ -2518,6 +2518,10 @@ ecuio_recovery_candidate_t._fields_ = [
     ('recovery', ecuio_module_recovery_t),
     ('fingerprint', (c_uint8 * 32)),
     ('journal', (c_char * 96)),
+    ('part', (c_char * 32)),
+    ('hardware', (c_char * 32)),
+    ('ecu_name', (c_char * 32)),
+    ('file', (c_char * 96)),
 ]
 ecuio_refused_more_t._fields_ = [
     ('rx_id', c_uint32),

@@ -228,10 +228,30 @@ still stops it; a dump or a copy's restore refuses the flag. Without it an overw
 an answered pinned id, and a flash over it (any plan) only where the module answers its own ids and the plan lists
 them; the words name the confirm. `ECUIO_RECOVERY_SAME_CAR` marks such a journal from where it was found alone (VIN
 read, the unread VIN's journal shown, not run past its floor this session), steady after a failed flash, so each front
-end asks: the app's **Is this the car connected now?** on Recover and Flash (nothing preselected), havne-cli's
+end asks: the app's **Is this the car the flash began on?** on Recover (any plan, by the note below) and on Flash
+(nothing preselected), havne-cli's
 `--same-car` (a confirm line, in each command it prints, on `flash` where recover is refused), Python's `same_car=True`.
-A journal naming no sector goes by a flash of the plan's image. Owner's calls: a candidate pinning no id, a recovery
-of a plan not overwrite-safe unconfirmed. New: `ECUIO_OPERATION_SAME_CAR` 0x200, `ECUIO_RECOVERY_SAME_CAR` 0x40.
+A journal naming no sector goes by a flash of the plan's image. New: `ECUIO_OPERATION_SAME_CAR` 0x200,
+`ECUIO_RECOVERY_SAME_CAR` 0x40.
+
+**Note (2026-12-27), a candidate recovers on the person's word, one confirm rule for every plan (owner's decisions):**
+amends the 2026-12-23 note's "recovered only where the bootloader answers a pinned id, as a candidate is" and, for
+journaled runs, ADR-0081's typed label id. A picked candidate (no VIN answered) that pins no id, or whose bootloader
+answers none of its pins, now goes on with `ECUIO_OPERATION_RECOVER_CANDIDATE | ECUIO_OPERATION_SAME_CAR`: the person
+compares the journal's car, start time, part and hardware numbers, ECU name and file with the module's label (appended
+to `ecuio_recovery_candidate_t`: `part`, `hardware`, `ecu_name`, `file`; a caller whose `struct_size` ends at
+`journal` gets the fields before them) and confirms; nothing is preselected and nothing is typed. It writes every
+sector, only from the journal's own image or the file or copy it names. An answered pinned or journaled id that differs
+still stops it before the first erase, and without the word an unpinned candidate is refused with nothing sent, a
+silent bootloader ends IDENTITY_UNMATCHED with nothing erased, and both name the confirm. EcuTek writes on the person's
+pick of vehicle and stock ROM; the module getting a way back is the point (owner). The 2026-12-27 rule above now holds
+for every plan: a recovery of the unread VIN's journal another session made, once the VIN is read, asks its pin or the
+word whether the plan is overwrite-safe or not (it went by the journal's ids unasked), so the app asks on Recover for
+every plan. A stop on a pinned id that differs names the next step (a flash over it, or another journal), and a flash
+over a held module that ends IDENTITY_UNMATCHED keeps its words whole inside the held words (one whose module answers
+an id the plan doesn't list names a plan that lists it). Python gains
+`recovery_candidates()` and `recover(candidate=)`. `FlashRecovery.tla` models one car's journal at one path and no
+identity, so it is unchanged. Constant change: none; `ecuio_recovery_candidate_t` grows 472 to 664 bytes.
 
 **Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM, `31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`). A flash may now carry a `"kernel"` (`"stays": true`) whose two steps, the download and the start routine, come first in its steps, one grammar with a kernel read's; its images follow. The run is ident, quiet, `10 02` and `27`, the helper through `wire_ok`'s helper gate, the start, the journal's `writing`, then the flash's gate as before. Once an erase went, `wire_ok` withholds any `34`, `36`, `37` and any start routine, so nothing is downloaded or started again past the floor. A failure before the erase ends as the existing pre-floor end, the journal never having said `writing`, and the leave runs (the application is whole; the helper sits in RAM). A failure after it holds the module: no leave, no reset, no keep-alive, no clear, no read. A recovery replays the whole entry: quiet, `10 02`, `27`, the helper downloaded and started again (it never survives a restart), then the journal's sectors; it is proved on the desk fake only. The new leave `"functional_reset"` (a flash's alone) sends the suppressed `11 81` to every module once the check passed, then waits for the module's restart as `"routine"` does. The check's pass bytes are a prefix (`"10"` passes a `71 01 <check> 10 02`). Load refusals: a kernel whose two steps don't lead, `"stays"` false, a start routine that is the flash's check or one of the map's erase ids, and a helper window outside the map's `ram` ranges (which meet no `flash` range). No VIN binds the recovery beyond the journal's own rules. `FlashSequence.tla` gives the module a helper flag that every reset, session entry and power loss clears, without which an erase or a write is refused, and proves `HelperBeforeFloor` and `PreFloorClean`; `FlashRecovery.tla` puts the helper before every run's erase and proves `RecoveryCompletes` (`FlashRecoveryLiveClean.cfg`). Mutants: helper-after-floor, start-id-is-erase, recovery-skips-helper, reset-before-check, prefloor-fail-marks-writing. Constant change: `ECUIO_OPERATION_FLASH_HELPER` 0x8 (derived, `ecuio_plugin_operation_flash_t.flags`) and `ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET` 4, both new; no struct grows. A flash's `step_count` counts the helper's two steps, `image_bytes` the images alone, and `ecuio_plugin_operation_kernel` answers for it.
 

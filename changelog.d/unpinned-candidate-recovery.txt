@@ -1,0 +1,3 @@
+### Changed
+- A flash journal you pick while no module answers the car's VIN now shows its car, start time, part and hardware numbers, ECU name and file to compare with the module's label, and recovers on your yes even where it holds no id the bootloader answers or the bootloader stays silent; an id the module answers that differs still stops it before anything is erased, and No sends nothing. Python can pick one too (`recovery_candidates()`, `recover(candidate=)`).
+- Recovering a journal begun before the car's VIN was read asks "Is this the car the flash began on?" on every flash plan, not only overwrite-safe ones.
