@@ -222,7 +222,7 @@ def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
         assert (k.index, k.recovery.state) == (0, "needed"), k
         assert k.journal.endswith(".havnejournal") and k.vin and k.utc > 0, k
         assert (k.part, k.hardware, k.ecu_name) != ("", "", ""), k
-        assert k.pins == 0, k
+        assert (k.pins, k.file) == (0, ""), k
         with pytest.raises(havne.Error) as refused:
             s.recover(FLASH, kit["folder"], candidate=k.index, **WORDS)
         assert refused.value.name == "INVALID_ARGUMENT", refused.value.detail
@@ -255,6 +255,14 @@ def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
         finally:
             for n, real in reals.items():
                 setattr(lib, n, real)
+        with pytest.raises(havne.Error) as unnamed:
+            s.recover(FLASH, kit["folder"], kit["copy"], candidate=k.index, same_car=True,
+                      **WORDS)
+        assert unnamed.value.name == "INVALID_ARGUMENT", unnamed.value.detail
+        assert "only with its own image or the restore file it names" in unnamed.value.detail
+        held = s.recovery_candidates(0)[0].recovery
+        assert (held.state, held.attempts, held.sectors_written) == (
+            k.recovery.state, k.recovery.attempts, k.recovery.sectors_written), held
         run = s.recover(FLASH, kit["folder"], candidate=k.index, same_car=True, **WORDS)
         recovered = run.wait(60)
         assert recovered.end == "recovered", recovered.words

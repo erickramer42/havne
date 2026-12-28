@@ -111,7 +111,9 @@ void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
     slot.part = j.head.part;
     slot.hardware = j.head.hardware;
     slot.ecu_name = j.head.ecu_name;
-    const std::string& named = j.head.path.empty() ? j.head.restore : j.head.path;
+    /* trap: what the recovery writes, not a plan-image flash's own restore */
+    const std::string& named =
+        j.head.raw && !j.head.path.empty() ? j.head.path : j.head.restore;
     slot.file = named.substr(named.find_last_of("/\\") + 1);
     slot.pins = pins;
 }

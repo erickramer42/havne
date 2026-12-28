@@ -322,6 +322,7 @@ typedef struct ecuio_recovery_candidate {
     char part[32];
     char hardware[32];
     char ecu_name[32];
+    /* trap: what the recovery writes; empty is the plan's image */
     char file[ECUIO_DUMP_NAME_MAX];
 } ecuio_recovery_candidate_t;
 

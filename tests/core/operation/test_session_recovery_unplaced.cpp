@@ -259,6 +259,41 @@ CASE_ROW(unplaced, an_unpinned_candidate_recovers_on_the_persons_word,
               std::string::npos);
 }
 
+CASE_ROW(unplaced, a_candidates_file_is_the_one_its_recovery_writes,
+         no_fixture)
+{
+    const ecuio_operation::journal_record flashed =
+        record_after(silent(), sim_flash(), kCarA);
+    const std::string sha(64, 'a');
+    const struct {
+        std::string restore;
+        bool raw;
+        const char* path;
+        std::string file;
+    } rows[] = {
+        {"", false, "own-backup.bin", ""},
+        {"copy.havnecopy", false, "own-backup.bin", "copy.havnecopy"},
+        {sha, true, "flashed.bin", "flashed.bin"},
+        {sha, true, "", sha},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.restore + "|" + row.path);
+        Bench b;
+        ecuio_operation::journal_record j = flashed;
+        j.head.own_restore = true;
+        j.head.own = sha;
+        j.head.restore = row.restore;
+        j.head.raw = row.raw;
+        j.head.path = *row.path == '\0' ? std::string()
+                                        : b.folder.str() + "/" + row.path;
+        ASSERT_NO_FATAL_FAILURE(bricked(b, j, boot_answers(), sim_flash()));
+        ecuio_recovery_candidate_t c;
+        ASSERT_EQ(candidate(b, 0, &c), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(std::string(c.file), row.file)
+            << "the file the recovery writes, never the own restore's";
+    }
+}
+
 CASE_ROW(unplaced, a_plan_not_overwrite_safe_asks_the_car_as_a_safe_one,
          no_fixture)
 {
