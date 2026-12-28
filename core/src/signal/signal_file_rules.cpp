@@ -6,6 +6,7 @@
 // (signal_file_build.h), shared with the condition and plugin loaders:
 // a value's type, keys, text and numbers, each refusal at its place.
 
+#include "bounded_text.h"
 #include "json.h"
 #include "signal_file_build.h"
 
@@ -171,11 +172,7 @@ std::string profile_of(const std::string& name)
 /* s into a zeroed buffer of cap bytes, cut to cap - 1 */
 void copy_text(char* dst, size_t cap, const std::string& s)
 {
-    const size_t n = std::min(s.size(), cap - 1);
-    std::memset(dst, 0, cap);
-    for (size_t i = 0; i < n; ++i) {
-        dst[i] = s[i];
-    }
+    ecuio_copy_text_zeroed(dst, cap, s.data(), s.size());
 }
 
 bool starts_like_formula(const std::string& s)
