@@ -16,14 +16,20 @@ def row(i):
 
 def main():
     cli = sys.argv[1]
+    command = sys.argv[2] if len(sys.argv) > 2 else "stream"
     folder = tempfile.mkdtemp(prefix="havne-cli-cut-")
+    root = tempfile.TemporaryDirectory(prefix="havne-cli-cut-log-")
     csv = os.path.join(folder, "frames.csv")
     try:
         with open(csv, "w", newline="\n") as f:
             f.write(HEADER + "".join(row(i) for i in range(ROWS)))
         kept = len(HEADER) + sum(len(row(i)) for i in range(KEPT))
         uri = "replay://" + folder.replace("\\", "/")
-        p = subprocess.Popen([cli, "stream", uri], stdout=subprocess.PIPE,
+        args = [cli, "stream", uri] if command == "stream" else \
+            [cli, "log", uri + "?profile=obd2", root.name, "--signal", "RPM"]
+        started = b'{"type":"frame"' if command == "stream" else \
+            b'{"type":"focus"'
+        p = subprocess.Popen(args, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE)
         out_lines, err_chunks = [], []
         first_frame = threading.Event()
@@ -31,7 +37,7 @@ def main():
         def read_out():
             for line in p.stdout:
                 out_lines.append(line)
-                if line.startswith(b'{"type":"frame"'):
+                if line.startswith(started):
                     first_frame.set()
             first_frame.set()
 
@@ -66,6 +72,7 @@ def main():
             os.rmdir(folder)
         except OSError:
             pass
+        root.cleanup()
 
     lines = out.decode("utf-8").splitlines()
     last = lines[-1] if lines else ""
@@ -78,7 +85,7 @@ def main():
         return gave_up(f"the last line isn't a recording-changed end: {last}")
     if not health:
         return gave_up("no health line of code 16 before the end line")
-    if frames >= ROWS:
+    if command == "stream" and frames >= ROWS:
         return gave_up(f"all {frames} frames played: the cut came too late")
     print(f"ok    exit 0 after {frames} of {ROWS} frames, {last}")
     return 0

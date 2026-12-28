@@ -10,14 +10,11 @@ namespace cmd {
 
 namespace {
 
-bool has_module(const ecuio_session_info_t& info, uint32_t rx)
+bool has_module(const ecuio_session_t* session,
+                const ecuio_session_info_t& info, uint32_t rx)
 {
-    for (uint32_t c = 0; c < module_count(info); ++c) {
-        if (info.rx_ids[c] == rx) {
-            return true;
-        }
-    }
-    return false;
+    uint32_t channel = 0;
+    return find_module(session, info, rx, channel);
 }
 
 std::string with_module(const char* uri, uint32_t rx)
@@ -40,7 +37,7 @@ std::string with_module(const char* uri, uint32_t rx)
 Adopt adopt_named_module(Output& out, const char* uri, uint32_t rx,
                          ecuio_session_t** session, ecuio_session_info_t* info)
 {
-    if (has_module(*info, rx)) {
+    if (has_module(*session, *info, rx)) {
         return Adopt::found;
     }
     ecuio_session_destroy(*session);
@@ -60,7 +57,7 @@ Adopt adopt_named_module(Output& out, const char* uri, uint32_t rx,
     }
     std::memset(info, 0, sizeof *info);
     ecuio_session_get_info(*session, info);
-    if (has_module(*info, rx)) {
+    if (has_module(*session, *info, rx)) {
         return Adopt::found;
     }
     ecuio_session_destroy(*session);

@@ -188,7 +188,7 @@ journaled runs, ADR-0081's typed label id, and settles the note above's two owne
 a recovery of a plan not overwrite-safe unconfirmed), so its Recover question is asked on every plan. A picked candidate (no VIN answered) that pins no id, or whose bootloader
 answers none of its pins, now goes on with `ECUIO_OPERATION_RECOVER_CANDIDATE | ECUIO_OPERATION_SAME_CAR`: the person
 compares the journal's car, start time, part and hardware numbers, ECU name and file with the module's label (appended
-to `ecuio_recovery_candidate_t`: `part`, `hardware`, `ecu_name`, `file`, the file the recovery writes, a raw file's or a copy's name and empty for the plan's image, never the own restore a plan-image flash names; a caller whose `struct_size` ends at
+to `ecuio_recovery_candidate_t`: `part`, `hardware`, `ecu_name`, `file`, what a recovery with no file named writes, a raw file's or a copy's name (a raw journal with no path gives the image's SHA-256) and empty for the plan's image; a caller whose `struct_size` ends at
 `journal` gets the fields before them) and confirms; nothing is preselected and nothing is typed. It writes every
 sector, only from the journal's own image or the file or copy it names. An answered pinned or journaled id that differs
 still stops it before the first erase, and without the word an unpinned candidate is refused with nothing sent, a
