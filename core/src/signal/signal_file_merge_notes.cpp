@@ -15,6 +15,7 @@
 #include "signal_file_build.h"
 #include "signal_file_merge.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <unordered_map>
@@ -29,7 +30,7 @@ using ecuio_sf::q;
 /* What the sentences count, worked out once for all the notes */
 struct note_counts {
     /* A name's alive computed readers */
-    std::unordered_map<std::string, uint32_t> readers;
+    std::unordered_map<std::string, std::vector<size_t>> readers;
     /* A part's alive readers of one obd2 def, by (part, def ID): the
      * first of them and how many */
     std::unordered_map<uint64_t, std::pair<size_t, uint32_t>> of_base;
@@ -163,12 +164,27 @@ std::string merger::replaced_words(const note& n,
         }
     }
     /* What the replaced signal's readers now read */
-    const auto read = counts.readers.find(n.key);
-    if (read != counts.readers.end()) {
+    std::vector<size_t> readers;
+    std::string names;
+    std::vector<std::string> keys{n.key};
+    keys.insert(keys.end(), n.reached.begin(), n.reached.end());
+    for (const std::string& key : keys) {
+        const auto read = counts.readers.find(key);
+        if (read == counts.readers.end()) {
+            continue;
+        }
+        names += (names.empty() ? "" : " or ") + q(key);
+        for (const size_t r : read->second) {
+            if (std::find(readers.begin(), readers.end(), r) == readers.end()) {
+                readers.push_back(r);
+            }
+        }
+    }
+    if (!readers.empty()) {
         out += "; " +
-               ecuio_count(read->second, "computed signal reads",
-                           "computed signals read") +
-               " " + q(n.key);
+               ecuio_count(static_cast<uint32_t>(readers.size()),
+                           "computed signal reads", "computed signals read") +
+               " " + names;
         if (it.unit != was.unit) {
             out += "; unit " + q(it.unit) + ", was " + q(was.unit);
         }
@@ -302,7 +318,7 @@ void merger::give_notes(ecuio_signal_file& f) const
         const item& it = items_[list[k]];
         def_at[list[k]] = static_cast<uint32_t>(first + k);
         for (const std::string& name : it.reads) {
-            ++counts.readers[name];
+            counts.readers[name].push_back(list[k]);
             const long d = name.compare(0, 5, "obd2.") == 0
                                ? ecuio_sf::obd2_def(base, name.substr(5))
                                : -1;

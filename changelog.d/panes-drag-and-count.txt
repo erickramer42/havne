@@ -1,4 +1,4 @@
 ### Added
 - Live and the recording viewer: drag a signal's value label in the chart, or its grip in the list (the swatch on Live, the Pane button in the viewer), onto another pane to move it there, by mouse or touch (a list grip by touch is held first or dragged sideways, so a flick still scrolls the list); the pane under the drag is marked. The pane menu is the keyboard's way: the viewer's Pane button, or Menu or Shift+F10 on a Live row's tick box.
-- The pane menu sets how many panes the chart draws, 1 to 8 (4 until changed), kept with the recording's or the vehicle's layout; a phone's chart still draws at most 3 until it is maximized.
+- The pane menu sets how many panes the chart draws, 1 to 8 (4 until changed), kept with the recording's or the vehicle's layout; a phone held upright still draws at most 3 until the chart is maximized.
 - Signals that read best together share a pane once both are plotted: AFR with lambda, short with long term fuel trim (per bank), RPM with engine load. A newly plotted one joins the pane its partner was given; each keeps its own scale when the units differ. By unit in the pane menu keeps a signal out of its pair.

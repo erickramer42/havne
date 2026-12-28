@@ -39,8 +39,14 @@ long __stdcall PassThruOpen(void* pName, unsigned long* pDeviceID)
 
 #ifdef _WIN32
     if (fake_j2534::knob_on("ECUIO_FAKE_SINGLE_OPEN")) {
-        g_single_open = CreateMutexA(nullptr, FALSE,
-                                     "Local\\ecuio_fake_j2534_single_open");
+        char name[96] = "Local\\ecuio_fake_j2534_single_open";
+        char tail[48] = {};
+        if (fake_j2534::read_knob("ECUIO_FAKE_SINGLE_OPEN_TAIL", tail,
+                                  sizeof(tail))) {
+            strncat(name, "_", sizeof(name) - strlen(name) - 1);
+            strncat(name, tail, sizeof(name) - strlen(name) - 1);
+        }
+        g_single_open = CreateMutexA(nullptr, FALSE, name);
         if (g_single_open != nullptr && GetLastError() == ERROR_ALREADY_EXISTS) {
             CloseHandle(g_single_open);
             g_single_open = nullptr;

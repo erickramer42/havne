@@ -463,4 +463,15 @@ DashEditKit {
         const left = differences(stateOf(kept, 0), stateOf(fresh, 0), "")
         compare(left.join(", "), "", "properties a kept page keeps from the case before")
     }
+
+    function test_aPageParkedOnItsSecondPageComesBackOnItsFirst() {
+        const kept = pageOf({}, twoPages())
+        kept.goTo(1)
+        park("desktop")
+        keptTaken = ({})
+        const back = editing(pageOf({}, docOf([cellOf("A")])))
+        press(find(back, "dashCell_0_0"))
+        compare(back.pageIndex, 0)
+        compare(back.selected, 0)
+    }
 }
