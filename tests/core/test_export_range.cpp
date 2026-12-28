@@ -382,7 +382,8 @@ TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
         row(2000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8});
     Folder f;
     recording(f, rows, "",
-              "import  candump log, interface can0\nprofile  raw\n");
+              "import  candump log, interface can0\nimport  cut short\n"
+              "profile  raw\n");
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(e.pcap.packets.size(), 2u) << "scrubbing is a capture's";
@@ -393,8 +394,14 @@ TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
     FolderExported copy(f);
     ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
     EXPECT_EQ(copy.report.flags, ECUIO_EXPORT_REPORT_ACCESS_UNCUT);
-    EXPECT_EQ(copy.files["events.log"].find("interface can0"),
-              std::string::npos);
+    const std::string& events = copy.files["events.log"];
+    const std::string marker =
+        "\nimport  a log: its seed, key and memory frames as it holds them\n";
+    const size_t at = events.find(marker);
+    ASSERT_NE(at, std::string::npos) << events;
+    EXPECT_EQ(events.find("\nimport  ", at + 1), std::string::npos)
+        << "one fixed line for the log's two";
+    EXPECT_EQ(copy.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 2u);
 
     const std::string from = f.utf8("copy");
     const std::string out = f.utf8("again.pcapng");
