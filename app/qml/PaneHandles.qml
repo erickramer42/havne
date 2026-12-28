@@ -90,10 +90,10 @@ Item {
                 id: labelDrag
                 objectName: "labelDrag"
                 target: null
-                // trap: approving a takeover lets the page's Flickable or the chart's pan end the drag at its start
-                grabPermissions: PointerHandler.CanTakeOverFromAnything
                 margin: root.panes.host.phoneShape ? Math.max(0, (Theme.touchTarget - grip.height) / 2) : 0
                 property int heldRow: -1
+                // trap: taking a point over from the pinch makes the stacked grips trade a phone's second finger with it
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 onActiveChanged: {
                     if (active) {
                         heldRow = grip.box ? grip.box.row : -1
