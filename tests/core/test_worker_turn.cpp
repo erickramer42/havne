@@ -130,6 +130,25 @@ TEST(WorkerServeBattery, AnAskIsServedOnceWithItsReading)
     EXPECT_EQ(b.mv, 12345u);
 }
 
+TEST_F(WorkerTurnTest, ASessionNobodyAskedHasNoDidReadToTake)
+{
+    ecuio_take_did_read(s.get(), &e, 0);
+    const ecuio_sync::lock lock(s->did_read.mutex);
+    EXPECT_EQ(s->did_read.answer.state, uint32_t{ECUIO_DID_READ_NONE});
+    EXPECT_EQ(s->did_read.asked, 0u) << "the first read's id is 1";
+    EXPECT_EQ(s->did_read.taken, 0u);
+}
+
+TEST(WorkerServeBattery, AReadThatWroteNothingIsZeroMillivolts)
+{
+    ecuio_battery_slot b;
+    b.mv = 12000;
+    b.want = 1;
+    ecuio_serve_battery(b, [](uint32_t*) { return true; });
+    EXPECT_TRUE(b.got);
+    EXPECT_EQ(b.mv, 0u);
+}
+
 TEST(WorkerServeBattery, AFailedReadIsServedAsNoReading)
 {
     ecuio_battery_slot b;
