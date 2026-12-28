@@ -205,12 +205,17 @@ def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
     with fake(kit, "silent", identify="1") as s:
         stopped = until("the car's VIN is read", lambda: begun(s)).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
-    with fake(kit, identify="1", ECUIO_FAKE_NO_VIN="1") as s:
+    with fake(kit, "1,boot", identify="1", ECUIO_FAKE_NO_VIN="1") as s:
         until("no module answered the VIN",
               lambda: s.recovery_candidates(0) or None)
-        with pytest.raises(havne.Error) as unplaced:
-            s.recover(FLASH, kit["folder"], **WORDS)
-        assert "pick it among the module's candidates" in str(unplaced.value)
+        def unpicked():
+            try:
+                return ("started", s.recover(FLASH, kit["folder"], **WORDS))
+            except havne.Error as e:
+                return None if e.status == havne.c.ECUIO_ERR_TOO_SOON else e
+
+        unplaced = until("the VIN is given up", unpicked)
+        assert "pick it among the module's candidates" in str(unplaced), unplaced
         listed = until("the candidate is listed", lambda: s.recovery_candidates(0))
         assert len(listed) == 1, listed
         k = listed[0]

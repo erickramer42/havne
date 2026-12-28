@@ -336,10 +336,10 @@ def raw_case(c):
     return None
 
 
-def recover_altered(c, path, kept, text):
+def recover_altered(c, path, kept, text, command="recover", extra=()):
     with open(path, "w") as f:
         f.write(text)
-    code, rows, err = c.write("recover", [])
+    code, rows, err = c.write(command, list(extra))
     with open(path, "w") as f:
         f.write(kept)
     return code, err
@@ -580,12 +580,6 @@ def unread_case(c):
             or ended(rows).get("end") != "identity_unmatched" \
             or f"<pkg> --journal {names[0]}" in err or "writing" not in after:
         return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
-    code, rows, err = c.write("recover", ["--journal", names[0]], flash="1",
-                              plugin=c.pinned, env_extra=unread)
-    if code != 4 or ended(rows).get("end") != "identity_unmatched" \
-            or f"--journal {names[0]} --same-car" not in err \
-            or "writing" not in c.journal():
-        return f"unread, a silent bootloader: exit {code} {ended(rows)!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]],
                               flash=boot + ",silent", plugin=c.pinned,
                               env_extra=unread)
@@ -596,7 +590,7 @@ def unread_case(c):
             or "writing" not in c.journal():
         return f"unread, held again: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
-                              flash="1", plugin=c.pinned, env_extra=unread)
+                              flash="1,boot", plugin=c.pinned, env_extra=unread)
     if code != 0 or ended(rows).get("end") != "recovered" \
             or "compare them with the module's label" not in err \
             or "writing" in c.journal():
@@ -679,6 +673,19 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
+    path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
+                if n.endswith(".havnejournal"))
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("plugin":\s*")([0-9a-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept, count=1)
+    code, err = recover_altered(c, path, kept, other, "restore", [c.copy] + copy)
+    if other == kept or code == 0 \
+            or "the flash was begun by another plugin" not in err \
+            or "driven: havne-cli flash <uri> --plugin <pkg> --file <your " \
+               "file> --image <its SHA-256>\n" not in err:
+        return f"restored, another plugin's journal: exit {code} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])

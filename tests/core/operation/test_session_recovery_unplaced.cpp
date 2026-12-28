@@ -121,8 +121,11 @@ CASE_ROW(unplaced,
 CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
          no_fixture)
 {
-    const ecuio_operation::journal_record j =
+    ecuio_operation::journal_record j =
         record_after(silent(), pinned_flash(), kCarA);
+    j.head.part = "PART-7";
+    j.head.hardware = "HW-9";
+    j.head.ecu_name = "Engine";
     Bench b;
     ASSERT_NO_FATAL_FAILURE(bricked(b, j));
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE)
@@ -136,11 +139,9 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     EXPECT_STREQ(c.vin, kCarA);
     EXPECT_EQ(c.pins, 1u);
     EXPECT_EQ(c.struct_size, sizeof c);
-    EXPECT_EQ(std::string(c.part), j.head.part);
-    EXPECT_EQ(std::string(c.hardware), j.head.hardware);
-    EXPECT_EQ(std::string(c.ecu_name), j.head.ecu_name);
-    EXPECT_NE(std::string(c.part) + c.hardware + c.ecu_name, "")
-        << "the label's numbers are shown to compare";
+    EXPECT_STREQ(c.part, "PART-7") << "the label's numbers are shown to compare";
+    EXPECT_STREQ(c.hardware, "HW-9");
+    EXPECT_STREQ(c.ecu_name, "Engine");
     EXPECT_EQ(c.utc, j.head.utc);
     EXPECT_EQ(c.recovery.state, ECUIO_RECOVERY_NEEDED);
     ecuio_journal_entry_t listed{};
@@ -409,7 +410,10 @@ CASE_ROW(unplaced, a_flash_over_the_unread_vins_journal_leaves_it_to_recover,
     EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "one confirm rule for every plan: the journal pins no id";
+    ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED)
         << "the flash held the unread VIN's report, which the recovery lifts";
@@ -628,7 +632,10 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
               std::string::npos);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "the unread VIN's, offered once the car's own is recovered";
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "it asks the person's word on any plan";
+    ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
