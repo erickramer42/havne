@@ -485,8 +485,11 @@ int pick_map(const WriteArgs& a)
     const ecuio_status_t st = ecuio_plugin_flash_pick(
         g_plugin, a.index, a.file, cli::lower_hex(a.images[0]).c_str(), &k);
     if (st != ECUIO_OK) {
-        std::fprintf(stderr, "havne-cli: %s: nothing was asked of the module\n",
-                     ecuio_last_error_detail());
+        const char* words = ecuio_last_error_detail();
+        std::fprintf(stderr, "havne-cli: %s%s\n", words,
+                     std::strstr(words, "nothing was sent") != nullptr
+                         ? ""
+                         : ": nothing was asked of the module");
         return kExitUsage;
     }
     std::fprintf(stderr,

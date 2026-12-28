@@ -460,6 +460,7 @@ ecuio_status_t ecuio_session_operation_start_from(
  * journal names (overwrite-safe: those not yet written); where the journal
  * is a restore's, over every sector of the plan. Only
  * ECUIO_OPERATION_END_RECOVERED lifts the hold */
+/* trap: a format 4 flash's recovery with no image writes its journal's file */
 
 /*
  * A restore: a flash plan that declares "restore" writes image_utf8 back

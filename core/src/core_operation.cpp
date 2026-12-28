@@ -723,21 +723,51 @@ session_run* run_of(ecuio_session_t* s)
     return o;
 }
 
-ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
+bool write_of(const plan& p)
+{
+    return g_write_class.load() ||
+           ecuio_operation::class_of(p) == ECUIO_OPERATION_CLASS_WRITE;
+}
+
+ecuio_status_t pick_judged(ecuio_session_t* s, ecuio_operation_request_t* q,
+                           const char* folder, const char* copy,
+                           const char** image, const names_t* sha,
+                           uint32_t channel, const plan** p)
+{
+    if (!ecuio_operation::unpicked(**p)) {
+        return ECUIO_OK;
+    }
+    const ecuio_status_t st =
+        judge_gates(s, channel, ecuio_bound_channel_of(s, channel), q->flags,
+                    **p, write_of(**p));
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    if ((q->flags & ECUIO_OPERATION_RECOVER) != 0 && *image == nullptr &&
+        copy == nullptr) {
+        *image = "";
+        q->flags |= ECUIO_OPERATION_RAW_IMAGE;
+    }
+    return ecuio_operation::flash_plan_picked(s, *q, channel, folder, *image,
+                                              sha, p);
+}
+
+ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
 {
     const plan* p = nullptr;
     uint32_t channel = 0;
-    const bool restore = image != nullptr;
-    ecuio_status_t st = judge_request(q, restore, sha != nullptr);
+    ecuio_operation_request_t q = asked;
+    ecuio_status_t st = judge_request(q, image != nullptr, sha != nullptr);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
-    st = st == ECUIO_OK ? ecuio_operation::flash_plan_picked(
-                              s, q, channel, folder, image, sha, &p)
-                        : st;
+    st = st == ECUIO_OK
+             ? pick_judged(s, &q, folder, copy, &image, sha, channel, &p)
+             : st;
     if (st != ECUIO_OK) {
         return st;
     }
+    const bool restore = image != nullptr;
     st = judge_hold(s, *p, channel, q.flags, copy, folder, image, sha);
     st = st == ECUIO_OK
              ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
@@ -746,8 +776,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     ecuio_bound_channel* b = ecuio_bound_channel_of(s, channel);
-    const bool write = g_write_class.load() || ecuio_operation::class_of(*p) ==
-                                                   ECUIO_OPERATION_CLASS_WRITE;
+    const bool write = write_of(*p);
     st = judge_gates(s, channel, b, q.flags, *p, write);
     if (st != ECUIO_OK) {
         return st;
