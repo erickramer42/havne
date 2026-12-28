@@ -1,0 +1,3 @@
+### Added
+
+- `havne-cli`'s JSON `write` line has a `verified` field, and Python's `OperationState` a `verified` attribute: true when the write was read back whole (`ECUIO_OPERATION_CHECK_READ_BACK`), false otherwise. No new end code.

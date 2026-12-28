@@ -135,6 +135,9 @@ inline void write_end_line(Line& l, WriteKind kind,
     l.u64(s.sectors);
     l.key("sectors_done");
     l.u64(s.sectors_done);
+    l.key("verified");
+    l.raw((s.checks & ECUIO_OPERATION_CHECK_READ_BACK) != 0 ? "true"
+                                                             : "false");
     l.key("recovery");
     const char* r = recovery_state_word(recovery);
     l.string(r, std::strlen(r));

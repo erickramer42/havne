@@ -86,6 +86,7 @@ def test_a_run_writes_every_sector(kit, what, start, checks, cleared):
         run = op.wait(60)
         assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
         assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
+        assert run.verified == bool(run.checks & havne.c.ECUIO_OPERATION_CHECK_READ_BACK)
         assert [r.state for r in s.recoveries()] == ["none"]
         held = s.wait_module_codes(s.read_module_codes(0)).held
         assert (held == 0) == cleared, (held, op.codes())
