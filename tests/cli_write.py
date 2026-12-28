@@ -928,7 +928,22 @@ def one_mode(case, cli, writer, dll):
         return CASES[case](Case(cli, writer, dll, d))
 
 
+def check_groups(groups):
+    seen = {}
+    for i, group in enumerate(groups, 1):
+        for name in group.split(","):
+            seen.setdefault(name, []).append(i)
+    bad = [f"{n}: in no case" for n in CASES if n not in seen]
+    bad += [f"{n}: in cases {v}" for n, v in seen.items() if len(v) > 1]
+    bad += [f"{n}: not a mode" for n in seen if n not in CASES]
+    for line in bad:
+        print("FAIL  " + line)
+    return 1 if bad else 0
+
+
 def main(argv):
+    if len(argv) > 2 and argv[1] == "--groups":
+        return check_groups(argv[2:])
     if len(argv) != 5:
         print("usage: cli_write.py <mode>[,<mode>...] <havne-cli> "
               "<cli_write_fixture> <fake_j2534.dll>; modes: " + ",".join(CASES))

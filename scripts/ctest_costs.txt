@@ -1,5 +1,3 @@
-CliWriteTest.TheWritesRunThroughTheFakeFlash 119
-PythonTest.test_operation 110
 QmlTest.phone 95
 QmlTest.dashedit 63
 QmlTest.dashedit_undo 58
@@ -7,6 +5,16 @@ CliElm327RunTest.TheEmulatorServesAHostAndTheSimulatedCar 57
 QmlTest.dashedit_gesture 47
 CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves 42
 BridgePropertyDriverTest.SeededDumpWalksHoldEveryInvariant 36
+CliWriteTest.TheWritesRunThroughTheFakeFlashPart2 33
+CliWriteTest.TheWritesRunThroughTheFakeFlashPart3 32
+CliWriteTest.TheWritesRunThroughTheFakeFlashPart4 31
+PythonTest.test_operation_part1 31
+PythonTest.test_operation_part4 28
+CliWriteTest.TheWritesRunThroughTheFakeFlashPart1 27
+PythonTest.test_operation_part2 27
+PythonTest.test_operation_part3 24
+CliWriteTest.EveryModeIsInOneCase 1
+PythonTest.test_operation_every_test_in_one_case 1
 CliHealthRunTest.session 27
 QmlTest.dashboard_pages 27
 QmlTest.driveview_sheet 27
