@@ -140,12 +140,10 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, transport* t,
                 t->can_baud = v;
             }
         } else if (q.is("serial")) {
-            if (!ecuio_parse_number(q.val, q.val_len, &v) || v < 300 ||
-                v > 4000000) {
-                wanted = "a serial rate from 300 to 4000000";
-            } else {
-                t->serial_baud = static_cast<uint32_t>(v);
+            if (elm327_serial_rate(q.val, q.val_len, &t->serial_baud)) {
                 t->serial_given = true;
+            } else {
+                wanted = ELM327_SERIAL_WANTED;
             }
         } else {
             (void)ecuio_request_param(q, req, &wanted);
@@ -170,14 +168,8 @@ ecuio_status_t read_uri(const char* uri, const ecuio_uri_query* query,
     if (st != ECUIO_OK) {
         return st;
     }
-    if ((t->tcp || t->stream) && t->serial_given) {
-        ecuio_detail_set("?serial= is a serial port's rate, and %s is %s, "
-                         "which has none",
-                         t->port_name,
-                         t->tcp ? "a TCP address" : "an app's stream");
-        return ECUIO_ERR_BAD_URI;
-    }
-    return ECUIO_OK;
+    return elm327_refuse_socket_rate(t->port_name, t->tcp, t->stream,
+                                     t->serial_given);
 }
 
 ecuio_status_t build_channels(ecuio_session_t* session,
