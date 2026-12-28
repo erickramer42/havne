@@ -79,6 +79,23 @@ inline uint32_t module_count(const ecuio_session_info_t& info)
     return info.module_count < ECUIO_MAX_CHANNELS ? info.module_count
                                                   : ECUIO_MAX_CHANNELS;
 }
+inline uint32_t module_rx(const ecuio_session_t* session, uint32_t c)
+{
+    ecuio_channel_decl_t d{};
+    return ecuio_session_get_module(session, c, &d) == ECUIO_OK ? d.rx_id : 0u;
+}
+inline bool find_module(const ecuio_session_t* session,
+                        const ecuio_session_info_t& info, uint32_t rx,
+                        uint32_t& channel)
+{
+    for (uint32_t c = 0; c < module_count(info); ++c) {
+        if (module_rx(session, c) == rx) {
+            channel = c;
+            return true;
+        }
+    }
+    return false;
+}
 void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
                    uint32_t* generations, char (&vehicle)[ECUIO_VIN_TEXT_LEN]);
 void poll_scan(Output& out, ecuio_session_t* session, uint32_t channels,

@@ -499,6 +499,10 @@ void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
                 replay_done(session, info,
                             frames.covered.load(std::memory_order_acquire)),
             args.seconds != 0 && now - started >= args.seconds * 1000000u);
+        if (!reason && info.backend == ECUIO_BACKEND_REPLAY &&
+            last_error == ECUIO_ERR_RECORDING_CHANGED) {
+            reason = "recording-changed";
+        }
         if (ticker.due(now)) {
             char buf[256];
             cli::Line l(buf, sizeof buf);

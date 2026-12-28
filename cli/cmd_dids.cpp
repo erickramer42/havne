@@ -29,9 +29,9 @@ int run_dids(const DidsArgs& args)
         return ended(out, no_module ? kExitUsage : kExitConnect);
     }
     uint32_t channel = 0;
-    uint32_t rx = module_count(info) > 0 ? info.rx_ids[0] : 0;
+    uint32_t rx = module_rx(session, 0);
     if (args.has_ecu) {
-        if (!module_channel(info, args.ecu, channel)) {
+        if (!module_channel(session, info, args.ecu, channel)) {
             ecuio_session_destroy(session);
             return ended(out, kExitUsage);
         }

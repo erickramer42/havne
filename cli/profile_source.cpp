@@ -513,6 +513,19 @@ int use_plugin(const char* path, const char* uri)
     return ended(out, kExitConnect);
 }
 
+int use_plugin(const char* path, const char** uri, std::string* opened)
+{
+    const int rc = use_plugin(path, *uri);
+    std::string selected;
+    if (rc < 0 && !cli::uri_profile(*uri, &selected)) {
+        *opened = cli::with_profile(
+            *uri, cli::plugin_profile(plugin_info(g_plugin).id,
+                                      variant_of(g_plugin, 0).c_str()));
+        *uri = opened->c_str();
+    }
+    return rc;
+}
+
 // stream's and log's profile source: a plugin's variants registered, a
 // signal file's profile put in the URI, or a replay's own signals.json
 // (opened holds the URI then; *uri points into it). An exit code (0 or
@@ -521,7 +534,7 @@ int take_profile_source(const char* signals, const char* plugin,
                         const char** uri, std::string* opened)
 {
     if (plugin != nullptr) {
-        const int rc = use_plugin(plugin, *uri);
+        const int rc = use_plugin(plugin, uri, opened);
         if (rc >= 0) {
             return rc;
         }
