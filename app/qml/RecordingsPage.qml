@@ -135,7 +135,9 @@ Page {
                                                           : Math.max(200, scroller.height * 0.45)
     readonly property real pinnedListMin: 2 * rowHeight
 
-    readonly property int paneLimit: phoneShape && !chartMaximized ? 3 : ChartLayout.paneMax
+    readonly property int paneCount: viewEntry !== undefined && viewEntry.count !== undefined ? viewEntry.count
+                                                                                              : ChartLayout.paneMax
+    readonly property int paneLimit: phoneShape && !chartMaximized ? Math.min(3, paneCount) : paneCount
     property var paneRanges: ({})
     readonly property var viewsBook: ChartViews.viewsParse(viewerSettings.views)
     readonly property string viewName: recording.state === RecordingView.Open ? panesPart.viewNameOf(recording.folder) : ""
@@ -143,7 +145,7 @@ Page {
     readonly property var viewAssign: viewEntry !== undefined ? viewEntry.assign : ({})
     readonly property var paneShares: viewEntry !== undefined ? viewEntry.shares : ({})
     readonly property bool panesByKey: recording.info.format >= 4
-    property var paneMenuSignal: ({ key: "", name: "" })
+    property var paneMenuSignal: ({ index: -1, key: "", name: "" })
     property var paneMenuItems: []
     readonly property string paneFoldNote: {
         const l = chart.drawn

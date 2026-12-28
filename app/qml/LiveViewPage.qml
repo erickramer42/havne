@@ -41,7 +41,9 @@ Page {
     readonly property var viewerSettings: liveSettings
     readonly property bool phoneShape: Theme.mobile || Theme.compact
     readonly property bool panesByKey: true
-    readonly property int paneLimit: phoneShape && !chartMaximized && !sideways ? 3 : ChartLayout.paneMax
+    readonly property int paneCount: viewEntry !== undefined && viewEntry.count !== undefined ? viewEntry.count
+                                                                                              : ChartLayout.paneMax
+    readonly property int paneLimit: phoneShape && !chartMaximized && !sideways ? Math.min(3, paneCount) : paneCount
     readonly property var recording: liveRows
     QtObject {
         id: liveRows
@@ -50,7 +52,7 @@ Page {
     property var plotted: ({})
     property var paneRanges: ({})
     property var paneBoxes: []
-    property var paneMenuSignal: ({ key: "", name: "" })
+    property var paneMenuSignal: ({ index: -1, key: "", name: "" })
     property var paneMenuItems: []
     property string paneNote: ""
     readonly property string viewName: Bridge.connected ? vehicleKey() : ""
@@ -659,6 +661,8 @@ Page {
             DragHandler {
                 id: pan
                 objectName: "chartPan"
+                // trap: QML-declared handlers all count as different types, so the pan would take a label's drag
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 target: null
                 yAxis.enabled: false
                 property real startEnd: 0
