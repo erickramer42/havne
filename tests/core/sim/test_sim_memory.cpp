@@ -125,12 +125,12 @@ CASE_ROW(vin_sits, a_recordings_ecu_has_no_memory, no_fixture)
 {
     const std::string uri = std::string("replay://") + ECUIO_REPLAY_FIXTURES +
                             "/2026-10-25-engine-start";
-    Unbound u(uri.c_str());
+    Sim u(uri);
     ASSERT_NE(u.sim, nullptr);
-    u.ask(0x7E0, {0x10, 0x03});
-    EXPECT_EQ(u.ask(0x7E0, read_of(kBase, 16)), nrc(0x23, 0x11))
+    u.one(0x7E0, {0x10, 0x03});
+    EXPECT_EQ(u.one(0x7E0, read_of(kBase, 16)), nrc(0x23, 0x11))
         << "a recording answers only what the car answered";
-    EXPECT_EQ(u.ask(0x7E0, kHardware), kNoDid);
+    EXPECT_EQ(u.one(0x7E0, kHardware), kNoDid);
 }
 
 TEST(SimMemoryTest, TheVinSitsAtItsPlace)
@@ -138,8 +138,10 @@ TEST(SimMemoryTest, TheVinSitsAtItsPlace)
     CASE_ROWS_RUN(vin_sits);
 }
 
-TEST_F(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
+TEST(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
 {
+    const Fakes fakes;
+    const auto ask = &Fakes::ask;
     const Bytes read = read_of(kVinAt - 4, 32);
     EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x7F));
     EXPECT_EQ(ask(0x7E8, kHardware), kNoDid);

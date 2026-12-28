@@ -16,15 +16,7 @@ bool ecuio_sim_session_in(const ecuio_sim_session& s, uint8_t session)
     return session == 0x01 && !s.extended && !s.programming;
 }
 
-using sim_memory_test::Bytes;
-using sim_memory_test::data_of;
-using sim_memory_test::Node;
-using sim_memory_test::nrc;
-using sim_memory_test::read_of;
-using sim_memory_test::upload_of;
-
-constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
-const Bytes kProgramming = {0x50, 0x02, 0x00, 0x32, 0x01, 0xF4};
+using namespace sim_memory_test;
 
 Bytes code_of(const Node& n, uint32_t address, uint32_t size)
 {
@@ -43,7 +35,7 @@ TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
         uint8_t session;
     } ways[] = {
         {{0x10, 0x01}, {0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}, 0x01},
-        {{0x10, 0x03}, sim_memory_test::kEntered, 0x03},
+        {{0x10, 0x03}, kEntered, 0x03},
         {{0x11, 0x01}, {0x51, 0x01}, 0x01},
     };
     for (const auto& w : ways) {
@@ -68,7 +60,7 @@ TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
         for (const bool extended_first : {false, true}) {
             Node n;
             if (extended_first) {
-                EXPECT_EQ(n.ask({0x10, 0x03}), sim_memory_test::kEntered);
+                EXPECT_EQ(n.ask({0x10, 0x03}), kEntered);
             }
             EXPECT_TRUE(
                 ecuio_sim_session_in(n.s, extended_first ? 0x03 : 0x01));

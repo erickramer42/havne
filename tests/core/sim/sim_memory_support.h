@@ -7,6 +7,7 @@
 #include "../../fakes/fake_ecus.h"
 #include "sim/sim_ecu.h"
 #include "sim/sim_memory.h"
+#include "sim_gateway_support.h"
 #include "sim_key.h"
 
 #include <gtest/gtest.h>
@@ -19,9 +20,11 @@
 namespace sim_memory_test {
 using Bytes = std::vector<uint8_t>;
 using ::key_for;
+using sim_gateway_test::Sim;
 
 inline constexpr uint32_t kBase = ECUIO_SIM_MEMORY_ADDRESS;
 inline constexpr uint32_t kSize = ECUIO_SIM_MEMORY_BYTES;
+inline constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
 inline constexpr uint32_t kVinAt = ECUIO_SIM_MEMORY_VIN_ADDRESS;
 
 inline Bytes read_of(uint64_t address, uint64_t size, int a = 4, int s = 2)
@@ -41,6 +44,13 @@ inline Bytes upload_of(uint64_t address, uint64_t size, int a = 4, int s = 4)
     Bytes req = read_of(address, size, a, s);
     req[0] = 0x35;
     req.insert(req.begin() + 1, 0x00);
+    return req;
+}
+
+inline Bytes download_of(uint64_t address, uint64_t size)
+{
+    Bytes req = upload_of(address, size);
+    req[0] = 0x34;
     return req;
 }
 
@@ -84,6 +94,8 @@ struct Ecu {
 };
 
 inline const Bytes kEntered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
+inline const Bytes kProgramming = {0x50, 0x02, 0x00, 0x32, 0x01, 0xF4};
+inline const Bytes kOpened = {0x74, 0x20, 0x04, 0x02};
 inline const Bytes kHardware = {0x22, 0xD2, 0x20};
 inline const Bytes kSoftware = {0x22, 0xD2, 0x21};
 inline const Bytes kNoDid = {0x7F, 0x22, 0x31};
@@ -134,46 +146,11 @@ struct Node {
     }
 };
 
-struct Unbound {
-    ecuio_sim_t* sim = nullptr;
-    int64_t t = 0;
-
-    explicit Unbound(const char* uri)
-    {
-        EXPECT_EQ(ecuio_sim_create_unbound(uri, 0, &sim), ECUIO_OK)
-            << uri << ": " << ecuio_last_error_detail();
-    }
-    ~Unbound() { ecuio_sim_destroy(sim); }
-    Unbound(const Unbound&) = delete;
-    Unbound& operator=(const Unbound&) = delete;
-
-    Bytes ask(uint32_t id, const Bytes& req, uint32_t* flags = nullptr)
-    {
-        std::vector<ecuio_sim_reply_t> r(ECUIO_SIM_MAX_REPLIES);
-        uint32_t n = 0;
-        EXPECT_EQ(ecuio_sim_ask(sim, id, req.data(),
-                                static_cast<uint32_t>(req.size()), t, r.data(),
-                                ECUIO_SIM_MAX_REPLIES, &n),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_LE(n, 1u);
-        if (flags != nullptr) {
-            *flags = n == 0 ? 0 : r[0].flags;
-        }
-        return n == 0 ? Bytes{} : Bytes(r[0].data, r[0].data + r[0].length);
-    }
-
-    void unlock()
-    {
-        EXPECT_EQ(ask(0x7E0, {0x10, 0x03}), kEntered);
-        ask(0x7E0, {0x27, 0x01});
-        EXPECT_EQ(ask(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}));
-    }
-};
-
-struct FakeMemoryTest : ::testing::Test {
-    void SetUp() override { clean(); }
-    void TearDown() override { clean(); }
+struct Fakes {
+    Fakes() { clean(); }
+    ~Fakes() { clean(); }
+    Fakes(const Fakes&) = delete;
+    Fakes& operator=(const Fakes&) = delete;
 
     static void clean()
     {
@@ -181,6 +158,8 @@ struct FakeMemoryTest : ::testing::Test {
         fake_ecu::reset_sessions();
         fake_ecu::reset_security();
         fake_ecu::set_memory_faults(nullptr);
+        fake_ecu::security_delay_ms() = 0;
+        fake_ecu::security_strict() = false;
     }
 
     static Bytes ask(uint32_t rx, const Bytes& req)

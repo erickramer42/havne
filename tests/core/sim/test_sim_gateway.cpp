@@ -192,60 +192,37 @@ TEST(SimGatewayTest, TheGatewaysKeysAndWhatEachNeeds)
 
 TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
 {
-    std::string why;
-    EXPECT_EQ(create_status("mock://gw?modules=2&gateway=1&behind=7E8", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "behind: the engine ECU (7E8) can't be behind the gateway; "
-                   "the modules answer on 7E9");
-    EXPECT_EQ(create_status("mock://gw?modules=2&gateway=1&behind=7EA", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "behind: 7EA is no module of the simulated car's; the "
-                   "modules answer on 7E9");
-    EXPECT_EQ(create_status("mock://gw?gateway=1&behind=7E9", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "behind: 7E9 is no module of the simulated car's; the "
-                   "modules answer on none (modules=2 or profile= adds them)");
-    {
-        const Profile p("sim-gw-ten", modules(10));
-        EXPECT_EQ(create_status("mock://gw?profile=sim-gw-ten&gateway=1&"
-                                "behind=760",
-                                &why),
-                  ECUIO_ERR_BAD_URI);
-        EXPECT_EQ(why, "behind: 760 is no module of the simulated car's; the "
-                       "modules answer on 740, 741, 742, 743, 744, 745, 746, "
-                       "747 and 2 more");
-        EXPECT_EQ(create_status("mock://gw?profile=sim-gw-ten&gateway=1&"
-                                "behind=749,740",
-                                &why),
-                  ECUIO_OK)
-            << why;
+    const Profile ten("sim-gw-ten", modules(10));
+    const Profile clash("sim-gw-clash", {{0x6F8, 0x6F7}});
+    const std::pair<const char*, const char*> rows[] = {
+        {"modules=2&gateway=1&behind=7E8",
+         "behind: the engine ECU (7E8) can't be behind the gateway; the "
+         "modules answer on 7E9"},
+        {"modules=2&gateway=1&behind=7EA",
+         "behind: 7EA is no module of the simulated car's; the modules answer "
+         "on 7E9"},
+        {"gateway=1&behind=7E9",
+         "behind: 7E9 is no module of the simulated car's; the modules answer "
+         "on none (modules=2 or profile= adds them)"},
+        {"profile=sim-gw-ten&gateway=1&behind=760",
+         "behind: 760 is no module of the simulated car's; the modules answer "
+         "on 740, 741, 742, 743, 744, 745, 746, 747 and 2 more"},
+        {"modules=2&gateway=7E1:6F8", "gateway: 7E1:6F8 meets a module's ID "
+                                      "7E1"},
+        {"gateway=6F0:7E8", "gateway: 6F0:7E8 meets a module's ID 7E8"},
+        {"profile=sim-gw-clash&gateway=1",
+         "gateway=1's 6F0:6F8 meets a module's ID 6F8: give the gateway's IDs "
+         "(gateway=<request ID>:<reply ID>)"},
+    };
+    for (const auto& row : rows) {
+        EXPECT_EQ(refused(std::string("mock://gw?") + row.first), row.second);
     }
-
-    EXPECT_EQ(create_status("mock://gw?modules=2&gateway=7E1:6F8", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "gateway: 7E1:6F8 meets a module's ID 7E1");
-    EXPECT_EQ(create_status("mock://gw?gateway=6F0:7E8", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "gateway: 6F0:7E8 meets a module's ID 7E8");
-    {
-        const Profile p("sim-gw-clash", {{0x6F8, 0x6F7}});
-        EXPECT_EQ(
-            create_status("mock://gw?profile=sim-gw-clash&gateway=1", &why),
-            ECUIO_ERR_BAD_URI);
-        EXPECT_EQ(why, "gateway=1's 6F0:6F8 meets a module's ID 6F8: give the "
-                       "gateway's IDs (gateway=<request ID>:<reply ID>)");
-        EXPECT_EQ(create_status("mock://gw?profile=sim-gw-clash&gateway=600:"
-                                "608&behind=6F8",
-                                &why),
-                  ECUIO_OK)
-            << why;
+    for (const char* good : {"profile=sim-gw-ten&gateway=1&behind=749,740",
+                             "profile=sim-gw-clash&gateway=600:608&behind=6F8",
+                             "gateway=1&faults=silent:2@6F8"}) {
+        refused(std::string("mock://gw?") + good, ECUIO_OK);
     }
-    EXPECT_EQ(create_status("mock://gw?gateway=1&faults=silent:2@6F8", &why),
-              ECUIO_OK)
-        << "the gateway's reply ID takes an aim: " << why;
-    EXPECT_EQ(create_status("mock://gw?faults=silent:2@6F8", &why),
-              ECUIO_ERR_BAD_URI)
-        << "with no gateway it doesn't";
+    refused("mock://gw?faults=silent:2@6F8");
 }
 
 TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)

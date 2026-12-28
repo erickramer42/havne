@@ -9,8 +9,6 @@
 namespace {
 using namespace sim_memory_test;
 
-const Bytes kOpened = {0x75, 0x20, 0x04, 0x02};
-
 TEST(SimMemoryTest, EachUploadRefusalComesInItsOrder)
 {
     Ecu e;
@@ -38,7 +36,7 @@ TEST(SimMemoryTest, EachUploadRefusalComesInItsOrder)
     EXPECT_EQ(e.ask({0x37}), nrc(0x37, 0x24));
 
     e.s.unlocked = 0x01;
-    EXPECT_EQ(e.ask(upload_of(kBase, 3000)), kOpened);
+    EXPECT_EQ(e.ask(upload_of(kBase, 3000)), (Bytes{0x75, 0x20, 0x04, 0x02}));
     EXPECT_EQ(e.ask(upload_of(kBase, 16)), nrc(0x35, 0x70)) << "one is open";
     EXPECT_EQ(e.ask(upload_of(kBase + kSize, 16)), nrc(0x35, 0x31))
         << "the range is judged before the one open";
