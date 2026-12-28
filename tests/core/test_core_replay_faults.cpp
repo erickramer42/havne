@@ -4,14 +4,6 @@
 
 using namespace core_test;
 
-namespace {
-struct FaultedRun {
-    std::vector<ecuio_frame_t> frames;
-    ecuio_replay_faults_t counts{};
-    uint32_t info_flags = 0;
-};
-} // namespace
-
 TEST(CoreTest, ReplayFaultsStallThePace)
 {
     TempRecording rec(paced_rows(3, 10000));

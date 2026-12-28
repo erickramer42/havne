@@ -101,15 +101,6 @@ inline QString text(const QVariantMap& r, const char* key)
     return r.value(QLatin1String(key)).toString();
 }
 
-inline QString formulaRecording(const QTemporaryDir& dir)
-{
-    const QString folder = dir.filePath(QStringLiteral("formula"));
-    EXPECT_TRUE(QDir().mkpath(folder));
-    writeFile(folder + QStringLiteral("/signals.csv"),
-              "host_us,signal,value,unit\n100,=SUM(A1),1,rpm\n");
-    return folder;
-}
-
 inline QString labeledCopy(const QTemporaryDir& dir, const char* source)
 {
     const QString folder =
