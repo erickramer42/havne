@@ -12,19 +12,40 @@ ColumnLayout {
     readonly property Loader stripLoader: stripHost
     visible: !topBar.host.drivePart.driving
     z: 1
-    x: (topBar.host.width - width) / 2
+    x: topBar.host.margin
     y: topBar.host.topGap
-    width: Math.max(0, topBar.host.width - 2 * topBar.host.margin)
+    width: Math.max(0, topBar.host.width - 2 * topBar.host.margin
+                       - (topBar.host.sideTools ? topBar.host.sideToolsWidth : 0))
     spacing: topBar.host.gap / 2
 
-    PageHeader {
-        id: header
+    Item {
+        id: headerHolder
         Layout.fillWidth: true
-        title: topBar.host.phoneForm ? "" : qsTr("Dashboard")
-        spacing: topBar.host.phoneForm ? 8 : 10
-        titleShrinks: true
+        Layout.preferredHeight: topBar.host.sideTools ? 0 : header.implicitHeight
+        visible: !topBar.host.sideTools
+    }
+    GridLayout {
+        id: header
+        objectName: "dashToolRow"
+        readonly property bool side: topBar.host.sideTools
+        parent: side ? topBar.host.toolSlot : headerHolder
+        width: parent ? parent.width : 0
+        columns: side ? 2 : 99
+        columnSpacing: side ? 0 : topBar.host.phoneForm ? 8 : 10
+        rowSpacing: 4
         readonly property real touchMin: Theme.touchTarget
 
+        Label {
+            textFormat: Text.PlainText
+            visible: !topBar.host.phoneForm
+            Layout.fillWidth: true
+            Layout.maximumWidth: Math.ceil(implicitWidth)
+            elide: Text.ElideRight
+            text: qsTr("Dashboard")
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
+            color: Theme.text
+        }
         Loader {
             objectName: "linkInRow"
             Layout.fillWidth: true
@@ -39,6 +60,8 @@ ColumnLayout {
             flat: true
             compact: true
             Layout.minimumWidth: Theme.touchTarget
+            Layout.columnSpan: header.side ? 2 : 1
+            Layout.fillWidth: header.side
             visible: topBar.host.phoneForm
             enabled: Bridge.connected && !topBar.host.editing
             text: !Bridge.connected ? qsTr("Connect first")
@@ -51,7 +74,7 @@ ColumnLayout {
         Item {
             objectName: "toolRowStart"
             Layout.fillWidth: true
-            visible: topBar.host.phoneForm
+            visible: topBar.host.phoneForm && !header.side
         }
         readonly property real toolsWidth: {
             let ahead = 0
@@ -59,18 +82,21 @@ ColumnLayout {
                 if (item === resetPeaksButton)
                     break
                 if (item.visible)
-                    ahead += spacing + (item === driveButton ? Math.ceil(item.implicitWidth) : 0)
+                    ahead += columnSpacing + (item === driveButton ? Math.ceil(item.implicitWidth) : 0)
             }
-            return ahead + Math.ceil(resetPeaksButton.implicitWidth) + spacing
+            return ahead + Math.ceil(resetPeaksButton.implicitWidth) + columnSpacing
                 + Math.ceil(editButton.implicitWidth)
-                + (nightLoader.active ? spacing + Math.ceil(nightLoader.implicitWidth) : 0)
+                + (nightLoader.active ? columnSpacing + Math.ceil(nightLoader.implicitWidth) : 0)
         }
-        readonly property bool holdsResetPeaks: topBar.width >= Math.max(topBar.host.toolRowFull, toolsWidth)
+        readonly property bool holdsResetPeaks: side
+            || topBar.width >= Math.max(topBar.host.toolRowFull, toolsWidth)
         ThemedButton {
             id: resetPeaksButton
             objectName: "resetPeaks"
             flat: true
             compact: topBar.host.compact || topBar.host.phoneForm
+            Layout.columnSpan: header.side ? 2 : 1
+            Layout.fillWidth: header.side
             visible: header.holdsResetPeaks
             text: qsTr("Reset peaks")
             onClicked: topBar.host.resetPeaks()
@@ -79,7 +105,8 @@ ColumnLayout {
             id: editButton
             objectName: "dashEdit"
             compact: topBar.host.compact || topBar.host.phoneForm
-            horizontalPadding: topBar.host.phoneForm ? 18 : (compact ? 6 : 8)
+            horizontalPadding: header.side ? 10 : topBar.host.phoneForm ? 18 : (compact ? 6 : 8)
+            Layout.fillWidth: header.side
             visible: !topBar.host.editing && !topBar.host.drivePart.driving
             text: qsTr("Edit")
             onClicked: topBar.host.startEditing()
@@ -87,6 +114,7 @@ ColumnLayout {
         Loader {
             id: nightLoader
             objectName: "toolRowNight"
+            Layout.fillWidth: header.side
             active: topBar.host.phoneForm
             visible: active
             sourceComponent: topBar.host.nightSwitch

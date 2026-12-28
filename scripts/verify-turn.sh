@@ -17,7 +17,7 @@ verify. It takes verify.sh's flags.
   verify-turn.sh --run <cmd..>   one command under the test lock
 
 VERIFY_TURN_DIR (default $TMPDIR/verify-turn) holds noerrdlg.exe. On Windows the
-run takes VERIFY_TURN_CLASS as its priority class (default Idle, none leaves it)
+run takes VERIFY_TURN_CLASS as its priority class (default BelowNormal, none leaves it)
 and runs under noerrdlg.exe (VERIFY_TURN_NOERRDLG=off skips it). It exports _CL_
 (-MP, VERIFY_TURN_CL_JOBS jobs, default 4), MSBUILDDISABLENODEREUSE=1 and
 HAVNE_VERIFY_JOBS (default 6).
@@ -42,7 +42,7 @@ mkdir -p "$ROOT"
 
 windows=0
 command -v cmd.exe > /dev/null 2>&1 && windows=1
-class=${VERIFY_TURN_CLASS:-Idle}
+class=${VERIFY_TURN_CLASS:-BelowNormal}
 if [ "$windows" = 1 ] && [ "$class" != none ]; then
     powershell.exe -NoProfile -Command \
         "(Get-Process -Id $(cat /proc/$$/winpid 2> /dev/null || echo $$)).PriorityClass='$class'" > /dev/null 2>&1 || true

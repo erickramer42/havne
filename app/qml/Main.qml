@@ -83,6 +83,12 @@ ApplicationWindow {
     Binding { target: Theme; property: "dense"; value: root.isCompact || root.isShort }
     Binding { target: Theme; property: "shortLayout"; value: root.isShort }
     Binding { target: Theme; property: "compact"; value: root.isCompact }
+    Binding {
+        target: Theme
+        property: "phoneLandscape"
+        value: root.phoneForm && root.isShort && zoomRoot.width > zoomRoot.height
+    }
+    readonly property bool dashSide: currentPage === dashboardPage && dashboardView.sideTools
 
     property var testWindowSafe: ({ left: 0, top: 0, right: 0, bottom: 0 })
     readonly property real insetTop: zoomRoot.insetTop
@@ -440,11 +446,13 @@ ApplicationWindow {
             enabled: !root.consentOpen && !root.menuOpen
 
             Item {
+                id: headerHolder
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.driving ? 0 : headerBar.height
+                Layout.preferredHeight: root.driving || root.dashSide ? 0 : headerBar.height
                 z: 1
                 MainHeader {
                     id: headerBar
+                    parent: root.dashSide ? dashboardView.headerSlot : headerHolder
                     host: root
                 }
             }

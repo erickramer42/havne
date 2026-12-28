@@ -268,17 +268,20 @@ void merger::replace(size_t s, size_t gone, bool at_address)
     std::vector<std::string> keys = std::move(was.replaced);
     was.replaced.clear();
     keys.insert(keys.begin(), was.key);
+    note n;
     for (const std::string& k : keys) {
         if (k != it.key) {
             it.replaced.push_back(k);
             second_[k] = s;
+            if (k != was.key) {
+                n.reached.push_back(k);
+            }
         }
     }
     if (!was.address.empty()) {
         std::vector<size_t>& there = at_[was.address];
         there.erase(std::remove(there.begin(), there.end(), gone), there.end());
     }
-    note n;
     n.kind = at_address ? ECUIO_NOTE_REPLACED_BY_ADDRESS
                         : ECUIO_NOTE_REPLACED_BY_KEY;
     n.item = s;
