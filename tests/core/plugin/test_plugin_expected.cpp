@@ -1,6 +1,7 @@
 #include "test_plugin_support.h"
 
 #include "conversation_bind.h"
+#include "least_core.h"
 #include "session.h"
 
 #include <chrono>
@@ -55,6 +56,17 @@ TEST(PluginExpectedTest, TheListComesBackInTheManifestsOrderWithEachOnesIds)
     EXPECT_EQ(ecuio_plugin_expected(nullptr, 0, &e), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_expected_count(p.get(), nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(PluginExpectedTest, TheKeyNeedsCore093AndAManifestWithoutItAsksNoMore)
+{
+    const Plugin with = load_packed(with_expected(R"(["pcm"])"));
+    ASSERT_NE(with, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_least::text(ecuio_least::of_plugin(with.get())), "0.9.3");
+    const Plugin without = load_packed(with_expected(""));
+    ASSERT_NE(without, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_least::text(ecuio_least::of_plugin(without.get())),
+              "0.5.0");
 }
 
 TEST(PluginExpectedTest, AManifestWithoutTheKeyExpectsNone)

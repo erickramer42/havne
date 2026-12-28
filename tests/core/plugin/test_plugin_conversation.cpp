@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../case_rows.h"
+#include "least_core.h"
 #include "wasm_check.h"
 
 #include "plugin_conversation_support.h"
@@ -395,6 +396,44 @@ CASE_ROW(format2_with, a_put_and_a_drop_refuse_a_plugin_with_the_tier,
               ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_plugin_text_free(out);
+}
+
+wasm_builder::bytes key_module_of_abi_2()
+{
+    using namespace wasm_builder;
+    module m;
+    m.memory_max = 1;
+    m.funcs.push_back(plain_func("ecuio_abi", {I32_CONST, 2}));
+    m.funcs.push_back(plain_func("ecuio_buffer", {I32_CONST, 0x80, 0x08}));
+    func key;
+    key.params = {I32, I32};
+    key.results = {I32};
+    key.body = {I32_CONST, 4};
+    key.exported = "key";
+    m.funcs.push_back(key);
+    return m.build();
+}
+
+CASE_ROW(format2_with, a_key_module_in_format_2_or_3_needs_core_0_9_3,
+         no_fixture)
+{
+    const auto least = [](const Made& m) {
+        Plugin p = load_packed(m.json());
+        return p ? ecuio_least::text(ecuio_least::of_plugin(p.get()))
+                 : std::string("refused: ") + ecuio_last_error_detail();
+    };
+    Made two;
+    EXPECT_EQ(least(two), "0.9.0") << "a module with begin, as before";
+    Made three;
+    three.format = "3";
+    three.publisher = R"({"name": "Made-up Tools", "contact": "c", )"
+                      R"("license": "MIT", "terms": "t"})";
+    EXPECT_EQ(least(three), "0.9.1");
+
+    two.module = key_module_of_abi_2();
+    three.module = key_module_of_abi_2();
+    EXPECT_EQ(least(two), "0.9.3") << "format 2 with a key module";
+    EXPECT_EQ(least(three), "0.9.3") << "format 3 with a key module";
 }
 
 TEST(PluginConversationTest, Format2WithTheDataTierAloneIsAPluginAsBefore)
