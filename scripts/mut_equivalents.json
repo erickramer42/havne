@@ -74,6 +74,20 @@
     "reason": "module_rx comes from a transport's module table, and every one is ECUIO_MAX_CHANNELS wide, so c < module_rx.size() already stops the loop before c reaches ECUIO_MAX_CHANNELS"
   },
   {
+    "file": "core/src/core_recovery.cpp",
+    "line": "k.struct_size = caller < sizeof k ? caller : sizeof k;",
+    "anchor": "ecuio_session_get_recovery_candidate",
+    "mutant": "k.struct_size = caller <= sizeof k ? caller : sizeof k;",
+    "reason": "the two differ only at caller == sizeof k, where both arms are sizeof k"
+  },
+  {
+    "file": "core/src/request/request_flash.h",
+    "line": "for (size_t i = 0; i < ECUIO_PLUGIN_MAX_IDENTS; ++i) {",
+    "anchor": "pin_answered",
+    "mutant": "for (size_t i = 0; i <= ECUIO_PLUGIN_MAX_IDENTS; ++i) {",
+    "reason": "the extra pass reads the byte after each size array, value[0][0] of the ident_expect and ident_value[0][0] of the run; both are zero-filled and written only with their own size[0], so both nonzero means size[0] is nonzero on both and the loop already returned true at i == 0"
+  },
+  {
     "file": "core/src/conversation_bind.h",
     "line": "int32_t key_module_session = 0;",
     "mutant": "int32_t key_module_session = 1;",

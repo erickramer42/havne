@@ -14,6 +14,8 @@
 #include <mutex>
 #include <string>
 
+void fail_new_on_this_thread(unsigned long n);
+
 using namespace session_operation;
 using namespace session_flash;
 
@@ -150,6 +152,46 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     EXPECT_STREQ(c.journal, listed.name) << "the list's ref is the candidate's";
     EXPECT_EQ(std::memcmp(c.fingerprint, listed.fingerprint, 32), 0);
     EXPECT_NE(c.fingerprint[0] | c.fingerprint[31], 0);
+
+    constexpr auto kOld =
+        static_cast<uint32_t>(offsetof(ecuio_recovery_candidate_t, part));
+    ecuio_recovery_candidate_t o;
+    const auto* at = reinterpret_cast<const unsigned char*>(&o);
+    const auto all = [at](size_t from, size_t to, unsigned char x) {
+        return std::all_of(at + from, at + to,
+                           [x](unsigned char y) { return y == x; });
+    };
+    std::memset(&o, 0xA5, sizeof o);
+    o.struct_size = kOld - 1;
+    EXPECT_EQ(ecuio_session_get_recovery_candidate(b.s, 0, 0, &o),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    o.struct_size = kOld;
+    ASSERT_EQ(ecuio_session_get_recovery_candidate(b.s, 0, 0, &o), ECUIO_OK)
+        << "a caller built before part gets the fields before it";
+    EXPECT_EQ(o.struct_size, kOld);
+    EXPECT_STREQ(o.vin, kCarA);
+    EXPECT_STREQ(o.journal, listed.name);
+    EXPECT_TRUE(all(kOld, sizeof o, 0xA5)) << "nothing written past its size";
+    ecuio_status_t st = ECUIO_ERR_OUT_OF_MEMORY;
+    unsigned long refused = 0;
+    for (unsigned long n = 1; n < 200 && st != ECUIO_OK; ++n) {
+        std::memset(&o, 0xA5, sizeof o);
+        o.struct_size = kOld;
+        fail_new_on_this_thread(n);
+        st = ecuio_session_get_recovery_candidate(b.s, 0, 0, &o);
+        fail_new_on_this_thread(0);
+        if (st == ECUIO_OK) {
+            break;
+        }
+        ASSERT_EQ(st, ECUIO_ERR_OUT_OF_MEMORY) << n;
+        ++refused;
+        EXPECT_EQ(o.struct_size, kOld) << n;
+        EXPECT_TRUE(all(sizeof o.struct_size, kOld, 0)) << n << ": cleared";
+        EXPECT_TRUE(all(kOld, sizeof o, 0xA5)) << n << ": past its size";
+    }
+    EXPECT_EQ(st, ECUIO_OK);
+    EXPECT_GT(refused, 0u) << "the journal's name allocates";
+
     EXPECT_EQ(candidate(b, 1, &c), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(), "the module has no candidate 1");
     EXPECT_EQ(pick(b, 1), ECUIO_ERR_INVALID_ARGUMENT);
