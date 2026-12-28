@@ -9,3 +9,14 @@
 # [suppress_type]
 #   # v0.4.0 widens ecuio_frame.flags to 64 bits (CHANGELOG.md)
 #   name = ecuio_frame
+
+[suppress_type]
+  # v0.9.3 appends part, hardware, ecu_name and file to a recovery
+  # candidate, 472 to 664 bytes (docs/adr/flash.md, 2026-12-27;
+  # CHANGELOG.md): struct_size comes first, so a caller passing the old
+  # size still gets the old fields. Only members added past the old last
+  # one, with the size grown, match: any other change still fails.
+  name = ecuio_recovery_candidate
+  type_kind = struct
+  has_data_member_inserted_at = end
+  has_size_change = yes

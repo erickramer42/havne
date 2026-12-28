@@ -68,6 +68,7 @@ extern "C" {
 /* The person confirmed clearing whole each module where the run set a code */
 #define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
 #define ECUIO_OPERATION_RECOVER_CANDIDATE 0x100u
+/* trap: the person's word stands in for a silent or unpinned id, never a differing one */
 #define ECUIO_OPERATION_SAME_CAR 0x200u
 
 /* A run's phase: closed, append-only */
@@ -271,6 +272,7 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 #define ECUIO_RECOVERY_OWN_RESTORE 0x10u /* the person's own, by its SHA-256 */
 #define ECUIO_RECOVERY_FILE_AT_HAND 0x20u /* the flash's file can go again */
+/* trap: set, the recovery or a flash over it goes on only on the person's SAME_CAR */
 #define ECUIO_RECOVERY_SAME_CAR 0x40u
 
 typedef struct ecuio_module_recovery {
@@ -317,11 +319,20 @@ typedef struct ecuio_recovery_candidate {
     ecuio_module_recovery_t recovery;
     uint8_t fingerprint[32];
     char journal[ECUIO_DUMP_NAME_MAX];
+    char part[32];
+    char hardware[32];
+    char ecu_name[32];
+    /* trap: what the recovery writes; empty is the plan's image */
+    char file[ECUIO_DUMP_NAME_MAX];
 } ecuio_recovery_candidate_t;
 
 #if defined(__cplusplus)
-static_assert(sizeof(ecuio_recovery_candidate_t) == 472,
+static_assert(sizeof(ecuio_recovery_candidate_t) == 664,
               "ecuio_recovery_candidate_t size is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, part) == 472,
+              "recovery candidate part offset is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, file) == 568,
+              "recovery candidate file offset is ABI");
 static_assert(offsetof(ecuio_recovery_candidate_t, vin) == 16,
               "recovery candidate vin offset is ABI");
 static_assert(offsetof(ecuio_recovery_candidate_t, recovery) == 48,

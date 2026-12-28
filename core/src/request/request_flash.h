@@ -148,6 +148,10 @@ inline void flash_words(const session_run& o, uint32_t end, char* out,
                       "began on: connect the module it was flashing");
         return;
     }
+    if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        held_words(out, cap, o.identity_words);
+        return;
+    }
     char words[sizeof o.view.words];
     flash_words_of(o, end, words, sizeof words);
     if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED ||
@@ -329,6 +333,16 @@ inline bool module_answered(const plan& p, const run& r)
     return false;
 }
 
+inline bool pin_answered(const ident_expect& x, const uint8_t* size)
+{
+    for (size_t i = 0; i < ECUIO_PLUGIN_MAX_IDENTS; ++i) {
+        if (x.size[i] != 0 && size[i] != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline void judge_identity(session_run& o)
 {
     run& r = o.r;
@@ -354,7 +368,8 @@ inline void judge_identity(session_run& o)
     if (o.unplaced &&
         !pins_held(*o.p, o.current_expect, r.ident_size, r.ident_value,
                    o.identity_words, sizeof o.identity_words,
-                   o.candidate == UINT32_MAX)) {
+                   o.candidate == UINT32_MAX) &&
+        !(o.same_car && !pin_answered(o.current_expect, r.ident_size))) {
         stop(r, run_end::identity_unmatched);
         return;
     }

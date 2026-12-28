@@ -304,13 +304,16 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    exits 5 and names `recover ... --journal <name>`. With the car's VIN read, a flash over a journal it can't place (an
    unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
    journal is then recovered by its own ids once you confirm the module is on the car the flash began on:
-   **Flash...** over it asks **Is this the car connected now?**, nothing preselected, as **Recover...** does on an
-   overwrite-safe plan; havne-cli takes `--same-car` (for `flash` or `recover`, shown among its confirm lines and named
+   **Flash...** over it asks **Is this the car the flash began on?**, nothing preselected, as **Recover...** does on
+   every plan; havne-cli takes `--same-car` (for `flash` or `recover`, shown among its confirm lines and named
    in each command it prints, on `flash` where a recover is refused); Python takes `same_car=True`. Without that word a
-   recovery of an overwrite-safe plan runs only where the bootloader answers an id the journal pins, and a flash only
+   recovery runs only where the bootloader answers an id the journal pins, and a flash only
    where the module answers its own ids and the plan lists them, else nothing is erased or written and the bench
-   package is left; a recovery of another plan goes by the journal's ids without it. A pinned id answered otherwise
-   stops it either way. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
+   package is left. A pinned id answered otherwise stops it either way. With no VIN answered, a journal you pick
+   (**Recover...**, `recover --journal <name>`, Python's `recover(candidate=)`) shows its car, start time, part and
+   hardware numbers, ECU name and file: compare them with the module's label. Your yes (`--same-car`,
+   `same_car=True`) recovers it from its own image or file, every sector written, even where it pins no id or the
+   bootloader answers none; No sends nothing. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
    A format 4 plugin's **Recover...** writes the file its journal names again, and is refused, with nothing sent, when that file is gone or has changed since the flash.
 
 ## The Activity page, Settings and the drive view
