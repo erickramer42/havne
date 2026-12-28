@@ -171,7 +171,7 @@ on any platform.
 
 | Address | Meaning |
 |---|---|
-| `mock://sim[?values=drive\|canned][&modules=1\|2][&profile=<name>][&vin=<VIN>][&faults=<list>]` | The simulated car: moving `drive` values (default) or fixed `canned` ones; `modules=2` adds a second module; `profile=` serves a profile's DIDs and isn't taken with `modules=2`; `sessions=1` (only with `profile=`) gives the profile's modules the extended session. |
+| `mock://sim[?values=drive\|canned][&modules=1\|2][&profile=<name>][&vin=<VIN>][&faults=<list>]` | The simulated car: moving `drive` values (default) or fixed `canned` ones (both bytes of the fuel trims 06 to 09, and the status PIDs 5F, 65, 7D, 7E, A9 and C8 too); `modules=2` adds a second module; `profile=` serves a profile's DIDs and isn't taken with `modules=2`; `sessions=1` (only with `profile=`) gives the profile's modules the extended session. |
 | `replay://<absolute path>[?loop=0\|1][&from=<s>][&to=<s>][&vin=<VIN>][&faults=<list>]` | A recording's replies, played as an engine ECU. |
 
 - `vin=` is 17 characters of the VIN alphabet, upper case, no I, O or Q;

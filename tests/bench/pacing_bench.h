@@ -104,6 +104,7 @@ struct bench_config {
     sim_timing timing;
     std::vector<uint16_t> picks;
     std::vector<uint8_t> supported;
+    std::vector<uint8_t> one_byte;
     int64_t seconds = 70;
     int64_t settle_s = 0;
     std::vector<uint32_t> channel_order;
@@ -143,6 +144,29 @@ struct bench_result {
 };
 
 inline constexpr int64_t kFrameUs = 240;
+
+inline void cut_records(std::vector<uint8_t>& data,
+                        const std::vector<uint8_t>& one_byte)
+{
+    if (one_byte.empty() || data.size() < 3 || data[0] != 0x41) {
+        return;
+    }
+    std::vector<uint8_t> out{0x41};
+    size_t at = 1;
+    while (at < data.size()) {
+        const uint8_t pid = data[at];
+        const size_t bytes = ECUIO_OBD2_PID_BYTES[pid];
+        if (bytes == 0 || at + 1 + bytes > data.size()) {
+            return;
+        }
+        const bool cut = std::find(one_byte.begin(), one_byte.end(), pid) !=
+                         one_byte.end();
+        out.insert(out.end(), data.begin() + at,
+                   data.begin() + at + 1 + (cut ? 1 : bytes));
+        at += 1 + bytes;
+    }
+    data = std::move(out);
+}
 
 inline void filter_bitmap(uint8_t* data, uint32_t len,
                           const std::vector<uint8_t>& supported)
@@ -577,7 +601,10 @@ inline void bench::on_request(const event& ev)
             filter_bitmap(f.data.data(), static_cast<uint32_t>(f.data.size()),
                           m_cfg.supported);
         }
-        f.frames = isotp_frames(replies[i].length);
+        if (!req.data.empty() && req.data[0] == 0x01) {
+            cut_records(f.data, m_cfg.one_byte);
+        }
+        f.frames = isotp_frames(static_cast<uint32_t>(f.data.size()));
         const int64_t delay =
             sim_timing_draw(m_timing[req.chan], m_rng[req.chan]);
         m_flights.push_back(std::move(f));

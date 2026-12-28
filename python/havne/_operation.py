@@ -41,6 +41,12 @@ Recovery.__doc__ = ("A module's recovery: state \"none\", \"needed\", \"unreadab
                     "\"recovered\"; operation the plan's index (None for none); image the "
                     "copy's name or the file's SHA-256 a recovery writes back")
 
+Candidate = namedtuple("Candidate", "index journal vin utc pins part hardware ecu_name "
+                       "file recovery")
+Candidate.__doc__ = ("A journal the car's VIN can't place, offered to pick: compare its "
+                     "vin, utc, part, hardware, ecu_name and file with the module's "
+                     "label before recover(candidate=index); pins the ids it holds")
+
 
 def _words(prefix):
     return {getattr(e, n): n[len(prefix):].lower() for n in dir(e)
@@ -426,11 +432,12 @@ class _Run:
                              "or recover()")
         return index
 
-    def _request(self, plan, flags):
+    def _request(self, plan, flags, candidate=None):
         q = e.ecuio_operation_request_t()
         q.struct_size = ctypes.sizeof(q)
         q.operation = self._plan_of(plan)
         q.flags = flags
+        q.candidate = 0 if candidate is None else candidate
         return q
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
@@ -493,20 +500,21 @@ class _Run:
               "ecuio_session_operation_start_from")
         return Operation(self)
 
-    def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None):
-        q = self._request(plan, flags)
+    def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
+              candidate=None):
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_flash_file(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
             "ecuio_session_operation_flash_file")
         return Operation(self)
 
-    def _restore(self, plan, folder, image, raw, flags, sha256=None):
+    def _restore(self, plan, folder, image, raw, flags, sha256=None, candidate=None):
         if raw and sha256 is not None:
-            return self._file(plan, folder, image, sha256, flags)
+            return self._file(plan, folder, image, sha256, flags, candidate=candidate)
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
-        q = self._request(plan, flags)
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_restore(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
@@ -526,29 +534,52 @@ class _Run:
 
     def recover(self, plan, folder, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
-                clear_caused=True, same_car=False):
+                clear_caused=True, same_car=False, candidate=None):
         """Starts the recovery of a module whose flash didn't finish: with no
         image the flash's images again, else the copy (or with raw=True the
         file, with sha256= on a car's bus) its journal pinned. The car's own
         journal is the one recovered (named by its VIN), else one whose car's
-        VIN wasn't read. On an overwrite-safe plan, a Recovery flagged
-        ECUIO_RECOVERY_SAME_CAR goes by its journal's ids only with
-        same_car=True, your word that this is the car the flash began on;
-        else only where the bootloader answers an id the journal pins, with
-        nothing erased or written otherwise. On another plan it goes by the
-        journal's ids without same_car. One begun by another plugin or plan, or naming no sector, goes on by
+        VIN wasn't read. A Recovery flagged ECUIO_RECOVERY_SAME_CAR, on any
+        plan, goes by its journal's ids only with same_car=True, your word
+        that this is the car the flash began on; else only where the
+        bootloader answers an id the journal pins, with nothing erased or
+        written otherwise. With no VIN answered, candidate= picks one of
+        recovery_candidates(): it goes on a pinned id answered alike, or with
+        same_car=True where the bootloader is silent or the journal pins no
+        id; an answered id that differs stops it either way. One begun by
+        another plugin or plan, or naming no sector, goes on by
         flash(same_car=True). The codes are cleared as flash() clears
         them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER |
-                 (e.ECUIO_OPERATION_SAME_CAR if same_car else 0))
+                 (e.ECUIO_OPERATION_SAME_CAR if same_car else 0) |
+                 (e.ECUIO_OPERATION_RECOVER_CANDIDATE if candidate is not None else 0))
         if image is not None:
-            return self._restore(plan, folder, image, raw, flags, sha256)
-        q = self._request(plan, flags)
+            return self._restore(plan, folder, image, raw, flags, sha256, candidate)
+        q = self._request(plan, flags, candidate)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")
         return Operation(self)
+
+    def recovery_candidates(self, channel):
+        """The module's journals the car's VIN can't place, each a Candidate;
+        [] once the VIN is read"""
+        out = []
+        while True:
+            k = e.ecuio_recovery_candidate_t()
+            k.struct_size = ctypes.sizeof(k)
+            if lib.ecuio_session_get_recovery_candidate(self._handle(), channel, len(out),
+                                                        ctypes.byref(k)) != 0:
+                return out
+            r = k.recovery
+            out.append(Candidate(
+                len(out), text(k.journal), text(k.vin), k.utc, k.pins, text(k.part),
+                text(k.hardware), text(k.ecu_name), text(k.file),
+                Recovery(self.modules[channel][0], _RECOVERY_STATES.get(r.state, str(r.state)),
+                         r.flags, r.attempts,
+                         None if r.operation == 0xFFFFFFFF else r.operation, r.sectors,
+                         r.sectors_written, text(r.words), text(r.image))))
 
     def recoveries(self):
         """Each module's Recovery, in the modules' order"""

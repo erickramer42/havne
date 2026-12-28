@@ -29,10 +29,11 @@ int run_monitors(const MonitorsArgs& args)
         return ended(out, no_module ? kExitUsage : kExitConnect);
     }
     uint32_t channel = 0;
-    if (args.has_ecu && !module_channel(info, args.ecu, channel)) {
+    if (args.has_ecu && !module_channel(session, info, args.ecu, channel)) {
         ecuio_session_destroy(session);
         return ended(out, kExitUsage);
     }
+    const uint32_t rx = module_rx(session, channel);
     uint32_t id = 0;
     const ecuio_status_t st =
         ecuio_session_read_monitors(session, channel, &id);
@@ -55,7 +56,6 @@ int run_monitors(const MonitorsArgs& args)
         return ended_interrupted(out);
     }
     std::vector<char> text(cli::kMonitorLineBytes);
-    const uint32_t rx = module_count(info) > channel ? info.rx_ids[channel] : 0;
     for (uint32_t k = 0; k < r->count; ++k) {
         cli::Line l(text.data(), text.size());
         cli::monitor_line(l, rx, r->read_id, r->tests[k]);

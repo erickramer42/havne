@@ -372,7 +372,7 @@ int cmd_sim(int argc, char** argv)
         sim.uri = opened.c_str();
     }
     if (sim.plugin != nullptr) {
-        const int rc = use_plugin(sim.plugin, sim.uri);
+        const int rc = use_plugin(sim.plugin, &sim.uri, &opened);
         if (rc >= 0) {
             return rc;
         }

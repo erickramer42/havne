@@ -93,6 +93,38 @@ TEST(SignalLabelSessionTest, AFilterThatPutsEveryDefOnOneChannelStillLabels)
     EXPECT_EQ(label_of(s.s, "O2 S4 Voltage"), "O2 B2S2 Voltage");
 }
 
+TEST(SignalLabelSessionTest, PidOneDWithoutABankRulesOutItsTrims)
+{
+    Session s("mock://x?profile=obd2");
+    const auto gone = [&] {
+        std::vector<std::string> names;
+        const ecuio_signal_set_t* set = ecuio_session_signal_set(s.s);
+        for (const uint16_t id : core_test::unsupported_ids(s.s)) {
+            for (uint32_t i = 0; i < set->count; ++i) {
+                if (set->defs[i].id == id &&
+                    (std::strstr(set->defs[i].name, "Fuel Trim B3") != nullptr ||
+                     std::strstr(set->defs[i].name, "Fuel Trim B4") != nullptr)) {
+                    names.push_back(set->defs[i].name);
+                }
+            }
+        }
+        return joined(names);
+    };
+    Judged j;
+    j.set(s.s, ECUIO_LABEL_NONE, 0);
+    EXPECT_EQ(gone(), "") << "a car that answers neither PID, or both";
+    j.set(s.s, ECUIO_LABEL_PID1D, 0x0F);
+    EXPECT_EQ(gone(), "Short Term Fuel Trim B3|Long Term Fuel Trim B3|"
+                      "Short Term Fuel Trim B4|Long Term Fuel Trim B4|");
+    j.set(s.s, ECUIO_LABEL_PID1D, 0x2F);
+    EXPECT_EQ(gone(), "Short Term Fuel Trim B4|Long Term Fuel Trim B4|")
+        << "one sensor of bank 3 is a bank 3";
+    j.set(s.s, ECUIO_LABEL_PID1D, 0x4F);
+    EXPECT_EQ(gone(), "Short Term Fuel Trim B3|Long Term Fuel Trim B3|");
+    j.set(s.s, ECUIO_LABEL_PID13, 0x0F);
+    EXPECT_EQ(gone(), "") << "PID 13 names two banks and judges no other";
+}
+
 TEST(SignalLabelSessionTest, BadArgumentsAnswerByStatus)
 {
     Session s("mock://x?profile=obd2");

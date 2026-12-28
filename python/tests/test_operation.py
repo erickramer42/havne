@@ -49,11 +49,11 @@ def kit(tmp_path, monkeypatch):
             "env": monkeypatch}
 
 
-def started(kit, flash="1", plugin="plugin", **knobs):
+def started(kit, flash="1", plugin="plugin", identify="0", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify={identify}&diagnose=0"
     s = havne.Session(uri, plugin=kit[plugin])
     with havne.ConsentStore(kit["store"]) as store:
         s.apply_consent(store)
@@ -65,8 +65,8 @@ def started(kit, flash="1", plugin="plugin", **knobs):
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1", plugin="plugin", **knobs):
-    with started(kit, flash, plugin, **knobs) as s:
+def fake(kit, flash="1", plugin="plugin", identify="0", **knobs):
+    with started(kit, flash, plugin, identify, **knobs) as s:
         yield s
 
 
@@ -192,6 +192,126 @@ def test_the_car_is_confirmed_only_by_same_car(kit, monkeypatch, call, same_car)
             getattr(s, call)(FLASH, kit["folder"], same_car=same_car, **WORDS).wait(60)
     assert flags, "the run was asked"
     assert bool(flags[0] & havne.c.ECUIO_OPERATION_SAME_CAR) == same_car
+
+
+def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
+    def begun(s):
+        try:
+            return s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        except havne.Error as e:
+            assert e.status == havne.c.ECUIO_ERR_TOO_SOON, e
+            return None
+
+    with fake(kit, "silent", identify="1") as s:
+        stopped = until("the car's VIN is read", lambda: begun(s)).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    with fake(kit, "1,boot", identify="1", ECUIO_FAKE_NO_VIN="1") as s:
+        until("no module answered the VIN",
+              lambda: s.recovery_candidates(0) or None)
+        def unpicked():
+            try:
+                return ("started", s.recover(FLASH, kit["folder"], **WORDS))
+            except havne.Error as e:
+                return None if e.status == havne.c.ECUIO_ERR_TOO_SOON else e
+
+        unplaced = until("the VIN is given up", unpicked)
+        assert "pick it among the module's candidates" in str(unplaced), unplaced
+        listed = until("the candidate is listed", lambda: s.recovery_candidates(0))
+        assert len(listed) == 1, listed
+        k = listed[0]
+        assert (k.index, k.recovery.state) == (0, "needed"), k
+        assert k.journal.endswith(".havnejournal") and k.vin and k.utc > 0, k
+        assert (k.part, k.hardware, k.ecu_name) != ("", "", ""), k
+        assert (k.pins, k.file) == (0, ""), k
+        with pytest.raises(havne.Error) as refused:
+            s.recover(FLASH, kit["folder"], candidate=k.index, **WORDS)
+        assert refused.value.name == "INVALID_ARGUMENT", refused.value.detail
+        assert refused.value.detail == (
+            "the journal holds none of the ids the plan says the bootloader answers: "
+            "compare its car, part and hardware numbers with the module's label and "
+            "confirm this is its car; nothing was sent")
+        held = s.recovery_candidates(0)[0].recovery
+        assert (held.state, held.sectors_written) == (k.recovery.state,
+                                                     k.recovery.sectors_written), held
+        sha = hashlib.sha256(kit["raw"].read_bytes()).hexdigest()
+        picks = [("no image", {}), ("copy", {"image": kit["copy"]}),
+                 ("raw", {"image": kit["raw"], "raw": True, "sha256": sha})]
+        asked, lib = [], havne._operation.lib
+        reals = {n: getattr(lib, n) for n in ("ecuio_session_operation_start_from",
+                                              "ecuio_session_operation_restore",
+                                              "ecuio_session_operation_flash_file")}
+        for n, real in reals.items():
+            setattr(lib, n, lambda h, q, *rest, real=real:
+                    asked.append(q._obj.candidate) or real(h, q, *rest))
+        try:
+            for what, image in picks:
+                asked.clear()
+                with pytest.raises(havne.Error) as unlisted:
+                    s.recover(FLASH, kit["folder"], candidate=1, same_car=True, **image,
+                              **WORDS)
+                assert asked == [1], (what, asked)
+                assert "no such candidate journal" in unlisted.value.detail, (
+                    what, unlisted.value.detail)
+        finally:
+            for n, real in reals.items():
+                setattr(lib, n, real)
+        with pytest.raises(havne.Error) as unnamed:
+            s.recover(FLASH, kit["folder"], kit["copy"], candidate=k.index, same_car=True,
+                      **WORDS)
+        assert unnamed.value.name == "INVALID_ARGUMENT", unnamed.value.detail
+        assert "only with its own image or the restore file it names" in unnamed.value.detail
+        held = s.recovery_candidates(0)[0].recovery
+        assert (held.state, held.attempts, held.sectors_written) == (
+            k.recovery.state, k.recovery.attempts, k.recovery.sectors_written), held
+        run = s.recover(FLASH, kit["folder"], candidate=k.index, same_car=True, **WORDS)
+        recovered = run.wait(60)
+        assert recovered.end == "recovered", recovered.words
+
+
+def test_a_picked_candidate_is_recovered_from_the_restore_file_it_names(kit, tmp_path):
+    own = tmp_path / "own.bin"
+    mine = bytearray(kit["raw"].read_bytes())
+    mine[0] ^= 0x01
+    own.write_bytes(bytes(mine))
+    sha = hashlib.sha256(own.read_bytes()).hexdigest()
+    memory = tmp_path / "module.bin"
+    kit["env"].setenv("ECUIO_FAKE_FLASH_MEMORY", str(memory))
+
+    def begun(s):
+        try:
+            return s.flash(FLASH, kit["folder"], own_restore=own, **WORDS)
+        except havne.Error as e:
+            assert e.status == havne.c.ECUIO_ERR_TOO_SOON, e
+            return None
+
+    with fake(kit, "silent", identify="1") as s:
+        stopped = until("the car's VIN is read", lambda: begun(s)).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    def kept():
+        return memory.read_bytes() if memory.exists() else b""
+
+    held = kept()
+    with fake(kit, "1,boot", identify="1", ECUIO_FAKE_NO_VIN="1") as s:
+        k = until("the candidate is listed", lambda: s.recovery_candidates(0))[0]
+
+        def pick(**words):
+            try:
+                return ("started", s.recover(FLASH, kit["folder"], own, raw=True, sha256=sha,
+                                             candidate=k.index, **words, **WORDS))
+            except havne.Error as e:
+                return None if e.status == havne.c.ECUIO_ERR_TOO_SOON else e
+
+        refused = until("the VIN is given up", pick)
+        assert isinstance(refused, havne.Error), refused
+        assert refused.name == "INVALID_ARGUMENT", refused.detail
+        assert "confirm this is its car; nothing was sent" in refused.detail
+        assert kept() == held, "nothing was sent"
+        assert s.recovery_candidates(0)[0].recovery.attempts == k.recovery.attempts
+        picked = pick(same_car=True)
+        assert isinstance(picked, tuple), picked
+        recovered = picked[1].wait(60)
+        assert recovered.end == "recovered", recovered.words
+        assert bytes(mine) in kept(), "the restore file's bytes"
 
 
 CANCELS = [

@@ -163,6 +163,37 @@ TEST(Elm327PortTest, ALongPortNameIsRefusedNotCut)
 
 #endif /* !_WIN32 */
 
+TEST(Elm327PortTest, ASerialRateIsTakenFrom300To4000000)
+{
+    EXPECT_STREQ(ELM327_SERIAL_WANTED, "a serial rate from 300 to 4000000");
+    uint32_t rate = 7;
+    for (const char* bad : {"299", "4000001", "0", "0x", ""}) {
+        EXPECT_FALSE(elm327_serial_rate(bad, strlen(bad), &rate)) << bad;
+        EXPECT_EQ(rate, 7u) << bad;
+    }
+    EXPECT_TRUE(elm327_serial_rate("300", 3, &rate));
+    EXPECT_EQ(rate, 300u);
+    EXPECT_TRUE(elm327_serial_rate("4000000", 7, &rate));
+    EXPECT_EQ(rate, 4000000u);
+}
+
+TEST(Elm327PortTest, OnlyASocketWithARateGivenIsRefused)
+{
+    EXPECT_EQ(elm327_refuse_socket_rate("COM5", false, false, true), ECUIO_OK);
+    EXPECT_EQ(elm327_refuse_socket_rate("10.0.0.1:35000", true, false, false),
+              ECUIO_OK);
+    EXPECT_EQ(elm327_refuse_socket_rate("10.0.0.1:35000", true, false, true),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "?serial= is a serial port's rate, and 10.0.0.1:35000 is a "
+                 "TCP address, which has none");
+    EXPECT_EQ(elm327_refuse_socket_rate("app", false, true, true),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "?serial= is a serial port's rate, and app is an app's "
+                 "stream, which has none");
+}
+
 namespace {
 
 struct LinkScript {
