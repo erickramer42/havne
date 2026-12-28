@@ -647,23 +647,16 @@ void follow_modules(transport* t, const worker_state& w)
 /* Typed between commands, as AT SH is; anything but a reading is none */
 void serve_battery(transport* t)
 {
-    ecuio_battery_slot& b = t->session->battery;
-    if (b.want == b.served) {
-        return;
-    }
-    uint32_t mv = 0;
-    b.got = t->configured && read_battery(t, &mv);
-    b.mv = b.got ? mv : 0;
-    b.served = b.want;
+    ecuio_serve_battery(t->session->battery, [t](uint32_t* mv) {
+        return t->configured && read_battery(t, mv);
+    });
 }
 
 void serve_run_lines(transport* t)
 {
-    ecuio_run_lines& l = t->session->run_lines;
-    for (uint32_t i = 0; i < l.count; ++i) {
-        elm327_log_write(t->log, "%s", l.text[i]);
-    }
-    l.count = 0;
+    ecuio_serve_run_lines(t->session->run_lines, [t](const char* line) {
+        elm327_log_write(t->log, "%s", line);
+    });
 }
 
 void worker_state::follow_modules()

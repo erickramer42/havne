@@ -4,6 +4,7 @@
 #include "worker_turn.h"
 
 #include <atomic>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
@@ -107,6 +108,55 @@ TEST_F(WorkerTurnTest, AWorkerThatAsksNothingTakesNoRequestTurn)
     w.passes = {ecuio_pass::go};
     ecuio_worker_run(w);
     EXPECT_EQ(w.seen.find_first_of("faL"), std::string::npos) << w.seen;
+}
+
+TEST(WorkerServeBattery, AnAskIsServedOnceWithItsReading)
+{
+    ecuio_battery_slot b;
+    int reads = 0;
+    const auto read = [&](uint32_t* mv) {
+        ++reads;
+        *mv = 12345;
+        return true;
+    };
+    ecuio_serve_battery(b, read);
+    EXPECT_EQ(reads, 0) << "nothing asked";
+    b.want = 3;
+    ecuio_serve_battery(b, read);
+    ecuio_serve_battery(b, read);
+    EXPECT_EQ(reads, 1);
+    EXPECT_EQ(b.served, 3u);
+    EXPECT_TRUE(b.got);
+    EXPECT_EQ(b.mv, 12345u);
+}
+
+TEST(WorkerServeBattery, AFailedReadIsServedAsNoReading)
+{
+    ecuio_battery_slot b;
+    b.mv = 12000;
+    b.got = true;
+    b.want = 1;
+    ecuio_serve_battery(b, [](uint32_t* mv) {
+        *mv = 999;
+        return false;
+    });
+    EXPECT_EQ(b.served, 1u);
+    EXPECT_FALSE(b.got);
+    EXPECT_EQ(b.mv, 0u) << "the reading before is not kept as this one";
+}
+
+TEST(WorkerServeRunLines, EachLineIsWrittenOnceInOrder)
+{
+    ecuio_run_lines l;
+    std::snprintf(l.text[0], sizeof l.text[0], "first");
+    std::snprintf(l.text[1], sizeof l.text[1], "second");
+    l.count = 2;
+    std::vector<std::string> wrote;
+    const auto write = [&](const char* line) { wrote.emplace_back(line); };
+    ecuio_serve_run_lines(l, write);
+    ecuio_serve_run_lines(l, write);
+    EXPECT_EQ(wrote, (std::vector<std::string>{"first", "second"}));
+    EXPECT_EQ(l.count, 0u);
 }
 
 TEST(WorkerBackoffRest, NoBackoffIsNoSleep)
