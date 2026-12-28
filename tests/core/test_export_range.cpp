@@ -370,6 +370,9 @@ TEST(ScrubFramesTest, ATornMessageOnARequestIdIsLeftOut)
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
     ASSERT_EQ(e.pcap.packets.size(), 1u);
     EXPECT_EQ(e.report.flags, 0u) << "a capture's recording";
+    FolderExported copy(f);
+    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
+    EXPECT_EQ(copy.report.flags, 0u);
 }
 
 TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
@@ -387,6 +390,9 @@ TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
     Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
     ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
     EXPECT_EQ(raw.report.flags, 0u) << "raw says it isn't scrubbed already";
+    FolderExported copy(f);
+    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
+    EXPECT_EQ(copy.report.flags, ECUIO_EXPORT_REPORT_ACCESS_UNCUT);
 }
 
 TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)

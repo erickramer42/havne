@@ -800,9 +800,6 @@ inline bool parse_utc(const char* p, size_t n, uint64_t* out)
     return true;
 }
 
-/* An activity line, "HH:mm:ss.zzz  +S.sss  <rest>": its seconds since the
- * start in ms (few enough that the microseconds fit), and the rest
- * (format 2: "<kind>  <text>") */
 constexpr uint64_t kStretchMaxUs = 1000000000000000ull;
 
 inline void stretch(uint64_t& duration_us, uint64_t t_us)
@@ -812,6 +809,9 @@ inline void stretch(uint64_t& duration_us, uint64_t t_us)
     }
 }
 
+/* An activity line, "HH:mm:ss.zzz  +S.sss  <rest>": its seconds since the
+ * start in ms (few enough that the microseconds fit), and the rest
+ * (format 2: "<kind>  <text>") */
 struct event_line {
     uint64_t ms = 0;
     const char* rest = nullptr;
