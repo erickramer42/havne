@@ -116,6 +116,40 @@ TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
     EXPECT_EQ(ecuio_signal_file_find(g, "map_kpa")->id, ECUIO_USER_SIG_ID_BASE);
 }
 
+TEST(PluginTest, AVariantsWrittenFileKeepsASignalsDescription)
+{
+    const std::string described =
+        "{\"key\": \"volts\", \"name\": \"Battery voltage\", \"ecu\": \"pcm\", "
+        "\"read\": {\"service\": \"22\", \"number\": \"D100\"}, "
+        "\"field\": {\"byte\": 0}, \"description\": \"The battery's charge\"}";
+    Plugin p = load(packed(
+        kPcm, kTwoFiles,
+        "\"a.json\": " + data_of(3, described) +
+            ", \"b.json\": " + data_of(3, named_sig("temp", "Coolant", "D101"))));
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_file_t* f = ecuio_plugin_variant_file(p.get(), 0);
+    ASSERT_NE(f, nullptr);
+    EXPECT_STREQ(ecuio_signal_file_description(
+                     f, ecuio_signal_file_find(f, "volts")),
+                 "The battery's charge");
+
+    const std::string text = written(p.get(), 0);
+    ecuio_signal_file_t* back = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load_with(text.data(), text.size(),
+                                          ECUIO_SIGNAL_FILE_LOAD_SET, &back),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_signal_def_t* volts = ecuio_signal_file_find(back, "volts");
+    ASSERT_NE(volts, nullptr);
+    EXPECT_STREQ(ecuio_signal_file_description(back, volts),
+                 "The battery's charge")
+        << "the copy a recording holds reads back with it";
+    EXPECT_STREQ(ecuio_signal_file_description(
+                     back, ecuio_signal_file_find(back, "temp")),
+                 "");
+    ecuio_signal_file_free(back);
+}
+
 TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
 {
     const std::string named_file =

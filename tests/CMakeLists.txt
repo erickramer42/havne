@@ -662,6 +662,11 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording cli_info_conditions.py
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             cli_conditions_drop.py $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 200 COST 5)

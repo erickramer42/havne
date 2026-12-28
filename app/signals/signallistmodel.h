@@ -149,7 +149,8 @@ public:
         ModuleNameRole,
         TagRole, // what tells apart the rows of one name, "" for a name one row has
         SignalLabelRole,
-        UnaskedWhyRole // "pick" (unasked), "room" (wanted, its module has no room) or ""
+        DescriptionRole,
+        UnaskedWhyRole
     };
 
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -170,6 +171,7 @@ public:
         double rangeLow = 0.0;
         double rangeHigh = 0.0;
         bool isEnum = false;
+        QString description;
     };
     // builtIn: set is the registered mock or obd2 set (isBuiltIn),
     // found once per set by the caller

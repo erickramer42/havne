@@ -177,7 +177,7 @@ the throttle's lift** (the default) keeps a pull run onto the limiter whole, its
 speed** ends it where speed stops rising ([cli.md, view](../reference/cli.md#view)).
 
 A recording that holds conditions draws each time one was on as a bar along the chart's foot;
-**Conditions...** lists them. **Save report...** writes a health report: its codes, readiness and key
+**Conditions...** lists them; `havne-cli info <recording> --conditions <file>` judges any condition file over a recording's frames, giving the events a session would have given ([cli.md, info](../reference/cli.md#info)). **Save report...** writes a health report: its codes, readiness and key
 values. **Import** on the list brings in a candump log or another logger's CSV, with an optional **Label**.
 
 **Compare...**, beside **Export**, lines two recordings up: **Align a pull** lines them up on a pull you

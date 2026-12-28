@@ -139,6 +139,8 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
             return e.moduleName;
         case TagRole:
             return e.tag;
+        case DescriptionRole:
+            return e.facts.description;
         case UnaskedWhyRole:
             return e.unasked  ? QStringLiteral("pick")
                    : e.noRoom ? QStringLiteral("room")
@@ -181,7 +183,8 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {ModuleNameRole, "moduleName"},
             {TagRole, "tag"},
             {UnaskedWhyRole, "unaskedWhy"},
-            {SignalLabelRole, "signalLabel"}};
+            {SignalLabelRole, "signalLabel"},
+            {DescriptionRole, "description"}};
 }
 
 const char* SignalListModel::whyWords(Entry::Why why)
@@ -245,6 +248,8 @@ SignalListModel::factsOf(const ecuio_signal_file_t* file, bool builtIn,
         f.ref = (key != nullptr && key[0] != '\0')
                     ? QStringLiteral("key:") + QString::fromUtf8(key)
                     : byId;
+        f.description =
+            QString::fromUtf8(ecuio_signal_file_description(file, &def));
     } else if (builtIn) {
         f.ref = byId;
     }

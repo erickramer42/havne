@@ -27,14 +27,13 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 
 - Live checks as condition terms: gaps, rate drops, an ID never seen and broken ISO-TP on a live session, feeding alerts and armed recording.
 - Link-health terms beside signal terms.
-- A set of conditions evaluated over a recording, from the command-line tool's recording summary and in the viewer.
+- A set of conditions evaluated over a recording in the viewer (the command-line tool's `info --conditions` does it).
 - Functions over a signal's history: rate of change, smoothing, a running total and the previous value, in the next signal-file format.
 - A sound on the desktop and a background notification on Android.
 
 ### The data tier
 
 - Wide and packed replies: a record shape, a field past 32 bits and a signal per status bit.
-- A description beside a signal's short name.
 - One OBDb variant per model-year range.
 - The app catching up with the command line: checking plugins, value fixtures for packed replies and managing installed plugins.
 - Calibration matching against the calibration an ECU reports.
