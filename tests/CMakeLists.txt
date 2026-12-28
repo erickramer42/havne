@@ -230,7 +230,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
     core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
     core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp
-    core/operation/test_identity_render.cpp)
+    core/operation/test_identity_render.cpp core/test_worker_turn.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
