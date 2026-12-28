@@ -73,7 +73,7 @@ Rectangle {
             border.width: 1
             border.color: swatch.trace
             opacity: swatch.drawn ? 1.0 : 0.5
-            PaneDragArea {
+            PaneHandles.GripArea {
                 objectName: "swatchDrag"
                 enabled: swatch.drawn
                 anchors.centerIn: parent
