@@ -149,7 +149,7 @@ ListView {
                 Accessible.name: qsTr("Pane of %1: %2").arg(signalRow.modelData.name)
                                      .arg(root.host.panesPart.paneLabelOf(signalRow.signalIndex))
                 onClicked: root.host.panesPart.openPaneMenu(signalRow.signalIndex, paneButton)
-                PaneHandles.GripArea {
+                PaneDragArea {
                     anchors.fill: parent
                     panes: root.host.panesPart
                     row: signalRow.signalIndex
