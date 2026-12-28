@@ -32,10 +32,26 @@ Item {
     }
     function assignRows() {
         const out = {}
+        const pairs = {}
         for (const s of part.host.recording.signalList) {
             const key = part.paneOf(s)
-            if (key !== undefined)
+            if (key !== undefined && key !== "unit")
                 out[s.index] = key
+            const pair = s.isText || part.host.plotted[s.index] !== true ? "" : ChartViews.pairOf(s.name)
+            if (pair === "")
+                continue
+            const p = pairs[pair] || (pairs[pair] = { rows: [], joined: undefined })
+            if (key === undefined)
+                p.rows.push(s.index)
+            else if (p.joined === undefined && (key.startsWith("own:") || key === pair))
+                p.joined = key
+        }
+        for (const k of Object.keys(pairs)) {
+            const p = pairs[k]
+            const to = p.joined !== undefined ? p.joined : p.rows.length >= 2 ? k : undefined
+            if (to !== undefined)
+                for (const r of p.rows)
+                    out[r] = to
         }
         return out
     }
@@ -101,17 +117,72 @@ Item {
         if (s === undefined || s.isText || part.host.plotted[index] !== true)
             return
         part.host.paneMenuSignal = { key: s.key, name: s.name }
-        const here = part.paneOf(s)
+        const here = part.assignRows()[index]
         const items = [{ text: qsTr("By unit"), key: "", checked: here === undefined }]
         for (const c of part.paneChoices())
             items.push({ text: qsTr("With %1").arg(c.label), key: c.key, checked: here === c.key })
         items.push({ text: qsTr("New pane"), key: "new", checked: false })
+        const count = part.host.paneCount
+        if (count < ChartViews.viewsMaxPanes)
+            items.push({ text: qsTr("More panes (%1)").arg(count + 1), key: "more", checked: false })
+        if (count > 1)
+            items.push({ text: qsTr("Fewer panes (%1)").arg(count - 1), key: "fewer", checked: false })
         part.host.paneMenuItems = items
         part.host.paneMenu.popup(anchor)
     }
     function choosePane(key) {
-        const kept = part.setPaneOf(part.host.paneMenuSignal, key === "new" ? part.newPaneKey() : key)
+        if (key === "more" || key === "fewer") {
+            part.setPaneCount(part.host.paneCount + (key === "more" ? 1 : -1))
+            return
+        }
+        const s = part.host.paneMenuSignal
+        const want = key === "new" ? part.newPaneKey()
+                   : key === "" && ChartViews.pairOf(s.name) !== "" ? "unit" : key
+        part.noteKept(part.setPaneOf(s, want))
+    }
+    function noteKept(kept) {
         part.host.paneNote = kept ? "" : qsTr("That signal can't join a pane: a view keeps at most %1 signals").arg(ChartViews.viewsMaxSignals)
+    }
+    function setPaneCount(n) {
+        part.writeView({ count: Math.max(1, Math.min(ChartViews.viewsMaxPanes, n)) })
+    }
+
+    property int dragRow: -1
+    property int dropPane: -1
+    property point dragAt: Qt.point(0, 0)
+    function dropPaneAt(x, y) {
+        const l = part.host.chart.drawn
+        if (!l || x < 0 || x > part.host.chart.width)
+            return -1
+        const i = ChartLayout.paneAt(l, y)
+        return i < 0 || l.panes[i].key === "mixed" || l.panes[i].key === "difference" ? -1 : i
+    }
+    function dragOver(row, scenePos) {
+        const at = part.host.chart.mapFromItem(null, scenePos.x, scenePos.y)
+        part.dragAt = at
+        part.dropPane = part.dropPaneAt(at.x, at.y)
+        part.dragRow = row
+    }
+    function dragCancel() {
+        part.dragRow = -1
+        part.dropPane = -1
+    }
+    function dragEnd(row) {
+        const i = part.dropPane
+        part.dragCancel()
+        return i >= 0 && part.moveToPane(row, part.host.chart.drawn.panes[i].key)
+    }
+    function moveToPane(index, key) {
+        const s = part.host.recording.signalList.find(x => x.index === index)
+        const l = part.host.chart.drawn
+        if (s === undefined || s.isText || part.host.plotted[index] !== true || !l)
+            return false
+        const tr = l.traces.find(t => t.row === index && !t.pinned && t.pane !== undefined)
+        if (tr !== undefined && l.panes[tr.pane].key === key)
+            return false
+        const kept = part.setPaneOf(s, key)
+        part.noteKept(kept)
+        return kept
     }
     function labelRowAt(x, y) {
         const l = part.host.chart.drawn
@@ -148,7 +219,13 @@ Item {
                                                           plotW: l.plotW }))
         if (JSON.stringify(boxes) !== JSON.stringify(part.host.paneBoxes))
             part.host.paneBoxes = boxes
+        const labels = !l ? [] : l.traces.filter(tr => !tr.pinned && tr.labeled && tr.labelY !== undefined
+                                                       && tr.pane !== undefined)
+                                         .map(tr => ({ row: tr.row, y: tr.labelY, x: l.labelX }))
+        if (JSON.stringify(labels) !== JSON.stringify(part.labelBoxes))
+            part.labelBoxes = labels
     }
+    property var labelBoxes: []
     function axisStripWidth(l) {
         return part.host.phoneShape ? Math.max(l.left, Theme.touchTarget) : l.left
     }

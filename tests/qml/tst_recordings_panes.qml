@@ -310,4 +310,148 @@ RecordingsKit {
         verify(points > 0, "some trace drawn")
     }
 
+    function labelAt(page, frame, row) {
+        tryVerify(() => page.panesPart.labelBoxes.some(b => b.row === row), 5000, "row " + row + "'s label is drawn")
+        const grip = find(page, "paneLabelGrip_" + page.panesPart.labelBoxes.findIndex(b => b.row === row))
+        return grip.mapToItem(frame, 14, grip.height / 2)
+    }
+
+    function paneKeyOf(chart, row) {
+        const tr = chart.drawn.traces.find(t => t.row === row)
+        return chart.drawn.panes[tr.pane].key
+    }
+
+    function dragPath(item, from, to, touch) {
+        const steps = 12
+        const at = k => ({ x: from.x + (to.x - from.x) * k / steps, y: from.y + (to.y - from.y) * k / steps })
+        if (touch) {
+            const seq = touchEvent(item)
+            seq.press(0, item, from.x, from.y).commit()
+            for (let k = 1; k <= steps; ++k)
+                seq.move(0, item, at(k).x, at(k).y).commit()
+            seq.release(0, item, to.x, to.y).commit()
+            return
+        }
+        mousePress(item, from.x, from.y)
+        for (let k = 1; k <= steps; ++k)
+            mouseMove(item, at(k).x, at(k).y, 10)
+        mouseRelease(item, to.x, to.y)
+    }
+
+    function test_aLabelDraggedOntoAPaneJoinsIt_data() {
+        return [{ tag: "mouse", touch: false }, { tag: "touch", touch: true }]
+    }
+
+    function test_aLabelDraggedOntoAPaneJoinsIt(data) {
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const frame = find(page, "chartFrame")
+            const chart = panedChart(page)
+            const coolant = rowOf(page, "Coolant").index
+            const rpmKey = chart.drawn.panes[0].key
+            const span = page.viewT1 - page.viewT0
+            const mark = find(page, "paneDropMark")
+            let marked = false
+            const seen = () => { if (mark.visible) marked = true }
+            mark.visibleChanged.connect(seen)
+            dragPath(frame, labelAt(page, frame, coolant), inPlot(chart, 0), data.touch)
+            mark.visibleChanged.disconnect(seen)
+            verify(marked, "the pane under the drag was marked")
+            verify(!mark.visible, "and the mark goes with the drop")
+            tryVerify(() => chart.drawn.panes.length === 2, 5000, "two panes left")
+            compare(paneKeyOf(chart, coolant), rpmKey, "the coolant joined the rpm pane")
+            compare(page.panesPart.assignRows()[coolant], rpmKey, "kept for the recording")
+            compare(page.viewT1 - page.viewT0, span, "a label's drag moves no time")
+
+            dragPath(frame, labelAt(page, frame, coolant), { x: inPlot(chart, 0).x, y: chart.y - 2 }, data.touch)
+            compare(page.panesPart.assignRows()[coolant], rpmKey, "a drop off the panes changes nothing")
+        } finally {
+            restore()
+        }
+    }
+
+    function test_aRowsGripDroppedOnAPaneMovesIt_data() {
+        return [{ tag: "mouse", touch: false }, { tag: "touch", touch: true }]
+    }
+
+    function test_aRowsGripDroppedOnAPaneMovesIt(data) {
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            const throttle = rowOf(page, "Throttle")
+            const button = find(throttle.item, "paneButton")
+            const from = button.mapToItem(page, button.width / 2, button.height / 2)
+            const target = chart.drawn.panes[2].key
+            const to = chart.mapToItem(page, chart.drawn.left + chart.drawn.plotW / 2,
+                                       chart.drawn.panes[2].top + chart.drawn.panes[2].h / 2)
+            dragPath(page, from, to, data.touch)
+            tryVerify(() => chart.drawn.panes.length === 2, 5000, "two panes left")
+            compare(paneKeyOf(chart, throttle.index), target, "the throttle joined the temperature pane")
+            verify(!page.paneMenu.opened, "a drag opens no menu")
+            mouseClick(button)
+            tryVerify(() => page.paneMenu.opened, 2000, "a click on the grip still opens the menu")
+            page.paneMenu.close()
+        } finally {
+            restore()
+        }
+    }
+
+    function chooseByKeys(page, key) {
+        const at = page.paneMenuItems.findIndex(i => i.key === key)
+        verify(at >= 0, "the menu offers " + key + ": " + JSON.stringify(page.paneMenuItems.map(i => i.key)))
+        for (let k = 0; k <= at; ++k)
+            keyClick(Qt.Key_Down)
+        keyClick(Qt.Key_Return)
+        tryVerify(() => !page.paneMenu.opened, 2000, "the menu closes")
+    }
+
+    function test_theKeysMoveASignalAndSetThePaneCount() {
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            const coolant = rowOf(page, "Coolant")
+            const button = find(coolant.item, "paneButton")
+            const rpmKey = chart.drawn.panes[0].key
+            button.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            tryVerify(() => page.paneMenu.opened, 2000, "Space opens the pane menu")
+            chooseByKeys(page, rpmKey)
+            tryVerify(() => chart.drawn.panes.length === 2, 5000, "the keys did the drag's move")
+            compare(paneKeyOf(chart, coolant.index), rpmKey)
+
+            compare(page.paneCount, ChartLayout.paneMax, "four until the person says")
+            for (const want of [3, 2, 1]) {
+                button.forceActiveFocus()
+                keyClick(Qt.Key_Space)
+                tryVerify(() => page.paneMenu.opened, 2000, "the menu again")
+                chooseByKeys(page, "fewer")
+                compare(page.paneCount, want)
+            }
+            tryVerify(() => chart.drawn.panes.length === 1 && chart.drawn.panes[0].key === "mixed", 5000,
+                      "one pane: everything folded")
+            page.panesPart.openPaneMenu(coolant.index, button)
+            verify(page.paneMenuItems.every(i => i.key !== "fewer"), "no fewer than one")
+            page.paneMenu.close()
+            for (let n = 1; n < ChartViews.viewsMaxPanes; ++n)
+                page.panesPart.setPaneCount(page.paneCount + 1)
+            page.panesPart.openPaneMenu(coolant.index, button)
+            verify(page.paneMenuItems.every(i => i.key !== "more"), "no more than " + ChartViews.viewsMaxPanes)
+            page.paneMenu.close()
+            page.panesPart.setPaneCount(2)
+            const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
+            tryVerify(() => { store.sync(); return String(store.value("views", "")).indexOf("\"count\":2") >= 0 },
+                      3000, "the count is written with the recording's layout")
+            store.destroy()
+            page.openPart.backToList()
+            page.openPart.open(earlyRow)
+            tryVerify(() => find(page, "signalRows").visible, 10000, "open again")
+            compare(page.paneCount, 2, "the count comes back with the recording")
+        } finally {
+            restore()
+        }
+    }
+
 }

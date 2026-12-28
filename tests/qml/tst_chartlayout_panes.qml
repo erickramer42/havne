@@ -4,6 +4,7 @@ import QtTest
 import App
 
 ChartLayoutKit {
+    id: kit
     name: "ChartLayout"
 
     function paned(seriesList, height, panes, over) {
@@ -107,6 +108,63 @@ ChartLayoutKit {
         compare(Object.keys(v2).length, ChartViews.viewsMax)
         verify(v2.r0 !== undefined && v2.new !== undefined, "the used and the new stay")
         compare(v2.r1, undefined, "the least recently used went")
+    }
+
+    Component {
+        id: panesComponent
+        ChartPanes { }
+    }
+
+    function test_aPairSharesAPaneOnceTwoArePlotted() {
+        compare(["RPM", "Engine Speed", "Engine Load", "Absolute Load", "Vehicle Speed", "Fuel Level",
+                 "Short Term Fuel Trim B1", "Long Term Fuel Trim B2", "Commanded Lambda", "Wideband AFR",
+                 "Coolant Temp"].map(n => ChartViews.pairOf(n)).join("|"),
+                "pair:engine|pair:engine|pair:engine|pair:engine|||pair:trim 1|pair:trim 2|pair:mixture|pair:mixture|")
+        const names = ["RPM", "Engine Load", "Short Term Fuel Trim B1", "Long Term Fuel Trim B1",
+                       "Short Term Fuel Trim B2", "O2 S1 Lambda (V)", "Wideband AFR", "Coolant Temp"]
+        const host = (plotted, assign) => ({
+            recording: { signalList: names.map((n, i) => ({ index: i, name: n, isText: false })) },
+            plotted: plotted, viewAssign: assign, panesByKey: false })
+        const some = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 7: true }
+        const part = createTemporaryObject(panesComponent, kit, { host: host(some, {}) })
+        compare(JSON.stringify(part.assignRows()),
+                JSON.stringify({ 0: "pair:engine", 1: "pair:engine", 2: "pair:trim 1", 3: "pair:trim 1" }),
+                "a lone member and an unpaired signal go by unit")
+        const all = Object.assign({ 6: true }, some)
+        part.host = host(all, {})
+        compare(part.assignRows()[5], "pair:mixture", "a newly plotted AFR brings lambda to its pane")
+        compare(part.assignRows()[6], "pair:mixture")
+        part.host = host(all, { "RPM": "own:1" })
+        compare(part.assignRows()[1], "own:1", "the load joins the pane the person gave RPM")
+        part.host = host(all, { "Engine Load": "unit" })
+        compare(part.assignRows()[0], undefined, "the load kept by unit leaves RPM alone")
+        compare(part.assignRows()[1], undefined)
+        part.host = host(all, { "Engine Load": "unit %" })
+        compare(part.assignRows()[0], undefined, "a partner on a unit's pane draws nobody after it")
+
+        const l = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "%", -10, 10),
+                         ramp(3, "%", -5, 5)], 600,
+                        { assign: { 0: "pair:engine", 1: "pair:engine", 2: "pair:trim 1", 3: "pair:trim 1" } })
+        compare(l.panes.map(p => p.key + " " + p.axis + " " + p.label).join("|"),
+                "pair:engine false rpm \u00b7 %|pair:trim 1 true %")
+        verify(l.traces.find(t => t.row === 1).vMax <= 100 + 1e-9, "the load keeps its own scale beside RPM")
+    }
+
+    function test_aViewKeepsThePaneCountItWasGiven() {
+        const got = ChartViews.viewsParse(JSON.stringify({
+            three: { used: 1, count: 3 }, none: { used: 1, count: 0 }, nine: { used: 1, count: 9 },
+            half: { used: 1, count: 2.5 }, word: { used: 1, count: "3" } }))
+        compare(Object.keys(got).join(","), "three")
+        compare(got.three.count, 3)
+        let v = ChartViews.viewsWith({}, "r", { count: 6 }, 10)
+        compare(v.r.count, 6, "a count alone keeps the entry")
+        v = ChartViews.viewsWith(v, "r", { assign: { RPM: "own:1" } }, 20)
+        compare(v.r.count, 6, "a field left out stays")
+        v = ChartViews.viewsWith(v, "r", { assign: {}, count: null }, 30)
+        compare(v.r, undefined, "nothing left, no entry")
+        const many = [0, 1, 2, 3, 4, 5].map(i => ramp(i, "u" + i, 0, 10 + i))
+        compare(paned(many, 900, { max: 6 }).panes.length, 6, "six asked, six drawn")
+        compare(paned(many, 900, { max: 5 }).panes.map(p => p.key).pop(), "mixed")
     }
 
     function test_aPanesRangeIsItsTracesPadded() {

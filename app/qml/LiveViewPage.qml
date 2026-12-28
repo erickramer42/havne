@@ -41,7 +41,9 @@ Page {
     readonly property var viewerSettings: liveSettings
     readonly property bool phoneShape: Theme.mobile || Theme.compact
     readonly property bool panesByKey: true
-    readonly property int paneLimit: phoneShape && !chartMaximized ? 3 : ChartLayout.paneMax
+    readonly property int paneCount: viewEntry !== undefined && viewEntry.count !== undefined ? viewEntry.count
+                                                                                              : ChartLayout.paneMax
+    readonly property int paneLimit: phoneShape && !chartMaximized ? Math.min(3, paneCount) : paneCount
     readonly property var recording: liveRows
     QtObject {
         id: liveRows

@@ -110,6 +110,107 @@ LiveViewKit {
         verify(page.chartMaximized !== before, "the chart changed size")
     }
 
+    function liveRow(page, row) {
+        const list = findChild(page, "signalList")
+        for (let i = 0; i < list.count; ++i) {
+            list.positionViewAtIndex(i, ListView.Contain)
+            const item = list.itemAtIndex(i)
+            if (item && item.row === row)
+                return item
+        }
+        fail("no row " + row)
+    }
+
+    function twoPanes(page) {
+        const chart = page.chart
+        tryVerify(() => chart.drawn && chart.drawn.panes.length >= 2
+                        && chart.drawn.traces.some(t => t.pane > 0), 10000, "two panes drawn")
+        const tr = chart.drawn.traces.find(t => t.pane > 0)
+        return { row: tr.row, target: chart.drawn.panes[0].key }
+    }
+
+    function paneOfRow(page, row) {
+        const l = page.chart.drawn
+        const tr = l.traces.find(t => t.row === row)
+        return tr ? l.panes[tr.pane].key : ""
+    }
+
+    function test_aSwatchDraggedOntoAPaneMovesTheSignal_data() {
+        return [{ tag: "mouse", touch: false }, { tag: "touch", touch: true }]
+    }
+
+    function test_aSwatchDraggedOntoAPaneMovesTheSignal(data) {
+        Bridge.vehicleLabel = "Bench car"
+        const page = plottedPage()
+        const moved = twoPanes(page)
+        const swatch = findChild(liveRow(page, moved.row), "swatch")
+        const from = swatch.mapToItem(page, swatch.width / 2, swatch.height / 2)
+        const p = page.chart.drawn.panes[0]
+        const to = page.chart.mapToItem(page, page.chart.drawn.left + page.chart.drawn.plotW / 2, p.top + p.h / 2)
+        const steps = 12
+        const at = k => ({ x: from.x + (to.x - from.x) * k / steps, y: from.y + (to.y - from.y) * k / steps })
+        if (data.touch) {
+            const seq = touchEvent(page)
+            seq.press(0, page, from.x, from.y).commit()
+            for (let k = 1; k <= steps; ++k)
+                seq.move(0, page, at(k).x, at(k).y).commit()
+            seq.release(0, page, to.x, to.y).commit()
+        } else {
+            mousePress(page, from.x, from.y)
+            for (let k = 1; k <= steps; ++k)
+                mouseMove(page, at(k).x, at(k).y, 10)
+            mouseRelease(page, to.x, to.y)
+        }
+        tryVerify(() => paneOfRow(page, moved.row) === moved.target, 5000,
+                  "the signal is drawn in the pane it was dropped on: " + paneOfRow(page, moved.row))
+        verify(Object.keys(page.viewAssign).length === 1, "kept for the vehicle")
+        verify(!page.paneMenu.opened, "a drag opens no menu")
+    }
+
+    function test_aLiveLabelTouchDraggedOntoAPaneMovesIt() {
+        const page = plottedPage()
+        const chart = page.chart
+        const moved = twoPanes(page)
+        tryVerify(() => page.panesPart.labelBoxes.some(b => b.row === moved.row), 5000, "its label is drawn")
+        const grip = findChild(page, "paneLabelGrip_" + page.panesPart.labelBoxes.findIndex(b => b.row === moved.row))
+        const from = grip.mapToItem(page, 14, grip.height / 2)
+        const p = chart.drawn.panes[0]
+        const to = chart.mapToItem(page, chart.drawn.left + chart.drawn.plotW / 2, p.top + p.h / 2)
+        const seq = touchEvent(page)
+        seq.press(0, page, from.x, from.y).commit()
+        for (let k = 1; k <= 12; ++k)
+            seq.move(0, page, from.x + (to.x - from.x) * k / 12, from.y + (to.y - from.y) * k / 12).commit()
+        seq.release(0, page, to.x, to.y).commit()
+        tryVerify(() => paneOfRow(page, moved.row) === moved.target, 5000,
+                  "a repainting chart keeps the drag to its drop: " + paneOfRow(page, moved.row))
+    }
+
+    function test_theMenuKeyOpensThePaneMenuAndTheCountStaysForTheVehicle() {
+        Bridge.vehicleLabel = "Bench car"
+        const page = plottedPage()
+        const s = plottedRow(page)
+        const box = findChild(liveRow(page, s.index), "plotCheck")
+        box.forceActiveFocus()
+        keyClick(Qt.Key_Menu)
+        tryVerify(() => page.paneMenu.opened, 2000, "the Menu key opens the pane menu")
+        page.paneMenu.close()
+        tryVerify(() => !page.paneMenu.opened, 2000)
+        box.forceActiveFocus()
+        keyClick(Qt.Key_F10, Qt.ShiftModifier)
+        tryVerify(() => page.paneMenu.opened, 2000, "so does Shift+F10")
+        const more = page.paneMenuItems.findIndex(i => i.key === "more")
+        verify(more >= 0, "the menu offers more panes")
+        page.paneMenu.close()
+        page.panesPart.choosePane("more")
+        compare(page.paneCount, ChartLayout.paneMax + 1)
+        compare(page.viewsBook["Bench car"].count, ChartLayout.paneMax + 1, "kept with the vehicle's layout")
+        const again = createTemporaryObject(pageComponent, testCase)
+        connectMock(again)
+        compare(again.paneCount, ChartLayout.paneMax + 1, "a new page reads it back")
+        Bridge.vehicleLabel = "Other car"
+        compare(again.paneCount, ChartLayout.paneMax, "another vehicle has the default")
+    }
+
     function test_ThePausedChartKeepsItsPanes() {
         const page = plottedPage()
         const s = plottedRow(page)
