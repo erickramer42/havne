@@ -76,12 +76,14 @@ uint64_t process_seed() noexcept
             std::chrono::steady_clock::now().time_since_epoch().count());
         int here = 0;
         v ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&here)) << 17;
+        uint64_t drawn = 0;
         try {
             std::random_device device;
-            v ^= (static_cast<uint64_t>(device()) << 32) | device();
+            drawn = (static_cast<uint64_t>(device()) << 32) | device();
         } catch (...) {
+            drawn = 0;
         }
-        return v;
+        return v ^ drawn;
     }();
     return seed;
 }

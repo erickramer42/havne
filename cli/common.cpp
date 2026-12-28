@@ -454,7 +454,7 @@ bool is_plain_file_under(const std::string& root, const std::string& rel)
             return false;
         }
         WIN32_FIND_DATAW found{};
-        const HANDLE h =
+        HANDLE h =
             FindFirstFileW(cli::utf8_to_wide(at.c_str()).c_str(), &found);
         if (h == INVALID_HANDLE_VALUE) {
             return false;
