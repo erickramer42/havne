@@ -108,6 +108,7 @@ inline bool ecuio_def_marked_unsupported(const ecuio_signal_def_t& d,
 }
 
 // trap: Data B's fields of PIDs 65 and A9 count only where Data A's bit at the field's lowest bit is set (service01.csv)
+// trap: only J1979's own fields are judged (65: one bit at bits 0-3, four bits at bit 4; A9: one bit at bit 0); any other def of Data B decodes
 inline bool ecuio_service01_bit_unsupported(const ecuio_signal_def_t& d,
                                             const uint8_t* data, uint16_t len)
 {
@@ -115,8 +116,11 @@ inline bool ecuio_service01_bit_unsupported(const ecuio_signal_def_t& d,
         return false;
     }
     const unsigned pid = d.mux_key & 0xFFu;
-    return (pid == 0x65u || pid == 0xA9u) &&
-           (data[2] & (1u << d.bit_offset)) == 0;
+    const bool own =
+        pid == 0x65u ? (d.bit_offset < 4 ? d.bit_length == 1
+                                         : d.bit_offset == 4 && d.bit_length == 4)
+                     : pid == 0xA9u && d.bit_offset == 0 && d.bit_length == 1;
+    return own && (data[2] & (1u << d.bit_offset)) == 0;
 }
 
 // trap: PID 1D's bits 4-5 are bank 3 (Data B of 06, 07), bits 6-7 bank 4 (08, 09); 0 for any other def

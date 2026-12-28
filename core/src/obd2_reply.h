@@ -154,18 +154,24 @@ inline ecuio_obd2_reply ecuio_obd2_split(const uint8_t* reply, uint16_t len,
     return data <= table ? alone() : ecuio_obd2_reply::unsplit;
 }
 
+// trap: only J1979's own field is judged (a whole sensor of 66, two bytes, of 67 and 68, one; the trim byte of 14-1B); any other def of those bytes decodes
 inline bool ecuio_obd2_field_unused(const uint8_t* record, uint16_t len,
-                                    uint16_t at, uint16_t width)
+                                    uint16_t at, uint8_t bit_offset,
+                                    uint16_t bits)
 {
-    if (at < 3 || at >= len || record[0] != 0x41u) {
+    if (at < 3 || at >= len || record[0] != 0x41u || bit_offset != 0) {
         return false;
     }
     const uint8_t pid = record[1];
     if (pid >= 0x14u && pid <= 0x1Bu) {
-        return at == 3 && record[at] == 0xFFu;
+        return at == 3 && bits == 8 && record[at] == 0xFFu;
     }
+    if (pid < 0x66u || pid > 0x68u) {
+        return false;
+    }
+    const uint32_t width = pid == 0x66u ? 2u : 1u;
     const uint32_t bit = (at - 3u) / width;
-    return pid >= 0x66u && pid <= 0x68u && bit < 8 &&
+    return bits == 8u * width && (at - 3u) % width == 0 && bit < 8 &&
            ((record[2] >> bit) & 1u) == 0;
 }
 

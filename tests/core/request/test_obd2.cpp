@@ -480,29 +480,71 @@ TEST(Obd2ReplyTest, ATrimOfOneOrTwoBytesSplitsWithNothingLearned)
 TEST(Obd2ReplyTest, OnlyAFieldTheSupportByteOrAnFfTrimMarksIsUnused)
 {
     uint8_t r[12] = {0x41, 0x67, 0x7F, 1, 2, 3, 4, 5, 6, 7, 8, 9};
-    EXPECT_TRUE(ecuio_obd2_field_unused(r, sizeof r, 10, 1)) << "bit 7";
+    EXPECT_TRUE(ecuio_obd2_field_unused(r, sizeof r, 10, 0, 8)) << "bit 7";
     r[2] = 0x80;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 10, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 10, 0, 8));
     r[2] = 0;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 11, 1))
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 11, 0, 8))
         << "past the support byte's eight bits";
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 2, 1)) << "byte A";
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, 11, 11, 1)) << "past the reply";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 2, 0, 8)) << "byte A";
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, 11, 11, 0, 8)) << "past the reply";
     r[1] = 0x69;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 0, 8));
     r[1] = 0x65;
-    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(r, sizeof r, 3, 0, 8));
     const uint8_t trim[] = {0x41, 0x14, 0xFF, 0xFF, 0xFF};
-    EXPECT_TRUE(ecuio_obd2_field_unused(trim, sizeof trim, 3, 1));
-    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 2, 1))
+    EXPECT_TRUE(ecuio_obd2_field_unused(trim, sizeof trim, 3, 0, 8));
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 2, 0, 8))
         << "the voltage";
-    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 4, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(trim, sizeof trim, 4, 0, 8));
     const uint8_t other[] = {0x13, 0x14, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(other, sizeof other, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(other, sizeof other, 3, 0, 8));
     const uint8_t s13[] = {0x41, 0x13, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(s13, sizeof s13, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(s13, sizeof s13, 3, 0, 8));
     const uint8_t s1c[] = {0x41, 0x1C, 0xFF, 0xFF};
-    EXPECT_FALSE(ecuio_obd2_field_unused(s1c, sizeof s1c, 3, 1));
+    EXPECT_FALSE(ecuio_obd2_field_unused(s1c, sizeof s1c, 3, 0, 8));
+}
+
+TEST(Obd2ReplyTest, OnlyAFieldOfThePidsOwnWidthAtASensorsStartIsJudged)
+{
+    struct Field {
+        uint16_t at;
+        uint8_t bit_offset;
+        uint16_t bits;
+    };
+    const auto unused = [](const uint8_t* r, uint16_t len, const Field& f) {
+        return ecuio_obd2_field_unused(r, len, f.at, f.bit_offset, f.bits);
+    };
+    uint8_t maf[] = {0x41, 0x66, 0x00, 0x00, 0x10, 0x00, 0x20};
+    for (const uint8_t support : {0x00, 0x01, 0x02, 0x03}) {
+        SCOPED_TRACE(int{support});
+        maf[2] = support;
+        EXPECT_EQ(unused(maf, sizeof maf, {3, 0, 16}), (support & 1u) == 0);
+        EXPECT_EQ(unused(maf, sizeof maf, {5, 0, 16}), (support & 2u) == 0);
+        for (const uint16_t at : {3, 4, 5, 6}) {
+            EXPECT_FALSE(unused(maf, sizeof maf, {at, 0, 8})) << at;
+        }
+        EXPECT_FALSE(unused(maf, sizeof maf, {4, 0, 16}))
+            << "two bytes that are no sensor's";
+        EXPECT_FALSE(unused(maf, sizeof maf, {3, 0, 32})) << "both sensors";
+    }
+    for (const uint8_t pid : {0x67, 0x68}) {
+        SCOPED_TRACE(int{pid});
+        const uint8_t temp[] = {0x41, pid, 0x00, 0x5A, 0x64};
+        EXPECT_TRUE(unused(temp, sizeof temp, {3, 0, 8}));
+        EXPECT_TRUE(unused(temp, sizeof temp, {4, 0, 8}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 16}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 4}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 4, 4}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 1, 8}));
+        EXPECT_FALSE(unused(temp, sizeof temp, {3, 0, 0})) << "a text def";
+    }
+    const uint8_t trim[] = {0x41, 0x14, 0x80, 0xFF, 0xFF};
+    EXPECT_TRUE(unused(trim, sizeof trim, {3, 0, 8}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 4}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 16}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 4, 4}));
+    EXPECT_FALSE(unused(trim, sizeof trim, {3, 0, 1}));
 }
 
 TEST(Obd2WordsTest, EachBitFieldReadsAsItsWordOnTheFake)

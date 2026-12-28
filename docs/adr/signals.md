@@ -109,7 +109,9 @@ field (every set would fill it); converting at decode time (recordings follow th
   drops what a car lacks. A field of 65 or A9 has a value only while the reply's own support bit is set, and
   is listed absent otherwise, as is a reading J1979 marks unused (an FF trim of 14-1B, a sensor of 66-68 the
   support byte leaves out); bank 3 or 4 of the trims 06-09 is listed unsupported when PID 1D, answered alone,
-  names no sensor of that bank. Complex PIDs wait for the ABI. Defs are hand-written and
+  names no sensor of that bank. Only J1979's own field is judged (65: one bit at bits 0-3, four at bit 4; A9:
+  bit 0; a whole sensor of 66-68; the trim byte of 14-1B): a plugin's or signal file's other def of those bytes
+  decodes. Complex PIDs wait for the ABI. Defs are hand-written and
   checked against the CSV (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.
