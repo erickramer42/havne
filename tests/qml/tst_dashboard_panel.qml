@@ -532,7 +532,7 @@ DashboardKit {
             if (reset.visible) {
                 ++shown
             } else {
-                const need = row.implicitWidth + row.spacing + Math.ceil(reset.implicitWidth)
+                const need = row.implicitWidth + row.columnSpacing + Math.ceil(reset.implicitWidth)
                 verify(need > bar.width + 0.5, "at " + w + " Reset peaks fits: " + need + " of " + bar.width)
                 ++dropped
             }
@@ -557,6 +557,8 @@ DashboardKit {
         page.startEditing()
         page.moreShown = true
         verify(waitForPolish(page), "the Pages row laid out")
+        tryVerify(() => !isPolishScheduled(inRow.parent.parent) && !isPolishScheduled(inRow.parent), 3000,
+                  "the top bar laid out")
         verify(inRow.visible, "the Pages row offers it")
         verify(inRow.flat, "quiet, as in the row")
         compare(inRow.text, "Reset peaks")
