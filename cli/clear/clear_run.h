@@ -23,6 +23,7 @@
 
 #include "ecuio/core.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -154,10 +155,12 @@ run_clear(ecuio_session_t* s, uint32_t channels, uint32_t flags,
             d[c] = ecuio_channel_diagnostics_t{};
         }
     };
+    std::vector<char> buf(kDiagnosticsLineBytes);
+    bool lost = false;
     const auto put = [&](const std::function<void(Line&)>& fill) {
-        char buf[8192];
-        Line l(buf, sizeof buf);
+        Line l(buf.data(), buf.size());
         fill(l);
+        lost = lost || l.full();
         io.write(l);
     };
     /* Polls until every channel in from has left it, the wait passes or
@@ -199,16 +202,12 @@ run_clear(ecuio_session_t* s, uint32_t channels, uint32_t flags,
         r.not_cleared = channels;
         return r;
     }
-    if (!io.flush()) {
+    if (!io.flush() || lost) {
         r.reason = "output-failed";
         r.not_cleared = channels;
         return r;
     }
-    bool any = false;
-    for (uint32_t c = 0; c < channels; ++c) {
-        any = any || state[c] == kRead;
-    }
-    if (!any) {
+    if (std::find(state.begin(), state.end(), uint8_t{kRead}) == state.end()) {
         r.reason = "nothing-read";
         for (uint32_t c = 0; c < channels; ++c) {
             put([&](Line& l) { clear_line(l, d[c], "not-read"); });
