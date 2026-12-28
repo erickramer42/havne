@@ -1,5 +1,4 @@
 import hashlib
-import inspect
 import json
 import os
 import subprocess
@@ -34,10 +33,6 @@ class Cli:
     def __init__(self, kit):
         self.k, self.exe = kit, havne_cli()
 
-    @staticmethod
-    def lacks(confirm):
-        return None
-
     def run(self, command, vin, flash, confirm):
         k = self.k
         extra = ["--own-restore"] if command == "flash" else []
@@ -66,13 +61,6 @@ class Python:
     def __init__(self, kit):
         self.k = kit
 
-    @staticmethod
-    def lacks(confirm):
-        if "candidate" in confirm and "journal" not in inspect.signature(
-                havne.Session.recover).parameters:
-            return "Python: recover() can't pick a candidate journal"
-        return None
-
     def run(self, command, vin, flash, confirm):
         k = self.k
         for name, value in k["knobs"](vin, flash).items():
@@ -91,7 +79,10 @@ class Python:
             if "same_car" in confirm:
                 words["same_car"] = True
             if "candidate" in confirm:
-                words["journal"] = journal_name(k["folder"])
+                name = journal_name(k["folder"])
+                words["candidate"] = until("the folder's journal is a candidate", lambda: [
+                    c.index for c in s.recovery_candidates(0)
+                    if Path(c.journal).name == name])[0]
             again = time.time() + 10
             while True:
                 try:
@@ -125,10 +116,6 @@ def test_each_front_end_reaches_every_recovery_case(tmp_path, monkeypatch, front
         pytest.skip("no fake J2534 DLL: Windows' alone")
     if not WRITER:
         skip_or_fail("no cli_write_fixture (HAVNE_WRITE_FIXTURE)")
-    for step in scenario["steps"]:
-        why = FRONTS[front].lacks(step["confirm"])
-        if why:
-            pytest.fail(f"{step['row']}: {why}")
     folder = tmp_path / "backups"
     folder.mkdir()
     files = {n: tmp_path / f"{n}.json" for n in

@@ -35,12 +35,22 @@
       "name": "candidate_picked",
       "plugin": "pinned",
       "held_vin": true,
-      "gaps": {"python": "O6: recover() takes no candidate journal"},
       "steps": [
         {"row": "A7", "action": "recover", "vin": false, "flash": "1,boot,bootid",
          "confirm": [], "end": "refused", "bytes": "held"},
         {"row": "E1", "action": "recover", "vin": false, "flash": "1,boot,bootid",
          "confirm": ["candidate"], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
+      "name": "unpinned_candidate_picked",
+      "plugin": "flash",
+      "held_vin": true,
+      "steps": [
+        {"row": "E4", "action": "recover", "vin": false, "flash": "1,boot",
+         "confirm": ["candidate"], "end": "refused", "bytes": "held"},
+        {"row": "E4c", "action": "recover", "vin": false, "flash": "1,boot",
+         "confirm": ["candidate", "same_car"], "end": "recovered", "bytes": "image"}
       ]
     }
   ]

@@ -268,6 +268,52 @@ def test_a_candidate_is_picked_and_recovered_on_the_persons_word(kit):
         assert recovered.end == "recovered", recovered.words
 
 
+def test_a_picked_candidate_is_recovered_from_the_restore_file_it_names(kit, tmp_path):
+    own = tmp_path / "own.bin"
+    mine = bytearray(kit["raw"].read_bytes())
+    mine[0] ^= 0x01
+    own.write_bytes(bytes(mine))
+    sha = hashlib.sha256(own.read_bytes()).hexdigest()
+    memory = tmp_path / "module.bin"
+    kit["env"].setenv("ECUIO_FAKE_FLASH_MEMORY", str(memory))
+
+    def begun(s):
+        try:
+            return s.flash(FLASH, kit["folder"], own_restore=own, **WORDS)
+        except havne.Error as e:
+            assert e.status == havne.c.ECUIO_ERR_TOO_SOON, e
+            return None
+
+    with fake(kit, "silent", identify="1") as s:
+        stopped = until("the car's VIN is read", lambda: begun(s)).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    def kept():
+        return memory.read_bytes() if memory.exists() else b""
+
+    held = kept()
+    with fake(kit, "1,boot", identify="1", ECUIO_FAKE_NO_VIN="1") as s:
+        k = until("the candidate is listed", lambda: s.recovery_candidates(0))[0]
+
+        def pick(**words):
+            try:
+                return ("started", s.recover(FLASH, kit["folder"], own, raw=True, sha256=sha,
+                                             candidate=k.index, **words, **WORDS))
+            except havne.Error as e:
+                return None if e.status == havne.c.ECUIO_ERR_TOO_SOON else e
+
+        refused = until("the VIN is given up", pick)
+        assert isinstance(refused, havne.Error), refused
+        assert refused.name == "INVALID_ARGUMENT", refused.detail
+        assert "confirm this is its car; nothing was sent" in refused.detail
+        assert kept() == held, "nothing was sent"
+        assert s.recovery_candidates(0)[0].recovery.attempts == k.recovery.attempts
+        picked = pick(same_car=True)
+        assert isinstance(picked, tuple), picked
+        recovered = picked[1].wait(60)
+        assert recovered.end == "recovered", recovered.words
+        assert bytes(mine) in kept(), "the restore file's bytes"
+
+
 CANCELS = [
     ("before the floor", "unlocking", None, "canceled", 0),
     ("past the floor", "writing", "past the point of no return: the write runs to its end",
