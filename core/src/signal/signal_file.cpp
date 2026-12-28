@@ -94,13 +94,17 @@ size_t aged_input(const ecuio_computed_t& p, const std::vector<std::string>& nam
     while (k < names.size() && names[k] != key) {
         ++k;
     }
+    if (k < names.size()) {
+        return k;
+    }
     uint16_t id;
     expr_kind kind;
-    if (k == names.size() && scope.find(key, &id, &kind)) {
-        for (k = 0; k < p.input_count && p.input_ids[k] != id; ++k) {
-        }
+    if (!scope.find(key, &id, &kind)) {
+        return p.input_count;
     }
-    return k < p.input_count ? k : p.input_count;
+    for (k = 0; k < p.input_count && p.input_ids[k] != id; ++k) {
+    }
+    return k;
 }
 
 uint32_t format_of(const Value& root, const char* what)
