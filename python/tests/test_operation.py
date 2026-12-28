@@ -648,7 +648,7 @@ def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop
     assert sorted(os.listdir(folder)) == [saved.name]
 
 
-@pytest.mark.parametrize("checks, verified", [(0x400000, True), (0x400000 ^ 0x7FFFFF, False),
+@pytest.mark.parametrize("checks, verified", [(0x400000, True), (0xFFFFFFFF ^ 0x400000, False),
                                               (0, False)])
 def test_verified_is_the_read_back_bit_alone(monkeypatch, checks, verified):
     from havne import _ecuio as e, _operation
