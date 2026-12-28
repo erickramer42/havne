@@ -336,10 +336,10 @@ def raw_case(c):
     return None
 
 
-def recover_altered(c, path, kept, text):
+def recover_altered(c, path, kept, text, command="recover", extra=()):
     with open(path, "w") as f:
         f.write(text)
-    code, rows, err = c.write("recover", [])
+    code, rows, err = c.write(command, list(extra))
     with open(path, "w") as f:
         f.write(kept)
     return code, err
@@ -589,11 +589,40 @@ def unread_case(c):
             or f"--journal {names[0]}" not in err \
             or "writing" not in c.journal():
         return f"unread, held again: exit {code} {w!r} {err!r}"
-    code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
-                              plugin=c.pinned, env_extra=unread)
+    code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
+                              flash="1,boot", plugin=c.pinned, env_extra=unread)
     if code != 0 or ended(rows).get("end") != "recovered" \
+            or "compare them with the module's label" not in err \
             or "writing" in c.journal():
-        return f"unread, picked: exit {code} {ended(rows)!r} {err!r}"
+        return f"unread, picked on the word: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
+def unpinned_case(c):
+    """A candidate whose journal pins no id is refused with nothing sent and
+    the command with --same-car named; --same-car shows the journal's label
+    numbers and recovers every sector"""
+    c.identify = "1"
+    own = ["--image", c.image, "--own-restore", c.raw]
+    code, rows, err = c.write("flash", own, flash="silent")
+    names = [n for n in os.listdir(c.backups) if n.endswith(".havnejournal")]
+    if code != 5 or len(names) != 1:
+        return f"unpinned, held: exit {code} {names!r} {err!r}"
+    unread = {"ECUIO_FAKE_NO_VIN": "1"}
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash="1",
+                              env_extra=unread)
+    if code == 0 or ended(rows) \
+            or "nothing was sent" not in err \
+            or f"--journal {names[0]} --same-car" not in err \
+            or "writing" not in c.journal():
+        return f"unpinned, no word: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
+                              flash="1", env_extra=unread)
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "compare them with the module's label" not in err \
+            or "you confirm this is the car the flash began on" not in err \
+            or "writing" in c.journal():
+        return f"unpinned, on the word: exit {code} {ended(rows)!r} {err!r}"
     return None
 
 
@@ -644,6 +673,19 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
+    path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
+                if n.endswith(".havnejournal"))
+    with open(path) as f:
+        kept = f.read()
+    other = re.sub(r'("plugin":\s*")([0-9a-f])',
+                   lambda m: m.group(1) + ("1" if m.group(2) == "0" else "0"),
+                   kept, count=1)
+    code, err = recover_altered(c, path, kept, other, "restore", [c.copy] + copy)
+    if other == kept or code == 0 \
+            or "the flash was begun by another plugin" not in err \
+            or "driven: havne-cli flash <uri> --plugin <pkg> --file <your " \
+               "file> --image <its SHA-256>\n" not in err:
+        return f"restored, another plugin's journal: exit {code} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])
@@ -920,6 +962,7 @@ CASES = {"written": written_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
          "keyoff_past": keyoff_past_case,
          "keyoff_unwritten": keyoff_unwritten_case, "unread": unread_case,
+         "unpinned": unpinned_case,
          "codes": codes_case, "refusals": refusals_case}
 
 
@@ -928,7 +971,22 @@ def one_mode(case, cli, writer, dll):
         return CASES[case](Case(cli, writer, dll, d))
 
 
+def check_groups(groups):
+    seen = {}
+    for i, group in enumerate(groups, 1):
+        for name in group.split(","):
+            seen.setdefault(name, []).append(i)
+    bad = [f"{n}: in no case" for n in CASES if n not in seen]
+    bad += [f"{n}: in cases {v}" for n, v in seen.items() if len(v) > 1]
+    bad += [f"{n}: not a mode" for n in seen if n not in CASES]
+    for line in bad:
+        print("FAIL  " + line)
+    return 1 if bad else 0
+
+
 def main(argv):
+    if len(argv) > 2 and argv[1] == "--groups":
+        return check_groups(argv[2:])
     if len(argv) != 5:
         print("usage: cli_write.py <mode>[,<mode>...] <havne-cli> "
               "<cli_write_fixture> <fake_j2534.dll>; modes: " + ",".join(CASES))

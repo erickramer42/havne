@@ -70,7 +70,7 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    long-press it; do the same again to undo. The choice is kept across sessions and a change of the app's
    system, and recordings keep the decoded value.
 
-A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
+A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, except that AFR with lambda, a bank's short with long term fuel trim, and RPM with engine load share a pane once both are plotted. A drag of a trace's label, or of its row's color swatch, onto another pane moves the signal there (by touch, hold the swatch first or start sideways: a flick up or down scrolls the list); the pane menu (a long press or right-click on the label, or Menu or Shift+F10 on the row's tick box) does the same, adds a new pane, and has **More panes** and **Fewer panes** (1 to 8, 4 until changed; a phone held upright draws at most 3 until the chart is maximized). Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 
 ![Live: rpm, speed, MAF and lambda through a 3rd-gear pull onto the limiter](../images/live.png)
 
@@ -163,7 +163,8 @@ Alerts** lists them.
 
 ![A recording in the viewer: rpm and speed through the first loop's pulls, coolant and oil warming](../images/desktop-recordings.png)
 
-The chart is in panes, one for each unit, on one time axis. Ctrl and the wheel over a pane zoom its range
+The chart is in panes on one time axis, set as in [the live chart](#read-live-values) with the row's
+**Pane** button as the grip (by touch, held first or dragged sideways) and the menu's button, and kept with the recording. Ctrl and the wheel over a pane zoom its range
 and a drag on its axis pans it (pinch on a phone); a double click or tap on an axis resets it. A click or
 tap places the cursor, and a second goes in with Shift+click (a long press on a phone): the span between
 them shows its length, **Zoom to span** fits the chart to it, and each row shows the span's change, lowest,
@@ -303,13 +304,16 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    exits 5 and names `recover ... --journal <name>`. With the car's VIN read, a flash over a journal it can't place (an
    unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
    journal is then recovered by its own ids once you confirm the module is on the car the flash began on:
-   **Flash...** over it asks **Is this the car connected now?**, nothing preselected, as **Recover...** does on an
-   overwrite-safe plan; havne-cli takes `--same-car` (for `flash` or `recover`, shown among its confirm lines and named
+   **Flash...** over it asks **Is this the car the flash began on?**, nothing preselected, as **Recover...** does on
+   every plan; havne-cli takes `--same-car` (for `flash` or `recover`, shown among its confirm lines and named
    in each command it prints, on `flash` where a recover is refused); Python takes `same_car=True`. Without that word a
-   recovery of an overwrite-safe plan runs only where the bootloader answers an id the journal pins, and a flash only
+   recovery runs only where the bootloader answers an id the journal pins, and a flash only
    where the module answers its own ids and the plan lists them, else nothing is erased or written and the bench
-   package is left; a recovery of another plan goes by the journal's ids without it. A pinned id answered otherwise
-   stops it either way. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
+   package is left. A pinned id answered otherwise stops it either way. With no VIN answered, a journal you pick
+   (**Recover...**, `recover --journal <name>`, Python's `recover(candidate=)`) shows its car, start time, part and
+   hardware numbers, ECU name and file: compare them with the module's label. Your yes (`--same-car`,
+   `same_car=True`) recovers it from its own image or file, every sector written, even where it pins no id or the
+   bootloader answers none; No sends nothing. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
 
 ## The Activity page, Settings and the drive view
 

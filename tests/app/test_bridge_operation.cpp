@@ -330,6 +330,14 @@ TEST(BridgeTest, AStartedRunShowsNothingOfTheLastRunsEnd)
     FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(), "written");
     EXPECT_TRUE(r.op()->state().value("sectorsWhole").toBool());
+    EXPECT_TRUE(r.op()
+                    ->state()
+                    .value("words")
+                    .toString()
+                    .contains(QStringLiteral(
+                        "codes the run caused: none; read ")))
+        << "a clean codes result says which modules were read: "
+        << r.op()->state().value("words").toString().toStdString();
     ASSERT_TRUE(
         r.op()->start(r.ask(QStringLiteral("flash"))).value("ok").toBool());
     r.op()->poll();

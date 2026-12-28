@@ -533,6 +533,7 @@ struct port_state {
     std::condition_variable changed;
     adapter a;
     uint32_t opens = 0;
+    uint32_t last_serial = 0;
     bool open = false;
 };
 
@@ -603,8 +604,9 @@ inline void port_close(void*)
 
 const ecuio_elm327_port_ops_t kPortOps = {port_write, port_read, port_close};
 
-inline ecuio_status_t port_open(const char*, uint32_t, ecuio_elm327_port_t* out,
-                                char* why, uint32_t why_cap)
+inline ecuio_status_t port_open(const char*, uint32_t serial_baud,
+                                ecuio_elm327_port_t* out, char* why,
+                                uint32_t why_cap)
 {
     port_state& s = state();
     std::lock_guard<std::mutex> g(s.lock);
@@ -612,6 +614,7 @@ inline ecuio_status_t port_open(const char*, uint32_t, ecuio_elm327_port_t* out,
         snprintf(why, why_cap, "no such port");
         return ECUIO_ERR_LOAD_FAILED;
     }
+    s.last_serial = serial_baud;
     ++s.opens;
     s.open = true;
     s.a.link_opened();

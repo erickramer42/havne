@@ -142,16 +142,17 @@ Item {
     }
 
     property real sweepPos: 0
+    property int sweepMs: 1550
     SequentialAnimation {
         id: sweepAnim
         NumberAnimation {
             target: base; property: "sweepPos"
-            from: 0; to: 1; duration: 650; easing.type: Easing.InOutSine
+            from: 0; to: 1; duration: base.sweepMs * 13 / 31; easing.type: Easing.InOutSine
         }
-        PauseAnimation { duration: 150 }
+        PauseAnimation { duration: base.sweepMs * 3 / 31 }
         NumberAnimation {
             target: base; property: "sweepPos"
-            to: 0; duration: 750; easing.type: Easing.InOutSine
+            to: 0; duration: base.sweepMs * 15 / 31; easing.type: Easing.InOutSine
         }
     }
 

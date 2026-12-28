@@ -134,11 +134,12 @@ CASE_ROW(car_vin, a_read_vin_recovers_an_unread_vins_journal_only_pinned,
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED)
             << "the module's own id binds the flash, not the journal's: "
             << v.words;
-        EXPECT_NE(std::string(v.words).find(answers ? "is none the plan lists"
-                                                    : "not answered: confirm "
-                                                      "this is its car"),
-                  std::string::npos)
-            << v.words;
+        const std::string words = v.words;
+        const std::string tail = answers
+                                     ? "not listed: flash a plan that lists it)"
+                                     : "not answered: confirm this is its car)";
+        EXPECT_EQ(words.rfind(tail), words.size() - tail.size())
+            << "the step named, whole: " << v.words;
         EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
     }
 }

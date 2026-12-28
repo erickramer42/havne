@@ -15,7 +15,9 @@
 #include "ecuio/plugin.h"
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -132,9 +134,9 @@ void show_candidates(Output& out, const ecuio_session_t* session,
         std::fprintf(stderr,
                      "havne-cli: 0x%03X: candidate journal, %u of %u sectors "
                      "written; if it is this car's: havne-cli recover <uri> "
-                     "--plugin <pkg> --journal %s\n",
+                     "--plugin <pkg> --journal %s%s\n",
                      d.rx_id, k.recovery.sectors_written, k.recovery.sectors,
-                     journal_of(k).c_str());
+                     journal_of(k).c_str(), k.pins == 0 ? " --same-car" : "");
     }
 }
 
@@ -183,9 +185,52 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     return -1;
 }
 
+void show_picked(const ecuio_session_t* session, const WriteArgs& a,
+                 uint32_t channel)
+{
+    uint32_t pick = 0;
+    ecuio_recovery_candidate_t k;
+    if (a.journal == nullptr ||
+        !candidate_named(session, channel, a.journal, &pick) ||
+        !candidate_at(session, channel, pick, &k)) {
+        return;
+    }
+    char when[32] = "an unknown time";
+    const std::time_t t = static_cast<std::time_t>(k.utc);
+    std::tm tm{};
+#if defined(_WIN32)
+    const bool got = gmtime_s(&tm, &t) == 0;
+#else
+    const bool got = gmtime_r(&t, &tm) != nullptr;
+#endif
+    if (got && k.utc > 0) {
+        (void)std::strftime(when, sizeof when, "%Y-%m-%d %H:%M UTC", &tm);
+    }
+    const auto or_none = [](const char* v) { return v[0] != '\0' ? v : "none"; };
+    std::fprintf(stderr,
+                 "havne-cli: the journal picked: car %s, begun %s, part %s, "
+                 "hardware %s, ECU %s, file %s: compare them with the "
+                 "module's label\n",
+                 k.vin[0] != '\0' ? k.vin : "with its VIN unrecorded", when,
+                 or_none(k.part), or_none(k.hardware), or_none(k.ecu_name),
+                 k.file[0] != '\0' ? k.file : "the plan's image");
+}
+
+void name_same_car(const WriteArgs& a, const char* why)
+{
+    if (a.journal != nullptr && !a.same_car &&
+        std::strstr(why, "confirm this is its car") != nullptr) {
+        std::fprintf(stderr,
+                     "havne-cli: if it is this car's: havne-cli recover <uri> "
+                     "--plugin <pkg> --journal %s --same-car\n",
+                     a.journal);
+    }
+}
+
 bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
                    uint32_t channel, bool recovering)
 {
+    show_picked(session, a, channel);
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
     if (a.same_car) {
@@ -298,6 +343,7 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
+    name_same_car(a, why.c_str());
     if (a.kind == cli::WriteKind::recover && b.pick == UINT32_MAX) {
         show_candidates(out, session, b.channel);
     }
@@ -361,6 +407,9 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
     } else {
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s\n", kind,
                      cli::dump_end_word(s.end), s.words);
+        if (s.end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+            name_same_car(a, s.words);
+        }
     }
 }
 

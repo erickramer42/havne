@@ -115,3 +115,21 @@ TEST(AccessCutTest, ALineIsHashedFromItsByteCountSpacedOrBare)
         EXPECT_TRUE(ecuio_line_long_cut(longer.data(), longer.size()));
     }
 }
+
+TEST(AccessCutTest, AZeroedCopyLeavesNoByteOfWhatTheBufferHeld)
+{
+    char buf[6];
+    for (const std::string& s : {std::string("ab"), std::string("abcde"),
+                                 std::string("abcdefgh"), std::string()}) {
+        for (char& c : buf) {
+            c = 'x';
+        }
+        ecuio_copy_text_zeroed(buf, 5, s.data(), s.size());
+        const std::string kept = s.substr(0, 4);
+        EXPECT_EQ(std::string(buf, 5), kept + std::string(5 - kept.size(), '\0'));
+        EXPECT_EQ(buf[5], 'x');
+    }
+    ecuio_copy_text_zeroed(buf, 0, "ab", 2);
+    EXPECT_EQ(buf[0], '\0');
+    EXPECT_EQ(buf[5], 'x');
+}

@@ -13,7 +13,7 @@ Menu {
             required property var modelData
             objectName: "paneChoice_" + (modelData.key === "" ? "unit" : modelData.key === "new" ? "new" : modelData.key)
             text: modelData.text
-            checkable: true
+            checkable: modelData.key !== "more" && modelData.key !== "fewer"
             checked: modelData.checked
             onTriggered: menu.panes.choosePane(modelData.key)
         }

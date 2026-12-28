@@ -44,4 +44,14 @@ inline void ecuio_copy_text(char* dst, size_t cap, const char* src)
     dst[n] = '\0';
 }
 
+inline void ecuio_copy_text_zeroed(char* dst, size_t cap, const char* src,
+                                   size_t len)
+{
+    if (cap == 0) {
+        return;
+    }
+    const size_t n = (std::min)(len, cap - 1);
+    std::fill(std::copy(src, src + n, dst), dst + cap, '\0');
+}
+
 #endif /* ECUIO_BOUNDED_TEXT_H */

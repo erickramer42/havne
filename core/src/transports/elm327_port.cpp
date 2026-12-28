@@ -6,6 +6,7 @@
 #include "elm327_stream.h"
 #include "elm327_tcp.h"
 #include "error_detail.h"
+#include "request/request_params.h"
 
 #include <chrono>
 #include <cstdio>
@@ -86,6 +87,29 @@ ecuio_status_t elm327_read_port(const char* uri, const char* scheme,
     memcpy(port_name, name, name_len);
     port_name[name_len] = '\0';
     return ECUIO_OK;
+}
+
+bool elm327_serial_rate(const char* val, size_t len, uint32_t* serial_baud)
+{
+    unsigned long v = 0;
+    if (!ecuio_parse_number(val, len, &v) || v < ELM327_SERIAL_MIN ||
+        v > ELM327_SERIAL_MAX) {
+        return false;
+    }
+    *serial_baud = static_cast<uint32_t>(v);
+    return true;
+}
+
+ecuio_status_t elm327_refuse_socket_rate(const char* port_name, bool tcp,
+                                         bool stream, bool serial_given)
+{
+    if (!(tcp || stream) || !serial_given) {
+        return ECUIO_OK;
+    }
+    ecuio_detail_set("?serial= is a serial port's rate, and %s is %s, "
+                     "which has none",
+                     port_name, tcp ? "a TCP address" : "an app's stream");
+    return ECUIO_ERR_BAD_URI;
 }
 
 #ifdef _WIN32

@@ -65,8 +65,64 @@ TestCase {
         return item
     }
 
-    function phoneMain(props) {
-        const main = createTemporaryObject(mainComponent, testCase, props)
+    property var keptMain: null
+
+    function heldInResources(item, name) {
+        if (!item)
+            return null
+        if (item.objectName === name)
+            return item
+        for (const list of [item.resources, item.children]) {
+            for (let i = 0; list && i < list.length; ++i) {
+                const found = heldInResources(list[i], name)
+                if (found)
+                    return found
+            }
+        }
+        return null
+    }
+
+    function asNew(main) {
+        const dash = find(main.contentItem, "dashboardPage")
+        dash.stopEditing()
+        dash.closePanel()
+        dash.drivePart.leaveDrive(false)
+        dash.drivePart.barsUp = false
+        dash.drivePart.barsHeld = false
+        dash.drivePart.driveHintUp = false
+        dash.drivePart.driveLogEnded = false
+        dash.drivePart.barTouches = 0
+        const layout = find(dash, "dashStore")
+        layout.phoneDrive = String(dashStore.value("phoneDrive", false)) === "true"
+        layout.driveHints = Number(dashStore.value("driveHints", 0))
+        const drive = heldInResources(find(main.contentItem, "settingsDisplayPage"), "driveSettings")
+        verify(drive, "driveSettings is there")
+        drive.driveHideMs = Number(uiStore.value("driveHideMs", 4000))
+        drive.driveOrientation = String(uiStore.value("driveOrientation", "follow"))
+        const recordings = find(main.contentItem, "recordingsPage")
+        if (recordings.viewing)
+            recordings.openPart.backToList()
+        const settings = find(main.contentItem, "settingsPage")
+        settings.closeShown()
+        settings.pageKey = ""
+        settings.backLeaves = false
+        main.menuOpen = false
+        dash.goTo(0)
+        main.gotoPage(main.homePage)
+        main.cameFrom = -1
+        main.lastPage = 0
+        main.cameFromBeforeLog = -1
+        main.gotoPage(main.dashboardPage)
+    }
+
+    function phoneMain() {
+        let main = keptMain
+        if (main) {
+            asNew(main)
+        } else {
+            main = mainComponent.createObject(testCase)
+            keptMain = main
+        }
         verify(main, "Main loads")
         main.testMobile = true
         main.width = 384

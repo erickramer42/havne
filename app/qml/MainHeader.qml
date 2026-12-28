@@ -10,36 +10,41 @@ ToolBar {
     objectName: "headerBar"
     required property Main host
     property alias row: headerRow
+    readonly property bool stacked: headerBar.host.dashSide
     width: parent.width
-    height: Theme.toolBarHeight + headerBar.host.insetTop
+    height: (stacked ? Math.ceil(headerRow.implicitHeight) : Theme.toolBarHeight) + headerBar.host.insetTop
     visible: !headerBar.host.driving
     topPadding: 0
     background: Rectangle {
         color: Theme.surface
         Rectangle {
             objectName: "headerRule"
+            visible: !headerBar.stacked
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: 1; color: Theme.hairline
         }
     }
-    RowLayout {
+    GridLayout {
         id: headerRow
         objectName: "headerRow"
         readonly property real touchMin: headerBar.host.isCompact ? Theme.touchTarget : 0
-        readonly property bool overflowed: Bridge.connected && headerRow.width < 480
+        readonly property bool overflowed: Bridge.connected && headerRow.width < 480 && !headerBar.stacked
         anchors.fill: parent
         anchors.topMargin: headerBar.host.insetTop
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        spacing: 12
+        anchors.leftMargin: headerBar.stacked ? 0 : 16
+        anchors.rightMargin: headerBar.stacked ? 0 : 16
+        columns: headerBar.stacked ? 2 : 99
+        columnSpacing: headerBar.stacked ? 0 : 12
+        rowSpacing: 4
 
         AbstractButton {
             id: menuButton
             objectName: "menuButton"
             visible: headerBar.host.navForm === "drawer"
             Layout.preferredWidth: Math.max(48, headerRow.touchMin)
-            Layout.fillHeight: true
-            Layout.leftMargin: -12
+            Layout.preferredHeight: headerBar.stacked ? Theme.touchTarget : -1
+            Layout.fillHeight: !headerBar.stacked
+            Layout.leftMargin: headerBar.stacked ? 0 : -12
             Accessible.name: qsTr("Open the menu")
             onClicked: headerBar.host.menuOpen = true
             background: Rectangle {
@@ -63,9 +68,9 @@ ToolBar {
             textFormat: Text.PlainText
             id: headerTitle
             objectName: "headerTitle"
-            visible: !(markButton.visible || startLogButton.visible
-                       || armedHost.visible || Bridge.logActive)
-                     || headerRow.width >= 420
+            visible: !headerBar.stacked && (!(markButton.visible || startLogButton.visible
+                                              || armedHost.visible || Bridge.logActive)
+                                            || headerRow.width >= 420)
             text: qsTr("Havne")
             font.pixelSize: Theme.fontEmphasis
             font.weight: Font.DemiBold
@@ -86,10 +91,12 @@ ToolBar {
                 : Theme.linkLabel(Bridge.linkState)
             readonly property string address: Bridge.connected ? SessionLabel.address(Bridge.uriLabel) : ""
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredWidth: implicitWidth
-            Layout.maximumWidth: implicitWidth
+            Layout.fillHeight: !headerBar.stacked
+            Layout.preferredHeight: headerBar.stacked ? Theme.touchTarget : -1
+            Layout.preferredWidth: headerBar.stacked ? 0 : implicitWidth
+            Layout.maximumWidth: headerBar.stacked ? Number.POSITIVE_INFINITY : implicitWidth
             Layout.minimumWidth: 32
+            Layout.columnSpan: headerBar.stacked && !menuButton.visible ? 2 : 1
             implicitWidth: implicitContentWidth + leftPadding + rightPadding
             implicitHeight: implicitContentHeight
             leftPadding: headerBar.host.isCompact ? 0 : 12
@@ -165,18 +172,20 @@ ToolBar {
             textFormat: Text.PlainText
             id: frameRate
             objectName: "frameRate"
-            visible: Theme.developerMode && headerRow.width >= 340
+            visible: Theme.developerMode && headerRow.width >= 340 && !headerBar.stacked
             font.pixelSize: Theme.fontCaption
             font.features: Theme.valueFeatures
             color: Theme.textDim
             text: qsTr("%1 frames/s").arg(headerBar.host.framesPerSecond)
         }
 
-        Item { Layout.fillWidth: true }  // Spacer
+        Item { Layout.fillWidth: true; visible: !headerBar.stacked }
 
         HeaderButton {
             id: markButton
             objectName: "markButton"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             visible: Bridge.recordingActive && (!Bridge.logActive || headerBar.host.headerHasRoom)
                      && (!Bridge.armedActive || Bridge.armedRecording)
             text: Bridge.markCount > 0 ? qsTr("Mark (%1)").arg(Bridge.markCount)
@@ -188,6 +197,8 @@ ToolBar {
         HeaderButton {
             id: startLogButton
             objectName: "startLogButton"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             highlighted: true
             visible: Bridge.connected && !Bridge.recordingActive
                      && !Bridge.currentUri.toLowerCase().startsWith("replay://")
@@ -199,6 +210,8 @@ ToolBar {
         Item {
             id: armedHost
             objectName: "armedHost"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             visible: Bridge.connected && !Bridge.logActive
                      && (Bridge.armedActive || !Bridge.recordingActive)
                      && !Bridge.currentUri.toLowerCase().startsWith("replay://")
@@ -248,6 +261,8 @@ ToolBar {
         Label {
             textFormat: Text.PlainText
             objectName: "logReadout"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             visible: Bridge.logActive
             text: headerBar.host.headerHasRoom
                   ? qsTr("Logging %1").arg(headerBar.host.logReadoutText(
@@ -260,6 +275,8 @@ ToolBar {
         }
         HeaderButton {
             objectName: "stopLogButton"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             highlighted: true
             visible: Bridge.logActive
             enabled: !Bridge.disconnecting
@@ -269,6 +286,8 @@ ToolBar {
 
         HeaderButton {
             objectName: "disconnectButton"
+            Layout.columnSpan: headerBar.stacked ? 2 : 1
+            Layout.fillWidth: headerBar.stacked
             flat: Bridge.connected || Bridge.disconnecting
             highlighted: !flat && !(headerBar.host.currentPage === headerBar.host.dashboardPage
                                     && headerBar.host.dashboardItem.connectShown)

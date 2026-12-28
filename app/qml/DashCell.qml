@@ -200,6 +200,7 @@ GaugeCard {
             const g = item
             for (const name of card.shared.concat(card.own[card.kind] ?? []))
                 g[name] = Qt.binding(() => card[name])
+            g.sweepMs = Qt.binding(() => card.host.sweepMs)
             if (card.host.sweepIsOn()) card.sweep()
         }
         Connections {

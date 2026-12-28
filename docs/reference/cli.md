@@ -402,16 +402,16 @@ recover  writes again what a module left part-written needs, as
          is unread it waits for it; when no module answers it,
          candidate lines list the module's journals and --journal
          <name> recovers the one that is this car's (by its own
-         image or own restore, and only where the bootloader
-         answers every pinned id alike). Once the VIN is read, a
-         journal begun with it unread goes by its own ids with
-         --same-car, your word that this is the car the flash
+         image or own restore, where the bootloader answers every
+         pinned id alike, or with --same-car once you compared the
+         journal shown with the module's label). Once the VIN is
+         read, a journal begun with it unread goes by its own ids
+         with --same-car, your word that this is the car the flash
          began on. Without it a flash goes on only where the
          module answers every id the plan lists, and a recover
-         of an overwrite-safe plan only where the bootloader
-         answers a pinned id alike; else nothing is erased or
-         written. A recover of another plan goes by the
-         journal's ids without it.
+         only where the bootloader answers a pinned id alike;
+         else nothing is erased or written. A pinned id that
+         differs stops the run either way.
          Exit 4: a write ended with nothing written; 5: the module
          was left part-written: recover it before the vehicle is
          driven.

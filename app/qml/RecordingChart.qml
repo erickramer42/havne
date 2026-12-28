@@ -179,6 +179,8 @@ Rectangle {
     DragHandler {
         id: pan
         objectName: "chartPan"
+        // trap: QML-declared handlers all count as different types, so the pan would take a label's drag
+        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
         target: null
         yAxis.enabled: false
         property real startT0: 0
