@@ -265,8 +265,9 @@ class SignalFile:
         if (text_or_bytes is None) == (path is None):
             raise ValueError("a signal file's text or its path, one of them")
         if path is not None:
+            bound =e.ECUIO_SIGNAL_SET_MAX_BYTES if recorded else e.ECUIO_SIGNAL_FILE_MAX_BYTES
             with open(path, "rb") as f:
-                data = f.read()
+                data = f.read(bound + 1)
         else:
             data = utf8(text_or_bytes)
         handle = ctypes.POINTER(e.ecuio_signal_file_t)()
@@ -283,7 +284,15 @@ class SignalFile:
         self.profile = text(lib.ecuio_signal_file_profile(self._handle))
         self.extends = text(lib.ecuio_signal_file_extends(self._handle))
         self.format = lib.ecuio_signal_file_format(self._handle)
-        if register:
+        self._registers = register
+        self._register()
+
+    def _register(self):
+        """The file's set under its profile name, again: core keeps the last
+        registered under a name, so a session made from this file takes it
+        back first, and decodes with this file, not one loaded after it
+        under the same profile name"""
+        if self._registers:
             check(lib.ecuio_profile_register(utf8(self.profile),
                                              lib.ecuio_signal_file_set(self._handle), None),
                   "ecuio_profile_register")
@@ -475,7 +484,7 @@ class Plugin:
         if os.path.isdir(path):
             self._folder = path
             with open(os.path.join(path, "manifest.json"), "rb") as f:
-                manifest = f.read()
+                manifest = f.read(e.ECUIO_PLUGIN_MANIFEST_MAX + 1)
             with _loading_lock:
                 load_id = next(_loading_ids)
                 _loading[load_id] = self
@@ -489,7 +498,7 @@ class Plugin:
                 self._last = None
         else:
             with open(path, "rb") as f:
-                packed = f.read()
+                packed = f.read(e.ECUIO_PLUGIN_PACKAGE_MAX + 1)
             rc = lib.ecuio_plugin_load(packed, len(packed), e.ecuio_plugin_read_t(), None,
                                        ctypes.byref(self._handle))
         check(rc, "ecuio_plugin_load")
