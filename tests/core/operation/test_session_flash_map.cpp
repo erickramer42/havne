@@ -66,6 +66,16 @@ void held(Rig* r, const Bytes& file)
     r->b.node.s.flash.dead = false;
 }
 
+ecuio_status_t picked(Bench& b, uint32_t flags)
+{
+    ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER |
+                ECUIO_OPERATION_RECOVER_CANDIDATE | flags);
+    q.candidate = 0;
+    return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
+                                              nullptr);
+}
+
 ecuio_status_t unparked_file(Bench& b, const std::string& path,
                              const std::string& sha256)
 {
@@ -535,6 +545,37 @@ TEST(SessionFlashMapTest, ARecoveryNamingNoFileRefusesAChangedOrMissingFile)
     EXPECT_TRUE(says("the image can't be read: ")) << detail();
     EXPECT_EQ(r.b.sent.size(), sent);
     EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+}
+
+TEST(SessionFlashMapTest, APickedJournalWritesItsOwnFileOnlyOnThePersonsWord)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
+    ASSERT_NO_FATAL_FAILURE(identified(r.b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+    const size_t sent = r.b.sent.size();
+    EXPECT_EQ(picked(r.b, 0u), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the journal holds none of the ids the plan says the "
+                     "bootloader answers"))
+        << detail();
+    Bytes changed = file;
+    changed[0x100] ^= 0x01;
+    (void)raw_of(r.b, changed);
+    EXPECT_EQ(picked(r.b, ECUIO_OPERATION_SAME_CAR),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the file the journal names has changed since the "
+                     "flash"))
+        << detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+    (void)raw_of(r.b, file);
+    ASSERT_EQ(picked(r.b, ECUIO_OPERATION_SAME_CAR), ECUIO_OK) << detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(wrote(r.b), cut(file));
 }
 
 TEST(SessionFlashMapTest, TheGatesRefuseAFileFlashBeforeTheFileIsRead)
