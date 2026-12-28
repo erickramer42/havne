@@ -1,0 +1,2 @@
+### Changed
+- Internal: the DVI, ELM327, J2534 and SocketCAN workers serve the battery reading and a run's log lines through one shared turn, which now has tests of its own, and Clang's thread-safety analysis checks the session's DID read slot.
