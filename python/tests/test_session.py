@@ -4,6 +4,8 @@ import gc
 import json
 import logging
 import os
+import signal
+import sys
 import threading
 import time
 import weakref
@@ -14,7 +16,7 @@ import havne
 from havne import c
 from havne._core import lib
 
-from conftest import Emulator, nothing_made, replay_uri
+from conftest import Emulator, counted, nothing_made, replay_uri
 
 def take(stream, n, seconds=10):
     out, until = [], time.monotonic() + seconds
@@ -394,3 +396,104 @@ def test_a_live_session_holds_the_host_awake_until_released():
             assert s.awake is True
             s.keep_awake(False)
             assert s.awake is False
+
+def shadowed_file(signal_name):
+    return ('{"havne_signals": 1, "name": "Shadow", "source": {"name": "t"}, '
+            '"ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}], '
+            '"signals": [{"key": "a", "name": "' + signal_name + '", "ecu": "pcm", "read": '
+            '{"service": "22", "number": "1E1C"}, "field": {"byte": 0, "bits": 16}}]}')
+
+def test_a_session_decodes_with_its_own_file_not_a_later_one_of_the_same_profile():
+    first = havne.SignalFile(shadowed_file("First"))
+    later = havne.SignalFile(shadowed_file("Later"))
+    assert first.profile == later.profile
+    with havne.Session("mock://py", signals=first) as s:
+        assert "First" in [n for n, _ in s.signals.values()]
+        assert "Later" not in [n for n, _ in s.signals.values()]
+    with havne.Session("mock://py", signals=later) as s:
+        assert "Later" in [n for n, _ in s.signals.values()]
+
+def press_in_close(monkeypatch):
+    real = lib.ecuio_session_close
+
+    def press(handle):
+        rc = real(handle)
+        signal.raise_signal(signal.SIGINT)
+        return rc
+
+    monkeypatch.setattr(lib, "ecuio_session_close", press)
+
+def test_a_ctrl_c_in_the_close_leaves_no_step_undone_and_is_raised_after(tmp_path, monkeypatch):
+    s = havne.Session("mock://py")
+    values = s.values()
+    rec = s.record(tmp_path)
+    destroys = counted(monkeypatch, "ecuio_session_destroy")
+    closes = counted(monkeypatch, "ecuio_recorder_close")
+    press_in_close(monkeypatch)
+    with pytest.raises(KeyboardInterrupt):
+        s.close()
+    assert len(destroys) == 1 and len(closes) == 1
+    assert values.ended and rec.close() is None
+    s.close()
+
+def test_a_recorder_that_fails_to_close_drops_neither_the_rest_nor_the_ctrl_c(tmp_path,
+                                                                             monkeypatch):
+    def refused(*_):
+        return c.ECUIO_ERR_INVALID_ARGUMENT
+
+    for pressed in (False, True):
+        s = havne.Session("mock://py")
+        values = s.values()
+        first = s.record(tmp_path / f"first{pressed}")
+        first.close()
+        s.record(tmp_path / f"second{pressed}")
+        destroys = counted(monkeypatch, "ecuio_session_destroy")
+        closes = counted(monkeypatch, "ecuio_recorder_close")
+        monkeypatch.setattr(lib, "ecuio_recorder_get_state", refused)
+        if pressed:
+            press_in_close(monkeypatch)
+        with pytest.raises(KeyboardInterrupt if pressed else havne.Error) as raised:
+            s.close()
+        if pressed:
+            assert isinstance(raised.value.__cause__, havne.Error)
+        assert len(destroys) == 1 and len(closes) == 1 and values.ended
+        monkeypatch.undo()
+
+def test_a_closed_session_refuses_a_recording_before_it_makes_a_folder(tmp_path):
+    s = havne.Session("mock://py")
+    s.close()
+    with pytest.raises(ValueError, match="closed"):
+        s.record(tmp_path / "rec")
+    assert os.listdir(tmp_path) == []
+
+def test_a_file_is_read_to_cores_bound_and_one_byte_past_no_further(tmp_path, monkeypatch):
+    signals_module = sys.modules["havne.signals"]
+    reads, real_open = [], open
+
+    class Spy:
+        def __init__(self, f):
+            self.f = f
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            self.f.close()
+
+        def read(self, n=-1):
+            data = self.f.read(n)
+            reads.append(len(data))
+            return data
+
+    monkeypatch.setattr(signals_module, "open",
+                        lambda path, mode="r": Spy(real_open(path, mode)), raising=False)
+    big = tmp_path / "big.json"
+    big.write_bytes(b" " * (c.ECUIO_SIGNAL_FILE_MAX_BYTES + 5000))
+    with pytest.raises(havne.Error):
+        havne.SignalFile(path=str(big))
+    folder = tmp_path / "plugin"
+    folder.mkdir()
+    (folder / "manifest.json").write_bytes(b" " * (c.ECUIO_PLUGIN_MANIFEST_MAX + 5000))
+    with pytest.raises(havne.Error):
+        havne.Plugin(str(folder))
+    assert reads == [c.ECUIO_SIGNAL_FILE_MAX_BYTES + 1, c.ECUIO_PLUGIN_MANIFEST_MAX + 1]

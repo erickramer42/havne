@@ -1,0 +1,2 @@
+### Fixed
+- Signal files: a merge of valid parts is no longer refused ("the merged set doesn't read back") when a computed signal with `max_age` reads two keys that name one signal after the merge; the shorter bound holds. A replacement's note now counts readers that reach the signal by a key it replaced earlier, so its unit-change words show.

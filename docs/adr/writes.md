@@ -39,7 +39,9 @@ are in [flash.md](flash.md).
 - **Section 2.2, the guest ABI.** The module exports the four ops-table entry points (`begin`, `next_request`,
   `accept`, `end`) and imports nothing outside the sandbox: no clock, file, socket or thread. Requests and replies
   are offsets and lengths into the guest's own memory. The per-call budget has a compile-time default a manifest
-  may lower, never raise (1,000,000 instructions, `ECUIO_PLUGIN_BUDGET_MAX`); the memory cap is 1 MiB. The module
+  may lower, never raise (1,000,000 instructions, `ECUIO_PLUGIN_BUDGET_MAX`), and a worker's pass over the bound
+  channels stops stepping them after 20 ms (`ECUIO_CONVERSATION_PASS_US`) and resumes at the next channel, so the
+  budgets of many channels never add up to one long stall; the memory cap is 1 MiB. The module
   is loaded once per session's plugin and each ECU is an instance of it, sharing nothing; one load may take 4 MiB
   (`MODULE_BYTES_MAX`) and one instance 1.75 MiB, so 32 ECUs fit the process's 64 MiB. Each function a module
   defines costs the runtime about 149 bytes on x64 and 101 on x86. WAMR's budget in `libhavne.so` is 300 KiB. A budget overrun is a plugin fault: that module's conversation ends, core keeps the session it

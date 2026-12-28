@@ -87,6 +87,26 @@ ecuio_computed_t compiled(const Value& expr, const expr_scope& scope,
     }
 }
 
+size_t aged_input(const ecuio_computed_t& p, const std::vector<std::string>& names,
+                  const expr_scope& scope, const std::string& key)
+{
+    size_t k = 0;
+    while (k < names.size() && names[k] != key) {
+        ++k;
+    }
+    if (k < names.size()) {
+        return k;
+    }
+    uint16_t id;
+    expr_kind kind;
+    if (!scope.find(key, &id, &kind)) {
+        return p.input_count;
+    }
+    for (k = 0; k < p.input_count && p.input_ids[k] != id; ++k) {
+    }
+    return k;
+}
+
 uint32_t format_of(const Value& root, const char* what)
 {
     if (root.members.empty() || root.members.front().key != "havne_signals") {
@@ -378,23 +398,23 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
             only_keys(s,
                       {"key", "name", "kind", "expr", "max_age", "unit",
                        "decimals", "group", "plot", "gauge", "part",
-                       "replaced"},
+                       "replaced", "description"},
                       what);
         } else if (text) {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "group",
-                       "plot", "part", "replaced"},
+                       "plot", "part", "replaced", "description"},
                       what);
         } else if (e.kind == "enum") {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "values",
-                       "group", "plot", "part", "replaced"},
+                       "group", "plot", "part", "replaced", "description"},
                       what);
         } else {
             only_keys(s,
                       {"key", "name", "kind", "ecu", "read", "field", "scale",
                        "offset", "unit", "decimals", "group", "plot", "gauge",
-                       "part", "replaced"},
+                       "part", "replaced", "description"},
                       what);
         }
 
@@ -421,9 +441,17 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
         if (const Value* plot = s.find("plot")) {
             d.plot_rank = static_cast<uint8_t>(whole_of(*plot, 0, 255, what + "'s plot"));
         }
+        if (const Value* about = s.find("description")) {
+            f.descriptions.emplace_back(
+                e.def, text_of(*about, 1, ECUIO_SIGNAL_DESCRIPTION_MAX,
+                               what + "'s description"));
+            no_formula(*about, what + "'s description");
+            d.flags |= ECUIO_DEF_FLAG_DESCRIBED;
+            ecuio_least::raise(f.least, ecuio_least::kDescription);
+        }
 
         if (computed) {
-            d.flags = ECUIO_DEF_FLAG_COMPUTED;
+            d.flags |= ECUIO_DEF_FLAG_COMPUTED;
             const Value* expr = s.find("expr");
             if (expr == nullptr) {
                 refuse(s, what + " is computed and needs an \"expr\"");
@@ -436,11 +464,8 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
             if (const Value* ages = s.find("max_age")) {
                 expect(*ages, Type::object, what + "'s max_age");
                 for (const Member& m : ages->members) {
-                    size_t k = 0;
-                    while (k < names.size() && names[k] != m.key) {
-                        ++k;
-                    }
-                    if (k == names.size()) {
+                    const size_t k = aged_input(p, names, scope, m.key);
+                    if (k == p.input_count) {
                         refuse(m, what + "'s max_age names " + q(m.key) +
                                       ", which its expr doesn't read");
                     }
@@ -454,7 +479,11 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
                         refuse(m.value, what + "'s max_age for " + q(m.key) +
                                             " takes 0.1 to 60 seconds");
                     }
-                    p.max_age_us[k] = static_cast<uint32_t>(std::llround(seconds * 1e6));
+                    const auto bound =
+                        static_cast<uint32_t>(std::llround(seconds * 1e6));
+                    if (p.max_age_us[k] == 0 || bound < p.max_age_us[k]) {
+                        p.max_age_us[k] = bound;
+                    }
                 }
             }
             if (f.computed.size() >= ECUIO_SET_MAX_TABLE) {
@@ -745,6 +774,20 @@ const char* ecuio_signal_file_expr(const ecuio_signal_file_t* file,
     for (const auto& e : file->exprs) {
         if (&file->defs[e.first] == def) {
             return e.second.c_str();
+        }
+    }
+    return "";
+}
+
+const char* ecuio_signal_file_description(const ecuio_signal_file_t* file,
+                                          const ecuio_signal_def_t* def)
+{
+    if (file == nullptr || def == nullptr) {
+        return "";
+    }
+    for (const auto& d : file->descriptions) {
+        if (&file->defs[d.first] == def) {
+            return d.second.c_str();
         }
     }
     return "";

@@ -662,6 +662,11 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording cli_info_conditions.py
+            $<TARGET_FILE:havne-cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             cli_conditions_drop.py $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 200 COST 5)
@@ -1011,10 +1016,32 @@ if(TARGET havne-cli)
             set(_write_modes ${_write_modes},hangup)
         endif()
         if(_app_j2534)
-            app_py_add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash cli_write.py
-                ${_write_modes} $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_write_fixture>
-                $<TARGET_FILE:fake_j2534>
-                PROPERTIES TIMEOUT 1800)
+            set(_write_groups
+                keyoff_unwritten,cancel,read_silent,image,held,same_car
+                keyoff_past,points,raw,restore
+                unread,kernel,keyoff,read_back,vin,check
+                restored,codes,clear,reads,corrupt,written,keyoff_words,plans,refusals,hangup)
+            set(_write_part 0)
+            string(REPLACE "," ";" _write_here "${_write_modes}")
+            foreach(_write_group IN LISTS _write_groups)
+                math(EXPR _write_part "${_write_part} + 1")
+                string(REPLACE "," ";" _write_list "${_write_group}")
+                set(_write_run)
+                foreach(_write_mode IN LISTS _write_list)
+                    if(_write_mode IN_LIST _write_here)
+                        list(APPEND _write_run ${_write_mode})
+                    endif()
+                endforeach()
+                if(_write_run)
+                    string(REPLACE ";" "," _write_run "${_write_run}")
+                    app_py_add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlashPart${_write_part}
+                        cli_write.py ${_write_run} $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_write_fixture>
+                        $<TARGET_FILE:fake_j2534>
+                        PROPERTIES TIMEOUT 900)
+                endif()
+            endforeach()
+            app_py_add_test(NAME CliWriteTest.EveryModeIsInOneCase cli_write.py --groups ${_write_groups}
+                PROPERTIES TIMEOUT 60)
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan ${_cli_dump} held,chain
@@ -1686,9 +1713,33 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         ${CMAKE_SOURCE_DIR}/python/tests/test_*.py)
     foreach(_app_py IN LISTS _app_python_tests)
         get_filename_component(_app_name ${_app_py} NAME_WE)
-        add_test(NAME PythonTest.${_app_name}
-            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/python/tests/run.py ${_app_py}
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python/tests)
+        set(_app_cases PythonTest.${_app_name})
+        if(_app_name STREQUAL "test_operation")
+            set(_app_operation_groups
+                test_a_terminate_signal_stops_a_flash_before_its_first_erase_and_is_held_past_it,test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal
+                test_ctrl_c_in_wait_stops_a_flash_only_before_its_first_erase,test_a_stopped_flash_leaves_a_notice_and_is_recovered,test_your_file_is_flashed_on_a_car_link_and_recovered_by_it
+                test_a_cancel_never_cuts_a_write,test_a_close_past_the_first_erase_skips_the_ignition_off_question,test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it,test_a_terminate_signal_held_by_the_close_at_exit_is_not_sent_again
+                test_a_ctrl_c_held_by_a_collected_sessions_close_is_raised_after_it,test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_end,test_leaving_the_session_past_the_first_erase_waits_for_the_write,test_a_run_writes_every_sector,test_the_car_is_confirmed_only_by_same_car,test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error,test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop,test_a_caused_code_reads_as_havne_cli_writes_it)
+            set(_app_cases)
+            set(_app_part 0)
+            foreach(_app_group IN LISTS _app_operation_groups)
+                math(EXPR _app_part "${_app_part} + 1")
+                add_test(NAME PythonTest.test_operation_part${_app_part}
+                    COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/python/tests/run.py ${_app_py}
+                            --only ${_app_group}
+                    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python/tests)
+                list(APPEND _app_cases PythonTest.test_operation_part${_app_part})
+            endforeach()
+            add_test(NAME PythonTest.test_operation_every_test_in_one_case
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/python/tests/run.py ${_app_py}
+                        --groups ${_app_operation_groups}
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python/tests)
+            list(APPEND _app_cases PythonTest.test_operation_every_test_in_one_case)
+        else()
+            add_test(NAME PythonTest.${_app_name}
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/python/tests/run.py ${_app_py}
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python/tests)
+        endif()
         set(_app_env "HAVNE_LIBRARY=$<TARGET_FILE:ecuio>" "PYTHONDONTWRITEBYTECODE=1")
         if(_app_j2534)
             list(APPEND _app_env "HAVNE_FAKE_J2534_DLL=$<TARGET_FILE:fake_j2534>"
@@ -1706,14 +1757,14 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         if(TARGET cli_write_fixture)
             list(APPEND _app_env "HAVNE_WRITE_FIXTURE=$<TARGET_FILE:cli_write_fixture>")
         endif()
-        set_tests_properties(PythonTest.${_app_name} PROPERTIES
+        set_tests_properties(${_app_cases} PROPERTIES
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")
         if(_app_name MATCHES "^test_(vcan|did_scan|isotp_fuzz|operation_vcan)$")
             set_tests_properties(PythonTest.${_app_name} PROPERTIES
                 RESOURCE_LOCK vcan0 LABELS "python;vcan")
         endif()
         if(_app_name STREQUAL "test_operation")
-            set_tests_properties(PythonTest.${_app_name} PROPERTIES TIMEOUT 360)
+            set_tests_properties(${_app_cases} PROPERTIES TIMEOUT 240)
         endif()
     endforeach()
 

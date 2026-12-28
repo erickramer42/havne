@@ -1,0 +1,4 @@
+### Changed
+
+- The app's log line "Enhanced codes: N not reached" now names the modules it didn't reach by their addresses, after the count. Nothing more is sent to a car.
+- The export report's left-out classes grow to 7: `ECUIO_EXPORT_LEFT_OUT_ACCESS` (6) counts the frames of a seed, key or memory an export leaves out, and `ECUIO_EXPORT_LEFT_OUT_COUNT` is 7, where v0.9.1 had 6.

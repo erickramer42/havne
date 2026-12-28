@@ -80,6 +80,10 @@ QtObject {
             g.traces.push(tr)
             tr.paneKey = key
         }
+        for (const g of groups) {
+            if (g.key.startsWith("pair:") && g.units.length > 1)
+                g.axis = false
+        }
         const limit = Math.min(p.max > 0 ? p.max : paneMax,
                                panesThatFit(room, p.minH > 0 ? p.minH : paneMinH))
         if (groups.length <= limit)

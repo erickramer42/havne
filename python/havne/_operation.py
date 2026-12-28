@@ -1,4 +1,5 @@
 import _thread
+import contextlib
 import ctypes
 import hashlib
 import os
@@ -203,6 +204,21 @@ def _keep_stops(pressed):
             continue
         swapped.append((n, was))
     return swapped
+
+
+@contextlib.contextmanager
+def keeping_stops():
+    """Yields a list that gets each Ctrl+C or terminate signal pressed
+    inside the block, never raised there (_keep_stops), so a close's steps
+    all run; the handlers come back after. Inside another such block it
+    leaves the outer one's in place and the outer list gets the presses"""
+    pressed = []
+    swapped = _keep_stops(pressed)
+    try:
+        yield pressed
+    finally:
+        for n, was in swapped:
+            signal.signal(n, was)
 
 
 def _in_close(frame):

@@ -89,15 +89,12 @@ TestCase {
         page.stopEditing()
         page.drivePart.leaveDrive(false)
         page.goTo(0)
-        const swipe = find(page, "dashPages")
-        // trap: a kept page's swipe once sat on "1 of 1"; the cause isn't found, so put it at 0
-        if (swipe.count === page.pages.length && swipe.currentIndex !== page.pageIndex)
-            swipe.setCurrentIndex(page.pageIndex)
-        const view = swipe.contentItem
+        const view = find(page, "dashPages").contentItem
         view.cancelFlick()
         view.contentX = 0
         page.visible = false
-        page.doc = { pages: [] }
+        // trap: with no pages, the hidden strip keeps its old index and comes back at 1 of a single page
+        page.doc = docOf([])
     }
 
     function asNew(page, props, doc) {
@@ -298,12 +295,11 @@ TestCase {
             if (up.objectName === "dashPages") {
                 const view = up.contentItem
                 const slid = () => view.currentItem && Math.abs(view.contentX - view.currentItem.x) < 0.5
-                // trap: a kept page whose pages an earlier case deleted can leave contentX at the old page, never sliding
-                for (let waited = 0; waited < 1500 && !slid(); waited += 50)
+                for (let waited = 0; waited < 3000 && !slid(); waited += 50)
                     wait(50)
-                if (!slid() && view.currentItem)
-                    view.positionViewAtIndex(view.currentIndex, ListView.Beginning)
-                tryVerify(slid, 3000, item.objectName + "'s page has slid in")
+                verify(slid(), item.objectName + "'s page has slid in: index " + view.currentIndex + " of "
+                       + view.count + ", contentX " + view.contentX + ", "
+                       + (view.currentItem ? "page at " + view.currentItem.x : "no current item"))
             }
         }
         let scrolled = null

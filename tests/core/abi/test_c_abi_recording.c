@@ -168,6 +168,8 @@ int c_abi_recording(void)
             ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_recording_get_marker(NULL, 0, &reading_marker) !=
             ECUIO_ERR_NULL_ARGUMENT ||
+        strcmp(ecuio_recording_signal_description(NULL, 0), "") != 0 ||
+        ECUIO_RECORDING_SIGNAL_DESCRIBED != 4 ||
         ecuio_recording_query(NULL, &reading_pick, 1, 0, 1, &reading_column,
                               1) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_recording_text_at(NULL, 0, 0, reading_text, sizeof reading_text,

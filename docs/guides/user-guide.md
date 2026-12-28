@@ -70,7 +70,7 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    long-press it; do the same again to undo. The choice is kept across sessions and a change of the app's
    system, and recordings keep the decoded value.
 
-A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, as in a recording's viewer: a long press or right-click on a trace's label moves it to another or a new pane, Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
+A value never received shows a dash, never a made-up 0, and one older than 3 s dims. The chart is in panes by unit, except that AFR with lambda, a bank's short with long term fuel trim, and RPM with engine load share a pane once both are plotted. A drag of a trace's label, or of its row's color swatch, onto another pane moves the signal there (by touch, hold the swatch first or start sideways: a flick up or down scrolls the list); the pane menu (a long press or right-click on the label, or Menu or Shift+F10 on the row's tick box) does the same, adds a new pane, and has **More panes** and **Fewer panes** (1 to 8, 4 until changed; a phone held upright draws at most 3 until the chart is maximized). Ctrl and the wheel zoom a pane's range, a drag on its axis pans it, a drag on a seam resizes the panes, and a double click on an axis or seam resets it; the panes are kept for each vehicle.
 
 ![Live: rpm, speed, MAF and lambda through a 3rd-gear pull onto the limiter](../images/live.png)
 
@@ -163,7 +163,8 @@ Alerts** lists them.
 
 ![A recording in the viewer: rpm and speed through the first loop's pulls, coolant and oil warming](../images/desktop-recordings.png)
 
-The chart is in panes, one for each unit, on one time axis. Ctrl and the wheel over a pane zoom its range
+The chart is in panes on one time axis, set as in [the live chart](#read-live-values) with the row's
+**Pane** button as the grip (by touch, held first or dragged sideways) and the menu's button, and kept with the recording. Ctrl and the wheel over a pane zoom its range
 and a drag on its axis pans it (pinch on a phone); a double click or tap on an axis resets it. A click or
 tap places the cursor, and a second goes in with Shift+click (a long press on a phone): the span between
 them shows its length, **Zoom to span** fits the chart to it, and each row shows the span's change, lowest,
@@ -177,7 +178,7 @@ the throttle's lift** (the default) keeps a pull run onto the limiter whole, its
 speed** ends it where speed stops rising ([cli.md, view](../reference/cli.md#view)).
 
 A recording that holds conditions draws each time one was on as a bar along the chart's foot;
-**Conditions...** lists them. **Save report...** writes a health report: its codes, readiness and key
+**Conditions...** lists them; `havne-cli info <recording> --conditions <file>` judges any condition file over a recording's frames, giving the events a session would have given ([cli.md, info](../reference/cli.md#info)). **Save report...** writes a health report: its codes, readiness and key
 values. **Import** on the list brings in a candump log or another logger's CSV, with an optional **Label**.
 
 **Compare...**, beside **Export**, lines two recordings up: **Align a pull** lines them up on a pull you

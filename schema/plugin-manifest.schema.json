@@ -311,7 +311,7 @@
         },
         "signals": {
           "title": "Signals",
-          "description": "The file's signals, each key once. A variant's files' signals merged hold 1 to 1024.",
+          "description": "The file's signals, each key once. A variant's files' signals merged hold 1 to 1024. A signal's \"description\" is a sentence of 1 to 240 bytes beside its 31-byte name, shown by `plugins check` and the app's tooltip; a Havne before 0.9.3 refuses the key.",
           "type": "array",
           "maxItems": 1024,
           "items": {

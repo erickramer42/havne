@@ -6,5 +6,6 @@ Item {
     PhoneFitKit {}
     PhoneFrameKit {}
     PhoneHeadersKit {}
+    PhoneSidewaysKit {}
     PhoneViewerKit {}
 }
