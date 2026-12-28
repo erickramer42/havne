@@ -35,6 +35,7 @@
 #define ECUIO_REQUEST_TALK_H
 
 #include "ecuio/j2534_ptypes.h" /* ECUIO_PT_WRITE_MAX; plain C */
+#include "raw_ceiling.h"
 #include "tier2_ceiling.h"
 #include "tier3_ceiling.h"
 #include "operation/operation_checks.h"
@@ -107,6 +108,7 @@ enum class ecuio_talk_kind : uint8_t {
     dids,
     probe,
     monitors,
+    raw,
 };
 
 constexpr uint32_t ECUIO_TALK_DIDS_MAX_LEN = 13;
@@ -206,6 +208,9 @@ inline bool ecuio_talk_kind_fits(const ecuio_talk_request& q,
         return q.echo == 1 && q.pdu[0] == 0x22 && q.len >= 3 &&
                q.len <= ECUIO_TALK_DIDS_MAX_LEN && (q.len & 1u) == 1;
     }
+    if (q.kind == ecuio_talk_kind::raw) {
+        return !access && q.echo == ecuio_raw_echo(q.pdu, q.len);
+    }
     if (q.kind == ecuio_talk_kind::write ||
         q.kind == ecuio_talk_kind::closing) {
         return !access;
@@ -250,6 +255,9 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
     }
     if (q.kind == ecuio_talk_kind::monitors) {
         return q.pdu[0] == 0x06;
+    }
+    if (q.kind == ecuio_talk_kind::raw) {
+        return ecuio_raw_allowed(q.pdu, q.len);
     }
     return q.kind == ecuio_talk_kind::plain || q.kind == ecuio_talk_kind::dids
                ? ecuio_tier2_guest_may_send(q.pdu[0], sub)
@@ -402,7 +410,7 @@ inline const uint8_t* ecuio_engine_pdu_of(const ecuio_engine_talk_state& t,
 inline bool ecuio_talk_pending_capped(ecuio_talk_kind k)
 {
     return k == ecuio_talk_kind::dids || k == ecuio_talk_kind::probe ||
-           k == ecuio_talk_kind::monitors;
+           k == ecuio_talk_kind::monitors || k == ecuio_talk_kind::raw;
 }
 
 // trap: a dids talk echoes the service alone, so a late 62 to another 22 would answer it

@@ -21,6 +21,7 @@ from .errors import (CheckFailed, Error, ExprRefused, LibraryNotFound, LibraryVe
                      TooSoon, status_name)
 from ._recorder import Recorder, RecorderState
 from .session import Frame, ModuleState, Session, Stream, Value
+from ._raw import Answer
 from ._conversation import Conversation
 from ._operation import Operation, OperationCode, OperationState, Recovery, WriteHeldWarning
 from .consent import (ConsentLine, ConsentRecord, ConsentStore, confirm_lines,
@@ -47,7 +48,7 @@ __all__ = [
     "Error", "CheckFailed", "ExprRefused", "LibraryNotFound", "LibraryVersionError",
     "status_name", "TooSoon", "WriteHeldWarning",
     "Session", "Stream", "Frame", "Value", "Recorder", "RecorderState", "ModuleState",
-    "Recording", "Signal", "Marker", "Column", "Stats", "Stretch",
+    "Answer", "Recording", "Signal", "Marker", "Column", "Stats", "Stretch",
     "RecordedConditions", "RecordedConditionEvent",
     "import_csv", "import_candump", "Imported", "read_frames", "RecordedFrame",
     "guess_csv_map", "GuessedMap",

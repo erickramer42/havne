@@ -4,6 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/j2534_ptypes.h"
+#include "ecuio/profile.h"
 
 #if ECUIO_HAVE_J2534
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "../request/did_read_support.h"
+#include "../request/raw_request_support.h"
 #include "j2534_backend_fixture.h"
 #include "sim/sim_security.h"
 #include "../sim/sim_key.h"
@@ -356,6 +358,46 @@ TEST_F(J2534TalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
     EXPECT_EQ(sent[0].size, 4u + 7u) << "the three DIDs go in one write";
     ASSERT_NO_FATAL_FAILURE(
         did_read_test::expect_unknown_dids_refused(session));
+}
+
+TEST_F(J2534TalkTest, ARawRequestWaitsOutItsPendingAndTakesP2StarFromThe5003)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
+    ecuio_channel_decl_t m{};
+    ASSERT_EQ(ecuio_session_get_module(session, 0, &m), ECUIO_OK);
+    const auto entered =
+        raw_request_test::send_and_wait(session, m.tx_id, m.rx_id, {0x10, 0x03});
+    ASSERT_EQ(entered->state, static_cast<uint32_t>(ECUIO_RAW_ANSWERED));
+    EXPECT_EQ(entered->p2_ms, 50u);
+    EXPECT_EQ(entered->p2star_ms, 5000u);
+    EXPECT_EQ(entered->flags,
+              static_cast<uint32_t>(ECUIO_RAW_ANSWER_TIMING_HEARD));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_PENDING", "1"));
+    const auto a = raw_request_test::send_and_wait(
+        session, m.tx_id, m.rx_id, {0x22, 0xF1, 0x89, 0xF1, 0x8A});
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_PENDING", nullptr));
+    ASSERT_EQ(a->state, static_cast<uint32_t>(ECUIO_RAW_ANSWERED));
+    EXPECT_EQ(a->pending_count, 1u) << "one 7F 22 78 before the answer";
+    const std::string reply(reinterpret_cast<const char*>(a->reply),
+                            a->reply_length);
+    EXPECT_EQ(reply, std::string("\x62\xF1\x89"
+                                 "FAKE 1.0"
+                                 "\xF1\x8A"
+                                 "FAKE SUPPLIER"))
+        << "a reply of several frames, whole";
+    const std::vector<fake_control::Write> sent =
+        writes_of({0x22, 0xF1, 0x89, 0xF1, 0x8A});
+    ASSERT_EQ(sent.size(), 1u) << writes_text();
+    ecuio_pair_stats_t p{};
+    ASSERT_EQ(ecuio_session_get_pair_stats(session, m.tx_id, m.rx_id, 0, &p),
+              ECUIO_OK);
+    EXPECT_EQ(p.requests, 2u);
+    EXPECT_EQ(p.answers, 2u);
+    EXPECT_EQ(p.pending_count, 1u);
+    const auto refused = raw_request_test::send_and_wait(
+        session, m.tx_id, m.rx_id, {0x2E, 0xF1, 0x90, 0x00});
+    EXPECT_EQ(refused->state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED));
+    EXPECT_TRUE(writes_of({0x2E}).empty()) << "nothing outside the ceiling";
 }
 
 #endif

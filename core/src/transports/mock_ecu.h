@@ -262,6 +262,35 @@ inline uint32_t ecuio_mock_did_reply(const uint8_t* q, uint32_t len,
     return n == 1 ? refuse(0x31) : n;
 }
 
+inline uint32_t ecuio_mock_raw_reply(const uint8_t* q, uint32_t len,
+                                     uint8_t* out)
+{
+    const uint8_t sub = len > 1 ? q[1] : uint8_t{0};
+    if (q[0] == 0x22) {
+        return ecuio_mock_did_reply(q, len, out);
+    }
+    const uint8_t timing[6] = {0x50, sub, 0x00, 0x19, 0x01, 0x2C};
+    if (len == 2 && q[0] == 0x10 && (sub == 0x01 || sub == 0x03)) {
+        std::memcpy(out, timing, sizeof timing);
+        return sizeof timing;
+    }
+    if (len == 2 && q[0] == 0x3E) {
+        out[0] = 0x7E;
+        out[1] = 0x00;
+        return sub == 0x00 ? 2u : 0u;
+    }
+    if (len == 3 && q[0] == 0x19 && sub == 0x02) {
+        out[0] = 0x59;
+        out[1] = 0x02;
+        out[2] = 0xFF;
+        return 3;
+    }
+    out[0] = 0x7F;
+    out[1] = q[0];
+    out[2] = q[0] == 0x24 ? 0x31 : 0x11;
+    return 3;
+}
+
 struct ecuio_mock_no_reply {
     void operator()(const uint8_t*, uint32_t) const {}
 };
@@ -297,8 +326,10 @@ inline void ecuio_mock_ecu_read(ecuio_request_engine* e, ecuio_mock_ecu* ecu,
                           : ECUIO_MOCK_DID_REPLY_MAX];
         const bool talk = r == ECUIO_ENGINE_ONCE && ch.talk.out;
         const bool monitors = talk && ch.talk.pdu[0] == 0x06;
+        const bool raw = talk && ch.talk.kind == ecuio_talk_kind::raw;
         const uint32_t n =
-            monitors ? ecuio_mock_monitor_reply(ch.talk.pdu, ch.talk.len, reply)
+            raw ? ecuio_mock_raw_reply(ch.talk.pdu, ch.talk.len, reply)
+            : monitors ? ecuio_mock_monitor_reply(ch.talk.pdu, ch.talk.len, reply)
             : talk ? ecuio_mock_did_reply(ch.talk.pdu, ch.talk.len, reply)
                    : ecuio_mock_ecu_reply(ecu, ecuio_engine_request_of(e, 0, r),
                                           reply);
