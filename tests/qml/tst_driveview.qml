@@ -91,6 +91,7 @@ DriveViewKit {
         compare(line.height, 28)
         compare(s.stand.visibility, Window.FullScreen, "the system bars go")
         tryCompare(Bridge, "linkState", "ok", 3000)
+        verify(!s.dash.drivePart.driveHintUp, "the kit seeds driveHints spent, so the address shows, not the hint")
         compare(statusWords(s), Theme.linkShortLabel("ok") + "|· " + "mock://demo")
         compare(find(s.dash, "driveStatusDot").color, Theme.linkColor("ok"))
         verify(!find(s.dash, "driveStatusRun").visible, "nothing runs, so it never says No log")
