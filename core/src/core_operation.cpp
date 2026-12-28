@@ -586,6 +586,10 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
 {
     const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
     const bool restore = image != nullptr;
+    if (recover && (!p.has_flash || copy != nullptr)) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a recovery is a flash's, with no copy");
+    }
     if (ecuio_operation::restore_only(p) && !restore) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this plan carries no image: flash a file of your "
@@ -596,10 +600,6 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this session keeps its flash journals in another "
                       "folder: flash and recover in that one");
-    }
-    if (recover && (!p.has_flash || copy != nullptr)) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a recovery is a flash's, with no copy");
     }
     if (!recover && (!p.has_flash || (restore && sha == nullptr)) &&
         ecuio_module_part_written(s, channel)) {
