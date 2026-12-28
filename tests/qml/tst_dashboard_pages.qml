@@ -97,7 +97,7 @@ DashboardKit {
     }
 
     function test_thePageStripAndKeys() {
-        const page = pageOf({}, pagesDoc(3), true)
+        const page = pageOf({}, tabsDoc(3), true)
         const host = findChild(page, "dashPageStripHost")
         const swipe = findChild(page, "dashPages")
         verify(host.visible, "the strip shows with three pages")
@@ -151,7 +151,7 @@ DashboardKit {
         keyClick(Qt.Key_Right)
         compare(page.pageIndex, 1, "the field let go")
 
-        page.doc = pagesDoc(4)
+        page.doc = tabsDoc(4)
         compare(page.pageIndex, 1)
         tryCompare(swipe, "count", 4)
         compare(swipe.currentIndex, 1, "the page shown stays shown")
@@ -163,7 +163,7 @@ DashboardKit {
         compare(page.pageIndex, 2)
         compare(taker.rights, 0, "the page took Right")
 
-        page.doc = pagesDoc(1)
+        page.doc = tabsDoc(1)
         compare(page.pageIndex, 0)
         verify(!host.visible, "one page has no strip")
         page.startEditing()
@@ -177,7 +177,7 @@ DashboardKit {
     }
 
     function test_thePhonesPagesSwipe() {
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, pagesDoc(3), true)
+        const page = pageOf({ form: "phone", width: 384, height: 832 }, tabsDoc(3), true)
         const swipe = findChild(page, "dashPages")
         const indicator = findChild(page, "dashIndicator")
         verify(swipe.interactive)
@@ -192,13 +192,13 @@ DashboardKit {
         compare(indicator.currentIndex, 1)
         page.goTo(2)
         tryCompare(swipe, "currentIndex", 2)
-        page.doc = pagesDoc(1)
+        page.doc = tabsDoc(1)
         verify(!indicator.visible, "one page has no indicator")
     }
 
     function test_theLastPageShownIsKept() {
         const stored = createTemporaryObject(storeComponent, testCase)
-        stored.setValue("desktop", DashboardBook.serialize(pagesDoc(3)))
+        stored.setValue("desktop", DashboardBook.serialize(tabsDoc(3)))
         const first = pageOf({}, null, false)
         compare(first.pages.length, 3, "the stored document")
         first.goTo(2)
@@ -498,6 +498,7 @@ DashboardKit {
         const page = pageOf({}, pagesDoc(2), true)
         tryVerify(() => allLoaded(page), 10000, "the second page loads")
         const every = allGauges(page)
+        page.sweepMs = 500
         connect("mock://demo")
         const swept = every.filter(g => g.sweeping)
         verify(swept.length > 0, "the sweep plays")

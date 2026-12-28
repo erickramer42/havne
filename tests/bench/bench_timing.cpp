@@ -11,6 +11,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <timeapi.h>
+#include <process.h>
+#else
+#include <unistd.h>
 #endif
 
 #include <algorithm>
@@ -168,8 +171,14 @@ int main(int argc, char** argv)
 #endif
 
     std::error_code ec;
+#ifdef _WIN32
+    const long pid = _getpid();
+#else
+    const long pid = static_cast<long>(getpid());
+#endif
     const std::filesystem::path logs =
-        std::filesystem::temp_directory_path(ec) / "havne-bench-timing";
+        std::filesystem::temp_directory_path(ec) /
+        ("havne-bench-timing-" + std::to_string(pid));
     std::filesystem::create_directories(logs, ec);
     ecuio_elm327_set_log_dir(logs.string().c_str());
     {

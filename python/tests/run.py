@@ -5,8 +5,13 @@ import sys
 sys.dont_write_bytecode = True
 
 def main(argv):
-    if len(argv) != 2:
-        print("usage: run.py <test file>", file=sys.stderr)
+    only = groups = None
+    if len(argv) == 4 and argv[2] == "--only":
+        only = set(argv[3].split(","))
+    elif len(argv) > 3 and argv[2] == "--groups":
+        groups = [set(g.split(",")) for g in argv[3:]]
+    elif len(argv) != 2:
+        print("usage: run.py <test file> [--only <test>,... | --groups <test>,... ...]", file=sys.stderr)
         return 2
     try:
         import pytest
@@ -34,9 +39,34 @@ def main(argv):
             elif report.when == "call":
                 self.passed += 1
 
+    class Select:
+        def pytest_collection_modifyitems(self, items):
+            items[:] = [i for i in items if i.originalname in only]
+
+    class Names:
+        found = set()
+
+        def pytest_collection_modifyitems(self, items):
+            self.found.update(i.originalname for i in items)
+
+    if groups is not None:
+        names = Names()
+        rc = pytest.main(["-q", "--collect-only", "-p", "no:cacheprovider", argv[1]], plugins=[names])
+        if rc not in (0, 5):
+            return int(rc)
+        if not names.found:
+            return 77
+        bad =[f"{n}: in no group" for n in sorted(names.found) if not any(n in g for g in groups)]
+        bad += [f"{n}: in groups {[i + 1 for i, g in enumerate(groups) if n in g]}"
+                for n in sorted(names.found) if sum(n in g for g in groups) > 1]
+        bad += [f"{n}: not a test" for n in sorted(set().union(*groups) - names.found)]
+        for line in bad:
+            print("FAIL  " + line)
+        return 1 if bad else 0
+
     seen = Outcomes()
     rc = pytest.main(["-q", "-p", "no:cacheprovider", "-W", "error::pytest.PytestUnraisableExceptionWarning",
-                      argv[1]], plugins=[seen])
+                      argv[1]], plugins=[seen] + ([Select()] if only else []))
     if rc in (0, 5) and seen.passed == 0 and seen.failed == 0 and seen.skipped > 0:
         return 77
     return int(rc)

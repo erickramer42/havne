@@ -296,7 +296,9 @@ void ecuio_recorder::open_window(window& w, uint64_t at, uint64_t host_us)
     win_notes0 = notes_dropped.load(std::memory_order_relaxed);
     win_dropped = 0;
     win_last_host = host_us;
-    event_out += window_header(w);
+    const std::string header = window_header(w);
+    note_header(header);
+    event_out += header;
     open_labels(host_us);
     begin_rows();
     /* Each condition standing ON at the window's start */

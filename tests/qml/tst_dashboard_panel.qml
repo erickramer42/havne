@@ -346,7 +346,7 @@ DashboardKit {
     }
 
     function test_aLongStripScrollsToTheShownTab() {
-        const page = pageOf({ form: "desktop", width: 560, height: 760 }, pagesDoc(10), true)
+        const page = pageOf({ form: "desktop", width: 560, height: 760 }, tabsDoc(10), true)
         const view = findChild(page, "dashPageStripView")
         tryVerify(() => view.width > 0, 3000, "laid out")
         verify(view.contentWidth > view.width, "ten tabs are wider than the strip")
@@ -360,7 +360,7 @@ DashboardKit {
         mouseWheel(view, 20, view.height / 2, 0, -120)
         tryVerify(() => view.contentX > 0, 1000, "the wheel moves the row")
 
-        const d = pagesDoc(10)
+        const d = tabsDoc(10)
         for (let i = 0; i < d.pages.length; ++i)
             d.pages[i].name = "A page name long enough to be cut " + i
         page.doc = d

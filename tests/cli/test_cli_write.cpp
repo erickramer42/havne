@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include "../temp_name.h"
 #include "../test_paths.h"
 
 namespace {
@@ -388,7 +389,7 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
 TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "havne-journal-folder";
+    const fs::path root = fs::temp_directory_path() / temp_name("havne-journal-folder");
     fs::remove_all(root);
     const std::string home = (root / "settings").string();
 
@@ -415,7 +416,7 @@ TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
 TEST(CliJournalFolderTest, AWriteMakesItsFolderOrRefusesWithoutOne)
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "havne-journal-write";
+    const fs::path root = fs::temp_directory_path() / temp_name("havne-journal-write");
     fs::remove_all(root);
     const std::string home = (root / "settings").string();
 
