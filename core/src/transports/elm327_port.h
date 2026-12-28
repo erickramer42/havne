@@ -33,6 +33,16 @@ ecuio_status_t elm327_read_port(const char* uri, const char* scheme,
                                 char (&port_name)[ELM327_PORT_NAME_MAX + 1],
                                 bool* tcp, bool* stream);
 
+constexpr uint32_t ELM327_SERIAL_MIN = 300;
+constexpr uint32_t ELM327_SERIAL_MAX = 4000000;
+constexpr const char* ELM327_SERIAL_WANTED =
+    "a serial rate from 300 to 4000000";
+
+bool elm327_serial_rate(const char* val, size_t len, uint32_t* serial_baud);
+
+ecuio_status_t elm327_refuse_socket_rate(const char* port_name, bool tcp,
+                                         bool stream, bool serial_given);
+
 /* The OS's opener, ecuio_elm327_port_open_t's contract: 8 data bits, no
  * parity, one stop bit, no flow control, at serial_baud. A Bluetooth
  * port takes the setting and ignores it. A TCP address

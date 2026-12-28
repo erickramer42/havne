@@ -27,10 +27,10 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x03, 2, {0x02, 0x00}},
     {0x04, 1, {25}},                     /* engine load 9.8 % */
     {0x05, 1, {60}},                     /* coolant 20 degC */
-    {0x06, 1, {0x82}},                   /* short-term trim B1 +1.6 % */
-    {0x07, 1, {0x7C}},                   /* long-term trim B1 -3.1 % */
-    {0x08, 1, {0x81}},                   /* short-term trim B2 +0.8 % */
-    {0x09, 1, {0x7E}},                   /* long-term trim B2 -1.6 % */
+    {0x06, 2, {0x82, 0x7D}},
+    {0x07, 2, {0x7C, 0x83}},
+    {0x08, 2, {0x81, 0x7B}},
+    {0x09, 2, {0x7E, 0x84}},
     {0x0A, 1, {0x7F}},                   /* fuel pressure 381 kPa */
     {0x0B, 1, {0x23}},                   /* MAP 35 kPa */
     {0x0C, 2, {0x1F, 0x40}},             /* 2000 rpm */
@@ -108,13 +108,17 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x5C, 1, {0x78}},                   /* oil 80 degC */
     {0x5D, 2, {0x6E, 0x00}},             /* injection timing 10.0 degrees */
     {0x5E, 2, {0x00, 0x32}},             /* fuel rate 2.50 L/h */
+    {0x5F, 1, {0x0F}},
     {0x61, 1, {0x91}},                   /* driver's demand torque 20 % */
     {0x62, 1, {0x8F}},                   /* actual torque 18 % */
     {0x63, 2, {0x01, 0xA4}},             /* reference torque 420 N.m */
     {0x64, 5, {0x8C, 0x9B, 0xB9, 0xD7, 0xE1}}, /* 15 30 60 90 100 % */
+    {0x65, 2, {0x0B, 0x0A}},
     {0x66, 5, {0x03, 0x03, 0x20, 0x03, 0x10}}, /* MAF A 25.0, B 24.5 g/s */
     {0x67, 3, {0x03, 0x80, 0x7E}},             /* coolant 1 88, 2 86 degC */
     {0x68, 7, {0x03, 0x41, 0x4B, 0, 0, 0, 0}}, /* IAT 1 25, 2 35 degC */
+    {0x7D, 1, {0x01}},
+    {0x7E, 1, {0x02}},
     {0x7F,
      13,
      {0x07, 0x00, 0x00, 0x0E, 0x10, 0x00, 0x00, 0x03, 0x84, 0x00, 0x00, 0x00,
@@ -122,6 +126,8 @@ constexpr ecuio_sim_canned ECUIO_SIM_CANNED[] = {
     {0x8E, 1, {0x85}},       /* friction torque 8 % */
     {0xA2, 2, {0x01, 0xE0}}, /* fuel 15.0 mg/stroke */
     {0xA6, 4, {0x00, 0x01, 0xE2, 0x40}}, /* odometer 12345.6 km */
+    {0xA9, 4, {0x01, 0x01, 0x00, 0x00}},
+    {0xC8, 1, {0x12}},
 };
 
 /* PID's row, or nullptr */

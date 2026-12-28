@@ -42,7 +42,31 @@ QtObject {
                 out.shares[c] = v
             }
         }
+        if (e.count !== undefined) {
+            if (!Number.isInteger(e.count) || e.count < 1 || e.count > viewsMaxPanes)
+                return null
+            out.count = e.count
+        }
         return out
+    }
+
+    readonly property var pairRules: [
+        { key: "pair:mixture", test: /lambda|\bafr\b|air[- ]?fuel ratio|equivalence ratio/i },
+        { key: "pair:trim", test: /fuel trim|\b[sl]tft\b/i, banked: true },
+        { key: "pair:engine", test: /^(engine )?rpm$|^engine (speed|load)$|^(calculated |absolute )?load$/i }
+    ]
+
+    function pairOf(name) {
+        const text = String(name)
+        for (const r of pairRules) {
+            if (!r.test.test(text))
+                continue
+            if (!r.banked)
+                return r.key
+            const bank = /\b(?:b|bank ?)(\d)\b/i.exec(text)
+            return r.key + (bank ? " " + bank[1] : "")
+        }
+        return ""
     }
 
     function viewsParse(text) {
@@ -72,7 +96,10 @@ QtObject {
         const before = views[name] !== undefined ? views[name] : { assign: {}, shares: {} }
         const e = { used: now, assign: patch.assign !== undefined ? patch.assign : before.assign,
                     shares: patch.shares !== undefined ? patch.shares : before.shares }
-        if (Object.keys(e.assign).length === 0 && Object.keys(e.shares).length === 0)
+        const count = patch.count !== undefined ? patch.count : before.count
+        if (count !== undefined && count !== null)
+            e.count = count
+        if (Object.keys(e.assign).length === 0 && Object.keys(e.shares).length === 0 && e.count === undefined)
             delete next[name]
         else
             next[name] = e

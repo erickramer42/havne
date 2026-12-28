@@ -1,6 +1,7 @@
 #ifndef ECUIO_TESTS_FAKE_CONTROL_H
 #define ECUIO_TESTS_FAKE_CONTROL_H
 
+#include "../../core/src/bounded_text.h"
 #include "../win32_shim.h"
 
 #ifndef _WIN32
@@ -105,15 +106,6 @@ public:
 private:
     Page* p_;
 };
-
-inline void copy_bounded(char* dst, const char* src, size_t cap)
-{
-    size_t i = 0;
-    for (; i + 1 < cap && src[i] != '\0'; ++i) {
-        dst[i] = src[i];
-    }
-    dst[i] = '\0';
-}
 
 #ifdef _WIN32
 inline void* map_page(const char* name)
@@ -239,7 +231,7 @@ inline bool get(Page* p, const char* name, char* buf, size_t cap)
     Guard g(p);
     for (const Knob& k : p->knobs) {
         if (k.name[0] != '\0' && strncmp(k.name, name, kNameLen) == 0) {
-            copy_bounded(buf, k.value, cap);
+            ecuio_copy_text(buf, cap, k.value);
             return true;
         }
     }
@@ -259,7 +251,7 @@ inline bool set(Page* p, const char* name, const char* value)
             if (value == nullptr) {
                 k.name[0] = '\0';
             } else {
-                copy_bounded(k.value, value, kValueLen);
+                ecuio_copy_text(k.value, kValueLen, value);
             }
             return true;
         }
@@ -273,8 +265,8 @@ inline bool set(Page* p, const char* name, const char* value)
     if (free_slot == nullptr) {
         return false;
     }
-    copy_bounded(free_slot->name, name, kNameLen);
-    copy_bounded(free_slot->value, value, kValueLen);
+    ecuio_copy_text(free_slot->name, kNameLen, name);
+    ecuio_copy_text(free_slot->value, kValueLen, value);
     return true;
 }
 

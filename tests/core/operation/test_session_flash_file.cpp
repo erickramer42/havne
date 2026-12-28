@@ -292,6 +292,26 @@ CASE_ROW(flash_file, a_held_file_flash_is_recovered_from_its_journals_path, b)
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(b.region(kCode, 2 * kSector), tune);
 }
+
+#ifndef _WIN32
+CASE_ROW(flash_file, a_path_that_is_not_utf8_is_refused_at_the_start, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    const Bytes tune = a_tune();
+    const std::string path = raw_of(b, tune, "image-\xff.bin");
+    const CarLink car(b);
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(flash_file(b, path, sha_of(tune)), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail())
+                  .find("path isn't UTF-8 text: the journal can't name it, so "
+                        "move or rename the file"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.sent.size(), sent);
+    EXPECT_TRUE(journal_file(b).empty());
+}
+#endif
 }
 
 TEST(SessionFlashFileTest, AFileOnACarIsBoundByThePlansHardwareIds)

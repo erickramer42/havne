@@ -11,6 +11,7 @@ ColumnLayout {
     property int picked: -1
     property bool sameCar: false
     property bool flashing: false
+    property var journal: null
     readonly property var answers: [qsTr("Yes: the flash began on the car connected now"),
                                     qsTr("No, or I'm not sure")]
 
@@ -35,7 +36,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         wrapMode: Text.Wrap
-        text: qsTr("Is this the car connected now?")
+        text: root.sameCar ? qsTr("Is this the car the flash began on?") : qsTr("Is this the car connected now?")
         font.weight: Font.DemiBold
         color: Theme.text
     }
@@ -45,11 +46,16 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         wrapMode: Text.Wrap
-        text: root.sameCar && root.flashing
+        text: root.sameCar && root.journal !== null
+              ? qsTr("The journal picked: %1, started %2, part %3, hardware %4, ECU %5 (%6), file %7. Compare them with the label on the module. Yes recovers the module from that journal's own image or file, every sector written: say yes only if this is the car the flash began on; an id the module answers that differs from the journal's still stops the recovery before anything is erased. No sends nothing.")
+                  .arg(root.carLabel(root.journal)).arg(Qt.formatDateTime(new Date(root.journal.utc * 1000), "yyyy-MM-dd HH:mm"))
+                  .arg(root.journal.part || qsTr("none")).arg(root.journal.hardware || qsTr("none"))
+                  .arg(root.journal.ecuName || qsTr("none")).arg(root.journal.ecu).arg(root.journal.file || qsTr("the plan's image"))
+              : root.sameCar && root.flashing
               ? qsTr("The module holds a flash begun before the car's VIN was read, so its journal can't be tied to this car, and the module's boot ids may not place it. Yes flashes the module by the journal's ids, every sector written: say yes only if this is the car the flash began on; a boot id that differs from the journal's still stops the flash before anything is erased. No flashes it only where the module answers its own ids and the plan lists them; else nothing is erased or written and the module stays held.")
               : root.sameCar
               ? qsTr("This flash began before the car's VIN was read, so its journal can't be tied to this car, and the module's boot ids may not place it. Yes recovers the module by the journal's ids, every sector written: say yes only if this is the car the flash began on. No recovers it only where its bootloader answers an id the journal holds; else nothing is erased or written and the bench package is left. Either way a boot id that differs from the journal's stops the recovery before anything is erased.")
-              : qsTr("The car's VIN can't be read, so Havne can't tell whose journal this is. Pick the journal of the car connected now. A wrong pick makes the recovery fail: the module's boot ids are checked against the journal's, and nothing is erased or written when they differ.")
+              : qsTr("The car's VIN can't be read, so Havne can't tell whose journal this is. Pick the journal of the car connected now; its numbers are shown next to compare with the module's label. A boot id the module answers that differs from the journal's stops the recovery before anything is erased; where the module answers none, your yes alone ties the journal to it.")
         color: Theme.warning
     }
     Repeater {

@@ -38,8 +38,6 @@ namespace ecuio_elm327 {
 /* The serial rate a wired ELM327 starts at with its rate pin high; the
  * other is 9600 (ADR-0026). */
 constexpr uint32_t ELM327_SERIAL_DEFAULT = 38400;
-constexpr uint32_t ELM327_SERIAL_MIN = 300;
-constexpr uint32_t ELM327_SERIAL_MAX = 4000000;
 constexpr unsigned long ELM327_CAN_BAUD_DEFAULT = 500000;
 
 /* No line and no prompt this long: the adapter, or the link to it, has

@@ -1,3 +1,4 @@
+#include "json.h"
 #include "operation/operation_journal.h"
 
 #include <stddef.h>
@@ -167,6 +168,31 @@ void check_keyed(const std::string& text, const journal_record& any,
     fs::remove(fs::u8path(journal_path(folder(), kRx, kOtherKey)), ec);
 }
 
+bool utf8_text(const std::string& s)
+{
+    const auto* p = reinterpret_cast<const unsigned char*>(s.data());
+    const unsigned char* end = p + s.size();
+    while (p < end) {
+        const size_t n = ecuio_json::utf8_length(p, end);
+        if (n == 0) {
+            return false;
+        }
+        p += n;
+    }
+    return true;
+}
+
+void check_path_text(const journal_record& a, const uint8_t* data, size_t size)
+{
+    journal_record with = a;
+    with.head.path.assign(reinterpret_cast<const char*>(data),
+                          size < 200 ? size : 200);
+    const std::string text = journal_text(with.head, with.mark);
+    journal_record back;
+    check(journal_read_any(text, kRx, {}, &back) ==
+          (utf8_text(with.head.path) && text.size() <= kJournalMax));
+}
+
 void check_words(const std::string& why)
 {
     check(!why.empty() && why.find('\n') == std::string::npos);
@@ -231,6 +257,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         return 0;
     }
     check_unfinished(a);
+    check_path_text(a, data, size);
     const std::string written = journal_text(a.head, a.mark);
     if (written.size() > kJournalMax) {
         return 0;

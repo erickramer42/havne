@@ -189,8 +189,48 @@ void ecuio_recorder::event_line(uint64_t host_us, const char* kind,
     event_out += '\n';
 }
 
+void ecuio_recorder::note_header(const std::string& header)
+{
+    flags_word_at = -1;
+    static const char kLine[] = "\nframe flags  complete\n";
+    const size_t line = header.find(kLine);
+    if (line == std::string::npos || events == nullptr || failed()) {
+        return;
+    }
+    write(events, event_out);
+    const long base = std::ftell(events);
+    if (base < 0) {
+        return;
+    }
+    const size_t at = line + sizeof "\nframe flags  " - 1;
+    size_t in_file = at;
+#ifdef _WIN32
+    // trap: text mode writes each newline before the word as two bytes
+    in_file += static_cast<size_t>(
+        std::count(header.begin(),
+                   header.begin() + static_cast<std::ptrdiff_t>(at), '\n'));
+#endif
+    flags_word_at = base + static_cast<long>(in_file);
+}
+
+void ecuio_recorder::frames_gap()
+{
+    if (flags_word_at < 0 || events == nullptr || failed()) {
+        return;
+    }
+    const long at = flags_word_at;
+    flags_word_at = -1;
+    write(events, event_out);
+    if (std::fflush(events) != 0 || std::fseek(events, at, SEEK_SET) != 0 ||
+        std::fwrite("overflow", 1, 8, events) != 8 ||
+        std::fflush(events) != 0 || std::fseek(events, 0, SEEK_END) != 0) {
+        fail(errno != 0 ? errno : EIO);
+    }
+}
+
 void ecuio_recorder::drop_line(uint64_t host_us, uint64_t dropped)
 {
+    frames_gap();
     event_line(host_us, "drop",
                "the recording dropped " +
                    ecuio_count(dropped, "frame", "frames") +
@@ -662,6 +702,7 @@ bool ecuio_recorder::drain_items()
                     fail(errno != 0 ? errno : EIO);
                 }
             }
+            note_header(it.text);
             event_out += it.text;
             begin_rows();
             break;
@@ -848,6 +889,7 @@ void ecuio_recorder::run()
 
 void ecuio_recorder::close_files()
 {
+    flags_word_at = -1;
     for (FILE** f : {&frames, &signals, &events, &markers, &latency}) {
         if (*f != nullptr) {
             if (std::fclose(*f) != 0 && !failed()) {
