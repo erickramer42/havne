@@ -162,16 +162,11 @@ Worked out in core from other signals; no `read` or `field`:
 
 - **`expr`:** `+ - * /` with the usual precedence, parentheses, decimal
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
-  At most 4 inputs and 16 constants; at least one input. Format 1 allows
-  16 operations (unary minus counts) and no calls or comparisons; format
-  2 and 3 allow 33 steps and add `min`, `max`, `abs`, `clamp`, `sqrt`,
-  `round`, `floor`, `ceil`, comparisons (`< <= > >= == !=`, one per
-  expression part, not chained) and the conditions `if(cond, a, b)`,
-  `all`, `any` and `not`; the result must be a number, so a comparison
-  goes inside `if(...)`. An input is a number, an
-  enumeration, or in formats 2 and 3 a computed signal (chains at most 8
-  deep, no circle). Division by zero or a non-finite result gives no
-  value.
+  At most 4 inputs and 16 constants. Format 1: 16 operations, no calls.
+  Formats 2 and 3: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
+  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062). An
+  input is a number, an enumeration, or in formats 2 and 3 a computed signal
+  (8 deep, no circle). Division by zero or a non-finite result gives no value.
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
   `pid_14_7` (later ones), and `load` 04, `coolant` 05, `map` 0B, `rpm`
   0C, `speed` 0D, `iat` 0F, `maf` 10, `throttle` 11, `fuel_level` 2F,

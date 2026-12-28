@@ -87,6 +87,22 @@ ecuio_computed_t compiled(const Value& expr, const expr_scope& scope,
     }
 }
 
+size_t aged_input(const ecuio_computed_t& p, const std::vector<std::string>& names,
+                  const expr_scope& scope, const std::string& key)
+{
+    size_t k = 0;
+    while (k < names.size() && names[k] != key) {
+        ++k;
+    }
+    uint16_t id;
+    expr_kind kind;
+    if (k == names.size() && scope.find(key, &id, &kind)) {
+        for (k = 0; k < p.input_count && p.input_ids[k] != id; ++k) {
+        }
+    }
+    return k < p.input_count ? k : p.input_count;
+}
+
 uint32_t format_of(const Value& root, const char* what)
 {
     if (root.members.empty() || root.members.front().key != "havne_signals") {
@@ -444,22 +460,10 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
             if (const Value* ages = s.find("max_age")) {
                 expect(*ages, Type::object, what + "'s max_age");
                 for (const Member& m : ages->members) {
-                    size_t k = 0;
-                    while (k < names.size() && names[k] != m.key) {
-                        ++k;
-                    }
-                    if (k == names.size()) {
-                        uint16_t id = 0;
-                        expr_kind kind = expr_kind::number;
-                        if (scope.find(m.key, &id, &kind)) {
-                            for (k = 0; k < p.input_count && p.input_ids[k] != id;
-                                 ++k) {
-                            }
-                        }
-                        if (k >= p.input_count) {
-                            refuse(m, what + "'s max_age names " + q(m.key) +
-                                          ", which its expr doesn't read");
-                        }
+                    const size_t k = aged_input(p, names, scope, m.key);
+                    if (k == p.input_count) {
+                        refuse(m, what + "'s max_age names " + q(m.key) +
+                                      ", which its expr doesn't read");
                     }
                     const auto aged = at_key.find(m.key);
                     if (aged != at_key.end() &&
