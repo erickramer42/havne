@@ -1295,7 +1295,7 @@ typedef struct ecuio_export_report {
     uint32_t failed_class; /* the check's: a class plus one, 0 when it
                               passed or didn't run */
     uint32_t flags;
-    uint64_t values;       /* CSV, folder: the values written; 0 for pcapng */
+    uint64_t values;      /* CSV, folder: the values written; 0 for pcapng */
     uint64_t signal_count; /* CSV, folder: the signals they're of */
     uint32_t files;          /* folder: the files written */
     uint32_t files_left_out; /* folder: the files it doesn't know */
@@ -1483,7 +1483,8 @@ ecuio_status_t ecuio_export_estimate_with(const ecuio_export_options_t* options,
 typedef int (*ecuio_scrub_frame_callback_t)(void* user_data, size_t index,
                                             ecuio_frame_t* out);
 
-/* trap: unlike ecuio_export's, uncut access frames are left out */
+/* trap: unlike ecuio_export, uncut 27/67/63/76/36 frames are left out too */
+/* trap: a torn message is left out on any 15765-4 ID, a request's too */
 /*
  * Frames in memory scrubbed as ecuio_export scrubs a recording's (ADR-0054
  * and its appendix "frames in memory"): get is called for each

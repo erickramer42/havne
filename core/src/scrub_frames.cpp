@@ -288,8 +288,6 @@ private:
         return 0;
     }
 
-    /* Messages reassembled from the wire: an identification reply's
-     * frames left out, a text or hex def's, a torn one's on a reply ID */
     bool judge(const std::vector<fr::message_end>& ends)
     {
         for (const fr::message_end& e : ends) {

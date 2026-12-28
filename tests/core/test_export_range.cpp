@@ -393,6 +393,19 @@ TEST(ExportTest, AnImportedLogsAccessFramesAreWrittenAndSaidSo)
     FolderExported copy(f);
     ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
     EXPECT_EQ(copy.report.flags, ECUIO_EXPORT_REPORT_ACCESS_UNCUT);
+    EXPECT_EQ(copy.files["events.log"].find("interface can0"),
+              std::string::npos);
+
+    const std::string from = f.utf8("copy");
+    const std::string out = f.utf8("again.pcapng");
+    ecuio_export_options_t o{};
+    o.format = ECUIO_EXPORT_PCAPNG;
+    o.folder_utf8 = from.c_str();
+    o.out_path_utf8 = out.c_str();
+    ecuio_export_report_t again{};
+    ASSERT_EQ(ecuio_export(&o, &again), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(again.flags, ECUIO_EXPORT_REPORT_ACCESS_UNCUT)
+        << "the copy still holds the log's uncut frames";
 }
 
 TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
