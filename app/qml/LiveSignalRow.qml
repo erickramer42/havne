@@ -48,6 +48,13 @@ Rectangle {
             objectName: "plotCheck"
             checked: signalDelegate.subscribed
             onToggled: Bridge.signalModel.toggleSubscribed(signalDelegate.row)
+            Keys.onMenuPressed: signalDelegate.host.panesPart.openPaneMenu(signalDelegate.row, plotBox)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)) {
+                    signalDelegate.host.panesPart.openPaneMenu(signalDelegate.row, plotBox)
+                    event.accepted = true
+                }
+            }
             Accessible.name: signalDelegate.isText
                              ? qsTr("Ask %1").arg(signalDelegate.signalLabel)
                              : qsTr("Plot %1").arg(signalDelegate.signalLabel)
@@ -66,6 +73,16 @@ Rectangle {
             border.width: 1
             border.color: swatch.trace
             opacity: swatch.drawn ? 1.0 : 0.5
+            PaneDragArea {
+                objectName: "swatchDrag"
+                enabled: swatch.drawn
+                anchors.centerIn: parent
+                width: Math.max(parent.width, Theme.compact ? 24 : 16)
+                height: signalDelegate.height
+                panes: signalDelegate.host.panesPart
+                row: signalDelegate.row
+                onTapped: signalDelegate.host.panesPart.openPaneMenu(signalDelegate.row, swatch)
+            }
         }
         Label {
             textFormat: Text.PlainText

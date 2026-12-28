@@ -135,7 +135,7 @@ extending nothing can have no signal that reads a reply. `name`,
 | Key | Default | What it means |
 |---|---|---|
 | `byte` | required | First byte; 0 is the first data byte (J1979's A) |
-| `bits` | required for numbers | Width, 1 to 32 |
+| `bits` | 8 | Width, 1 to 32 (numbers and enums) |
 | `bit` | 0 | First bit within `byte`, 0 to 7, little-endian only |
 | `order` | `"be"` | `"be"` (whole bytes, `bits` a multiple of 8, `bit` 0) or `"le"` (needed for a field narrower than a byte) |
 | `signed` | `false` | Two's complement, sign-extended from `bits` |
@@ -162,11 +162,11 @@ Worked out in core from other signals; no `read` or `field`:
 
 - **`expr`:** `+ - * /` with the usual precedence, parentheses, decimal
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
-  At most 4 inputs and 16 operations (unary minus counts); at least one
-  input; no functions or conditionals. An input is a number, an
-  enumeration, or in formats 2 and 3 a computed signal (chains at most 8
-  deep, no circle). Division by zero or a non-finite result gives no
-  value.
+  At most 4 inputs and 16 constants. Format 1: 16 operations, no calls.
+  Formats 2 and 3: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
+  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062). An
+  input is a number, an enumeration, or in formats 2 and 3 a computed signal
+  (8 deep, no circle). Division by zero or a non-finite result gives no value.
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
   `pid_14_7` (later ones), and `load` 04, `coolant` 05, `map` 0B, `rpm`
   0C, `speed` 0D, `iat` 0F, `maf` 10, `throttle` 11, `fuel_level` 2F,

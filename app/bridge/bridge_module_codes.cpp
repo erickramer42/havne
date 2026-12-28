@@ -207,6 +207,22 @@ BridgeFormats::moduleCodesText(const ecuio_module_codes_t& r,
     return text;
 }
 
+QString BridgeFormats::notReachedText(uint32_t count,
+                                      const std::vector<uint32_t>& ids)
+{
+    QStringList named;
+    for (const uint32_t id : ids) {
+        if (id != 0) {
+            named << hexId(id);
+        }
+    }
+    return QStringLiteral("Enhanced codes: %1 not reached%2")
+        .arg(count)
+        .arg(named.isEmpty() ? QString()
+                             : QStringLiteral(" (%1)").arg(
+                                   named.join(QStringLiteral(", "))));
+}
+
 void SessionBridge::readDiagnostics()
 {
     readModuleCodes();
@@ -228,6 +244,7 @@ void SessionBridge::readCodesOfChannels(std::vector<uint32_t> channels)
     m_codesVisit.queue = std::move(channels);
     m_codesVisit.at = 0;
     m_codesVisit.not_reached = 0;
+    m_codesVisit.not_reached_ids.clear();
     m_codesVisit.step = CodesVisit::Step::standard_start;
     emit readingCodesChanged();
     advanceCodesVisit();
@@ -255,8 +272,8 @@ void SessionBridge::advanceCodesVisit()
             return;
         }
         if (v.step == Step::idle && v.not_reached > 0) {
-            emit logMessage(QStringLiteral("Enhanced codes: %1 not reached")
-                                .arg(v.not_reached));
+            emit logMessage(
+                BridgeFormats::notReachedText(v.not_reached, v.not_reached_ids));
         }
     }
 }
@@ -283,10 +300,14 @@ bool SessionBridge::stepCodesVisit()
     if (v.step == Step::standard_start || v.step == Step::standard_wait) {
         return stepStandardCodes(c, have, d, late);
     }
+    const auto missed = [this, &v, c, have, &d]() {
+        ++v.not_reached;
+        v.not_reached_ids.push_back(have ? d.rx_id : m_codesShown[c].rx_id);
+    };
     if (v.step == Step::codes_start) {
         if (ecuio_session_read_module_codes(m_session, c, 0, &v.read_id) !=
             ECUIO_OK) {
-            ++v.not_reached;
+            missed();
             nextCodesModule();
             return true;
         }
@@ -299,10 +320,10 @@ bool SessionBridge::stepCodesVisit()
          (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
          r.read_id >= v.read_id)) {
         if ((r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
-            ++v.not_reached;
+            missed();
         }
     } else if (late) {
-        ++v.not_reached;
+        missed();
     } else {
         return false;
     }
@@ -488,6 +509,7 @@ void SessionBridge::queueModuleCodes(uint32_t channel)
         v.queue = {channel};
         v.at = 0;
         v.not_reached = 0;
+        v.not_reached_ids.clear();
         v.step = CodesVisit::Step::codes_start;
         emit readingCodesChanged();
         advanceCodesVisit();

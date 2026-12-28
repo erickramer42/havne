@@ -287,6 +287,7 @@ struct BridgeState
         uint32_t generation = 0;
         uint32_t read_id = 0;
         uint32_t not_reached = 0;
+        std::vector<uint32_t> not_reached_ids;
         QElapsedTimer clock;
     } m_codesVisit;
     QString m_vin;            // the first channel's, this session; never leaves the bridge

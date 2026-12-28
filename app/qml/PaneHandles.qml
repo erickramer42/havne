@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 
 pragma ComponentBehavior: Bound
 
@@ -71,5 +72,67 @@ Item {
                 }
             }
         }
+    }
+    Repeater {
+        // trap: a model of the boxes themselves remakes each delegate at every live repaint, ending a drag
+        model: root.panes.labelBoxes.length
+        delegate: Item {
+            id: grip
+            required property int index
+            readonly property var box: root.panes.labelBoxes[index]
+            objectName: "paneLabelGrip_" + index
+            x: root.chart.x + (box ? box.x : 0) - 8
+            y: root.chart.y + (box ? box.y : 0) - height / 2
+            width: box ? Math.max(0, root.chart.width - box.x + 8) : 0
+            height: ChartLayout.lineH
+            HoverHandler { cursorShape: labelDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+            DragHandler {
+                id: labelDrag
+                objectName: "labelDrag"
+                target: null
+                margin: root.panes.host.phoneShape ? Math.max(0, (Theme.touchTarget - grip.height) / 2) : 0
+                property int heldRow: -1
+                // trap: taking a point over from the pinch makes the stacked grips trade a phone's second finger with it
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+                onActiveChanged: {
+                    if (active) {
+                        heldRow = grip.box ? grip.box.row : -1
+                        if (heldRow >= 0)
+                            root.panes.dragOver(heldRow, centroid.scenePosition)
+                    } else if (heldRow >= 0) {
+                        root.panes.dragEnd(heldRow)
+                        heldRow = -1
+                    }
+                }
+                onCentroidChanged: if (active && heldRow >= 0) root.panes.dragOver(heldRow, centroid.scenePosition)
+            }
+        }
+    }
+    Rectangle {
+        objectName: "paneDropMark"
+        readonly property var box: root.panes.dragRow >= 0 && root.panes.dropPane >= 0
+                                   ? root.panes.host.paneBoxes[root.panes.dropPane] : undefined
+        visible: box !== undefined
+        x: root.chart.x + (box ? box.left : 0)
+        y: root.chart.y + (box ? box.top : 0)
+        width: box ? box.plotW : 0
+        height: box ? box.h : 0
+        color: Qt.alpha(Theme.primary, 0.12)
+        border.color: Theme.primary
+        border.width: 2
+        radius: 2
+    }
+    Label {
+        objectName: "paneDragGhost"
+        textFormat: Text.PlainText
+        readonly property var held: root.panes.dragRow < 0 ? undefined
+            : root.panes.host.recording.signalList.find(s => s.index === root.panes.dragRow)
+        visible: held !== undefined && root.panes.dropPane >= 0
+        text: held !== undefined ? held.name : ""
+        x: root.chart.x + root.panes.dragAt.x + 12
+        y: root.chart.y + root.panes.dragAt.y - height - 4
+        padding: 4
+        color: Theme.text
+        background: Rectangle { color: Theme.elevated; border.color: Theme.outline; radius: 2 }
     }
 }

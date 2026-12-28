@@ -127,7 +127,7 @@ RecordingsKit {
             const row = chart.drawn.traces[0].row
             const name = nameOfRow(page, row)
             page.panesPart.openPaneMenu(row, chart)
-            compare(page.paneMenuItems.length, 5, "by unit, three panes, a new one")
+            compare(page.paneMenuItems.length, 7, "by unit, three panes, a new one, more and fewer")
             compare(page.paneMenuItems[0].key, "")
             compare(page.paneMenuItems[0].text, "By unit")
             verify(page.paneMenuItems[0].checked, "by unit is in force")

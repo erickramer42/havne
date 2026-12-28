@@ -81,7 +81,8 @@ def elm(cli):
 def named(cli, dll):
     plain = "j2534://%s?%s&hold=0" % (dll, QUIET)
     profiled = plain + "&profile=uds-generic&did=7E8:F190"
-    env = dict(os.environ, ECUIO_FAKE_SINGLE_OPEN="1")
+    env = dict(os.environ, ECUIO_FAKE_SINGLE_OPEN="1",
+               ECUIO_FAKE_SINGLE_OPEN_TAIL="pace%d" % os.getpid())
     for uri in (plain, profiled):
         for args in (["dids", uri, "F190", "--ecu", "78C"],
                      ["enhanced-codes", uri, "--ecu", "78C"]):

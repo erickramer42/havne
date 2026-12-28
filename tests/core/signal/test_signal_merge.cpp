@@ -229,3 +229,42 @@ TEST(MergeTest, ASignalKeepsItsDescriptionInTheMergedSet)
             << key;
     }
 }
+
+TEST(MergeTest, AnAgedExpressionReadsOneSignalByTwoKeys)
+{
+    File a = load(doc("Alpha", num("x", "D100") + "," + num("y", "D200") + "," +
+                                   calc("r", "x + y",
+                                        R"(,"max_age":{"x":5,"y":6})")));
+    File b = load(doc("Beta", num("x", "D200")));
+    ASSERT_TRUE(a && b) << ecuio_last_error_detail();
+    const Merged m = merge({a.get(), b.get()});
+    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
+    const ecuio_signal_file_t* f = m.file.get();
+    const ecuio_signal_def_t* r = ecuio_signal_file_find(f, "r");
+    ASSERT_NE(r, nullptr);
+    const ecuio_computed_t& p = ecuio_signal_file_set(f)->computed[r->table_first];
+    ASSERT_EQ(p.input_count, 1u) << "x and y are one signal in the set";
+    EXPECT_EQ(p.max_age_us[0], 5000000u) << "the shorter bound holds";
+}
+
+TEST(MergeTest, AReplacementNoteCountsReadersOfAnEarlierKey)
+{
+    const auto unit = [](const char* u) {
+        return std::string(R"(,"unit":")") + u + R"(")";
+    };
+    File a = load(doc("Alpha", num("a", "D100", unit("kPa")) + "," +
+                                   calc("r", "a * 2")));
+    File b = load(doc("Beta", num("b", "D100", unit("bar"))));
+    File c = load(doc("Gamma", num("c", "D100", unit("psi"))));
+    ASSERT_TRUE(a && b && c) << ecuio_last_error_detail();
+    const Merged m = merge({a.get(), b.get(), c.get()});
+    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
+    const std::vector<ecuio_signal_note_t> notes = notes_of(m.file.get());
+    ASSERT_EQ(notes.size(), 2u);
+    EXPECT_TRUE(has(notes[0].text, "1 computed signal reads 'a'; unit 'bar', "
+                                   "was 'kPa'"))
+        << notes[0].text;
+    EXPECT_TRUE(has(notes[1].text, "1 computed signal reads 'a'; unit 'psi', "
+                                   "was 'bar'"))
+        << notes[1].text;
+}
