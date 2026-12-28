@@ -104,7 +104,14 @@ field (every set would fill it); converting at decode time (recordings follow th
 **Decision:**
 - One set: `obd2` holds a def for every linear field, and for each single-byte bit field and enumeration a public
   table names (PIDs 03, 12, 13, 1C, 1D, 1E, 51: ENUM defs over the set's enum table, one yes-or-no def a sensor
-  for 13 and 1D); the probe drops what a car lacks. Complex PIDs wait for the ABI. Defs are hand-written and
+  for 13 and 1D; also 5F, the four status bits and the recommended gear of 65, four bits each of 7D and 7E, A9's
+  switch and C8's three lamps, the gear, 5F's Euro VI and C8 from OBDb's SAEJ1979 set alone); the probe
+  drops what a car lacks. A field of 65 or A9 has a value only while the reply's own support bit is set, and
+  is listed absent otherwise, as is a reading J1979 marks unused (an FF trim of 14-1B, a sensor of 66-68 the
+  support byte leaves out); bank 3 or 4 of the trims 06-09 is listed unsupported when PID 1D, answered alone,
+  names no sensor of that bank. Only J1979's own field is judged (65: one bit at bits 0-3, four at bit 4; A9:
+  bit 0; a whole sensor of 66-68; the trim byte of 14-1B): a plugin's or signal file's other def of those bytes
+  decodes. Complex PIDs wait for the ABI. Defs are hand-written and
   checked against the CSV (`Obd2TableTest.EveryObd2DefMatchesItsRow`), never generated from it.
 - IDs: `ECUIO_OBD2_PID_SIG_ID(pid, field) = 11000 + pid * 8 + field`; the original ten keep 7001-7010. Names are
   unique within a set and at most 31 bytes, written for the set; a test checks every built-in set.
@@ -126,7 +133,10 @@ field (every set would fill it); converting at decode time (recordings follow th
   for nothing. ELM327's count digit comes from `reply_len` (`elm327_pack_count`).
 - The wire stays as sent: core splits a reply into records by J1979 lengths (`ECUIO_OBD2_PID_BYTES`, `Obd2TableTest`),
   each decoded as if alone, learning a PID's length from the ECU's own replies (the test car answers 55 and 56 with one
-  byte; unlearned, as in a recording begun late, a 55-58 record may be one byte where nothing else splits). A reply
+  byte). A trim record of 06-09 or 55-58 is one byte or two: the length the car answered alone is tried first, the
+  table's two bytes kept as a learned length too, then the other. Never seen alone, as in a recording begun late,
+  one byte is tried first, as most cars answer: `41 06 82 0C 0D 32` reads as 06 and 0C (844 rpm), and as 06 with
+  bank 3 and 0D only for a car seen answering both bytes. A reply
   that won't split, each PID once, to its end, decodes its first record alone and is counted, replay alike
   (`ecuio_session_get_unsplit_replies`). An FF trim (PIDs 14-1B) and a PID 66-68 field its support bit clears have no value.
 - Live hides what the car lacks, judged in core. `ecuio_session_get_unsupported_signals` lists defs whose PID the

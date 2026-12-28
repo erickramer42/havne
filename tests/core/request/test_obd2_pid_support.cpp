@@ -331,3 +331,55 @@ TEST(RefusedSignalsTest, ARefusalNamesTheSignalsOfItsReplyAndCountsThosePastTheL
     ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
     EXPECT_EQ(count, 0u) << "a list ending in a bitmap drop names every refusal";
 }
+
+TEST(PidSupportTest, OnlyAPidsOwnFieldFollowsItsSupportBit)
+{
+    const auto def = [](uint32_t pid, uint8_t bit_offset, uint8_t bit_length,
+                        uint16_t start = 3) {
+        ecuio_signal_def_t d{};
+        d.mux_length = 2;
+        d.mux_key = 0x4100u | pid;
+        d.start_byte = start;
+        d.bit_offset = bit_offset;
+        d.bit_length = bit_length;
+        return d;
+    };
+    const uint8_t none[] = {0x41, 0x65, 0x00, 0xFF};
+    const auto gated = [&](const ecuio_signal_def_t& d) {
+        return ecuio_service01_bit_unsupported(d, none, sizeof none);
+    };
+    for (const uint8_t bit : {0, 1, 2, 3}) {
+        SCOPED_TRACE(int{bit});
+        EXPECT_TRUE(gated(def(0x65, bit, 1)));
+        EXPECT_FALSE(gated(def(0x65, bit, 2)));
+        EXPECT_FALSE(gated(def(0x65, bit, 4)));
+        uint8_t set[] = {0x41, 0x65, 0x00, 0xFF};
+        set[2] = static_cast<uint8_t>(1u << bit);
+        EXPECT_FALSE(
+            ecuio_service01_bit_unsupported(def(0x65, bit, 1), set, sizeof set));
+        EXPECT_TRUE(
+            ecuio_service01_bit_unsupported(def(0x65, 4, 4), set, sizeof set));
+    }
+    EXPECT_TRUE(gated(def(0x65, 4, 4)));
+    const uint8_t gear[] = {0x41, 0x65, 0x10, 0x5F};
+    EXPECT_FALSE(
+        ecuio_service01_bit_unsupported(def(0x65, 4, 4), gear, sizeof gear));
+    EXPECT_FALSE(gated(def(0x65, 0, 8))) << "the whole byte";
+    EXPECT_FALSE(gated(def(0x65, 4, 1)));
+    EXPECT_FALSE(gated(def(0x65, 4, 3)));
+    for (const uint8_t bit : {5, 6, 7}) {
+        EXPECT_FALSE(gated(def(0x65, bit, 1))) << int{bit};
+    }
+    EXPECT_FALSE(gated(def(0x65, 0, 1, 2))) << "Data A";
+
+    EXPECT_TRUE(gated(def(0xA9, 0, 1)));
+    const uint8_t sw[] = {0x41, 0xA9, 0x01, 0x01, 0x00, 0x00};
+    EXPECT_FALSE(
+        ecuio_service01_bit_unsupported(def(0xA9, 0, 1), sw, sizeof sw));
+    EXPECT_FALSE(gated(def(0xA9, 0, 8))) << "the whole byte";
+    EXPECT_FALSE(gated(def(0xA9, 0, 2)));
+    EXPECT_FALSE(gated(def(0xA9, 1, 1)));
+    EXPECT_FALSE(gated(def(0xA9, 4, 4))) << "65's shape, not A9's";
+    EXPECT_FALSE(gated(def(0x64, 0, 1)));
+    EXPECT_FALSE(ecuio_service01_bit_unsupported(def(0x65, 0, 1), none, 2));
+}

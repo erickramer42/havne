@@ -90,7 +90,7 @@ TEST(Elm327TurnsTest, TheWalkEndsWithSixChannelsOneSilent)
     EXPECT_EQ(sup.rx_id, 0x7E8u);
     EXPECT_EQ(sup.flags & ECUIO_SUPPORT_COMPLETE, ECUIO_SUPPORT_COMPLETE)
         << "the walk stopped short";
-    EXPECT_EQ(sup.ranges, 0x3Fu) << "the bitmaps at 0x00 to 0xA0";
+    EXPECT_EQ(sup.ranges, 0x7Fu) << "the bitmaps at 0x00 to 0xC0";
     EXPECT_TRUE(packed);
     ecuio_session_destroy(s.s);
     s.s = nullptr;
