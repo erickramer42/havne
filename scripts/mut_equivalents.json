@@ -76,7 +76,6 @@
   {
     "file": "core/src/core_recovery.cpp",
     "line": "k.struct_size = caller < sizeof k ? caller : sizeof k;",
-    "anchor": "ecuio_session_get_recovery_candidate",
     "mutant": "k.struct_size = caller <= sizeof k ? caller : sizeof k;",
     "reason": "the two differ only at caller == sizeof k, where both arms are sizeof k"
   },
