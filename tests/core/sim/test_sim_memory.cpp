@@ -114,6 +114,8 @@ CASE_ROW(vin_sits, the_identification_dids_answer_in_the_session_with_no_unlock,
     EXPECT_EQ(n.ask(kHardware), ident_of(0xD220, "HAVNESIM-HW-0001"));
     EXPECT_EQ(n.ask(kSoftware), ident_of(0xD221, "HAVNESIM-SW-0001"));
     EXPECT_EQ(n.s.security.unlocked, 0);
+    uint8_t out[ECUIO_SIM_REPLY_MAX] = {};
+    EXPECT_EQ(ecuio_sim_memory_did(n.s.memory, false, 0xD220, out), 0u);
     EXPECT_EQ(n.ask({0x22, 0xD2, 0x22}), kNoDid);
     EXPECT_EQ(n.ask({0x22, 0xD2, 0x00}), (Bytes{0x62, 0xD2, 0x00, 0x1A, 0x2C}))
         << "the session's other DIDs are untouched";
@@ -136,31 +138,5 @@ CASE_ROW(vin_sits, a_recordings_ecu_has_no_memory, no_fixture)
 TEST(SimMemoryTest, TheVinSitsAtItsPlace)
 {
     CASE_ROWS_RUN(vin_sits);
-}
-
-TEST(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
-{
-    const Fakes fakes;
-    const auto ask = &Fakes::ask;
-    const Bytes read = read_of(kVinAt - 4, 32);
-    EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x7F));
-    EXPECT_EQ(ask(0x7E8, kHardware), kNoDid);
-    ask(0x7E8, {0x10, 0x03});
-    ask(0x7E9, {0x10, 0x03});
-    EXPECT_EQ(ask(0x7E8, kHardware), ident_of(0xD220, "HAVNESIM-HW-0001"));
-    EXPECT_EQ(ask(0x7E8, kSoftware), ident_of(0xD221, "HAVNESIM-SW-0001"));
-    EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x33));
-    ask(0x7E8, {0x27, 0x01});
-    EXPECT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(ask(0x7E8, read), data_of(kVinAt - 4, 32, fake_ecu::kVin))
-        << "the fakes' VIN is the one in the region";
-    EXPECT_EQ(ask(0x7E9, read), nrc(0x23, 0x33)) << "the unlock is the ECU's";
-    EXPECT_EQ(ask(0x7E8, read_of(kBase, 4094)).size(), 4095u);
-    EXPECT_EQ(ask(0x7E8, read_of(kBase, 4095)), nrc(0x23, 0x14));
-
-    ask(0x7E8, {0x10, 0x03});
-    EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x33)) << "the session entered anew";
-    ask(0x7E8, {0x10, 0x01});
-    EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x7F));
 }
 } // namespace

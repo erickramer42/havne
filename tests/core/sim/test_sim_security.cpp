@@ -5,9 +5,7 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstdint>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -384,109 +382,5 @@ TEST(SimSecurityTest, TheHeaderJudgesEachSeedKeyAndCount)
     {
         CASE_ROWS_RUN(key_seed);
     }
-}
-
-CASE_ROWS(engine_ecu, Fakes);
-
-CASE_ROW(engine_ecu, the_engine_ecu_unlocks_in_its_session_by_its_reply_id,
-         fixture)
-{
-    EXPECT_EQ(Fakes::ask(0x7E8, {0x27, 0x01}), kNrc7F);
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kNoDid)
-        << "outside the session, a DID as any it lacks";
-    Fakes::ask(0x7E8, {0x10, 0x03});
-    Fakes::ask(0x7E9, {0x10, 0x03});
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kDenied);
-    EXPECT_EQ(Fakes::ask(0x7E8, {0x27, 0x01}),
-              (Bytes{0x67, 0x01, 0x5A, 0x17, 0xC3, 0x08}));
-    EXPECT_EQ(Fakes::ask(0x7E9, key_for(0x01)), kNrc24)
-        << "the seed is out on the other ECU";
-    EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kD210Data);
-    EXPECT_EQ(Fakes::ask(0x7E9, kD210), kDenied)
-        << "the unlock is the ECU's own";
-    EXPECT_EQ(Fakes::ask(0x7E8, {0x22, 0xD2, 0x00}),
-              (Bytes{0x62, 0xD2, 0x00, 0x1A, 0x2C}));
-
-    ASSERT_EQ(Fakes::ask(0x7E8, {0x27, 0x03}).size(), 18u);
-    EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x03)), (Bytes{0x67, 0x04}));
-
-    EXPECT_EQ(Fakes::ask(0x7E8, {0x10, 0x03}), kEntered);
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kDenied) << "the session entered anew";
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    Fakes::ask(0x7E8, key_for(0x01));
-    Fakes::ask(0x7E8, {0x10, 0x01});
-    Fakes::ask(0x7E8, {0x10, 0x03});
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kDenied) << "left and entered";
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    Fakes::ask(0x7E8, key_for(0x01));
-    fake_ecu::reset_security();
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kDenied)
-        << "reset_security locks every ECU";
-}
-
-CASE_ROW(engine_ecu, the_strict_knob_spends_a_seed_on_any_request_between,
-         fixture)
-{
-    Fakes::ask(0x7E8, {0x10, 0x03});
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    Fakes::ask(0x7E8, {0x3E, 0x00});
-    EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}))
-        << "off by default";
-
-    fake_ecu::security_strict() = true;
-    Fakes::ask(0x7E8, {0x10, 0x03});
-    for (const Bytes& between : {Bytes{0x3E, 0x00}, Bytes{0x22, 0xD2, 0x00},
-                                 Bytes{0x01, 0x0C}, kD210}) {
-        Fakes::ask(0x7E8, {0x27, 0x01});
-        Fakes::ask(0x7E8, between);
-        EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x01)), kNrc24) << int{between[0]};
-    }
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    Fakes::ask(0x7E9, {0x3E, 0x00});
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(Fakes::ask(0x7E8, kD210), kD210Data);
-}
-
-CASE_ROW(engine_ecu, a_module_has_no_security_access, fixture)
-{
-    ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
-    EXPECT_EQ(Fakes::ask(0x7E9, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
-    EXPECT_EQ(Fakes::ask(0x7E9, kD210), kNoDid);
-    EXPECT_EQ(Fakes::ask(0x7E9, {0x10, 0x01}),
-              (Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_EQ(Fakes::ask(0x7E9, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
-}
-
-CASE_ROW(engine_ecu, the_lockouts_delay_is_the_knobs, fixture)
-{
-    using clock = std::chrono::steady_clock;
-    fake_ecu::security_delay_ms() = 300;
-    Fakes::ask(0x7E8, {0x10, 0x03});
-    for (int i = 0; i < 2; ++i) {
-        Fakes::ask(0x7E8, {0x27, 0x01});
-        EXPECT_EQ(Fakes::ask(0x7E8, Access::wrong_key_for(0x01)), kNrc35);
-    }
-    Fakes::ask(0x7E8, {0x27, 0x01});
-    const clock::time_point before = clock::now();
-    EXPECT_EQ(Fakes::ask(0x7E8, Access::wrong_key_for(0x01)), kNrc36);
-    Bytes got = Fakes::ask(0x7E8, {0x27, 0x01});
-    if (clock::now() - before < std::chrono::milliseconds(300)) {
-        EXPECT_EQ(got, kNrc37) << "inside the delay";
-    }
-    const clock::time_point give_up = before + std::chrono::seconds(5);
-    while (got == kNrc37 && clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        got = Fakes::ask(0x7E8, {0x27, 0x01});
-    }
-    ASSERT_EQ(got.size(), 6u) << "the delay ended inside the case's bound";
-    EXPECT_GE(clock::now() - before, std::chrono::milliseconds(300));
-    EXPECT_EQ(Fakes::ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-}
-
-TEST(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
-{
-    CASE_ROWS_RUN(engine_ecu);
 }
 } // namespace

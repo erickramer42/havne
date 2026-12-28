@@ -4,7 +4,6 @@
 
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
-#include "../../fakes/fake_ecus.h"
 #include "sim/sim_ecu.h"
 #include "sim/sim_memory.h"
 #include "sim_gateway_support.h"
@@ -146,33 +145,6 @@ struct Node {
     }
 };
 
-struct Fakes {
-    Fakes() { clean(); }
-    ~Fakes() { clean(); }
-    Fakes(const Fakes&) = delete;
-    Fakes& operator=(const Fakes&) = delete;
-
-    static void clean()
-    {
-        fake_ecu::set_module_dids(nullptr);
-        fake_ecu::reset_sessions();
-        fake_ecu::reset_security();
-        fake_ecu::set_memory_faults(nullptr);
-        fake_ecu::security_delay_ms() = 0;
-        fake_ecu::security_strict() = false;
-    }
-
-    static Bytes ask(uint32_t rx, const Bytes& req)
-    {
-        std::vector<uint8_t> out(fake_ecu::kReplyMax);
-        size_t n = 0;
-        if (!fake_ecu::answer_for(rx, req.data(), req.size(), -1, out.data(),
-                                  &n)) {
-            return Bytes{};
-        }
-        return Bytes(out.begin(), out.begin() + static_cast<long>(n));
-    }
-};
 } // namespace sim_memory_test
 
 #endif
