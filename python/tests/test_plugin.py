@@ -86,6 +86,39 @@ def test_a_link_in_the_folder_is_not_followed_out_of_it(tmp_path, monkeypatch):
         havne.Plugin(folder)
     assert "no regular file" in str(e.value)
 
+class ReparsePoint:
+    """A file's lstat result with Windows' reparse attribute and a tag"""
+
+    def __init__(self, st, tag):
+        self.st_mode = st.st_mode
+        self.st_file_attributes = 0x400
+        self.st_reparse_tag = tag
+
+def a_reparse_point_at(monkeypatch, at, tag):
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        st = real(path, *args, **kwargs)
+        if os.path.abspath(path) == os.path.abspath(at):
+            return ReparsePoint(st, tag)
+        return st
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+def test_a_cloud_placeholder_is_read_and_a_junction_is_not(tmp_path, monkeypatch):
+    folder = copy_of_the_example(str(tmp_path / "cloud"), "cloud", "Oil Temp")
+    data = os.path.join(folder, "data", "base.json")
+    a_reparse_point_at(monkeypatch, data, 0x9000001A)
+    assert oil_name(havne.Plugin(folder)) == "Oil Temp"
+    a_reparse_point_at(monkeypatch, os.path.join(folder, "data"), 0x9000001A)
+    assert oil_name(havne.Plugin(folder)) == "Oil Temp"
+
+    a_reparse_point_at(monkeypatch, data, 0xA0000003)
+    with pytest.raises(havne.Error) as e:
+        havne.Plugin(folder)
+    assert e.value.name == "INVALID_ARGUMENT"
+    assert "data/base.json" in e.value.detail, e.value.detail
+
 def test_a_data_file_that_is_no_regular_file_is_not_read(tmp_path):
     folder = copy_of_the_example(str(tmp_path / "dir"), "dir", "Oil Temp")
     data = os.path.join(folder, "data", "base.json")

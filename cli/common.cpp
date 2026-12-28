@@ -6,6 +6,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "jsonl.h"
+#include "link_tag.h"
 #include "log/log_lines.h"
 #include "partial_file.h"
 
@@ -445,11 +446,23 @@ bool is_plain_file_under(const std::string& root, const std::string& rel)
         if (last) {
             slash = rel.size();
         }
-        at += "/" + rel.substr(start, slash - start);
+        const std::string part = rel.substr(start, slash - start);
+        at += "/" + part;
 #ifdef _WIN32
-        const DWORD a = GetFileAttributesW(cli::utf8_to_wide(at.c_str()).c_str());
-        if (a == INVALID_FILE_ATTRIBUTES ||
-            (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+        // trap: FindFirstFileW reads * and ? as wildcards; refuse them first
+        if (part.find_first_of("*?") != std::string::npos) {
+            return false;
+        }
+        WIN32_FIND_DATAW found{};
+        const HANDLE h =
+            FindFirstFileW(cli::utf8_to_wide(at.c_str()).c_str(), &found);
+        if (h == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        FindClose(h);
+        const DWORD a = found.dwFileAttributes;
+        if (((a & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+             cli::reparse_tag_is_link(found.dwReserved0)) ||
             ((a & FILE_ATTRIBUTE_DIRECTORY) != 0) == last ||
             (last && (a & FILE_ATTRIBUTE_DEVICE) != 0)) {
             return false;

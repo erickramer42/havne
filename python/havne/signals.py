@@ -444,10 +444,15 @@ class SignalFile:
         return f"SignalFile({self.name!r}, profile {self.profile!r})"
 
 
+_REPARSE_POINT = 0x400
+_NAME_SURROGATE = 0x20000000
+
+
 def _plain_file_under(root, rel):
     """Whether rel (forward slashes) under root is a regular file and no part
     of it, folder or file, is a link (a symlink, a junction): a package's file
-    that names another place on disk isn't read."""
+    that names another place on disk isn't read. A cloud placeholder is no
+    link."""
     at = root
     parts = rel.split("/")
     for i, part in enumerate(parts):
@@ -458,7 +463,8 @@ def _plain_file_under(root, rel):
             return False
         if stat.S_ISLNK(st.st_mode):
             return False
-        if getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
+        if (getattr(st, "st_file_attributes", 0) & _REPARSE_POINT
+                and getattr(st, "st_reparse_tag", 0) & _NAME_SURROGATE):
             return False
         if not (stat.S_ISREG(st.st_mode) if i == len(parts) - 1 else stat.S_ISDIR(st.st_mode)):
             return False
