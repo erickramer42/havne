@@ -128,6 +128,7 @@ struct WriteArgs : OperationArgs {
     const char* journal = nullptr;
     bool own = false;
     bool keep_codes = false;
+    bool same_car = false;
     const char* own_file = nullptr;
     std::string own_sha;
     std::string copy_name;
@@ -192,6 +193,8 @@ int cmd_view(int argc, char** argv);
 struct InfoArgs {
     const char* folder = nullptr;
     ecuio_check_options_t options{};
+    const char* conditions = nullptr;
+    const char* profile = nullptr;
 };
 
 int run_info(const InfoArgs& args);

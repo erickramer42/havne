@@ -107,6 +107,7 @@ int c_abi_operation(void)
          ECUIO_RECOVERY_RESTORE_RAW == 8u &&
          ECUIO_RECOVERY_OWN_RESTORE == 0x10u &&
          ECUIO_RECOVERY_FILE_AT_HAND == 0x20u &&
+         ECUIO_RECOVERY_SAME_CAR == 0x40u &&
          sizeof(ecuio_recovery_candidate_t) == 472u &&
          offsetof(ecuio_recovery_candidate_t, pins) == 4u &&
          offsetof(ecuio_recovery_candidate_t, utc) == 8u &&
@@ -115,7 +116,8 @@ int c_abi_operation(void)
          offsetof(ecuio_recovery_candidate_t, recovery) == 48u &&
          offsetof(ecuio_recovery_candidate_t, fingerprint) == 344u &&
          offsetof(ecuio_recovery_candidate_t, journal) == 376u &&
-         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u;
+         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u &&
+         ECUIO_OPERATION_SAME_CAR == 0x200u;
     ok = ok && sizeof(ecuio_journal_entry_t) == 528u &&
          offsetof(ecuio_journal_entry_t, state) == 4u &&
          offsetof(ecuio_journal_entry_t, flags) == 8u &&

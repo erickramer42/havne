@@ -568,6 +568,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     m.u = &u;
     m.chosen = expected(u);
     m.at = m.chosen.empty() ? flash_stage::check : flash_stage::erase;
+    const bool named_none = u.how == start::listed && u.list.empty();
+    if (named_none) {
+        m.stop(flash_end::outside_plan);
+    }
+    check(r.journal_named_none == named_none);
     check(r.chosen == m.chosen.size());
     for (uint32_t i = 0; i < r.chosen; ++i) {
         const flash_sector& x = r.sectors[i];

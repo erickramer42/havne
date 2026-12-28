@@ -1658,7 +1658,6 @@
    "name": "Journal to recover",
    "type": "ThemedCheckBox",
    "file": "RecoveryPick.qml",
-   "objectName": "recoverCandidate_*",
    "id": "row"
   },
   {

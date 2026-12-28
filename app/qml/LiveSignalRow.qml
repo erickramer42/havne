@@ -22,7 +22,8 @@ Rectangle {
     required property bool unasked          // the focus leaves it unasked
     required property string unaskedWhy
     required property string tag
-    required property double ageMs          // AgeMsRole; -1 = never arrived
+    required property string description
+    required property double ageMs
     required property var model
     readonly property int alertLevel: Bridge.connected && hasValue
                                       ? (host.alertLevels[String(model.id)] ?? 0) : 0
@@ -34,6 +35,7 @@ Rectangle {
                      + ": " + valueLabel.text
                      + (alertLevel === 2 ? qsTr(", danger alert")
                         : alertLevel === 1 ? qsTr(", warning alert") : "")
+    Accessible.description: signalDelegate.description
 
     RowLayout {
         id: rowLayout
@@ -76,6 +78,21 @@ Rectangle {
             Layout.minimumWidth: Math.min(implicitWidth,
                                           Math.round(signalDelegate.width / 3))
             elide: Text.ElideRight
+            HoverHandler { id: nameHover }
+            ToolTip {
+                id: aboutTip
+                objectName: "aboutTip"
+                visible: nameHover.hovered && signalDelegate.description !== ""
+                delay: 400
+                text: signalDelegate.description
+                contentItem: Text {
+                    text: aboutTip.text
+                    textFormat: Text.PlainText
+                    font: aboutTip.font
+                    color: aboutTip.palette.toolTipText
+                    wrapMode: Text.Wrap
+                }
+            }
         }
         Label {
             textFormat: Text.PlainText
