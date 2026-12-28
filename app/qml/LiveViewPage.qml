@@ -343,7 +343,11 @@ Page {
                    .arg(names.join(qsTr(", "))) + " " + words
     }
 
-    readonly property int rowHeight: Theme.rowHeight
+    readonly property bool sideways: Theme.phoneLandscape
+    readonly property bool filterShown: Bridge.connected && Bridge.liveSignalModel.shownCount > 0
+    readonly property real listPaneWidth: Math.round(Math.min(320, width * 0.38))
+    readonly property real railWidth: 2 * Theme.touchTarget + 16
+    readonly property int rowHeight: sideways ? Theme.touchTarget : Theme.rowHeight
     readonly property int chartMinHeight: 120
 
     readonly property int staleMs: Theme.staleMs
@@ -411,26 +415,82 @@ Page {
         return qsTr("Waiting for data…")
     }
 
-    ColumnLayout {
-        id: column
+    PageHeader {
+        id: filterHeader
+        parent: root.sideways ? sideFilterSlot : filterSlot
+        width: parent ? parent.width : 0
+        title: root.sideways ? "" : qsTr("Live signals")
+        titleShrinks: Theme.compact
+
+        SignalFilterBar {
+            objectName: "liveFilter"
+            Layout.fillWidth: true
+            visible: root.filterShown
+            filter: Bridge.liveSignalModel.filter
+            codes: Bridge.liveSignalModel.groups
+            modules: Bridge.liveSignalModel.modules
+            askedShown: true
+        }
+    }
+
+    RowLayout {
+        id: wideRow
+        objectName: "liveSideways"
+        visible: root.sideways
         anchors.fill: parent
         anchors.margins: Theme.pageMargin
         spacing: 12
 
-        PageHeader {
+        ColumnLayout {
+            objectName: "liveListPane"
             visible: !root.chartMaximized
-            title: qsTr("Live signals")
-            titleShrinks: Theme.compact
-
-            SignalFilterBar {
-                objectName: "liveFilter"
+            Layout.preferredWidth: root.listPaneWidth
+            Layout.maximumWidth: root.listPaneWidth
+            Layout.fillHeight: true
+            spacing: Theme.spacing
+            Item {
+                id: sideFilterSlot
                 Layout.fillWidth: true
-                visible: Bridge.connected && Bridge.liveSignalModel.shownCount > 0
-                filter: Bridge.liveSignalModel.filter
-                codes: Bridge.liveSignalModel.groups
-                modules: Bridge.liveSignalModel.modules
-                askedShown: true
+                Layout.preferredHeight: filterHeader.implicitHeight
+                visible: root.filterShown
             }
+            Item {
+                id: sideListSlot
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: signalList.oneRow
+            }
+            Item {
+                id: sideNotesSlot
+                Layout.fillWidth: true
+                Layout.preferredHeight: listNotes.implicitHeight
+                visible: listNotes.anyShown
+            }
+        }
+        Item {
+            id: chartSlot
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
+        Item {
+            id: sideRailSlot
+            Layout.preferredWidth: root.railWidth
+            Layout.fillHeight: true
+        }
+    }
+
+    ColumnLayout {
+        id: column
+        parent: root.sideways ? chartSlot : root.contentItem
+        anchors.fill: parent
+        anchors.margins: root.sideways ? 0 : Theme.pageMargin
+        spacing: 12
+
+        Item {
+            id: filterSlot
+            visible: !root.chartMaximized && !root.sideways
+            Layout.fillWidth: true
+            Layout.preferredHeight: filterHeader.implicitHeight
         }
 
         Rectangle {
@@ -452,7 +512,10 @@ Page {
         }
 
         RowLayout {
-            visible: !root.chartMaximized || root.paused
+            objectName: "liveStatusRow"
+            visible: root.sideways
+                     ? root.paused || !Bridge.connected || Bridge.liveSignalModel.shownCount === 0
+                     : !root.chartMaximized || root.paused
             Layout.fillWidth: true
             spacing: Theme.spacing
 
@@ -489,132 +552,37 @@ Page {
             text: qsTr("Start log records the session for the viewer")
         }
 
-        ListView {
-            id: signalList
-            objectName: "signalList"
-            visible: !root.chartMaximized
-            readonly property bool overflows: contentHeight > height
-            readonly property real oneRow: Math.min(count, 1) * root.rowHeight
+        Item {
+            id: listSlot
+            visible: !root.chartMaximized && !root.sideways
+            readonly property real oneRow: signalList.oneRow
             readonly property real roomAbove: column.height - y - column.spacing
                                               - (hiddenNote.visible ? hiddenNote.height + column.spacing : 0)
                                               - (noRoomNote.visible ? noRoomNote.height + column.spacing : 0)
-                                              - windowRow.height - column.spacing
+                                              - windowSlot.height - column.spacing
                                               - root.chartMinHeight
             readonly property real dragged: liveSettings.listShare < 0 ? -1
                 : Math.max(oneRow, Math.min(liveSettings.listShare * column.height, roomAbove,
-                                            count * root.rowHeight))
+                                            signalList.count * root.rowHeight))
 
             Layout.fillWidth: true
-            Layout.preferredHeight: dragged >= 0 ? dragged : count * root.rowHeight
+            Layout.preferredHeight: dragged >= 0 ? dragged : signalList.count * root.rowHeight
             Layout.maximumHeight: dragged >= 0 ? dragged
                 : Math.max(oneRow, Math.min(Math.max(3 * root.rowHeight, column.height * 0.55),
                                             roomAbove))
             Layout.minimumHeight: oneRow
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            currentIndex: -1
-            highlightFollowsCurrentItem: false
-            model: Bridge.liveSignalModel
-
-            ScrollBar.vertical: ScrollBar {
-                id: listBar
-                policy: signalList.overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-            }
-
-            delegate: LiveSignalRow {
-                host: root
-                width: signalList.width - (signalList.overflows ? listBar.width : 0)
-            }
         }
-
-        HiddenSignals {
-            id: hiddenNote
-            visible: Bridge.signalModel.hiddenCount > 0 && !root.chartMaximized
+        Item {
+            id: notesSlot
+            visible: !root.chartMaximized && !root.sideways && listNotes.anyShown
             Layout.fillWidth: true
-            rowHeight: root.rowHeight
+            Layout.preferredHeight: listNotes.implicitHeight
         }
-        Label {
-            textFormat: Text.PlainText
-            id: unaskedNote
-            objectName: "unaskedNote"
-            visible: Bridge.connected && Bridge.signalModel.unaskedCount > 0
-                     && !root.chartMaximized
+        Item {
+            id: windowSlot
+            visible: !root.sideways
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: Theme.textDim
-            text: Bridge.logActive
-                  ? (Bridge.signalModel.unaskedCount === 1
-                     ? qsTr("1 signal not asked while the log runs")
-                     : qsTr("%1 signals not asked while the log runs")
-                           .arg(Bridge.signalModel.unaskedCount))
-                  : Bridge.signalModel.unaskedCount === 1
-                  ? qsTr("1 signal not asked: tick its row to ask it")
-                  : qsTr("%1 signals not asked: tick a row to ask it")
-                        .arg(Bridge.signalModel.unaskedCount)
-        }
-        Label {
-            textFormat: Text.PlainText
-            id: noRoomNote
-            objectName: "noRoomNote"
-            visible: text !== "" && !root.chartMaximized
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: Theme.textDim
-            text: Bridge.connected && Bridge.signalModel.noRoomCount > 0 && root.ticksRev >= 0
-                  ? root.noRoomText() : ""
-        }
-
-        RowLayout {
-            id: windowRow
-            objectName: "chartWindowRow"
-            readonly property real touchMin: Theme.touchTarget
-            readonly property bool tight: root.paused && Theme.compact
-            Layout.fillWidth: true
-            spacing: tight ? 4 : 6
-            Label {
-                textFormat: Text.PlainText
-                visible: !windowRow.tight && root.width >= 360
-                text: qsTr("Window")
-                color: Theme.textDim
-            }
-            Repeater {
-                model: root.chartWindows
-                ThemedButton {
-                    required property int modelData
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 44
-                    Layout.maximumWidth: 120
-                    horizontalPadding: Theme.dense ? 4 : 8
-                    objectName: "chartWindow_" + modelData
-                    text: windowRow.tight ? String(modelData) : qsTr("%1 s").arg(modelData)
-                    checkable: true
-                    checked: root.chartWindowS === modelData
-                    Accessible.name: qsTr("Show the last %1 seconds").arg(modelData)
-                    onClicked: liveSettings.chartWindowS = modelData
-                }
-            }
-            Item { Layout.fillWidth: true; visible: !windowRow.tight }
-            ThemedButton {
-                objectName: "maximizeChart"
-                text: root.chartMaximized ? qsTr("List") : qsTr("Chart")
-                compact: windowRow.tight
-                Layout.minimumWidth: windowRow.tight ? 48 : 52
-                Layout.maximumWidth: 72
-                Accessible.name: root.chartMaximized ? qsTr("Show the list again")
-                                                     : qsTr("Give the chart the page")
-                onClicked: root.toggleMaximized()
-            }
-            ThemedButton {
-                objectName: "liveButton"
-                visible: root.paused
-                highlighted: true
-                compact: windowRow.tight
-                text: qsTr("Live")
-                Layout.minimumWidth: Math.max(48, Theme.touchTarget)
-                Layout.maximumWidth: 96
-                Accessible.name: qsTr("Follow the live values again")
-                onClicked: root.resume()
-            }
+            Layout.preferredHeight: windowRow.implicitHeight
         }
 
         Rectangle {
@@ -798,13 +766,142 @@ Page {
         }
     }
 
+    ListView {
+        id: signalList
+        objectName: "signalList"
+        parent: root.sideways ? sideListSlot : listSlot
+        anchors.fill: parent
+        readonly property bool overflows: contentHeight > height
+        readonly property real oneRow: Math.min(count, 1) * root.rowHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        currentIndex: -1
+        highlightFollowsCurrentItem: false
+        model: Bridge.liveSignalModel
+
+        ScrollBar.vertical: ScrollBar {
+            id: listBar
+            policy: signalList.overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        }
+
+        delegate: LiveSignalRow {
+            host: root
+            width: signalList.width - (signalList.overflows ? listBar.width : 0)
+        }
+    }
+
+    ColumnLayout {
+        id: listNotes
+        readonly property bool anyShown: Bridge.signalModel.hiddenCount > 0
+            || (Bridge.connected && Bridge.signalModel.unaskedCount > 0) || noRoomNote.text !== ""
+        parent: root.sideways ? sideNotesSlot : notesSlot
+        width: parent ? parent.width : 0
+        spacing: column.spacing
+
+        HiddenSignals {
+            id: hiddenNote
+            visible: Bridge.signalModel.hiddenCount > 0
+            Layout.fillWidth: true
+            rowHeight: root.rowHeight
+        }
+        Label {
+            textFormat: Text.PlainText
+            id: unaskedNote
+            objectName: "unaskedNote"
+            visible: Bridge.connected && Bridge.signalModel.unaskedCount > 0
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.textDim
+            text: Bridge.logActive
+                  ? (Bridge.signalModel.unaskedCount === 1
+                     ? qsTr("1 signal not asked while the log runs")
+                     : qsTr("%1 signals not asked while the log runs")
+                           .arg(Bridge.signalModel.unaskedCount))
+                  : Bridge.signalModel.unaskedCount === 1
+                  ? qsTr("1 signal not asked: tick its row to ask it")
+                  : qsTr("%1 signals not asked: tick a row to ask it")
+                        .arg(Bridge.signalModel.unaskedCount)
+        }
+        Label {
+            textFormat: Text.PlainText
+            id: noRoomNote
+            objectName: "noRoomNote"
+            visible: text !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.textDim
+            text: Bridge.connected && Bridge.signalModel.noRoomCount > 0 && root.ticksRev >= 0
+                  ? root.noRoomText() : ""
+        }
+    }
+
+    GridLayout {
+        id: windowRow
+        objectName: "chartWindowRow"
+        readonly property real touchMin: Theme.touchTarget
+        readonly property bool tight: root.paused && Theme.compact && !root.sideways
+        readonly property bool rail: root.sideways
+        parent: rail ? sideRailSlot : windowSlot
+        width: parent ? parent.width : 0
+        columns: rail ? 2 : 99
+        columnSpacing: rail ? 4 : tight ? 4 : 6
+        rowSpacing: 4
+        Label {
+            textFormat: Text.PlainText
+            visible: !windowRow.tight && !windowRow.rail && root.width >= 360
+            text: qsTr("Window")
+            color: Theme.textDim
+        }
+        Repeater {
+            model: root.chartWindows
+            ThemedButton {
+                required property int modelData
+                Layout.fillWidth: true
+                Layout.minimumWidth: windowRow.rail ? Theme.touchTarget : 44
+                Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 120
+                horizontalPadding: Theme.dense ? 4 : 8
+                objectName: "chartWindow_" + modelData
+                text: windowRow.tight ? String(modelData) : qsTr("%1 s").arg(modelData)
+                checkable: true
+                checked: root.chartWindowS === modelData
+                Accessible.name: qsTr("Show the last %1 seconds").arg(modelData)
+                onClicked: liveSettings.chartWindowS = modelData
+            }
+        }
+        Item { Layout.fillWidth: true; visible: !windowRow.tight && !windowRow.rail }
+        ThemedButton {
+            objectName: "maximizeChart"
+            text: root.chartMaximized ? qsTr("List") : qsTr("Chart")
+            compact: windowRow.tight
+            Layout.columnSpan: windowRow.rail && !root.paused ? 2 : 1
+            Layout.fillWidth: windowRow.rail
+            Layout.minimumWidth: windowRow.tight || windowRow.rail ? 48 : 52
+            Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 72
+            Accessible.name: root.chartMaximized ? qsTr("Show the list again")
+                                                 : qsTr("Give the chart the page")
+            onClicked: root.toggleMaximized()
+        }
+        ThemedButton {
+            objectName: "liveButton"
+            visible: root.paused
+            highlighted: true
+            compact: windowRow.tight
+            text: qsTr("Live")
+            Layout.fillWidth: windowRow.rail
+            Layout.minimumWidth: Math.max(48, Theme.touchTarget)
+            Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 96
+            Accessible.name: qsTr("Follow the live values again")
+            onClicked: root.resume()
+        }
+    }
+
     Item {
         id: splitter
         objectName: "listSplitter"
-        visible: signalList.visible && signalList.count > 0
-        x: column.x + signalList.x
-        y: column.y + signalList.y + signalList.height + (column.spacing - height) / 2
-        width: signalList.width
+        visible: listSlot.visible && signalList.count > 0
+        x: column.x + listSlot.x
+        y: column.y + listSlot.y + listSlot.height + (column.spacing - height) / 2
+        width: listSlot.width
         height: column.spacing
         Rectangle {
             anchors.centerIn: parent

@@ -364,7 +364,8 @@ QtObject {
     property bool dense: false
     property bool shortLayout: false
     property bool compact: false
-    readonly property int spacing:          dense ? 6 : 8
+    property bool phoneLandscape: false
+    readonly property int spacing:         dense ? 6 : 8
     readonly property int pageMargin:       dense ? 10 : 16
     readonly property int controlHeight:    dense ? 32 : 36
     readonly property int rowHeight:        dense ? 36 : 44
