@@ -1,0 +1,59 @@
+{
+  "about": "Recovery cases every front end runs over the fake J2534 ECU: the app's bridge (tests/app/test_bridge_recovery_parity.cpp), havne-cli and Python (python/tests/test_recovery_parity.py). Rows name the recovery state table's rows. A scenario holds a flash to leave the module part-written (held_flash: the module refuses the second block), then runs its steps in order, each in a new session. vin false: the module withholds the VIN (identify stays on). end: core's end, or refused for a start refusal, which names core's status (status) and a phrase of core's words (words): a refusal with other words fails, so a step never passes on a refusal that comes before its case (a session that never got ready, a usage error, a pick named wrong). The bridge sees only the words, havne-cli and Python both. bytes: image, the module's code memory holds the plan written in full (image_sha256); held, it is as the step before left it. A front end named under gaps can't give a confirm the scenario needs: the scenario is expected to fail there until it can.",
+  "held_flash": "1,general",
+  "held_sha256": "d9b2ca967cab25385ec1017c827ea9502732a4bb5869f839b7af64fb98090d00",
+  "image_sha256": "e7a2204dee81b2cc2ca9c17c10abfc562f93fe33a9565c9de4e9df6cae07fb84",
+  "scenarios": [
+    {
+      "name": "unread_vins_journal_flashed_over_by_its_id",
+      "plugin": "pinned",
+      "held_vin": false,
+      "steps": [
+        {"row": "C1", "action": "flash", "vin": true, "flash": "1,boot",
+         "confirm": [], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
+      "name": "unread_vins_journal_flashed_over",
+      "plugin": "flash",
+      "held_vin": false,
+      "steps": [
+        {"row": "C4", "action": "flash", "vin": true, "flash": "1,boot",
+         "confirm": ["same_car"], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
+      "name": "unread_vins_journal_recovered",
+      "plugin": "flash",
+      "held_vin": false,
+      "steps": [
+        {"row": "B13", "action": "recover", "vin": true, "flash": "1,boot",
+         "confirm": ["same_car"], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
+      "name": "candidate_picked",
+      "plugin": "pinned",
+      "held_vin": true,
+      "steps": [
+        {"row": "A7", "action": "recover", "vin": false, "flash": "1,boot,bootid",
+         "confirm": [], "end": "refused", "bytes": "held", "status": "INVALID_ARGUMENT",
+         "words": "pick it among the module's candidates and confirm it is this car's"},
+        {"row": "E1", "action": "recover", "vin": false, "flash": "1,boot,bootid",
+         "confirm": ["candidate"], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
+      "name": "unpinned_candidate_picked",
+      "plugin": "flash",
+      "held_vin": true,
+      "steps": [
+        {"row": "E4", "action": "recover", "vin": false, "flash": "1,boot",
+         "confirm": ["candidate"], "end": "refused", "bytes": "held", "status": "INVALID_ARGUMENT",
+         "words": "confirm this is its car; nothing was sent"},
+        {"row": "E4c", "action": "recover", "vin": false, "flash": "1,boot",
+         "confirm": ["candidate", "same_car"], "end": "recovered", "bytes": "image"}
+      ]
+    }
+  ]
+}
