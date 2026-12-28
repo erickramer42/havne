@@ -169,6 +169,9 @@ TEST(JsonTest, TheValuesAParseBuildsAreBoundedInMemory)
     refused("[0,0,0,0]", 1, 8,
             "the file builds more than " + std::to_string(5 * one - 1) + bytes,
             exact);
+    Limits full;
+    full.max_memory = 2 * one;
+    ok(R"([""])", full);
 
     size_t spent = 0;
     Limits shared;
@@ -179,8 +182,28 @@ TEST(JsonTest, TheValuesAParseBuildsAreBoundedInMemory)
     ok("[0,0,0]", shared);
     EXPECT_EQ(spent, 8 * one);
     refused("0", 1, 1,
-            "the file builds more than " + std::to_string(8 * one) + bytes,
+            "the files read together build more than " +
+                std::to_string(8 * one) +
+                " bytes of values: this one takes them past it",
             shared);
+
+    size_t first = 0;
+    Limits alone;
+    alone.max_memory = 3 * one;
+    alone.spent = &first;
+    refused("[0,0,0]", 1, 6,
+            "the file builds more than " + std::to_string(3 * one) + bytes,
+            alone);
+
+    size_t held = one;
+    Limits tipped;
+    tipped.max_memory = 3 * one;
+    tipped.spent = &held;
+    refused("[0,0,0]", 1, 4,
+            "the files read together build more than " +
+                std::to_string(3 * one) +
+                " bytes of values: this one takes them past it",
+            tipped);
 
     Limits keys;
     keys.max_memory = 2 * one + sizeof(Member) - one + 2 * 3 + 64 + 5 - 1;

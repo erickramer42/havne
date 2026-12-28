@@ -140,7 +140,8 @@ public:
     Parser(const unsigned char* p, const unsigned char* end,
            const Limits& limits, Error* error)
         : p_(p), end_(end), limits_(limits), error_(error),
-          meter_(limits.spent != nullptr ? limits.spent : &own_)
+          meter_(limits.spent != nullptr ? limits.spent : &own_),
+          spent_before_(*meter_)
     {
     }
 
@@ -178,19 +179,24 @@ private:
     unsigned depth_ = 0;
     size_t own_ = 0;
     size_t* meter_;
+    size_t spent_before_;
 
     Pos here() const { return {line_, chars_ + 1}; }
 
     bool charge(size_t n, Pos at)
     {
         if (*meter_ > limits_.max_memory || n > limits_.max_memory - *meter_) {
-            return fail(at, "the file builds more than " +
-                                (limits_.max_memory >= (size_t{1} << 20)
-                                     ? std::to_string(limits_.max_memory >> 20) +
-                                           " MiB"
-                                     : std::to_string(limits_.max_memory) +
-                                           " bytes") +
-                                " of values: it holds too many");
+            const std::string bound =
+                limits_.max_memory >= (size_t{1} << 20)
+                    ? std::to_string(limits_.max_memory >> 20) + " MiB"
+                    : std::to_string(limits_.max_memory) + " bytes";
+            const bool alone =
+                *meter_ - spent_before_ + n > limits_.max_memory;
+            return fail(at, alone ? "the file builds more than " + bound +
+                                        " of values: it holds too many"
+                                  : "the files read together build more than " +
+                                        bound + " of values: this one takes "
+                                                "them past it");
         }
         *meter_ += n;
         return true;
