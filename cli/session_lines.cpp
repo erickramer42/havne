@@ -343,8 +343,10 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
         if (adopted == Adopt::failed) {
             return false;
         }
-        if (adopted == Adopt::absent) {
-            say_no_module(*ecu);
+        if (adopted == Adopt::absent || adopted == Adopt::unaddressable) {
+            if (adopted == Adopt::absent) {
+                say_no_module(*ecu);
+            }
             if (no_module != nullptr) {
                 *no_module = true;
             }

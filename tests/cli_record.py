@@ -79,13 +79,17 @@ def marks(cli):
     print("ok    each line typed is a marker")
     return 0
 
-def hang(cli, dll):
+def hang(cli, dll, command="stream"):
     import os
     import signal
     import threading
+    import time
     env = dict(os.environ, ECUIO_FAKE_DISCONNECT_DELAY_MS="6000")
     with tempfile.TemporaryDirectory(prefix="havne-cli-hang-") as root:
-        p = subprocess.Popen([cli, "stream", f"j2534://{dll}", "--record", root],
+        args = ([cli, "stream", f"j2534://{dll}", "--record", root]
+                if command == "stream"
+                else [cli, "log", f"j2534://{dll}", root, "--signal", "RPM"])
+        p = subprocess.Popen(args,
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, env=env,
                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
@@ -97,6 +101,8 @@ def hang(cli, dll):
                 out_lines.append(line)
                 if line.startswith(b'{"type":"frame"'):
                     first_frame.set()
+                if command == "log" and line.startswith(b'{"type":"session"'):
+                    threading.Timer(2.0, first_frame.set).start()
 
         readers = [threading.Thread(target=read_out),
                    threading.Thread(target=lambda: err_chunks.extend(p.stderr))]
@@ -139,6 +145,16 @@ def hang(cli, dll):
         events = (the_folder(root) / "events.log").read_bytes().decode("utf-8")
         if "  end  interrupted: the session's close didn't finish: " not in events:
             return gave_up(f"events.log's summary:\n{events[-400:]}")
+        if command == "log":
+            text = (the_folder(root) / "signals.csv").read_text("utf-8")
+            logged = len(text.splitlines()) - 1
+            end = own[-1]
+            if logged < 1 or end["values"] != logged or \
+                    '  note  {"type":"end","reason":"interrupted"' not in events:
+                return gave_up(f"log's end line {end}, signals.csv holds "
+                               f"{logged} rows:\n{events[-600:]}")
+            print("ok    a log whose close hangs still counts its values")
+            return 0
     print("ok    an interrupted close that hangs still ends the recording whole")
     return 0
 
@@ -148,6 +164,8 @@ def main():
     command, cli = sys.argv[1], sys.argv[2]
     if command == "hang":
         return hang(cli, sys.argv[3])
+    if command == "hang-log":
+        return hang(cli, sys.argv[3], "log")
     if command == "replay":
         return replay(cli, sys.argv[3], sys.argv[4], sys.argv[5],
                       "--update" in sys.argv[6:])

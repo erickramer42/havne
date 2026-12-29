@@ -96,6 +96,27 @@ def guest_module(buffer_at=1024, imports=b"", begin=b"\x41\x00",
                         ("end", "", "", b"")], imports=imports)
 
 
+def key_module(key=b"\x41\x04"):
+    """The least key module (core/src/guest_abi.h): ecuio_abi answering 2,
+    ecuio_buffer and key(level, seed_len) answering the key's length"""
+    const = lambda v: b"\x41" + sleb(v)
+    return wasm_module([("ecuio_abi", "", "i", const(2)),
+                        ("ecuio_buffer", "", "i", const(1024)),
+                        ("key", "ii", "i", key)])
+
+
+def key_seeds():
+    """fuzz_guest's key module seeds by name, bound with its fourth byte's
+    top bit: a key of four bytes, one of none, one over the buffer, a trap"""
+    const = lambda v: b"\x41" + sleb(v)
+    return {
+        "key-of-four": key_module(),
+        "key-of-none": key_module(const(0)),
+        "key-over-buffer": key_module(const(100000)),
+        "key-traps": key_module(b"\x00"),
+    }
+
+
 def guest_seeds():
     """fuzz_guest's seeds by name: a guest that asks nothing, one in the
     extended session asking a DID, one answering a seed with a key of

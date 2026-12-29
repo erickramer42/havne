@@ -11,6 +11,7 @@ Instantiator {
         required property string label      // an enum value's label, "" none
         required property string signalLabel
         required property string unit       // as displayed, from core
+        required property int unitSystem
         required property double value
         required property double windowHigh  // the last window's highest
         required property double windowLow   // and lowest

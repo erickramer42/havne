@@ -58,6 +58,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - Finding every module on a vehicle, including modules that do not answer a broadcast, and naming each.
 - Manifests of the modules a vehicle model should have, so a missing or silent module shows as a gap.
 - A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/exports.md)).
+- Finding what an unknown identifier means from the person's own recording: each moving field fitted against known signals, its scale and offset snapped to a plain form, graded in words with the numbers behind it, and written as a signal only when the person accepts it ([ADR-0100](adr/signal-files.md)).
 
 ## A full-vehicle scan tool
 
@@ -110,7 +111,7 @@ The read side comes first. The write side follows behind the same gates as a fla
 - Table and curve editors.
 - Diff and undo across calibration versions.
 - Tune management: named tunes per vehicle, with what each changed.
-- Actuator tests.
+- Actuator tests, routines and resets a plugin declares and a person starts, held by a keep-alive core withholds ([ADR-0103](adr/flash.md)).
 - Manufacturer plugins that supply the write sequences.
 
 Every write keeps the journaled sequence, recovery after an interruption, protected-region enforcement and the safety gates, and the sequences are specified in TLA+.

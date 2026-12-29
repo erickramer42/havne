@@ -103,7 +103,8 @@ int run_triage(const TriageArgs& args)
     const char* uri = args.uri;
     std::string opened;
     if (args.plugin != nullptr) {
-        const int rc = use_plugin(args.plugin, &uri, &opened);
+        const int rc = use_plugin(args.plugin, &uri, &opened,
+                                  args.text ? stderr : stdout);
         if (rc >= 0) {
             return rc;
         }

@@ -179,6 +179,7 @@ Finding a signal, signal files and computed signals, split from signals.
 - Finding a signal among many (0050)
 - Signal files (0051)
 - Computed signals in format 2 (0062)
+- Candidates: an unknown DID's meaning, found from a recording and a signal only once a person accepts it (0100)
 
 ## [simulator](simulator.md)
 
@@ -215,9 +216,10 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 ## [flash](flash.md)
 
-The flash sequence, its journal and recovery.
+The flash sequence, its journal and recovery, and actuator tests.
 
 - The flash sequence, the journal and recovery (0066, the flash part)
 - A format 4 flash declares its check, and may name a dump plan to read back (0085)
 - The module's memory map, an allow-list core holds every write to (0072)
 - Recovering a module another tool left part-written (0081)
+- Actuator tests, routines and resets: declared by a plugin, held by a keep-alive core withholds (0103)

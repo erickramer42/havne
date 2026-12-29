@@ -499,14 +499,20 @@ Page {
         function onUnitSystemChanged() { root.resetPeaks() }
     }
 
-    function shown(unit, v) {
-        return Bridge.unitSystem === 0 ? v : Bridge.displayValue(unit, v)
+    function systemOf(entry) {
+        return entry ? entry.unitSystem : Bridge.unitSystem
     }
-    function shownUnit(unit) {
-        return Bridge.unitSystem === 0 ? unit : Bridge.displayUnit(unit)
+    function shown(unit, v, system) {
+        const s = system ?? Bridge.unitSystem
+        return s === 0 ? v : Bridge.displayValueIn(s, unit, v)
     }
-    function stored(unit, v) {
-        return Bridge.unitSystem === 0 ? v : DashboardEdit.roundStored(Bridge.decodedValue(unit, v))
+    function shownUnit(unit, system) {
+        const s = system ?? Bridge.unitSystem
+        return s === 0 ? unit : Bridge.displayUnitIn(s, unit)
+    }
+    function stored(unit, v, system) {
+        const s = system ?? Bridge.unitSystem
+        return s === 0 ? v : DashboardEdit.roundStored(Bridge.decodedValueIn(s, unit, v))
     }
     function fieldText(v, places) {
         return typeof v === "number" && isFinite(v) ? String(Number(v.toFixed(places ?? 4))) : ""
