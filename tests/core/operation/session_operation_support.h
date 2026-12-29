@@ -116,6 +116,7 @@ struct Bench {
     std::vector<bool> functional_after_leave;
     bool functional_a_step_late = false;
     bool functional_clear_refused = false;
+    std::function<bool(const Bytes&)> functional_held;
     std::vector<Beside> beside;
     uint32_t filters = 0;
     int64_t restart_ms = 0, restart_after_ms = 0;
@@ -210,6 +211,10 @@ struct Bench {
 
     void serve_functional()
     {
+        if (e->aside_due && functional_held &&
+            functional_held(Bytes(e->aside, e->aside + e->aside_len))) {
+            return;
+        }
         if (e->aside_due && functional_a_step_late && !aside_seen_) {
             aside_seen_ = true;
             return;

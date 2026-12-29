@@ -157,6 +157,31 @@ CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)
     }
 }
 
+CASE_ROW(write_needs, a_modules_own_low_reading_stops_before_the_entry, fixture)
+{
+    const WriteClass write;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    size_t read_at = 0;
+    b.script = [&b, &read_at](const Bytes& q, size_t,
+                              session_operation::Answer* out) {
+        if (q != Bytes{0x01, 0x42}) {
+            return false;
+        }
+        read_at = b.sent.size();
+        out->frames = {Bytes{0x41, 0x42, 0x2A, 0xF8}};
+        return true;
+    };
+    ASSERT_EQ(start_write(b), ECUIO_OK) << ecuio_last_error_detail();
+    b.battery_source = false;
+    b.s->battery.source = false;
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_VOLTAGE_LOW) << v.words;
+    ASSERT_NE(read_at, 0u) << "with no adapter reading the module's is taken";
+    EXPECT_EQ(b.sent.size(), read_at) << "no request after the reading";
+    EXPECT_TRUE(b.files().empty());
+}
+
 CASE_ROW(write_needs, a_writes_start_refusals_say_why, fixture)
 {
     const WriteClass write;
