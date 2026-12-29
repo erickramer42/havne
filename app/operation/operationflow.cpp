@@ -479,6 +479,11 @@ bool OperationFlow::stopForClose()
                                        m_session) == ECUIO_ERR_IN_USE;
 }
 
+bool OperationFlow::stopForEndQuery()
+{
+    return m_flash && stopForClose();
+}
+
 QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
 {
     cli::Confirm c{};
@@ -540,6 +545,7 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
     }
     m_plan =
         QString::fromUtf8(o.id, static_cast<int>(strnlen(o.id, sizeof o.id)));
+    m_flash = o.kind == ECUIO_OPERATION_KIND_FLASH;
     m_starting = true;
     m_cancelAsked = false;
     m_startStop->store(false);

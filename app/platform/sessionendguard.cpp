@@ -35,7 +35,7 @@ void SessionEndGuard::refresh()
     setBlock(m_writing && m_writing());
 }
 
-// trap: stopOrHeld is core's one step (cancel before the first erase, refuse past it), so no erase starts after an end was allowed
+// trap: stopOrHeld is core's one step for a flash, restore or recovery (cancel before the first erase, refuse past it), so no erase starts after an end was allowed; a copy or another read is left running
 bool SessionEndGuard::asked()
 {
     const bool held = m_stopOrHeld ? m_stopOrHeld() : (m_writing && m_writing());

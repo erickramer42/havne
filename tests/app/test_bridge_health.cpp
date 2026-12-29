@@ -1,4 +1,8 @@
 
+#ifdef _WIN32
+#include "bridge_property_support.h"
+#endif
+
 #include <gtest/gtest.h>
 
 #include <QDir>
@@ -197,6 +201,81 @@ TEST(BridgeTest, ASessionEndAskedCancelsARunBeforeItsFirstEraseAndIsRefusedPastI
     EXPECT_EQ(stops, before);
 #endif
 }
+
+#ifdef _WIN32
+TEST(BridgeTest, ASessionEndQueryStopsAFlashOrItsStartAndLeavesACopyRunning)
+{
+    const struct {
+        const char* name;
+        const char* kind;
+        bool started;
+        const char* end;
+    } rows[] = {
+        {"a copy's start", "dump", false, "saved"},
+        {"a copy under way", "dump", true, "saved"},
+        {"a flash's start", "flash", false, "canceled"},
+        {"a flash before its erase", "flash", true, "canceled"},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.name);
+        const bool flash = QLatin1String(row.kind) == QLatin1String("flash");
+        ConsentCase k;
+        SessionBridge bridge;
+        ASSERT_TRUE(k.setUp(bridge, flash ? bridge_property::flashPackage()
+                                          : bridge_property::dumpPackage()));
+        bridge.setVehicleLabel(QStringLiteral("bench"));
+        bridge.connectSessionAsync(k.uri());
+        ASSERT_TRUE(waitsForConsent(bridge));
+        bridge.consent()->answer(true);
+        ASSERT_TRUE(connects(bridge) && talks(bridge, 10000))
+            << k.log.join('\n').toStdString();
+        FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+        FakeEnvArm writes("ECUIO_FAKE_FLASH", "1");
+        const auto slow =
+            flash ? std::make_unique<FakeEnvArm>("ECUIO_FAKE_REPLY_DELAY_MS",
+                                                 "100")
+                  : nullptr;
+        auto* op = bridge.property("operation").value<OperationFlow*>();
+        ASSERT_NE(op, nullptr);
+        QObject scope;
+        QString end;
+        std::vector<bool> held;
+        QObject::connect(op, &OperationFlow::ended, &scope,
+                         [&](const QString& e, const QString&) { end = e; });
+        QObject::connect(op, &OperationFlow::started, &scope,
+                         [&](bool ok, const QString& words) {
+                             if (!ok) {
+                                 end = QStringLiteral("not started: ") + words;
+                             } else if (row.started) {
+                                 held.push_back(op->stopForEndQuery());
+                             }
+                         });
+        ASSERT_TRUE(op->start({{QStringLiteral("kind"),
+                                QString::fromLatin1(row.kind)},
+                               {QStringLiteral("index"), 0},
+                               {QStringLiteral("parked"), true},
+                               {QStringLiteral("battery"), true},
+                               {QStringLiteral("confirmed"), true}})
+                        .value(QStringLiteral("ok"))
+                        .toBool());
+        if (!row.started) {
+            held.push_back(op->stopForEndQuery());
+        }
+        ASSERT_TRUE(spinUntil([&]() { return !end.isEmpty(); }, 30000, 20))
+            << k.log.join('\n').toStdString();
+        EXPECT_EQ(held, std::vector<bool>{false}) << "the query is allowed";
+        if (flash && !row.started) {
+            EXPECT_TRUE(end == QLatin1String(row.end) ||
+                        end == QLatin1String("not started: canceled before "
+                                             "it started"))
+                << end.toStdString();
+        } else {
+            EXPECT_EQ(end.toStdString(), row.end);
+        }
+        EXPECT_TRUE(op->held().isEmpty()) << "nothing was erased";
+    }
+}
+#endif
 
 namespace {
 QStringList g_themeWarnings;
