@@ -147,6 +147,20 @@ python scripts/feature_map.py check            # what CTest runs (FeatureMapTest
 
 A new or changed control: give it an `objectName`, run `update`, then in `app/feature_map.json` set the new entry's `name` (the user's word, after `<where>: `), its `in` (add a place, with `via` or `state`, for a new panel) and its `effect`. `coverage` finds a control no test names (an exact objectName as a quoted string; a name with `*`, such as `alertPick_*`, by its literal parts: the first right after a quote, the others as they stand). `app/feature_map_untested.txt` holds the controls that had no test when the check began: it may only shrink, so a new control needs a case that names it, and a control a test now names has to leave the file (`coverage --shrink` drops those lines and never adds one).
 
+### Driving the app
+
+In a tree built with the grab hook on, `scripts/feature_drive.py` drives the running app by the map's names (ADR-0079): `start` runs it offscreen with its own preferences on `mock://`, `replay://` or the fake J2534 DLL (any other URI is refused), `go <name>` follows the map's way there (a page's rail button, else its drawer button; each place's `via`), `press`, `type <name> <text> [--enter]`, `pick <name> <option>`, `read <name> [text|enabled|checked|visible]`, `wait <name> <condition> --timeout S` (`visible`, `enabled`, `checked`, `!` before one, `text=`, `text~`), `shot [<name>]` (the window or one control), `log` (warnings, QML's among them, and the activity log, in a file) and `stop` (by PID). A name is the map's (case aside) or an objectName its key matches; `--text` and `--nth` pick among a key's shown matches. Presses are mouse events through the window, so a covered or disabled control fails as it would for a person. A `writes-module`, `deletes-file` or `leaves-app` control needs `--allow <effect>`. Each command prints one JSON line and exits 0 when `ok` is true.
+
+```
+python scripts/feature_drive.py start --uri mock://demo
+python scripts/feature_drive.py go "Display settings: Larger"
+python scripts/feature_drive.py press "Display settings: Larger"
+python scripts/feature_drive.py shot "Display settings: Larger"
+python scripts/feature_drive.py stop
+```
+
+`FeatureDriveTest.SelfTest` checks the client's rules in every tree; `FeatureDriveTest.DrivesTheApp` drives the real app, registered only in a tree with the hook on.
+
 ## Conventions
 
 - **A test earns its place.** CI does not gate or report the suite's size; a prune pass (the `prune-tests` skill) holds the test-to-product line ratio at 0.75. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
