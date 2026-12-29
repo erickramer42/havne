@@ -55,8 +55,15 @@ def session(cli):
             raise SystemExit(f"FAIL  the mock's report reads {report}")
         lines, _, _ = run(cli, ["health", "mock://Daily driver", txt,
                                 "--format", "text"], want=3)
-        if one(lines, "error")["detail"] != "the file exists already":
+        if one(lines, "error")["detail"] != "the file exists already" or \
+                any(l["type"] == "session" for l in lines):
             raise SystemExit(f"FAIL  a second report wrote {lines}")
+        lines, _, _ = run(cli, ["health", "mock://Daily driver",
+                                os.path.join(d, "no-such-folder", "x.txt"),
+                                "--format", "text"], want=3)
+        if one(lines, "error")["detail"] != "the report's folder isn't there" \
+                or any(l["type"] == "session" for l in lines):
+            raise SystemExit(f"FAIL  a report into no folder began {lines}")
 
         uds = os.path.join(d, "uds.json")
         lines, _, took = run(cli, [

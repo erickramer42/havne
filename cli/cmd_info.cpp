@@ -19,6 +19,9 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -244,7 +247,8 @@ int run_info(const InfoArgs& args)
         write_evaluation(out, args.folder, args.profile, judged.get());
     }
     cli::Line l(buf, sizeof buf);
-    cli::summary_line(l, summary, args.options);
+    cli::summary_line(l, summary, args.options,
+                      recorded_signals(args.folder).min_sweep_us);
     write_line(out, l);
     return ended(out, kExitOk);
 }

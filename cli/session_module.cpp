@@ -47,8 +47,13 @@ Adopt adopt_named_module(Output& out, const char* uri, uint32_t rx,
     const ecuio_status_t st =
         create_within(out, with.c_str(), session, &detail, false);
     if (st == ECUIO_ERR_BAD_URI) {
+        std::fprintf(stderr,
+                     "havne-cli: --ecu 0x%X can't be addressed on this "
+                     "URI%s%s\n",
+                     static_cast<unsigned>(rx), detail.empty() ? "" : ": ",
+                     detail.c_str());
         *session = nullptr;
-        return Adopt::absent;
+        return Adopt::unaddressable;
     }
     if (st != ECUIO_OK) {
         write_error(out, st, detail.c_str());

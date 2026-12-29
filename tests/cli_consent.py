@@ -426,8 +426,11 @@ def declared_case(cli):
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
                     f'"fingerprint":"{print_}","given_utc":1700000000,'
                     '"text_version":4,"set":1}]}')
+        broken = os.path.join(d, "broken.json")
+        with open(broken, "w", encoding="utf-8", newline="\n") as f:
+            f.write("{ this is not a consent store")
         asked = []
-        for named in (os.path.join(d, "none.json"), store):
+        for named in (os.path.join(d, "none.json"), store, broken):
             sim = Emulator(cli)
             uri = (f"elm327://127.0.0.1:{sim.port}?profile=user.declaring"
                    "&identify=0&diagnose=0&probe=0")
@@ -437,12 +440,16 @@ def declared_case(cli):
             sim.clients()
             frames = [r for r in rows_of(out) if r.get("type") == "frame"]
             asked.append((code, "no consent to the part that declares" in err,
-                          [r.get("data") for r in frames]))
+                          [r.get("data") for r in frames],
+                          "the consent store doesn't read" in err))
         if asked[0][0] != 0 or not asked[0][1]                 or asked[0][2] != ["7F 22 31"]:
             print(f"FAIL  no record: {asked[0]!r}")
             return 1
         if asked[1][0] != 0 or asked[1][1] or not asked[1][2]                 or asked[1][2] == ["7F 22 31"]:
             print(f"FAIL  a file's record: {asked[1]!r}")
+            return 1
+        if asked[2][0] != 0 or not asked[2][3] or asked[2][2] != ["7F 22 31"]:
+            print(f"FAIL  a store that doesn't read: {asked[2]!r}")
             return 1
     print("ok    a declared session is asked only with its file's record")
     return 0
