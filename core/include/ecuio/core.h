@@ -1501,6 +1501,98 @@ ecuio_status_t ecuio_session_probe_module(ecuio_session_t* session,
                                           uint32_t channel,
                                           uint32_t* out_read_id);
 
+#define ECUIO_RAW_REQUEST_MAX      4096
+#define ECUIO_RAW_REPLY_MAX        4096
+#define ECUIO_RAW_TIMEOUT_MOST_MS  60000
+#define ECUIO_RAW_REQUEST_EXTENDED 0x00000001u
+
+typedef struct ecuio_raw_request {
+    uint32_t tx_id;
+    uint32_t rx_id;
+    uint32_t flags;
+    uint32_t timeout_ms;
+    uint32_t length;
+    uint8_t payload[ECUIO_RAW_REQUEST_MAX];
+    uint32_t reserved[3];
+} ecuio_raw_request_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_raw_request_t) == 4128,
+              "ecuio_raw_request_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_raw_request_t) == 4128,
+               "ecuio_raw_request_t size is ABI");
+#endif
+
+#define ECUIO_RAW_NONE       0
+#define ECUIO_RAW_WAITING     1
+#define ECUIO_RAW_ANSWERED    2
+#define ECUIO_RAW_REFUSED     3
+#define ECUIO_RAW_UNANSWERED  4
+#define ECUIO_RAW_NOT_ALLOWED 5
+#define ECUIO_RAW_DENIED      6
+#define ECUIO_RAW_UNSENT      7
+#define ECUIO_RAW_BUSY        8
+#define ECUIO_RAW_TOO_LONG    9
+
+#define ECUIO_RAW_ANSWER_SUPPRESSED   0x00000001u
+#define ECUIO_RAW_ANSWER_TIMING_HEARD 0x00000002u
+
+typedef struct ecuio_raw_answer {
+    uint32_t id;
+    uint32_t state;
+    uint32_t nrc;
+    uint32_t pending_count;
+    uint32_t p2_ms;
+    uint32_t p2star_ms;
+    uint32_t elapsed_us;
+    uint32_t reply_length;
+    uint8_t reply[ECUIO_RAW_REPLY_MAX];
+    uint32_t flags;
+    uint32_t reserved[3];
+} ecuio_raw_answer_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_raw_answer_t) == 4144,
+              "ecuio_raw_answer_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_raw_answer_t) == 4144,
+               "ecuio_raw_answer_t size is ABI");
+#endif
+
+typedef struct ecuio_pair_stats {
+    uint32_t requests;
+    uint32_t answers;
+    uint32_t pending_count;
+    uint32_t unanswered;
+    uint32_t p2_ms;
+    uint32_t p2star_ms;
+    uint32_t flags;
+    uint32_t reserved[9];
+    uint32_t nrc_counts[256];
+} ecuio_pair_stats_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_pair_stats_t) == 1088,
+              "ecuio_pair_stats_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_pair_stats_t) == 1088,
+               "ecuio_pair_stats_t size is ABI");
+#endif
+
+ecuio_status_t ecuio_session_request(ecuio_session_t* session,
+                                     const ecuio_raw_request_t* request,
+                                     uint32_t* out_id);
+
+ecuio_status_t ecuio_session_get_raw_answer(const ecuio_session_t* session,
+                                            uint32_t id,
+                                            ecuio_raw_answer_t* out_answer);
+
+ecuio_status_t ecuio_session_get_pair_stats(const ecuio_session_t* session,
+                                            uint32_t tx_id, uint32_t rx_id,
+                                            uint32_t flags,
+                                            ecuio_pair_stats_t* out_stats);
+
 #define ECUIO_MONITOR_TESTS_MAX 192
 #define ECUIO_MONITOR_UNIT_LEN  16
 

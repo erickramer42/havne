@@ -371,6 +371,40 @@ TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
     ecuio_signal_file_free(other);
 }
 
+TEST(RecordingKeysTest, AFramesOpenKeepsADescriptionWithItsSignalWhenAnEarlierDefDropped)
+{
+    const std::string json =
+        R"({"havne_signals":1,"name":"Drop","source":{"name":"t"},)"
+        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
+        R"({"key":"never","name":"Never","ecu":"pcm","read":{"service":"22","number":"D200"},"field":{"byte":0},)"
+        R"("description":"Not in the recording"},)"
+        R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"D100"},"field":{"byte":0},)"
+        R"("description":"The gear the box is in"}]})";
+    ecuio_signal_file_t* file = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(json.data(), json.size(), &file), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Folder f;
+    f.write("events.log", events_of(rows::kFormat4, {}));
+    f.write("frames.csv", "host_us,timestamp_us,id,flags,data\n"
+                          "1000000,1000000,0x7E8,0x100,62 D1 00 05\n");
+    ecuio_recording_t* r = nullptr;
+    ASSERT_EQ(ecuio_recording_open_frames_with(f.utf8().c_str(),
+                                               ecuio_signal_file_set(file), file,
+                                               nullptr, nullptr, &r),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_recording_info_t info{};
+    ASSERT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
+    ASSERT_EQ(info.signal_count, 1u) << "the def with no sample dropped";
+    ecuio_recording_signal_t s{};
+    ASSERT_EQ(ecuio_recording_get_signal(r, 0, &s), ECUIO_OK);
+    EXPECT_STREQ(s.name, "Gear");
+    EXPECT_STREQ(ecuio_recording_signal_description(r, 0),
+                 "The gear the box is in");
+    ecuio_recording_close(r);
+    ecuio_signal_file_free(file);
+}
+
 TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
 {
     Folder f;

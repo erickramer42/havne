@@ -29,7 +29,7 @@
 #include "recording/recording_rows.h"
 #include "session.h"
 #include "sha256.h"
-#include "../../temp_name.h"
+#include "../temp_folder.h"
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
@@ -49,38 +49,23 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
     return pred();
 }
 
-struct Root {
-    fs::path path;
-    Root()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr)
-            tmp = std::getenv("TMPDIR");
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-recorder");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    ~Root()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    std::string utf8() const { return path.generic_u8string(); }
+struct Root : TempRoot {
+    Root() : TempRoot("ecuio-recorder") {}
 };
 
-inline std::string read_text(const fs::path& p)
+inline std::string read_raw(const fs::path& p)
 {
     std::ifstream f(p, std::ios::binary);
     std::stringstream ss;
     ss << f.rdbuf();
-    std::string s = ss.str();
-    std::string out;
-    for (char c : s) {
-        if (c != '\r')
-            out += c;
-    }
-    return out;
+    return ss.str();
+}
+
+inline std::string read_text(const fs::path& p)
+{
+    std::string s = read_raw(p);
+    s.erase(std::remove(s.begin(), s.end(), '\r'), s.end());
+    return s;
 }
 
 inline std::vector<std::string> lines_of(const std::string& text)
@@ -223,6 +208,18 @@ inline std::vector<EventLine> events_of(const std::string& events, const char* k
                                 line.substr(at + mark.size())});
     }
     return out;
+}
+
+inline void expect_disk_full(ecuio_recorder_t* r)
+{
+    ecuio_recorder_state_t st{};
+    ASSERT_TRUE(eventually(
+        [&] {
+            ecuio_recorder_get_state(r, &st);
+            return st.state == ECUIO_RECORDING_FAILED;
+        },
+        2000));
+    EXPECT_STREQ(st.reason, "the disk is full");
 }
 
 inline void hold_writer(ecuio_recorder_t* r)

@@ -35,6 +35,7 @@ from ._focus import TEXT_KINDS, _Focus
 from ._recorder import Recorder
 from ._operation import (_Run, drop_session, hold_to_end, keep_after, keeping_stops,
                          own_session)
+from ._raw import _Raw
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -195,7 +196,7 @@ class Stream:
                      c.value, text(c.text) if has_text else None)
 
 
-class Session(_Talk, _Run, _Focus, _Checks):
+class Session(_Talk, _Run, _Focus, _Checks, _Raw):
     """A session on uri (core.h): mock://, replay://, elm327://,
     socketcan:// (Linux), j2534:// (Windows). signals: a SignalFile whose
     profile decodes it; plugin and variant: a Plugin's variant to decode

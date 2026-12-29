@@ -687,6 +687,22 @@ ECUIO_QUEUE_MAX_VALUES = 0x10000
 ECUIO_QUEUE_TEXT_MAX = 128
 ECUIO_QUEUE_VALUES = 2
 ECUIO_QUEUE_VALUE_TEXT_CUT = 1
+ECUIO_RAW_ANSWERED = 2
+ECUIO_RAW_ANSWER_SUPPRESSED = 1
+ECUIO_RAW_ANSWER_TIMING_HEARD = 2
+ECUIO_RAW_BUSY = 8
+ECUIO_RAW_DENIED = 6
+ECUIO_RAW_NONE = 0
+ECUIO_RAW_NOT_ALLOWED = 5
+ECUIO_RAW_REFUSED = 3
+ECUIO_RAW_REPLY_MAX = 0x1000
+ECUIO_RAW_REQUEST_EXTENDED = 1
+ECUIO_RAW_REQUEST_MAX = 0x1000
+ECUIO_RAW_TIMEOUT_MOST_MS = 0xea60
+ECUIO_RAW_TOO_LONG = 9
+ECUIO_RAW_UNANSWERED = 4
+ECUIO_RAW_UNSENT = 7
+ECUIO_RAW_WAITING = 1
 ECUIO_RECORDER_DRAINED = 1
 ECUIO_RECORDING_ACTIVE = 1
 ECUIO_RECORDING_ARMED = 4
@@ -1214,6 +1230,9 @@ class ecuio_operation_request_t(Structure):
 class ecuio_operation_state_t(Structure):
     pass
 
+class ecuio_pair_stats_t(Structure):
+    pass
+
 class ecuio_plugin_conversation_ecu_t(Structure):
     pass
 
@@ -1287,6 +1306,12 @@ class ecuio_queue_t(Structure):
     pass
 
 class ecuio_queue_value_t(Structure):
+    pass
+
+class ecuio_raw_answer_t(Structure):
+    pass
+
+class ecuio_raw_request_t(Structure):
     pass
 
 class ecuio_record_options_t(Structure):
@@ -2163,6 +2188,17 @@ ecuio_operation_state_t._fields_ = [
     ('sectors', c_uint16),
     ('sectors_done', c_uint16),
 ]
+ecuio_pair_stats_t._fields_ = [
+    ('requests', c_uint32),
+    ('answers', c_uint32),
+    ('pending_count', c_uint32),
+    ('unanswered', c_uint32),
+    ('p2_ms', c_uint32),
+    ('p2star_ms', c_uint32),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 9)),
+    ('nrc_counts', (c_uint32 * 256)),
+]
 ecuio_plugin_conversation_ecu_t._fields_ = [
     ('struct_size', c_uint32),
     ('rx_id', c_uint32),
@@ -2395,6 +2431,28 @@ ecuio_queue_value_t._fields_ = [
     ('text_len', c_uint32),
     ('reserved', c_uint32),
     ('text', (c_char * 128)),
+]
+ecuio_raw_answer_t._fields_ = [
+    ('id', c_uint32),
+    ('state', c_uint32),
+    ('nrc', c_uint32),
+    ('pending_count', c_uint32),
+    ('p2_ms', c_uint32),
+    ('p2star_ms', c_uint32),
+    ('elapsed_us', c_uint32),
+    ('reply_length', c_uint32),
+    ('reply', (c_uint8 * 4096)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
+ecuio_raw_request_t._fields_ = [
+    ('tx_id', c_uint32),
+    ('rx_id', c_uint32),
+    ('flags', c_uint32),
+    ('timeout_ms', c_uint32),
+    ('length', c_uint32),
+    ('payload', (c_uint8 * 4096)),
+    ('reserved', (c_uint32 * 3)),
 ]
 ecuio_record_options_t._fields_ = [
     ('ring_bytes', c_uint32),
@@ -3093,6 +3151,8 @@ FUNCTIONS = {
     'ecuio_session_get_monitors': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_monitor_report_t)]),  # core.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
     'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
+    'ecuio_session_get_pair_stats': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, c_uint32, POINTER(ecuio_pair_stats_t)]),  # core.h
+    'ecuio_session_get_raw_answer': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_raw_answer_t)]),  # core.h
     'ecuio_session_get_recovery_candidate': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, POINTER(ecuio_recovery_candidate_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_signal_label': (c_int, [POINTER(ecuio_session_t), c_uint16, c_char_p, c_uint32, POINTER(c_uint32)]),  # profile.h
@@ -3117,6 +3177,7 @@ FUNCTIONS = {
     'ecuio_session_read_monitors': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_receive': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t), c_uint32]),  # core.h
     'ecuio_session_record': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_recorder_t)]),  # recording.h
+    'ecuio_session_request': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_raw_request_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_security_store': (c_int, [POINTER(ecuio_session_t), c_char_p, c_char_p]),  # core.h
     'ecuio_session_security_unlock': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_security_unlock_ex': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, c_uint32, POINTER(ecuio_unlock_answer_t)]),  # core.h

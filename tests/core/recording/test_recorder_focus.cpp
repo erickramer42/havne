@@ -1,6 +1,8 @@
 
 #include "test_recorder_support.h"
 
+#include <memory>
+
 namespace {
 constexpr uint32_t kWideDefs = ECUIO_PROFILE_MAX_REQUESTS;
 std::vector<ecuio_signal_def_t> g_wide_defs;
@@ -90,237 +92,192 @@ std::vector<std::string> activity_of(const std::string& events,
     }
     return out;
 }
+
+struct FocusRecording {
+    Root root;
+    std::unique_ptr<Recording> rec;
+
+    explicit FocusRecording(const char* profile = "rec-test",
+                            bool attach_now = true, uint32_t note_lines = 0)
+    {
+        register_profile();
+        rec = std::make_unique<Recording>(
+            root, (std::string("mock://focus?profile=") + profile).c_str(), 0,
+            nullptr, std::vector<const char*>{}, note_lines, attach_now);
+    }
+    void focus(const std::vector<uint16_t>& ids, uint32_t flags = 0,
+               uint32_t min_ms = 0) const
+    {
+        EXPECT_EQ(ecuio_session_set_focus_with(
+                      rec->session, ids.empty() ? nullptr : ids.data(),
+                      static_cast<uint32_t>(ids.size()), min_ms, flags),
+                  ECUIO_OK);
+    }
+    std::string finish() const
+    {
+        EXPECT_EQ(rec->finish(), ECUIO_OK);
+        return rec->file("events.log");
+    }
+};
+
+void expect_in_order(const std::string& events,
+                     const std::vector<std::string>& lines)
+{
+    size_t from = 0;
+    for (const std::string& line : lines) {
+        const size_t at = events.find("\n" + line, from);
+        ASSERT_NE(at, std::string::npos) << line << " in " << events;
+        from = at + 1;
+    }
+}
+
+void expect_before_first_signal(const std::string& events,
+                                const std::string& line)
+{
+    const size_t at = events.find("\n" + line);
+    ASSERT_NE(at, std::string::npos) << line << " in " << events;
+    const size_t first = events.find("\nsignal  ");
+    ASSERT_NE(first, std::string::npos) << events;
+    EXPECT_LT(at, first) << line << " comes before the first signal line";
+}
+
+void expect_no_line(const std::string& events, const char* word)
+{
+    EXPECT_EQ(events.find(std::string("\n") + word + "  "), std::string::npos)
+        << events;
+}
+
+using Lines = std::vector<std::string>;
 } // namespace
 
 TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)
 {
     {
-        SCOPED_TRACE("the header holds the focus and the link at the attach");
-        register_profile();
-        Root root;
-        {
-            Recording rec(root, "mock://focus?profile=rec-test", 0, nullptr, {},
-                          0, false);
-            ASSERT_NE(rec.recorder, nullptr);
-            const uint16_t picks[2] = {2, 1};
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, picks, 2), ECUIO_OK);
-            rec.attach();
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            const size_t flags = events.find("\nframe flags  complete\n");
-            const size_t focus = events.find("\nfocus  101::0:t0,100::0.0:8\n");
-            const size_t signal = events.find("\nsignal  ");
-            EXPECT_NE(flags, std::string::npos) << events;
-            EXPECT_NE(focus, std::string::npos) << events;
-            EXPECT_NE(signal, std::string::npos) << events;
-            EXPECT_TRUE(flags < focus && focus < signal) << events;
-            EXPECT_EQ(events.find("\nlink  "), std::string::npos)
-                << "not started: no link line: " << events;
-            EXPECT_EQ(events.find("\nmin sweep  "), std::string::npos)
-                << "no minimum time, no line: " << events;
-        }
-        {
-            Recording rec(root, "mock://focus-pick?profile=rec-test", 0,
-                          nullptr, {}, 0, false);
-            ASSERT_NE(rec.recorder, nullptr);
-            const uint16_t picks[2] = {2, 1};
-            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, picks, 2, 0,
-                                                   ECUIO_FOCUS_DEFAULT_PICK),
-                      ECUIO_OK);
-            rec.attach();
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            const size_t flags = events.find("\nframe flags  complete\n");
-            const size_t pick = events.find("\npick  101::0:t0,100::0.0:8\n");
-            const size_t signal = events.find("\nsignal  ");
-            EXPECT_NE(pick, std::string::npos) << events;
-            EXPECT_TRUE(flags < pick && pick < signal) << events;
-            EXPECT_EQ(events.find("\nfocus  "), std::string::npos) << events;
-        }
-        {
-            Recording rec(root, "mock://focus-floored?profile=rec-test", 0,
-                          nullptr, {}, 0, false);
-            ASSERT_NE(rec.recorder, nullptr);
-            const uint16_t pick = 1;
-            ASSERT_EQ(
-                ecuio_session_set_focus_with(rec.session, &pick, 1, 250, 0),
-                ECUIO_OK);
-            rec.attach();
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            EXPECT_NE(events.find("\nfocus  100::0.0:8\n"), std::string::npos)
-                << events;
-            EXPECT_EQ(events.find("\nmin sweep  "), std::string::npos)
-                << "the mock asks nothing, so nothing is paced: " << events;
-        }
-        {
-            Recording rec(root, "mock://focus-started?profile=rec-test", 0,
-                          nullptr, {}, 0, false);
-            ASSERT_NE(rec.recorder, nullptr);
-            ASSERT_EQ(ecuio_session_start(rec.session), ECUIO_OK);
-            const uint16_t pick = 1;
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, &pick, 1), ECUIO_OK);
-            rec.attach();
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            const size_t focus = events.find("\nfocus  100::0.0:8\n");
-            const size_t link =
-                events.find("\nlink  healthy (state 0, 0 episodes)\n");
-            const size_t signal = events.find("\nsignal  ");
-            EXPECT_NE(focus, std::string::npos) << events;
-            EXPECT_NE(link, std::string::npos) << events;
-            EXPECT_TRUE(focus < link && link < signal) << events;
-        }
+        const FocusRecording r("rec-test", false);
+        const uint16_t picks[2] = {2, 1};
+        ASSERT_EQ(ecuio_session_set_focus(r.rec->session, picks, 2), ECUIO_OK);
+        r.rec->attach();
+        const std::string events = r.finish();
+        expect_in_order(events, {"frame flags  complete\n",
+                                 "focus  101::0:t0,100::0.0:8\n", "signal  "});
+        expect_before_first_signal(events, "focus  101::0:t0,100::0.0:8\n");
+        expect_no_line(events, "link");
+        expect_no_line(events, "min sweep");
     }
     {
-        SCOPED_TRACE("a focus changed after the attach is an activity line");
-        register_profile();
-        register_wide_profile();
-        Root root;
-        {
-            Recording rec(root, "mock://change?profile=rec-test");
-            ASSERT_NE(rec.recorder, nullptr);
-            const uint16_t half = 1;
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, &half, 1), ECUIO_OK);
-            const uint16_t both[3] = {2, 1, 2};
-            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, both, 3, 0,
-                                                   ECUIO_FOCUS_DEFAULT_PICK),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, nullptr, 0, 0,
-                                                   ECUIO_FOCUS_NO_ROWS),
-                      ECUIO_OK);
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            EXPECT_EQ(activity_of(events, "focus"),
-                      (std::vector<std::string>{
-                          "1 signal: 100::0.0:8", "none: every signal asked",
-                          "no rows: nothing of the set asked"}))
-                << events;
-            EXPECT_EQ(
-                activity_of(events, "pick"),
-                (std::vector<std::string>{"2 signals: 101::0:t0,100::0.0:8"}))
-                << events;
-            const size_t one = events.find("  focus  1 signal: 100::0.0:8\n");
-            const size_t two =
-                events.find("  pick  2 signals: 101::0:t0,100::0.0:8\n");
-            const size_t none =
-                events.find("  focus  none: every signal asked\n");
-            EXPECT_TRUE(one < two && two < none) << events;
-            EXPECT_EQ(events.find("\nfocus  "), std::string::npos)
-                << "no focus at the attach, no header line: " << events;
-        }
-        {
-            Recording rec(root, "mock://change-wide?profile=rec-wide");
-            ASSERT_NE(rec.recorder, nullptr);
-            const std::vector<uint16_t> picks = wide_picks_twice();
-            ASSERT_EQ(
-                ecuio_session_set_focus(rec.session, picks.data(),
-                                        static_cast<uint32_t>(picks.size())),
-                ECUIO_OK);
-            const std::string folder = rec.folder;
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events =
-                read_text(fs::u8path(folder) / "events.log");
-            const std::vector<std::string> lines = activity_of(events, "focus");
-            ASSERT_GE(lines.size(), 2u) << events;
-            const std::string first = std::to_string(kWideDefs) + " signals: ";
-            ASSERT_EQ(lines[0].rfind(first, 0), 0u) << lines[0];
-            std::vector<std::string> names;
-            split_names(lines[0].substr(first.size()), &names);
-            for (size_t k = 1; k < lines.size(); ++k) {
-                ASSERT_EQ(lines[k].rfind("more: ", 0), 0u) << lines[k];
-                EXPECT_LE(lines[k].size(), 6u + 4096u);
-                split_names(lines[k].substr(6), &names);
-            }
-            EXPECT_EQ(names, wide_keys_last_first());
+        const FocusRecording r("rec-test", false);
+        r.focus({2, 1}, ECUIO_FOCUS_DEFAULT_PICK);
+        r.rec->attach();
+        const std::string events = r.finish();
+        expect_in_order(events, {"frame flags  complete\n",
+                                 "pick  101::0:t0,100::0.0:8\n", "signal  "});
+        expect_before_first_signal(events, "pick  101::0:t0,100::0.0:8\n");
+        expect_no_line(events, "focus");
+    }
+    {
+        SCOPED_TRACE("the mock asks nothing, so nothing is paced");
+        const FocusRecording r("rec-test", false);
+        ASSERT_EQ(ecuio_session_start(r.rec->session), ECUIO_OK);
+        r.focus({1}, 0, 250);
+        r.rec->attach();
+        const std::string events = r.finish();
+        expect_in_order(events,
+                        {"focus  100::0.0:8\n",
+                         "link  healthy (state 0, 0 episodes)\n", "signal  "});
+        expect_before_first_signal(events,
+                                   "link  healthy (state 0, 0 episodes)\n");
+        expect_no_line(events, "min sweep");
+    }
+}
 
-            const std::string copy = root.utf8() + "/copy";
-            ecuio_export_options_t o{};
-            o.format = ECUIO_EXPORT_FOLDER;
-            o.folder_utf8 = folder.c_str();
-            o.out_path_utf8 = copy.c_str();
-            ecuio_export_report_t report{};
-            ASSERT_EQ(ecuio_export(&o, &report), ECUIO_OK)
-                << ecuio_last_error_detail();
-            EXPECT_EQ(activity_of(read_text(fs::u8path(copy) / "events.log"),
-                                  "focus"),
-                      lines)
-                << "a scrubbed copy keeps them";
-        }
+TEST(RecorderTest, AFocusChangedAfterTheAttachIsAnActivityLine)
+{
+    {
+        const FocusRecording r;
+        r.focus({1});
+        r.focus({2, 1, 2}, ECUIO_FOCUS_DEFAULT_PICK);
+        r.focus({});
+        r.focus({}, ECUIO_FOCUS_NO_ROWS);
+        const std::string events = r.finish();
+        EXPECT_EQ(activity_of(events, "focus"),
+                  (Lines{"1 signal: 100::0.0:8", "none: every signal asked",
+                         "no rows: nothing of the set asked"}));
+        EXPECT_EQ(activity_of(events, "pick"),
+                  (Lines{"2 signals: 101::0:t0,100::0.0:8"}));
+        const size_t pick = events.find("  pick  2 signals: ");
+        EXPECT_TRUE(events.find("  focus  1 signal: ") < pick &&
+                    pick < events.find("  focus  none: "))
+            << events;
+        expect_no_line(events, "focus");
     }
     {
-        SCOPED_TRACE("a focus line comes only on a change");
-        register_profile();
-        Root root;
-        {
-            Recording rec(root, "mock://same?profile=rec-test", 0, nullptr, {},
-                          0, false);
-            ASSERT_NE(rec.recorder, nullptr);
-            const uint16_t half = 1;
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, &half, 1), ECUIO_OK);
-            rec.attach();
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, &half, 1), ECUIO_OK);
-            ASSERT_EQ(
-                ecuio_session_set_focus_with(rec.session, &half, 1, 250, 0),
-                ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, &half, 1, 0,
-                                                   ECUIO_FOCUS_DEFAULT_PICK),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, &half, 1, 0,
-                                                   ECUIO_FOCUS_DEFAULT_PICK),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
-                      ECUIO_OK);
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            EXPECT_NE(events.find("\nfocus  100::0.0:8\n"), std::string::npos)
-                << events;
-            EXPECT_EQ(activity_of(events, "pick"),
-                      std::vector<std::string>{"1 signal: 100::0.0:8"})
-                << events;
-            EXPECT_EQ(activity_of(events, "focus"),
-                      std::vector<std::string>{"none: every signal asked"})
-                << events;
+        register_wide_profile();
+        const FocusRecording r("rec-wide");
+        r.focus(wide_picks_twice());
+        const Lines lines = activity_of(r.finish(), "focus");
+        ASSERT_GE(lines.size(), 2u);
+        const std::string first = std::to_string(kWideDefs) + " signals: ";
+        ASSERT_EQ(lines[0].rfind(first, 0), 0u) << lines[0];
+        Lines names;
+        split_names(lines[0].substr(first.size()), &names);
+        for (size_t k = 1; k < lines.size(); ++k) {
+            ASSERT_EQ(lines[k].rfind("more: ", 0), 0u) << lines[k];
+            EXPECT_LE(lines[k].size(), 6u + 4096u);
+            split_names(lines[k].substr(6), &names);
         }
-        {
-            Recording rec(root, "mock://whole?profile=rec-test");
-            ASSERT_NE(rec.recorder, nullptr);
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
-                      ECUIO_OK);
-            ASSERT_EQ(rec.finish(), ECUIO_OK);
-            const std::string events = rec.file("events.log");
-            EXPECT_TRUE(activity_of(events, "focus").empty()) << events;
-        }
+        EXPECT_EQ(names, wide_keys_last_first());
+
+        const std::string copy = r.root.utf8("copy");
+        ecuio_export_options_t o{};
+        o.format = ECUIO_EXPORT_FOLDER;
+        o.folder_utf8 = r.rec->folder.c_str();
+        o.out_path_utf8 = copy.c_str();
+        ecuio_export_report_t report{};
+        ASSERT_EQ(ecuio_export(&o, &report), ECUIO_OK)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(
+            activity_of(read_text(fs::u8path(copy) / "events.log"), "focus"),
+            lines)
+            << "a scrubbed copy keeps them";
     }
     {
-        SCOPED_TRACE("a focus line into a full note queue is counted dropped");
-        constexpr uint32_t kNotes = 4;
-        register_profile();
-        Root root;
-        Recording rec(root, "mock://full?profile=rec-test", 0, nullptr, {},
-                      kNotes);
-        ASSERT_NE(rec.recorder, nullptr);
-        ASSERT_NO_FATAL_FAILURE(hold_writer(rec.recorder));
+        SCOPED_TRACE("a line comes only on a change");
+        const FocusRecording r("rec-test", false);
+        r.focus({1});
+        r.rec->attach();
+        r.focus({1});
+        r.focus({1}, 0, 250);
+        r.focus({1}, ECUIO_FOCUS_DEFAULT_PICK);
+        r.focus({1}, ECUIO_FOCUS_DEFAULT_PICK);
+        r.focus({});
+        r.focus({});
+        const std::string events = r.finish();
+        expect_in_order(events, {"focus  100::0.0:8\n"});
+        EXPECT_EQ(activity_of(events, "pick"), Lines{"1 signal: 100::0.0:8"});
+        EXPECT_EQ(activity_of(events, "focus"),
+                  Lines{"none: every signal asked"});
+    }
+    {
+        const FocusRecording r;
+        r.focus({});
+        EXPECT_TRUE(activity_of(r.finish(), "focus").empty());
+    }
+    {
+        SCOPED_TRACE("a line into a full note queue is counted dropped");
+        const FocusRecording r("rec-test", true, 4);
+        ecuio_recorder_t* rec = r.rec->recorder;
+        ASSERT_NO_FATAL_FAILURE(hold_writer(rec));
         ecuio_recorder_state_t st{};
-        for (uint32_t i = 0; i <= kNotes && st.notes_dropped == 0; ++i) {
-            ASSERT_EQ(ecuio_recorder_note(rec.recorder, "a queued note"),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_recorder_get_state(rec.recorder, &st), ECUIO_OK);
+        for (uint32_t i = 0; i <= 4 && st.notes_dropped == 0; ++i) {
+            ASSERT_EQ(ecuio_recorder_note(rec, "a queued note"), ECUIO_OK);
+            ASSERT_EQ(ecuio_recorder_get_state(rec, &st), ECUIO_OK);
         }
         ASSERT_EQ(st.notes_dropped, 1u) << "the queue never filled";
-        const uint16_t half = 1;
-        ASSERT_EQ(ecuio_session_set_focus(rec.session, &half, 1), ECUIO_OK);
-        ASSERT_EQ(ecuio_recorder_get_state(rec.recorder, &st), ECUIO_OK);
+        r.focus({1});
+        ASSERT_EQ(ecuio_recorder_get_state(rec, &st), ECUIO_OK);
         EXPECT_EQ(st.notes_dropped, 2u);
-        ecuio_recorder_test_hold(rec.recorder, 0);
-        ASSERT_EQ(rec.finish(), ECUIO_OK);
-        const std::string events = rec.file("events.log");
+        ecuio_recorder_test_hold(rec, 0);
+        const std::string events = r.finish();
         EXPECT_TRUE(activity_of(events, "focus").empty()) << events;
         EXPECT_NE(events.find("a queued note"), std::string::npos) << events;
     }

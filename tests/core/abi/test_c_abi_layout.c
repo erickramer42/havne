@@ -172,6 +172,16 @@ typedef char abi_did_answer_channel_check
     [(offsetof(ecuio_did_answer_t, channel) == 64) ? 1 : -1];
 typedef char abi_did_answer_reply_check
     [(offsetof(ecuio_did_answer_t, reply) == 72) ? 1 : -1];
+typedef char abi_raw_request_payload_check
+    [(offsetof(ecuio_raw_request_t, payload) == 20) ? 1 : -1];
+typedef char abi_raw_request_reserved_check
+    [(offsetof(ecuio_raw_request_t, reserved) == 4116) ? 1 : -1];
+typedef char abi_raw_answer_reply_check
+    [(offsetof(ecuio_raw_answer_t, reply) == 32) ? 1 : -1];
+typedef char abi_raw_answer_flags_check
+    [(offsetof(ecuio_raw_answer_t, flags) == 4128) ? 1 : -1];
+typedef char abi_pair_stats_nrc_check
+    [(offsetof(ecuio_pair_stats_t, nrc_counts) == 64) ? 1 : -1];
 typedef char
     abi_monitor_test_size_check[(sizeof(ecuio_monitor_test_t) == 56) ? 1 : -1];
 typedef char abi_monitor_test_unit_check

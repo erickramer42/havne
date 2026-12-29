@@ -1,7 +1,10 @@
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 def run(cli, *args):
     r = subprocess.run([cli, "info", *args], capture_output=True, timeout=60)
@@ -62,6 +65,32 @@ def main():
     r, lines = run(cli, folder)
     check("without --conditions", r.returncode == 0 and
           not [l for l in lines if l.get("type") in ("evaluated", "evaluation")], r.returncode)
+    with tempfile.TemporaryDirectory() as tmp:
+        own = os.path.join(tmp, "rec")
+        shutil.copytree(folder, own)
+        copy = os.path.join(sets, "..", "signals", "extras.json")
+        shutil.copyfile(copy, os.path.join(own, "signals.json"))
+        with open(copy, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(own, "events.log"), "w", newline="\n") as f:
+            f.write("ecuio session recording, format 4 (ADR-0049)\n"
+                    "started  2026-11-05 12:00:00.000 (local time)\n"
+                    "utc  2026-11-05T18:00:00.000Z\ncore  0.9.0\nuri  mock://x\n"
+                    "profile  obd2\nframe flags  complete\n"
+                    f"signal file  signals.json,{sha}\n"
+                    "columns  local time, seconds since the recording started\n\n")
+        r, lines = run(cli, own, "--conditions", judged)
+        total = [l for l in lines if l.get("type") == "evaluation"]
+        check("its own signal file", len(total) == 1 and
+              total[0]["decoded"] == "signals.json" and total[0]["status"] == "success",
+              (r.returncode, total))
+        with open(os.path.join(own, "signals.json"), "a") as f:
+            f.write(" ")
+        r, lines = run(cli, own, "--conditions", judged)
+        total = [l for l in lines if l.get("type") == "evaluation"]
+        check("a changed signal file is not taken", len(total) == 1 and
+              total[0]["decoded"] != "signals.json", (r.returncode, total))
+
     r, _ = run(cli, folder, "--profile", "obd2")
     check("--profile alone", r.returncode == 2 and
           b"--profile goes with --conditions" in r.stderr, (r.returncode, r.stderr))

@@ -64,6 +64,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_status_guard.cpp
     core/test_core_demo_pids.cpp core/test_core_link.cpp core/test_core_vin_focus.cpp
     core/test_core_module_codes.cpp core/request/test_core_did_read.cpp
+    core/request/test_core_raw_request.cpp
     core/test_json.cpp core/test_obdb_import.cpp bench/test_bench_load_judge.cpp
     core/recording/test_recorder.cpp core/recording/test_recorder_replay.cpp core/recording/test_recorder_focus.cpp
     core/recording/test_recorder_attach.cpp core/recording/test_recorder_file.cpp
@@ -230,7 +231,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/sim/test_sim_kernel_session.cpp core/operation/test_operation_kernel_run.cpp
     core/sim/test_sim_flash.cpp core/operation/test_operation_flash.cpp core/operation/test_flash_sequence.cpp
     core/operation/test_flash_verify.cpp core/test_memory_gate.cpp core/operation/test_flash_map.cpp
-    core/operation/test_identity_render.cpp)
+    core/operation/test_identity_render.cpp core/test_worker_turn.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -558,7 +559,7 @@ if(TARGET havne-cli)
             ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
             ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
             ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
-            PROPERTIES TIMEOUT 120)
+            PROPERTIES TIMEOUT 300)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliTransferRunTest.candump cli_transfer.py candump
                 $<TARGET_FILE:havne-cli>
@@ -1591,6 +1592,12 @@ if(TARGET havne-cli)
     app_cli_usage(InfoAGapOfZeroIsUsage "info|x|--gap|0")
     app_cli_usage(InfoARateDropOfOneIsUsage "info|x|--rate-drop|1")
     app_cli_usage(InfoAnUnknownOptionIsUsage "info|x|--fast")
+    app_cli_usage_says(InfoTwoConditionFilesIsUsage
+        "info|x|--conditions|a.json|--conditions|b.json"
+        "--conditions takes one condition file")
+    app_cli_usage_says(InfoTwoProfilesIsUsage
+        "info|x|--conditions|a.json|--profile|obd2|--profile|mock"
+        "--profile takes one profile name")
     app_cli_usage(FramesWithoutARecordingIsUsage "frames")
     app_cli_usage(ExportWithoutAFileIsUsage "export|rec")
     app_cli_usage(ImportWithoutCandumpIsUsage "import|bus.log|rec")

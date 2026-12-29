@@ -228,6 +228,19 @@ TEST(MergeTest, ASignalKeepsItsDescriptionInTheMergedSet)
                      described ? "The battery's voltage" : "")
             << key;
     }
+    size_t length = 0;
+    const char* text = ecuio_signal_file_text(f, &length);
+    ecuio_signal_file_t* back = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(text, length, &back), ECUIO_OK)
+        << ecuio_last_error_detail();
+    for (const char* key : {"volts", "half", "temp"}) {
+        const ecuio_signal_def_t* d = ecuio_signal_file_find(back, key);
+        ASSERT_NE(d, nullptr) << key;
+        EXPECT_STREQ(ecuio_signal_file_description(back, d),
+                     std::string(key) != "temp" ? "The battery's voltage" : "")
+            << key << " in the written text";
+    }
+    ecuio_signal_file_free(back);
 }
 
 TEST(MergeTest, AnAgedExpressionReadsOneSignalByTwoKeys)

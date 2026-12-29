@@ -106,17 +106,8 @@ ecuio_status_t open_viewed(const ViewArgs& args, const char* folder,
         return ECUIO_ERR_LOAD_FAILED;
     }
     const cli::RecordedSignals recorded = recorded_signals(folder);
-    bool own = false;
-    if (args.profile.empty() && recorded.names_file()) {
-        ecuio_recording_t* plain = nullptr;
-        ecuio_recording_signals_t sig{};
-        if (ecuio_recording_open(folder, nullptr, nullptr, &plain) ==
-                ECUIO_OK &&
-            ecuio_recording_get_signals(plain, &sig) == ECUIO_OK) {
-            own = (sig.flags & ECUIO_RECORDING_SIGNALS_MATCH) != 0;
-        }
-        ecuio_recording_close(plain);
-    }
+    const bool own = args.profile.empty() &&
+                     own_signals_match(folder, recorded);
     const cli::FramesSource source =
         cli::frames_source(args.profile, recorded, own);
     ecuio_signal_file_t* file = nullptr;
