@@ -45,6 +45,45 @@ Bytes cut(const Bytes& file)
 
 const char kNoReadBack[] = "no read-back plan yet (format 4 dump plans): the "
                            "flash would end unverified, and nothing was sent";
+const char kParked[] = "confirm the vehicle is parked first";
+
+std::string detail()
+{
+    return ecuio_last_error_detail();
+}
+
+bool says(const char* words)
+{
+    return detail().find(words) != std::string::npos;
+}
+
+void held(Rig* r, const Bytes& file)
+{
+    ASSERT_EQ(flash_file(r->b, raw_of(r->b, file), sha_of(file)), ECUIO_OK)
+        << detail();
+    ASSERT_EQ(r->b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    r->b.node.s.flash.faults.silent = false;
+    r->b.node.s.flash.dead = false;
+}
+
+ecuio_status_t picked(Bench& b, uint32_t flags)
+{
+    ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER |
+                ECUIO_OPERATION_RECOVER_CANDIDATE | flags);
+    q.candidate = 0;
+    return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
+                                              nullptr);
+}
+
+ecuio_status_t unparked_file(Bench& b, const std::string& path,
+                             const std::string& sha256)
+{
+    const ecuio_operation_request_t q = request(kFlags, false);
+    return ecuio_session_operation_flash_file(b.s, &q, b.folder.str().c_str(),
+                                              path.c_str(), sha256.c_str(),
+                                              nullptr, nullptr);
+}
 }
 
 TEST(SessionFlashMapTest,
@@ -463,4 +502,166 @@ TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
               std::string::npos)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.sent.size(), sent);
+}
+
+TEST(SessionFlashMapTest, ARecoveryNamingNoFileWritesTheFileItsJournalNames)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
+    ASSERT_EQ(recover(r.b), ECUIO_OK) << detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(wrote(r.b), cut(file));
+}
+
+TEST(SessionFlashMapTest, ARecoveryNamingNoFileRefusesAChangedOrMissingFile)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
+    const size_t sent = r.b.sent.size();
+    Bytes changed = file;
+    changed[0x100] ^= 0x01;
+    const std::string path = raw_of(r.b, changed);
+    EXPECT_EQ(recover(r.b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the file the journal names has changed since the "
+                     "flash: name the file to recover the module with"))
+        << detail();
+    EXPECT_EQ(recover(r.b, "copy.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("a recovery is a flash's, with no copy")) << detail();
+    ASSERT_EQ(std::remove(path.c_str()), 0);
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    EXPECT_EQ(ecuio_session_operation_start(r.b.s, &q,
+                                            r.b.folder.str().c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the image can't be read: ")) << detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+}
+
+TEST(SessionFlashMapTest, APickedJournalWritesItsOwnFileOnlyOnThePersonsWord)
+{
+    Rig r;
+    arm(r.b, silent());
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const Bytes file = window_file("AB");
+    const CarLink car(r.b);
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
+    ASSERT_NO_FATAL_FAILURE(identified(r.b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+    const size_t sent = r.b.sent.size();
+    EXPECT_EQ(picked(r.b, 0u), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the journal holds none of the ids the plan says the "
+                     "bootloader answers"))
+        << detail();
+    Bytes changed = file;
+    changed[0x100] ^= 0x01;
+    (void)raw_of(r.b, changed);
+    EXPECT_EQ(picked(r.b, ECUIO_OPERATION_SAME_CAR),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says("the file the journal names has changed since the "
+                     "flash"))
+        << detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::unfinished);
+    (void)raw_of(r.b, file);
+    ASSERT_EQ(picked(r.b, ECUIO_OPERATION_SAME_CAR), ECUIO_OK) << detail();
+    const ecuio_operation_state_t v = r.b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(wrote(r.b), cut(file));
+}
+
+TEST(SessionFlashMapTest, TheGatesRefuseAFileFlashBeforeTheFileIsRead)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const std::string gone = r.b.folder.str() + "/gone.bin";
+    const std::string sha = sha_of(window_file("AB"));
+    const size_t sent = r.b.sent.size();
+    {
+        const CarLink car(r.b);
+        EXPECT_EQ(unparked_file(r.b, gone, sha), ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_TRUE(says(kParked)) << detail();
+    }
+    r.b.s->consent_applied = false;
+    g_ecuio_conversation_door.store(false);
+    EXPECT_EQ(flash_file(r.b, gone, sha), ECUIO_ERR_CONSENT_REQUIRED)
+        << detail();
+    g_ecuio_conversation_door.store(true);
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(journal_of(r.b), ecuio_operation::journal_found::none);
+    {
+        const CarLink car(r.b);
+        EXPECT_EQ(flash_file(r.b, gone, sha), ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_TRUE(says("the image can't be read"))
+            << "with every gate met the pick reads the file: " << detail();
+    }
+
+    Rig dvi;
+    dvi.b.uri = "dvi://bench";
+    arm(dvi.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&dvi));
+    const size_t before = dvi.b.sent.size();
+    const CarLink car(dvi.b);
+    EXPECT_EQ(flash_file(dvi.b, dvi.b.folder.str() + "/gone.bin", sha),
+              ECUIO_ERR_NOT_IMPLEMENTED)
+        << detail();
+    EXPECT_TRUE(says("dvi:// is proven against a simulated adapter only"))
+        << detail();
+    EXPECT_EQ(dvi.b.sent.size(), before);
+    EXPECT_EQ(journal_of(dvi.b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionFlashMapTest, TheGatesRefuseARecoveryBeforeItsJournalIsRead)
+{
+    Rig r;
+    arm(r.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&r));
+    const CarLink car(r.b);
+    put_journal(r.b, R"({"havne_journal": 1, "state": "writing"})");
+    const size_t sent = r.b.sent.size();
+    const std::string folder = r.b.folder.str();
+    const ecuio_operation_request_t raw = request(
+        kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE, false);
+    EXPECT_EQ(ecuio_session_operation_restore(r.b.s, &raw, folder.c_str(), "",
+                                              nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says(kParked)) << detail();
+    const ecuio_operation_request_t bare =
+        request(kFlags | ECUIO_OPERATION_RECOVER, false);
+    EXPECT_EQ(ecuio_session_operation_start_from(r.b.s, &bare, folder.c_str(),
+                                                 nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(says(kParked)) << detail();
+    r.b.s->consent_applied = false;
+    EXPECT_EQ(recover(r.b), ECUIO_ERR_CONSENT_REQUIRED) << detail();
+    r.b.s->consent_applied = true;
+    EXPECT_EQ(r.b.sent.size(), sent);
+    EXPECT_EQ(restore(r.b, "", nullptr,
+                      kFlags | ECUIO_OPERATION_RECOVER |
+                          ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_IN_USE)
+        << "parked, the journal is read and refused: " << detail();
+    EXPECT_TRUE(says("isn't one this Havne reads")) << detail();
+    EXPECT_EQ(r.b.sent.size(), sent);
+
+    Rig dvi;
+    dvi.b.uri = "dvi://bench";
+    arm(dvi.b);
+    ASSERT_NO_FATAL_FAILURE(bind(&dvi));
+    const CarLink bench(dvi.b);
+    put_journal(dvi.b, R"({"havne_journal": 1, "state": "writing"})");
+    const size_t before = dvi.b.sent.size();
+    EXPECT_EQ(recover(dvi.b), ECUIO_ERR_NOT_IMPLEMENTED) << detail();
+    EXPECT_TRUE(says("dvi:// is proven against a simulated adapter only"))
+        << detail();
+    EXPECT_EQ(dvi.b.sent.size(), before);
 }

@@ -287,6 +287,12 @@ int cmd_export(int argc, char** argv)
                      "every sweep: the recording is slower than that\n",
                      static_cast<unsigned>(ex.options.row_ms));
     }
+    if ((report.flags & ECUIO_EXPORT_REPORT_ACCESS_UNCUT) != 0) {
+        std::fprintf(stderr,
+                     "havne-cli: an imported log: its seed, key and memory "
+                     "frames (27/67, 23/63, 36/76) are not scrubbed; only a "
+                     "capture cuts them\n");
+    }
     return ended(out, kExitOk);
 }
 

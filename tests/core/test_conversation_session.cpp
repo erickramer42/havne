@@ -632,7 +632,8 @@ CASE_ROW(mark_goes2, a_pass_out_of_time_leaves_the_rest_to_the_next_first,
             << ecuio_last_error_detail();
         Bench bench;
         ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get(), 0, true));
-        bench.pass_cap_us = out_of_time ? 0 : ECUIO_CONVERSATION_PASS_US;
+        constexpr int64_t kInTimeUs = 60'000'000;
+        bench.pass_cap_us = out_of_time ? 0 : kInTimeUs;
         const auto asked = [&](uint32_t c) {
             return bench.report_of(c).requests > 0;
         };

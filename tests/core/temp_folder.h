@@ -14,7 +14,8 @@
 struct TempFolder {
     std::filesystem::path path;
     explicit TempFolder(const std::string& prefix,
-                        const std::string& more = std::string())
+                        const std::string& more = std::string(),
+                        bool make = true)
     {
         const char* tmp = std::getenv("TEMP");
         if (tmp == nullptr) {
@@ -24,7 +25,9 @@ struct TempFolder {
                (temp_name(prefix) + more);
         std::error_code ec;
         std::filesystem::remove_all(path, ec);
-        std::filesystem::create_directories(path, ec);
+        if (make) {
+            std::filesystem::create_directories(path, ec);
+        }
     }
     ~TempFolder()
     {
@@ -55,6 +58,12 @@ struct TempFolder {
         s << f.rdbuf();
         return s.str();
     }
+};
+
+struct TempRoot : TempFolder {
+    explicit TempRoot(const std::string& prefix)
+        : TempFolder(prefix, std::string(), false)
+    {}
 };
 
 #endif

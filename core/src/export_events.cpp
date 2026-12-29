@@ -135,6 +135,16 @@ void recording_export::head_line(const std::string& line)
         events_head_.push_back(line);
         return;
     }
+    if (rows::starts_with(p, n, "import  ")) {
+        if (!wrote_import_marker_) {
+            wrote_import_marker_ = true;
+            events_head_.push_back(
+                "import  a log: its seed, key and memory frames as it holds "
+                "them");
+        }
+        ++events_left_;
+        return;
+    }
     if (rows::starts_with(p, n, "uri  ")) {
         events_head_.push_back("uri  " + scrub::uri(line.substr(5)));
         return;

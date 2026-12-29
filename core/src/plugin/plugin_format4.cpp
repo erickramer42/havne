@@ -416,15 +416,23 @@ Value* member_of(Value& v, const char* key)
     return nullptr;
 }
 
-void add_sha(Value& v, const std::string& hex)
+// trap: sha256 is hashed last wherever it sits: folder and packed agree
+void sha_last(Value& v, const std::string& hex)
 {
-    if (member_of(v, "sha256") != nullptr) {
-        return;
-    }
+    const auto at =
+        std::find_if(v.members.begin(), v.members.end(),
+                     [](const Member& m) { return m.key == "sha256"; });
     Member m;
-    m.key = "sha256";
-    m.value.type = Type::string;
-    m.value.text = hex;
+    if (at != v.members.end()) {
+        m = std::move(*at);
+        v.members.erase(at);
+    } else if (hex.empty()) {
+        return;
+    } else {
+        m.key = "sha256";
+        m.value.type = Type::string;
+        m.value.text = hex;
+    }
     v.members.push_back(std::move(m));
 }
 
@@ -508,12 +516,17 @@ const helper_file& loader::helper_at(const Value& file, const std::string& path,
                                      const Value* sha, ecuio_plugin& p)
 {
     std::string want;
+    uint8_t named[32] = {};
     if (sha != nullptr) {
         want = text_of(*sha, 64, 64, "the kernel's sha256");
-        for (const char ch : want) {
-            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
+        for (size_t i = 0; i < want.size(); ++i) {
+            const char ch = want[i];
+            const bool digit = ch >= '0' && ch <= '9';
+            if (!digit && !(ch >= 'a' && ch <= 'f')) {
                 refuse(*sha, "the kernel's sha256 takes 64 of 0-9 and a-f");
             }
+            const int v = digit ? ch - '0' : ch - 'a' + 10;
+            named[i / 2] = static_cast<uint8_t>(named[i / 2] * 16 + v);
         }
     } else if (packed()) {
         refuse(file, "a packed plugin's kernel needs its \"sha256\": the "
@@ -525,7 +538,7 @@ const helper_file& loader::helper_at(const Value& file, const std::string& path,
     if (found == p.helpers.end()) {
         helper_file h;
         h.path = path;
-        read_blob(file, path, nullptr, h.blob);
+        read_blob(file, path, sha != nullptr ? named : nullptr, h.blob);
         p.helpers.push_back(std::move(h));
         found = p.helpers.end() - 1;
     }
@@ -545,13 +558,11 @@ const helper_file& loader::helper_at(const Value& file, const std::string& path,
 
 void loader::fill_hashes(Value& manifest) const
 {
-    if (!code_sha_filled_.empty()) {
-        Value* conversation = member_of(manifest, "conversation");
-        Value* code = conversation != nullptr ? member_of(*conversation, "code")
-                                              : nullptr;
-        if (code != nullptr) {
-            add_sha(*code, code_sha_filled_);
-        }
+    Value* conversation = member_of(manifest, "conversation");
+    Value* code =
+        conversation != nullptr ? member_of(*conversation, "code") : nullptr;
+    if (code != nullptr) {
+        sha_last(*code, code_sha_filled_);
     }
     Value* operations = member_of(manifest, "operations");
     if (operations == nullptr) {
@@ -560,10 +571,14 @@ void loader::fill_hashes(Value& manifest) const
     for (Value& op : operations->items) {
         Value* kernel = member_of(op, "kernel");
         Value* file = kernel != nullptr ? member_of(*kernel, "file") : nullptr;
+        std::string hex;
         for (const auto& filled : helper_sha_filled_) {
             if (file != nullptr && filled.first == file->text) {
-                add_sha(*kernel, filled.second);
+                hex = filled.second;
             }
+        }
+        if (kernel != nullptr) {
+            sha_last(*kernel, hex);
         }
     }
 }

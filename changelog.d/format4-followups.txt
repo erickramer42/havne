@@ -1,0 +1,5 @@
+### Fixed
+- A recovery of a format 4 flash with no file named (`havne-cli recover`, the app's recover, Python's `recover()`) writes the file its journal names again, and is refused when that file is gone or changed, instead of being refused with "this plan carries no image".
+- A format 4 flash or recovery is refused by the parked, consent and write-link checks before its file or journal is read.
+- A packed format 4 plugin has the folder's fingerprint wherever its key module's or helper's `sha256` sits in its object.
+- `havne-cli flash --file` says "nothing was sent" once when no memory map, or several, hold the file.

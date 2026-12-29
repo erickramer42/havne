@@ -80,7 +80,7 @@ bool ecuio_recording::read_markers(const std::string& folder)
             return false;
         }
         markers.push_back(marker_entry{host_us, label});
-        info.duration_us = (std::max)(info.duration_us, host_us);
+        rows::stretch(info.duration_us, host_us);
     }
     /* Marks from two threads may be stamped out of the order they were
      * queued in */
@@ -211,10 +211,8 @@ ecuio_status_t ecuio_recording_open_frames_with(
         r->info.flags |= ECUIO_RECORDING_INFO_FRAMES;
         r->source_path = folder + "/" ECUIO_REC_FRAMES;
         r->take_set(*signal_set, set_keys);
-        for (uint32_t i = 0;
-             file != nullptr && i < signal_set->count && i < r->signals.size();
-             ++i) {
-            r->signals[i].description =
+        for (uint32_t i = 0; file != nullptr && i < signal_set->count; ++i) {
+            r->signals[r->def_signal[i]].description =
                 ecuio_signal_file_description(file, &signal_set->defs[i]);
         }
         bool canceled = false;

@@ -112,6 +112,9 @@ def main():
                 why.append("%s: exit %d, stderr %s" % (label, refused.returncode, refused.stderr.strip()))
             if "dry run" in refused.stderr or '"type":"session"' in refused.stdout:
                 why.append("%s went on past the pick" % label)
+            if refused.stderr.count("nothing was") != 1:
+                why.append("%s: stderr says nothing was sent other than once: %s" %
+                           (label, refused.stderr.strip()))
     for line in why:
         print(line)
     return 1 if why else 0

@@ -126,6 +126,29 @@ cli::RecordedSignals recorded_signals(const std::string& folder)
     return recorded;
 }
 
+bool own_signals_match(const std::string& folder,
+                       const cli::RecordedSignals& recorded)
+{
+    std::string bytes;
+    std::string why;
+    uint8_t digest[32] = {};
+    if (!recorded.names_file() ||
+        !read_whole((folder + "/" ECUIO_REC_PROFILE).c_str(),
+                    ECUIO_SIGNAL_SET_MAX_BYTES, ECUIO_REC_PROFILE, &bytes,
+                    &why) ||
+        ecuio_sha256_digest(reinterpret_cast<const uint8_t*>(bytes.data()),
+                            bytes.size(), digest) != ECUIO_OK) {
+        return false;
+    }
+    static const char kDigits[] = "0123456789abcdef";
+    std::string hex;
+    for (const uint8_t b : digest) {
+        hex += kDigits[b >> 4];
+        hex += kDigits[b & 15];
+    }
+    return hex == recorded.sha256;
+}
+
 int use_recording_signals(const char* uri, std::string* opened)
 {
     opened->clear();

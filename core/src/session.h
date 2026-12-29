@@ -35,6 +35,7 @@
 #include "condition_eval.h"
 #include "session_focus.h"
 #include "session_listeners.h"
+#include "thread_annotations.h"
 
 /* The transports' own cases' talk (ecuio_session_test_talk, internal.h;
  * talk_seam.h has the rules): one request on its way to the requesting
@@ -95,13 +96,13 @@ struct ecuio_session_codes {
 };
 
 struct ecuio_did_read_slot {
-    std::mutex mutex;
-    uint32_t asked = 0;
-    uint32_t taken = 0;
-    ecuio_did_read_t request{};
+    ecuio_sync::mutex mutex;
+    uint32_t asked ECUIO_GUARDED_BY(mutex) = 0;
+    uint32_t taken ECUIO_GUARDED_BY(mutex) = 0;
+    ecuio_did_read_t request ECUIO_GUARDED_BY(mutex){};
     std::atomic<bool> out{false};
-    bool kept = false;
-    ecuio_did_answer_t answer{};
+    bool kept ECUIO_GUARDED_BY(mutex) = false;
+    ecuio_did_answer_t answer ECUIO_GUARDED_BY(mutex){};
 };
 
 constexpr uint32_t ECUIO_MONITOR_REPLY_MAX = 512;

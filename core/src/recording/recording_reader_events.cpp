@@ -311,7 +311,7 @@ bool ecuio_recording::read_events(const std::string& folder)
             }
             continue;
         }
-        info.duration_us = (std::max)(info.duration_us, e.ms * 1000);
+        rows::stretch(info.duration_us, e.ms * 1000);
         const char* text = nullptr;
         size_t text_len = 0;
         size_t kind_len = 0;

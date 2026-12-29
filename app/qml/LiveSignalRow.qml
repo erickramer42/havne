@@ -28,6 +28,10 @@ Rectangle {
     readonly property int alertLevel: Bridge.connected && hasValue
                                       ? (host.alertLevels[String(model.id)] ?? 0) : 0
 
+    // trap: the description card is no ToolTip or Popup, which draw unscaled beside a zoomed row
+    property bool aboutShown: false
+    z: aboutShown ? 1 : 0
+
     height: host.rowHeight
     color: signalDelegate.index % 2 === 0 ? Theme.surface : Theme.bg
     Accessible.role: Accessible.ListItem
@@ -95,20 +99,22 @@ Rectangle {
             Layout.minimumWidth: Math.min(implicitWidth,
                                           Math.round(signalDelegate.width / 3))
             elide: Text.ElideRight
-            HoverHandler { id: nameHover }
-            ToolTip {
-                id: aboutTip
-                objectName: "aboutTip"
-                visible: nameHover.hovered && signalDelegate.description !== ""
-                delay: 400
-                text: signalDelegate.description
-                contentItem: Text {
-                    text: aboutTip.text
-                    textFormat: Text.PlainText
-                    font: aboutTip.font
-                    color: aboutTip.palette.toolTipText
-                    wrapMode: Text.Wrap
+            HoverHandler {
+                id: nameHover
+                onHoveredChanged: {
+                    if (hovered && signalDelegate.description !== "") {
+                        aboutDelay.restart()
+                    } else {
+                        aboutDelay.stop()
+                        signalDelegate.aboutShown = false
+                    }
                 }
+            }
+            Timer {
+                id: aboutDelay
+                interval: 400
+                onTriggered: signalDelegate.aboutShown = nameHover.hovered
+                                 && signalDelegate.description !== ""
             }
         }
         Label {
@@ -198,6 +204,37 @@ Rectangle {
                 acceptedButtons: Qt.LeftButton
                 onLongPressed: Bridge.signalModel.toggleUnitFlip(signalDelegate.row)
             }
+        }
+    }
+
+    Rectangle {
+        id: aboutTip
+        objectName: "aboutTip"
+        readonly property string text: signalDelegate.description
+        readonly property var list: signalDelegate.ListView.view
+        readonly property bool above: list !== null
+            && signalDelegate.y - list.contentY + signalDelegate.height + height > list.height
+            && signalDelegate.y - list.contentY >= height
+        visible: signalDelegate.aboutShown
+        x: Math.min(nameLabel.x + rowLayout.x, Math.max(0, signalDelegate.width - width))
+        y: above ? -height : signalDelegate.height
+        width: Math.min(320, signalDelegate.width - 24)
+        height: aboutText.implicitHeight + 16
+        radius: Theme.radius
+        color: Theme.elevated
+        border.width: 1
+        border.color: Theme.outline
+        Accessible.ignored: true
+        Text {
+            id: aboutText
+            x: 8
+            y: 8
+            width: parent.width - 16
+            text: aboutTip.text
+            textFormat: Text.PlainText
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
+            wrapMode: Text.Wrap
         }
     }
 }
