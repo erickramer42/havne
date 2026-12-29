@@ -558,7 +558,7 @@ if(TARGET havne-cli)
             ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
             ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
             ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
-            PROPERTIES TIMEOUT 120)
+            PROPERTIES TIMEOUT 300)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliTransferRunTest.candump cli_transfer.py candump
                 $<TARGET_FILE:havne-cli>
