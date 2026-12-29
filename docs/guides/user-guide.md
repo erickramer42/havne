@@ -158,7 +158,8 @@ Alerts** lists them.
 3. **Export...** opens the choices: the format (**CSV**, **pcapng** for Wireshark, or **Folder**, a copy of
    the recording); for CSV, **Wide** (a column for each signal) or **Long** (a row for each value) and how
    often a row is written; which signals; and **Raw, not scrubbed**: left off, the file leaves out the
-   vehicle's VIN and calibration IDs. Then **Save as...**.
+   vehicle's VIN and calibration IDs. A log imported from another tool keeps its security-access and
+   module-memory frames even scrubbed, and the app says so when the export ends. Then **Save as...**.
 4. **Replay** plays a recording back as a session, as if the car were connected. Disconnect first.
 
 ![A recording in the viewer: rpm and speed through the first loop's pulls, coolant and oil warming](../images/desktop-recordings.png)

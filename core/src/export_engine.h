@@ -782,6 +782,7 @@ private:
     bool has_markers_ = false;
     bool has_latency_ = false;
     bool had_note_ = false; /* the recording's own masks.txt */
+    bool wrote_import_marker_ = false;
     masked_copy signals_copy_;
     masked_copy conditions_copy_;
     bool held_seen_ = false; /* a cond line before the range */

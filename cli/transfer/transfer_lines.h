@@ -494,7 +494,14 @@ inline void exported_line(Line& l, const ExportArgs& a,
         l.raw("\":");
         l.u64(r.left_out[c]);
     }
-    l.raw("}}");
+    l.ch('}');
+    if ((r.flags & ECUIO_EXPORT_REPORT_ACCESS_UNCUT) != 0) {
+        l.key("not_scrubbed");
+        l.string("an imported log: its seed, key and memory frames are not "
+                 "scrubbed",
+                 SIZE_MAX);
+    }
+    l.ch('}');
 }
 
 // {"type":"estimate","format":"csv","layout":"wide","columns":N,"missing":N,

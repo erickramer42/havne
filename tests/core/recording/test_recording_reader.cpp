@@ -232,6 +232,21 @@ TEST(RecordingTest, ATornLastRowIsDroppedAndCounted)
     EXPECT_STREQ(m.label_utf8, "b, c");
 }
 
+TEST(RecordingTest, AMarkerStretchesTheDurationUpToABound)
+{
+    Folder f;
+    f.write("events.log", events_v2({"RPM,number,rpm,0,1"}, nullptr));
+    f.write("signals.csv", std::string(kBom) + rows::kSignalsHeader +
+                               "\n10,RPM,800,rpm\n");
+    f.write("markers.csv", "host_us,label\n500,a\n1000000000000000,b\n"
+                           "1000000000000001,c\n");
+    Reader r(f.utf8());
+    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(r.info().marker_count, 3u);
+    EXPECT_EQ(r.info().duration_us, 1000000000000000u)
+        << "a time past 1e15 us stretches nothing";
+}
+
 TEST(RecordingTest, ABadRowIsRefusedWithItsLineNumber)
 {
     struct Case {

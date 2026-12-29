@@ -5,7 +5,6 @@
 //
 // What a scrubbed export reassembles before it classifies: ecuio_export
 // over a recording's frames.csv, ecuio_scrub_frames over frames in memory.
-// Both take the reader's rules, so the same frames are left out either way.
 
 #ifndef ECUIO_FRAME_REASSEMBLY_H
 #define ECUIO_FRAME_REASSEMBLY_H
