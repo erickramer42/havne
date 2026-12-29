@@ -568,6 +568,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
                           const char* copy, uint32_t flags, uint32_t channel,
                           std::unique_ptr<dump_sink>* sink)
 {
+    o.journal.settle();
     o.journal.close(false);
     o.recover = false;
     o.unplaced = false;
@@ -629,6 +630,13 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
     if (!recover && (!p.has_flash || (restore && sha == nullptr)) &&
         ecuio_module_part_written(s, channel)) {
         return ecuio_refuse_part_written(s, channel);
+    }
+    if (!recover && !ecuio_module_part_written(s, channel) &&
+        s->part_written.load() != 0 &&
+        ecuio_operation::plan_sends_functional(p)) {
+        return refuse(ECUIO_ERR_IN_USE,
+                      "a module was left part-written: this run's requests "
+                      "to every module would reach it; recover it first");
     }
     return ecuio_operation::same_car_judged(p, flags, restore, sha != nullptr);
 }

@@ -102,8 +102,8 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered%s, but %.64s: the next connect holds this "
-                      "module while it says writing",
+                      "recovered%s, but %.64s: the next connect offers its "
+                      "recovery while it says writing",
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
@@ -126,6 +126,13 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         held_words(out, cap, why);
     } else if (end == ECUIO_OPERATION_END_RECOVERY_NEEDED) {
         held_words(out, cap, flash_cause(f));
+    } else if (end != ECUIO_OPERATION_END_FILE && !o.recover &&
+               !flash_erase_out(f) && o.journal.failed() &&
+               o.journal.flushed() >= 1) {
+        std::snprintf(out, cap,
+                      "nothing was written, but %.64s: the next connect offers "
+                      "a recovery while the journal says writing",
+                      o.journal.words());
     } else if (end == ECUIO_OPERATION_END_FILE) {
         std::snprintf(out, cap, "%.138s: nothing was written",
                       o.journal.words());
@@ -483,6 +490,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     } else if (o.recover) {
         s->part_written.fetch_and(~(1u << o.channel));
     }
+    if (o.closing_left_us == 0 && e->aside_due) {
+        return;
+    }
     if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us) ||
         word_owed(s, o)) {
         return;
@@ -583,14 +593,10 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
     const bool flash_held = r.at == run_stage::flash && (o.f.floor || o.out);
-    if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done &&
-        !flash_held) {
-        o.orphan = o.out && !o.fed;
-        stop(r, o.v.refused_high && !o.v.refused_low ? run_end::voltage_high
-                                                     : run_end::voltage_low);
-    }
+    volts_stop(o, flash_held);
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
+        volts_stop(o, flash_held);
     }
     functional_step(s, o, e, now_us);
     const bool reading_codes =

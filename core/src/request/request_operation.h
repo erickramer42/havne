@@ -37,7 +37,9 @@
 #ifndef ECUIO_REQUEST_OPERATION_H
 #define ECUIO_REQUEST_OPERATION_H
 
+#include "request_did_read.h"
 #include "request_flash.h"
+#include "request_monitor_read.h"
 
 namespace ecuio_operation {
 
@@ -86,13 +88,10 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     drop_check(o, e, now_us);
     codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
-    if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done) {
-        o.orphan = o.out && !o.fed;
-        stop(r, o.v.refused_high && !o.v.refused_low ? run_end::voltage_high
-                                                     : run_end::voltage_low);
-    }
+    volts_stop(o, false);
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
+        volts_stop(o, false);
     }
     functional_step(s, o, e, now_us);
     session_kept(o, e);
@@ -380,6 +379,8 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
         ecuio_conversation_hold(&t->bound[k].conversation, e);
     }
+    ecuio_did_read_hold(s, e);
+    ecuio_monitor_read_hold(s, e);
     if (session_wanted(o->r) == ECUIO_STEP_SESSION_PROGRAMMING) {
         ecuio_engine_session_taken(e, o->channel);
     }

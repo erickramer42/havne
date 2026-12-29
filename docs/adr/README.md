@@ -35,12 +35,6 @@ Conditions judged in core: alerts, triggered logging, markers and the live check
 
 - Conditions (0063)
 
-## [container](container.md)
-
-The recording container: one indexed, compressed file holding a bus's frames beside their decoded values.
-
-- The recording container (0088)
-
 ## [core](core.md)
 
 The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
@@ -90,6 +84,7 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Triage after another tool's failed flash, its shared text (0080)
 - A survey of a car's diagnostic interface, read only (0087)
 - Calibration tables, read side (0089)
+- Editing a calibration: a draft, sealed versions, a compare by bytes, checksums proven on the original (0104)
 
 ## [j2534](j2534.md)
 
@@ -120,11 +115,12 @@ Session recordings, the shared writer and reader, and the session clock.
 
 ## [recordings-store](recordings-store.md)
 
-The one store, reply timing and session-time labels, split from recordings.
+The one store, reply timing, session-time labels and the recording container, split from recordings.
 
 - Reply timing per request (0042)
 - One store (0064)
 - Session-time signal labels (0083)
+- The recording container: one indexed, compressed file holding a bus's frames beside their decoded values (0088)
 
 ## [releases](releases.md)
 
@@ -213,6 +209,13 @@ The conversation tier, the write gates and the plugin format that declares a mod
 - The conversation tier and the write gates (0066)
 - Plugin format 4 and the plugins folder (0077)
 - Tier 2's gateway routes, 2C and 2A, and a functional ask more than one module answers (0095)
+
+## [plugin-sequence](plugin-sequence.md)
+
+A plugin's own write sequence: sandboxed code that orders a flash before the first erase and runs past it only at
+steps the manifest declares.
+
+- A write sequence from a plugin's sandboxed code, ordered before the floor and run past it only at declared steps (0102)
 
 ## [flash](flash.md)
 

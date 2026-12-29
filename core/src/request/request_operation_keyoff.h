@@ -76,7 +76,7 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
             return;
         }
         closing_wake_line(s, o, "unanswered: asked again");
-        o.closing_due_us = now_us;
+        o.closing_due_us = now_us + kClosingAgainUs;
         return;
     }
     const closing_step& c = o.p->closing[o.closing_at];

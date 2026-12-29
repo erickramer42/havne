@@ -432,6 +432,210 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
     }
 }
 
+TEST(SessionFlashKernelTest, AFlashEndedWithItsBurstQueuedStillClosesIt)
+{
+    const Bytes burst = {0x10, 0x82};
+    Bench b;
+    b.journals = true;
+    armed(b, {});
+    bool asked = false;
+    keys_off(b, &asked);
+    b.start(closing_made());
+    bool hold = true;
+    int held = 0;
+    b.functional_held = [&](const Bytes& f) {
+        held += hold && f == burst ? 1 : 0;
+        return hold && f == burst;
+    };
+    ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+        << ecuio_last_error_detail();
+    for (int i = 0; i < 4000 && held < 4; ++i) {
+        b.pass();
+    }
+    ASSERT_GE(held, 4) << "the burst waits behind another frame";
+    ASSERT_FALSE(b.s->operation->burst_sent);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    b.passes(4);
+    EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_NONE)
+        << "the run doesn't end with its burst still to go";
+    EXPECT_TRUE(b.functional.empty());
+    hold = false;
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    ASSERT_FALSE(b.functional.empty());
+    EXPECT_EQ(b.functional[0].second, burst);
+    EXPECT_EQ(b.functional_after[0], first_of(b, kWake))
+        << "the burst, then the wake";
+    closed_keyed_off(b, asked, 0);
+    EXPECT_EQ(first_of(b, {0x27}), b.sent.size());
+    EXPECT_EQ(b.node.s.flash.erases, 0u);
+    const size_t heard = b.functional.size();
+    b.passes(20);
+    EXPECT_EQ(b.functional.size(), heard) << "nothing goes after the end";
+}
+
+static const char kTwoEcus[] =
+    R"([{"id": "pcm", "rx": "7E8"}, {"id": "m0", "rx": "608", "tx": "600"}])";
+
+static conversation_test::Made two_modules(conversation_test::Made m)
+{
+    m.ecus = kTwoEcus;
+    return m;
+}
+
+TEST(SessionFlashKernelTest,
+     ARunThatAsksEveryModuleIsRefusedWhileAnotherModuleIsHeld)
+{
+    Flash resets_all = sim_flash();
+    resets_all.op_extra = R"(, "leave": "functional_reset")";
+    const struct {
+        const char* name;
+        conversation_test::Made made;
+        bool flash;
+        bool refused;
+    } rows[] = {
+        {"a helper flash: the burst, the keep-alive and the 11 81",
+         kernel_flash_made(), true, true},
+        {"a kernel read: the burst and the keep-alive",
+         session_operation::kernel_made(sim_kernel()), false, true},
+        {"a flash that leaves by the 11 81 alone", flash_made(resets_all),
+         true, true},
+        {"a flash that asks its own module alone", flash_made(), true, false},
+        {"a read that asks its own module alone", made(), false, false},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        armed(b, {});
+        b.beside.resize(1);
+        ASSERT_NO_FATAL_FAILURE(b.start(two_modules(row.made)));
+        b.s->part_written.fetch_or(1u << 1);
+        const size_t sent = b.sent.size();
+        const ecuio_status_t st = row.flash ? start(b) : b.begin();
+        if (!row.refused) {
+            EXPECT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+            continue;
+        }
+        EXPECT_EQ(st, ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "a module was left part-written: this run's requests to "
+                     "every module would reach it; recover it first");
+        b.passes(8);
+        EXPECT_TRUE(b.functional.empty()) << "nothing at 7DF";
+        EXPECT_EQ(b.count(0x10, sent) + b.count(0x27, sent), 0u);
+        EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_NONE) << "no run";
+    }
+}
+
+TEST(SessionFlashKernelTest,
+     AJournalFoundAtConnectForAnotherModuleRefusesNoRunAndStaysOffered)
+{
+    ecuio_operation::journal_record j = record_after(silent());
+    j.head.rx = 0x608;
+    Bench b;
+    b.journals = true;
+    b.beside.resize(1);
+    put_journal(b, j.head, j.mark, 0x608);
+    armed(b, {});
+    ASSERT_NO_FATAL_FAILURE(b.start(two_modules(kernel_flash_made())));
+    ASSERT_EQ(recovery_of(b, 1).state, ECUIO_RECOVERY_NEEDED)
+        << "the connect found the other module's journal";
+    EXPECT_EQ(b.s->part_written.load(), 0u) << "and holds nothing for it";
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(resets(b), 1u) << "the functional 11 81 went";
+    EXPECT_EQ(recovery_of(b, 1).state, ECUIO_RECOVERY_NEEDED)
+        << "the other module's recovery is still offered";
+}
+
+TEST(SessionFlashKernelTest,
+     AHeldModulesRecoveryStillRunsAndResetsWhileAnotherIsHeld)
+{
+    ecuio_operation::journal_record j;
+    {
+        Bench b;
+        b.journals = true;
+        b.beside.resize(1);
+        armed(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(two_modules(kernel_flash_made())));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+    }
+    for (const bool by_flash : {false, true}) {
+        SCOPED_TRACE(by_flash ? "a flash of the held module" : "its recovery");
+        Bench b;
+        b.journals = true;
+        b.beside.resize(1);
+        put_journal(b, j.head, j.mark);
+        ecuio_sim_flash_faults boot = kf();
+        boot.boot = true;
+        boot.boot_erased = 0;
+        boot.bootid = true;
+        armed(b, boot);
+        ASSERT_NO_FATAL_FAILURE(b.start(two_modules(kernel_flash_made())));
+        ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+        b.s->part_written.fetch_or(3u);
+        ASSERT_EQ(by_flash ? start(b) : recover(b), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+        EXPECT_EQ(resets(b), 1u) << "the recovery's reset as its plan has it";
+        EXPECT_EQ(b.s->part_written.load(), 1u << 1)
+            << "the other module is still held";
+    }
+}
+
+TEST(SessionFlashKernelTest,
+     AModulesOwnVoltageReadingRefusesBeforeAnyEntryRequest)
+{
+    const struct {
+        const char* name;
+        conversation_test::Made made;
+        uint8_t hi;
+        uint32_t end;
+    } rows[] = {
+        {"a flash, 11.0 V", flash_made(), 0x2A, ECUIO_OPERATION_END_VOLTAGE_LOW},
+        {"a helper flash, 11.0 V", kernel_flash_made(), 0x2A,
+         ECUIO_OPERATION_END_VOLTAGE_LOW},
+        {"a helper flash, 16.6 V", kernel_flash_made(), 0x41,
+         ECUIO_OPERATION_END_VOLTAGE_HIGH},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        armed(b, {});
+        b.start(row.made);
+        size_t read_at = 0;
+        const uint8_t hi = row.hi;
+        b.script = [&b, &read_at, hi](const Bytes& q, size_t, Answer* out) {
+            if (q != Bytes{0x01, 0x42}) {
+                return false;
+            }
+            read_at = b.sent.size();
+            out->frames = {Bytes{0x41, 0x42, hi, 0xF8}};
+            return true;
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        b.battery_source = false;
+        b.s->battery.source = false;
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        ASSERT_NE(read_at, 0u) << "the module's own reading was taken";
+        EXPECT_EQ(b.sent.size(), read_at)
+            << "after the reading, request " << std::hex
+            << (b.sent.size() > read_at ? int{b.sent[read_at][0]} : 0);
+        EXPECT_TRUE(b.functional.empty()) << "no burst";
+        EXPECT_EQ(b.node.s.flash.erases, 0u);
+    }
+}
+
 TEST(SessionFlashKernelTest,
      ALateAnswerIsWaitedForAndTheKeepAliveGoesBetweenBlocks)
 {
