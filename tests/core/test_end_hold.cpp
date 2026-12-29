@@ -2,6 +2,7 @@
 
 #include "../../core/src/error_detail.h"
 #include "../../core/src/host_end_hold.h"
+#include "ecuio/internal.h"
 
 #include <gtest/gtest.h>
 
@@ -72,6 +73,49 @@ TEST(EndHoldTest, TheCallsRefuseWhatTheyCannotTake)
     EXPECT_EQ(ecuio_session_start(s), ECUIO_OK);
 #endif
     ecuio_session_destroy(s);
+}
+
+void expect_nothing_entered(const Bench& b)
+{
+    for (const Bytes& q : b.sent) {
+        const bool programming = q.size() == 2 && q[0] == 0x10 && q[1] == 0x02;
+        EXPECT_FALSE(programming || q[0] == 0x27 || q[0] == 0x31 ||
+                     q[0] == 0x34 || q[0] == 0x36)
+            << "request " << std::hex << unsigned{q[0]}
+            << " of a run canceled in its start";
+    }
+}
+
+void stop_asked(void* bench)
+{
+    EXPECT_EQ(ecuio_session_operation_cancel_clean(
+                  static_cast<Bench*>(bench)->s),
+              ECUIO_OK);
+}
+
+TEST(EndHoldTest, AStopAskedInsideAStartIsTakenByTheRunItArms)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const Bytes before = b.region(kCode, 2 * kSector);
+    EXPECT_EQ(ecuio_session_operation_cancel_clean(b.s), ECUIO_OK)
+        << "no start is under way: nothing is kept for the next one";
+    ecuio_test_operation_before_arm(stop_asked, &b);
+    const ecuio_status_t st = start(b);
+    ecuio_test_operation_before_arm(nullptr, nullptr);
+    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    expect_nothing_entered(b);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+        << "the stop went with the start it was asked in: " << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
 #ifdef _WIN32
@@ -207,6 +251,90 @@ TEST(EndHoldTest, AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow)
     ecuio_session_destroy(s);
     ecuio_session_destroy(other);
     EXPECT_TRUE(hold_windows().empty());
+    const auto t0 = std::chrono::steady_clock::now();
+    EXPECT_FALSE(host_end_hold::console_end(4000))
+        << "the console handler stays: with no hold it has nothing to keep";
+    EXPECT_LT(ms_since(t0), 1000);
+}
+
+struct StartAsk {
+    HWND w = nullptr;
+    bool console = false;
+    LRESULT answer = -1;
+    bool still = true;
+};
+
+void end_asked(void* user)
+{
+    auto* a = static_cast<StartAsk*>(user);
+    if (a->console) {
+        a->still = host_end_hold::console_end(4000);
+    } else {
+        a->answer = ask(a->w);
+    }
+}
+
+TEST(EndHoldTest, AnEndAskedInsideAStartCancelsTheRunItArms)
+{
+    for (const bool console : {false, true}) {
+        SCOPED_TRACE(console ? "a closed console" : "a query");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        StartAsk a;
+        a.w = armed(b);
+        a.console = console;
+        ASSERT_NE(a.w, nullptr);
+        const Bytes before = b.region(kCode, 2 * kSector);
+        ecuio_test_operation_before_arm(end_asked, &a);
+        const ecuio_status_t st = start(b);
+        ecuio_test_operation_before_arm(nullptr, nullptr);
+        ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+        ecuio_operation_state_t v = b.until_ended(20000);
+        if (console) {
+            EXPECT_FALSE(a.still);
+        } else {
+            EXPECT_EQ(a.answer, 1);
+        }
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+        EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+        expect_nothing_entered(b);
+        EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+        EXPECT_EQ(flags_of(b.s), ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+            << "a start after a called-off shutdown runs: " << v.words;
+    }
+}
+
+TEST(EndHoldTest, ATakenEndStopsARunStartedInsideItAndReturnsInItsOwnTime)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const HWND w = armed(b);
+    ASSERT_NE(w, nullptr);
+    const Bytes before = b.region(kCode, 2 * kSector);
+    std::atomic<bool> returned{false};
+    const auto t0 = std::chrono::steady_clock::now();
+    std::thread asker([&] {
+        EXPECT_TRUE(end_taken(w, 10000));
+        returned.store(true);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const ecuio_status_t st = start(b);
+    EXPECT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+    EXPECT_FALSE(returned.load());
+    asker.join();
+    EXPECT_GE(ms_since(t0), int64_t{host_end_hold::kEndTakenMs} - 200);
+    EXPECT_LT(ms_since(t0), int64_t{host_end_hold::kEndTakenMs} + 2500);
 }
 
 TEST(EndHoldTest, ASessionEndTakenWaitsForTheRelease)
