@@ -48,6 +48,8 @@ const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
 
 const char* const kQuery =
     "?profile=uds-generic&did=1E1C&session=03&identify=0&diagnose=0&gap=150";
+const char* const kDefaultSession =
+    "?profile=uds-generic&did=1E1C&identify=0&diagnose=0&gap=150";
 const char* const kKeepAlive =
     "?profile=uds-generic&did=1E1C&session=03&keepalive_ms=500&identify=0"
     "&diagnose=0&gap=150";
@@ -362,7 +364,7 @@ TEST_F(J2534TalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
 
 TEST_F(J2534TalkTest, ARawRequestWaitsOutItsPendingAndTakesP2StarFromThe5003)
 {
-    ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
+    ASSERT_NO_FATAL_FAILURE(start_session(kDefaultSession));
     ecuio_channel_decl_t m{};
     ASSERT_EQ(ecuio_session_get_module(session, 0, &m), ECUIO_OK);
     const auto entered =
@@ -398,6 +400,60 @@ TEST_F(J2534TalkTest, ARawRequestWaitsOutItsPendingAndTakesP2StarFromThe5003)
         session, m.tx_id, m.rx_id, {0x2E, 0xF1, 0x90, 0x00});
     EXPECT_EQ(refused->state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED));
     EXPECT_TRUE(writes_of({0x2E}).empty()) << "nothing outside the ceiling";
+}
+
+TEST_F(J2534TalkTest, ARawSessionRequestIsBusyWhereCoreHoldsTheSession)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
+    ecuio_channel_decl_t m{};
+    ASSERT_EQ(ecuio_session_get_module(session, 0, &m), ECUIO_OK);
+    ASSERT_TRUE(j2534_backends::wait_for(
+        [&] {
+            ecuio_channel_support_t s{};
+            return ecuio_session_get_channel_support(session, 0, &s) ==
+                       ECUIO_OK &&
+                   s.session_state == ECUIO_SESSION_STATE_ENTERED;
+        },
+        3000));
+    const auto relock =
+        raw_request_test::send_and_wait(session, m.tx_id, m.rx_id, {0x10, 0x01});
+    EXPECT_EQ(relock->state, static_cast<uint32_t>(ECUIO_RAW_BUSY));
+    EXPECT_EQ(relock->p2_ms, 50u) << "the pair's timing, as on any end";
+    EXPECT_EQ(relock->p2star_ms, 5000u);
+    EXPECT_TRUE(writes_of({0x10, 0x01}).empty()) << writes_text();
+    const auto present =
+        raw_request_test::send_and_wait(session, m.tx_id, m.rx_id, {0x3E, 0x00});
+    EXPECT_EQ(present->state, static_cast<uint32_t>(ECUIO_RAW_ANSWERED))
+        << "only a 10 is held back";
+}
+
+TEST_F(J2534TalkTest, ARawRequestOnTheWireAtTheCloseEndsUnanswered)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session(kDefaultSession));
+    ecuio_channel_decl_t m{};
+    ASSERT_EQ(ecuio_session_get_module(session, 0, &m), ECUIO_OK);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_HELD_SERVICE", "19"));
+    const auto q = raw_request_test::request_of(m.tx_id, m.rx_id,
+                                                {0x19, 0x02, 0xFF});
+    uint32_t id = 0;
+    ASSERT_EQ(ecuio_session_request(session, q.get(), &id), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_TRUE(j2534_backends::wait_for(
+        [&] { return !writes_of({0x19, 0x02, 0xFF}).empty(); }, 3000))
+        << writes_text();
+    ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_HELD_SERVICE", nullptr));
+    ecuio_raw_answer_t a{};
+    ASSERT_EQ(ecuio_session_get_raw_answer(session, id, &a), ECUIO_OK);
+    EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_UNANSWERED))
+        << "written, and the worker ended before its answer";
+    EXPECT_EQ(a.p2star_ms, 5000u);
+    ecuio_pair_stats_t p{};
+    ASSERT_EQ(ecuio_session_get_pair_stats(session, m.tx_id, m.rx_id, 0, &p),
+              ECUIO_OK);
+    EXPECT_EQ(p.unanswered, 1u);
+    ecuio_session_destroy(session);
+    session = nullptr;
 }
 
 #endif

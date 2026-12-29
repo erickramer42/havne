@@ -31,3 +31,6 @@ def test_a_write_is_not_allowed_and_a_pair_that_is_no_module_is_refused():
         assert refused.value.name == "INVALID_ARGUMENT"
         with pytest.raises(ValueError):
             s.request(0x7E0, 0x7E8, b"")
+        for tx, rx in ((-1, 0x7E8), (0x7E0, 0x20000000), (0x1_0000_07E0, 0x7E8)):
+            with pytest.raises(ValueError, match="no CAN ID"):
+                s.request(tx, rx, b"\x22\xF1\x90")

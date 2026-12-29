@@ -396,6 +396,9 @@ void mock_worker(ecuio_mock_transport* t)
         }
         std::this_thread::sleep_until(due);
     }
+    if (t->diag) {
+        ecuio_raw_end(t->session, t->diag.get());
+    }
 }
 
 /* Whether set's def i is the first of its 62 <DID> reply */

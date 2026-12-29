@@ -37,6 +37,9 @@ class _Raw:
         read-only ceiling (10 01, 10 03, 3E 00, 3E 80, 19's reports, 22,
         24) the answer is "not-allowed" and nothing is sent. A pair that is
         none of the session's modules is core's INVALID_ARGUMENT."""
+        for name, can_id in (("tx", tx), ("rx", rx)):
+            if not 0 <= can_id <= 0x1FFFFFFF:
+                raise ValueError("%s %d is no CAN ID: 0 to 0x1FFFFFFF" % (name, can_id))
         payload = bytes(payload)
         if not 1 <= len(payload) <= e.ECUIO_RAW_REQUEST_MAX:
             raise ValueError("a request carries 1 to %d bytes, not %d"

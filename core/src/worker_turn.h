@@ -114,6 +114,7 @@ template <class W> void ecuio_turn_serve(W& w)
 template <class W> void ecuio_turn_end(W& w)
 {
     w.serve_run_lines();
+    ecuio_raw_end(w.s, &w.e);
     if (w.requests) {
         ecuio_conversations_end(w.s, &w.e);
         w.leave();

@@ -1,6 +1,8 @@
 #ifndef ECUIO_REQUEST_RAW_H
 #define ECUIO_REQUEST_RAW_H
 
+#include "conversation_bind.h"
+#include "operation/operation_session.h"
 #include "raw_ceiling.h"
 #include "request_engine.h"
 #include "session.h"
@@ -92,6 +94,21 @@ inline void ecuio_raw_count_end(ecuio_pair_stats_t& p,
     }
 }
 
+inline void ecuio_raw_stamp(ecuio_raw_answer_t& a, const ecuio_pair_stats_t& p)
+{
+    a.p2_ms = ecuio_raw_p2_ms(p);
+    a.p2star_ms = ecuio_raw_p2star_ms(p);
+    a.flags |= p.flags & ECUIO_RAW_ANSWER_TIMING_HEARD;
+}
+
+inline void ecuio_raw_answer_now(ecuio_raw_slot& r, uint32_t state)
+{
+    r.out.store(false);
+    r.answer.state = state;
+    r.answer.reply_length = 0;
+    ecuio_raw_stamp(r.answer, r.stats[r.channel]);
+}
+
 inline void ecuio_raw_settle(ecuio_raw_slot& r, ecuio_request_engine* e)
 {
     ecuio_engine_talk_state& t = e->chans[r.channel].talk;
@@ -117,9 +134,33 @@ inline void ecuio_raw_settle(ecuio_raw_slot& r, ecuio_request_engine* e)
         a.flags |= ECUIO_RAW_ANSWER_SUPPRESSED;
     }
     ecuio_raw_count_end(p, a);
-    a.p2_ms = ecuio_raw_p2_ms(p);
-    a.p2star_ms = ecuio_raw_p2star_ms(p);
-    a.flags |= p.flags & ECUIO_RAW_ANSWER_TIMING_HEARD;
+    ecuio_raw_stamp(a, p);
+}
+
+// trap: a raw 10 mid-run ends the run's session, and a raw talk in the slot makes its next offer busy
+inline bool ecuio_raw_run_holds(const ecuio_session_t* s,
+                                const ecuio_request_engine* e)
+{
+    const ecuio_operation::session_run* o =
+        s->operation_live.load(std::memory_order_acquire);
+    const uint8_t stage =
+        o == nullptr ? ecuio_operation::kStageIdle : o->stage.load();
+    return stage == ecuio_operation::kStageArmed ||
+           stage == ecuio_operation::kStageRunning || e->operation_hold;
+}
+
+// trap: a raw 10 where core holds the session relocks the module behind the engine's back
+inline bool ecuio_raw_session_held(ecuio_session_t* s,
+                                   const ecuio_request_engine* e, uint32_t c,
+                                   const ecuio_raw_request_t& q)
+{
+    if (q.payload[0] != 0x10) {
+        return false;
+    }
+    const uint8_t step = e->chans[c].session_step;
+    return step == ECUIO_SESSION_STATE_ENTERING ||
+           step == ECUIO_SESSION_STATE_ENTERED ||
+           ecuio_bound_channel_of(s, c) != nullptr;
 }
 
 // trap: the rotation's own request with the same bytes out on the channel would take the raw one's reply
@@ -165,19 +206,48 @@ inline void ecuio_take_raw(ecuio_session_t* s, ecuio_request_engine* e,
         return;
     }
     const uint32_t c = r.channel;
-    if (c < e->chan_count && ecuio_raw_polled_now(e, c, r.request)) {
+    const bool run = ecuio_raw_run_holds(s, e);
+    if (!run && c < e->chan_count && ecuio_raw_polled_now(e, c, r.request)) {
         return;
     }
     r.taken = r.asked;
+    r.kept = false;
+    if (run ||
+        (c < e->chan_count && ecuio_raw_session_held(s, e, c, r.request))) {
+        ecuio_raw_answer_now(r, ECUIO_RAW_BUSY);
+        return;
+    }
     if (c >= e->chan_count) {
-        r.answer.state = ECUIO_RAW_UNANSWERED;
+        ecuio_raw_answer_now(r, ECUIO_RAW_UNANSWERED);
         return;
     }
     const ecuio_talk_offer offer =
         ecuio_engine_offer_talk(e, c, ecuio_raw_talk_of(r), now_us);
-    r.answer.state = ecuio_raw_offer_state(offer);
-    r.kept = false;
-    r.out.store(offer == ecuio_talk_offer::taken);
+    if (offer != ecuio_talk_offer::taken) {
+        ecuio_raw_answer_now(r, ecuio_raw_offer_state(offer));
+        return;
+    }
+    r.answer.state = ECUIO_RAW_WAITING;
+    r.out.store(true);
+}
+
+inline void ecuio_raw_end(ecuio_session_t* s, ecuio_request_engine* e)
+{
+    ecuio_raw_slot& r = s->raw;
+    std::lock_guard<std::mutex> lock(r.mutex);
+    if (r.answer.state != ECUIO_RAW_WAITING) {
+        return;
+    }
+    r.taken = r.asked;
+    const bool on_engine = r.out.load() && r.channel < e->chan_count;
+    if (on_engine && e->chans[r.channel].talk.result.end !=
+                         ecuio_talk_end::none) {
+        ecuio_raw_settle(r, e);
+        return;
+    }
+    const bool written = on_engine && e->chans[r.channel].talk.went;
+    ecuio_raw_answer_now(r, written ? ECUIO_RAW_UNANSWERED : ECUIO_RAW_UNSENT);
+    ecuio_raw_count_end(r.stats[r.channel], r.answer);
 }
 
 inline bool ecuio_raw_pending_reply(const ecuio_raw_slot& r,

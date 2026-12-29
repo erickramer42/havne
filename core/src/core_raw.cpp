@@ -1,8 +1,10 @@
 #include "ecuio/core.h"
+#include "clear_busy.h"
 #include "error_detail.h"
 #include "isotp.h"
 #include "part_written.h"
 #include "raw_ceiling.h"
+#include "request/request_raw.h"
 #include "session.h"
 
 #include <mutex>
@@ -106,6 +108,18 @@ ecuio_status_t ecuio_session_request(ecuio_session_t* session,
                          "raw one");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    if (!session->started) {
+        ecuio_detail_set("a raw request goes on a started session: start "
+                         "this one first");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(session->clear_mutex);
+        const ecuio_status_t busy = ecuio_clear_run_busy(session);
+        if (busy != ECUIO_OK) {
+            return busy;
+        }
+    }
     ecuio_status_t refused = refuse_request(*request);
     uint32_t channel = 0;
     if (refused == ECUIO_OK) {
@@ -127,7 +141,7 @@ ecuio_status_t ecuio_session_request(ecuio_session_t* session,
                          static_cast<unsigned>(r.answer.id));
         return ECUIO_ERR_IN_USE;
     }
-    const uint32_t id = r.answer.id + 1;
+    const uint32_t id = r.answer.id == UINT32_MAX ? 1u : r.answer.id + 1;
     r.answer = ecuio_raw_answer_t{};
     r.answer.id = id;
     if (allowed) {
@@ -137,6 +151,7 @@ ecuio_status_t ecuio_session_request(ecuio_session_t* session,
         ++r.asked;
     } else {
         r.answer.state = ECUIO_RAW_NOT_ALLOWED;
+        ecuio_raw_stamp(r.answer, r.stats[channel]);
     }
     if (out_id != nullptr) {
         *out_id = id;

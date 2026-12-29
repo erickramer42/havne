@@ -1,10 +1,14 @@
 #include "../case_rows.h"
+#include "../request/raw_request_support.h"
 #include "session_flash_support.h"
 #include "session_operation_support.h"
+
+#include "request/request_raw.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
@@ -413,5 +417,85 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
                  "a clear of trouble codes is under way in this session");
     const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
     c.s->clear_ended = c.s->clear_requests;
+}
+
+uint32_t raw_state(ecuio_session_t* s, uint32_t id)
+{
+    ecuio_raw_answer_t a{};
+    EXPECT_EQ(ecuio_session_get_raw_answer(s, id, &a), ECUIO_OK);
+    return a.state;
+}
+
+TEST(SessionOperationTest, NoRawRequestGoesOutWhileARunIsUnderWay)
+{
+    const Bytes raw = {0x19, 0x02, 0xFF};
+    const auto q = raw_request_test::request_of(0x7E0, 0x7E8, raw);
+    Bench b;
+    b.each_pass = [](Bench& x) { ecuio_take_raw(x.s, x.e.get(), x.now); };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("extended", ""))));
+    uint32_t queued = 0;
+    ASSERT_EQ(ecuio_session_request(b.s, q.get(), &queued), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    uint32_t id = 0;
+    EXPECT_EQ(ecuio_session_request(b.s, q.get(), &id), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a run is under way in this session");
+    b.until_ended();
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), raw), 0)
+        << "queued before the start, taken once the run was armed";
+    ecuio_raw_answer_t a{};
+    ASSERT_EQ(ecuio_session_get_raw_answer(b.s, queued, &a), ECUIO_OK);
+    EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_BUSY));
+    EXPECT_EQ(a.p2star_ms, 5000u);
+
+    b.each_pass = nullptr;
+    {
+        const std::lock_guard<std::mutex> lock(b.s->clear_mutex);
+        b.s->operation_starting = true;
+    }
+    EXPECT_EQ(ecuio_session_request(b.s, q.get(), &id), ECUIO_ERR_IN_USE)
+        << "a run's start under way";
+    {
+        const std::lock_guard<std::mutex> lock(b.s->clear_mutex);
+        b.s->operation_starting = false;
+    }
+    std::atomic<uint8_t>& stage = b.s->operation->stage;
+    const uint8_t ended = stage.load();
+    const auto taken_under = [&](uint8_t at, bool hold) {
+        EXPECT_EQ(ecuio_session_request(b.s, q.get(), &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        stage.store(at);
+        b.e->operation_hold = hold;
+        ecuio_take_raw(b.s, b.e.get(), b.now);
+        stage.store(ended);
+        b.e->operation_hold = false;
+        return raw_state(b.s, id);
+    };
+    const uint32_t busy = ECUIO_RAW_BUSY;
+    EXPECT_EQ(taken_under(ecuio_operation::kStageArmed, false), busy);
+    EXPECT_EQ(taken_under(ecuio_operation::kStageRunning, false), busy);
+    EXPECT_EQ(taken_under(ended, true), busy) << "the engine's hold alone";
+    const uint8_t step = b.e->chans[0].session_step;
+    b.e->chans[0].session_step = ECUIO_SESSION_STATE_NOT_ASKED;
+    const auto relock = raw_request_test::request_of(0x7E0, 0x7E8, {0x10, 0x01});
+    ASSERT_EQ(ecuio_session_request(b.s, relock.get(), &id), ECUIO_OK);
+    ecuio_take_raw(b.s, b.e.get(), b.now);
+    b.e->chans[0].session_step = step;
+    EXPECT_EQ(raw_state(b.s, id), busy) << "a conversation is bound on it";
+
+    EXPECT_EQ(taken_under(ended, false), static_cast<uint32_t>(ECUIO_RAW_WAITING))
+        << "with no run, it is offered";
+    for (int i = 0; i < 50 && std::count(b.sent.begin(), b.sent.end(), raw) == 0;
+         ++i) {
+        b.pass();
+    }
+    ecuio_raw_end(b.s, b.e.get());
+    ASSERT_EQ(ecuio_session_get_raw_answer(b.s, id, &a), ECUIO_OK);
+    EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_ANSWERED))
+        << "answered before the worker's end, not yet taken";
+    EXPECT_EQ(Bytes(a.reply, a.reply + a.reply_length),
+              (Bytes{0x59, 0x02, 0xFF}));
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), raw), 1);
 }
 } // namespace
