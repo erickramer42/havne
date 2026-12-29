@@ -4,7 +4,7 @@
 - `triage --text --plugin <bad package>` writes the refusal's lines on standard error, not onto the text's standard output.
 - `info`'s summary adds `min_sweep_us` when the recording names a minimum sweep time, which the check adds to the gap limit.
 - A consent store that doesn't read is said on standard error when a signal file declares a session, as the plugin's consent already refuses it.
-- `plugins terms` and `plugins consent --give` exit 1 when their text can't be written, and `--give` records nothing then.
+- `plugins terms` exits 1 when its text can't be written, and `plugins consent --give` when the terms it prints first can't be, recording nothing then. A write that fails only at the `Allowed:` line after the record is exit 1 with the consent recorded.
 - `clear --uds` with no module of the session's own to clear says so and ends as nothing-read (exit 1), not that a module named by `--ecu` isn't there.
 - `enhanced-codes --mask 00` is refused (01 to FF); 00 read as the default AF.
 - `health <uri> <out>` refuses an existing `<out>`, or one in a folder that isn't there, before it connects.
