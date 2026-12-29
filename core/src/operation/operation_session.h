@@ -50,10 +50,13 @@ constexpr uint8_t kGateOpen = 0;
 constexpr uint8_t kGateCanceled = 1;
 constexpr uint8_t kGatePassed = 2; /* the first erase went: no clean cancel */
 
-constexpr uint8_t kStartNone = 0;
-constexpr uint8_t kStartUnderWay = 1;
-constexpr uint8_t kStartAsked = 2;
-constexpr uint8_t kStartArming = 3;
+// trap: kStartAsked is a cancel the run being armed takes; kStartArming is that run's stage about to be told, and a cancel waits for it
+enum start_state : uint8_t {
+    kStartNone,
+    kStartUnderWay,
+    kStartAsked,
+    kStartArming
+};
 
 /* The worker's wait while a run has no request out: for the ring's room,
  * the session's entry, the unlock's end or the seal */

@@ -64,11 +64,15 @@ TEST(EndHoldTest, TheCallsRefuseWhatTheyCannotTake)
     EXPECT_EQ(ecuio_session_hold_end(s, kTitle, longest.c_str()), ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_EQ(flags_of(s), ECUIO_END_HOLD_ARMED);
+    EXPECT_STREQ(ecuio_last_error_detail(), "");
 #else
     EXPECT_EQ(ecuio_session_hold_end(s, kTitle, kWords),
               ECUIO_ERR_NOT_IMPLEMENTED);
-    EXPECT_STRNE(ecuio_last_error_detail(), "");
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only Windows asks a process whether its session may end; "
+                 "elsewhere the terminate signals hold a write");
     EXPECT_EQ(ecuio_session_hold_end(s, kTitle, nullptr), ECUIO_OK);
+    EXPECT_STREQ(ecuio_last_error_detail(), "");
     EXPECT_EQ(flags_of(s), 0u);
     EXPECT_EQ(ecuio_session_start(s), ECUIO_OK);
 #endif
@@ -116,6 +120,8 @@ TEST(EndHoldTest, AStopAskedInsideAStartIsTakenByTheRunItArms)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
         << "the stop went with the start it was asked in: " << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    EXPECT_EQ(ecuio_session_operation_cancel_clean(b.s), ECUIO_OK)
+        << "a stop after the run's end has nothing to wait for";
 }
 
 #ifdef _WIN32
