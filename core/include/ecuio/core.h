@@ -40,6 +40,7 @@ typedef struct ecuio_session ecuio_session_t;
                                                          state indicator: its
                                                          sender was error
                                                          passive (ADR-0054) */
+/* trap: on a K-line frame a 36, a 76 and a 63 keep the service byte alone, as KWP's have no block counter (ADR-0096's 2026-12-29 note); the rule binds with the K-line build, and no K-line frame is recorded before it */
 #define ECUIO_FRAME_FLAG_ACCESS_CUT       0x00000400u /* a recording's: a
                                                          security access's
                                                          27 or 67 on a bound
@@ -419,10 +420,10 @@ typedef struct ecuio_session_info {
     uint32_t flags;           /* ECUIO_SESSION_INFO_* */
     uint32_t backend;         /* ECUIO_BACKEND_* */
     uint32_t dll_arch;        /* ECUIO_DLL_ARCH_*; UNKNOWN for mock */
-    uint32_t protocol_id;     /* the J2534 ProtocolID the channel connected
-                                 with (6 = ISO 15765; an ELM327's too); 0
-                                 for mock */
-    uint32_t baud;            /* the CAN bit/s it connected at; 0 for mock */
+    /* trap: protocol_id is the J2534 ProtocolID the channel connected with (6 = ISO 15765, an ELM327's on CAN too); a pre-CAN ELM327 session reports its bus's (1 J1850 VPW, 2 J1850 PWM, 3 ISO 9141, 4 ISO 14230); 0 for mock */
+    uint32_t protocol_id;
+    /* trap: baud is the bit/s of that bus: CAN's as connected, and for a pre-CAN ELM327 session 41600 (J1850 PWM) or 10400 (J1850 VPW, ISO 9141, ISO 14230); 0 for mock */
+    uint32_t baud;
     uint32_t connect_flags;   /* PassThruConnect's Flags: ?flags=, plus
                                  CAN_29BIT_ID (0x100) for 29-bit channels */
     uint32_t vbatt_mv;        /* battery voltage at connect, millivolts
