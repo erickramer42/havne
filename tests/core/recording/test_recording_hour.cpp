@@ -17,6 +17,16 @@ std::string cond_at(unsigned second, const std::string& text)
                   second);
     return stamp + std::string("cond  ") + text + "\n";
 }
+
+struct CondFolder : Folder {
+    CondFolder(const std::vector<std::string>& header,
+               const std::string& activity, const std::string& values = "",
+               const std::string& past_the_end = "")
+    {
+        write("events.log", events_with(header, activity) + past_the_end);
+        write("signals.csv", std::string(rows::kSignalsHeader) + "\n" + values);
+    }
+};
 } // namespace
 
 TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
@@ -39,12 +49,9 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     for (const std::string& b : bad) {
         activity += cond_at(4, b);
     }
-    const std::string rows = std::string(rows::kSignalsHeader) +
-                             "\n1000000,RPM,800,rpm\n2000000,RPM,900,rpm\n";
-    Folder f;
-    f.write("events.log", events_with({"signal  RPM,number,rpm,0,1"},
-                                      cond_at(0, "a,on,,1,0,0,0") + activity));
-    f.write("signals.csv", rows);
+    const std::vector<std::string> header = {"signal  RPM,number,rpm,0,1"};
+    const std::string rows = "1000000,RPM,800,rpm\n2000000,RPM,900,rpm\n";
+    const CondFolder f(header, cond_at(0, "a,on,,1,0,0,0") + activity, rows);
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_recording_info_t info = r.info();
@@ -110,9 +117,7 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(ecuio_recording_get_condition_event(nullptr, 0, &past),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    Folder plain("-plain");
-    plain.write("events.log", events_v3({"signal  RPM,number,rpm,0,1"}));
-    plain.write("signals.csv", rows);
+    const CondFolder plain(header, "", rows);
     Reader p(plain.utf8());
     ASSERT_EQ(p.rc, ECUIO_OK) << ecuio_last_error_detail();
     ecuio_recording_info_t without = p.info();
@@ -139,9 +144,7 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
         activity += (i % 2 == 0) ? "a,on,," : "b,off,,";
         activity += std::to_string(i) + ",0,0," + std::to_string(i) + "\n";
     }
-    Folder f;
-    f.write("events.log", events_with({}, activity));
-    f.write("signals.csv", std::string(rows::kSignalsHeader) + "\n");
+    const CondFolder f({}, activity);
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_recording_info_t info = r.info();
@@ -157,9 +160,7 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     for (int k = 0; k < 2; ++k) {
         activity.resize(activity.rfind("12:00:00.000"));
     }
-    Folder g("-at-cap");
-    g.write("events.log", events_with({}, activity));
-    g.write("signals.csv", std::string(rows::kSignalsHeader) + "\n");
+    const CondFolder g({}, activity);
     Reader s(g.utf8());
     ASSERT_EQ(s.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(s.info().condition_events, cap);
@@ -176,9 +177,7 @@ TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
     activity += cond_at(2, "k0,off,,2,0,2,2");
     activity += cond_at(2, "k" + std::to_string(most) + ",off,,2,0,2,2");
     activity += cond_at(2, "k" + std::to_string(most - 1) + ",off,,2,0,2,2");
-    Folder f;
-    f.write("events.log", events_with({}, activity));
-    f.write("signals.csv", std::string(rows::kSignalsHeader) + "\n");
+    const CondFolder f({}, activity);
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(r.info().condition_events, most + 2u);
@@ -197,17 +196,14 @@ TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
 
 TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
 {
-    const std::string head = std::string(rows::kSignalsHeader) + "\n";
     const std::string long_tail(rows::kRowMax, 'x');
-    Folder f;
-    f.write("events.log",
-            events_with({}, cond_at(1, "a,on,,1,0,1,1") +
-                                cond_at(2, "a,off,,1,0,2,2," + long_tail) +
-                                "12:00:03.000  +3.000  note  " + long_tail +
-                                "\n") +
-                "12:00:11.000  +11.000  cond  a,on,fired,3,0,11000000,"
-                "11000000");
-    f.write("signals.csv", head);
+    const CondFolder f({},
+                       cond_at(1, "a,on,,1,0,1,1") +
+                           cond_at(2, "a,off,,1,0,2,2," + long_tail) +
+                           "12:00:03.000  +3.000  note  " + long_tail + "\n",
+                       "",
+                       "12:00:11.000  +11.000  cond  a,on,fired,3,0,11000000,"
+                       "11000000");
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(r.info().condition_events, 1u);
@@ -215,23 +211,17 @@ TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
     ASSERT_EQ(ecuio_recording_get_conditions(r.r, &c), ECUIO_OK);
     EXPECT_EQ(c.lines_skipped, 2u) << "the over-long and the torn cond line";
 
-    Folder note("-note");
-    note.write("events.log", events_v3({}) + "12:00:11.000  +11.000  note  a");
-    note.write("signals.csv", head);
+    const CondFolder note({}, "", "", "12:00:11.000  +11.000  note  a");
     EXPECT_EQ(conditions_of(note.utf8()).lines_skipped, 0u);
 }
 
 TEST(RecordingTest, AConditionsCopyPastTheLoadersBoundNeverMatches)
 {
-    const std::string head = std::string(rows::kSignalsHeader) + "\n";
     for (const size_t size : {static_cast<size_t>(ECUIO_CONDITION_FILE_MAX_BYTES),
                               ECUIO_CONDITION_FILE_MAX_BYTES + size_t{1}}) {
         const std::string json(size, ' ');
         const std::string sha = ecuio_sha256::hex_of(json.data(), json.size());
-        Folder f;
-        f.write("events.log",
-                events_v3({"conditions  conditions.json," + sha}));
-        f.write("signals.csv", head);
+        const CondFolder f({"conditions  conditions.json," + sha}, "");
         f.write("conditions.json", json);
         const ecuio_recording_conditions_t c = conditions_of(f.utf8());
         const bool loads = size <= ECUIO_CONDITION_FILE_MAX_BYTES;
@@ -326,76 +316,63 @@ TEST(RecordingTest, RowsWrittenAfterTheOpenArentSeenAndAChangeIsSaid)
 
 TEST(RecordingTest, TheReaderRefusesWhatItMust)
 {
-    Folder f;
-    f.write("events.log", events_v2({"RPM,number,rpm,0,1"}));
-    f.write("signals.csv",
-            std::string(rows::kSignalsHeader) + "\n10,RPM,800,rpm\n");
+    const CondFolder f({"signal  RPM,number,rpm,0,1"}, "", "10,RPM,800,rpm\n");
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK);
     ecuio_recording_t* out = nullptr;
-    EXPECT_EQ(ecuio_recording_open(nullptr, nullptr, nullptr, &out),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_open(f.utf8().c_str(), nullptr, nullptr, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
     ecuio_recording_info_t info{};
     ecuio_recording_signal_t sig{};
     ecuio_recording_marker_t mk{};
-    EXPECT_EQ(ecuio_recording_get_info(nullptr, &info),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_get_info(r.r, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_get_signal(r.r, 1, &sig),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_get_marker(r.r, 0, &mk),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    const uint32_t ok = 0;
-    const uint32_t past = 1;
     ecuio_recording_column_t col{};
-    EXPECT_EQ(ecuio_recording_query(r.r, &past, 1, 0, 10, &col, 1),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_query(r.r, &ok, 1, 10, 10, &col, 1),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_query(r.r, &ok, 0, 0, 10, &col, 1),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_query(r.r, &ok, 1, 0, 10, &col, 0),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_query(r.r, nullptr, 1, 0, 10, &col, 1),
-              ECUIO_ERR_NULL_ARGUMENT);
     char text[8];
     uint64_t at = 0;
-    EXPECT_EQ(ecuio_recording_text_at(r.r, 1, 0, text, sizeof text, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_text_at(r.r, 0, 0, text, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_text_at(r.r, 0, 0, nullptr, 8, &at),
-              ECUIO_ERR_NULL_ARGUMENT);
-
-    ecuio_recording_find_t fd =
-        threshold(0, 900, 0, ECUIO_RECORDING_FIND_RISING);
-    EXPECT_EQ(ecuio_recording_find(r.r, &fd, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    ecuio_recording_find_t bad = fd;
-    bad.direction = 3;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    bad = fd;
-    bad.hysteresis = -1;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    bad.hysteresis = NAN;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    bad = fd;
-    bad.kind = 9;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    bad = fd;
-    bad.reserved[3] = 1;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    bad = fd;
-    bad.kind = ECUIO_RECORDING_FIND_MARKER;
-    EXPECT_EQ(ecuio_recording_find(r.r, &bad, 0, &at), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(r.find(fd, 0), ECUIO_RECORDING_NONE) << "found nothing is OK";
+    const uint32_t ok = 0;
+    const uint32_t past = 1;
+    const auto query = [&](const uint32_t* ids, uint32_t n, uint64_t from,
+                           uint32_t cols) {
+        return ecuio_recording_query(r.r, ids, n, from, 10, &col, cols);
+    };
+    const auto found = [&](void (*spoil)(ecuio_recording_find_t&)) {
+        ecuio_recording_find_t what =
+            threshold(0, 900, 0, ECUIO_RECORDING_FIND_RISING);
+        spoil(what);
+        return ecuio_recording_find(r.r, &what, 0, &at);
+    };
+    using Find = ecuio_recording_find_t;
+    const Find any = threshold(0, 900, 0, ECUIO_RECORDING_FIND_RISING);
+    const ecuio_status_t nulls[] = {
+        ecuio_recording_open(nullptr, nullptr, nullptr, &out),
+        ecuio_recording_open(f.utf8().c_str(), nullptr, nullptr, nullptr),
+        ecuio_recording_get_info(nullptr, &info),
+        ecuio_recording_get_info(r.r, nullptr),
+        query(nullptr, 1, 0, 1),
+        ecuio_recording_text_at(r.r, 0, 0, nullptr, 8, &at),
+        ecuio_recording_find(r.r, &any, 0, nullptr),
+        found([](Find& w) { w.kind = ECUIO_RECORDING_FIND_MARKER; }),
+    };
+    for (const ecuio_status_t& rc : nulls) {
+        EXPECT_EQ(rc, ECUIO_ERR_NULL_ARGUMENT) << &rc - nulls;
+    }
+    const ecuio_status_t refused[] = {
+        ecuio_recording_get_signal(r.r, 1, &sig),
+        ecuio_recording_get_marker(r.r, 0, &mk),
+        query(&past, 1, 0, 1),
+        query(&ok, 1, 10, 1),
+        query(&ok, 0, 0, 1),
+        query(&ok, 1, 0, 0),
+        ecuio_recording_text_at(r.r, 1, 0, text, sizeof text, &at),
+        ecuio_recording_text_at(r.r, 0, 0, text, 0, &at),
+        found([](Find& w) { w.direction = 3; }),
+        found([](Find& w) { w.hysteresis = -1; }),
+        found([](Find& w) { w.hysteresis = NAN; }),
+        found([](Find& w) { w.kind = 9; }),
+        found([](Find& w) { w.reserved[3] = 1; }),
+    };
+    for (const ecuio_status_t& rc : refused) {
+        EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT) << &rc - refused;
+    }
+    EXPECT_EQ(found([](Find&) {}), ECUIO_OK);
+    EXPECT_EQ(at, ECUIO_RECORDING_NONE) << "found nothing is OK";
     ecuio_recording_close(nullptr);
 }
 

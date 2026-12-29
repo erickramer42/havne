@@ -83,11 +83,12 @@ int evaluated_line(void* user, const ecuio_condition_event_t* e)
 }
 
 void write_evaluation(Output& out, const char* folder, const char* profile,
-                      bool own_matches, const ecuio_condition_set_t* set)
+                      const ecuio_condition_set_t* set)
 {
+    const cli::RecordedSignals recorded = recorded_signals(folder);
     const cli::FramesSource source = cli::frames_source(
-        profile != nullptr ? profile : "", recorded_signals(folder),
-        own_matches);
+        profile != nullptr ? profile : "", recorded,
+        own_signals_match(folder, recorded));
     ecuio_signal_file_t* file = nullptr;
     const ecuio_signal_set_t* signals = nullptr;
     std::string decoded;
@@ -170,13 +171,6 @@ bool load_judged(Output& out, const char* path, JudgedSet& judged)
         return false;
     }
     return true;
-}
-
-bool own_signals_match(const ecuio_recording_t* r)
-{
-    ecuio_recording_signals_t sig{};
-    return ecuio_recording_get_signals(r, &sig) == ECUIO_OK &&
-           (sig.flags & ECUIO_RECORDING_SIGNALS_MATCH) != 0;
 }
 
 uint64_t recorded_min_sweep_us(const char* folder)
@@ -285,9 +279,7 @@ int run_info(const InfoArgs& args)
         write_line(out, l);
     }
     if (judged != nullptr) {
-        write_evaluation(out, args.folder, args.profile,
-                         open_rc == ECUIO_OK && own_signals_match(r.get()),
-                         judged.get());
+        write_evaluation(out, args.folder, args.profile, judged.get());
     }
     cli::Line l(buf, sizeof buf);
     cli::summary_line(l, summary, args.options,
@@ -323,10 +315,18 @@ int cmd_info(int argc, char** argv)
                                      "1\n");
                 return kExitUsage;
             }
-        } else if (a == "--conditions" && has_value) {
+        } else if (a == "--conditions" && has_value &&
+                   info.conditions == nullptr) {
             info.conditions = argv[++i];
-        } else if (a == "--profile" && has_value) {
+        } else if (a == "--conditions") {
+            std::fprintf(stderr,
+                         "havne-cli: --conditions takes one condition file\n");
+            return kExitUsage;
+        } else if (a == "--profile" && has_value && info.profile == nullptr) {
             info.profile = argv[++i];
+        } else if (a == "--profile") {
+            std::fprintf(stderr, "havne-cli: --profile takes one profile name\n");
+            return kExitUsage;
         } else if (a.rfind("--", 0) == 0) {
             std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
             usage(stderr);

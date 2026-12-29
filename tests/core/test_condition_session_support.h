@@ -12,7 +12,7 @@
 #include <ecuio/signals.h>
 #include "link_health.h"
 #include "session.h"
-#include "../temp_name.h"
+#include "temp_folder.h"
 #include "../worker_hold.h"
 
 #include <atomic>
@@ -182,25 +182,8 @@ inline std::vector<ecuio_condition_state_t> states_of(const ecuio_session_t* s)
     return out;
 }
 
-struct Root {
-    fs::path path;
-    Root()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-conditions");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    ~Root()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    std::string utf8() const { return path.generic_u8string(); }
+struct Root : TempRoot {
+    Root() : TempRoot("ecuio-conditions") {}
 };
 
 inline ecuio_recorder_t* open_recorder(const Root& root, std::string* folder)

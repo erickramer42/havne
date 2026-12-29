@@ -43,72 +43,78 @@ void two_ids(map_detector& d, uint64_t a_end, uint64_t b_end, uint64_t from = 0)
     }
 }
 
-}
-
-TEST(LiveCheckTest, AStoppedIdOpensItsDropAtItsDeadline)
+void quiet_then_both(map_detector& d, uint64_t slept)
 {
-    Found found;
-    map_detector d(ecuio_check_options_t{}, false, {}, Found::keep, &found);
-    two_ids(d, 3000000, 1005000);
-    ASSERT_TRUE(d.finish());
-    const std::vector<std::string> want = {
-        "2+ 512 1005000 0 0 @1105001",
-        "2 512 1005000 1995000 0 @3000000",
-    };
-    EXPECT_EQ(found.lines, want);
-    EXPECT_EQ(d.summary().counts[ECUIO_CHECK_RATE_DROP], 1u);
-}
-
-TEST(LiveCheckTest, AGapOpensAtItsDeadlineAndVoidsTheDropsInIt)
-{
-    Found found;
-    map_detector d(ecuio_check_options_t{}, false, {}, Found::keep, &found);
     two_ids(d, 1000000, 1005000);
-    ASSERT_TRUE(d.advance(2200000));
-    two_ids(d, 3000000, 3005000, 2500000);
-    const std::vector<std::string> want = {
-        "1+ 0 1005000 0 0 @2005000",
-        "1 0 1005000 1495000 0 @2500000",
-    };
-    EXPECT_EQ(found.lines, want);
+    d.frame(1900000, 0x100, 0, kByte, 1, slept);
+    d.frame(1905000, 0x200, 0, kByte, 1);
+    d.frame(1910000, 0x100, 0, kByte, 1);
+    d.frame(1915000, 0x200, 0, kByte, 1);
 }
 
-TEST(LiveCheckTest, ADropUnderWaySettlesAtAGapsStart)
-{
-    Found found;
-    map_detector d(ecuio_check_options_t{}, false, {}, Found::keep, &found);
-    two_ids(d, 1500000, 1005000);
-    two_ids(d, 3500000, 0, 3000000);
-    const std::vector<std::string> want = {
-        "2+ 512 1005000 0 0 @1105001",
-        "2 512 1005000 495000 0 @1500000",
-        "1+ 0 1500000 0 0 @2500000",
-        "1 0 1500000 1500000 0 @3000000",
-    };
-    EXPECT_EQ(found.lines, want);
 }
 
-TEST(LiveCheckTest, ASleepVoidsTheDeadlinesInItsQuiet)
+TEST(LiveCheckTest, AFindingOpensAtItsDeadlineAndSettlesAtItsEnd)
 {
-    for (const uint64_t slept : {uint64_t{0}, uint64_t{900000}}) {
+    ecuio_check_options_t patient{};
+    patient.gap_us = 10000000;
+    const struct {
+        const char* why;
+        ecuio_check_options_t options;
+        void (*feed)(map_detector&);
+        std::vector<std::string> want;
+    } rows[] = {
+        {"a stopped id opens its drop",
+         {},
+         [](map_detector& d) {
+             two_ids(d, 3000000, 1005000);
+             ASSERT_TRUE(d.finish());
+             EXPECT_EQ(d.summary().counts[ECUIO_CHECK_RATE_DROP], 1u);
+         },
+         {"2+ 512 1005000 0 0 @1105001", "2 512 1005000 1995000 0 @3000000"}},
+        {"a gap voids the drops in it",
+         {},
+         [](map_detector& d) {
+             two_ids(d, 1000000, 1005000);
+             ASSERT_TRUE(d.advance(2200000));
+             two_ids(d, 3000000, 3005000, 2500000);
+         },
+         {"1+ 0 1005000 0 0 @2005000", "1 0 1005000 1495000 0 @2500000"}},
+        {"a drop under way settles at a gap's start",
+         {},
+         [](map_detector& d) {
+             two_ids(d, 1500000, 1005000);
+             two_ids(d, 3500000, 0, 3000000);
+         },
+         {"2+ 512 1005000 0 0 @1105001", "2 512 1005000 495000 0 @1500000",
+          "1+ 0 1500000 0 0 @2500000", "1 0 1500000 1500000 0 @3000000"}},
+        {"a quiet with no sleep in it",
+         {},
+         [](map_detector& d) { quiet_then_both(d, 0); },
+         {"2+ 256 1000000 0 0 @1100001", "2+ 512 1005000 0 0 @1105001",
+          "2 256 1000000 900000 1 @1910000",
+          "2 512 1005000 900000 1 @1915000"}},
+        {"a sleep voids the deadlines in its quiet",
+         {},
+         [](map_detector& d) { quiet_then_both(d, 900000); },
+         {}},
+        {"a restart starts settle and the medians over",
+         patient,
+         [](map_detector& d) {
+             two_ids(d, 3000000, 0);
+             ASSERT_TRUE(d.restart(3000000, 0));
+             d.frame(3001000, 0x300, 0, kByte, 1);
+             d.frame(3400000, 0x100, 0, kByte, 1);
+             d.frame(5500000, 0x400, 0, kByte, 1);
+         },
+         {"3 1024 5500000 0 1 @5500000"}},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.why);
         Found found;
-        map_detector d(ecuio_check_options_t{}, false, {}, Found::keep, &found);
-        two_ids(d, 1000000, 1005000);
-        d.frame(1900000, 0x100, 0, kByte, 1, slept);
-        d.frame(1905000, 0x200, 0, kByte, 1);
-        d.frame(1910000, 0x100, 0, kByte, 1);
-        d.frame(1915000, 0x200, 0, kByte, 1);
-        if (slept == 0) {
-            const std::vector<std::string> want = {
-                "2+ 256 1000000 0 0 @1100001",
-                "2+ 512 1005000 0 0 @1105001",
-                "2 256 1000000 900000 1 @1910000",
-                "2 512 1005000 900000 1 @1915000",
-            };
-            EXPECT_EQ(found.lines, want);
-        } else {
-            EXPECT_TRUE(found.lines.empty()) << found.lines.front();
-        }
+        map_detector d(row.options, false, {}, Found::keep, &found);
+        row.feed(d);
+        EXPECT_EQ(found.lines, row.want);
     }
 }
 
@@ -125,22 +131,6 @@ TEST(LiveCheckTest, AnIdPastTheTableIsCountedNotJudged)
     EXPECT_NE(d.summary().flags & ECUIO_CHECK_IDS_FULL, 0u);
     d.frame(3000000, 0x7FF, 0, kByte, 1);
     EXPECT_TRUE(found.lines.empty()) << found.lines.front();
-}
-
-TEST(LiveCheckTest, ARestartStartsSettleAndTheMediansOver)
-{
-    Found found;
-    ecuio_check_options_t o{};
-    o.gap_us = 10000000;
-    map_detector d(o, false, {}, Found::keep, &found);
-    two_ids(d, 3000000, 0);
-    ASSERT_TRUE(d.restart(3000000, 0));
-    d.frame(3001000, 0x300, 0, kByte, 1);
-    d.frame(3400000, 0x100, 0, kByte, 1);
-    EXPECT_TRUE(found.lines.empty()) << found.lines.front();
-    d.frame(5500000, 0x400, 0, kByte, 1);
-    ASSERT_EQ(found.lines.size(), 1u);
-    EXPECT_EQ(found.lines[0], "3 1024 5500000 0 1 @5500000");
 }
 
 TEST(LiveCheckTest, TheRecordingCheckPassesOnSettledFindingsAlone)

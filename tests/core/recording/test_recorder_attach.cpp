@@ -2,6 +2,7 @@
 #include "test_recorder_support.h"
 
 #include "../open_handles.h"
+#include "attach_oom.h"
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -29,62 +30,24 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnAttachIsAnsweredNotThrown)
     o.root_utf8 = keep.c_str();
     o.header_lines = caller;
     o.header_line_count = 16;
-    const auto opened = [&] {
+    const auto open = [&] {
         ecuio_recorder_t* rec = nullptr;
         EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK)
             << ecuio_last_error_detail();
         return rec;
     };
-    ecuio_recorder_t* rec = opened();
-    ASSERT_NE(rec, nullptr);
-    const unsigned long before = news_on_this_thread();
-    ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const unsigned long news = news_on_this_thread() - before;
-    EXPECT_EQ(ecuio_recorder_close(rec, "counted"), ECUIO_OK);
-    ASSERT_GT(news, 3u);
-    unsigned long refused = 0;
-    for (unsigned long n = 1; n <= news; ++n) {
-        rec = opened();
-        ASSERT_NE(rec, nullptr);
-        ecuio_status_t rc = ECUIO_OK;
-        bool threw = false;
-        fail_new_on_this_thread(n);
-        try {
-            rc = ecuio_session_record(s, rec);
-        } catch (...) {
-            threw = true;
-        }
-        fail_new_on_this_thread(0);
-        ASSERT_FALSE(threw) << "the attach threw at allocation " << n;
-        if (rc != ECUIO_OK) {
-            ++refused;
-            EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
-            EXPECT_EQ(ecuio_session_record(s, rec), ECUIO_OK)
-                << "at " << n << ": " << ecuio_last_error_detail();
-        }
-        char folder[1024] = {};
-        uint32_t len = 0;
-        ASSERT_EQ(ecuio_recorder_get_folder(rec, folder, sizeof folder, &len),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_recorder_close(rec, "the test's turn"), ECUIO_OK);
-        size_t profiles = 0;
-        size_t columns = 0;
-        size_t signals = 0;
-        size_t callers = 0;
+    refuse_each_attach_allocation(s, open, [&](const std::string& folder) {
+        std::map<std::string, size_t> heads;
         for (const std::string& line :
              lines_of(read_text(fs::u8path(folder) / "events.log"))) {
-            callers += line == "caller  " + long_line;
-            profiles += line.rfind("profile  ", 0) == 0;
-            columns += line.rfind("columns  ", 0) == 0;
-            signals += line.rfind("signal  ", 0) == 0;
+            ++heads[line.substr(0, line.find("  "))];
+            heads["whole"] += line == "caller  " + long_line;
         }
-        EXPECT_EQ(profiles, 1u) << "at " << n;
-        EXPECT_EQ(columns, 1u) << "at " << n;
-        EXPECT_EQ(signals, 6u) << "at " << n;
-        EXPECT_EQ(callers, 16u) << "at " << n;
-    }
-    EXPECT_GT(refused, 0u);
+        EXPECT_EQ(heads["profile"], 1u);
+        EXPECT_EQ(heads["columns"], 1u);
+        EXPECT_EQ(heads["signal"], 6u);
+        EXPECT_EQ(heads["whole"], 16u);
+    });
     ecuio_session_destroy(s);
 }
 
@@ -369,42 +332,24 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
 
 TEST(RecorderTest, ARefusedCallCarriesNoOlderCallsWords)
 {
-    const auto stale = [] {
+    static ecuio_recorder_state_t state;
+    static uint32_t len;
+    ecuio_status_t (*const calls[])() = {
+        [] { return ecuio_recorder_note(nullptr, "x"); },
+        [] { return ecuio_recorder_mark(nullptr, "x"); },
+        [] { return ecuio_recorder_get_state(nullptr, &state); },
+        [] { return ecuio_recorder_get_folder(nullptr, nullptr, 0, &len); },
+        [] { return ecuio_recorder_take_signals(nullptr, nullptr, "x", 1); },
+        [] { return ecuio_recorder_signal_file(nullptr, nullptr); },
+        [] { return ecuio_session_record(nullptr, nullptr); },
+        [] { return ecuio_recorder_close(nullptr, nullptr); },
+    };
+    for (const auto& call : calls) {
+        const bool closes = &call == std::end(calls) - 1;
         ecuio_session_t* none = nullptr;
         EXPECT_NE(ecuio_session_create("nonsense://nowhere", &none), ECUIO_OK);
-        EXPECT_NE(std::string(ecuio_last_error_detail()), "");
-    };
-    const auto clean = [] {
-        EXPECT_EQ(std::string(ecuio_last_error_detail()), "");
-    };
-    ecuio_recorder_state_t state{};
-    uint32_t len = 0;
-    stale();
-    EXPECT_EQ(ecuio_recorder_note(nullptr, "x"), ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_mark(nullptr, "x"), ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_get_state(nullptr, &state),
-              ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_get_folder(nullptr, nullptr, 0, &len),
-              ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_take_signals(nullptr, nullptr, "x", 1),
-              ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_signal_file(nullptr, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_session_record(nullptr, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    clean();
-    stale();
-    EXPECT_EQ(ecuio_recorder_close(nullptr, nullptr), ECUIO_OK);
-    clean();
+        EXPECT_STRNE(ecuio_last_error_detail(), "");
+        EXPECT_EQ(call(), closes ? ECUIO_OK : ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_STREQ(ecuio_last_error_detail(), "") << &call - calls;
+    }
 }
