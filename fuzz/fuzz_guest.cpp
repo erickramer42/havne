@@ -99,9 +99,11 @@ ecuio_plugin_security_level_t level(uint8_t lvl, uint8_t bytes,
 /* The manifest's part over the module's bytes: the services declared()
  * reads and the simulated ECU's two levels */
 std::shared_ptr<ecuio_conversation_part>
-part_of(const uint8_t* module, size_t n, uint32_t budget, uint32_t window)
+part_of(const uint8_t* module, size_t n, uint32_t budget, uint32_t window,
+        bool key_module)
 {
     auto p = std::make_shared<ecuio_conversation_part>();
+    p->key_module = key_module;
     p->plugin_id = "fuzz";
     p->plugin_version = "1.0.0";
     p->code.assign(module, module + n);
@@ -110,8 +112,12 @@ part_of(const uint8_t* module, size_t n, uint32_t budget, uint32_t window)
     const uint8_t s19[1] = {0x02};
     const uint8_t s2c[1] = {0x01};
     const uint8_t s27[4] = {0x01, 0x02, 0x03, 0x04};
+    const uint8_t s10[1] = {0x03};
     p->services = {service(0x22, 0, nullptr), service(0x19, 1, s19),
                    service(0x2C, 1, s2c), service(0x27, 4, s27)};
+    if (key_module) {
+        p->services.push_back(service(0x10, 1, s10));
+    }
     p->levels = {level(0x01, 4, window), level(0x03, 16, window)};
     return p;
 }
@@ -366,9 +372,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const uint8_t when = data[1];
     h.fate = static_cast<uint32_t>(data[2]) | (data[3] << 8);
     const size_t base = ecuio_wasm::runtime_bytes_in_use();
-    h.s->conversation =
-        part_of(data + 4, size - 4, kBudgets[(cfg >> 1) & 7],
-                50u + 250u * (cfg >> 4)); /* 50 ms to 3.8 s */
+    const bool key_module = (data[3] & 0x80) != 0;
+    h.s->conversation = part_of(data + 4, size - 4, kBudgets[(cfg >> 1) & 7],
+                                50u + 250u * (cfg >> 4), key_module);
     const ecuio_status_t bound = ecuio_conversation_bind(h.s);
     if (bound != ECUIO_OK) {
         check(bound == ECUIO_ERR_LOAD_FAILED ||
