@@ -15,6 +15,7 @@
 #include "security_store_owner.h"
 #include "signal/frame_decoder.h"
 #include "host_awake.h"
+#include "host_end_hold.h"
 #include "monitors.h"
 #include "operation/operation_journal.h"
 #include "profile_hold.h"
@@ -317,6 +318,7 @@ struct ecuio_session {
     /* The host held awake (host_awake.h): the caller's claim and core's
      * own, released at close after the detach */
     ecuio_awake_state awake;
+    ecuio_end_hold_state end_hold;
 };
 
 void ecuio_focus_no_rows(ecuio_session_t* session);

@@ -1755,6 +1755,22 @@ ecuio_status_t ecuio_session_get_awake(
     uint32_t* out_what
 );
 
+#define ECUIO_END_HOLD_ARMED     0x00000001u
+#define ECUIO_END_HOLD_REFUSING  0x00000002u
+#define ECUIO_END_HOLD_ASKED     0x00000004u
+#define ECUIO_END_HOLD_TEXT_MAX  256
+
+ecuio_status_t ecuio_session_hold_end(
+    ecuio_session_t* session,
+    const char* title,
+    const char* words
+);
+
+ecuio_status_t ecuio_session_get_end_hold(
+    const ecuio_session_t* session,
+    uint32_t* out_flags
+);
+
 /* A plugin's code talking to one channel's module (ADR-0066
  * 2.4): bound at start behind the conversation tier's consent, each
  * unlock attempt the caller's word. */

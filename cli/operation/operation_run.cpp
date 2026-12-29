@@ -576,6 +576,17 @@ bool cancel_at(const char* where)
     return at.find("," + std::string(where) + ",") != std::string::npos;
 }
 
+void heed_session_end(const ecuio_session_t* session)
+{
+    static bool heeded = false;
+    uint32_t hold = 0;
+    if (!heeded && ecuio_session_get_end_hold(session, &hold) == ECUIO_OK &&
+        (hold & ECUIO_END_HOLD_ASKED) != 0) {
+        heeded = true;
+        g_interrupted.store(true);
+    }
+}
+
 ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
                                uint32_t index)
 {
@@ -592,6 +603,9 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
             (s.phase != ECUIO_OPERATION_PHASE_IGNITION_OFF ||
              w.phase == s.phase)) {
             g_interrupted.store(true);
+        }
+        if (s.end == ECUIO_OPERATION_END_NONE) {
+            heed_session_end(session);
         }
         take_interrupt(session, s, &w);
         show_warnings(out, s, &w);
@@ -636,6 +650,12 @@ int run_operation(const OperationArgs& a, const PlanRun& plan)
     (void)ecuio_session_set_focus_with(session, nullptr, 0, 0,
                                        ECUIO_FOCUS_NO_ROWS);
     install_handlers();
+    ecuio_plugin_operation_t planned;
+    if (plan_at(a.index, &planned) &&
+        planned.kind == ECUIO_OPERATION_KIND_FLASH) {
+        (void)ecuio_session_hold_end(session, cli::kEndHoldTitle,
+                                     cli::kEndHoldWords);
+    }
     const int code = plan(out, session, module_count(info));
     ecuio_session_destroy(session);
 #ifdef _WIN32

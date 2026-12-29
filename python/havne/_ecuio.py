@@ -351,6 +351,10 @@ ECUIO_DUMP_STATE_INVALID = 3
 ECUIO_DUMP_STATE_UNFINISHED = 2
 ECUIO_DUMP_STEP_READ = 1
 ECUIO_DUMP_STEP_UPLOAD = 2
+ECUIO_END_HOLD_ARMED = 1
+ECUIO_END_HOLD_ASKED = 4
+ECUIO_END_HOLD_REFUSING = 2
+ECUIO_END_HOLD_TEXT_MAX = 0x100
 ECUIO_ENGINE_START_RPM = 0x1f4
 ECUIO_ENGINE_STOPPED_RPM = 100
 ECUIO_ENUM_LABEL_MAX = 27
@@ -3079,6 +3083,7 @@ FUNCTIONS = {
     'ecuio_session_get_check_summary': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_check_summary_t)]),  # conditions.h
     'ecuio_session_get_condition_states': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_state_t), c_uint32, POINTER(c_uint32)]),  # conditions.h
     'ecuio_session_get_did_answer': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_answer_t)]),  # core.h
+    'ecuio_session_get_end_hold': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_error_state': (c_int, [POINTER(ecuio_session_t), POINTER(c_int32), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_expected': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_session_expected_t)]),  # plugin.h
     'ecuio_session_get_info': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_info_t)]),  # core.h
@@ -3095,6 +3100,7 @@ FUNCTIONS = {
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unsplit_replies': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint64)]),  # profile.h
     'ecuio_session_get_unsupported_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
+    'ecuio_session_hold_end': (c_int, [POINTER(ecuio_session_t), c_char_p, c_char_p]),  # core.h
     'ecuio_session_journal_folder': (c_int, [POINTER(ecuio_session_t), c_char_p]),  # operation.h
     'ecuio_session_keep_awake': (c_int, [POINTER(ecuio_session_t), c_uint32, c_char_p]),  # core.h
     'ecuio_session_operation_cancel': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
