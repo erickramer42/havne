@@ -21,7 +21,8 @@ std::string cond_at(unsigned second, const std::string& text)
 struct CondFolder : Folder {
     CondFolder(const std::vector<std::string>& header,
                const std::string& activity, const std::string& values = "",
-               const std::string& past_the_end = "")
+               const std::string& past_the_end = "", const char* tag = "")
+        : Folder(tag)
     {
         write("events.log", events_with(header, activity) + past_the_end);
         write("signals.csv", std::string(rows::kSignalsHeader) + "\n" + values);
@@ -117,7 +118,7 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(ecuio_recording_get_condition_event(nullptr, 0, &past),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    const CondFolder plain(header, "", rows);
+    const CondFolder plain(header, "", rows, "", "-plain");
     Reader p(plain.utf8());
     ASSERT_EQ(p.rc, ECUIO_OK) << ecuio_last_error_detail();
     ecuio_recording_info_t without = p.info();
@@ -160,7 +161,7 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     for (int k = 0; k < 2; ++k) {
         activity.resize(activity.rfind("12:00:00.000"));
     }
-    const CondFolder g({}, activity);
+    const CondFolder g({}, activity, "", "", "-at-cap");
     Reader s(g.utf8());
     ASSERT_EQ(s.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(s.info().condition_events, cap);
@@ -211,7 +212,8 @@ TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
     ASSERT_EQ(ecuio_recording_get_conditions(r.r, &c), ECUIO_OK);
     EXPECT_EQ(c.lines_skipped, 2u) << "the over-long and the torn cond line";
 
-    const CondFolder note({}, "", "", "12:00:11.000  +11.000  note  a");
+    const CondFolder note({}, "", "", "12:00:11.000  +11.000  note  a",
+                           "-note");
     EXPECT_EQ(conditions_of(note.utf8()).lines_skipped, 0u);
 }
 

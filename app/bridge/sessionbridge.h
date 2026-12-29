@@ -59,9 +59,6 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // The age past which a value is stale (ECUIO_VALUE_STALE_US), in ms:
     // Theme.staleMs, so the UI dims what core's computed signals refuse
     Q_PROPERTY(int valueStaleMs READ valueStaleMs CONSTANT)
-    // A layout file's byte bound (layoutFileText), which DashboardBook's
-    // maxBytes + fileKeysBytes must equal
-    Q_PROPERTY(int layoutFileMaxBytes READ layoutFileBound CONSTANT)
     // A Read once is running (readOnce); no session connects meanwhile
     Q_PROPERTY(bool readingOnce READ readingOnce NOTIFY readingOnceChanged)
     // The signals the Dashboard's gauges read: each gauge's key ("rpm",
@@ -209,9 +206,6 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // Why the saved file wasn't read at startup, "" when it was or there's none
     Q_PROPERTY(QString conditionsProblem READ conditionsProblem NOTIFY
                    conditionsChanged)
-    // A replay judging its recording's own conditions.json, not the saved set
-    Q_PROPERTY(bool conditionsFromRecording READ conditionsFromRecording NOTIFY
-                   conditionsChanged)
     // For each def id (as text) an alert ON reads, the highest level
     // (ECUIO_ALERT_WARNING 1, _DANGER 2); a def with none is absent
     Q_PROPERTY(
@@ -255,11 +249,8 @@ public:
     // of the six: XMLHttpRequest refuses a resource unless file reads are on
     Q_INVOKABLE QString presetLayoutText(const QString& name,
                                          const QString& form) const;
+    // trap: must equal DashboardBook.qml's maxBytes + fileKeysBytes
     static constexpr qint64 layoutFileMaxBytes = 66016 + 16384;
-    static int layoutFileBound()
-    {
-        return static_cast<int>(layoutFileMaxBytes);
-    }
     // The Log page's Export CSV (FrameListModel::scrubbedCsv) to the file
     // at url (a local file, or Android's content:// by the content resolver): { ok,
     // words, written, leftOut, unattributed }, leftOut the identification
@@ -683,7 +674,7 @@ public:
     // (UDS 0x19), a result per module as its pass ends; nothing without a
     // session. readDiagnostics is the same pass.
     Q_INVOKABLE void readDiagnostics();
-    Q_INVOKABLE void readModuleCodes();
+    void readModuleCodes();
     void readCodesOfChannels(std::vector<uint32_t> channels);
     // Clears the codes of every ECU whose read has completed (ADR-0038):
     // saves those reports first, to diagnostics-<stamp>[ <vehicle>].jsonl

@@ -44,11 +44,8 @@
 #include "bluetooth/refusing_network.h"
 #include "recording/recordingview.h"
 #include "platform/accessiblehold.h"
-#include "platform/storemigration.h"
 
 #include <algorithm>
-#include <cstdio>
-#include <cstring>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -60,7 +57,6 @@
 #include "../connect_now.h"
 #include "bridge/sessionbridge.h"
 #include "ecuio/internal.h"
-#include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 
@@ -146,27 +142,6 @@ public:
         Q_UNUSED(name)
         Q_UNUSED(value)
 #endif
-    }
-
-    Q_INVOKABLE QString registerRenamedMock()
-    {
-        static std::vector<ecuio_signal_def_t> defs;
-        static ecuio_signal_set_t set{};
-        if (defs.empty()) {
-            const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
-            defs.assign(mock->defs, mock->defs + mock->count);
-            for (ecuio_signal_def_t& d : defs) {
-                char name[sizeof d.name + 8];
-                std::snprintf(name, sizeof name, "Renamed %s", d.name);
-                std::memcpy(d.name, name, sizeof d.name - 1);
-                d.name[sizeof d.name - 1] = '\0';
-            }
-            set = *mock;
-            set.defs = defs.data();
-        }
-        return ecuio_profile_register("renamed-mock", &set, nullptr) == ECUIO_OK
-                   ? QStringLiteral("renamed-mock")
-                   : QString();
     }
 
     Q_INVOKABLE void clickStamped(QQuickItem* item, qreal x, qreal y,
@@ -259,14 +234,6 @@ public:
         auto* v = qobject_cast<RecordingView*>(view);
         if (v != nullptr) {
             v->setFailThreadForTesting(on);
-        }
-        return v != nullptr;
-    }
-    Q_INVOKABLE bool loseViewMeans(QObject* view, bool on)
-    {
-        auto* v = qobject_cast<RecordingView*>(view);
-        if (v != nullptr) {
-            v->setLoseMeansForTesting(on);
         }
         return v != nullptr;
     }
@@ -461,19 +428,6 @@ public:
                 QLatin1Char('.') + ext);
         return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll())
                                            : QString();
-    }
-
-    Q_INVOKABLE bool keepUnmigrated(const QString& sha, const QString& text)
-    {
-        QDir().mkpath(StoreMigration::unmigratedRoot());
-        QFile f(StoreMigration::unmigratedRoot() + QLatin1Char('/') + sha +
-                QStringLiteral(".json"));
-        const QByteArray bytes = text.toUtf8();
-        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
-    }
-    Q_INVOKABLE QStringList keptUnmigrated() const
-    {
-        return StoreMigration::unmigrated();
     }
 
     Q_INVOKABLE QStringList storesMoved() const { return m_storesMoved; }

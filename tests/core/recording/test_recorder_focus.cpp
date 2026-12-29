@@ -131,6 +131,16 @@ void expect_in_order(const std::string& events,
     }
 }
 
+void expect_before_first_signal(const std::string& events,
+                                const std::string& line)
+{
+    const size_t at = events.find("\n" + line);
+    ASSERT_NE(at, std::string::npos) << line << " in " << events;
+    const size_t first = events.find("\nsignal  ");
+    ASSERT_NE(first, std::string::npos) << events;
+    EXPECT_LT(at, first) << line << " comes before the first signal line";
+}
+
 void expect_no_line(const std::string& events, const char* word)
 {
     EXPECT_EQ(events.find(std::string("\n") + word + "  "), std::string::npos)
@@ -150,6 +160,7 @@ TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)
         const std::string events = r.finish();
         expect_in_order(events, {"frame flags  complete\n",
                                  "focus  101::0:t0,100::0.0:8\n", "signal  "});
+        expect_before_first_signal(events, "focus  101::0:t0,100::0.0:8\n");
         expect_no_line(events, "link");
         expect_no_line(events, "min sweep");
     }
@@ -160,6 +171,7 @@ TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)
         const std::string events = r.finish();
         expect_in_order(events, {"frame flags  complete\n",
                                  "pick  101::0:t0,100::0.0:8\n", "signal  "});
+        expect_before_first_signal(events, "pick  101::0:t0,100::0.0:8\n");
         expect_no_line(events, "focus");
     }
     {
@@ -172,6 +184,8 @@ TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)
         expect_in_order(events,
                         {"focus  100::0.0:8\n",
                          "link  healthy (state 0, 0 episodes)\n", "signal  "});
+        expect_before_first_signal(events,
+                                   "link  healthy (state 0, 0 episodes)\n");
         expect_no_line(events, "min sweep");
     }
 }
