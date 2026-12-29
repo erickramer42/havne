@@ -365,23 +365,15 @@ TEST(RecordingCheckTest, AFormat3EventsLogReadsAsFormat2s)
     EXPECT_EQ(two.summary.counts[ECUIO_CHECK_ASLEEP], 1u);
     EXPECT_EQ(two.summary.counts[ECUIO_CHECK_LINK], 1u);
     EXPECT_EQ(two.summary.flags & ECUIO_CHECK_ISOTP_FLAGS_UNKNOWN, 0u);
-    const std::string first = "ecuio session recording, format 2 (ADR-0049)";
-    ASSERT_EQ(v2.rfind(first, 0), 0u);
-    std::string v3 = v2;
-    v3.replace(0, first.size(),
-               "ecuio session recording, format 3 (ADR-0049)");
-    f.write("events.log", v3);
-    const Checked three(f.utf8());
-    ASSERT_EQ(three.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(three.found, two.found);
-    EXPECT_EQ(three.summary.flags, two.summary.flags);
-    std::string v4 = v2;
-    v4.replace(0, first.size(), "ecuio session recording, format 4 (ADR-0049)");
-    f.write("events.log", v4);
-    const Checked four(f.utf8());
-    ASSERT_EQ(four.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(four.found, two.found);
-    EXPECT_EQ(four.summary.flags, two.summary.flags);
+    for (const char* format : {"format 3", "format 4"}) {
+        std::string later = v2;
+        later.replace(later.find("format 2"), 8, format);
+        f.write("events.log", later);
+        const Checked c(f.utf8());
+        ASSERT_EQ(c.rc, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(c.found, two.found) << format;
+        EXPECT_EQ(c.summary.flags, two.summary.flags) << format;
+    }
 }
 
 TEST(RecordingCheckTest, AnOlderRecordingsSleepLineKeepsItFromBeingAGap)

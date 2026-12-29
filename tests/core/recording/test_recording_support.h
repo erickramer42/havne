@@ -33,7 +33,7 @@
 #include "recording/recording_rows.h"
 #include "sha256.h"
 #include "recording_hour.h"
-#include "../../temp_name.h"
+#include "../temp_folder.h"
 #include "../../test_paths.h"
 
 namespace fs = std::filesystem;
@@ -57,34 +57,9 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
     return pred();
 }
 
-struct Folder {
-    fs::path path;
-    explicit Folder(const char* tag = "")
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               (temp_name("ecuio-recording") + tag);
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
-    void write(const char* name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
+struct Folder : TempFolder {
+    explicit Folder(const char* tag = "") : TempFolder("ecuio-recording", tag)
+    {}
     void append(const char* name, const std::string& text) const
     {
         std::ofstream f(path / name, std::ios::binary | std::ios::app);

@@ -10,7 +10,7 @@
 #include "session.h"
 #include "sha256.h"
 #include "../car_sized_set.h"
-#include "../temp_name.h"
+#include "temp_folder.h"
 
 #include <algorithm>
 #include <atomic>
@@ -94,25 +94,8 @@ struct Events {
     }
 };
 
-struct Root {
-    fs::path path;
-    Root()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-condition-recording");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    ~Root()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    std::string utf8() const { return path.generic_u8string(); }
+struct Root : TempRoot {
+    Root() : TempRoot("ecuio-condition-recording") {}
 };
 
 inline ecuio_recorder_t* open_recorder(const Root& root, uint32_t ring_bytes = 0)
@@ -262,6 +245,23 @@ struct CarRecorded {
         }
     }
     void drained() const { wait_drained(recorder); }
+    void fill_ring() const
+    {
+        ecuio_recorder_test_hold(recorder, 1);
+        for (uint32_t i = 0; i < 200; ++i) {
+            engine_speed(session.s, 1000000 + i * 10000u, 800);
+        }
+    }
+    void empty_ring() const
+    {
+        ecuio_recorder_test_hold(recorder, 0);
+        drained();
+    }
+    std::vector<std::string> lines(const char* kind)
+    {
+        close();
+        return kind_lines(folder, kind);
+    }
     void close() { close_recorder(&recorder); }
     ~CarRecorded() { close(); }
     CarRecorded(const CarRecorded&) = delete;
