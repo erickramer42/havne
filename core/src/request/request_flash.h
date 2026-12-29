@@ -249,7 +249,7 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
     uint8_t gate = kGateOpen;
     if (flash_moves_floor(o.f) &&
         !o.gate.compare_exchange_strong(gate, kGatePassed) &&
-        gate == kGateCanceled) {
+        gate != kGatePassed) {
         o.f.asked = false;
         flash_stop(o.f, flash_end::canceled);
         return;
@@ -512,7 +512,7 @@ inline void flash_busy(session_run& o, int64_t now_us)
         return;
     }
     o.busy = false;
-    if (!o.cancel.load(std::memory_order_relaxed) && retry_left(o, now_us)) {
+    if (!cancel_asked(o) && retry_left(o, now_us)) {
         o.resend = true;
         o.pause_until_us = now_us + kBusyGapUs;
         return;
@@ -569,7 +569,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
 {
     run& r = o.r;
     ecuio_engine_talk_state& t = e->chans[o.channel].talk;
-    if (o.cancel.load(std::memory_order_relaxed)) {
+    if (cancel_asked(o)) {
         if (r.at == run_stage::flash) {
             flash_cancel(o.f);
         } else {

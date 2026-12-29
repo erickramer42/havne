@@ -49,6 +49,10 @@ constexpr uint8_t kStageEnded = 3;   /* the caller's again */
 constexpr uint8_t kGateOpen = 0;
 constexpr uint8_t kGateCanceled = 1;
 constexpr uint8_t kGatePassed = 2; /* the first erase went: no clean cancel */
+// trap: the cancel the worker heeds is a bit of the gate's byte, set by the cancel's one compare-exchange and never beside kGatePassed: a cancel can't land on a later run past its erase
+constexpr uint8_t kGateAsked = 4;
+constexpr uint8_t kGateStopped = kGateCanceled | kGateAsked;
+constexpr uint8_t kGateUnasked = 0xFF ^ kGateAsked;
 
 // trap: kStartAsked is a cancel the run being armed takes; kStartArming is that run's stage about to be told, and a cancel waits for it
 enum start_state : uint8_t {
@@ -159,8 +163,9 @@ struct session_run {
     bool raw_file = false;
 
     std::atomic<uint8_t> stage{kStageIdle};
-    std::atomic<bool> cancel{false};
     std::atomic<uint8_t> gate{kGateOpen};
+    // trap: p->has_flash for another thread: p itself is the start's until the stage is told
+    std::atomic<bool> flash_plan{false};
 
     /* The worker's */
     int64_t volts_at_us = 0;
@@ -281,6 +286,11 @@ inline bool flash_past_floor(const session_run& o)
            (flash_erase_out(o.f) || (o.f.asked && flash_moves_floor(o.f)));
 }
 
+inline bool cancel_asked(const session_run& o)
+{
+    return (o.gate.load(std::memory_order_relaxed) & kGateAsked) != 0;
+}
+
 inline bool refuses_cancel(const session_run& o)
 {
     const uint8_t stage = o.stage.load(std::memory_order_acquire);
@@ -310,5 +320,8 @@ void ecuio_operation_free(ecuio_operation::session_run* o) noexcept;
 /* At close, after the worker has joined: a run not ended ends canceled,
  * the writer is joined and nothing unsealed is kept */
 void ecuio_operation_closed(ecuio_session* session) noexcept;
+
+// trap: a session end's stop (host_end_hold.cpp): asked, it stops only a run whose plan has a flash; taken, every run; ECUIO_ERR_IN_USE past the first erase either way
+ecuio_status_t ecuio_operation_end_asked(ecuio_session* session, bool taken);
 
 #endif /* ECUIO_OPERATION_SESSION_H */

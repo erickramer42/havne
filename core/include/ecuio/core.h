@@ -1850,6 +1850,8 @@ ecuio_status_t ecuio_session_get_awake(
 #define ECUIO_END_HOLD_ARMED     0x00000001u
 #define ECUIO_END_HOLD_REFUSING  0x00000002u
 #define ECUIO_END_HOLD_ASKED     0x00000004u
+/* trap: an end was allowed or taken and not called off: until it is, a flash's start is refused ECUIO_ERR_IN_USE in every session of the process */
+#define ECUIO_END_HOLD_PENDING   0x00000008u
 #define ECUIO_END_HOLD_TEXT_MAX  256
 
 ecuio_status_t ecuio_session_hold_end(

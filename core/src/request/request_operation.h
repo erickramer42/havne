@@ -69,7 +69,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 {
     run& r = o.r;
     ecuio_engine_talk_state& t = e->chans[o.channel].talk;
-    if (o.cancel.load(std::memory_order_relaxed)) {
+    if (cancel_asked(o)) {
         cancel(r);
     }
     take_settled(o, e->chans[o.talk_at].talk);

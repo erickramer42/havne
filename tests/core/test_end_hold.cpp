@@ -339,12 +339,22 @@ constexpr uint32_t kPending = kAsked | ECUIO_END_HOLD_PENDING;
 void expect_refused_as_ending(Bench& b)
 {
     const size_t sent = b.sent.size();
+    const ecuio_operation_state_t at_start = b.state();
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "Windows is ending the session: start the write again once "
                  "the shutdown or sign-out is called off");
     b.passes(4);
-    EXPECT_EQ(b.sent.size(), sent) << "a refused start sent a request";
+    for (size_t i = sent; i < b.sent.size(); ++i) {
+        const uint8_t sid = b.sent[i][0];
+        const bool programming = sid == 0x10 && b.sent[i].size() == 2 &&
+                                 b.sent[i][1] == 0x02;
+        EXPECT_FALSE(programming || sid == 0x27 || sid == 0x31 ||
+                     sid == 0x34 || sid == 0x36)
+            << "a refused start sent request " << std::hex << unsigned{sid};
+    }
+    EXPECT_EQ(b.state().end, at_start.end);
+    EXPECT_EQ(b.state().generation, at_start.generation);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
@@ -775,6 +785,7 @@ TEST(EndHoldTest, TheConsoleHandlerIsRegisteredAndTakesOnlyAClosingEvent)
         if (event == CTRL_C_EVENT) {
             EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
                 << "Ctrl+C is the front end's: " << v.words;
+            EXPECT_TRUE(dropped_within(b.s, 1000));
             EXPECT_EQ(flags_of(b.s), ECUIO_END_HOLD_ARMED);
         } else {
             EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;

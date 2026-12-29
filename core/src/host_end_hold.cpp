@@ -122,11 +122,34 @@ bool refuses(const ecuio_session_t* s)
     return o != nullptr && ecuio_operation::refuses_cancel(*o);
 }
 
-// trap: the stop and the refusal are the gate's one compare-exchange, so no erase starts after an end was allowed
-bool refuse_end(hold& h)
+bool nothing_live(const ecuio_session_t* s)
 {
-    h.session->end_hold.flags.fetch_or(ECUIO_END_HOLD_ASKED);
-    return ecuio_session_operation_cancel_clean(h.session) == ECUIO_ERR_IN_USE;
+    if (s->operation_start.load() != ecuio_operation::kStartNone) {
+        return false;
+    }
+    const ecuio_operation::session_run* o =
+        s->operation_live.load(std::memory_order_acquire);
+    const uint8_t stage = o == nullptr
+                              ? ecuio_operation::kStageIdle
+                              : o->stage.load(std::memory_order_acquire);
+    return stage != ecuio_operation::kStageArmed &&
+           stage != ecuio_operation::kStageRunning;
+}
+
+// trap: the stop and the refusal are the gate's one compare-exchange, so no erase starts after an end was allowed
+// trap: the pending bit is set before the stop asks the start's mark: a start either finds its mark asked or reads the bit (core_operation.cpp start())
+bool refuse_end(hold& h, bool taken)
+{
+    ecuio_end_hold_state& state = h.session->end_hold;
+    state.flags.fetch_or(ECUIO_END_HOLD_ASKED);
+    state.pending.fetch_or(taken ? host_end_hold::kEndTaken
+                                 : host_end_hold::kEndAllowed);
+    const bool refused =
+        ecuio_operation_end_asked(h.session, taken) == ECUIO_ERR_IN_USE;
+    if (refused && !taken) {
+        state.pending.fetch_and(host_end_hold::kEndTaken);
+    }
+    return refused;
 }
 
 // trap: the block reason is the window's thread's alone to create and destroy (ERROR_ACCESS_DENIED elsewhere)
@@ -153,14 +176,15 @@ bool released_within(const hold& h, DWORD ms)
 }
 
 // trap: once WM_ENDSESSION returns Windows may end the process, so a write past its erase keeps it until Windows' own limit
-// trap: the end is asked again each tick: a run started inside the wait is stopped short of its erase, and one past it is waited for
+// trap: no flash starts after a taken end (the pending bit), so with no run live and no start under way it returns at once; a live run is asked again each tick and has kEndTakenMs from its last refusal
 void end_taken(hold& h)
 {
     uint32_t waited = 0;
     for (;;) {
-        const bool refused = refuse_end(h);
+        const bool refused = refuse_end(h, true);
         sync(h);
-        if (!refused && waited >= host_end_hold::kEndTakenMs) {
+        if (!refused && (waited >= host_end_hold::kEndTakenMs ||
+                         nothing_live(h.session))) {
             return;
         }
         if (released_within(h, kTickMs)) {
@@ -175,12 +199,16 @@ LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM wparam,
 {
     hold* const h = t_hold;
     if (h != nullptr && message == WM_QUERYENDSESSION) {
-        const bool refused = refuse_end(*h);
+        const bool refused = refuse_end(*h, false);
         sync(*h);
         return refused ? FALSE : TRUE;
     }
     if (h != nullptr && message == WM_ENDSESSION && wparam != FALSE) {
         end_taken(*h);
+        return 0;
+    }
+    if (h != nullptr && message == WM_ENDSESSION) {
+        h->session->end_hold.pending.fetch_and(host_end_hold::kEndTaken);
         return 0;
     }
     return user32().default_proc(window, message, wparam, lparam);
@@ -237,15 +265,6 @@ void pump(hold* h)
     (void)u.destroy(h->window);
 }
 
-BOOL WINAPI on_console(DWORD event)
-{
-    if (event == CTRL_CLOSE_EVENT || event == CTRL_LOGOFF_EVENT ||
-        event == CTRL_SHUTDOWN_EVENT) {
-        (void)host_end_hold::console_end(host_end_hold::kConsoleHoldMs);
-    }
-    return FALSE;
-}
-
 bool text_of(const char* utf8, std::wstring* out)
 {
     size_t n = 0;
@@ -270,9 +289,17 @@ void unlist(const hold* h) noexcept
 }
 
 // trap: registered once, never removed and outside the registry's mutex: on_console takes that mutex, and with no hold listed it keeps nothing
+// trap: the handler and the window class outlive every hold, so the module is pinned first: a host that unloaded core would crash at the next Ctrl+C
 void console_handled()
 {
-    static const BOOL once = SetConsoleCtrlHandler(on_console, TRUE);
+    static const BOOL once = [] {
+        static const int anchor = 0;
+        HMODULE self = nullptr;
+        (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                     GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                 reinterpret_cast<LPCWSTR>(&anchor), &self);
+        return SetConsoleCtrlHandler(host_end_hold::on_console, TRUE);
+    }();
     (void)once;
 }
 
@@ -304,14 +331,14 @@ ecuio_status_t arm(ecuio_session_t* s, const char* title, const char* words)
     bool up = h->ready != nullptr && h->released != nullptr;
     if (up) {
         console_handled();
+        // trap: set before the hold is listed and the window can answer: a store after either would wipe the ASKED or REFUSING of a console event or a query in between
+        state.flags.store(ECUIO_END_HOLD_ARMED);
         // trap: listed before the thread starts: a throw here leaves no thread to join
         registry& all = holds();
         const std::lock_guard<std::mutex> listed(all.mutex);
         all.armed.push_back(h.get());
     }
     if (up) {
-        // trap: set before the window can answer: a store after it would wipe the ASKED or REFUSING of a query in between
-        state.flags.store(ECUIO_END_HOLD_ARMED);
         try {
             h->thread = std::thread(pump, h.get());
         } catch (const std::exception&) {
@@ -328,6 +355,7 @@ ecuio_status_t arm(ecuio_session_t* s, const char* title, const char* words)
             h->thread.join();
         }
         state.flags.store(0);
+        state.pending.store(0);
         ecuio_detail_set("Windows gave no window to hold the session's end "
                          "with");
         return ECUIO_ERR_NOT_IMPLEMENTED;
@@ -336,6 +364,24 @@ ecuio_status_t arm(ecuio_session_t* s, const char* title, const char* words)
     return ECUIO_OK;
 }
 
+}
+
+BOOL WINAPI host_end_hold::on_console(DWORD event)
+{
+    if (event == CTRL_CLOSE_EVENT || event == CTRL_LOGOFF_EVENT ||
+        event == CTRL_SHUTDOWN_EVENT) {
+        (void)host_end_hold::console_end(host_end_hold::kConsoleHoldMs);
+    }
+    return FALSE;
+}
+
+bool host_end_hold::end_pending()
+{
+    registry& all = holds();
+    const std::lock_guard<std::mutex> listed(all.mutex);
+    return std::any_of(all.armed.begin(), all.armed.end(), [](const hold* h) {
+        return h->session->end_hold.pending.load() != 0;
+    });
 }
 
 bool host_end_hold::console_end(uint32_t wait_ms)
@@ -348,7 +394,7 @@ bool host_end_hold::console_end(uint32_t wait_ms)
             registry& all = holds();
             const std::lock_guard<std::mutex> listed(all.mutex);
             for (hold* h : all.armed) {
-                still = refuse_end(*h) || still;
+                still = refuse_end(*h, true) || still;
             }
         }
         if (!still || std::chrono::steady_clock::now() >= until) {
@@ -372,6 +418,7 @@ void ecuio_end_hold_release(ecuio_session_t* session)
     delete h;
     state.held = nullptr;
     state.flags.store(0);
+    state.pending.store(0);
 }
 
 #else
@@ -379,6 +426,11 @@ void ecuio_end_hold_release(ecuio_session_t* session)
 void ecuio_end_hold_release(ecuio_session_t* session)
 {
     (void)session;
+}
+
+bool host_end_hold::end_pending()
+{
+    return false;
 }
 
 #endif
@@ -412,7 +464,9 @@ ecuio_status_t ecuio_session_get_end_hold(const ecuio_session_t* session,
     if (session == nullptr || out_flags == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    *out_flags = session->end_hold.flags.load();
+    const uint32_t pending =
+        session->end_hold.pending.load() != 0 ? ECUIO_END_HOLD_PENDING : 0u;
+    *out_flags = session->end_hold.flags.load() | pending;
     return ECUIO_OK;
 }
 

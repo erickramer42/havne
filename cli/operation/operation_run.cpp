@@ -576,14 +576,35 @@ bool cancel_at(const char* where)
     return at.find("," + std::string(where) + ",") != std::string::npos;
 }
 
+// trap: ASKED never clears, so an end after the first shows only as PENDING rising again: both edges count
+bool session_end_asked(const ecuio_session_t* session)
+{
+    static uint32_t heeded = 0;
+    uint32_t hold = 0;
+    if (ecuio_session_get_end_hold(session, &hold) != ECUIO_OK) {
+        return false;
+    }
+    const uint32_t ends =
+        hold & (ECUIO_END_HOLD_ASKED | ECUIO_END_HOLD_PENDING);
+    const bool risen = (ends & ~heeded) != 0;
+    heeded = ends;
+    return risen;
+}
+
 void heed_session_end(const ecuio_session_t* session)
 {
-    static bool heeded = false;
-    uint32_t hold = 0;
-    if (!heeded && ecuio_session_get_end_hold(session, &hold) == ECUIO_OK &&
-        (hold & ECUIO_END_HOLD_ASKED) != 0) {
-        heeded = true;
+    if (session_end_asked(session)) {
         g_interrupted.store(true);
+    }
+}
+
+// trap: core stops the question at the query itself, so it may be gone before the next poll: the words are still owed
+void say_question_stopped(const ecuio_session_t* session,
+                          const ecuio_operation_state_t& s, Watch* w)
+{
+    if (!w->said_whole && session_end_asked(session)) {
+        w->said_whole = true;
+        std::fprintf(stderr, "havne-cli: %s\n", question_words(s, *w, true));
     }
 }
 
@@ -604,7 +625,10 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
              w.phase == s.phase)) {
             g_interrupted.store(true);
         }
-        if (s.end == ECUIO_OPERATION_END_NONE) {
+        if (w.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF &&
+            (s.phase != w.phase || s.end != ECUIO_OPERATION_END_NONE)) {
+            say_question_stopped(session, s, &w);
+        } else if (s.end == ECUIO_OPERATION_END_NONE) {
             heed_session_end(session);
         }
         take_interrupt(session, s, &w);

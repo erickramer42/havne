@@ -47,6 +47,7 @@ using ecuio_operation::session_run;
 
 std::atomic<bool> g_write_class{false};
 ecuio_seam::hook g_before_arm;
+ecuio_seam::hook g_arming;
 
 int64_t utc_now()
 {
@@ -443,8 +444,9 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     const bool asked =
         s->operation_start.exchange(ecuio_operation::kStartArming) ==
         ecuio_operation::kStartAsked;
-    o.cancel.store(asked);
-    o.gate.store(asked ? ecuio_operation::kGateCanceled
+    g_arming.call();
+    o.flash_plan.store(p.has_flash);
+    o.gate.store(asked ? ecuio_operation::kGateStopped
                        : ecuio_operation::kGateOpen);
     o.stage.store(ecuio_operation::kStageArmed, std::memory_order_release);
 }
@@ -805,6 +807,10 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "only a flash takes a file: your own restore's");
     }
+    // trap: read after the start's mark is set, and a session end sets its bit before it asks the mark: one of the two sees the end
+    if (p->has_flash && host_end_hold::end_pending()) {
+        return refuse(ECUIO_ERR_IN_USE, host_end_hold::kPendingWords);
+    }
     const ecuio_clear_hold clears(s);
     if (!clears.taken) {
         return refuse(ECUIO_ERR_IN_USE,
@@ -878,6 +884,11 @@ void ecuio_test_operation_write_class(int on)
 void ecuio_test_operation_before_arm(void (*hook)(void* user), void* user)
 {
     g_before_arm.set(hook, user);
+}
+
+void ecuio_test_operation_arming(void (*hook)(void* user), void* user)
+{
+    g_arming.set(hook, user);
 }
 #endif
 
