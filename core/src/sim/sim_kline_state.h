@@ -23,6 +23,36 @@ constexpr uint32_t ECUIO_SIM_KLINE_REPLY_MAX = 256;
 constexpr uint8_t ECUIO_SIM_KLINE_NRC_BUSY = 0x21;
 constexpr uint8_t ECUIO_SIM_KLINE_NRC_RUNNING = 0x23;
 constexpr uint8_t ECUIO_SIM_KLINE_NRC_MODE = 0x80;
+constexpr uint8_t ECUIO_SIM_KLINE_DEFAULT = 0x81;
+constexpr uint8_t ECUIO_SIM_KLINE_PROGRAMMING = 0x85;
+constexpr uint8_t ECUIO_SIM_KLINE_DEVELOPMENT = 0x86;
+constexpr uint8_t ECUIO_SIM_KLINE_STATUS_UPLOAD = 0x02;
+constexpr uint8_t ECUIO_SIM_KLINE_LID_ENGINE = 0x01;
+constexpr uint8_t ECUIO_SIM_KLINE_LID_AIR = 0x02;
+constexpr uint32_t ECUIO_SIM_KLINE_TAIL_MAX = 4;
+constexpr uint32_t ECUIO_SIM_KLINE_INIT_BAUD = 10400;
+
+struct ecuio_sim_kline_rate {
+    uint8_t byte;
+    uint32_t baud;
+};
+
+constexpr ecuio_sim_kline_rate ECUIO_SIM_KLINE_RATES[] = {
+    {0x01, 9600}, {0x02, 19200}, {0x03, 38400}, {0x04, 57600}, {0x05, 115200},
+};
+
+inline uint32_t ecuio_sim_kline_baud(uint8_t rate)
+{
+    if (rate == 0) {
+        return ECUIO_SIM_KLINE_INIT_BAUD;
+    }
+    for (const ecuio_sim_kline_rate& r : ECUIO_SIM_KLINE_RATES) {
+        if (r.byte == rate) {
+            return r.baud;
+        }
+    }
+    return 0;
+}
 
 struct ecuio_sim_kline_config {
     bool boot = false;
@@ -30,6 +60,10 @@ struct ecuio_sim_kline_config {
     uint8_t block = ECUIO_SIM_KLINE_BLOCK;
     uint32_t erase_polls = 0;
     uint32_t boot_erased = ECUIO_SIM_FLASH_SECTORS;
+    uint8_t development = ECUIO_SIM_KLINE_DEVELOPMENT;
+    uint8_t tail[ECUIO_SIM_KLINE_TAIL_MAX] = {};
+    uint8_t tail_len = 0;
+    const ecuio_mock::DriveCycle* car = nullptr;
 };
 
 struct ecuio_sim_kline {
@@ -40,6 +74,7 @@ struct ecuio_sim_kline {
     bool touched[ECUIO_SIM_FLASH_SECTORS] = {};
     ecuio_sim_security security;
     bool programming = false;
+    bool developing = false;
     bool running = true;
     bool valid = true;
     uint8_t rate = 0;
@@ -54,6 +89,11 @@ struct ecuio_sim_kline {
     uint32_t polls_left = 0;
     int64_t heard_us = 0;
     bool boot_struck = false;
+    bool uploading = false;
+    uint32_t up_cursor = 0;
+    uint32_t up_left = 0;
+    bool upload_held = false;
+    uint32_t uploads = 0;
     uint32_t erases = 0;
     uint32_t downloads = 0;
     uint32_t blocks = 0;
@@ -101,9 +141,22 @@ inline void end_session(ecuio_sim_kline& k)
 {
     ecuio_sim_security_lock(k.security);
     k.programming = false;
+    k.developing = false;
     k.rate = 0;
     k.downloading = false;
     k.left = 0;
+    k.uploading = false;
+    k.up_left = 0;
+}
+
+inline bool in_session(const ecuio_sim_kline& k)
+{
+    return k.programming || k.developing;
+}
+
+inline bool engine_running(const ecuio_sim_kline& k)
+{
+    return k.config.car != nullptr && k.config.car->running;
 }
 
 inline void restart(ecuio_sim_kline& k)
@@ -116,6 +169,17 @@ inline void restart(ecuio_sim_kline& k)
 inline uint32_t gate(const ecuio_sim_kline& k, uint8_t sid, uint8_t* out)
 {
     if (!k.programming) {
+        return refuse(sid, ECUIO_SIM_KLINE_NRC_MODE, out);
+    }
+    if (k.security.unlocked == 0) {
+        return refuse(sid, ECUIO_SIM_NRC_DENIED, out);
+    }
+    return 0;
+}
+
+inline uint32_t read_gate(const ecuio_sim_kline& k, uint8_t sid, uint8_t* out)
+{
+    if (!in_session(k)) {
         return refuse(sid, ECUIO_SIM_KLINE_NRC_MODE, out);
     }
     if (k.security.unlocked == 0) {
@@ -156,7 +220,10 @@ inline uint32_t session(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
             return refuse(0x10, ECUIO_SIM_NRC_LENGTH, out);
         }
         end_session(k);
-    } else if (req[1] == 0x85) {
+    } else if (req[1] == ECUIO_SIM_KLINE_PROGRAMMING) {
+        if (len == 3 && ecuio_sim_kline_baud(req[2]) == 0) {
+            return refuse(0x10, ECUIO_SIM_NRC_RANGE, out);
+        }
         end_session(k);
         k.running = false;
         k.programming = true;
@@ -172,7 +239,7 @@ inline uint32_t session(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
 inline uint32_t security(ecuio_sim_kline& k, int64_t now_us, const uint8_t* req,
                          uint32_t len, uint8_t* out)
 {
-    if (!k.programming) {
+    if (!in_session(k)) {
         return refuse(0x27, ECUIO_SIM_KLINE_NRC_MODE, out);
     }
     if (len < 2 || req[1] < 1 || req[1] > 2) {

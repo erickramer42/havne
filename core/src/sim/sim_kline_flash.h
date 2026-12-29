@@ -19,8 +19,11 @@ inline void erase_done(ecuio_sim_kline& k)
 inline uint32_t erase(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
                       uint8_t* out)
 {
-    if (len != 8) {
+    if (len != 8u + k.config.tail_len) {
         return refuse(0x31, ECUIO_SIM_NRC_LENGTH, out);
+    }
+    if (std::memcmp(req + 8, k.config.tail, k.config.tail_len) != 0) {
+        return refuse(0x31, ECUIO_SIM_NRC_SUBFUNCTION, out);
     }
     const uint32_t first = three(req + 2);
     const uint32_t last = three(req + 5);
@@ -54,7 +57,7 @@ inline uint32_t check(ecuio_sim_kline& k, const uint8_t* req, uint32_t len,
     }
     const uint32_t first = three(req + 2);
     const uint32_t last = three(req + 5);
-    if (!named(k, first, last) || first != ECUIO_SIM_MEMORY_CODE_ADDRESS ||
+    if (!in_code(first, last) || first != ECUIO_SIM_MEMORY_CODE_ADDRESS ||
         last !=
             ECUIO_SIM_MEMORY_CODE_ADDRESS + ECUIO_SIM_MEMORY_CODE_BYTES - 1) {
         return refuse(0x31, ECUIO_SIM_NRC_RANGE, out);

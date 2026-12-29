@@ -1980,6 +1980,9 @@
  "core/src/sim/sim_kline_state.h": [
   "SimKlineTest"
  ],
+ "core/src/sim/sim_kline_wire.h": [
+  "SimKlineWireTest"
+ ],
  "core/src/sim/sim_memory.h": [
   "SimMemoryTest",
   "OperationRunTest",
