@@ -605,7 +605,10 @@ export   writes a recording from --from to --to seconds to <out>
          tokens, masked (masks.txt counts them). Scrubbed unless
          --raw: identification replies and text signals left out,
          then each file checked for the car's identity; a check that
-         finds any writes nothing. --estimate writes no file: the
+         finds any writes nothing. An imported log keeps its seed,
+         key and memory frames (27/67, 23/63, 36/76) even scrubbed:
+         only a capture cuts them, and export says so on stderr.
+         --estimate writes no file: the
          wide CSV's rows and bytes, exact, at --rows' interval, or
          for one row per sweep, every 100 ms and every 250 ms. An
          interval that gives no fewer rows than every sweep (the

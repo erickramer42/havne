@@ -46,6 +46,7 @@ struct header {
     std::string uri;
     /* Format 4: rows, labels and picks name a signal by its key */
     bool keyed = false;
+    bool imported = false;
     /* Signals declared text, each as signals.csv names it (ids' form) */
     std::vector<std::string> text_names;
     /* Every signal line as written, in its order (format 2 and later;
@@ -135,6 +136,8 @@ inline header read_header(const std::string& folder)
             h.profile.assign(buf.data() + 9, n - 9);
         } else if (rows::starts_with(buf.data(), n, "uri  ")) {
             h.uri.assign(buf.data() + 5, n - 5);
+        } else if (rows::starts_with(buf.data(), n, "import  ")) {
+            h.imported = true;
         } else if (rows::starts_with(buf.data(), n, "signal  ")) {
             rows::header_signal hs;
             const char* bad = nullptr;

@@ -9,8 +9,8 @@ struct Track {
     double (*at)(uint64_t ms);
 };
 
-void write_drive(const Folder& f, const std::vector<Track>& tracks,
-                 uint64_t end_ms)
+void write_tracks(const Folder& f, const std::vector<Track>& tracks,
+                  const std::vector<uint64_t>& at_ms)
 {
     std::vector<std::string> lines;
     for (const Track& t : tracks) {
@@ -19,7 +19,7 @@ void write_drive(const Folder& f, const std::vector<Track>& tracks,
     }
     f.write("events.log", events_v2(lines));
     std::string csv = std::string(kBom) + rows::kSignalsHeader + "\n";
-    for (uint64_t ms = 0; ms <= end_ms; ms += 100) {
+    for (const uint64_t ms : at_ms) {
         for (const Track& t : tracks) {
             csv += std::to_string(ms * 1000) + "," + t.name + ",";
             rows::append_value(csv, t.at(ms));
@@ -116,26 +116,6 @@ std::vector<uint64_t> log_times(uint64_t end_ms)
     }
     std::sort(out.begin(), out.end());
     return out;
-}
-
-void write_log(const Folder& f, const std::vector<Track>& tracks,
-               uint64_t end_ms)
-{
-    std::vector<std::string> lines;
-    for (const Track& t : tracks) {
-        lines.push_back(std::string(t.name) + ",number," + t.unit + ",1," +
-                        std::to_string(t.rank));
-    }
-    f.write("events.log", events_v2(lines));
-    std::string csv = std::string(kBom) + rows::kSignalsHeader + "\n";
-    for (uint64_t ms : log_times(end_ms)) {
-        for (const Track& t : tracks) {
-            csv += std::to_string(ms * 1000) + "," + t.name + ",";
-            rows::append_value(csv, t.at(ms));
-            csv += std::string(",") + t.unit + "\n";
-        }
-    }
-    f.write("signals.csv", csv);
 }
 
 double along(const std::vector<std::pair<uint64_t, double>>& knots, uint64_t ms)
@@ -268,11 +248,15 @@ struct StopAt {
 TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
 {
     Folder f;
-    write_drive(f,
-                {{"Throttle Position", "%", 0, drive_throttle},
-                 {"Vehicle Speed", "km/h", 0, drive_speed},
-                 {"RPM", "rpm", 0, drive_rpm}},
-                60000);
+    std::vector<uint64_t> tenths;
+    for (uint64_t ms = 0; ms <= 60000; ms += 100) {
+        tenths.push_back(ms);
+    }
+    write_tracks(f,
+                 {{"Throttle Position", "%", 0, drive_throttle},
+                  {"Vehicle Speed", "km/h", 0, drive_speed},
+                  {"RPM", "rpm", 0, drive_rpm}},
+                 tenths);
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_recording_find_t rising = threshold(
@@ -392,35 +376,30 @@ TEST(RecordingStretchesTest, StretchesRefuseRulesTheyCantRun)
     EXPECT_EQ(ecuio_recording_stretches(r.r, &good, 5, 5, &one, 1, &n),
               ECUIO_ERR_INVALID_ARGUMENT);
 
-    const auto refused = [&](void (*spoil)(ecuio_stretch_rules_t&),
-                             const char* why) {
-        ecuio_stretch_rules_t bad = both_kinds();
+    using Rules = ecuio_stretch_rules_t;
+    void (*const spoils[])(Rules&) = {
+        [](Rules& b) { b.kinds = 0; },
+        [](Rules& b) { b.kinds = 0x4; },
+        [](Rules& b) { b.flags = 0x2; },
+        [](Rules& b) { b.flags |= 0x80000000u; },
+        [](Rules& b) { b.reserved[0] = 1; },
+        [](Rules& b) { b.reserved[1] = 1; },
+        [](Rules& b) { b.pull_min_rise = -1; },
+        [](Rules& b) { b.pull_min_rise = NAN; },
+        [](Rules& b) { b.pull_min_gain = -0.5; },
+        [](Rules& b) { b.pull_min_gain = NAN; },
+        [](Rules& b) { b.pull_level = -1; },
+        [](Rules& b) { b.cruise_speed_band = NAN; },
+        [](Rules& b) { b.cruise_floor = -0.5; },
+        [](Rules& b) { b.vehicle_speed = 99; },
+    };
+    for (const auto& spoil : spoils) {
+        Rules bad = both_kinds();
         spoil(bad);
         EXPECT_EQ(ecuio_recording_stretches(r.r, &bad, 0, 1, &one, 1, &n),
                   ECUIO_ERR_INVALID_ARGUMENT)
-            << why;
-    };
-    refused([](ecuio_stretch_rules_t& b) { b.kinds = 0; }, "no kind");
-    refused([](ecuio_stretch_rules_t& b) { b.kinds = 0x4; }, "unknown kind");
-    refused([](ecuio_stretch_rules_t& b) { b.flags = 0x2; }, "an unknown flag");
-    refused([](ecuio_stretch_rules_t& b) { b.flags |= 0x80000000u; },
-            "an unknown flag beside the known one");
-    refused([](ecuio_stretch_rules_t& b) { b.reserved[0] = 1; }, "reserved");
-    refused([](ecuio_stretch_rules_t& b) { b.reserved[1] = 1; }, "reserved");
-    refused([](ecuio_stretch_rules_t& b) { b.pull_min_rise = -1; },
-            "a negative rise");
-    refused([](ecuio_stretch_rules_t& b) { b.pull_min_rise = NAN; },
-            "a NaN rise");
-    refused([](ecuio_stretch_rules_t& b) { b.pull_min_gain = -0.5; },
-            "a negative gain");
-    refused([](ecuio_stretch_rules_t& b) { b.pull_min_gain = NAN; },
-            "a NaN gain");
-    refused([](ecuio_stretch_rules_t& b) { b.pull_level = -1; }, "negative");
-    refused([](ecuio_stretch_rules_t& b) { b.cruise_speed_band = NAN; }, "NaN");
-    refused([](ecuio_stretch_rules_t& b) { b.cruise_floor = -0.5; },
-            "negative floor");
-    refused([](ecuio_stretch_rules_t& b) { b.vehicle_speed = 99; },
-            "an index past the signals");
+            << &spoil - spoils;
+    }
     ecuio_stretch_rules_t text = both_kinds();
     text.throttle = r.index_of("VIN");
     EXPECT_EQ(ecuio_recording_stretches(r.r, &text, 0, 1, &one, 1, &n),
@@ -431,10 +410,10 @@ TEST(RecordingStretchesTest, StretchesRefuseRulesTheyCantRun)
 TEST(RecordingStretchesTest, WithNoEngineSpeedAPullGainsItsSpeed)
 {
     Folder f;
-    write_log(f,
-              {{"Throttle Position", "%", 0, log_throttle},
-               {"Vehicle Speed", "km/h", 0, log_speed}},
-              kLogEndMs);
+    write_tracks(f,
+                 {{"Throttle Position", "%", 0, log_throttle},
+                  {"Vehicle Speed", "km/h", 0, log_speed}},
+                 log_times(kLogEndMs));
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     const uint64_t end = kLogEndMs * 1000 + 1;
@@ -460,10 +439,10 @@ TEST(RecordingStretchesTest, WithNoEngineSpeedAPullGainsItsSpeed)
     EXPECT_EQ(stretches_of(r, rules, 0, end).size(), 3u);
 
     Folder m;
-    write_log(m,
-              {{"Throttle Position", "%", 0, log_throttle},
-               {"Vehicle Speed", "mph", 0, log_speed}},
-              kLogEndMs);
+    write_tracks(m,
+                 {{"Throttle Position", "%", 0, log_throttle},
+                  {"Vehicle Speed", "mph", 0, log_speed}},
+                 log_times(kLogEndMs));
     Reader mph(m.utf8());
     ASSERT_EQ(mph.rc, ECUIO_OK);
     EXPECT_EQ(stretches_of(mph, pulls_only(), 0, end).size(), 4u);

@@ -29,7 +29,9 @@ diagnostic session first), then **Connect**. The other options go after `?` in t
 ([addresses.md](../addresses.md)). A WiFi adapter isn't listed: **WiFi and other addresses: show** offers the
 two common WiFi addresses, and the computer or phone must be on the adapter's network first.
 An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `elm327://` would take
-([addresses.md](../addresses.md#dvi-an-obdx-pro)); it is proven against a simulated adapter only.
+([addresses.md](../addresses.md#dvi-an-obdx-pro)); it has run on one car for signal reads over USB on Linux, and
+otherwise only against a simulated adapter
+([elm327.md](../elm327.md#dvi-the-same-port-in-obdxs-frames)).
 
 **Without a car:** Home's and Dash's lists end with a **Demo data** row: a simulated car (`mock://demo`) that runs every page.
 
@@ -158,7 +160,8 @@ Alerts** lists them.
 3. **Export...** opens the choices: the format (**CSV**, **pcapng** for Wireshark, or **Folder**, a copy of
    the recording); for CSV, **Wide** (a column for each signal) or **Long** (a row for each value) and how
    often a row is written; which signals; and **Raw, not scrubbed**: left off, the file leaves out the
-   vehicle's VIN and calibration IDs. Then **Save as...**.
+   vehicle's VIN and calibration IDs. A log imported from another tool keeps its security-access and
+   module-memory frames even scrubbed, and the app says so when the export ends. Then **Save as...**.
 4. **Replay** plays a recording back as a session, as if the car were connected. Disconnect first.
 
 ![A recording in the viewer: rpm and speed through the first loop's pulls, coolant and oil warming](../images/desktop-recordings.png)

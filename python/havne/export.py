@@ -27,11 +27,13 @@ LeftOut.__doc__ = ("What a scrubbed export left out, by class: the frames (pcapn
                    "frames of messages holding a VIN-shaped token, and the VIN-shaped tokens "
                    "of names and labels written as '*'")
 Exported = namedtuple("Exported", "path format scrubbed frames made_up values signal_count rows "
-                                  "files files_left_out left_out missing")
+                                  "files files_left_out left_out missing access_not_scrubbed")
 Exported.__doc__ = ("What an export wrote: its path and format ('pcapng', 'csv' or 'folder'), "
                     "whether it is scrubbed, core's counts (0 where the format has none), "
                     "left_out as a LeftOut and missing, the names in signals the recording "
-                    "has no values for, as a tuple")
+                    "has no values for, as a tuple; access_not_scrubbed True for a scrubbed "
+                    "export of an imported log, whose seed, key and memory frames it writes "
+                    "as the log holds them (only a capture cuts them)")
 EstimatedSize = namedtuple("EstimatedSize", "row_ms rows bytes")
 EstimatedSize.__doc__ = "The wide CSV one row interval gives: its rows and the file's exact bytes"
 Estimate = namedtuple("Estimate", "columns missing sizes")
@@ -230,7 +232,8 @@ class _Work:
 def _exported(fmt, out, raw, report, missing):
     return Exported(out, fmt, not raw, report.frames, report.made_up, report.values,
                     report.signal_count, report.rows, report.files, report.files_left_out,
-                    left_out_of(report.left_out), missing)
+                    left_out_of(report.left_out), missing,
+                    bool(report.flags & e.ECUIO_EXPORT_REPORT_ACCESS_UNCUT))
 
 
 def export_pcapng(folder, out, *, raw=False, from_us=0, to_us=None, cancel=None):

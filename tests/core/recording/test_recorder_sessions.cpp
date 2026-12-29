@@ -44,35 +44,25 @@ std::vector<std::string> header_sessions(const fs::path& folder)
 
 TEST(RecorderSessionTest, AFullRingCarriesEachModulesLatestState)
 {
+    using Lines = std::vector<std::string>;
     {
         SessionsRecorded m(4096);
         ASSERT_NE(m.recorder, nullptr);
-        ecuio_recorder_test_hold(m.recorder, 1);
-        for (int i = 0; i < 200; ++i) {
-            engine_speed(m.session.s, 1000000 + i * 10000u, 800);
-        }
+        m.fill_ring();
         m.at(0, ECUIO_SESSION_STATE_ENTERING);
         m.at(1, ECUIO_SESSION_STATE_ENTERING);
         m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 1);
-        ecuio_recorder_test_hold(m.recorder, 0);
-        m.drained();
+        m.empty_ring();
         engine_speed(m.session.s, 4000000, 800);
-        m.close();
-        EXPECT_EQ(kind_lines(m.folder, "session"),
-                  (std::vector<std::string>{"0x7E8,entering", "0x7E9,lost",
-                                            "0x7E9,entered"}));
+        EXPECT_EQ(m.lines("session"),
+                  (Lines{"0x7E8,entering", "0x7E9,lost", "0x7E9,entered"}));
     }
     {
         SessionsRecorded m(4096);
         ASSERT_NE(m.recorder, nullptr);
-        ecuio_recorder_test_hold(m.recorder, 1);
-        for (int i = 0; i < 200; ++i) {
-            engine_speed(m.session.s, 1000000 + i * 10000u, 800);
-        }
+        m.fill_ring();
         m.at(1, ECUIO_SESSION_STATE_REFUSED, 0x12);
-        m.close();
-        EXPECT_EQ(kind_lines(m.folder, "session"),
-                  (std::vector<std::string>{"0x7E9,refused,12"}));
+        EXPECT_EQ(m.lines("session"), Lines{"0x7E9,refused,12"});
     }
 }
 
