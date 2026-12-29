@@ -138,7 +138,11 @@ TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
     o.root_utf8 = keep.c_str();
     ecuio_recorder_t* r = nullptr;
     ASSERT_EQ(ecuio_recorder_open(&o, &r), ECUIO_OK);
+    EXPECT_EQ(ecuio_recorder_signal_file(nullptr, f.file),
+              ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_signal_file(r, nullptr), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_recorder_take_signals(nullptr, f.set(), "x", 1),
+              ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_take_signals(r, nullptr, "x", 1),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_take_signals(r, f.set(), nullptr, 1),
