@@ -36,15 +36,6 @@
 #include <vector>
 
 namespace {
-inline ecuio_frame_t make_obd2_frame(const uint8_t* payload, uint8_t len)
-{
-    ecuio_frame_t f{};
-    f.arbitration_id = ECUIO_OBD2_ECU_ARB_ID;
-    memcpy(f.data, payload, len);
-    f.data_length = len;
-    return f;
-}
-
 inline int decode(const ecuio_signal_def_t* d, const ecuio_frame_t& f, double* v)
 {
     return ecuio_decode_signal(d, f.data, f.data_length, v);
@@ -91,25 +82,6 @@ inline void one_channel_of(ecuio_request_engine* e,
 }
 
 constexpr int64_t kMs = 1000;
-} // namespace
-
-namespace {
-inline std::vector<uint8_t> rotation_of(ecuio_request_engine* e, int n)
-{
-    std::vector<uint8_t> sent;
-    int64_t now = 0;
-    for (int k = 0; k < n; ++k) {
-        const int32_t r = ecuio_engine_due(e, 0, now);
-        if (r < 0) {
-            break;
-        }
-        sent.push_back(e->requests[r].bytes[1]);
-        ecuio_engine_sent(e, 0, r, true, now);
-        now += ECUIO_ENGINE_WAIT_US;
-        (void)ecuio_engine_expire(e, 0, now);
-    }
-    return sent;
-}
 } // namespace
 
 namespace {

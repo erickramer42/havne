@@ -1,12 +1,9 @@
 #include "../case_rows.h"
-#include "ecuio/profile.h"
-#include "ecuio/signals.h"
 #include "sim_memory_support.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -180,51 +177,17 @@ CASE_ROW(relock_takes,
          a_mem_key_is_refused_where_a_profile_answers_for_the_engine_ecu,
          no_fixture)
 {
-    static ecuio_signal_def_t def{};
-    static ecuio_channel_decl_t channel{};
-    static ecuio_signal_set_t set{};
-    def.id = 100;
-    def.message_id = 0x7E8;
-    def.mux_length = 3;
-    def.mux_key = 0x621000u;
-    def.kind = ECUIO_VALUE_UINT;
-    def.byte_order = ECUIO_BYTE_ORDER_BE;
-    def.start_byte = 3;
-    def.bit_length = 8;
-    def.scale = 1.0;
-    std::snprintf(def.name, sizeof def.name, "Engine");
-    channel.rx_id = 0x7E8;
-    channel.tx_id = 0x7E0;
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 1;
-    set.defs = &def;
-    set.channel_count = 1;
-    set.channels = &channel;
-    ecuio_validation_t v{};
-    ASSERT_EQ(ecuio_profile_register("sim-memory-engine", &set, &v), ECUIO_OK)
-        << v.code;
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound(
-                  "mock://ask?profile=sim-memory-engine&mem=flip:2", 0, &sim),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "mem: the engine ECU has no memory to break while a "
-                 "profile's set answers for it");
-    EXPECT_EQ(ecuio_sim_create_unbound(
-                  "mock://ask?profile=sim-memory-engine&boot=1", 0, &sim),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "boot: the engine ECU has no boot mode to enter while a "
-                 "profile's set answers for it");
-    {
-        Unbound u("mock://ask?profile=sim-memory-engine");
-        ASSERT_NE(u.sim, nullptr);
-        EXPECT_EQ(u.ask(0x7E0, read_of(kBase, 16)), nrc(0x23, 0x11))
-            << "and that engine ECU has none to read";
-    }
-    EXPECT_EQ(ecuio_profile_unregister("sim-memory-engine"), ECUIO_OK);
+    const sim_gateway_test::Profile p("sim-memory-engine", {{0x7E8, 0x7E0}});
+    const std::string uri = "mock://ask?profile=sim-memory-engine";
+    EXPECT_EQ(sim_gateway_test::refused(uri + "&mem=flip:2"),
+              "mem: the engine ECU has no memory to break while a profile's "
+              "set answers for it");
+    EXPECT_EQ(sim_gateway_test::refused(uri + "&boot=1"),
+              "boot: the engine ECU has no boot mode to enter while a "
+              "profile's set answers for it");
+    Sim u(uri);
+    EXPECT_EQ(u.one(0x7E0, read_of(kBase, 16)), nrc(0x23, 0x11))
+        << "and that engine ECU has none to read";
 }
 
 TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)

@@ -70,8 +70,6 @@ struct GuestShape {
     bool polls = false;
 };
 
-constexpr uint32_t kEndMark = 3500;
-
 inline wasm_builder::module unlocking_guest(const GuestShape& shape = {})
 {
     using namespace wasm_builder;
