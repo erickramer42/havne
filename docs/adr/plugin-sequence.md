@@ -6,7 +6,7 @@ manifest declares. The gates it runs behind are in [writes.md](writes.md), the f
 
 ## ADR-0102: A write sequence from a plugin's sandboxed code: the guest orders before the floor, and runs past it only at steps the manifest declares
 
-**Status:** Proposed (v0.10.0); nothing of it is built. Built, it builds the second path of ADR-0066 section 3 and
+**Status:** Proposed (v0.10.0); nothing of it is built. Built, it builds the plugin-supplied sequence that ADR-0066 section 1 defers to and
 amends ADR-0077 (its `protocol` words, "a format 4 plugin's code causes no request at all", "core never changes a
 byte", the keys below), ADR-0066 section 2.2 (guest ABI 3), section 2.3 (an unlock past the first erase) and the
 flash part ("core sends the plaintext image as given"), ADR-0072 (a `27` past the first erase at a declared step),
@@ -14,8 +14,10 @@ ADR-0096 (the journal's `protocol` words; format 2's tagged `rx` is `kwp2000`'s 
 bootloader). Every other gate of ADR-0066, ADR-0072, ADR-0078, ADR-0081, ADR-0085 and ADR-0096 stands.
 
 **Context:** A plan states shapes and core's dialect speaks them, which reaches UDS and, designed, KWP2000. A module
-whose bootloader speaks neither needs core changed, and core ships no vehicle knowledge. ADR-0066 section 3 chose
-the way out: the plugin supplies the sequence as sandboxed code, each request through core. Past the first erase the
+whose bootloader speaks neither needs core changed, and core ships no vehicle knowledge. ADR-0066 section 1 left
+the way out open ("a module that needs it waits for a plugin-supplied sequence", its Why leaving the vehicle-specific
+sequence to the plugin) and this record chooses it: the plugin supplies the sequence as sandboxed code, each request
+through core. Past the first erase the
 gates allow one reaction to anything but a positive answer (stop, hold, recover), so a sequence has no branch to take
 there. Some bootloaders still want a value there that only the plugin can make: a second unlock before a sector, a
 tag over a nonce the module gave after the write, one of two commit forms. And some want their data encrypted or
@@ -183,6 +185,6 @@ the range its open named (`ProtectedButForPack`); a module takes no more bytes t
 vectors are the module's behavior as far as the author knows it, and the drill proves the plugin against them, not
 the module; ADR-0072's and ADR-0096's.
 
-**Sources:** ADR-0066 section 3; the sources of ADR-0078 and ADR-0081 for the lines this record repeats. A public
+**Sources:** ADR-0066 section 1 and its Why; the sources of ADR-0078 and ADR-0081 for the lines this record repeats. A public
 page search found data packed ahead of time and a seed-and-key routine called by a flash tool, and no module that
 agrees a pack key in its session or takes a tag beside an erase address.
