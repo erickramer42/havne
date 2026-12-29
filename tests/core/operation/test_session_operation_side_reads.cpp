@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -164,6 +165,28 @@ void served_once_ended(Bench& b, Sides& sides, Side side)
     EXPECT_FALSE(waiting(s, side)) << "the ended run's session serves it";
     EXPECT_GT(sides.sent, before) << "it went out";
 }
+
+void lists_one(Bench& b, Sides& sides)
+{
+    const Bench::Script side_script = b.script;
+    b.script = [&sides, side_script](const Bytes& q, size_t nth, Answer* a) {
+        if (sides.run_holds()) {
+            return side_script(q, nth, a);
+        }
+        if (q == Bytes{0x06, 0x00}) {
+            ++sides.sent;
+            a->frames = {Bytes{0x46, 0x00, 0x80, 0x00, 0x00, 0x00}};
+            return true;
+        }
+        if (q == Bytes{0x06, 0x01}) {
+            ++sides.sent;
+            a->frames = {Bytes{0x46, 0x01, 0x01, 0x0A, 0x00, 0x05, 0x00, 0x00,
+                               0x00, 0x10}};
+            return true;
+        }
+        return side_script(q, nth, a);
+    };
+}
 }
 
 TEST(SessionOperationSideReadTest, ASideReadIsRefusedAtItsCallWhileARunHoldsTheModule)
@@ -318,43 +341,80 @@ TEST(SessionOperationSideReadTest, AMonitorWalkUnderWayAtTheArmStopsBeforeItsNex
 
 TEST(SessionOperationSideReadTest, AWalkOfOneListedMonitorAtTheArmEndsUnsentAndPartial)
 {
+    for (const bool offered : {false, true}) {
+        SCOPED_TRACE(offered ? "its 06 01 offered, unsent" : "not offered");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        Sides sides(b);
+        lists_one(b, sides);
+        uint32_t id = 0;
+        ASSERT_EQ(ecuio_session_read_monitors(b.s, 0, &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        for (int i = 0; i < 40 && sides.sent == 0; ++i) {
+            b.pass();
+        }
+        ASSERT_EQ(sides.sent, 1u) << "the walk asked for its bitmap";
+        {
+            ecuio_monitor_slot& m = b.s->monitors;
+            const std::lock_guard<std::mutex> lock(m.mutex);
+            ecuio_monitor_settle(m, b.e.get());
+            ASSERT_EQ(m.walk.count, 1u) << "one monitor listed";
+            ASSERT_FALSE(ecuio_monitors::finished(m.walk));
+            ASSERT_TRUE(m.running);
+            ASSERT_FALSE(m.out.load());
+        }
+        if (offered) {
+            ecuio_take_monitor_read(b.s, b.e.get(), b.now);
+            ASSERT_TRUE(b.s->monitors.out.load());
+            ASSERT_TRUE(b.e->chans[0].talk.offered) << "in the slot, not sent";
+        }
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(sides.sent, 1u) << "no 06 went once the run was armed";
+        EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x06, 0x01}),
+                  0);
+        const Seen s = seen(b, Side::monitors);
+        EXPECT_EQ(s.id, id);
+        EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
+        EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
+        EXPECT_EQ(s.nrc, 0u);
+        EXPECT_NE(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+        served_once_ended(b, sides, Side::monitors);
+        const Seen next = seen(b, Side::monitors);
+        EXPECT_EQ(next.outcome, ECUIO_MONITOR_OK)
+            << "the next read starts clean";
+        EXPECT_EQ(next.flags & ECUIO_MONITORS_PARTIAL, 0u);
+    }
+}
+
+TEST(SessionOperationSideReadTest, AWalksLastRequestAnsweredBeforeTheArmEndsOk)
+{
     Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     Sides sides(b);
-    const Bench::Script side_script = b.script;
-    b.script = [&](const Bytes& q, size_t nth, Answer* a) {
-        if (q == Bytes{0x06, 0x00} && !sides.run_holds()) {
-            ++sides.sent;
-            a->frames = {Bytes{0x46, 0x00, 0x80, 0x00, 0x00, 0x00}};
-            return true;
-        }
-        return side_script(q, nth, a);
-    };
+    lists_one(b, sides);
     uint32_t id = 0;
     ASSERT_EQ(ecuio_session_read_monitors(b.s, 0, &id), ECUIO_OK)
         << ecuio_last_error_detail();
-    for (int i = 0; i < 40 && sides.sent == 0; ++i) {
+    for (int i = 0; i < 40 && sides.sent < 2; ++i) {
         b.pass();
     }
-    ASSERT_EQ(sides.sent, 1u) << "the walk asked for its bitmap";
-    {
-        ecuio_monitor_slot& m = b.s->monitors;
-        const std::lock_guard<std::mutex> lock(m.mutex);
-        ecuio_monitor_settle(m, b.e.get());
-        ASSERT_EQ(m.walk.count, 1u) << "one monitor listed";
-        ASSERT_FALSE(ecuio_monitors::finished(m.walk));
-        ASSERT_TRUE(m.running);
-        ASSERT_FALSE(m.out.load()) << "its 06 01 not yet offered";
-    }
+    ASSERT_EQ(sides.sent, 2u) << "its 06 00 and 06 01 were answered";
+    ASSERT_TRUE(b.s->monitors.out.load()) << "the 06 01's answer not settled";
+    ASSERT_EQ(b.e->chans[0].talk.result.end, ecuio_talk_end::answered);
+    sides.taking = false;
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    b.pass();
+    sides.taking = true;
     const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(sides.sent, 1u) << "no 06 went once the run was armed";
+    EXPECT_EQ(sides.sent, 2u);
     const Seen s = seen(b, Side::monitors);
     EXPECT_EQ(s.id, id);
     EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
-    EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
-    EXPECT_EQ(s.nrc, 0u);
-    EXPECT_NE(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
+    EXPECT_EQ(s.outcome, ECUIO_MONITOR_OK);
+    EXPECT_EQ(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
 }

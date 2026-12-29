@@ -142,7 +142,7 @@ inline void ecuio_take_monitor_read(ecuio_session_t* s, ecuio_request_engine* e,
     ecuio_monitor_offer(m, e, now_us);
 }
 
-// trap: the withdrawn talk is settled unsent by the next take, as a talk gone
+// trap: a withdrawn talk ends the read here; the next take's settle would count it a talk gone, and a walk's last one would end OK
 inline void ecuio_monitor_read_hold(ecuio_session_t* s, ecuio_request_engine* e)
 {
     ecuio_monitor_slot& m = s->monitors;
@@ -151,8 +151,11 @@ inline void ecuio_monitor_read_hold(ecuio_session_t* s, ecuio_request_engine* e)
         return;
     }
     ecuio_engine_talk_state& t = e->chans[m.channel].talk;
-    if (ecuio_monitor_owns(m, t)) {
-        (void)ecuio_talk_withdraw(t);
+    if (ecuio_monitor_owns(m, t) && ecuio_talk_withdraw(t)) {
+        if (m.walk.count > 0) {
+            m.report.flags |= ECUIO_MONITORS_PARTIAL;
+        }
+        ecuio_monitor_finish(m, ECUIO_MONITOR_UNSENT, 0);
     }
 }
 
