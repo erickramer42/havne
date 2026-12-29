@@ -282,8 +282,72 @@ TEST(EndHoldTest, ASessionEndAskedStopsOnlyAFlashAndATakenOneEveryRun)
         EXPECT_EQ(b.region(kCode, 2 * kSector),
                   row.answer == ECUIO_OK ? before : image_two_sectors());
     }
-    EXPECT_FALSE(host_end_hold::end_pending())
+    EXPECT_EQ(host_end_hold::judge_start(), ECUIO_OK)
         << "no hold of the process was asked";
+}
+
+void end_queried(void* bench)
+{
+    EXPECT_EQ(ecuio_operation_end_asked(static_cast<Bench*>(bench)->s, false),
+              ECUIO_OK);
+}
+
+void end_queried_then_stopped(void* bench)
+{
+    end_queried(bench);
+    stop_asked(bench);
+}
+
+void stopped_then_end_queried(void* bench)
+{
+    stop_asked(bench);
+    end_queried(bench);
+}
+
+TEST(EndHoldTest, AQueryInsideAStartStopsOnlyAFlashAndAFullStopEveryRun)
+{
+    struct Row {
+        const char* name;
+        void (*hook)(void*);
+        uint32_t end;
+    };
+    const Row reads[] = {
+        {"a query in a copy's start", end_queried, ECUIO_OPERATION_END_SAVED},
+        {"a query, then a full stop", end_queried_then_stopped,
+         ECUIO_OPERATION_END_CANCELED},
+        {"a full stop, then a query", stopped_then_end_queried,
+         ECUIO_OPERATION_END_CANCELED},
+    };
+    for (const Row& row : reads) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        ecuio_test_operation_before_arm(row.hook, &b);
+        const ecuio_status_t st = b.begin();
+        ecuio_test_operation_before_arm(nullptr, nullptr);
+        ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, row.end) << v.words;
+    }
+    SCOPED_TRACE("a query in a flash's start");
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const Bytes before = b.region(kCode, 2 * kSector);
+    ecuio_test_operation_before_arm(end_queried, &b);
+    const ecuio_status_t st = start(b);
+    ecuio_test_operation_before_arm(nullptr, nullptr);
+    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    expect_nothing_entered(b);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+        << "the query went with the start it was asked in: " << v.words;
 }
 
 #ifdef _WIN32
@@ -435,14 +499,15 @@ TEST(EndHoldTest, AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow)
     EXPECT_EQ(ask(w), 1);
     EXPECT_EQ(flags_of(s), kPending);
     EXPECT_EQ(reason_of(w), kNoReason);
-    EXPECT_TRUE(host_end_hold::end_pending());
+    EXPECT_EQ(host_end_hold::judge_start(), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(), host_end_hold::kPendingWords);
 
     EXPECT_EQ(ecuio_session_hold_end(s, "Other", "other words"), ECUIO_OK);
     EXPECT_EQ(hold_windows(), std::vector<HWND>{w});
     EXPECT_EQ(flags_of(s), kPending);
     EXPECT_TRUE(end_called_off(w));
     EXPECT_EQ(flags_of(s), kAsked);
-    EXPECT_FALSE(host_end_hold::end_pending());
+    EXPECT_EQ(host_end_hold::judge_start(), ECUIO_OK);
     EXPECT_EQ(ask(w), 1);
     EXPECT_EQ(flags_of(s), kPending) << "a later query sets it again";
 
@@ -450,7 +515,7 @@ TEST(EndHoldTest, AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow)
     EXPECT_EQ(hold_windows().size(), 2u);
     EXPECT_EQ(ecuio_session_hold_end(s, kTitle, nullptr), ECUIO_OK);
     EXPECT_EQ(flags_of(s), 0u);
-    EXPECT_FALSE(host_end_hold::end_pending())
+    EXPECT_EQ(host_end_hold::judge_start(), ECUIO_OK)
         << "the bit outlived the hold's release";
     ASSERT_EQ(hold_windows().size(), 1u);
     EXPECT_NE(hold_windows()[0], w);

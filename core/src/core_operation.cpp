@@ -334,10 +334,7 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         return refuse(ECUIO_ERR_IN_USE, "a run is under way in this session");
     }
     // trap: read after the start's mark is set, and a session end sets its bit before it asks the mark: one of the two sees the end
-    if (p.has_flash && host_end_hold::end_pending()) {
-        return refuse(ECUIO_ERR_IN_USE, host_end_hold::kPendingWords);
-    }
-    return ECUIO_OK;
+    return p.has_flash ? host_end_hold::judge_start() : ECUIO_OK;
 }
 
 /* The host's half of the envelope, last before the copy's file: its power
@@ -445,9 +442,12 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
         o.view.sectors = static_cast<uint16_t>(p.has_flash ? o.f.chosen : 0);
     }
     // trap: a cancel asked inside the start is taken here, and one that finds kStartArming waits for the stage: no cancel falls between the two
+    // trap: a session end's query marks a flash's start alone (kStartFlashAsked): a copy or another read drops it and runs
+    const uint8_t mark =
+        s->operation_start.exchange(ecuio_operation::kStartArming);
     const bool asked =
-        s->operation_start.exchange(ecuio_operation::kStartArming) ==
-        ecuio_operation::kStartAsked;
+        mark == ecuio_operation::kStartAsked ||
+        (mark == ecuio_operation::kStartFlashAsked && p.has_flash);
     g_arming.call();
     o.flash_plan.store(p.has_flash);
     o.gate.store(asked ? ecuio_operation::kGateStopped

@@ -185,9 +185,16 @@ ecuio_status_t cancel_run(ecuio_session_t* session, bool flash_only)
     session_run* o = nullptr;
     for (;;) {
         // trap: the start's mark is asked before the stage is read: a start that armed between the two shows in the stage
+        // trap: a query (flash_only) asks the mark for a flash alone, and arm() drops that for a read; a full ask also replaces a query's, and its second exchange leaves the mark's latest state in `mark` for the wait below
         uint8_t mark = ecuio_operation::kStartUnderWay;
         session->operation_start.compare_exchange_strong(
-            mark, ecuio_operation::kStartAsked);
+            mark, flash_only ? ecuio_operation::kStartFlashAsked
+                             : ecuio_operation::kStartAsked);
+        if (!flash_only) {
+            mark = ecuio_operation::kStartFlashAsked;
+            session->operation_start.compare_exchange_strong(
+                mark, ecuio_operation::kStartAsked);
+        }
         o = session->operation_live.load(std::memory_order_acquire);
         const uint8_t stage = o == nullptr
                                   ? ecuio_operation::kStageIdle

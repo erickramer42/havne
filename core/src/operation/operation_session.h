@@ -55,11 +55,13 @@ constexpr uint8_t kGateStopped = kGateCanceled | kGateAsked;
 constexpr uint8_t kGateUnasked = 0xFF ^ kGateAsked;
 
 // trap: kStartAsked is a cancel the run being armed takes; kStartArming is that run's stage about to be told, and a cancel waits for it
+// trap: kStartFlashAsked is a session end's query: only a run whose plan has a flash takes it, and a full ask replaces it
 enum start_state : uint8_t {
     kStartNone,
     kStartUnderWay,
     kStartAsked,
-    kStartArming
+    kStartArming,
+    kStartFlashAsked
 };
 
 /* The worker's wait while a run has no request out: for the ring's room,

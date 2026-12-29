@@ -375,13 +375,19 @@ BOOL WINAPI host_end_hold::on_console(DWORD event)
     return FALSE;
 }
 
-bool host_end_hold::end_pending()
+ecuio_status_t host_end_hold::judge_start()
 {
     registry& all = holds();
     const std::lock_guard<std::mutex> listed(all.mutex);
-    return std::any_of(all.armed.begin(), all.armed.end(), [](const hold* h) {
-        return h->session->end_hold.pending.load() != 0;
-    });
+    const bool pending =
+        std::any_of(all.armed.begin(), all.armed.end(), [](const hold* h) {
+            return h->session->end_hold.pending.load() != 0;
+        });
+    if (!pending) {
+        return ECUIO_OK;
+    }
+    ecuio_detail_set("%s", host_end_hold::kPendingWords);
+    return ECUIO_ERR_IN_USE;
 }
 
 bool host_end_hold::console_end(uint32_t wait_ms)
@@ -428,9 +434,9 @@ void ecuio_end_hold_release(ecuio_session_t* session)
     (void)session;
 }
 
-bool host_end_hold::end_pending()
+ecuio_status_t host_end_hold::judge_start()
 {
-    return false;
+    return ECUIO_OK;
 }
 
 #endif
