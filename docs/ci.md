@@ -79,7 +79,9 @@ sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 
 `nightly.yml` (03:17 UTC, on demand; `bench` also on the `perf` label) runs
 `fuzz` (15 minutes per fuzzer), `property` (the property tests at 50 times
-their rounds) and `bench` (`scripts/bench_ab.py` against the commit 24 hours
+their rounds), `walk` (the feature map's walk and main flows on the app built
+with the test-only grab hook, `HAVNE_APP_GRAB=ON`, which no other workflow
+sets; docs/testing.md) and `bench` (`scripts/bench_ab.py` against the commit 24 hours
 before or the PR's base, failing past 5 %).
 
 Other workflows: `release.yml` also runs nightly and on demand with `-f

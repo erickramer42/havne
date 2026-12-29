@@ -1,0 +1,131 @@
+# The walk's skip list (scripts/feature_walk.py, docs/testing.md): the controls
+# the walk does not reach on mock://demo from fresh settings, each with why.
+# A line: [desktop] or [phone] or nothing, the control's name in the map (* for
+# any text), a tab, why. The walk does not try a listed control; with
+# --check-skips it does, and a line every control of which it reaches fails.
+Connect list: *	not connected: the walk runs connected; the Connect and disconnect flow covers the list
+Held band: *	a held recovery (a flash cut short)
+Write question: *	a module write past its first erase, then Disconnect or Quit
+Home journals: *	a journal of an interrupted flash
+Reconnect offer: *	connected after an earlier link, in a run with a remembered adapter
+Dashboard problem line: *	a log or layout file problem
+Dashboard undo line: *	shows outside editing after a layout change; the walk presses Done before any change
+Page tabs: *	more than one dashboard page; the walk adds none
+Dashboard page menu: Move page *	more than one dashboard page
+Dashboard page menu: Reset peaks	shows in the menu only when the bar holds no Reset peaks
+Page presets: *	the presets list: opened by Add page or Replace, which the walk reaches only after the page menu closes again (finding: see the pull request)
+Replace page question: *	a preset picked over a page: the walk does not pick one
+Remove page question: *	Remove page is disabled with one page
+Reset pages question: *	shows after Reset all pages; the walk's press of it closes the menu first
+Dashboard grid: Paste a gauge here	a copied gauge (Copy the gauge in the gauge panel)
+Gauge panel: *	editing, a gauge tapped: the walk taps none; tests/qml pins the panel per gauge kind
+Signal panel: Add all signals	more than one own signal to add
+Diagnostics module card: *	a module card of a flash-capable module after a read; mock://demo has none
+Operation panel: *	a copy, flash, restore or recover started from a module card
+Recovery steps: *	a recovery under way
+Unlock dialog: *	Unlock on a module card that offers it
+Diagnostics: Connect*	not connected
+Live view: Connect*	not connected
+Live view: Back to live	a paused chart: Space or a drag, which the walk does not do; the Live flow does
+Live signal list: Show or hide the hidden signals	hidden signals in the list
+Signal filter options: A module	more than one module on the link
+[desktop] Activity: Back	the phone form's Back
+Frames view: Copy the selected frames	frames selected in the table
+Frames view: Select none	frames selected in the table
+Frame table: Latest	the live table scrolled back from its end
+Header: Mark	a recording under way with room in the header (developer mode)
+[phone] Home: *	the phone form has no Home tab, and the map's way to Home is the rail's (finding: see the pull request)
+[phone] Header: Disconnect	not in the phone form's header: Home's Disconnect is
+[phone] Header: Open the menu	the drawer form (a short window); this phone form has the tab bar
+[phone] Menu drawer: *	the drawer form (a short window); this phone form has the tab bar
+[phone] Activity: *	the phone form opens Activity by the link status or Settings' Activity row, not by the rail or the tab bar the map's way names
+[phone] Frames view: *	inside Activity (see the line above)
+[phone] Dashboard bar: Drive	not shown in the drive's phone form, which sets the window's phone form but not Theme.mobile (finding: see the pull request)
+[phone] Drive tools: *	drive mode, from Drive (see the line above)
+[phone] Drive status band: *	drive mode, from Drive (see the line above)
+[phone] Dashboard edit bar: Phone layout	the desktop form's switch to the phone layout
+[phone] Dashboard page menu: Add page	not in the phone form's page menu
+[phone] Recording viewer: Bands	not in the phone form's viewer
+[phone] Recording viewer: Compare*	not in the phone form's viewer
+[phone] Recording viewer: Conditions*	the desktop form only
+[phone] Recording viewer: Replay this view	not in the phone form's viewer
+[phone] Recording viewer: Save report*	not in the phone form's viewer
+[phone] Recording About tab: Align *	comparing two recordings
+[phone] Recording About tab: Compare with*	a second recording, or a baseline
+[phone] Recording About tab: Pull to align *	comparing two recordings, aligned by a pull
+[phone] Recording About tab: Show the difference	comparing two recordings
+[phone] Recording About tab: Stop comparing	comparing two recordings
+[phone] Recording About tab: Use as baseline	not shown before a recording is open in the pinned viewer
+[phone] Dashboard bar: Reset peaks	finding: laid out past the window's right edge at 412 px (see the pull request)
+[phone] Dashboard edit bar: Done	finding: laid out past the window's right edge at 412 px (see the pull request)
+[desktop] Header: More	the header's items overflow (a narrow window)
+[desktop] Header More menu: *	the header's items overflow (a narrow window)
+[desktop] Header: Open the menu	the drawer form (a short window)
+[desktop] Menu drawer: *	the drawer form (a short window)
+[desktop] Dashboard bar: Drive	the phone form only
+[desktop] Drive tools: *	drive mode, from the phone form's Drive
+[desktop] Drive status band: *	drive mode, from the phone form's Drive
+Recordings: Cancel opening	a recording that failed to open
+Recording viewer: A finding	a recording with findings listed
+[desktop] Recording viewer: About	the phone form's pinned viewer
+[desktop] Recording About tab: *	the About tab of the phone form's pinned viewer
+Recording viewer: Clear the missing baseline	a baseline recording that is gone
+Recording viewer: Clear the span	a span marked on the chart
+Recording viewer: Zoom to the span	a span marked on the chart
+Recording viewer: Fold the strip	the findings strip shown
+Recording viewer: Frame test	the phone shape
+Stretches panel: Bands	the compact form
+Conditions panel: *	a recording with conditions
+[desktop] Recording viewer: Conditions*	a recording with conditions
+Export panel: Cancel	an export under way
+Export panel: Custom interval (ms)	the custom interval picked
+Export panel: Raw, not scrubbed	developer mode
+Advanced settings: Export*	a kept backup copy
+Advanced settings: Remove*	a kept backup copy
+Advanced settings: Verify	a kept backup copy
+Backup remove question: *	Remove on a kept backup copy
+Alert editor: A link state	a link term in the alert
+Alert editor: Remove	an alert that is saved (not a new one)
+Alert editor: Remove the term	more than one term
+Alert remove question: *	Remove on a saved alert
+Alert settings: Alert on or off	a saved alert
+Alert settings: An alert	a saved alert
+Alert settings: Start again	an alerts file the app could not read
+Connection settings: A preset	the address presets open; the walk's press of Address presets closes them again
+Connection settings: Data identifier	the generic UDS profile picked
+Connection settings: Extended session (10 03)	the generic UDS profile picked
+Connection settings: Open Bluetooth settings	Bluetooth that needs its system settings (a phone)
+Connection settings: Scan for Bluetooth LE	Bluetooth LE on this computer
+Connection settings: Relay	the relay running
+Connection settings: Show activity	a connect error the activity explains
+Display settings: Night from	the night schedule on
+Display settings: Night until	the night schedule on
+Own signal form: *	Add a signal or Edit, under an own signal file: fresh settings have none
+Recording settings: Open folder	a recording folder on a desktop
+Settings section: Back	a section opened in the compact form
+Signal settings: Add a signal	an own signal file: fresh settings have none (the Import a signal file flow adds one)
+Signal settings: Edit an own signal	an own signal
+Signal settings: Remove an own signal	an own signal
+Signal settings: More	a signal file in the list
+Signal settings: Pick	a signal file and a vehicle
+Signal settings: Up	two picked signal files
+Signal settings: Down	two picked signal files
+Signal settings: Unpick	a picked signal file
+Signal settings: OBD-II	a picked file that extends OBD-II
+Signal settings: Plugin that runs unlock, copy and flash	two plugins that talk to modules
+Signal settings: Fold a kind	signal files of more than one kind
+Signal settings: Dismiss	a note on files carried over
+Signal settings: Remove a refused plugin	a refused plugin
+Signal settings: Unpick a missing plugin	a picked plugin that is gone
+Signal settings: Remove an unmigrated file	an unmigrated file
+Signal settings: Save an unmigrated file as a signal file...	an unmigrated file
+Signal settings: Review	a plugin with a publisher
+Signal settings: Withdraw	a plugin with a publisher, allowed
+Signal remove question: *	Remove on an own signal file
+Signal row menu: *	More on an own signal file
+Signal copy panel: *	Copy on a signal file
+Signal export panel: *	Export on an own signal file
+Vehicle settings: A vehicle	a remembered vehicle
+Vehicle menu: *	a remembered vehicle
+Vehicle forget question: *	Forget on a remembered vehicle
+Consent text: *	a plugin with a publisher waiting for an answer: fresh settings have none; tests/qml/tst_consent.qml pins the screen
