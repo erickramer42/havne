@@ -84,6 +84,7 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Triage after another tool's failed flash, its shared text (0080)
 - A survey of a car's diagnostic interface, read only (0087)
 - Calibration tables, read side (0089)
+- Editing a calibration: a draft, sealed versions, a compare by bytes, checksums proven on the original (0104)
 
 ## [j2534](j2534.md)
 
