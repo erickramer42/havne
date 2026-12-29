@@ -31,6 +31,8 @@ GOES_ON = re.compile(r"^\s*(?://+|\*)\s{2,}(\S.*)$")
 CITED = re.compile(r"(?<![\w.])([A-Z][A-Za-z0-9_]*Test)(?:\.([A-Za-z0-9_]+))?")
 MAP = Path(__file__).resolve().parent / "mut_suite_map.json"
 MAP_CAP = 12
+CONDITIONAL = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
+WINDOWS = re.compile(r"^\s*(?:_WIN32|defined\s*\(\s*_WIN32\s*\))\s*$")
 SUITE = re.compile(r"^\s*(?:TYPED_)?TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,", re.M)
 
 
@@ -98,16 +100,37 @@ def file_cands(path, show, tests, changed_tests, suite_map=None):
     return sorted(dict.fromkeys(names))
 
 
-def build_plan(by_file, show, tests, changed_tests, cap):
+def windows_only(text):
+    out, stack = set(), []
+    for n, line in enumerate(text, 1):
+        m = CONDITIONAL.match(line)
+        if not m:
+            if any(stack):
+                out.add(n)
+        elif m.group(1) in ("if", "ifdef", "ifndef"):
+            stack.append(m.group(1) != "ifndef" and bool(WINDOWS.match(m.group(2))))
+        elif m.group(1) in ("elif", "else") and stack:
+            stack[-1] = False
+        elif m.group(1) == "endif" and stack:
+            stack.pop()
+    return out
+
+
+def build_plan(by_file, show, tests, changed_tests, cap, unbuilt=None):
     plan, over = [], []
     for path in sorted(by_file):
         if not PRODUCT.match(path):
             continue
         text = show(path).split("\n")
         cands = file_cands(path, show, tests, changed_tests)
+        windows = windows_only(text)
         for ln in sorted(set(by_file[path])):
             if ln - 1 < len(text) and mut_lines.mutants_of(text[ln - 1].rstrip("\r")):
                 entry = {"file": path, "line": ln, "cands": cands, "remaining": []}
+                if ln in windows:
+                    if unbuilt is not None:
+                        unbuilt.append(entry)
+                    continue
                 (plan if len(plan) < cap else over).append(entry)
     return plan, over
 
@@ -122,10 +145,15 @@ def plan_cmd(a):
     by_file = changed_lines(diff)
     tracked = git("ls-tree", "-r", "--name-only", a.head, "--", "tests").split()
     tests = {t: show(t) for t in tracked if TEST_SOURCE.match(t)}
-    plan, over = build_plan(by_file, show, tests, [f for f in by_file if TEST_SOURCE.match(f)], a.cap)
+    unbuilt = []
+    plan, over = build_plan(by_file, show, tests, [f for f in by_file if TEST_SOURCE.match(f)], a.cap, unbuilt)
     with open(a.plan, "w") as fh:
         json.dump(plan, fh, indent=1)
     print(f"{len(plan)} changed core lines to mutate in {len({p['file'] for p in plan})} files")
+    for path in sorted({p["file"] for p in unbuilt}):
+        n = sum(p["file"] == path for p in unbuilt)
+        print(f"::warning file={path}::{n} changed lines under #ifdef _WIN32: this Linux build compiles none of them, "
+              "so no mutant of theirs is judged here")
     for p in over:
         print(f"::warning file={p['file']},line={p['line']}::past the gate's cap of {a.cap} lines: not mutated")
     return 0
@@ -272,6 +300,14 @@ def selftest():
     assert file_cands("core/src/none.cpp", lambda p: "", tests, [], lambda f: []) == []
     _, over = build_plan({"core/src/thing.cpp": [2]}, lambda p: src.get(p, ""), tests, [], 0)
     assert len(over) == 1
+    win = ["int a;", "#ifdef _WIN32", "return a == b;", "#ifdef X", "return a > b;", "#endif", "#else",
+           "return a != b;", "#endif", "#if defined(_WIN32)", "return a <= b;", "#endif", "#ifndef _WIN32",
+           "return a < b;", "#endif"]
+    assert windows_only(win) == {3, 5, 11}
+    src["core/src/win.cpp"] = "\n".join(win)
+    unbuilt = []
+    plan, _ = build_plan({"core/src/win.cpp": [3, 5, 8, 11, 14]}, lambda p: src.get(p, ""), tests, [], 5, unbuilt)
+    assert [p["line"] for p in plan] == [8, 14] and [p["line"] for p in unbuilt] == [3, 5, 11]
     plan = [{"file": "f", "line": n, "cands": ["T"], "remaining": []} for n in (1, 2, 3, 4)]
     res = {"f:1": {"mutant": "m", "cand_kills": ["T.a"]}, "f:2": {"mutant": "m", "cand_kills": []},
            "f:3": {"mutant": None}}

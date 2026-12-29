@@ -239,7 +239,8 @@
   "SessionFlashKernelTest",
   "SessionIdentityTest",
   "Elm327OperationTest",
-  "SessionOperationAnswersTest"
+  "SessionOperationAnswersTest",
+  "EndHoldTest"
  ],
  "core/src/core_operation_closed.cpp": [
   "SessionRecoveryTest",
@@ -251,7 +252,8 @@
   "SessionFlashFileTest",
   "SessionFlashKernelTest",
   "SessionFlashMapTest",
-  "SessionIdentityTest"
+  "SessionIdentityTest",
+  "EndHoldTest"
  ],
  "core/src/core_operation_codes.cpp": [
   "SessionOperationTest"
@@ -550,6 +552,9 @@
   "Elm327OperationTest",
   "J2534OperationTest",
   "Elm327AwakeTest"
+ ],
+ "core/src/host_end_hold.cpp": [
+  "EndHoldTest"
  ],
  "core/src/host_power.cpp": [
   "SessionOperationTest",

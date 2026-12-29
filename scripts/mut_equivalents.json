@@ -230,5 +230,23 @@
     "line": "size_t memory_ = 0;",
     "mutant": "size_t memory_ = 1;",
     "reason": "one byte of the 128 MiB bound a plugin's files share; no test input can tell"
+  },
+  {
+    "file": "core/src/core.cpp",
+    "line": "ecuio_end_hold_release(session);",
+    "mutant": "(void)0; // ecuio_end_hold_release(session);",
+    "reason": "equal on this gate's Linux build only: off Windows the release is an empty function. On Windows EndHoldTest.AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow pins that a close takes the window"
+  },
+  {
+    "file": "core/src/host_end_hold.cpp",
+    "line": "ecuio_end_hold_release(session);",
+    "mutant": "(void)0; // ecuio_end_hold_release(session);",
+    "reason": "equal on this gate's Linux build only: off Windows the release is an empty function. On Windows EndHoldTest.AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow pins that a NULL words drops the window and the flags"
+  },
+  {
+    "file": "core/src/core_operation_closed.cpp",
+    "line": "std::this_thread::yield();",
+    "mutant": "(void)0; // std::this_thread::yield();",
+    "reason": "the yield only gives the arming thread the processor while a cancel waits for its three stores; without it the loop spins to the same answer"
   }
 ]
