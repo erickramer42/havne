@@ -19,9 +19,27 @@
 #include "ecuio/signals.h"
 #include "ecuio/vin.h"
 
+#include <filesystem>
+#include <system_error>
+
 namespace cmd {
 
 namespace {
+
+bool out_refused(const cli::HealthArgs& a, const char** why)
+{
+    std::error_code ec;
+    const std::filesystem::path p = std::filesystem::u8path(a.out);
+    if (std::filesystem::exists(p, ec)) {
+        *why = "the file exists already";
+        return true;
+    }
+    if (p.has_parent_path() && !std::filesystem::is_directory(p.parent_path(), ec)) {
+        *why = "the report's folder isn't there";
+        return true;
+    }
+    return false;
+}
 
 // ---- health (ADR-0054) ----
 
@@ -239,6 +257,13 @@ int cmd_health(int argc, char** argv)
         std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
         usage(stderr);
         return kExitUsage;
+    }
+    const char* refused = nullptr;
+    if (out_refused(h, &refused)) {
+        Output out;
+        write_start(out);
+        write_error(out, ECUIO_ERR_LOAD_FAILED, refused);
+        return ended(out, kExitConnect);
     }
     if (!h.live) {
         return run_health_recording(h);

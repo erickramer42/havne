@@ -192,8 +192,10 @@ int cmd_enhanced_codes(int argc, char** argv)
                     return kExitUsage;
                 }
             } else if (o == "--mask") {
-                if (!parse_hex(v, 0xFF, m)) {
-                    return refused_value("--mask takes one byte in hex", v);
+                // trap: 0 is core's "the default mask", so a typed 00 sends AF
+                if (!parse_hex(v, 0xFF, m) || m == 0) {
+                    return refused_value("--mask takes one byte in hex, 01 to FF",
+                                         v);
                 }
                 a.mask = static_cast<uint8_t>(m);
             } else if (!parse_timeout(v, a.timeout_s)) {

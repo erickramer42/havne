@@ -58,6 +58,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - Finding every module on a vehicle, including modules that do not answer a broadcast, and naming each.
 - Manifests of the modules a vehicle model should have, so a missing or silent module shows as a gap.
 - A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/exports.md)).
+- Finding what an unknown identifier means from the person's own recording: each moving field fitted against known signals, its scale and offset snapped to a plain form, graded in words with the numbers behind it, and written as a signal only when the person accepts it ([ADR-0100](adr/signal-files.md)).
 
 ## A full-vehicle scan tool
 
@@ -73,6 +74,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - A sandboxed security-access kit, so a seed-and-key routine runs in the plugin sandbox and never as native code.
 - Example plugins that dump and flash the simulated ECU over CAN and over K-line.
 - Manufacturer plugins that carry their own write sequences.
+- A plugin's own write sequence: sandboxed code orders the entry before the first erase and, past it, only computes a declared unlock, field or pick, with packed data made from the file before the erase, a takeover by another plugin's flash and a drill at consent ([ADR-0102](adr/plugin-sequence.md)).
 - A plugin's conversation reaching a module behind a gateway, defining its own identifiers (`2C`), asking periodic reads (`2A`) and asking several modules at once on the functional address, each answering on its own channel, all of it still reads only ([ADR-0095](adr/writes.md)).
 
 ## K-line and other transports
@@ -85,7 +87,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 
 ## Whole-bus decoding
 
-- A recording as one indexed, compressed file that holds a whole bus's frames beside their decoded values; today's recording folders stay readable ([ADR-0088](adr/container.md)).
+- A recording as one indexed, compressed file that holds a whole bus's frames beside their decoded values; today's recording folders stay readable ([ADR-0088](adr/recordings-store.md)).
 - Signal databases for bus messages.
 - CAN FD and 29-bit identifiers.
 - Diagnostics over IP.
@@ -110,7 +112,7 @@ The read side comes first. The write side follows behind the same gates as a fla
 - Table and curve editors on a draft in core, with checksum correction only where the definition's declaration holds on the original ([ADR-0104](adr/exports.md)).
 - Diff and undo across calibration versions: a compare by bytes, undo in a draft, a revert from the original.
 - Version management: sealed, noted versions under each original, and a restore of the original.
-- Actuator tests.
+- Actuator tests, routines and resets a plugin declares and a person starts, held by a keep-alive core withholds ([ADR-0103](adr/flash.md)).
 - Manufacturer plugins that supply the write sequences.
 
 Every write keeps the journaled sequence, recovery after an interruption, protected-region enforcement and the safety gates, and the sequences are specified in TLA+.
