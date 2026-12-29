@@ -84,15 +84,13 @@ TEST(SignalLabelSessionTest, TheCarsOwnAnswerNamesItsSensorsAndNothingElse)
                   std::string("O2 ") + banks[i] + " Lambda (V)");
     }
     EXPECT_EQ(label_of(s.s, "RPM"), "RPM") << "any other signal, its name";
-}
 
-TEST(SignalLabelSessionTest, AFilterThatPutsEveryDefOnOneChannelStillLabels)
-{
-    Session s("mock://x?profile=obd2");
-    s.s->module_rx[0] = 0x7E9;
-    Judged j;
-    j.set(s.s, ECUIO_LABEL_PID1D, 0x0F);
-    EXPECT_EQ(label_of(s.s, "O2 S4 Voltage"), "O2 B2S2 Voltage");
+    Session filtered("mock://x?profile=obd2");
+    filtered.s->module_rx[0] = 0x7E9;
+    Judged k;
+    k.set(filtered.s, ECUIO_LABEL_PID1D, 0x0F);
+    EXPECT_EQ(label_of(filtered.s, "O2 S4 Voltage"), "O2 B2S2 Voltage")
+        << "a filter that puts every def on one channel";
 }
 
 TEST(SignalLabelSessionTest, PidOneDWithoutABankRulesOutItsTrims)
@@ -313,13 +311,6 @@ struct NamedReplay {
 };
 }
 
-TEST(SignalLabelSessionTest, AReplayShowsTheLabelItsRecordingNamedAtThatTime)
-{
-    const NamedReplay r({0, 100, 200, 300}, "0.150", "speed=max");
-    r.expect_soon("O2 B1S1 Voltage");
-    EXPECT_EQ(label_of(r.s, "O2 S2 Voltage"), "O2 S2 Voltage");
-}
-
 TEST(SignalLabelSessionTest, AReplayedLabelWaitsForItsRowAndEachPassStartsAnew)
 {
     const NamedReplay r({0, 1500, 2500}, "1.400", "speed=1&loop=1");
@@ -327,5 +318,6 @@ TEST(SignalLabelSessionTest, AReplayedLabelWaitsForItsRowAndEachPassStartsAnew)
     EXPECT_EQ(label_of(r.s, "O2 S1 Voltage"), "O2 S1 Voltage")
         << "the label showed before the row after it was due";
     r.expect_soon("O2 B1S1 Voltage");
+    EXPECT_EQ(label_of(r.s, "O2 S2 Voltage"), "O2 S2 Voltage");
     r.expect_soon("O2 S1 Voltage");
 }

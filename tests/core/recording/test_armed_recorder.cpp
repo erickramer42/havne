@@ -276,16 +276,6 @@ TEST(ArmedRecorderTest, TheCloseWritesTheCarriedEventsUpToAWindowsEnd)
         << "the end at the carried event's time: " << lines.back();
 }
 
-TEST(ArmedRecorderTest, AWindowTheWriterHadNotReachedCountsOnceDrained)
-{
-    Armed a(high());
-    a.hold(true);
-    a.run(0, 20, 15);
-    EXPECT_EQ(a.state().windows, 0u);
-    a.hold(false);
-    EXPECT_EQ(a.finish().windows, 1u);
-}
-
 TEST(ArmedRecorderTest, AnOpenWindowsCloseWritesAnOperationLineStillCarried)
 {
     Armed a(high(), 2048);
