@@ -105,6 +105,10 @@ inline bool ecuio_sim_kline_arm(ecuio_sim_kline& k,
                                 const ecuio_sim_kline_config& config)
 {
     k = ecuio_sim_kline{};
+    const uint32_t sid_bytes = config.block_counts_sid ? 1 : 0;
+    if (config.block <= sid_bytes || config.tail_len > ECUIO_SIM_KLINE_TAIL_MAX) {
+        return false;
+    }
     k.config = config;
     k.security.strict = true;
     k.running = !config.boot;

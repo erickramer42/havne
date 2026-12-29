@@ -699,6 +699,55 @@ TEST(SimKlineTest, TheBootloaderUploadsBesideItsDownloadAndCountsTheSidByConfig)
     EXPECT_EQ(m.ask(kExit), kExited);
 }
 
+TEST(SimKlineTest, AnArmRefusesABlockWithNoDataByteAndATailPastItsMost)
+{
+    const struct {
+        const char* name;
+        uint8_t block;
+        bool counts_sid;
+        bool taken;
+    } blocks[] = {
+        {"block 0", 0, false, false},
+        {"block 1", 1, false, true},
+        {"block 0 counting the SID", 0, true, false},
+        {"block 1 counting the SID", 1, true, false},
+        {"block 2 counting the SID", 2, true, true},
+    };
+    for (const auto& row : blocks) {
+        SCOPED_TRACE(row.name);
+        ecuio_sim_kline_config c;
+        c.block = row.block;
+        c.block_counts_sid = row.counts_sid;
+        ecuio_sim_kline k;
+        EXPECT_EQ(ecuio_sim_kline_arm(k, c), row.taken);
+        EXPECT_EQ(k.on, row.taken);
+        if (!row.taken) {
+            continue;
+        }
+        Application m(c);
+        m.unlock_development();
+        ASSERT_EQ(m.ask(upload_of(kCode, 2)), (Bytes{0x75, row.block}));
+        EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode, 1)));
+        EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode + 1, 1)));
+        EXPECT_EQ(m.ask(kExit), kExited);
+        EXPECT_EQ(m.ask(kStatus), kStatusUp);
+    }
+
+    ecuio_sim_kline_config c = Module::booted();
+    c.tail_len = ECUIO_SIM_KLINE_TAIL_MAX + 1;
+    ecuio_sim_kline k;
+    EXPECT_FALSE(ecuio_sim_kline_arm(k, c)) << "a tail past its most";
+    EXPECT_FALSE(k.on);
+    const Bytes tail = {0x5A, 0xA5, 0x3C, 0xC3};
+    std::copy(tail.begin(), tail.end(), c.tail);
+    c.tail_len = ECUIO_SIM_KLINE_TAIL_MAX;
+    Module m(c);
+    m.unlock();
+    EXPECT_EQ(m.ask(cat(erase_sector(0), {0x5A, 0xA5, 0x3C, 0x00})),
+              refused(0x31, ECUIO_SIM_NRC_SUBFUNCTION));
+    EXPECT_EQ(m.ask(cat(erase_sector(0), tail)), kErased);
+}
+
 TEST(SimKlineTest, LocalIdentifiersAnswerFromTheDriveModel)
 {
     ecuio_mock::DriveCycle car;

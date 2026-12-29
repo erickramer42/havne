@@ -79,7 +79,21 @@ inline bool ecuio_sim_kline_wire_arm(ecuio_sim_kline_wire& w,
 {
     w = ecuio_sim_kline_wire{};
     w.config = config;
-    return config.address <= 0x7F && ecuio_sim_kline_arm(w.k, module);
+    uint32_t frame_max = 0;
+    if (config.kb1 & ECUIO_SIM_KLINE_KB_LENGTH_BYTE) {
+        frame_max = ECUIO_SIM_KLINE_DATA_MAX;
+    } else if (config.kb1 & ECUIO_SIM_KLINE_KB_LENGTH_IN_FORMAT) {
+        frame_max = ECUIO_SIM_KLINE_IN_FORMAT_MAX;
+    }
+    if (config.address > 0x7F || frame_max == 0) {
+        return false;
+    }
+    ecuio_sim_kline_config fitted = module;
+    const uint32_t block_max = frame_max - (module.block_counts_sid ? 0 : 1);
+    if (fitted.block > block_max) {
+        fitted.block = static_cast<uint8_t>(block_max);
+    }
+    return ecuio_sim_kline_arm(w.k, fitted);
 }
 
 namespace ecuio_sim_kline_wire_detail {
@@ -439,6 +453,9 @@ inline void ecuio_sim_kline_wire_slow(ecuio_sim_kline_wire& w, int64_t now_us,
 inline void ecuio_sim_kline_wire_rate(ecuio_sim_kline_wire& w, int64_t now_us,
                                       uint32_t baud)
 {
+    if (baud == 0) {
+        return;
+    }
     ecuio_sim_kline_wire_detail::advance(w, now_us);
     ecuio_sim_kline_wire_detail::hear(w, now_us);
     w.tester_baud = baud;

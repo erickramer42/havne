@@ -101,7 +101,8 @@ struct Line {
         now += ECUIO_SIM_KLINE_IDLE_US;
         ecuio_sim_kline_wire_low(w, now, ECUIO_SIM_KLINE_LOW_US);
         now += ECUIO_SIM_KLINE_WAKE_US;
-        ASSERT_EQ(exchange(physical(kStart)), reply_of(kStarted));
+        ASSERT_EQ(exchange(physical(kStart)),
+                  reply_of({0xC1, w.config.kb1, w.config.kb2}));
     }
 
     Bytes key_request()
@@ -298,16 +299,16 @@ TEST(SimKlineWireTest, AFrameInPartsIsTakenWithinTheGapAndDroppedPastIt)
     const Bytes f = physical(kStatus);
     const Bytes head(f.begin(), f.begin() + 2);
     const Bytes rest(f.begin() + 2, f.end());
-    for (const int64_t gap : {int64_t{ECUIO_SIM_KLINE_GAP_US}, int64_t{25000}}) {
-        SCOPED_TRACE(gap);
+    const int64_t byte = (10000000 + kInit / 2) / kInit;
+    for (const int64_t late : {int64_t{0}, int64_t{1}}) {
+        SCOPED_TRACE(late);
+        const int64_t sent = l.now;
         l.send(head);
-        l.now += gap;
+        l.now = sent + 2 * byte + ECUIO_SIM_KLINE_GAP_US + late;
         l.send(rest);
         l.now += kWait;
         const Bytes echo = cat(head, rest);
-        EXPECT_EQ(l.read(), gap == ECUIO_SIM_KLINE_GAP_US
-                                ? cat(echo, reply_of(kStatusUp))
-                                : echo);
+        EXPECT_EQ(l.read(), late == 0 ? cat(echo, reply_of(kStatusUp)) : echo);
     }
     EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp));
 }
@@ -338,6 +339,13 @@ TEST(SimKlineWireTest, TheRateSwitchesOnlyAfterTheAnswerAtTheOldRate)
         EXPECT_GE(l.w.garbled, 6u);
         EXPECT_EQ(l.ask(kAlive), reply_of(kAliveOn))
             << "a 3E at the new rate finds the module";
+    }
+    {
+        Line l;
+        l.wake();
+        l.rate(0);
+        EXPECT_EQ(l.w.tester_baud, kInit) << "a rate of 0 is ignored";
+        EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp));
     }
     for (const uint32_t off : {10600u, 10200u}) {
         Line l;
@@ -401,5 +409,69 @@ TEST(SimKlineWireTest, AWireNotArmedOrMisaddressedStaysSilent)
     ecuio_sim_kline_wire_config bad;
     bad.address = 0x80;
     EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, bad, {}));
+    ecuio_sim_kline_wire_config no_length;
+    no_length.kb1 = 0x8C;
+    EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, no_length, {}))
+        << "key bytes with no length form";
+    EXPECT_FALSE(w.k.on);
+}
+
+Bytes pdu_of(const Bytes& frame)
+{
+    if (frame.empty()) {
+        return {};
+    }
+    const size_t header = (frame[0] & ECUIO_SIM_KLINE_IN_FORMAT_MAX) != 0 ? 3 : 4;
+    if (frame.size() <= header + 1) {
+        return {};
+    }
+    return Bytes(frame.begin() + static_cast<long>(header), frame.end() - 1);
+}
+
+TEST(SimKlineWireTest, AWholeUploadFitsItsBlocksToTheLargestFrameTheKeyBytesAllow)
+{
+    const struct {
+        const char* name;
+        uint8_t kb1;
+        uint8_t block;
+        bool counts_sid;
+        uint8_t stated;
+    } rows[] = {
+        {"only the length in the format byte", 0x8D, ECUIO_SIM_KLINE_BLOCK,
+         false, 62},
+        {"the same, counting the SID", 0x8D, ECUIO_SIM_KLINE_BLOCK, true, 63},
+        {"a length byte, the largest block", ECUIO_SIM_KLINE_KB1, 0xFF, false,
+         254},
+        {"the same, counting the SID", ECUIO_SIM_KLINE_KB1, 0xFF, true, 255},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.name);
+        ecuio_sim_kline_config module;
+        module.block = row.block;
+        module.block_counts_sid = row.counts_sid;
+        ecuio_sim_kline_wire_config wire;
+        wire.kb1 = row.kb1;
+        Line l(module, wire);
+        l.wake();
+        l.unlock_development();
+        const uint32_t all = ECUIO_SIM_MEMORY_CODE_BYTES;
+        ASSERT_EQ(l.ask({0x35, 0x08, 0x00, 0x00, 0x00,
+                         static_cast<uint8_t>(all >> 16),
+                         static_cast<uint8_t>(all >> 8),
+                         static_cast<uint8_t>(all)}),
+                  reply_of({0x75, row.stated}));
+        Bytes got;
+        for (uint32_t i = 0; i < all && got.size() < all; ++i) {
+            const Bytes pdu = pdu_of(l.ask({0x36}));
+            if (pdu.size() < 2 || pdu[0] != 0x76) {
+                ADD_FAILURE() << "block " << i << " came back without data";
+                break;
+            }
+            got.insert(got.end(), pdu.begin() + 1, pdu.end());
+        }
+        EXPECT_EQ(got, l.w.k.code);
+        EXPECT_EQ(l.ask({0x37}), reply_of({0x77}));
+        EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp)) << "the status bit clear";
+    }
 }
 }
