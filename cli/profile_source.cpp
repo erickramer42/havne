@@ -385,7 +385,8 @@ struct PackageFolder {
     {
         auto* self = static_cast<PackageFolder*>(user);
         std::string why;
-        if (!read_whole((self->root + "/" + path).c_str(),
+        if (!is_plain_file_under(self->root, path) ||
+            !read_whole((self->root + "/" + path).c_str(),
                         ECUIO_SIGNAL_FILE_MAX_BYTES, "file", &self->bytes,
                         &why)) {
             return 1;
@@ -411,6 +412,11 @@ ecuio_status_t load_package(const char* path, ecuio_plugin_t** out,
     if (is_folder(path)) {
         PackageFolder folder;
         folder.root = path;
+        if (!is_plain_file_under(folder.root, "manifest.json")) {
+            *why = "the plugin's manifest.json can't be read: there's no "
+                   "such file, or it's a link or not a regular file";
+            return ECUIO_ERR_LOAD_FAILED;
+        }
         if (!read_whole((folder.root + "/manifest.json").c_str(),
                         ECUIO_PLUGIN_MANIFEST_MAX, "plugin's manifest.json",
                         &bytes, why)) {
@@ -513,6 +519,19 @@ int use_plugin(const char* path, const char* uri)
     return ended(out, kExitConnect);
 }
 
+int use_plugin(const char* path, const char** uri, std::string* opened)
+{
+    const int rc = use_plugin(path, *uri);
+    std::string selected;
+    if (rc < 0 && !cli::uri_profile(*uri, &selected)) {
+        *opened = cli::with_profile(
+            *uri, cli::plugin_profile(plugin_info(g_plugin).id,
+                                      variant_of(g_plugin, 0).c_str()));
+        *uri = opened->c_str();
+    }
+    return rc;
+}
+
 // stream's and log's profile source: a plugin's variants registered, a
 // signal file's profile put in the URI, or a replay's own signals.json
 // (opened holds the URI then; *uri points into it). An exit code (0 or
@@ -521,7 +540,7 @@ int take_profile_source(const char* signals, const char* plugin,
                         const char** uri, std::string* opened)
 {
     if (plugin != nullptr) {
-        const int rc = use_plugin(plugin, *uri);
+        const int rc = use_plugin(plugin, uri, opened);
         if (rc >= 0) {
             return rc;
         }

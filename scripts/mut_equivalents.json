@@ -74,6 +74,19 @@
     "reason": "module_rx comes from a transport's module table, and every one is ECUIO_MAX_CHANNELS wide, so c < module_rx.size() already stops the loop before c reaches ECUIO_MAX_CHANNELS"
   },
   {
+    "file": "core/src/core_recovery.cpp",
+    "line": "k.struct_size = caller < sizeof k ? caller : sizeof k;",
+    "mutant": "k.struct_size = caller <= sizeof k ? caller : sizeof k;",
+    "reason": "the two differ only at caller == sizeof k, where both arms are sizeof k"
+  },
+  {
+    "file": "core/src/request/request_flash.h",
+    "line": "for (size_t i = 0; i < ECUIO_PLUGIN_MAX_IDENTS; ++i) {",
+    "anchor": "pin_answered",
+    "mutant": "for (size_t i = 0; i <= ECUIO_PLUGIN_MAX_IDENTS; ++i) {",
+    "reason": "the extra pass reads the byte after each size array, value[0][0] of the ident_expect and ident_value[0][0] of the run; both are zero-filled and written only with their own size[0], so both nonzero means size[0] is nonzero on both and the loop already returned true at i == 0"
+  },
+  {
     "file": "core/src/conversation_bind.h",
     "line": "int32_t key_module_session = 0;",
     "mutant": "int32_t key_module_session = 1;",
@@ -187,5 +200,35 @@
     "line": "bool kept ECUIO_GUARDED_BY(mutex) = false;",
     "mutant": "bool kept ECUIO_GUARDED_BY(mutex) = true;",
     "reason": "kept is read only while a read is out (ecuio_did_read_settle and ecuio_did_read_frame, each behind d.out), and ecuio_take_did_read sets it false before it sets out, so the first value is never read"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "int here = 0;",
+    "mutant": "int here = 1;",
+    "reason": "only the address of here is read, as one more word of the hash seed; its value never is"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "uint64_t drawn = 0;",
+    "mutant": "uint64_t drawn = 1;",
+    "reason": "drawn is overwritten by the random device's words or by the handler's 0 before it is read; and the seed's own value never reaches a parse's result"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "drawn = 0;",
+    "mutant": "drawn = 1;",
+    "reason": "a missing random device leaves one more fixed word in the hash seed; the seed only spreads a duplicate-key set's buckets, and the parse's result doesn't depend on it"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "x ^= x >> 33;",
+    "mutant": "x ^= x >> 34;",
+    "reason": "mix64 only spreads a duplicate-key set's buckets; any shift gives a hash the set answers the same, and the parse's result doesn't depend on it"
+  },
+  {
+    "file": "core/src/plugin/plugin_loader.h",
+    "line": "size_t memory_ = 0;",
+    "mutant": "size_t memory_ = 1;",
+    "reason": "one byte of the 128 MiB bound a plugin's files share; no test input can tell"
   }
 ]

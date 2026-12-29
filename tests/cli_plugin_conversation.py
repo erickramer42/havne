@@ -32,6 +32,17 @@ def unpack(packed, folder):
         json.dump(manifest, f, indent=1)
     return module
 
+def link_dir(link, target):
+    try:
+        if os.name == "nt":
+            made = subprocess.run(["cmd", "/c", "mklink", "/J", link, target],
+                                  capture_output=True, timeout=60)
+            return made.returncode == 0
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except (OSError, NotImplementedError, subprocess.SubprocessError):
+        return False
+
 def main():
     if len(sys.argv) != 3:
         print("usage: cli_plugin_conversation.py <havne-cli> <packed plugin>")
@@ -89,6 +100,76 @@ def main():
         check(code_b == 3 and len(errors) == 1 and "has SHA-256" in errors[0].get("detail", "")
               and errors[0]["detail"].startswith("manifest.json, line "),
               f"a changed module: exit {code_b}, {errors}")
+
+        data_file = os.path.join(folder, "data", "base.json")
+        outside = os.path.join(scratch, "outside.json")
+        os.replace(data_file, outside)
+        try:
+            os.symlink(outside, data_file)
+        except (OSError, NotImplementedError):
+            os.replace(outside, data_file)
+        else:
+            code_k, lines_k = run(cli, "plugins", "check", folder)
+            errors = [l for l in lines_k if l.get("type") == "error"]
+            check(code_k == 3 and len(errors) == 1
+                  and "couldn't be read" in errors[0].get("detail", ""),
+                  f"a linked data file: exit {code_k}, {errors}")
+            os.remove(data_file)
+            os.replace(outside, data_file)
+
+        with open(module, "wb") as f:
+            f.write(code)
+        manifest_path = os.path.join(folder, "manifest.json")
+        with open(manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["fixtures"] = ["fixtures/values.json"]
+        with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(manifest, f, indent=1)
+        values = os.path.join(folder, "fixtures", "values.json")
+        os.makedirs(os.path.dirname(values))
+        with open(values, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"havne_fixtures": 1,
+                       "values": [{"variant": "base", "signal": "oil_temp", "value": 90}]}, f)
+        code_c, lines_c = run(cli, "plugins", "check", folder)
+        counted = [l for l in lines_c if l.get("type") == "checked"]
+        check(code_c == 0 and len(counted) == 1 and counted[0]["fixtures"] == 1
+              and counted[0]["files_refused"] == 0,
+              f"a plain fixture file: exit {code_c}, {counted}")
+        outside_values = os.path.join(scratch, "outside-values.json")
+        os.replace(values, outside_values)
+        try:
+            os.symlink(outside_values, values)
+        except (OSError, NotImplementedError):
+            os.replace(outside_values, values)
+        else:
+            code_v, lines_v = run(cli, "plugins", "check", folder)
+            refused = [l for l in lines_v if l.get("type") == "fixture_refused"]
+            counted = [l for l in lines_v if l.get("type") == "checked"]
+            check(code_v == 1 and len(refused) == 1 and len(counted) == 1
+                  and counted[0]["files_refused"] == 1 and counted[0]["fixtures"] == 0
+                  and "can't be read" in refused[0].get("detail", ""),
+                  f"a linked fixture file: exit {code_v}, {refused}, {counted}")
+            os.remove(values)
+            os.replace(outside_values, values)
+
+        fixtures_dir = os.path.dirname(values)
+        moved = os.path.join(scratch, "moved-fixtures")
+        os.replace(fixtures_dir, moved)
+        if link_dir(fixtures_dir, moved):
+            code_j, lines_j = run(cli, "plugins", "check", folder)
+            refused = [l for l in lines_j if l.get("type") == "fixture_refused"]
+            counted = [l for l in lines_j if l.get("type") == "checked"]
+            check(code_j == 1 and len(refused) == 1 and len(counted) == 1
+                  and counted[0]["files_refused"] == 1 and counted[0]["fixtures"] == 0
+                  and "can't be read" in refused[0].get("detail", ""),
+                  f"a linked fixtures folder: exit {code_j}, {refused}, {counted}")
+            if os.name == "nt":
+                os.rmdir(fixtures_dir)
+            else:
+                os.unlink(fixtures_dir)
+            os.replace(moved, fixtures_dir)
+        else:
+            os.replace(moved, fixtures_dir)
 
         signals = os.path.join(scratch, "extra.json")
         with open(signals, "w", encoding="utf-8", newline="\n") as f:

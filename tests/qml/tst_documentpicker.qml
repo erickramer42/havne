@@ -26,8 +26,6 @@ TestCase {
     }
     Component { id: plainSaveComponent; DocumentSaveDialog { nameFilters: ["Text (*.txt)", "JSON (*.json)"] } }
     readonly property string pageName: "file:///C:/Docs/dashboard-phone.json"
-    readonly property string downloadsUri:
-        "content://com.android.providers.downloads.documents/document/89"
     SignalSpy { id: pickedSpy; target: DocumentPicker; signalName: "picked" }
 
     function init() {

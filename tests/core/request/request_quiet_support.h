@@ -112,15 +112,6 @@ struct SideBySide {
 constexpr int64_t kSteps[] = {500 * kMs, 1000 * kMs, 2000 * kMs, 4000 * kMs,
                               5000 * kMs};
 
-inline void expect_steps(const std::vector<int64_t>& t)
-{
-    for (size_t i = 1; i < t.size(); ++i) {
-        const int64_t step = kSteps[std::min<size_t>(i, 4)];
-        EXPECT_GE(t[i] - t[i - 1], step) << "gap " << i;
-        EXPECT_LE(t[i] - t[i - 1], step + ECUIO_ENGINE_WAIT_US) << "gap " << i;
-    }
-}
-
 inline size_t items_of(const ecuio_request_engine& e, uint32_t c, uint8_t o)
 {
     ecuio_channel_identity_t id{};

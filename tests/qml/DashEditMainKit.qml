@@ -111,12 +111,6 @@ DashEditKit {
         tryCompare(find(page, "dashCell_0_1"), "cell", page.doc.pages[0].cells[1])
     }
 
-    function addGauge(page, kind, signalKey) {
-        chooseKind(page, kind)
-        click(page, "pickSignal_" + Bridge.gaugeSignals[signalKey][0])
-        return page.doc.pages[0].cells[page.selected]
-    }
-
     function keptFile(text) {
         const r = Bridge.keepSignalText(text, "", "", "")
         return { ok: r.ok, words: r.words, sha256: r.sha256,
@@ -462,5 +456,16 @@ DashEditKit {
         wait(0)
         const left = differences(stateOf(kept, 0), stateOf(fresh, 0), "")
         compare(left.join(", "), "", "properties a kept page keeps from the case before")
+    }
+
+    function test_aPageParkedOnItsSecondPageComesBackOnItsFirst() {
+        const kept = pageOf({}, twoPages())
+        kept.goTo(1)
+        park("desktop")
+        keptTaken = ({})
+        const back = editing(pageOf({}, docOf([cellOf("A")])))
+        press(find(back, "dashCell_0_0"))
+        compare(back.pageIndex, 0)
+        compare(back.selected, 0)
     }
 }

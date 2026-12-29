@@ -128,6 +128,7 @@ const Value& loader::page_root(const Value& at, const std::string& path)
     ecuio_json::Error error;
     ecuio_json::Limits limits;
     limits.max_bytes = ECUIO_PLUGIN_PAGE_MAX_BYTES;
+    limits.spent = &memory_;
     if (!ecuio_json::parse(bytes != nullptr ? bytes : "", length,
                            &page_values_.back(), &error, limits)) {
         throw placed_json(path + ", ", error);

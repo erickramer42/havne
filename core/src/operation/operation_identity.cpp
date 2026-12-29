@@ -182,8 +182,12 @@ bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
             std::memcmp(value[i], x.value[i], size[i]) != 0) {
             std::snprintf(why, cap,
                           "the bootloader's id %04X isn't the journal's: the "
-                          "journal is another module's, not this one's",
-                          static_cast<unsigned>(p.idents[i].did));
+                          "journal is another module's; %s",
+                          static_cast<unsigned>(p.idents[i].did),
+                          vin_unread_began
+                              ? "a flash over it goes by the module's own ids"
+                              : "pick its own journal, else the bench "
+                                "package is left");
             return false;
         }
         matched = true;
@@ -195,8 +199,8 @@ bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
                             "pinned ids, and the flash began with the car's "
                             "VIN unread: confirm this is its car"
                           : "the bootloader answered none of the journal's "
-                            "pinned ids: a journal the car's VIN can't place "
-                            "is recovered only on a match");
+                            "pinned ids: compare the journal with the "
+                            "module's label and confirm this is its car");
     }
     return matched;
 }
@@ -240,10 +244,12 @@ bool hardware_bound(const plan& p, const uint8_t* size,
     return true;
 }
 
-static bool unanswered_on_confirm(char* why, size_t cap, const char* role,
-                                  unsigned did)
+static bool short_on_confirm(char* why, size_t cap, const char* role,
+                             unsigned did, bool answered)
 {
-    std::snprintf(why, cap, "%s id %04X not answered: confirm this is its car",
+    std::snprintf(why, cap,
+                  answered ? "%s id %04X not listed: flash a plan that lists it"
+                           : "%s id %04X not answered: confirm this is its car",
                   role, did);
     return false;
 }
@@ -264,8 +270,9 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         }
         asked = true;
         const char* role = role_word(d.role);
-        if (size[i] == 0 && confirm_car) {
-            return unanswered_on_confirm(why, cap, role, d.did);
+        if (confirm_car &&
+            (size[i] == 0 || !listed_value(d, value[i], size[i]))) {
+            return short_on_confirm(why, cap, role, d.did, size[i] != 0);
         }
         if (size[i] == 0) {
             std::snprintf(why, cap,

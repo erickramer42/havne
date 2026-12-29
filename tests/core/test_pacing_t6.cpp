@@ -96,6 +96,7 @@ TEST(PacingTest, TheVxsDefaultPackOfTwoFramesOnTheCar)
     pacing::bench_config cfg;
     cfg.timing = pacing::car_1118();
     cfg.supported = pacing::test_car_pids();
+    cfg.one_byte = {0x06, 0x07, 0x09};
     cfg.seconds = 60;
     const pacing::bench_result two = run(cfg);
     cfg.params.pack_frames = ECUIO_REQUEST_PACK_FRAMES_MAX;

@@ -1,6 +1,19 @@
 
 #include "test_cli_support.h"
 
+#include "link_tag.h"
+
+TEST(CliLinkTagTest, OnlyAReparsePointThatNamesAnotherPlaceIsALink)
+{
+    constexpr uint32_t kJunction = 0xA0000003u;
+    constexpr uint32_t kSymlink = 0xA000000Cu;
+    constexpr uint32_t kCloudFile = 0x9000001Au;
+    EXPECT_TRUE(cli::reparse_tag_is_link(kJunction));
+    EXPECT_TRUE(cli::reparse_tag_is_link(kSymlink));
+    EXPECT_FALSE(cli::reparse_tag_is_link(kCloudFile));
+    EXPECT_FALSE(cli::reparse_tag_is_link(0u));
+}
+
 TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
 {
     const std::string json =

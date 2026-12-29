@@ -14,6 +14,8 @@
 #include <mutex>
 #include <string>
 
+void fail_new_on_this_thread(unsigned long n);
+
 using namespace session_operation;
 using namespace session_flash;
 
@@ -25,6 +27,12 @@ constexpr char kUnplaced[] =
     "it is this car's";
 constexpr uint32_t kPick =
     ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RECOVER_CANDIDATE;
+constexpr char kPickSilent[] =
+    "the bootloader answered none of the journal's pinned ids: compare the "
+    "journal with the module's label and confirm this is its car";
+constexpr char kPickDiffers[] =
+    "the bootloader's id D220 isn't the journal's: the journal is another "
+    "module's; pick its own journal, else the bench package is left";
 
 static Flash pinned_flash()
 {
@@ -115,8 +123,11 @@ CASE_ROW(unplaced,
 CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
          no_fixture)
 {
-    const ecuio_operation::journal_record j =
+    ecuio_operation::journal_record j =
         record_after(silent(), pinned_flash(), kCarA);
+    j.head.part = "PART-7";
+    j.head.hardware = "HW-9";
+    j.head.ecu_name = "Engine";
     Bench b;
     ASSERT_NO_FATAL_FAILURE(bricked(b, j));
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE)
@@ -129,6 +140,10 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     ASSERT_EQ(candidate(b, 0, &c), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_STREQ(c.vin, kCarA);
     EXPECT_EQ(c.pins, 1u);
+    EXPECT_EQ(c.struct_size, sizeof c);
+    EXPECT_STREQ(c.part, "PART-7") << "the label's numbers are shown to compare";
+    EXPECT_STREQ(c.hardware, "HW-9");
+    EXPECT_STREQ(c.ecu_name, "Engine");
     EXPECT_EQ(c.utc, j.head.utc);
     EXPECT_EQ(c.recovery.state, ECUIO_RECOVERY_NEEDED);
     ecuio_journal_entry_t listed{};
@@ -137,6 +152,46 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     EXPECT_STREQ(c.journal, listed.name) << "the list's ref is the candidate's";
     EXPECT_EQ(std::memcmp(c.fingerprint, listed.fingerprint, 32), 0);
     EXPECT_NE(c.fingerprint[0] | c.fingerprint[31], 0);
+
+    constexpr auto kOld =
+        static_cast<uint32_t>(offsetof(ecuio_recovery_candidate_t, part));
+    ecuio_recovery_candidate_t o;
+    const auto* at = reinterpret_cast<const unsigned char*>(&o);
+    const auto all = [at](size_t from, size_t to, unsigned char x) {
+        return std::all_of(at + from, at + to,
+                           [x](unsigned char y) { return y == x; });
+    };
+    std::memset(&o, 0xA5, sizeof o);
+    o.struct_size = kOld - 1;
+    EXPECT_EQ(ecuio_session_get_recovery_candidate(b.s, 0, 0, &o),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    o.struct_size = kOld;
+    ASSERT_EQ(ecuio_session_get_recovery_candidate(b.s, 0, 0, &o), ECUIO_OK)
+        << "a caller built before part gets the fields before it";
+    EXPECT_EQ(o.struct_size, kOld);
+    EXPECT_STREQ(o.vin, kCarA);
+    EXPECT_STREQ(o.journal, listed.name);
+    EXPECT_TRUE(all(kOld, sizeof o, 0xA5)) << "nothing written past its size";
+    ecuio_status_t st = ECUIO_ERR_OUT_OF_MEMORY;
+    unsigned long refused = 0;
+    for (unsigned long n = 1; n < 200 && st != ECUIO_OK; ++n) {
+        std::memset(&o, 0xA5, sizeof o);
+        o.struct_size = kOld;
+        fail_new_on_this_thread(n);
+        st = ecuio_session_get_recovery_candidate(b.s, 0, 0, &o);
+        fail_new_on_this_thread(0);
+        if (st == ECUIO_OK) {
+            break;
+        }
+        ASSERT_EQ(st, ECUIO_ERR_OUT_OF_MEMORY) << n;
+        ++refused;
+        EXPECT_EQ(o.struct_size, kOld) << n;
+        EXPECT_TRUE(all(sizeof o.struct_size, kOld, 0)) << n << ": cleared";
+        EXPECT_TRUE(all(kOld, sizeof o, 0xA5)) << n << ": past its size";
+    }
+    EXPECT_EQ(st, ECUIO_OK);
+    EXPECT_GT(refused, 0u) << "the journal's name allocates";
+
     EXPECT_EQ(candidate(b, 1, &c), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(), "the module has no candidate 1");
     EXPECT_EQ(pick(b, 1), ECUIO_ERR_INVALID_ARGUMENT);
@@ -170,22 +225,20 @@ CASE_ROW(unplaced, a_picked_journal_the_bootloader_doesnt_match_is_refused,
     const struct {
         const ecuio_operation::journal_record& journal;
         ecuio_sim_flash_faults faults;
+        uint32_t flags;
         const char* words;
     } rows[] = {
-        {other, boot_answers(),
-         "the bootloader's id D220 isn't the journal's: the journal is "
-         "another module's, not this one's"},
-        {j, ecuio_sim_flash_faults{},
-         "the bootloader answered none of the journal's pinned ids: a journal "
-         "the car's VIN can't place is recovered only on a match"},
+        {other, boot_answers(), kPick, kPickDiffers},
+        {other, boot_answers(), kPick | ECUIO_OPERATION_SAME_CAR, kPickDiffers},
+        {j, ecuio_sim_flash_faults{}, kPick, kPickSilent},
     };
     for (const auto& row : rows) {
-        SCOPED_TRACE(row.words);
+        SCOPED_TRACE(row.flags);
         Bench b;
         ASSERT_NO_FATAL_FAILURE(bricked(b, row.journal, row.faults));
         const CarLink car(b);
         const size_t from = b.sent.size();
-        ASSERT_EQ(pick(b, 0), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(pick(b, 0, row.flags), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
         EXPECT_STREQ(v.words, row.words);
@@ -195,6 +248,21 @@ CASE_ROW(unplaced, a_picked_journal_the_bootloader_doesnt_match_is_refused,
             << "the journal kept for its own car";
     }
 
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(bricked(b, j, ecuio_sim_flash_faults{}));
+    const CarLink car(b);
+    ASSERT_EQ(pick(b, 0, kPick | ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED)
+        << "a silent bootloader goes on the person's word (E3c): " << v.words;
+    EXPECT_EQ(count_routine(b, 0xFF00), 2u) << "every sector";
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+}
+
+CASE_ROW(unplaced, an_unpinned_candidate_recovers_on_the_persons_word,
+         no_fixture)
+{
     const ecuio_operation::journal_record unpinned =
         record_after(silent(), sim_flash(), kCarA);
     Bench b;
@@ -202,12 +270,125 @@ CASE_ROW(unplaced, a_picked_journal_the_bootloader_doesnt_match_is_refused,
     ecuio_recovery_candidate_t c;
     ASSERT_EQ(candidate(b, 0, &c), ECUIO_OK);
     EXPECT_EQ(c.pins, 0u);
+    const CarLink car(b);
+    const size_t from = b.sent.size();
     EXPECT_EQ(pick(b, 0), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the journal holds none of the ids the plan says the "
-                 "bootloader answers, so it can't be matched to this module: "
-                 "a journal the car's VIN can't place is recovered only on a "
-                 "match");
+                 "bootloader answers: compare its car, part and hardware "
+                 "numbers with the module's label and confirm this is its "
+                 "car; nothing was sent");
+    EXPECT_EQ(b.sent.size(), from) << "a refusal sends nothing";
+
+    Bytes changed = image_two_sectors();
+    changed[0] ^= 0x01;
+    const std::string other = raw_of(b, changed, "other.bin");
+    EXPECT_EQ(flash_file(b, other, sha_of(changed),
+                         kFlags | kPick | ECUIO_OPERATION_SAME_CAR),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a journal the car's VIN can't place is recovered only with "
+                 "its own image or the restore file it names");
+    EXPECT_FALSE(erased_after(b, from)) << "the word takes no other image";
+
+    ASSERT_EQ(pick(b, 0, kPick | ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(count_routine(b, 0xFF00), 2u) << "every sector, from the first";
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"done\""),
+              std::string::npos);
+}
+
+CASE_ROW(unplaced, a_candidates_file_is_the_one_its_recovery_writes,
+         no_fixture)
+{
+    const ecuio_operation::journal_record flashed =
+        record_after(silent(), sim_flash(), kCarA);
+    const std::string sha(64, 'a');
+    const struct {
+        std::string restore;
+        bool raw;
+        const char* path;
+        std::string file;
+    } rows[] = {
+        {"", false, "own-backup.bin", ""},
+        {"copy.havnecopy", false, "own-backup.bin", "copy.havnecopy"},
+        {sha, true, "flashed.bin", "flashed.bin"},
+        {sha, true, "", sha},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.restore + "|" + row.path);
+        Bench b;
+        ecuio_operation::journal_record j = flashed;
+        j.head.own_restore = true;
+        j.head.own = sha;
+        j.head.restore = row.restore;
+        j.head.raw = row.raw;
+        j.head.path = *row.path == '\0' ? std::string()
+                                        : b.folder.str() + "/" + row.path;
+        ASSERT_NO_FATAL_FAILURE(bricked(b, j, boot_answers(), sim_flash()));
+        ecuio_recovery_candidate_t c;
+        ASSERT_EQ(candidate(b, 0, &c), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(std::string(c.file), row.file)
+            << "the file the recovery writes, never the own restore's";
+    }
+}
+
+CASE_ROW(unplaced, a_plan_not_overwrite_safe_asks_the_car_as_a_safe_one,
+         no_fixture)
+{
+    const ecuio_operation::journal_record pinned =
+        record_after(silent(), pinned_flash());
+    const ecuio_operation::journal_record unpinned = record_after(silent());
+    const struct {
+        const ecuio_operation::journal_record& journal;
+        Flash f;
+        uint32_t flags;
+        ecuio_status_t started;
+        uint32_t end;
+        const char* words;
+    } rows[] = {
+        {pinned, pinned_flash(), 0u, ECUIO_OK,
+         ECUIO_OPERATION_END_IDENTITY_UNMATCHED,
+         "the bootloader answered none of the journal's pinned ids, and the "
+         "flash began with the car's VIN unread: confirm this is its car"},
+        {unpinned, sim_flash(), 0u, ECUIO_ERR_INVALID_ARGUMENT, 0u,
+         "the flash began with the car's VIN unread, and the journal holds no "
+         "id the bootloader answers: recovering by its ids assumes this is "
+         "the car it began on, so confirm that, else the bench package is "
+         "left; nothing was sent"},
+        {pinned, pinned_flash(), ECUIO_OPERATION_SAME_CAR, ECUIO_OK,
+         ECUIO_OPERATION_END_RECOVERED, nullptr},
+        {unpinned, sim_flash(), ECUIO_OPERATION_SAME_CAR, ECUIO_OK,
+         ECUIO_OPERATION_END_RECOVERED, nullptr},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.words != nullptr ? row.words : "confirmed");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            reconnect(b, row.journal, 1, ecuio_sim_flash_faults{}, row.f));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u);
+        const CarLink car(b);
+        const size_t from = b.sent.size();
+        ASSERT_EQ(recover(b, nullptr, row.flags), row.started)
+            << ecuio_last_error_detail();
+        if (row.started != ECUIO_OK) {
+            EXPECT_STREQ(ecuio_last_error_detail(), row.words);
+            EXPECT_EQ(b.sent.size(), from) << "nothing sent";
+            continue;
+        }
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        if (row.words != nullptr) {
+            EXPECT_STREQ(v.words, row.words);
+            EXPECT_FALSE(erased_after(b, from)) << "nothing erased";
+        } else {
+            EXPECT_EQ(count_routine(b, 0xFF00), 2u) << "every sector";
+        }
+    }
 }
 
 CASE_ROW(unplaced, another_cars_journal_is_never_recovered_on_a_read_vin,
@@ -306,7 +487,10 @@ CASE_ROW(unplaced, a_flash_over_the_unread_vins_journal_leaves_it_to_recover,
     EXPECT_EQ(b.count(0x31, before), 0u) << "nothing erased";
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "one confirm rule for every plan: the journal pins no id";
+    ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED)
         << "the flash held the unread VIN's report, which the recovery lifts";
@@ -525,7 +709,10 @@ CASE_ROW(unplaced, the_car_and_the_unread_vins_journals_are_both_offered,
               std::string::npos);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "the unread VIN's, offered once the car's own is recovered";
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "it asks the person's word on any plan";
+    ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_SAME_CAR), ECUIO_OK)
+        << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
@@ -644,7 +831,7 @@ CASE_ROW(unplaced, a_confirmed_car_still_stops_on_a_pinned_id_that_differs,
     } rows[] = {
         {other, boot_answers(), 0u, ECUIO_OPERATION_END_IDENTITY_UNMATCHED,
          "the bootloader's id D220 isn't the journal's: the journal is "
-         "another module's, not this one's"},
+         "another module's; a flash over it goes by the module's own ids"},
         {other, boot_answers(), ECUIO_OPERATION_SAME_CAR,
          ECUIO_OPERATION_END_IDENTITY_UNMATCHED, nullptr},
         {unnamed, ecuio_sim_flash_faults{}, 0u,
@@ -702,11 +889,11 @@ CASE_ROW(unplaced, the_report_asks_the_car_only_where_its_confirm_counts,
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t over = b.until_ended(20000);
         ASSERT_EQ(over.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-        EXPECT_NE(std::string(over.words)
-                      .find("(hardware id D220 not answered: confirm this "
-                            "is its car"),
-                  std::string::npos)
-            << over.words;
+        EXPECT_STREQ(over.words,
+                     "keep the ignition on, don't disconnect the adapter or "
+                     "battery, don't start the engine: recover now (hardware "
+                     "id D220 not answered: confirm this is its car)")
+            << "the words fit whole";
         EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_SAME_CAR, 0u)
             << "a flash that failed leaves the question standing";
     }

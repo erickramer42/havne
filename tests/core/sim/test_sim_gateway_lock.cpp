@@ -268,23 +268,17 @@ TEST(SimEcuTest, RelockIsTheGatewaysFault)
     EXPECT_STREQ(ecuio_sim_fault_name(ecuio_sim_fault_kind::relock), "relock");
     EXPECT_EQ(ecuio_sim_faults_for(c.faults, c.aimed, 0x6F8).relock, 2u);
 
-    std::string why;
-    EXPECT_EQ(create_status("mock://sim?faults=relock:2", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "faults: relock locks a gateway again: it needs gateway=");
-    EXPECT_EQ(create_status("mock://sim?modules=2&faults=relock:2@7E9", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "faults: relock locks a gateway again: it needs gateway=");
-    EXPECT_EQ(create_status(kBase + "&faults=relock:2@7E9", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(why, "faults: relock:2@7E9 aims at a module: relock is the "
-                   "gateway's alone (6F8)");
-    EXPECT_EQ(create_status(kBase + "&faults=relock:2@6F8", &why), ECUIO_OK)
-        << why;
-    EXPECT_EQ(create_status(kBase + "&faults=relock:2", &why), ECUIO_OK) << why;
-    EXPECT_EQ(create_status(kBase + "&faults=relock:2@7EA", &why),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_NE(why.find("aims at a module the simulated car hasn't"),
+    const std::string alone =
+        "faults: relock locks a gateway again: it needs gateway=";
+    EXPECT_EQ(refused("mock://sim?faults=relock:2"), alone);
+    EXPECT_EQ(refused("mock://sim?modules=2&faults=relock:2@7E9"), alone);
+    EXPECT_EQ(refused(kBase + "&faults=relock:2@7E9"),
+              "faults: relock:2@7E9 aims at a module: relock is the gateway's "
+              "alone (6F8)");
+    refused(kBase + "&faults=relock:2@6F8", ECUIO_OK);
+    refused(kBase + "&faults=relock:2", ECUIO_OK);
+    EXPECT_NE(refused(kBase + "&faults=relock:2@7EA")
+                  .find("aims at a module the simulated car hasn't"),
               std::string::npos)
-        << "an aim landing nowhere is the aims' refusal first: " << why;
+        << "an aim landing nowhere is the aims' refusal first";
 }

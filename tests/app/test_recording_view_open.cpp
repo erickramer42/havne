@@ -65,18 +65,6 @@ void writeFile(const QString& path, const QByteArray& bytes)
     f.write(bytes);
 }
 
-const QByteArray kOneDid = R"({
-  "havne_signals": 1,
-  "name": "Frames view",
-  "source": { "name": "Written for the test" },
-  "ecus": [ { "id": "pcm", "rx": "7E8" } ],
-  "signals": [
-    { "key": "a", "name": "Input A", "ecu": "pcm",
-      "read": { "service": "22", "number": "1111" },
-      "field": { "byte": 0, "bits": 8 } }
-  ]
-})";
-
 const QByteArray kOneDidFrames = "host_us,timestamp_us,id,flags,data\n"
                                  "100000,100000,0x7E8,0x0,04 62 11 11 07\n"
                                  "200000,200000,0x7E8,0x0,04 62 11 11 08\n"

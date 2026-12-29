@@ -143,8 +143,21 @@ ecuio_status_t ecuio_session_get_unsupported_signals(
         return ECUIO_OK;
     }
     std::lock_guard<std::mutex> lock(session->support_mutex);
+    const auto pid_1d_lists_no_sensor_of_the_trims_bank =[session](const ecuio_signal_def_t& d) {
+        const uint8_t bits = ecuio_trim_bank_bits(d);
+        if (bits == 0) {
+            return false;
+        }
+        const uint32_t c = ecuio_engine_channel_for(
+            &d, session->module_rx.data(),
+            static_cast<uint32_t>(session->module_rx.size()));
+        return c < ECUIO_MAX_CHANNELS &&
+               session->labels[c].layout == ECUIO_LABEL_PID1D &&
+               (session->labels[c].mask & bits) == 0;
+    };
     *count = ecuio_unsupported_signals(*set, session->support.data(),
-                                       session->support_count, ids, capacity);
+                                       session->support_count, ids, capacity,
+                                       pid_1d_lists_no_sensor_of_the_trims_bank);
     return ECUIO_OK;
 }
 

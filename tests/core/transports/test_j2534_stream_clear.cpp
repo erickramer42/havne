@@ -179,7 +179,7 @@ TEST_F(J2534AdoptionTest, ProbeResumesWhenTheLinkRecovers)
     EXPECT_TRUE(wait_for_support(session, s, [](const ecuio_channel_support_t& r) {
         return (r.flags & ECUIO_SUPPORT_COMPLETE) != 0;
     }, 3000)) << "the walk didn't resume (flags " << s.flags << ")";
-    EXPECT_EQ(s.ranges, 0x3Fu);
+    EXPECT_EQ(s.ranges, 0x7Fu);
     ASSERT_EQ(s.dropped, 1u);
     EXPECT_EQ(s.dropped_list[0].request[1], 0x02u);
     EXPECT_EQ(s.dropped_list[0].reason, ECUIO_DROP_BITMAP);

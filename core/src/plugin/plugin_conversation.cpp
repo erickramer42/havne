@@ -364,6 +364,9 @@ void loader::read_conversation(const Value& root, ecuio_plugin& p)
                          "\"conversation\" needs \"code\": its module's file "
                          "and SHA-256"),
                   *c);
+        if (c->key_module) {
+            ecuio_least::raise(p.least, ecuio_least::kKeyModule);
+        }
         p.conversation = std::move(c);
     }
 }

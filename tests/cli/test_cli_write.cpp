@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include "../temp_name.h"
 #include "../test_paths.h"
 
 namespace {
@@ -59,11 +60,19 @@ TEST(CliWriteLineTest, AWriteLineSaysHowItEndedAndWhatIsHeld)
     EXPECT_EQ(end_text(cli::WriteKind::flash, s, ECUIO_RECOVERY_NEEDED),
               "{\"type\":\"write\",\"kind\":\"flash\",\"end\":\"recovery_"
               "needed\",\"words\":\"the module stopped answering\",\"step\":1,"
-              "\"nrc\":\"72\",\"sectors\":4,\"sectors_done\":3,\"recovery\":"
-              "\"needed\",\"volts_mv\":12600,\"volts_min_mv\":12400,\"rpm\":"
+              "\"nrc\":\"72\",\"sectors\":4,\"sectors_done\":3,\"verified\":"
+              "false,\"recovery\":\"needed\",\"volts_mv\":12600,\"volts_min_mv\":12400,\"rpm\":"
               "null,\"kmh\":null}");
     ecuio_operation_state_t w{};
     w.end = ECUIO_OPERATION_END_RECOVERED;
+    EXPECT_NE(end_text(cli::WriteKind::flash, w, ECUIO_RECOVERY_NONE)
+                  .find("\"verified\":false,"),
+              std::string::npos);
+    w.checks = ECUIO_OPERATION_CHECK_READ_BACK;
+    EXPECT_NE(end_text(cli::WriteKind::flash, w, ECUIO_RECOVERY_NONE)
+                  .find("\"verified\":true,"),
+              std::string::npos);
+    w.checks = 0;
     EXPECT_NE(end_text(cli::WriteKind::recover, w, ECUIO_RECOVERY_RECOVERED)
                   .find("\"kind\":\"recover\",\"end\":\"recovered\",\"words\":"
                         "null"),
@@ -388,7 +397,7 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
 TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "havne-journal-folder";
+    const fs::path root = fs::temp_directory_path() / temp_name("havne-journal-folder");
     fs::remove_all(root);
     const std::string home = (root / "settings").string();
 
@@ -415,7 +424,7 @@ TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
 TEST(CliJournalFolderTest, AWriteMakesItsFolderOrRefusesWithoutOne)
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "havne-journal-write";
+    const fs::path root = fs::temp_directory_path() / temp_name("havne-journal-write");
     fs::remove_all(root);
     const std::string home = (root / "settings").string();
 

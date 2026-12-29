@@ -23,13 +23,6 @@ constexpr auto kPollEvery = std::chrono::milliseconds(20);
 // trap: a module still reading (it answered pending, or its own timeout hasn't ended) gets up to this much past --timeout (the engine settles it), else the next write goes out mid-wait
 constexpr auto kReadingGrace = std::chrono::seconds(60);
 
-uint32_t module_rx(const ecuio_session_t* session, uint32_t c)
-{
-    ecuio_channel_decl_t d;
-    std::memset(&d, 0, sizeof d);
-    return ecuio_session_get_module(session, c, &d) == ECUIO_OK ? d.rx_id : 0u;
-}
-
 struct Tally {
     uint32_t read = 0;
     uint32_t silent = 0;

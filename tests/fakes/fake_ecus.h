@@ -218,12 +218,6 @@ inline void reset_sessions()
 
 constexpr uint16_t kGatedDid = ECUIO_SIM_GATED_DID;
 
-inline std::atomic<unsigned>& security_delay_ms()
-{
-    static std::atomic<unsigned> ms{0};
-    return ms;
-}
-
 inline std::atomic<bool>& security_strict()
 {
     static std::atomic<bool> strict{false};
@@ -520,12 +514,9 @@ inline size_t security_answer(uint32_t rx, const unsigned char* req,
         }
         return n;
     }
-    const unsigned ms = security_delay_ms().load();
-    const int64_t now = fake_now_us();
-    return ecuio_sim_security_answer(
-        *s, in_session(rx),
-        ms != 0 ? static_cast<int64_t>(ms) * 1000 : ECUIO_SIM_SECURITY_DELAY_US,
-        now, req, static_cast<uint32_t>(req_len), out);
+    return ecuio_sim_security_answer(*s, in_session(rx),
+                                     ECUIO_SIM_SECURITY_DELAY_US, fake_now_us(),
+                                     req, static_cast<uint32_t>(req_len), out);
 }
 
 inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,

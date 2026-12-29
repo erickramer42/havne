@@ -7,8 +7,6 @@ struct Split {
     ecuio_obd2_reply reply;
     std::vector<std::pair<unsigned, std::vector<uint8_t>>> records;
 };
-
-using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 } // namespace
 
 namespace {
@@ -53,10 +51,14 @@ CASE_ROW(packing_resumes, a_pack_is_sized_by_its_pids_own_replies, no_fixture)
         if (req == Bytes{0x01, 0x0C}) {
             return Bytes{0x41, 0x0C, 0x1A, 0xF8, 0x00};
         }
+        if (req == Bytes{0x01, 0x06}) {
+            return Bytes{0x41, 0x06, 0x82};
+        }
         return req.size() > 2 ? Bytes{} : fake_reply(req);
     };
     (void)packing_turns(&e, 200, car);
     const ecuio_engine_channel& ch = e.chans[0];
+    EXPECT_EQ(ch.pid_len[0x06], 1u) << "a pack asks one byte of this car's 06";
     EXPECT_EQ(ch.pid_len[0x55], 1u);
     EXPECT_EQ(ch.pid_len[0x0C], ECUIO_ENGINE_PID_LONG);
 

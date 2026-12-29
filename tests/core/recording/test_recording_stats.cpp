@@ -19,19 +19,6 @@ uint64_t step_of(const Reader& r, uint32_t signal, uint64_t t,
     EXPECT_EQ(ecuio_recording_step(r.r, signal, t, direction, &at), ECUIO_OK);
     return at;
 }
-
-struct RawStats {
-    uint64_t samples = 0;
-    uint64_t valued = 0;
-    double sum = 0.0;
-    double magnitude = 0.0;
-    double lowest = NAN;
-    double highest = NAN;
-    uint64_t lowest_us = kNone;
-    uint64_t highest_us = kNone;
-    double first = NAN;
-    double last = NAN;
-};
 } // namespace
 
 TEST(RecordingStatsTest, TheMeanLeavesANaNOutAndTakesAnInf)
