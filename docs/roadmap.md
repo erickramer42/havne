@@ -107,9 +107,9 @@ The read side comes first. The write side follows behind the same gates as a fla
 ### Write side
 
 - Map definition import.
-- Table and curve editors.
-- Diff and undo across calibration versions.
-- Tune management: named tunes per vehicle, with what each changed.
+- Table and curve editors on a draft in core, with checksum correction only where the definition's declaration holds on the original ([ADR-0104](adr/exports.md)).
+- Diff and undo across calibration versions: a compare by bytes, undo in a draft, a revert from the original.
+- Version management: sealed, noted versions under each original, and a restore of the original.
 - Actuator tests.
 - Manufacturer plugins that supply the write sequences.
 
