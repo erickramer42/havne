@@ -71,21 +71,24 @@ def fake(kit, flash="1", plugin="plugin", identify="0", **knobs):
 
 
 RUNS = [
-    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0, True),
+    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0, True,
+     False),
     ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], **WORDS),
-     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, True),
+     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, True, False),
     ("codes kept", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True,
-                                        clear_caused=False, **WORDS), 0, False),
+                                        clear_caused=False, **WORDS), 0, False, False),
 ]
 
 
-@pytest.mark.parametrize("what, start, checks, cleared", RUNS, ids=[r[0] for r in RUNS])
-def test_a_run_writes_every_sector(kit, what, start, checks, cleared):
+@pytest.mark.parametrize("what, start, checks, cleared, verified", RUNS,
+                         ids=[r[0] for r in RUNS])
+def test_a_run_writes_every_sector(kit, what, start, checks, cleared, verified):
     with fake(kit, ECUIO_FAKE_MODULE_CODES="caused") as s:
         op = start(s, kit)
         run = op.wait(60)
         assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
         assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
+        assert run.verified is verified, run.words
         assert [r.state for r in s.recoveries()] == ["none"]
         held = s.wait_module_codes(s.read_module_codes(0)).held
         assert (held == 0) == cleared, (held, op.codes())
@@ -161,6 +164,7 @@ def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit, again):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
+        assert stopped.verified is False, stopped.words
     with fake(kit) as s:
         held = until("the car's journal is read",
                      lambda: s.recoveries()[0].state != "none" and s.recoveries()[0])
@@ -642,6 +646,24 @@ def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop
     finally:
         emu.close()
     assert sorted(os.listdir(folder)) == [saved.name]
+
+
+@pytest.mark.parametrize("checks, verified", [(0x400000, True), (0xFFFFFFFF ^ 0x400000, False),
+                                              (0, False)])
+def test_verified_is_the_read_back_bit_alone(monkeypatch, checks, verified):
+    from havne import _ecuio as e, _operation
+
+    class Core:
+        def ecuio_session_get_operation(self, handle, state):
+            state._obj.checks = checks
+            return e.ECUIO_OK
+
+    class Owner:
+        def _handle(self):
+            return None
+
+    monkeypatch.setattr(_operation, "lib", Core())
+    assert _operation.Operation(Owner()).state().verified is verified
 
 
 def test_a_caused_code_reads_as_havne_cli_writes_it(monkeypatch):

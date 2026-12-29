@@ -105,7 +105,7 @@ def written_case(c):
         return f"written: the implied image is not named {err!r}"
     if code != 0 or w.get("end") != "written" or w.get("kind") != "flash" \
             or w.get("recovery") != "none" or w.get("sectors") != 2 \
-            or w.get("sectors_done") != 2 \
+            or w.get("sectors_done") != 2 or w.get("verified") is not False \
             or rows[-1] != {"type": "end", "reason": "written"}:
         return f"written: exit {code} {w!r} {err!r}"
     lines = [r.get("line") for r in of_type(rows, "confirm")]
@@ -192,7 +192,7 @@ def chain_case(c):
             or w.get("sectors") != 2 or w.get("sectors_done") != 2
             or w.get("recovery") != "none" or "copy_other_version" in checks
             or "ident_matched" not in checks or "read_back" not in checks
-            or "written: every sector written and the module's check passed"
+            or w.get("verified") is not True or "written: every sector written and the module's check passed"
             not in err
             or "blurb-write" not in lines
             or len(closing) != 1
@@ -243,7 +243,7 @@ def unverified(c, why, env_extra, words):
                                     dict(kept, **env_extra))
     w = ended(rows)
     checks = [r.get("check") for r in of_type(rows, "warning")]
-    if code != 5 or w.get("end") != "recovery_needed"             or w.get("recovery") != "needed" or "read_back" in checks             or words not in (w.get("words") or "")             or "writing" not in journal_in(folder):
+    if code != 5 or w.get("end") != "recovery_needed"             or w.get("recovery") != "needed" or "read_back" in checks             or w.get("verified") is not False             or words not in (w.get("words") or "")             or "writing" not in journal_in(folder):
         return f"{why}: exit {code} {w!r} {checks!r} {err!r}"
     code, rows, err = chain_restore(c, folder, first, kept)
     if code != 0 or ended(rows).get("end") != "recovered":
