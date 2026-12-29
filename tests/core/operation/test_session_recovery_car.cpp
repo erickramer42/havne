@@ -96,6 +96,7 @@ CASE_ROW(car_vin, a_vin_that_may_come_holds_the_unread_vins_journal,
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, own, 0));
     put_journal(b, unnamed.head, unnamed.mark);
+    b.s->identifies.store(true);
     {
         const CarLink car(b);
         const size_t before = b.sent.size();
@@ -182,12 +183,17 @@ CASE_ROW(car_vin, a_vin_that_cant_come_still_recovers_the_unread_vins_journal,
     ecuio_operation::journal_record unnamed =
         record_after(silent(), sim_flash(), kCarA);
     unnamed.head.vin.clear();
-    for (const bool by_flash : {false, true}) {
-        SCOPED_TRACE(by_flash ? "a flash over it" : "a recovery");
+    for (const int way : {0, 1, 2}) {
+        const bool by_flash = way == 1;
+        SCOPED_TRACE(way == 2   ? "identification off"
+                     : by_flash ? "a flash over it"
+                                : "a recovery");
         Bench b;
         ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
-        ASSERT_NO_FATAL_FAILURE(
-            identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+        if (way != 2) {
+            ASSERT_NO_FATAL_FAILURE(
+                identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+        }
         std::string map = "?";
         ASSERT_EQ(ecuio_operation::flash_journal_map(
                       b.s, 0x7E8, b.folder.str(), 0, UINT32_MAX, &map),

@@ -262,6 +262,7 @@ struct ecuio_session {
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     uint32_t support_count = 0;
+    std::atomic<bool> identifies{false};
     struct label_state {
         uint32_t rx = 0;
         uint8_t layout = 0;

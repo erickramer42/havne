@@ -321,21 +321,69 @@ ecuio_status_t recovery_keys(const ecuio_session* s, uint32_t channel,
     return candidate_key(s, channel, candidate, &(*keys)[0]);
 }
 
+bool slots_ran_past(const std::vector<ecuio_recovery_slot>& slots,
+                    const std::string& folder, const journal_head& h)
+{
+    for (const ecuio_recovery_slot& slot : slots) {
+        const uint32_t latest = slot.claimed.utc == slot.past_floor.utc
+                                    ? slot.claimed.recoveries
+                                    : slot.past_floor.recoveries;
+        if (slot.key.empty() && slot.past_floor.utc != 0 &&
+            slot.past_floor.utc == h.utc &&
+            h.recoveries >= slot.past_floor.recoveries &&
+            h.recoveries <= latest && slot.run_folder == folder) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool session_ran_past(const ecuio_session* s, uint32_t c,
+                      const std::string& folder, const journal_head& h)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);
+}
+
+bool asked_any(const ecuio_session* s)
+{
+    bool asked = false;
+    for (uint32_t c = 0; c < s->support_count; ++c) {
+        asked = asked || s->identity[c].items > 0;
+    }
+    return asked;
+}
+
+bool vin_may_yet_come(const ecuio_session* s)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    return vin_may_come(s) || (s->identifies.load() && !asked_any(s));
+}
+
+ecuio_status_t vin_wait(const char* verb)
+{
+    return refuse(ECUIO_ERR_TOO_SOON,
+                  std::string("the car's VIN isn't read yet, so its flash "
+                              "journal isn't known: ") +
+                      verb + " once the car's identification is in");
+}
+
+// trap: bound before the VIN can't come, it may be another car's
+bool unread_held(const ecuio_session* s, uint32_t channel,
+                 const std::string& folder, const journal_view& v)
+{
+    return v.found == journal_found::unfinished && vin_may_yet_come(s) &&
+           !session_ran_past(s, channel, folder, v.record.head);
+}
+
 ecuio_status_t unplaced_refusal(const ecuio_session* s)
 {
     bool may_come = false;
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
-        bool asked = false;
-        for (uint32_t c = 0; c < s->support_count; ++c) {
-            asked = asked || s->identity[c].items > 0;
-        }
-        may_come = !asked || vin_may_come(s);
+        may_come = !asked_any(s) || vin_may_come(s);
     }
-    return may_come ? refuse(ECUIO_ERR_TOO_SOON,
-                             "the car's VIN isn't read yet, so its flash "
-                             "journal isn't known: recover once the car's "
-                             "identification is in")
+    return may_come ? vin_wait("recover")
                     : refuse(ECUIO_ERR_INVALID_ARGUMENT,
                              "no module answered the car's VIN, so its flash "
                              "journal can't be told from another car's: pick "
@@ -364,6 +412,11 @@ ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
         }
     }
     o.unplaced = o.candidate != UINT32_MAX;
+    if (!o.unplaced && keys[0].empty() &&
+        unread_held(s, o.candidate_channel, folder, *found)) {
+        o.journal.close(false);
+        return vin_wait("recover");
+    }
     if (found->found == journal_found::none && !o.unplaced && keys[0].empty() &&
         car_vin_of(s).state != vin_state::in &&
         !journal_keys(folder, p.rx_id).empty()) {
@@ -400,30 +453,6 @@ ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
                         "only with its own image or the restore file it "
                         "names")
                : ECUIO_OK;
-}
-
-bool slots_ran_past(const std::vector<ecuio_recovery_slot>& slots,
-                    const std::string& folder, const journal_head& h)
-{
-    for (const ecuio_recovery_slot& slot : slots) {
-        const uint32_t latest = slot.claimed.utc == slot.past_floor.utc
-                                    ? slot.claimed.recoveries
-                                    : slot.past_floor.recoveries;
-        if (slot.key.empty() && slot.past_floor.utc != 0 &&
-            slot.past_floor.utc == h.utc &&
-            h.recoveries >= slot.past_floor.recoveries &&
-            h.recoveries <= latest && slot.run_folder == folder) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool session_ran_past(const ecuio_session* s, uint32_t c,
-                      const std::string& folder, const journal_head& h)
-{
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
-    return c < ECUIO_MAX_CHANNELS && slots_ran_past(s->recovery[c], folder, h);
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
@@ -729,14 +758,20 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
     return ECUIO_OK;
 }
 
-static ecuio_status_t flash_claim(session_run& o, const plan& p,
-                                  const std::string& folder,
-                                  const std::string& car, journal_view* found)
+static ecuio_status_t flash_claim(const ecuio_session* s, session_run& o,
+                                  const plan& p, const std::string& folder,
+                                  const std::string& car, uint32_t channel,
+                                  journal_view* found)
 {
     std::string why;
     o.journal_key = car;
     if (!o.journal.claim(folder, p.rx_id, car, found, &why)) {
         return refuse(o.journal.refused(), why);
+    }
+    if (car.empty() && (!o.restore || o.src.flash) &&
+        unread_held(s, channel, folder, *found)) {
+        o.journal.close(false);
+        return vin_wait("flash");
     }
     if ((o.restore && !o.src.flash) || car.empty() ||
         found->found != journal_found::none) {
@@ -766,7 +801,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     journal_view found;
     const car_vin car = car_vin_of(s);
     const ecuio_status_t st =
-        flash_claim(o, p, folder, journal_key(car.text), &found);
+        flash_claim(s, o, p, folder, journal_key(car.text), channel, &found);
     if (st != ECUIO_OK) {
         return st;
     }
@@ -834,6 +869,10 @@ ecuio_status_t flash_journal_map(const ecuio_session* s, uint32_t rx,
         if (v.found != journal_found::none) {
             break;
         }
+    }
+    if (candidate == UINT32_MAX && keys[0].empty() &&
+        unread_held(s, channel, folder, v)) {
+        return vin_wait("recover");
     }
     if (v.found == journal_found::unfinished) {
         *map = v.record.head.map;

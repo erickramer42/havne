@@ -468,6 +468,11 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
     if (*identify) {
         ecuio_engine_identify(e);
     }
+    bool listed = false;
+    for (uint32_t c = 0; *identify && c < e->chan_count; ++c) {
+        listed = listed || e->chans[c].ident_count > 0;
+    }
+    session->identifies.store(listed);
     if (params.diagnose && !params.has_poll && requests) {
         ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
     }
