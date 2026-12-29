@@ -2,6 +2,7 @@
 
 #include "../../core/src/error_detail.h"
 #include "../../core/src/host_end_hold.h"
+#include "../../core/src/operation/operation_session.h"
 #include "ecuio/internal.h"
 
 #include <gtest/gtest.h>
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <cwchar>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -124,6 +126,166 @@ TEST(EndHoldTest, AStopAskedInsideAStartIsTakenByTheRunItArms)
         << "a stop after the run's end has nothing to wait for";
 }
 
+struct Arming {
+    Bench* b = nullptr;
+    std::thread asker;
+    std::atomic<bool> answered{false};
+    ecuio_status_t answer = ECUIO_ERR_NULL_ARGUMENT;
+    bool early = true;
+};
+
+void stop_at_the_arming(void* user)
+{
+    auto* a = static_cast<Arming*>(user);
+    a->asker = std::thread([a] {
+        a->answer = ecuio_session_operation_cancel_clean(a->b->s);
+        a->answered.store(true);
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    a->early = a->answered.load();
+}
+
+TEST(EndHoldTest, AStopThatMeetsTheArmingWaitsForTheStageAndCancelsThatRun)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const Bytes before = b.region(kCode, 2 * kSector);
+    Arming a;
+    a.b = &b;
+    ecuio_test_operation_arming(stop_at_the_arming, &a);
+    const ecuio_status_t st = start(b);
+    ecuio_test_operation_arming(nullptr, nullptr);
+    ASSERT_TRUE(a.asker.joinable());
+    a.asker.join();
+    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_FALSE(a.early) << "the stop returned before the run's stage was told";
+    EXPECT_EQ(a.answer, ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    expect_nothing_entered(b);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+}
+
+struct Late {
+    std::atomic<bool> in{false};
+    std::atomic<bool> go{false};
+};
+
+void held_after_the_gate(void* user)
+{
+    auto* late = static_cast<Late*>(user);
+    late->in.store(true);
+    while (!late->go.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
+TEST(EndHoldTest, AStopTakenByOneRunNeverReachesTheNextPastItsErase)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    Late late;
+    std::thread stopper;
+    ecuio_status_t answer = ECUIO_ERR_NULL_ARGUMENT;
+    bool asked = false;
+    b.while_out = [&](Bench& x) {
+        const Bytes& q = x.sent.back();
+        if (!asked && q.size() == 2 && q[0] == 0x10 && q[1] == 0x02) {
+            asked = true;
+            ecuio_test_operation_cancel_taken(held_after_the_gate, &late);
+            stopper = std::thread(
+                [&] { answer = ecuio_session_operation_cancel_clean(x.s); });
+            while (!late.in.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            ecuio_test_operation_cancel_taken(nullptr, nullptr);
+        } else if (asked && q[0] == 0x36 && !late.go.load()) {
+            late.go.store(true);
+            stopper.join();
+        }
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    ASSERT_TRUE(asked);
+    const ecuio_status_t second = start(b);
+    v = second == ECUIO_OK ? b.until_ended(20000) : v;
+    if (stopper.joinable()) {
+        late.go.store(true);
+        stopper.join();
+    }
+    ASSERT_EQ(second, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(answer, ECUIO_OK);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+        << "a stop the run before took reached this one: " << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+}
+
+TEST(EndHoldTest, ASessionEndAskedStopsOnlyAFlashAndATakenOneEveryRun)
+{
+    for (const bool taken : {false, true}) {
+        SCOPED_TRACE(taken ? "a read, the end taken" : "a read, the end asked");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        ecuio_status_t answer = ECUIO_ERR_NULL_ARGUMENT;
+        b.while_out = [&](Bench& x) {
+            if (answer == ECUIO_ERR_NULL_ARGUMENT) {
+                answer = ecuio_operation_end_asked(x.s, taken);
+            }
+        };
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(answer, ECUIO_OK);
+        EXPECT_EQ(v.end, taken ? ECUIO_OPERATION_END_CANCELED
+                               : ECUIO_OPERATION_END_SAVED)
+            << v.words;
+    }
+    struct Row {
+        const char* name;
+        uint8_t at;
+        bool taken;
+        ecuio_status_t answer;
+        uint32_t end;
+    };
+    const Row rows[] = {
+        {"a flash before its erase, the end asked", 0x10, false, ECUIO_OK,
+         ECUIO_OPERATION_END_CANCELED},
+        {"a flash before its erase, the end taken", 0x10, true, ECUIO_OK,
+         ECUIO_OPERATION_END_CANCELED},
+        {"a flash past its erase, the end asked", 0x36, false,
+         ECUIO_ERR_IN_USE, ECUIO_OPERATION_END_WRITTEN},
+        {"a flash past its erase, the end taken", 0x36, true, ECUIO_ERR_IN_USE,
+         ECUIO_OPERATION_END_WRITTEN},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const Bytes before = b.region(kCode, 2 * kSector);
+        ecuio_status_t answer = ECUIO_ERR_NULL_ARGUMENT;
+        b.while_out = [&](Bench& x) {
+            const Bytes& q = x.sent.back();
+            const bool at = row.at == 0x36 ? q[0] == 0x36
+                                           : q.size() == 2 && q[0] == 0x10 &&
+                                                 q[1] == 0x02;
+            if (at && answer == ECUIO_ERR_NULL_ARGUMENT) {
+                answer = ecuio_operation_end_asked(x.s, row.taken);
+            }
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(answer, row.answer);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        EXPECT_EQ(b.region(kCode, 2 * kSector),
+                  row.answer == ECUIO_OK ? before : image_two_sectors());
+    }
+    EXPECT_FALSE(host_end_hold::end_pending())
+        << "no hold of the process was asked";
+}
+
 #ifdef _WIN32
 
 constexpr wchar_t kWordsWide[] = L"Havne is writing to a module. Stopping "
@@ -162,6 +324,36 @@ bool end_taken(HWND w, UINT within_ms)
     DWORD_PTR answer = 0;
     return SendMessageTimeoutW(w, WM_ENDSESSION, TRUE, 0, SMTO_NORMAL,
                                within_ms, &answer) != 0;
+}
+
+bool end_called_off(HWND w)
+{
+    DWORD_PTR answer = 0;
+    return SendMessageTimeoutW(w, WM_ENDSESSION, FALSE, 0, SMTO_NORMAL, 5000,
+                               &answer) != 0;
+}
+
+constexpr uint32_t kAsked = ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED;
+constexpr uint32_t kPending = kAsked | ECUIO_END_HOLD_PENDING;
+
+void expect_refused_as_ending(Bench& b)
+{
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "Windows is ending the session: start the write again once "
+                 "the shutdown or sign-out is called off");
+    b.passes(4);
+    EXPECT_EQ(b.sent.size(), sent) << "a refused start sent a request";
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
+void expect_written(Bench& b)
+{
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
 std::wstring reason_of(HWND w)
@@ -231,17 +423,25 @@ TEST(EndHoldTest, AnArmedSessionWithNoRunAllowsTheQueryAndDropsItsWindow)
     EXPECT_EQ(flags_of(other), 0u);
 
     EXPECT_EQ(ask(w), 1);
-    EXPECT_EQ(flags_of(s), ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+    EXPECT_EQ(flags_of(s), kPending);
     EXPECT_EQ(reason_of(w), kNoReason);
+    EXPECT_TRUE(host_end_hold::end_pending());
 
     EXPECT_EQ(ecuio_session_hold_end(s, "Other", "other words"), ECUIO_OK);
     EXPECT_EQ(hold_windows(), std::vector<HWND>{w});
-    EXPECT_EQ(flags_of(s), ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+    EXPECT_EQ(flags_of(s), kPending);
+    EXPECT_TRUE(end_called_off(w));
+    EXPECT_EQ(flags_of(s), kAsked);
+    EXPECT_FALSE(host_end_hold::end_pending());
+    EXPECT_EQ(ask(w), 1);
+    EXPECT_EQ(flags_of(s), kPending) << "a later query sets it again";
 
     ASSERT_EQ(ecuio_session_hold_end(other, kTitle, kWords), ECUIO_OK);
     EXPECT_EQ(hold_windows().size(), 2u);
     EXPECT_EQ(ecuio_session_hold_end(s, kTitle, nullptr), ECUIO_OK);
     EXPECT_EQ(flags_of(s), 0u);
+    EXPECT_FALSE(host_end_hold::end_pending())
+        << "the bit outlived the hold's release";
     ASSERT_EQ(hold_windows().size(), 1u);
     EXPECT_NE(hold_windows()[0], w);
     EXPECT_EQ(flags_of(other), ECUIO_END_HOLD_ARMED);
@@ -306,62 +506,282 @@ TEST(EndHoldTest, AnEndAskedInsideAStartCancelsTheRunItArms)
         EXPECT_EQ(count_routine(b, 0xFF00), 0u);
         expect_nothing_entered(b);
         EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-        EXPECT_EQ(flags_of(b.s), ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+        EXPECT_EQ(flags_of(b.s), kPending);
 
-        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-        v = b.until_ended(20000);
-        EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
-            << "a start after a called-off shutdown runs: " << v.words;
+        expect_refused_as_ending(b);
+        EXPECT_TRUE(end_called_off(a.w));
+        if (console) {
+            EXPECT_EQ(flags_of(b.s), kPending);
+            expect_refused_as_ending(b);
+            EXPECT_EQ(ecuio_session_hold_end(b.s, kTitle, nullptr), ECUIO_OK);
+        } else {
+            EXPECT_EQ(flags_of(b.s), kAsked);
+        }
+        SCOPED_TRACE("a start after the end is called off, or the hold gone");
+        expect_written(b);
     }
 }
 
-TEST(EndHoldTest, ATakenEndStopsARunStartedInsideItAndReturnsInItsOwnTime)
+TEST(EndHoldTest, AnEndAllowedWithNoRunRefusesAFlashStartUntilItIsCalledOff)
 {
     Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const HWND w = armed(b);
     ASSERT_NE(w, nullptr);
-    const Bytes before = b.region(kCode, 2 * kSector);
-    std::atomic<bool> returned{false};
-    const auto t0 = std::chrono::steady_clock::now();
-    std::thread asker([&] {
-        EXPECT_TRUE(end_taken(w, 10000));
-        returned.store(true);
-    });
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    const ecuio_status_t st = start(b);
-    EXPECT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
-    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-    EXPECT_FALSE(returned.load());
-    asker.join();
-    EXPECT_GE(ms_since(t0), int64_t{host_end_hold::kEndTakenMs} - 200);
-    EXPECT_LT(ms_since(t0), int64_t{host_end_hold::kEndTakenMs} + 2500);
+    for (int round = 0; round < 2; ++round) {
+        SCOPED_TRACE(round == 0 ? "the first query" : "a later query");
+        EXPECT_EQ(ask(w), 1);
+        EXPECT_EQ(flags_of(b.s), kPending);
+        expect_refused_as_ending(b);
+        EXPECT_TRUE(end_called_off(w));
+        EXPECT_EQ(flags_of(b.s), kAsked);
+    }
+    ecuio_session_t* other = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://", &other), ECUIO_OK);
+    ASSERT_EQ(ecuio_session_hold_end(other, kTitle, kWords), ECUIO_OK);
+    for (const HWND each : hold_windows()) {
+        if (each != w) {
+            EXPECT_EQ(ask(each), 1);
+        }
+    }
+    EXPECT_EQ(flags_of(b.s), kAsked);
+    SCOPED_TRACE("another session's hold allowed the end");
+    expect_refused_as_ending(b);
+    ecuio_session_destroy(other);
+    expect_written(b);
 }
 
-TEST(EndHoldTest, ASessionEndTakenWaitsForTheRelease)
+TEST(EndHoldTest, AStartOnAnotherThreadMeetsTheEndInItsMarkOrInTheBit)
 {
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://", &s), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_hold_end(s, kTitle, kWords), ECUIO_OK);
-    ASSERT_EQ(hold_windows().size(), 1u);
-    const HWND w = hold_windows()[0];
-    std::atomic<bool> returned{false};
+    {
+        SCOPED_TRACE("a start waiting for the session's calls");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const HWND w = armed(b);
+        ASSERT_NE(w, nullptr);
+        ecuio_status_t st = ECUIO_OK;
+        std::string words;
+        std::thread starter;
+        {
+            const std::lock_guard<std::mutex> calls(b.s->conversation_mutex);
+            starter = std::thread([&] {
+                st = start(b);
+                words = ecuio_last_error_detail();
+            });
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            EXPECT_EQ(ask(w), 1);
+        }
+        starter.join();
+        EXPECT_EQ(st, ECUIO_ERR_IN_USE);
+        EXPECT_NE(words.find("Windows is ending the session"),
+                  std::string::npos)
+            << words;
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+    }
+    for (int round = 0; round < 6; ++round) {
+        SCOPED_TRACE("a start racing the query, round " +
+                     std::to_string(round));
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const HWND w = armed(b);
+        ASSERT_NE(w, nullptr);
+        const Bytes before = b.region(kCode, 2 * kSector);
+        std::atomic<bool> go{false};
+        ecuio_status_t st = ECUIO_ERR_NULL_ARGUMENT;
+        std::thread starter([&] {
+            while (!go.load()) {
+            }
+            st = start(b);
+        });
+        go.store(true);
+        for (int spin = 0; spin < round * 2000; ++spin) {
+            (void)go.load();
+        }
+        EXPECT_EQ(ask(w), 1);
+        starter.join();
+        if (st == ECUIO_OK) {
+            const ecuio_operation_state_t v = b.until_ended(20000);
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+        } else {
+            EXPECT_EQ(st, ECUIO_ERR_IN_USE);
+        }
+        EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+        EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+    }
+}
+
+TEST(EndHoldTest, ATakenEndWithNoRunReturnsAtOnceAndNoFlashStartsAfterIt)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const HWND w = armed(b);
+    ASSERT_NE(w, nullptr);
     const auto t0 = std::chrono::steady_clock::now();
-    std::thread asker([&] {
-        EXPECT_TRUE(end_taken(w, 10000));
-        returned.store(true);
-    });
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    EXPECT_FALSE(returned.load());
-    EXPECT_EQ(ecuio_session_hold_end(s, kTitle, nullptr), ECUIO_OK);
+    EXPECT_TRUE(end_taken(w, 10000));
+    EXPECT_LT(ms_since(t0), 1000) << "a sign-out was kept with no run live";
+    EXPECT_EQ(flags_of(b.s), kPending);
+    expect_refused_as_ending(b);
+    EXPECT_TRUE(end_called_off(w));
+    EXPECT_EQ(flags_of(b.s), kPending) << "a taken end is never called off";
+    expect_refused_as_ending(b);
+}
+
+TEST(EndHoldTest, AQueryLeavesAReadAloneAndATakenEndStopsIt)
+{
+    for (const bool taken : {false, true}) {
+        SCOPED_TRACE(taken ? "the end taken" : "a query, then called off");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        const HWND w = armed(b);
+        ASSERT_NE(w, nullptr);
+        bool asked = false;
+        LRESULT answer = -1;
+        b.while_out = [&](Bench& x) {
+            if (asked) {
+                return;
+            }
+            asked = true;
+            if (taken) {
+                EXPECT_FALSE(end_taken(w, 300))
+                    << "the handler returned with the read still live";
+            } else {
+                answer = ask(w);
+                EXPECT_EQ(flags_of(x.s), kPending);
+                EXPECT_TRUE(end_called_off(w));
+            }
+        };
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_TRUE(asked);
+        if (taken) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+            const auto t0 = std::chrono::steady_clock::now();
+            EXPECT_EQ(ask(w), 1);
+            EXPECT_LT(ms_since(t0), 1000)
+                << "the handler kept the end after the read had ended";
+        } else {
+            EXPECT_EQ(answer, 1);
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        }
+    }
+}
+
+TEST(EndHoldTest, ATakenEndStopsAFlashBeforeItsEraseAndIsNotTakenWhenFalse)
+{
+    for (const bool taken : {false, true}) {
+        SCOPED_TRACE(taken ? "WM_ENDSESSION TRUE" : "WM_ENDSESSION FALSE");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const HWND w = armed(b);
+        ASSERT_NE(w, nullptr);
+        const Bytes before = b.region(kCode, 2 * kSector);
+        bool asked = false;
+        b.while_out = [&](Bench& x) {
+            if (asked || !programming_of(x.sent.back())) {
+                return;
+            }
+            asked = true;
+            if (taken) {
+                EXPECT_FALSE(end_taken(w, 300));
+            } else {
+                EXPECT_TRUE(end_called_off(w));
+                EXPECT_EQ(flags_of(x.s), ECUIO_END_HOLD_ARMED);
+            }
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_TRUE(asked);
+        if (taken) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+            EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+            EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+            EXPECT_EQ(flags_of(b.s), kPending);
+        } else {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+        }
+    }
+}
+
+TEST(EndHoldTest, ATakenEndGivesALiveRunItsSecondsFromTheLastRefusal)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const HWND w = armed(b);
+    ASSERT_NE(w, nullptr);
+    std::atomic<bool> returned{false};
+    std::thread asker;
+    b.while_out = [&](Bench& x) {
+        if (asker.joinable() || x.sent.back()[0] != 0x36) {
+            return;
+        }
+        asker = std::thread([&] {
+            (void)end_taken(w, 30000);
+            returned.store(true);
+        });
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(host_end_hold::kEndTakenMs + 300));
+        EXPECT_FALSE(returned.load()) << "returned from a write past its erase";
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    bool tail = false;
+    ecuio_operation_state_t v = b.state();
+    for (int i = 0; i < 20000 && v.end == ECUIO_OPERATION_END_NONE; ++i) {
+        b.pass();
+        v = b.state();
+        if (!tail && asker.joinable() && v.end == ECUIO_OPERATION_END_NONE &&
+            !ecuio_operation::refuses_cancel(*b.s->operation)) {
+            tail = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            EXPECT_FALSE(returned.load())
+                << "the wait wasn't counted from the last refusal";
+        }
+    }
+    ASSERT_TRUE(asker.joinable());
+    const auto t0 = std::chrono::steady_clock::now();
     asker.join();
-    EXPECT_LT(ms_since(t0), 3000);
-    ecuio_session_destroy(s);
+    EXPECT_LT(ms_since(t0), 1000) << "kept after the run had ended";
+    EXPECT_TRUE(tail) << "the run ended with its last refusal";
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+}
+
+TEST(EndHoldTest, TheConsoleHandlerIsRegisteredAndTakesOnlyAClosingEvent)
+{
+    for (const DWORD event : {DWORD{CTRL_C_EVENT}, DWORD{CTRL_CLOSE_EVENT}}) {
+        SCOPED_TRACE(event == CTRL_C_EVENT ? "Ctrl+C" : "a closed console");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_NE(armed(b), nullptr);
+        EXPECT_TRUE(SetConsoleCtrlHandler(host_end_hold::on_console, FALSE))
+            << "the first hold registered no handler";
+        EXPECT_TRUE(SetConsoleCtrlHandler(host_end_hold::on_console, TRUE));
+        bool asked = false;
+        b.while_out = [&](Bench& x) {
+            if (!asked && programming_of(x.sent.back())) {
+                asked = true;
+                EXPECT_FALSE(host_end_hold::on_console(event));
+            }
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_TRUE(asked);
+        if (event == CTRL_C_EVENT) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+                << "Ctrl+C is the front end's: " << v.words;
+            EXPECT_EQ(flags_of(b.s), ECUIO_END_HOLD_ARMED);
+        } else {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+            EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+            EXPECT_EQ(flags_of(b.s), kPending);
+        }
+    }
 }
 
 TEST(EndHoldTest, AQueryCancelsBeforeTheFirstEraseAndIsRefusedFromIt)
@@ -410,7 +830,7 @@ TEST(EndHoldTest, AQueryCancelsBeforeTheFirstEraseAndIsRefusedFromIt)
         EXPECT_EQ(forced, row.answer);
         EXPECT_EQ(v.end, row.end) << v.words;
         if (row.answer == 1) {
-            EXPECT_EQ(flags, ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+            EXPECT_EQ(flags, kPending);
             EXPECT_EQ(reason, kNoReason);
             EXPECT_EQ(count_routine(b, 0xFF00), 0u);
             EXPECT_EQ(b.region(kCode, 2 * kSector), before);
@@ -475,7 +895,7 @@ TEST(EndHoldTest, AClosedConsoleBeforeTheFirstEraseStopsTheRun)
     EXPECT_FALSE(still);
     EXPECT_LT(took_ms, 1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_EQ(flags_of(b.s), ECUIO_END_HOLD_ARMED | ECUIO_END_HOLD_ASKED);
+    EXPECT_EQ(flags_of(b.s), kPending);
     EXPECT_EQ(count_routine(b, 0xFF00), 0u);
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
 }
@@ -491,6 +911,7 @@ TEST(EndHoldTest, AForcedEndAndAClosedConsoleNeverCancelAWritePastItsErase)
     bool still = false;
     bool taken = true;
     int64_t held_ms = -1;
+    int64_t released_ms = -1;
     b.while_out = [&](Bench& x) {
         if (asked || x.sent.back()[0] != 0x36) {
             return;
@@ -500,6 +921,9 @@ TEST(EndHoldTest, AForcedEndAndAClosedConsoleNeverCancelAWritePastItsErase)
         still = host_end_hold::console_end(300);
         held_ms = ms_since(t0);
         taken = end_taken(w, 300);
+        const auto t1 = std::chrono::steady_clock::now();
+        EXPECT_EQ(ecuio_session_hold_end(x.s, kTitle, nullptr), ECUIO_OK);
+        released_ms = ms_since(t1);
     };
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -507,6 +931,8 @@ TEST(EndHoldTest, AForcedEndAndAClosedConsoleNeverCancelAWritePastItsErase)
     EXPECT_TRUE(still) << "the run still refused a stop after the wait";
     EXPECT_GE(held_ms, 300);
     EXPECT_FALSE(taken) << "a forced end returned while the write went on";
+    EXPECT_GE(released_ms, 0);
+    EXPECT_LT(released_ms, 1000) << "the release waited for the taken end";
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_TRUE(dropped_within(b.s, 1000));

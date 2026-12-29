@@ -9,6 +9,9 @@ from cli_kit import give_consent, rows_of  # noqa: E402
 from cli_write import PACED, SLOW, Case, ended, plan_images  # noqa: E402
 
 WM_QUERYENDSESSION = 0x0011
+WM_ENDSESSION = 0x0016
+STOPPED = ("stopping at the ignition-off question: the write is whole and journaled, and the "
+           "plan's clear of trouble codes isn't sent")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 EACH = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumWindows.argtypes = [EACH, wintypes.LPARAM]
@@ -45,20 +48,29 @@ def ask(hwnd):
 
 
 def asked_at(c, at, args, env):
-    """Runs the flash, sends the session-end query once the phase is shown;
-    returns the query's answer, the exit code, the write row, stderr and the
-    windows left after the exit"""
+    """Runs the flash, sends the session-end query once the phase is shown
+    (each of a list in turn, the end called off between two); returns the
+    query's answer (a list's answers), the exit code, the write row, stderr
+    and the windows left after the exit"""
     p = subprocess.Popen([c.cli] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, env=env)
-    seen, answer = [], "the phase was never shown"
+    left = [at] if isinstance(at, str) else list(at)
+    seen, answers = [], []
     for raw in p.stdout:
         seen.append(raw)
-        if f'"type":"phase","phase":"{at}"'.encode() in raw:
+        if f'"type":"phase","phase":"{left[0]}"'.encode() in raw:
+            left.pop(0)
             windows = hold_windows(p.pid)
-            answer = ask(windows[0]) if len(windows) == 1 else f"{len(windows)} windows"
-            break
+            answers.append(ask(windows[0]) if len(windows) == 1 else f"{len(windows)} windows")
+            if not left:
+                break
+            if len(windows) == 1:
+                user32.SendMessageTimeoutW(windows[0], WM_ENDSESSION, 0, 0, 0, 5000,
+                                           ctypes.byref(ctypes.c_size_t(0)))
+    answers += [f"the phase {name} was never shown" for name in left]
     rest, err = p.communicate(timeout=600)
     w = ended(rows_of((b"".join(seen) + rest).decode()))
+    answer = answers[0] if isinstance(at, str) else answers
     return answer, p.returncode, w, err.decode(errors="replace"), hold_windows(p.pid)
 
 
@@ -80,16 +92,29 @@ def past_case(c):
     return None
 
 
-def question_case(c):
+def question_run(c, at):
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1], "--own-restore"]
     env = c.env("helper,bare", {"ECUIO_FAKE_KERNEL": "1", "ECUIO_FAKE_KEY_OFF_MS": "3000",
                                 "ECUIO_FAKE_RESET_SILENT_MS": "150", **PACED,
                                 "ECUIO_FAKE_SLOW_UNTIL": "3602:2"})
-    answer, code, w, err, left = asked_at(
-        c, "ignition_off", c.args("flash", own, plugin=c.kernel_close), env)
-    if (answer, code, w.get("end"), w.get("recovery"), left) != (1, 0, "written", "none", []):
+    return asked_at(c, at, c.args("flash", own, plugin=c.kernel_close), env)
+
+
+def question_case(c):
+    answer, code, w, err, left = question_run(c, "ignition_off")
+    if (answer, code, w.get("end"), w.get("recovery"), left) != (1, 0, "written", "none", []) \
+            or STOPPED not in err:
         return f"at the ignition-off question: answer {answer} exit {code} {w!r} {err!r}"
+    return None
+
+
+def twice_case(c):
+    answers, code, w, err, left = question_run(c, ["writing", "ignition_off"])
+    if (answers, code, w.get("end"), w.get("recovery"), left) != ([0, 1], 0, "written", "none", []) \
+            or "past the point of no return: the write runs to its end" not in err \
+            or STOPPED not in err:
+        return f"refused past the erase, then at the question: {answers} exit {code} {w!r} {err!r}"
     return None
 
 
@@ -98,7 +123,7 @@ def main(argv):
         print("usage: cli_end_hold.py <havne-cli> <cli_write_fixture> <fake_j2534.dll>")
         return 2
     failed = 0
-    for case in (before_case, past_case, question_case):
+    for case in (before_case, past_case, question_case, twice_case):
         with tempfile.TemporaryDirectory(prefix="havne-cli-end-hold-") as d:
             why = case(Case(argv[1], argv[2], argv[3], d))
         print(("FAIL  " + why) if why else f"ok    {case.__name__}")

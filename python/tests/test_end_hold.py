@@ -15,6 +15,7 @@ from test_operation import FLASH, SLOW, WORDS, asking, erase_out, fake, kit  # n
 WINDOWS = sys.platform == "win32"
 windows_only = pytest.mark.skipif(not WINDOWS, reason="Windows' session end alone")
 WM_QUERYENDSESSION = 0x0011
+WM_ENDSESSION = 0x0016
 ENDSESSION_CRITICAL = 0x40000000
 
 if WINDOWS:
@@ -147,12 +148,35 @@ def test_a_query_before_the_first_erase_stops_the_run_with_nothing_erased(kit):
         (hwnd,) = hold_windows()
         until("the flash is unlocking", lambda: run.state().phase == "unlocking")
         assert ask(hwnd) == 1
-        assert flags_of(s) == (havne.c.ECUIO_END_HOLD_ARMED | havne.c.ECUIO_END_HOLD_ASKED)
+        assert flags_of(s) == (havne.c.ECUIO_END_HOLD_ARMED | havne.c.ECUIO_END_HOLD_ASKED
+                               | havne.c.ECUIO_END_HOLD_PENDING)
         done = run.wait(60)
         assert (done.end, done.sectors_done) == ("canceled", 0), done.words
         assert [r.state for r in s.recoveries()] == ["none"]
         assert ask(hwnd) == 1
     assert hold_windows() == []
+
+
+@windows_only
+def test_a_write_after_an_allowed_query_starts_only_once_the_end_is_called_off(kit):
+    from havne import _operation
+
+    with fake(kit) as s:
+        _operation._hold_end(s._handle())
+        (hwnd,) = hold_windows()
+        assert ask(hwnd) == 1
+        assert flags_of(s) & havne.c.ECUIO_END_HOLD_PENDING
+        with pytest.raises(havne.Error) as refused:
+            s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        assert refused.value.name == "IN_USE", refused.value.detail
+        assert "Windows is ending the session" in refused.value.detail
+        assert [r.state for r in s.recoveries()] == ["none"]
+        answer = ctypes.c_size_t(0)
+        assert user32.SendMessageTimeoutW(hwnd, WM_ENDSESSION, 0, 0, 0, 5000,
+                                          ctypes.byref(answer))
+        assert not flags_of(s) & havne.c.ECUIO_END_HOLD_PENDING
+        done = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
+        assert (done.end, done.sectors_done) == ("written", 2), done.words
 
 
 @windows_only
