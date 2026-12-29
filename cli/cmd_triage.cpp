@@ -103,16 +103,9 @@ int run_triage(const TriageArgs& args)
     const char* uri = args.uri;
     std::string opened;
     if (args.plugin != nullptr) {
-        const int rc = use_plugin(args.plugin, uri);
+        const int rc = use_plugin(args.plugin, &uri, &opened);
         if (rc >= 0) {
             return rc;
-        }
-        std::string selected;
-        if (!cli::uri_profile(uri, &selected)) {
-            opened = cli::with_profile(
-                uri, cli::plugin_profile(plugin_info(g_plugin).id,
-                                         variant_of(g_plugin, 0).c_str()));
-            uri = opened.c_str();
         }
     }
     Output out;

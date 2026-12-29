@@ -1,0 +1,6 @@
+### Fixed
+- `havne-cli dids`, `monitors` and `enhanced-codes` with `--ecu` find a module past a session's first four: they read each module's ID from the session's own list, where they read a summary holding only four, so a fifth module was refused as absent, or another module was asked and named in its place.
+- `--plugin` with a plugin of one variant and a URI with no `profile=` now reads the plugin's set in `stream`, `log`, `sim`, `health` and `dump`, as the usage says and `triage` already did; they read the backend's own set before and ended at exit 0.
+- A `diagnostics` line has room for the fullest report (three lists of 32 codes with their titles, the freeze frame and the monitors); one past 8 KB was left out before, and `clear` went on to clear a report it never wrote. A line that still does not fit now counts as the output failing, so nothing is cleared.
+- `havne-cli log` of a replay whose recording changed while it played now ends, with reason `recording-changed`, as `stream` does; it ran on until `--seconds` or Ctrl+C before.
+- `havne-cli clear` exits 1 when its output closes (a closed pipe) before anything is cleared; it exited 0.
