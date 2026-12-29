@@ -273,18 +273,19 @@ inline ecuio_sim_flash_faults silent()
 }
 
 inline void put_journal(const Bench& b, const std::string& text,
-                        const std::string& vin = {})
+                        const std::string& vin = {}, uint32_t rx = 0x7E8)
 {
     std::ofstream(ecuio_operation::journal_path(
-                      b.folder.str(), 0x7E8, ecuio_operation::journal_key(vin)),
+                      b.folder.str(), rx, ecuio_operation::journal_key(vin)),
                   std::ios::binary)
         << text;
 }
 
 inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
-                        const ecuio_operation::journal_mark& m)
+                        const ecuio_operation::journal_mark& m,
+                        uint32_t rx = 0x7E8)
 {
-    put_journal(b, ecuio_operation::journal_text(h, m), h.vin);
+    put_journal(b, ecuio_operation::journal_text(h, m), h.vin, rx);
 }
 
 inline void identified(Bench& b, const char* vin,

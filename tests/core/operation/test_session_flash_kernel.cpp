@@ -528,6 +528,27 @@ TEST(SessionFlashKernelTest,
 }
 
 TEST(SessionFlashKernelTest,
+     AJournalFoundAtConnectForAnotherModuleRefusesNoRunAndStaysOffered)
+{
+    const ecuio_operation::journal_record j = record_after(silent());
+    Bench b;
+    b.journals = true;
+    b.beside.resize(1);
+    put_journal(b, j.head, j.mark, 0x608);
+    armed(b, {});
+    ASSERT_NO_FATAL_FAILURE(b.start(two_modules(kernel_flash_made())));
+    ASSERT_EQ(recovery_of(b, 1).state, ECUIO_RECOVERY_NEEDED)
+        << "the connect found the other module's journal";
+    EXPECT_EQ(b.s->part_written.load(), 0u) << "and holds nothing for it";
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(resets(b), 1u) << "the functional 11 81 went";
+    EXPECT_EQ(recovery_of(b, 1).state, ECUIO_RECOVERY_NEEDED)
+        << "the other module's recovery is still offered";
+}
+
+TEST(SessionFlashKernelTest,
      AHeldModulesRecoveryStillRunsAndResetsWhileAnotherIsHeld)
 {
     ecuio_operation::journal_record j;

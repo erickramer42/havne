@@ -727,7 +727,7 @@ TEST(SessionOperationTest,
                               0),
                   0u)
             << words;
-        EXPECT_NE(words.find(": the next connect holds this module while its "
+        EXPECT_NE(words.find(": the next connect offers a recovery while the "
                              "journal says writing"),
                   std::string::npos)
             << words;
@@ -751,6 +751,46 @@ TEST(SessionOperationTest,
         }
         ecuio_operation::journal_test_fail_at = 0;
     }
+}
+
+TEST(SessionOperationTest,
+     AWritingMarkThatFailedUnderACancelSaysNothingOfAJournalSayingWriting)
+{
+    using ecuio_operation::journal_found;
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ecuio_operation::journal_test_hold = true;
+    const ecuio_status_t began = start(b);
+    const ecuio_operation::session_run* o = b.s->operation.get();
+    for (int i = 0; began == ECUIO_OK && i < 4000 && o->journal.posted() == 0;
+         ++i) {
+        b.pass();
+    }
+    const bool posted = began == ECUIO_OK && o->journal.posted() == 1;
+    const ecuio_status_t canceled =
+        posted ? ecuio_session_operation_cancel(b.s) : ECUIO_ERR_IN_USE;
+    for (int i = 0;
+         canceled == ECUIO_OK && i < 4000 && o->journal.posted() < 2; ++i) {
+        b.pass();
+    }
+    const uint32_t marks = began == ECUIO_OK ? o->journal.posted() : 0u;
+    ecuio_operation::journal_test_fail_at = 1;
+    ecuio_operation::journal_test_hold = false;
+    ASSERT_EQ(began, ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(posted) << "the writing mark, held on its way to the disk";
+    ASSERT_EQ(canceled, ECUIO_OK) << "before the erase a cancel is taken";
+    ASSERT_EQ(marks, 2u) << "the ready mark is posted behind the held one";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(ecuio_operation::journal_test_fail_at.exchange(0), 0)
+        << "the writing mark's write was the one that failed";
+    EXPECT_EQ(o->journal.flushed(), 0u);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_STREQ(v.words, "it was stopped: nothing was written");
+    EXPECT_EQ(journal_of(b), journal_found::none)
+        << "the disk never said writing";
+    EXPECT_EQ(b.node.s.flash.erases, 0u);
+    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
 }
 
 TEST(SessionOperationTest, AnEraseAnswered21IsSentAgainAndStaysPastTheFloor)
