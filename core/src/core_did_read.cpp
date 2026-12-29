@@ -68,7 +68,7 @@ ecuio_status_t offer_read(ecuio_session_t* session, const ecuio_did_read_t* read
         return ecuio_refuse_part_written(session, read->channel);
     }
     ecuio_did_read_slot& d = session->did_read;
-    std::lock_guard<std::mutex> lock(d.mutex);
+    const ecuio_sync::lock lock(d.mutex);
     if (d.answer.state == ECUIO_DID_READ_WAITING) {
         ecuio_detail_set("a DID read is still waiting for its answer");
         return ECUIO_ERR_INVALID_ARGUMENT;
@@ -126,7 +126,7 @@ ecuio_status_t ecuio_session_get_did_answer(const ecuio_session_t* session,
     }
     {
         ecuio_did_read_slot& d = session->did_read;
-        std::lock_guard<std::mutex> lock(d.mutex);
+        const ecuio_sync::lock lock(d.mutex);
         *out_answer = d.answer;
     }
     if (out_answer->state == ECUIO_DID_READ_ANSWERED &&
