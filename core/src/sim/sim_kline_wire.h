@@ -60,6 +60,7 @@ struct ecuio_sim_kline_wire {
     uint32_t next_baud = 0;
     int64_t switch_us = 0;
     int64_t quiet_us = INT64_MIN / 2;
+    int64_t p3_us = 0;
     int64_t woke_us = 0;
     int64_t kb2_end_us = 0;
     std::vector<uint8_t> rx;
@@ -161,8 +162,14 @@ inline void advance(ecuio_sim_kline_wire& w, int64_t now_us)
     const bool late_woken =
         w.link == ecuio_sim_kline_link::woken &&
         now_us > w.woke_us + ECUIO_SIM_KLINE_WAKE_US + ECUIO_SIM_KLINE_SLACK_US;
-    const bool lapsed = w.link == ecuio_sim_kline_link::awake &&
-                        now_us - w.quiet_us >= ECUIO_SIM_KLINE_P3MAX_US;
+    const bool receiving = !w.rx.empty() &&
+                           now_us - w.rx_end_us <= ECUIO_SIM_KLINE_GAP_US &&
+                           w.rx_start_us - w.p3_us < ECUIO_SIM_KLINE_P3MAX_US;
+    const bool lapsed = w.link == ecuio_sim_kline_link::awake && !receiving &&
+                        now_us - w.p3_us >= ECUIO_SIM_KLINE_P3MAX_US;
+    if (lapsed) {
+        ecuio_sim_kline_detail::end_session(w.k);
+    }
     if (late_slow || late_woken || lapsed) {
         sleep(w);
     }
@@ -279,8 +286,10 @@ inline int64_t reply(ecuio_sim_kline_wire& w, int64_t end_us, const parsed& p,
         frame_of(w, p, refused, 3, f);
     }
     settle(w, end_us);
-    return put(w, end_us + w.config.p2_us, w.module_baud, f.data(),
-               static_cast<uint32_t>(f.size()));
+    const int64_t end = put(w, end_us + w.config.p2_us, w.module_baud, f.data(),
+                            static_cast<uint32_t>(f.size()));
+    w.p3_us = std::max(w.p3_us, end);
+    return end;
 }
 
 inline void follow_rate(ecuio_sim_kline_wire& w, int64_t at_us)
@@ -305,6 +314,7 @@ inline void on_frame(ecuio_sim_kline_wire& w, const std::vector<uint8_t>& f)
         ++w.dropped;
         return;
     }
+    w.p3_us = std::max(w.p3_us, w.rx_end_us);
     const bool start_request = p.len == 1 && p.pdu[0] == 0x81;
     if (w.link == ecuio_sim_kline_link::woken) {
         const int64_t due = w.woke_us + ECUIO_SIM_KLINE_WAKE_US;
@@ -351,7 +361,8 @@ inline void answer_slow(ecuio_sim_kline_wire& w, int64_t start_us,
     }
     const uint8_t done = static_cast<uint8_t>(~w.config.address);
     const int64_t end = start_us + byte_us(w.tester_baud);
-    put(w, end + ECUIO_SIM_KLINE_W4_US, ECUIO_SIM_KLINE_INIT_BAUD, &done, 1);
+    w.p3_us =
+        put(w, end + ECUIO_SIM_KLINE_W4_US, ECUIO_SIM_KLINE_INIT_BAUD, &done, 1);
     w.link = ecuio_sim_kline_link::awake;
     ++w.inits;
 }

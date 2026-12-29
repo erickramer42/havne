@@ -384,6 +384,65 @@ TEST(SimKlineWireTest, P3maxOfSilenceSendsTheModuleToSleepAtItsInitRate)
     EXPECT_FALSE(l.w.k.running);
 }
 
+TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
+{
+    Line l;
+    l.wake();
+    Bytes bad_sum = physical(kStatus);
+    bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
+    const int64_t step = ECUIO_SIM_KLINE_P3MAX_US / 4;
+    l.now += step;
+    EXPECT_TRUE(l.exchange(bad_sum).empty());
+    l.now += step;
+    EXPECT_TRUE(l.exchange(physical(kStatus, 0x02)).empty());
+    l.now += step;
+    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
+    ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
+    l.now += step;
+    l.rate(115200);
+    EXPECT_TRUE(l.exchange(physical(kStatus)).empty());
+    l.rate(kInit);
+    EXPECT_TRUE(l.ask(kStatus).empty()) << "P3max ran from the last answer";
+
+    Line m;
+    m.wake();
+    const Bytes f = physical(kStatus);
+    const int64_t byte = (10000000 + kInit / 2) / kInit;
+    m.now = m.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US - byte;
+    m.send(Bytes(f.begin(), f.begin() + 2));
+    m.now += 2 * byte;
+    m.send(Bytes(f.begin() + 2, f.end()));
+    m.now += kWait;
+    EXPECT_EQ(m.read(), cat(f, reply_of(kStatusUp)))
+        << "a frame begun inside P3max is heard to its end";
+}
+
+TEST(SimKlineWireTest, AP3maxLapseEndsTheSessionWhileAnEraseIsPending)
+{
+    ecuio_sim_kline_config module;
+    module.boot = true;
+    module.erase_polls = 2;
+    Line l(module);
+    l.wake();
+    ASSERT_EQ(l.ask({0x10, 0x85}), reply_of({0x50, 0x85}));
+    ASSERT_EQ(l.ask(l.key_request()), reply_of({0x67, 0x02}));
+    const uint32_t first = ECUIO_SIM_MEMORY_CODE_ADDRESS;
+    const uint32_t last = first + ECUIO_SIM_FLASH_SECTOR_BYTES - 1;
+    ASSERT_EQ(l.ask({0x31, ECUIO_SIM_KLINE_ERASE, static_cast<uint8_t>(first >> 16),
+                     static_cast<uint8_t>(first >> 8), static_cast<uint8_t>(first),
+                     static_cast<uint8_t>(last >> 16),
+                     static_cast<uint8_t>(last >> 8), static_cast<uint8_t>(last)}),
+              reply_of({0x71, ECUIO_SIM_KLINE_ERASE}));
+    const Bytes poll = {0x33, ECUIO_SIM_KLINE_ERASE};
+    ASSERT_EQ(l.ask(poll), reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_RUNNING}));
+    l.now += ECUIO_SIM_KLINE_P3MAX_US;
+    EXPECT_TRUE(l.ask(poll).empty());
+    l.wake();
+    EXPECT_EQ(l.ask(poll), reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_MODE}))
+        << "the session went with the link";
+    EXPECT_EQ(l.w.k.security.unlocked, 0);
+}
+
 TEST(SimKlineWireTest, AStopEndsTheLinkAndTheSession)
 {
     Line l;
