@@ -64,6 +64,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_status_guard.cpp
     core/test_core_demo_pids.cpp core/test_core_link.cpp core/test_core_vin_focus.cpp
     core/test_core_module_codes.cpp core/request/test_core_did_read.cpp
+    core/request/test_core_raw_request.cpp
     core/test_json.cpp core/test_obdb_import.cpp bench/test_bench_load_judge.cpp
     core/recording/test_recorder.cpp core/recording/test_recorder_replay.cpp core/recording/test_recorder_focus.cpp
     core/recording/test_recorder_attach.cpp core/recording/test_recorder_file.cpp

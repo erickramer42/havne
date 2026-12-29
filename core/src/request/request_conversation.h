@@ -26,6 +26,7 @@
 #include "conversation_publish.h"
 #include "request_did_read.h"
 #include "request_monitor_read.h"
+#include "request_raw.h"
 #include "request_engine.h"
 #include "request_operation.h"
 #include "session.h"
@@ -77,6 +78,7 @@ inline void ecuio_conversations_frame(ecuio_session_t* s,
     }
     ecuio_operation::on_frame(s, e, c, bytes, len);
     ecuio_did_read_frame(s, e, c, bytes, len);
+    ecuio_raw_frame(s, e, c, bytes, len);
     ecuio_monitor_read_frame(s, e, c, bytes, len);
 }
 
