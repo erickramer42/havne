@@ -58,6 +58,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - Finding every module on a vehicle, including modules that do not answer a broadcast, and naming each.
 - Manifests of the modules a vehicle model should have, so a missing or silent module shows as a gap.
 - A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/exports.md)).
+- Finding what an unknown identifier means from the person's own recording: each moving field fitted against known signals, its scale and offset snapped to a plain form, graded in words with the numbers behind it, and written as a signal only when the person accepts it ([ADR-0100](adr/signal-files.md)).
 
 ## A full-vehicle scan tool
 
