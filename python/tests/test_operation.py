@@ -556,7 +556,7 @@ def spawn(kit, script, phase, stop):
     for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package,
                         **(PACED if phase == "erase_out" else SLOW)}.items():
         kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify={identify}&diagnose=0"
     return subprocess.run([sys.executable, "-c", script, str(kit["file"]),
                            str(kit["store"]), str(kit["folder"]), uri, phase, stop],
                           capture_output=True, text=True, timeout=120)
