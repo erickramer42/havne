@@ -102,8 +102,8 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered%s, but %.64s: the next connect holds this "
-                      "module while it says writing",
+                      "recovered%s, but %.64s: the next connect offers its "
+                      "recovery while it says writing",
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
@@ -128,10 +128,10 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         held_words(out, cap, flash_cause(f));
     } else if (end != ECUIO_OPERATION_END_FILE && !o.recover &&
                !flash_erase_out(f) && o.journal.failed() &&
-               o.journal.posted() > 1) {
+               o.journal.flushed() >= 1) {
         std::snprintf(out, cap,
-                      "nothing was written, but %.64s: the next connect holds "
-                      "this module while its journal says writing",
+                      "nothing was written, but %.64s: the next connect offers "
+                      "a recovery while the journal says writing",
                       o.journal.words());
     } else if (end == ECUIO_OPERATION_END_FILE) {
         std::snprintf(out, cap, "%.138s: nothing was written",

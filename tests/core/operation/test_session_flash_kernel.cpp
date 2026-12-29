@@ -530,7 +530,8 @@ TEST(SessionFlashKernelTest,
 TEST(SessionFlashKernelTest,
      AJournalFoundAtConnectForAnotherModuleRefusesNoRunAndStaysOffered)
 {
-    const ecuio_operation::journal_record j = record_after(silent());
+    ecuio_operation::journal_record j = record_after(silent());
+    j.head.rx = 0x608;
     Bench b;
     b.journals = true;
     b.beside.resize(1);

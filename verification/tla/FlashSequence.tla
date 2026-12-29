@@ -128,15 +128,20 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine,
 \* through the gate, the run where it was and past the floor once an erase
 \* went out. AsideOut: a burst is queued (request_operation_closing.h
 \* aside_kept) and written by the transport in a later turn; burst_sent
-\* is latched then (request_operation_steps.h functional_step), and
-\* flash_finish waits for a queued one (NoBurstAfterEnd).
+\* is latched then (request_operation_steps.h functional_step). Finish
+\* posts the last mark with a burst still queued, as flash_finish does;
+\* Leave waits for it: functional_reset queues no 11 81 behind it
+\* (aside_due), and flash_finish waits for it before a run that left
+\* nothing ends (NoBurstAfterEnd).
 \* StartPolls: the polls a module leaves unanswered while its application
 \* starts, after the bootloader's first answer past a reset (app, lag).
 \* KeyOffIsReal holds while StartPolls + MaxFaults < KeyOffPolls
 \* (FlashSequenceStart.cfg); the polls are 0.5 s apart
 \* (request_operation_keyoff.h keyoff_told), so a start quiet for longer
 \* than two of them is read as the key off.
-\* OtherHeld: another module of the session is part-written.
+\* OtherHeld: a flash of this session left another module part-written
+\* (the session's part_written, which only that end sets; a journal found
+\* at a connect holds nothing and offers the recovery, so it is not this).
 \* core_operation.cpp judge_hold refuses a run that is no recovery and
 \* sends a functional request (the burst, the keep-alive, the 11 81)
 \* while it is: OtherHeldStaysQuiet. A recovery's own burst and reset
@@ -579,7 +584,6 @@ LastMark == CASE run.result = "written" -> "done"
 Finish ==
     /\ run.ph = "finish"
     /\ wire.st = "none"
-    /\ ~run.aside
     /\ \/ /\ disk' = (IF run.jfail THEN disk ELSE LastMark)
           /\ faults' = faults
           /\ run' = [run EXCEPT !.ph = "leave"]
@@ -604,6 +608,7 @@ LeaveRoutine == run.ph = "leave" /\ ~Held /\ run.own = "entered" /\ run.rtn
 Leave ==
     /\ run.ph = "leave"
     /\ wire.st = "none"
+    /\ ~run.aside
     /\ ~LeaveRoutine
     /\ IF Held
        THEN /\ run' = [run EXCEPT !.ph = "ended"]

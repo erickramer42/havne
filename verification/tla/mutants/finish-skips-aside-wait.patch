@@ -2,11 +2,11 @@ expect: NoBurstAfterEnd FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -577,7 +577,6 @@
- Finish ==
-     /\ run.ph = "finish"
+@@ -608,7 +608,6 @@
+ Leave ==
+     /\ run.ph = "leave"
      /\ wire.st = "none"
 -    /\ ~run.aside
-     /\ \/ /\ disk' = (IF run.jfail THEN disk ELSE LastMark)
-           /\ faults' = faults
-           /\ run' = [run EXCEPT !.ph = "leave"]
+     /\ ~LeaveRoutine
+     /\ IF Held
+        THEN /\ run' = [run EXCEPT !.ph = "ended"]
