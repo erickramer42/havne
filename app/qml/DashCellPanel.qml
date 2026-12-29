@@ -12,9 +12,10 @@ GaugeCard {
     readonly property real touchMin: Theme.touchTarget
     readonly property var cell: panelCard.host.selectedCell
     readonly property string kind: cell ? cell.kind : ""
-    readonly property string unitShown: cell ? panelCard.host.shownUnit(cell.unit ?? "") : ""
-    readonly property var range: DashboardEdit.defaultRange(cell ? cell.unit ?? "" : "")
     readonly property SignalHub.Entry entry: panelCard.host.signalHub.lookup(panelCard.host.lookupRefs(cell && cell.refs ? cell.refs : []))
+    readonly property int unitSystem: panelCard.host.systemOf(entry)
+    readonly property string unitShown: cell ? panelCard.host.shownUnit(cell.unit ?? "", unitSystem) : ""
+    readonly property var range: DashboardEdit.defaultRange(cell ? cell.unit ?? "" : "")
     readonly property int listedDecimals: {
         const refs = cell && Array.isArray(cell.refs) ? cell.refs : []
         for (const r of panelCard.host.addFlowPart.profileRows) {
@@ -652,7 +653,7 @@ GaugeCard {
         readonly property var entry: cell ? panelCard.host.signalHub.lookup(panelCard.host.lookupRefs(cell.refs ?? [])) : null
         readonly property int places: panelCard.decimalsNow + 1
         readonly property string shownText: cell === null ? ""
-            : converted ? panelCard.host.fieldText(panelCard.host.shown(cell.unit ?? "", value), places)
+            : converted ? panelCard.host.fieldText(panelCard.host.shown(cell.unit ?? "", value, panelCard.unitSystem), places)
                         : panelCard.host.fieldText(value)
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.touchTarget
@@ -667,7 +668,8 @@ GaugeCard {
             const own = cell && cell.options ? cell.options : {}
             const from = isFinite(own.from) ? own.from : panelCard.range.from
             const to = isFinite(own.to) ? own.to : panelCard.range.to
-            const span = converted ? Math.abs(panelCard.host.shown(u, to) - panelCard.host.shown(u, from))
+            const span = converted ? Math.abs(panelCard.host.shown(u, to, panelCard.unitSystem)
+                                              - panelCard.host.shown(u, from, panelCard.unitSystem))
                                    : Math.abs(to - from)
             const raw = Math.max(span, 1) / 20
             return Math.max(Math.pow(10, -field.places), Math.pow(10, Math.floor(Math.log10(raw))))
@@ -680,7 +682,7 @@ GaugeCard {
             } else {
                 const v = Number(t)
                 if (t !== "" && isFinite(v))
-                    panelCard.host.editsPart.setOptions({ [option]: converted ? panelCard.host.stored(cell.unit ?? "", v) : v })
+                    panelCard.host.editsPart.setOptions({ [option]: converted ? panelCard.host.stored(cell.unit ?? "", v, panelCard.unitSystem) : v })
             }
             text = Qt.binding(() => field.shownText)
         }
@@ -688,7 +690,7 @@ GaugeCard {
             const now = Number(text.trim())
             const unset = value === null || value === undefined || isNaN(value)
             const from = isFinite(now) && text.trim() !== "" ? now
-                       : converted ? panelCard.host.shown(cell.unit ?? "", unset ? panelCard.range.from : value)
+                       : converted ? panelCard.host.shown(cell.unit ?? "", unset ? panelCard.range.from : value, panelCard.unitSystem)
                                    : (unset ? 0 : value)
             const next = Math.round((from + direction * stepBy) / stepBy * 1e6) / 1e6 * stepBy
             text = panelCard.host.fieldText(next, places)

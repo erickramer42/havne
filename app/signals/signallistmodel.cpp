@@ -148,6 +148,8 @@ QVariant SignalListModel::data(const QModelIndex& index, int role) const
         case SignalLabelRole:
             return e.signalLabel.isEmpty() ? QString::fromUtf8(e.name)
                                            : e.signalLabel;
+        case UnitSystemRole:
+            return static_cast<int>(unitsOf(e));
         default: return QVariant();
     }
 }
@@ -184,6 +186,7 @@ QHash<int, QByteArray> SignalListModel::roleNames() const
             {TagRole, "tag"},
             {UnaskedWhyRole, "unaskedWhy"},
             {SignalLabelRole, "signalLabel"},
+            {UnitSystemRole, "unitSystem"},
             {DescriptionRole, "description"}};
 }
 
@@ -517,7 +520,8 @@ void SignalListModel::notifyUnitsChanged(int first, int last)
 {
     emit dataChanged(index(first), index(last),
                      {ValueRole, WindowHighRole, WindowLowRole, UnitRole,
-                      DecimalsRole, RangeLowRole, RangeHighRole});
+                      DecimalsRole, RangeLowRole, RangeHighRole,
+                      UnitSystemRole});
     emit valuesUpdated();   // the chart redraws its history in the new units
 }
 

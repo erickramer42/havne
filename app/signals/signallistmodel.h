@@ -150,7 +150,8 @@ public:
         TagRole, // what tells apart the rows of one name, "" for a name one row has
         SignalLabelRole,
         DescriptionRole,
-        UnaskedWhyRole
+        UnaskedWhyRole,
+        UnitSystemRole
     };
 
     int rowCount(const QModelIndex& parent = {}) const override;

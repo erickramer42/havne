@@ -674,6 +674,9 @@ public:
     // conversion is affine (SignalsTest.EveryImperialConversionIsAffine),
     // so two points give it; a unit left as it is passes through
     Q_INVOKABLE double decodedValue(const QString& unit, double shown) const;
+    Q_INVOKABLE double displayValueIn(int units, const QString& unit, double value) const;
+    Q_INVOKABLE QString displayUnitIn(int units, const QString& unit) const;
+    Q_INVOKABLE double decodedValueIn(int units, const QString& unit, double shown) const;
     QVariantList diagnostics() const { return m_diagnostics; }
     bool readingCodes() const;
     QStringList clearTargets() const;
