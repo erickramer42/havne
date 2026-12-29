@@ -15,11 +15,6 @@ public:
     {}
 
     SocketState state() const { return m_state; }
-    void setState(SocketState state)
-    {
-        m_state = state;
-        emit stateChanged(state);
-    }
 
 signals:
     void stateChanged(FakeBtSocket::SocketState state);

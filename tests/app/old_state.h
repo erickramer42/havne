@@ -44,10 +44,6 @@ inline const QString kUri = QStringLiteral("session/uri");
 inline const QString kRecentUris = QStringLiteral("session/recentUris");
 inline const QString kMissing =
     QStringLiteral("Its copy is missing: import the file again");
-inline const QString kChanged = QStringLiteral(
-    "Its copy has changed since it was kept: import the file again");
-inline const QString kNoPlugin = QStringLiteral(
-    "The plugin store holds no plugin made from it: import the file again");
 inline const QString kNotKept = QStringLiteral(
     "Unmigrated signal files whose bytes couldn't be kept and stay in the "
     "old folder: 1");
@@ -313,13 +309,6 @@ inline void keepCorpusSignals(const OldState& old,
         }
     }
 }
-
-inline const QString kSharedSha = QStringLiteral(
-    "c2452095d51fcc8dfe3f9898f2f51f86976088141ee5c379b2ca36cd3e0717f7");
-inline const QString kObdbSha = QStringLiteral(
-    "1e73cff32300794f393917e8e26c87aab8920cf91736fd43f0cea0a32b76f7e3");
-inline const QString kOwnSha = QStringLiteral(
-    "9063fca1586e1b0f69ca7e28828fa49d6df5f689598e2961f9e9672ba948fbfc");
 
 inline void stageTwoVehicles(const OldState& old)
 {

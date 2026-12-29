@@ -111,12 +111,6 @@ DashEditKit {
         tryCompare(find(page, "dashCell_0_1"), "cell", page.doc.pages[0].cells[1])
     }
 
-    function addGauge(page, kind, signalKey) {
-        chooseKind(page, kind)
-        click(page, "pickSignal_" + Bridge.gaugeSignals[signalKey][0])
-        return page.doc.pages[0].cells[page.selected]
-    }
-
     function keptFile(text) {
         const r = Bridge.keepSignalText(text, "", "", "")
         return { ok: r.ok, words: r.words, sha256: r.sha256,

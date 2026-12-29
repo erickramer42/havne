@@ -18,8 +18,6 @@ using namespace plugin_wrap_test;
 namespace {
 const std::string kPhone =
     R"({"format": 2, "form": "phone", "files": [], "pages": [{"name": "Engine", "cells": []}]})";
-const std::string kDesktop =
-    R"({"format": 2, "form": "desktop", "pages": [{"name": "Engine", "cells": []}]})";
 
 struct Package {
     std::vector<std::pair<std::string, std::string>> pages;

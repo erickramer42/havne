@@ -6,6 +6,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
 #include "sim/sim_ecu.h"
+#include "sim_key.h"
 
 #include <gtest/gtest.h>
 
@@ -44,8 +45,17 @@ inline ecuio_status_t create_status(const std::string& uri, std::string* why)
     ecuio_sim_t* sim = nullptr;
     const ecuio_status_t st = ecuio_sim_create_unbound(uri.c_str(), 0, &sim);
     *why = ecuio_last_error_detail();
+    EXPECT_EQ(sim == nullptr, st != ECUIO_OK) << uri;
     ecuio_sim_destroy(sim);
     return st;
+}
+
+inline std::string refused(const std::string& uri,
+                           ecuio_status_t want = ECUIO_ERR_BAD_URI)
+{
+    std::string why;
+    EXPECT_EQ(create_status(uri, &why), want) << uri << ": " << why;
+    return why;
 }
 
 struct Reply {
@@ -92,6 +102,14 @@ struct Sim {
         return r.empty() ? Bytes{} : r[0].data;
     }
 
+    void unlock()
+    {
+        EXPECT_EQ(one(0x7E0, {0x10, 0x03}),
+                  (Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}));
+        one(0x7E0, {0x27, 0x01});
+        EXPECT_EQ(one(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}));
+    }
+
     ecuio_sim_stats_t stats() const
     {
         ecuio_sim_stats_t s{};
@@ -123,16 +141,23 @@ struct Profile {
     ecuio_signal_set_t set{};
 
     Profile(const char* n,
-            const std::vector<std::pair<uint32_t, uint32_t>>& ids)
+            const std::vector<std::pair<uint32_t, uint32_t>>& ids,
+            size_t declared = SIZE_MAX)
         : name(n)
     {
         for (size_t i = 0; i < ids.size(); ++i) {
             ecuio_channel_decl_t c{};
             c.rx_id = ids[i].first;
             c.tx_id = ids[i].second;
+            if (i == declared) {
+                c.session = ECUIO_CHANNEL_SESSION_EXTENDED;
+            }
             channels.push_back(c);
             defs.push_back(did_def(static_cast<uint16_t>(100 + i), c.rx_id,
                                    static_cast<uint16_t>(0x1000 + i)));
+        }
+        if (declared < ids.size()) {
+            defs.push_back(did_def(99, ids[declared].first, 0xF190));
         }
         set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
         set.count = static_cast<uint32_t>(defs.size());

@@ -9,32 +9,10 @@
 #include <string>
 
 namespace {
-using sim_memory_test::Bytes;
-using sim_memory_test::Node;
-using sim_memory_test::nrc;
-using sim_memory_test::read_of;
-using sim_memory_test::Unbound;
-using sim_memory_test::upload_of;
+using namespace sim_memory_test;
 
-constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
-const Bytes kProgramming = {0x50, 0x02, 0x00, 0x32, 0x01, 0xF4};
 const Bytes kStart = {0x31, 0x01, 0x02, 0x01};
 const Bytes kStarted = {0x71, 0x01, 0x02, 0x01};
-
-Bytes download_of(uint32_t address, uint32_t size)
-{
-    return {0x34,
-            0x00,
-            0x44,
-            static_cast<uint8_t>(address >> 24),
-            static_cast<uint8_t>(address >> 16),
-            static_cast<uint8_t>(address >> 8),
-            static_cast<uint8_t>(address),
-            static_cast<uint8_t>(size >> 24),
-            static_cast<uint8_t>(size >> 16),
-            static_cast<uint8_t>(size >> 8),
-            static_cast<uint8_t>(size)};
-}
 
 Node kernel_node(const ecuio_sim_kernel_faults& f = {})
 {
@@ -50,8 +28,7 @@ template <typename Ask> void start_helper(Ask&& ask, uint32_t size = 2000)
 {
     std::vector<uint8_t> img(size);
     ASSERT_EQ(ecuio_sim_kernel_image(img.data(), size), size);
-    ASSERT_EQ(ask(download_of(ECUIO_SIM_KERNEL_RAM_ADDRESS, size)),
-              (Bytes{0x74, 0x20, 0x04, 0x02}));
+    ASSERT_EQ(ask(download_of(ECUIO_SIM_KERNEL_RAM_ADDRESS, size)), kOpened);
     uint8_t counter = 1;
     for (uint32_t at = 0; at < size; at += 1024) {
         const uint32_t n = size - at < 1024 ? size - at : 1024;
@@ -151,17 +128,17 @@ TEST(SimKernelTest, TheUrisKernelKeyIsTheEngineEcusAndItsWords)
             << bad;
     }
 
-    Unbound u("mock://x?kernel=1");
-    EXPECT_EQ(u.ask(0x7DF, {0x10, 0x82}), Bytes{}) << "a quieter is silent";
-    u.ask(0x7E0, {0x27, 0x01});
-    EXPECT_EQ(u.ask(0x7E0, sim_memory_test::key_for(0x01)), (Bytes{0x67, 0x02}))
+    Sim u("mock://x?kernel=1");
+    EXPECT_EQ(u.one(0x7DF, {0x10, 0x82}), Bytes{}) << "a quieter is silent";
+    u.one(0x7E0, {0x27, 0x01});
+    EXPECT_EQ(u.one(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}))
         << "the quieter entered programming straight from default";
-    EXPECT_EQ(u.ask(0x7E0, read_of(kCode, 16)), nrc(0x23, 0x7F));
-    start_helper([&](const Bytes& q) { return u.ask(0x7E0, q); });
-    EXPECT_EQ(u.ask(0x7E0, read_of(kCode, 16)).size(), 17u);
-    u.t += ECUIO_SIM_S3_US - 200000;
-    EXPECT_EQ(u.ask(0x7DF, {0x3E, 0x80}), Bytes{});
-    u.t += ECUIO_SIM_S3_US - 200000;
-    EXPECT_EQ(u.ask(0x7E0, read_of(kCode, 16)).size(), 17u)
+    EXPECT_EQ(u.one(0x7E0, read_of(kCode, 16)), nrc(0x23, 0x7F));
+    start_helper([&](const Bytes& q) { return u.one(0x7E0, q); });
+    EXPECT_EQ(u.one(0x7E0, read_of(kCode, 16)).size(), 17u);
+    u.now += ECUIO_SIM_S3_US - 200000;
+    EXPECT_EQ(u.one(0x7DF, {0x3E, 0x80}), Bytes{});
+    u.now += ECUIO_SIM_S3_US - 200000;
+    EXPECT_EQ(u.one(0x7E0, read_of(kCode, 16)).size(), 17u)
         << "the functional keep-alive held the session";
 }
