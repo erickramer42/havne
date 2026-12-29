@@ -416,10 +416,12 @@ TEST(ArmedRecorderTest, AStaleInputEndsAWindowAndItsReturnOpensAnother)
 TEST(ArmedRecorderTest, AFullRingCutsThePreRollAndCountsIt)
 {
     Armed a(high(R"(,"record":{"before":5})"), 2048);
-    for (uint64_t k = 0; k <= 62; ++k) {
-        a.run(k, k, 60, 61);
+    for (uint64_t k = 0; k < 60; k += 4) {
+        a.run(k, k + 3);
         a.settle();
     }
+    a.run(60, 62, 60, 61);
+    a.settle();
     const ecuio_recorder_state_t st = a.finish();
     EXPECT_EQ(st.records_dropped, 0u);
     EXPECT_EQ(st.windows, 1u);
@@ -433,13 +435,13 @@ TEST(ArmedRecorderTest, AFullRingCutsThePreRollAndCountsIt)
 TEST(ArmedRecorderTest, ARingDropInAWindowEndsItsCompleteFrameFlags)
 {
     Armed a(high(R"(,"record":{"before":1,"after":60})"), 2048);
-    for (uint64_t k = 0; k <= 12; ++k) {
-        a.run(k, k, 5);
+    for (uint64_t k = 0; k < 12; k += 4) {
+        a.run(k, k + 3, 5);
         a.settle();
     }
     ASSERT_EQ(a.state().windows, 1u);
     a.hold(true);
-    a.run(13, 60, 0);
+    a.run(12, 60, 0);
     ASSERT_GT(a.state().records_dropped, 0u);
     a.hold(false);
     a.settle();

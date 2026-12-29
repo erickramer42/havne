@@ -209,7 +209,20 @@ TEST(SignalLabelSessionTest, ALabelThatMovesIsRecordedWhenItMoves)
 
 TEST(SignalLabelSessionTest, AnAttachShortOfMemoryLeavesTheRecorderForTheNextTry)
 {
-    Session s("mock://x?profile=obd2");
+    const ecuio_signal_set_t* obd2 = nullptr;
+    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
+    static ecuio_signal_def_t one;
+    for (uint32_t i = 0; i < obd2->count; ++i) {
+        if (std::strcmp(obd2->defs[i].name, "O2 S1 Voltage") == 0) {
+            one = obd2->defs[i];
+        }
+    }
+    static ecuio_signal_set_t set{};
+    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    set.defs = &one;
+    set.count = 1;
+    ASSERT_EQ(ecuio_profile_register("label-oom", &set, nullptr), ECUIO_OK);
+    Session s("mock://x?profile=label-oom");
     Judged j;
     j.set(s.s, ECUIO_LABEL_PID1D, 0xFF);
     Root root;
