@@ -30,7 +30,7 @@ diagnostic session first), then **Connect**. The other options go after `?` in t
 two common WiFi addresses, and the computer or phone must be on the adapter's network first.
 An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `elm327://` would take
 ([addresses.md](../addresses.md#dvi-an-obdx-pro)); it has run on one car for signal reads over USB on Linux, and otherwise only against a simulated adapter
-([bench.md](../bench.md#the-car-over-dvi)).
+([elm327.md](../elm327.md#dvi-the-same-port-in-obdxs-frames)).
 
 **Without a car:** Home's and Dash's lists end with a **Demo data** row: a simulated car (`mock://demo`) that runs every page.
 
