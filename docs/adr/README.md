@@ -215,7 +215,9 @@ The conversation tier, the write gates and the plugin format that declares a mod
 
 ## [flash](flash.md)
 
-The flash sequence, its journal and recovery.
+The flash sequence, its journal and recovery, and actuator tests.
+
+- Actuator tests, routines and resets: declared by a plugin, held by a keep-alive core withholds (0103)
 
 - The flash sequence, the journal and recovery (0066, the flash part)
 - A format 4 flash declares its check, and may name a dump plan to read back (0085)
