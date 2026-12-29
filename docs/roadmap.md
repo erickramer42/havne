@@ -73,6 +73,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 - A sandboxed security-access kit, so a seed-and-key routine runs in the plugin sandbox and never as native code.
 - Example plugins that dump and flash the simulated ECU over CAN and over K-line.
 - Manufacturer plugins that carry their own write sequences.
+- A plugin's own write sequence: sandboxed code orders the entry before the first erase and, past it, only computes a declared unlock, field or pick, with packed data made from the file before the erase, a recovery by another plugin and a drill at consent ([ADR-0102](adr/plugin-sequence.md)).
 - A plugin's conversation reaching a module behind a gateway, defining its own identifiers (`2C`), asking periodic reads (`2A`) and asking several modules at once on the functional address, each answering on its own channel, all of it still reads only ([ADR-0095](adr/writes.md)).
 
 ## K-line and other transports
@@ -85,7 +86,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 
 ## Whole-bus decoding
 
-- A recording as one indexed, compressed file that holds a whole bus's frames beside their decoded values; today's recording folders stay readable ([ADR-0088](adr/container.md)).
+- A recording as one indexed, compressed file that holds a whole bus's frames beside their decoded values; today's recording folders stay readable ([ADR-0088](adr/recordings-store.md)).
 - Signal databases for bus messages.
 - CAN FD and 29-bit identifiers.
 - Diagnostics over IP.

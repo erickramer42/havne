@@ -5,7 +5,7 @@ recordings are read, and the one store that holds signal files and plugins. Expo
 
 ## ADR-0017: Session recording, one folder per connect, frames.csv as the replay format
 
-**Status:** Accepted. Amended by ADR-0049, which moves the recorder into core; the files below stand. [ADR-0088](container.md) designs the file that follows it.
+**Status:** Accepted. Amended by ADR-0049, which moves the recorder into core; the files below stand. [ADR-0088](recordings-store.md) designs the file that follows it.
 
 **Context:** The first vehicle session is costly to repeat. The session log has no decoded values and the Log
 page holds at most 10,000 frames and none while paused. Nothing machine-readable recorded what was decoded,
@@ -165,7 +165,7 @@ and held one format together with a round-trip test alone. A recording outlives 
 - **Section 8, compatibility and spreadsheets.** CSV names, columns and header rows never change. The raw
   files stay exact and unescaped (a writer-side escape guards only recordings core wrote); signal-set
   validation refuses a name or unit starting `=`, `+`, `-`, `@`; the export is the way into a spreadsheet. The
-  container file deferred here is [ADR-0088](container.md)'s design. A recording's `signals.json` is bounded by
+  container file deferred here is [ADR-0088](recordings-store.md)'s design. A recording's `signals.json` is bounded by
   `ECUIO_SIGNAL_SET_MAX_BYTES`. Test seams live in `internal.h`, never `recording.h`.
 - The viewer's chart uses second-wide summaries past 20,000 raw rows in view; its Frames view reads at most
   10,000 rows. A vehicle's baseline is one recording the caller names; core never knows which.
