@@ -199,6 +199,30 @@ def before_case(cli, plain, d):
     return None
 
 
+def declined_case(cli, plain, d):
+    """The terminal's question answered no, or by an end of input: the lines
+    are out already, so it ends as an interrupt before the start does (a
+    canceled dump line, an end line, exit 4, nothing asked, nothing kept),
+    never a usage exit"""
+    env = dict(os.environ, HAVNE_CLI_ASK_TERMINAL="1")
+    for answers in ("no\n", ""):
+        sim = Emulator(cli, "mock://sim?values=parked", 120)
+        try:
+            code, out, err = asked_run(cli, dump_args(
+                elm_uri(sim.port), plain, d, ["--parked"], yes=False), env,
+                answers)
+        finally:
+            sim.end()
+        rows = rows_of(out)
+        dumps = of_type(rows, "dump")
+        if code != 4 or [x.get("end") for x in dumps] != ["canceled"] \
+                or rows[-1] != {"type": "end", "reason": "canceled"} \
+                or of_type(rows, "phase") or kept(d) \
+                or "not confirmed: nothing was asked" not in err:
+            return f"declined {answers!r}: exit {code} {rows!r} {err!r}"
+    return None
+
+
 def sent(wire):
     return [x.split("] > ", 1)[1].strip() for x in wire.splitlines()
             if "] > " in x]
@@ -779,13 +803,15 @@ def one_mode(case, cli, writer, dll):
             return kernel_case(cli, kernel, claimed, dll, d)
         if case == "held":
             return held_case(cli, packages[3], d)
-        if case == "clear":
+        if case in ("clear", "declined"):
             if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
                 if os.environ.get("ECUIO_SEAMS_REQUIRED") == "1":
                     return "havne-cli was built without the test seams"
                 print("skipped: havne-cli was built without "
                       "-DHAVNE_CLI_TEST_SEAMS=ON")
                 return 77
+            if case == "declined":
+                return declined_case(cli, plain, d)
             return clear_case(cli, writer, d)
         cases = {"abort": abort_case, "before": before_case,
                  "late": late_case, "late-out": late_out_case}
@@ -799,8 +825,8 @@ def main(argv):
         return 2
     spec, cli, writer = argv[1], argv[2], argv[3]
     dll = argv[4] if len(argv) > 4 else None
-    names = ("saved refusals abort before late late-out clear kernel held "
-             "chain keyoff dll-keyoff dll-keyoff-slow").split()
+    names = ("saved refusals abort before declined late late-out clear kernel "
+             "held chain keyoff dll-keyoff dll-keyoff-slow").split()
     return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
                       for n in names}, spec)
 

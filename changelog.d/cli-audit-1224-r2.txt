@@ -1,0 +1,12 @@
+### Fixed
+- `stream --values` no longer cuts an enum label of 26 or 27 bytes; the values lines carry it whole, as the `signals` line does.
+- `--ecu` on `dids`, `monitors` and `enhanced-codes` says why a URI can't name the ID (core's reason, such as a profile that takes no `?did=`) and exits 2, not "no module answers" for an ID nothing was asked at.
+- `triage --text --plugin <bad package>` writes the refusal's lines on standard error, not onto the text's standard output.
+- `info`'s summary adds `min_sweep_us` when the recording names a minimum sweep time, which the check adds to the gap limit.
+- A consent store that doesn't read is said on standard error when a signal file declares a session, as the plugin's consent already refuses it.
+- `plugins terms` and `plugins consent --give` exit 1 when their text can't be written, and `--give` records nothing then.
+- `clear --uds` with no module of the session's own to clear says so and ends as nothing-read (exit 1), not that a module named by `--ecu` isn't there.
+- `enhanced-codes --mask 00` is refused (01 to FF); 00 read as the default AF.
+- `health <uri> <out>` refuses an existing `<out>`, or one in a folder that isn't there, before it connects.
+- `log` interrupted while its session's close hangs counts the recording's values in its end line and notes the end into the recording.
+- `dump` whose terminal question is answered no (or ends) ends as a canceled dump, exit 4 with its end line, not exit 2 after the lines began.

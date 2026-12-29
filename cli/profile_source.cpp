@@ -474,7 +474,7 @@ ecuio_status_t register_variants(ecuio_plugin_t* p, std::string* why)
 // the exit code: a package that can't be read or is refused is start and
 // an error line (3), a URI that selects none of its variants a usage
 // error (2)
-int use_plugin(const char* path, const char* uri)
+int use_plugin(const char* path, const char* uri, FILE* dest)
 {
     std::string why;
     ecuio_plugin_t* p = nullptr;
@@ -514,14 +514,16 @@ int use_plugin(const char* path, const char* uri)
         ecuio_plugin_free(p);
     }
     Output out;
+    out.dest = dest;
     write_start(out);
     write_error(out, st, why.c_str());
     return ended(out, kExitConnect);
 }
 
-int use_plugin(const char* path, const char** uri, std::string* opened)
+int use_plugin(const char* path, const char** uri, std::string* opened,
+               FILE* dest)
 {
-    const int rc = use_plugin(path, *uri);
+    const int rc = use_plugin(path, *uri, dest);
     std::string selected;
     if (rc < 0 && !cli::uri_profile(*uri, &selected)) {
         *opened = cli::with_profile(

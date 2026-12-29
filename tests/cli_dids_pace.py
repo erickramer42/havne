@@ -94,7 +94,8 @@ def named(cli, dll):
                             % (args[0], uri, code, rx, err))
     code, out, err = run_text(cli, ["dids", plain, "F190", "--ecu", "5"],
                               env=env)
-    if code != 2 or "no module answers at 0x5" not in err:
+    if code != 2 or "--ecu 0x5 can't be addressed on this URI: " not in err or \
+            "no module answers" in err:
         return fail("an unaddressable --ecu: exit %d %r" % (code, err))
     print("ok    --ecu names a module the URI does not, one open at a time")
     return 0

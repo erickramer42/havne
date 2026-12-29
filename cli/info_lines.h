@@ -125,7 +125,8 @@ inline void finding_line(Line& l, const ecuio_check_finding_t& f)
 // torn_rows, isotp (checked, flags-unknown or no-wire), findings {kind:
 // count}, gap_us, rate_drop, settle_us}
 inline void summary_line(Line& l, const ecuio_check_summary_t& s,
-                         const ecuio_check_options_t& o)
+                         const ecuio_check_options_t& o,
+                         uint64_t min_sweep_us = 0)
 {
     l.raw("{\"type\":\"summary\"");
     l.key("duration_us");
@@ -147,6 +148,10 @@ inline void summary_line(Line& l, const ecuio_check_summary_t& s,
     l.ch('}');
     l.key("gap_us");
     l.u64(o.gap_us);
+    if (min_sweep_us != 0) {
+        l.key("min_sweep_us");
+        l.u64(min_sweep_us);
+    }
     l.key("rate_drop");
     l.number(o.rate_drop_x100 / 100.0);
     l.key("settle_us");

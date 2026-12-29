@@ -192,20 +192,23 @@ int run_started(Output& out, ecuio_session_t* session, DumpArgs& a,
     if (!talking && !g_interrupted.load()) {
         return kExitConnect;
     }
+    bool declined = false;
     if (!g_interrupted.load()) {
         write_run_lines(out, session, a, channel, cli::Confirm::dump);
         out.flush();
-        if (!ask_run(&a, plan_loads_kernel(a.index))) {
-            return kExitUsage;
-        }
+        declined = !ask_run(&a, plan_loads_kernel(a.index));
     }
-    const int refused =
-        g_interrupted.load() ? kNotStarted : start_plan(out, session, a);
+    const int refused = g_interrupted.load() || declined
+                            ? kNotStarted
+                            : start_plan(out, session, a);
     if (refused == kNotStarted) {
         ecuio_operation_state_t s{};
         s.end = ECUIO_OPERATION_END_CANCELED;
-        cli::dump_set_words(s, "interrupted before the run began: nothing "
-                               "was asked of the module");
+        cli::dump_set_words(s, g_interrupted.load()
+                                   ? "interrupted before the run began: "
+                                     "nothing was asked of the module"
+                                   : "not confirmed: nothing was asked of "
+                                     "the module");
         return finish(out, s, a);
     }
     if (refused >= 0) {
