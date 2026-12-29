@@ -72,6 +72,8 @@ bool recording_export::run(const std::string& folder, const std::string& out,
         if (wide_ ? !wide_survey(folder) : !values(folder, false)) {
             return false;
         }
+    } else if (!raw_ && header_.imported) {
+        r_.flags |= ECUIO_EXPORT_REPORT_ACCESS_UNCUT;
     }
     if (files::exists(out)) {
         return fail("the file exists already");

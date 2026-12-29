@@ -68,7 +68,7 @@ from seeds_flash import flash_seeds, journal_seeds
 from seeds_gateway import sim_gateway_seeds, sim_gateway_uris
 from seeds_operation import operation_seeds, sim_kernel_seeds
 from seeds_talk import talk_seeds
-from seeds_wasm import conversation_seeds, guest_seeds, wasm_seeds
+from seeds_wasm import conversation_seeds, guest_seeds, key_seeds, wasm_seeds
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEP = b"\x1e"
@@ -673,6 +673,8 @@ def main(argv):
     # 100,000 (0x0B), level 01's word at pass 4 (0x10), the fates from 0
     for name, module in guest_seeds().items():
         write(out, "fuzz_guest", name + ".wasm", b"\x0b\x10\x00\x00" + module)
+    for name, module in key_seeds().items():
+        write(out, "fuzz_guest", name + ".wasm", b"\x0b\x10\x00\x80" + module)
 
     # The simulated ECU's session and security access (sim_security.h),
     # the canned car with no faults

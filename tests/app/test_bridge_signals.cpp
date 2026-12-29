@@ -298,11 +298,18 @@ TEST(BridgeTest, AFlippedRowShowsTheOtherUnitSystemAndTheKeysOutliveASet)
     EXPECT_EQ(model.data(rpm, SignalListModel::UnitRole).toString(),
               QStringLiteral("RPM"))
         << "the other row keeps the app's system";
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitSystemRole).toInt(),
+              static_cast<int>(ECUIO_UNITS_IMPERIAL))
+        << "the Dashboard converts a cell's levels by the row's system";
+    EXPECT_EQ(model.data(rpm, SignalListModel::UnitSystemRole).toInt(),
+              static_cast<int>(ECUIO_UNITS_METRIC));
 
     model.setUnitSystem(ECUIO_UNITS_IMPERIAL);
     EXPECT_EQ(model.data(temp, SignalListModel::UnitRole).toString(),
               QStringLiteral("km/h"))
         << "a flip under imperial is metric";
+    EXPECT_EQ(model.data(temp, SignalListModel::UnitSystemRole).toInt(),
+              static_cast<int>(ECUIO_UNITS_METRIC));
 
     model.setSignalSet(&set);
     EXPECT_EQ(model.flippedKeys(), QStringList{key}) << "the keys outlive a set";

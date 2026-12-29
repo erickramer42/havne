@@ -143,6 +143,70 @@ transcript run(const uint8_t* module, size_t n, const wanted_export* wants,
     return t;
 }
 
+bool leb32(const uint8_t* p, size_t n, size_t* at, uint32_t* out)
+{
+    uint64_t v = 0;
+    for (int k = 0; k < 5; ++k) {
+        if (*at >= n) {
+            return false;
+        }
+        const uint8_t b = p[(*at)++];
+        v |= static_cast<uint64_t>(b & 0x7F) << (7 * k);
+        if ((b & 0x80) == 0) {
+            if (v > 0xFFFFFFFFull) {
+                return false;
+            }
+            *out = static_cast<uint32_t>(v);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool reference_exports(const uint8_t* p, size_t n, const char* name)
+{
+    const size_t want = strlen(name);
+    size_t at = 8;
+    if (n < 8) {
+        return false;
+    }
+    while (at < n) {
+        const uint8_t id = p[at++];
+        uint32_t len = 0;
+        if (!leb32(p, n, &at, &len) || len > n - at) {
+            return false;
+        }
+        const size_t end = at + len;
+        size_t q = at;
+        at = end;
+        uint32_t count = 0;
+        if (id != 7 || !leb32(p, end, &q, &count)) {
+            continue;
+        }
+        for (uint32_t i = 0; i < count; ++i) {
+            uint32_t name_len = 0;
+            uint32_t index = 0;
+            if (!leb32(p, end, &q, &name_len) || name_len > end - q) {
+                break;
+            }
+            const size_t name_at = q;
+            q += name_len;
+            if (q >= end) {
+                break;
+            }
+            const uint8_t kind = p[q++];
+            if (!leb32(p, end, &q, &index)) {
+                break;
+            }
+            if (kind == 0 && name_len == want &&
+                memcmp(p + name_at, name, want) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -168,9 +232,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     check(bare.ok == again.ok && strcmp(bare.why, again.why) == 0);
     check(bare.ok == (bare.why[0] == '\0'));
     check_words(bare.why);
-    const wanted_export key_wanted = {"key", "ii:i"};
-    if (ecuio_wasm::check_module(module, n, &key_wanted, 1).ok) {
-        check(ecuio_wasm::exports_name(module, n, "key"));
+    for (const char* name : {"key", "begin"}) {
+        const wanted_export typed = {name, "ii:i"};
+        const bool checked =
+            ecuio_wasm::check_module(module, n, &typed, 1).ok;
+        const bool named = ecuio_wasm::exports_name(module, n, name);
+        check(!checked || named);
+        check(named == reference_exports(module, n, name));
     }
 
     /* The wanted exports this module has, of their types */

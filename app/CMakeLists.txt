@@ -376,8 +376,8 @@ qt_add_translations(havne
     RESOURCE_PREFIX /i18n
     NO_GENERATE_PLURALS_TS_FILE)
 if(HAVNE_APP_GRAB)
-    target_sources(havne PRIVATE platform/screengrab.cpp)
-    target_link_libraries(havne PRIVATE Qt6::Quick)
+    target_sources(havne PRIVATE platform/screengrab.cpp platform/featuredrive.cpp)
+    target_link_libraries(havne PRIVATE Qt6::Quick Qt6::Network)
 endif()
 app_add_version_resource(havne havne "Havne ECU reader and logger"
     "${CMAKE_CURRENT_SOURCE_DIR}/windows/app.ico")

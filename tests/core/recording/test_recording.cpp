@@ -37,6 +37,28 @@ TEST(RecordingRowsTest, NumbersParseWithAPointUnderAnyLocale)
     EXPECT_EQ(rows::decimals_shown("812", 3), 0u);
 }
 
+TEST(RecordingRowsTest, AValueIsWrittenWithAPointUnderACommaLocale)
+{
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
+    const std::string was = std::setlocale(LC_NUMERIC, nullptr);
+    bool set = false;
+    for (const char* name : {"de_DE.UTF-8", "de_DE", "de-DE", "German"}) {
+        // NOLINTNEXTLINE(concurrency-mt-unsafe)
+        set = set || std::setlocale(LC_NUMERIC, name) != nullptr;
+    }
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
+    if (!set || std::localeconv()->decimal_point[0] != ',') {
+        // NOLINTNEXTLINE(concurrency-mt-unsafe)
+        std::setlocale(LC_NUMERIC, was.c_str());
+        GTEST_SKIP() << "no comma locale on this machine";
+    }
+    std::string out;
+    rows::append_value(out, 12.5);
+    // NOLINTNEXTLINE(concurrency-mt-unsafe)
+    std::setlocale(LC_NUMERIC, was.c_str());
+    EXPECT_EQ(out, "12.5");
+}
+
 TEST(RecordingRowsTest, FieldsAreQuotedAsTheWriterQuotesThem)
 {
     rows::signal_row r;

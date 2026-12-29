@@ -7,7 +7,8 @@ USAGE = 2
 
 def cases(replay):
     ecu = ["--ecu", "7FF"]
-    absent = "havne-cli: no module answers at 0x7FF"
+    absent = ("havne-cli: --ecu 0x7FF can't be addressed on this URI: "
+              "?did= belongs to the uds-generic profile")
     play = ("unexpected 'extra'" if sys.platform.startswith("linux")
             else "play needs Linux")
     return [

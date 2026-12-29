@@ -25,6 +25,8 @@ ecuio_status_t load_signal_file(const char* path, ecuio_signal_file_t** file,
                                 std::string* why, bool recorded = false);
 int use_signal_file(const char* path, const char* uri, std::string* opened);
 cli::RecordedSignals recorded_signals(const std::string& folder);
+bool own_signals_match(const std::string& folder,
+                       const cli::RecordedSignals& recorded);
 int use_recording_signals(const char* uri, std::string* opened);
 ecuio_condition_set_t* recording_conditions(const char* uri);
 
@@ -57,8 +59,9 @@ bool attach_conditions(Output& out, ecuio_session_t* session,
                        ShownConditions* shown);
 void poll_conditions(Output& out, ecuio_session_t* session, ShownConditions* s);
 ecuio_status_t register_variants(ecuio_plugin_t* p, std::string* why);
-int use_plugin(const char* path, const char* uri);
-int use_plugin(const char* path, const char** uri, std::string* opened);
+int use_plugin(const char* path, const char* uri, FILE* dest = stdout);
+int use_plugin(const char* path, const char** uri, std::string* opened,
+               FILE* dest = stdout);
 int take_profile_source(const char* signals, const char* plugin,
                         const char** uri, std::string* opened);
 

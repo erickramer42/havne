@@ -367,6 +367,9 @@ bool recording_export::run_folder(const std::string& folder, const std::string& 
         return false;
     }
     r_.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY] += events_left_;
+    if (!raw_ && has_frames_ && header_.imported) {
+        r_.flags |= ECUIO_EXPORT_REPORT_ACCESS_UNCUT;
+    }
     count_unknown(folder);
     if (files::exists(out)) {
         return fail("the folder exists already");

@@ -1,6 +1,8 @@
 #include "../test_condition_recording_support.h"
 #include "../core_test_support.h"
 
+#include "attach_oom.h"
+
 #include <thread>
 
 #include "../../../core/src/request/request_setup.h"
@@ -82,15 +84,13 @@ TEST(SignalLabelSessionTest, TheCarsOwnAnswerNamesItsSensorsAndNothingElse)
                   std::string("O2 ") + banks[i] + " Lambda (V)");
     }
     EXPECT_EQ(label_of(s.s, "RPM"), "RPM") << "any other signal, its name";
-}
 
-TEST(SignalLabelSessionTest, AFilterThatPutsEveryDefOnOneChannelStillLabels)
-{
-    Session s("mock://x?profile=obd2");
-    s.s->module_rx[0] = 0x7E9;
-    Judged j;
-    j.set(s.s, ECUIO_LABEL_PID1D, 0x0F);
-    EXPECT_EQ(label_of(s.s, "O2 S4 Voltage"), "O2 B2S2 Voltage");
+    Session filtered("mock://x?profile=obd2");
+    filtered.s->module_rx[0] = 0x7E9;
+    Judged k;
+    k.set(filtered.s, ECUIO_LABEL_PID1D, 0x0F);
+    EXPECT_EQ(label_of(filtered.s, "O2 S4 Voltage"), "O2 B2S2 Voltage")
+        << "a filter that puts every def on one channel";
 }
 
 TEST(SignalLabelSessionTest, PidOneDWithoutABankRulesOutItsTrims)
@@ -131,28 +131,32 @@ TEST(SignalLabelSessionTest, BadArgumentsAnswerByStatus)
     char buf[32];
     uint32_t length = 0;
     const uint16_t id = id_of(s.s, "O2 S1 Voltage");
-    EXPECT_EQ(ecuio_session_get_signal_label(nullptr, id, buf, sizeof buf,
-                                             &length),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_signal_label(s.s, id, buf, sizeof buf,
-                                             nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_signal_label(s.s, id, nullptr, 8, &length),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_signal_label(s.s, 0xFFFF, buf, sizeof buf,
-                                             &length),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_signal_label(s.s, id, buf, 8, &length),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "a buffer too small for the text";
-    ASSERT_EQ(ecuio_session_get_signal_label(s.s, id, nullptr, 0, &length),
-              ECUIO_OK);
-    EXPECT_EQ(length, std::strlen("O2 S1 Voltage"));
-    length = 0;
-    ASSERT_EQ(ecuio_session_get_signal_label(s.s, id, buf, 0, &length),
-              ECUIO_OK)
-        << "a buffer with no room asks the length too";
-    EXPECT_EQ(length, std::strlen("O2 S1 Voltage"));
+    const struct {
+        ecuio_session_t* session;
+        uint16_t id;
+        char* buf;
+        uint32_t room;
+        uint32_t* length;
+        ecuio_status_t want;
+    } calls[] = {
+        {nullptr, id, buf, 32, &length, ECUIO_ERR_NULL_ARGUMENT},
+        {s.s, id, buf, 32, nullptr, ECUIO_ERR_NULL_ARGUMENT},
+        {s.s, id, nullptr, 8, &length, ECUIO_ERR_NULL_ARGUMENT},
+        {s.s, 0xFFFF, buf, 32, &length, ECUIO_ERR_INVALID_ARGUMENT},
+        {s.s, id, buf, 8, &length, ECUIO_ERR_INVALID_ARGUMENT},
+        {s.s, id, nullptr, 0, &length, ECUIO_OK},
+        {s.s, id, buf, 0, &length, ECUIO_OK},
+    };
+    for (const auto& c : calls) {
+        length = 0;
+        EXPECT_EQ(ecuio_session_get_signal_label(c.session, c.id, c.buf, c.room,
+                                                 c.length),
+                  c.want)
+            << &c - calls;
+        if (c.want == ECUIO_OK) {
+            EXPECT_EQ(length, std::strlen("O2 S1 Voltage")) << &c - calls;
+        }
+    }
 }
 
 TEST(SignalLabelSessionTest, ARecorderAttachedLaterSaysWhatTheSessionHadJudged)
@@ -203,45 +207,30 @@ TEST(SignalLabelSessionTest, ALabelThatMovesIsRecordedWhenItMoves)
 
 TEST(SignalLabelSessionTest, AnAttachShortOfMemoryLeavesTheRecorderForTheNextTry)
 {
-    Session s("mock://x?profile=obd2");
+    const ecuio_signal_set_t* obd2 = nullptr;
+    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
+    static ecuio_signal_def_t one;
+    for (uint32_t i = 0; i < obd2->count; ++i) {
+        if (std::strcmp(obd2->defs[i].name, "O2 S1 Voltage") == 0) {
+            one = obd2->defs[i];
+        }
+    }
+    static ecuio_signal_set_t set{};
+    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    set.defs = &one;
+    set.count = 1;
+    ASSERT_EQ(ecuio_profile_register("label-oom", &set, nullptr), ECUIO_OK);
+    Session s("mock://x?profile=label-oom");
     Judged j;
     j.set(s.s, ECUIO_LABEL_PID1D, 0xFF);
     Root root;
-    ecuio_recorder_t* r = open_recorder(root);
-    ASSERT_NE(r, nullptr);
-    const unsigned long before = news_on_this_thread();
-    ASSERT_EQ(ecuio_session_record(s.s, r), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const unsigned long news = news_on_this_thread() - before;
-    ASSERT_EQ(ecuio_recorder_close(r, "counted"), ECUIO_OK);
-    ASSERT_GT(news, 3u);
-    unsigned long refused = 0;
-    for (unsigned long n = 1; n <= news; ++n) {
-        r = open_recorder(root);
-        ASSERT_NE(r, nullptr);
-        const fs::path folder = folder_of(r);
-        bool threw = false;
-        ecuio_status_t rc = ECUIO_OK;
-        fail_new_on_this_thread(n);
-        try {
-            rc = ecuio_session_record(s.s, r);
-        } catch (...) {
-            threw = true;
-        }
-        fail_new_on_this_thread(0);
-        ASSERT_FALSE(threw) << "the attach threw at allocation " << n;
-        if (rc != ECUIO_OK) {
-            ++refused;
-            EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
-            EXPECT_EQ(ecuio_session_record(s.s, r), ECUIO_OK)
-                << "at " << n << ": " << ecuio_last_error_detail();
-        }
-        ASSERT_EQ(ecuio_recorder_close(r, "the test's turn"), ECUIO_OK);
-        const std::vector<std::string> named = kind_lines(folder, "named");
-        EXPECT_EQ(count_of(named, "O2 B1S1 Voltage"), 1)
-            << "at " << n << ": " << joined(named);
-    }
-    EXPECT_GT(refused, 0u);
+    refuse_each_attach_allocation(
+        s.s, [&] { return open_recorder(root); },
+        [](const std::string& folder) {
+            const std::vector<std::string> named =
+                kind_lines(fs::u8path(folder), "named");
+            EXPECT_EQ(count_of(named, "O2 B1S1 Voltage"), 1) << joined(named);
+        });
 }
 
 namespace {
@@ -280,139 +269,55 @@ TEST(SignalLabelSessionTest, AJudgmentBetweenTheAttachsReadAndItsStoreIsRecorded
         << "the judgment that landed in the window: " << joined(named);
 }
 
-TEST(SignalLabelSessionTest, AReplayShowsTheLabelItsRecordingNamedAtThatTime)
-{
+namespace {
+struct NamedReplay {
     Root root;
-    fs::create_directories(root.path);
-    std::string key;
+    ecuio_session_t* s = nullptr;
+
+    NamedReplay(std::initializer_list<unsigned> rows_ms, const char* named_at,
+                const std::string& query)
     {
-        Session probe("mock://x?profile=obd2");
-        const ecuio_signal_set_t* set = ecuio_session_signal_set(probe.s);
-        std::vector<ecuio_signal_key_t> keys(set->count);
-        uint32_t count = 0;
-        ASSERT_EQ(ecuio_signal_set_keys(set, nullptr, keys.data(), set->count,
-                                        &count),
-                  ECUIO_OK);
-        for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(set->defs[i].name, "O2 S1 Voltage") == 0) {
-                key = keys[i].text;
-            }
+        fs::create_directories(root.path);
+        std::string frames = "host_us,timestamp_us,id,flags,data\n";
+        for (const unsigned ms : rows_ms) {
+            const std::string t = std::to_string(ms * 1000);
+            frames += t + "," + t + ",0x7E8,0x0,41 0C 1F 40\n";
         }
+        root.write("frames.csv", frames);
+        root.write("events.log",
+                   std::string("ecuio session recording, format 4\n\n"
+                               "10:00:00.000  +0.000  note  start\n"
+                               "10:00:00.000  +") +
+                       named_at + "  named  7E8:4114:2.0:8  O2 B1S1 Voltage\n");
+        const std::string uri =
+            "replay://" + root.utf8("frames.csv") + "?profile=obd2&" + query;
+        EXPECT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(label_of(s, "O2 S1 Voltage"), "O2 S1 Voltage");
+        EXPECT_EQ(ecuio_session_start(s), ECUIO_OK);
     }
-    ASSERT_FALSE(key.empty());
-    std::string frames = "host_us,timestamp_us,id,flags,data\n";
-    for (int i = 0; i < 4; ++i) {
-        const std::string t = std::to_string(100000 * i);
-        frames += t + "," + t + ",0x7E8,0x0,41 0C 1F 40\n";
+    ~NamedReplay() { ecuio_session_destroy(s); }
+
+    void expect_soon(const char* label) const
+    {
+        const auto give_up =
+            std::chrono::steady_clock::now() + std::chrono::seconds(12);
+        while (label_of(s, "O2 S1 Voltage") != label &&
+               std::chrono::steady_clock::now() < give_up) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        EXPECT_EQ(label_of(s, "O2 S1 Voltage"), label);
     }
-    std::ofstream(root.path / "frames.csv", std::ios::binary) << frames;
-    std::ofstream(root.path / "events.log", std::ios::binary)
-        << "ecuio session recording, format 4\n\n"
-        << "10:00:00.000  +0.000  note  start\n"
-        << "10:00:00.150  +0.150  named  " << key << "  O2 B1S1 Voltage\n";
-    const std::string uri = "replay://" + (root.path / "frames.csv").generic_u8string() +
-                            "?profile=obd2&speed=max";
-    Session s(uri.c_str());
-    EXPECT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 S1 Voltage");
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    const auto give_up =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (label_of(s.s, "O2 S1 Voltage") != "O2 B1S1 Voltage" &&
-           std::chrono::steady_clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    EXPECT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 B1S1 Voltage");
-    EXPECT_EQ(label_of(s.s, "O2 S2 Voltage"), "O2 S2 Voltage");
+};
 }
 
-TEST(SignalLabelSessionTest, AReplayedLabelWaitsForTheRowItPrecedesAtASlowSpeed)
+TEST(SignalLabelSessionTest, AReplayedLabelWaitsForItsRowAndEachPassStartsAnew)
 {
-    Root root;
-    fs::create_directories(root.path);
-    std::string key;
-    {
-        Session probe("mock://x?profile=obd2");
-        const ecuio_signal_set_t* set = ecuio_session_signal_set(probe.s);
-        std::vector<ecuio_signal_key_t> keys(set->count);
-        uint32_t count = 0;
-        ASSERT_EQ(ecuio_signal_set_keys(set, nullptr, keys.data(), set->count,
-                                        &count),
-                  ECUIO_OK);
-        for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(set->defs[i].name, "O2 S1 Voltage") == 0) {
-                key = keys[i].text;
-            }
-        }
-    }
-    ASSERT_FALSE(key.empty());
-    std::ofstream(root.path / "frames.csv", std::ios::binary)
-        << "host_us,timestamp_us,id,flags,data\n"
-        << "0,0,0x7E8,0x0,41 0C 1F 40\n"
-        << "1500000,1500000,0x7E8,0x0,41 0C 1F 40\n";
-    std::ofstream(root.path / "events.log", std::ios::binary)
-        << "ecuio session recording, format 4\n\n"
-        << "10:00:00.000  +0.000  note  start\n"
-        << "10:00:01.400  +1.400  named  " << key << "  O2 B1S1 Voltage\n";
-    const std::string uri = "replay://" + (root.path / "frames.csv").generic_u8string() +
-                            "?profile=obd2&speed=1";
-    Session s(uri.c_str());
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
+    const NamedReplay r({0, 1500, 2500}, "1.400", "speed=1&loop=1");
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    EXPECT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 S1 Voltage")
+    EXPECT_EQ(label_of(r.s, "O2 S1 Voltage"), "O2 S1 Voltage")
         << "the label showed before the row after it was due";
-    const auto give_up =
-        std::chrono::steady_clock::now() + std::chrono::seconds(6);
-    while (label_of(s.s, "O2 S1 Voltage") != "O2 B1S1 Voltage" &&
-           std::chrono::steady_clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    EXPECT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 B1S1 Voltage");
-}
-
-TEST(SignalLabelSessionTest, ALoopedReplayShowsTheDefaultLabelAgainEachPass)
-{
-    Root root;
-    fs::create_directories(root.path);
-    std::string key;
-    {
-        Session probe("mock://x?profile=obd2");
-        const ecuio_signal_set_t* set = ecuio_session_signal_set(probe.s);
-        std::vector<ecuio_signal_key_t> keys(set->count);
-        uint32_t count = 0;
-        ASSERT_EQ(ecuio_signal_set_keys(set, nullptr, keys.data(), set->count,
-                                        &count),
-                  ECUIO_OK);
-        for (uint32_t i = 0; i < count; ++i) {
-            if (std::strcmp(set->defs[i].name, "O2 S1 Voltage") == 0) {
-                key = keys[i].text;
-            }
-        }
-    }
-    ASSERT_FALSE(key.empty());
-    std::ofstream(root.path / "frames.csv", std::ios::binary)
-        << "host_us,timestamp_us,id,flags,data\n"
-        << "0,0,0x7E8,0x0,41 0C 1F 40\n"
-        << "1000000,1000000,0x7E8,0x0,41 0C 1F 40\n"
-        << "2000000,2000000,0x7E8,0x0,41 0C 1F 40\n";
-    std::ofstream(root.path / "events.log", std::ios::binary)
-        << "ecuio session recording, format 4\n\n"
-        << "10:00:00.000  +0.000  note  start\n"
-        << "10:00:00.900  +0.900  named  " << key << "  O2 B1S1 Voltage\n";
-    const std::string uri = "replay://" + (root.path / "frames.csv").generic_u8string() +
-                            "?profile=obd2&speed=1&loop=1";
-    Session s(uri.c_str());
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    const auto give_up =
-        std::chrono::steady_clock::now() + std::chrono::seconds(12);
-    while (label_of(s.s, "O2 S1 Voltage") != "O2 B1S1 Voltage" &&
-           std::chrono::steady_clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    ASSERT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 B1S1 Voltage");
-    while (label_of(s.s, "O2 S1 Voltage") != "O2 S1 Voltage" &&
-           std::chrono::steady_clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    EXPECT_EQ(label_of(s.s, "O2 S1 Voltage"), "O2 S1 Voltage")
-        << "the second pass kept the first pass's label";
+    r.expect_soon("O2 B1S1 Voltage");
+    EXPECT_EQ(label_of(r.s, "O2 S2 Voltage"), "O2 S2 Voltage");
+    r.expect_soon("O2 S1 Voltage");
 }

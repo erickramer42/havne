@@ -71,24 +71,6 @@ TEST(RecorderTest, TheFolderKeepsTheRootAsTheCallerSpelledIt)
 #endif
 }
 
-TEST(RecorderTest, OpenRefusesEachBadArgument)
-{
-    Root root;
-    const std::string r = root.utf8();
-    ecuio_record_options_t o{};
-    o.root_utf8 = r.c_str();
-    EXPECT_EQ(ecuio_recorder_open(&o, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    ecuio_recorder_t* rec = nullptr;
-    o.header_line_count = 1;
-    EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(rec, nullptr);
-    o.header_line_count = 0;
-    o.root_utf8 = "";
-    EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(rec, nullptr);
-    EXPECT_FALSE(fs::exists(root.path)) << "nothing made";
-}
-
 TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
 {
     Root root;
@@ -97,13 +79,23 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     ecuio_record_options_t o{};
     EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_ERR_NULL_ARGUMENT);
     o.root_utf8 = r.c_str();
-    o.flags = ECUIO_RECORD_ARMED << 1;
-    EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_ERR_INVALID_ARGUMENT);
-    o.flags = 0;
-    o.reserved[2] = 1;
-    EXPECT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_ERR_INVALID_ARGUMENT);
-    o.reserved[2] = 0;
+    EXPECT_EQ(ecuio_recorder_open(&o, nullptr), ECUIO_ERR_NULL_ARGUMENT);
+    using Options = ecuio_record_options_t;
+    const auto refused = [&](void (*spoil)(Options&)) {
+        Options bad = o;
+        spoil(bad);
+        return ecuio_recorder_open(&bad, &rec);
+    };
+    EXPECT_EQ(refused([](Options& b) { b.header_line_count = 1; }),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(refused([](Options& b) { b.root_utf8 = ""; }),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(refused([](Options& b) { b.flags = ECUIO_RECORD_ARMED << 1; }),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(refused([](Options& b) { b.reserved[2] = 1; }),
+              ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(rec, nullptr);
+    EXPECT_FALSE(fs::exists(root.path)) << "nothing made";
 
     fs::create_directories(root.path);
     {
@@ -235,14 +227,7 @@ TEST(RecorderTest, AFailedWriteStopsTheRecordingNotTheSession)
     Recording rec(root, "mock://fail?profile=rec-test");
     ecuio_recorder_test_fail_writes(rec.recorder);
     dispatch(rec.session, kNumberId, std::string("\x02", 1));
-    ecuio_recorder_state_t st{};
-    ASSERT_TRUE(eventually(
-        [&] {
-            ecuio_recorder_get_state(rec.recorder, &st);
-            return st.state == ECUIO_RECORDING_FAILED;
-        },
-        2000));
-    EXPECT_STREQ(st.reason, "the disk is full");
+    ASSERT_NO_FATAL_FAILURE(expect_disk_full(rec.recorder));
     EXPECT_EQ(ecuio_recorder_note(rec.recorder, "late"),
               ECUIO_ERR_RECORDING_FAILED);
     EXPECT_EQ(ecuio_recorder_mark(rec.recorder, "late"),

@@ -335,6 +335,12 @@ LiveViewKit {
         compare(findChild(fuel, "aboutTip").text, "The tank's level")
         compare(fuel.Accessible.description, "The tank's level")
         compare(findChild(engine, "aboutTip").text, "", "a signal with no description")
+        const tip = findChild(fuel, "aboutTip")
+        verify(!tip.visible, "the card waits for a hover")
+        fuel.aboutShown = true
+        verify(tip.visible && tip.width > 0 && tip.height > 0, "the card draws in the row's scene")
+        compare(fuel.z, 1, "over the rows below")
+        fuel.aboutShown = false
         const bar = findChild(page, "liveFilter")
         compare(bar.modules.map(m => m.name), ["Engine", "Body"])
         bar.options.open()

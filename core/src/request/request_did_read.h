@@ -38,6 +38,10 @@ inline uint32_t ecuio_did_read_offer_state(ecuio_talk_offer offer)
 
 inline void ecuio_did_read_settle(ecuio_did_read_slot& d,
                                   ecuio_request_engine* e)
+    ECUIO_REQUIRES(d.mutex);
+
+inline void ecuio_did_read_settle(ecuio_did_read_slot& d,
+                                  ecuio_request_engine* e)
 {
     ecuio_engine_talk_state& t = e->chans[d.answer.channel].talk;
     ecuio_talk_result res;
@@ -69,7 +73,7 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
                                 int64_t now_us)
 {
     ecuio_did_read_slot& d = s->did_read;
-    std::lock_guard<std::mutex> lock(d.mutex);
+    const ecuio_sync::lock lock(d.mutex);
     if (d.out.load()) {
         ecuio_did_read_settle(d, e);
         return;
@@ -106,7 +110,7 @@ inline void ecuio_did_read_frame(ecuio_session_t* s,
     if (!d.out.load()) {
         return;
     }
-    std::lock_guard<std::mutex> lock(d.mutex);
+    const ecuio_sync::lock lock(d.mutex);
     if (!d.out.load() || d.kept || c != d.answer.channel ||
         c >= e->chan_count) {
         return;

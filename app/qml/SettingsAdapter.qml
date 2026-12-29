@@ -42,6 +42,7 @@ ColumnLayout {
             Layout.fillWidth: true
         }
         ThemedButton {
+            objectName: "deviceRefresh"
             text: qsTr("Refresh")
             onClicked: {
                 root.host.refreshDevices()

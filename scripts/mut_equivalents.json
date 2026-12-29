@@ -202,6 +202,12 @@
     "reason": "the branch of a flush, seek or write on an open recording file failing, which no test input can make; the code kept is only the number the failure is named by"
   },
   {
+    "file": "core/src/session.h",
+    "line": "bool kept ECUIO_GUARDED_BY(mutex) = false;",
+    "mutant": "bool kept ECUIO_GUARDED_BY(mutex) = true;",
+    "reason": "kept is read only while a read is out (ecuio_did_read_settle and ecuio_did_read_frame, each behind d.out), and ecuio_take_did_read sets it false before it sets out, so the first value is never read"
+  },
+  {
     "file": "core/src/json.cpp",
     "line": "int here = 0;",
     "mutant": "int here = 1;",
@@ -222,6 +228,7 @@
   {
     "file": "core/src/json.cpp",
     "line": "x ^= x >> 33;",
+    "anchor": "mix64",
     "mutant": "x ^= x >> 34;",
     "reason": "mix64 only spreads a duplicate-key set's buckets; any shift gives a hash the set answers the same, and the parse's result doesn't depend on it"
   },

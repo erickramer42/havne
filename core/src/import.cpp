@@ -286,9 +286,11 @@ bool write_frames(FILE* in, FILE* out, const survey& s,
         }
         prev = t;
         const uint64_t at = t - first;
+        static const uint8_t kNoData[sizeof l.data] = {};
         const bool remote = (l.flags & ECUIO_FRAME_FLAG_REMOTE) != 0;
-        ecuio_recording_lines::frame_row(rows, at, at, l.id, l.flags, l.data,
-                                         remote ? 0 : l.length, 0);
+        ecuio_recording_lines::frame_row(rows, at, at, l.id, l.flags,
+                                         remote ? kNoData : l.data, l.length,
+                                         0);
         ++r.frames;
         if ((l.flags & ECUIO_FRAME_FLAG_ERROR) != 0) {
             ++r.error_frames;

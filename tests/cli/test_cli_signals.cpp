@@ -32,6 +32,27 @@ TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
     }
 }
 
+TEST(CliRecordingSignalsTest, TheHeaderNamesTheMinSweepWithinItsBound)
+{
+    const auto us = [](const std::string& line) {
+        cli::RecordedSignals r;
+        r.take(line);
+        return r.min_sweep_us;
+    };
+    EXPECT_EQ(us("min sweep  250 ms"), 250000U);
+    EXPECT_EQ(us("min sweep  60000 ms\r"), 60000000U);
+    EXPECT_EQ(us("min sweep  60001 ms"), 0U) << "past the bound";
+    EXPECT_EQ(us("min sweep  99999999999999999999999 ms"), 0U);
+    for (const char* bad : {"min sweep  ms", "min sweep  250", "min sweep  2x ms",
+                            "min sweep  250 s", "min sweep 250 ms"}) {
+        EXPECT_EQ(us(bad), 0U) << bad;
+    }
+    cli::RecordedSignals r;
+    r.take("");
+    r.take("min sweep  250 ms");
+    EXPECT_EQ(r.min_sweep_us, 0U) << "past the header";
+}
+
 namespace {
 struct MockSession {
     ecuio_session_t* s = nullptr;
