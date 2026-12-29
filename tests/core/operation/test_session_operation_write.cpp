@@ -178,7 +178,9 @@ CASE_ROW(write_needs, a_modules_own_low_reading_stops_before_the_entry, fixture)
     const ecuio_operation_state_t v = b.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_VOLTAGE_LOW) << v.words;
     ASSERT_NE(read_at, 0u) << "with no adapter reading the module's is taken";
-    EXPECT_EQ(b.sent.size(), read_at) << "no request after the reading";
+    EXPECT_EQ(b.sent.size() - b.count(0x22, read_at), read_at)
+        << "after the reading, request " << std::hex
+        << (b.sent.size() > read_at ? int{b.sent[read_at][0]} : 0);
     EXPECT_TRUE(b.files().empty());
 }
 

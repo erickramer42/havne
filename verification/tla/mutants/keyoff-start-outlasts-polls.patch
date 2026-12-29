@@ -1,0 +1,13 @@
+expect: KeyOffIsReal FlashSequenceStart
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -476,7 +476,7 @@
+                                                  !.helper = FALSE]
+                    IN \/ Reply(m, TRUE, FALSE)
+                       \/ /\ ~mod.app /\ StartPolls > 0
+-                         /\ Reply([m EXCEPT !.app = TRUE, !.lag = StartPolls],
++                         /\ Reply([m EXCEPT !.app = TRUE, !.lag = KeyOffPolls],
+                                   TRUE, FALSE)
+               ELSE /\ wire' = [wire EXCEPT !.st = "lost"]
+                    /\ mod' = [mod EXCEPT !.lag = IF @ > 0 THEN @ - 1 ELSE 0]

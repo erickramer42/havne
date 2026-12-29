@@ -1,0 +1,13 @@
+expect: PreFloorClean FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -585,7 +585,7 @@
+        \/ /\ ~run.jfail /\ LastMark # disk /\ faults < MaxFaults
+           /\ disk' = disk
+           /\ faults' = faults + 1
+-          /\ run' = [run EXCEPT !.ph = "leave", !.jfail = TRUE]
++          /\ run' = [run EXCEPT !.ph = "leave"]
+     /\ jmatch' = (jmatch /\ disk' = "writing")
+     /\ UNCHANGED <<mod, gate, wire, runs, hist, fixed, closed>>
+

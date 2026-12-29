@@ -534,8 +534,9 @@ TEST(SessionFlashKernelTest,
     {
         Bench b;
         b.journals = true;
+        b.beside.resize(1);
         armed(b, silent());
-        b.start(kernel_flash_made());
+        ASSERT_NO_FATAL_FAILURE(b.start(two_modules(kernel_flash_made())));
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         ASSERT_EQ(b.until_ended(20000).end,
                   ECUIO_OPERATION_END_RECOVERY_NEEDED);

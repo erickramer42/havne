@@ -855,6 +855,26 @@ void journal_writer::join()
     }
 }
 
+void journal_writer::settle()
+{
+    join();
+    const bool last = pending_.state == journal_state::ready ||
+                      pending_.state == journal_state::done;
+    if (!failed() || pending_before_ || !last || path_.empty()) {
+        return;
+    }
+    try {
+        at_before_ = false;
+        std::string why;
+        if (write(pending_, &why)) {
+            flushed_.store(posted_.load());
+            failed_.store(false);
+        }
+        // NOLINTNEXTLINE(bugprone-empty-catch): the mark stays as it failed
+    } catch (const std::exception&) {
+    }
+}
+
 void journal_writer::close(bool remove)
 {
     join();

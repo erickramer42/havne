@@ -239,8 +239,8 @@ CASE_ROW(all_modules, a_part_written_module_is_neither_swept_nor_hangs_the_end,
     b.beside.resize(1);
     ASSERT_NO_FATAL_FAILURE(
         b.start(made_of(1, false, R"([{"request": "14 FF FF FF"}])")));
-    b.s->part_written.fetch_or(1u << 1);
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.s->part_written.fetch_or(1u << 1);
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(count_of(b.beside[0], kClear), 0u);
@@ -258,7 +258,7 @@ CASE_ROW(all_modules, a_clear_to_every_module_meets_a_part_written_one_at_start,
         Bench x;
         x.node.s.kernel.on = true;
         x.beside.resize(1);
-        ASSERT_NO_FATAL_FAILURE(x.start(made_of(1, false, closing, nullptr,
+        ASSERT_NO_FATAL_FAILURE(x.start(made_of(1, false, closing, "",
                                           R"(, "leave": "routine", "close": "ignition_off")")));
         x.s->part_written.fetch_or(1u << 1);
         EXPECT_EQ(x.begin(kMayClear), ECUIO_ERR_IN_USE);

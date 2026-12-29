@@ -163,6 +163,8 @@ public:
     bool before_failed() const { return failed() && at_before_; }
     ecuio_status_t refused() const { return refused_; }
     const char* words() const { return words_; }
+    // trap: joins the writer; never the worker's call, and before close()
+    void settle();
     void close(bool remove);
     void close_as(const journal_record& r);
     bool is_open() const { return thread_.joinable(); }
