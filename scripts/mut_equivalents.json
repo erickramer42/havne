@@ -130,6 +130,12 @@
     "reason": "inside rename_to's Windows branch, which the Linux gate never compiles; the Windows build's rename cases run it"
   },
   {
+    "file": "core/src/plugin/plugin_format4.cpp",
+    "line": "uint8_t named[32] = {};",
+    "mutant": "uint8_t named[33] = {};",
+    "reason": "the text is held to exactly 64 hex digits, so only bytes 0 to 31 are written, and read_blob compares 32 (sizeof have) and prints 32; the added byte is never read"
+  },
+  {
     "file": "core/src/operation/operation_restore.cpp",
     "line": "while (p < end) {",
     "mutant": "while (p <= end) {",
