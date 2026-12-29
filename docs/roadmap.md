@@ -111,7 +111,7 @@ The read side comes first. The write side follows behind the same gates as a fla
 - Table and curve editors.
 - Diff and undo across calibration versions.
 - Tune management: named tunes per vehicle, with what each changed.
-- Actuator tests.
+- Actuator tests, routines and resets a plugin declares and a person starts, held by a keep-alive core withholds ([ADR-0103](adr/flash.md)).
 - Manufacturer plugins that supply the write sequences.
 
 Every write keeps the journaled sequence, recovery after an interruption, protected-region enforcement and the safety gates, and the sequences are specified in TLA+.
