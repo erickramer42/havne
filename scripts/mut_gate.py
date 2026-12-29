@@ -32,7 +32,7 @@ CITED = re.compile(r"(?<![\w.])([A-Z][A-Za-z0-9_]*Test)(?:\.([A-Za-z0-9_]+))?")
 MAP = Path(__file__).resolve().parent / "mut_suite_map.json"
 MAP_CAP = 12
 CONDITIONAL = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
-WINDOWS = re.compile(r"^\s*(?:_WIN32|defined\s*\(\s*_WIN32\s*\))\s*$")
+WINDOWS = re.compile(r"^\s*(!?)\s*(?:_WIN32|defined\s*\(\s*_WIN32\s*\))\s*$")
 SUITE = re.compile(r"^\s*(?:TYPED_)?TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,", re.M)
 
 
@@ -105,12 +105,15 @@ def windows_only(text):
     for n, line in enumerate(text, 1):
         m = CONDITIONAL.match(line)
         if not m:
-            if any(stack):
+            if any(s is True for s in stack):
                 out.add(n)
         elif m.group(1) in ("if", "ifdef", "ifndef"):
-            stack.append(m.group(1) != "ifndef" and bool(WINDOWS.match(m.group(2))))
-        elif m.group(1) in ("elif", "else") and stack:
-            stack[-1] = False
+            w = WINDOWS.match(m.group(2))
+            stack.append((m.group(1) == "ifndef") == bool(w.group(1)) if w else None)
+        elif m.group(1) == "else" and stack and stack[-1] is not None:
+            stack[-1] = not stack[-1]
+        elif m.group(1) == "elif" and stack:
+            stack[-1] = None
         elif m.group(1) == "endif" and stack:
             stack.pop()
     return out
@@ -308,6 +311,10 @@ def selftest():
     unbuilt = []
     plan, _ = build_plan({"core/src/win.cpp": [3, 5, 8, 11, 14]}, lambda p: src.get(p, ""), tests, [], 5, unbuilt)
     assert [p["line"] for p in plan] == [8, 14] and [p["line"] for p in unbuilt] == [3, 5, 11]
+    neg = ["#ifndef _WIN32", "a", "#else", "b", "#endif", "#if !defined(_WIN32)", "c", "#else", "d", "#endif",
+           "#ifdef _WIN32", "e", "#elif defined(X)", "f", "#else", "g", "#endif", "#if ! _WIN32", "h", "#elif _WIN32",
+           "i", "#endif"]
+    assert windows_only(neg) == {4, 9, 12}
     plan = [{"file": "f", "line": n, "cands": ["T"], "remaining": []} for n in (1, 2, 3, 4)]
     res = {"f:1": {"mutant": "m", "cand_kills": ["T.a"]}, "f:2": {"mutant": "m", "cand_kills": []},
            "f:3": {"mutant": None}}
