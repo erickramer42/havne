@@ -45,6 +45,27 @@ template <class Sleep> bool ecuio_backoff_rest(link_health& h, Sleep sleep)
     return false;
 }
 
+template <class Read>
+void ecuio_serve_battery(ecuio_battery_slot& b, Read read)
+{
+    if (b.want == b.served) {
+        return;
+    }
+    uint32_t mv = 0;
+    b.got = read(&mv);
+    b.mv = b.got ? mv : 0;
+    b.served = b.want;
+}
+
+template <class Write>
+void ecuio_serve_run_lines(ecuio_run_lines& l, Write write)
+{
+    for (uint32_t i = 0; i < l.count; ++i) {
+        write(l.text[i]);
+    }
+    l.count = 0;
+}
+
 template <class W> void ecuio_turn_begin(W& w)
 {
     if (!w.requests) {
