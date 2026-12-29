@@ -161,6 +161,19 @@ TEST_F(J2534OperationTest, ALowBatteryAtTheStartWarns)
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU, 0u);
 }
 
+TEST_F(J2534OperationTest, ARefusedBatteryReadAsksTheModuleItsOwn)
+{
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT_STATUS", "7"));
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(&s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU, 0u);
+    EXPECT_GT(v.volts_mv, 0u);
+    EXPECT_NE(v.volts_mv, 13800u) << "the adapter's reading was refused";
+}
+
 TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_KERNEL", "1"));
