@@ -111,7 +111,15 @@ bool holds(const Value& v, const Value* target)
 void check_ecu_sessions(const Value& root, const ecuio_plugin& p)
 {
     const Value* ecus = root.find("ecus");
-    if (ecus == nullptr || p.format >= 3) {
+    if (ecus == nullptr) {
+        return;
+    }
+    for (const Value& e : ecus->items) {
+        if (const Value* label = e.find("name")) {
+            plain_of(*label, 1, 63, "an ECU's name", false);
+        }
+    }
+    if (p.format >= 3) {
         return;
     }
     for (const Value& e : ecus->items) {
@@ -136,6 +144,7 @@ std::unique_ptr<ecuio_plugin> loader::load()
     ecuio_json::Limits limits;
     limits.max_bytes =
         packed() ? ECUIO_PLUGIN_PACKAGE_MAX : ECUIO_PLUGIN_MANIFEST_MAX;
+    limits.spent = &memory_;
     ecuio_json::Error error;
     if (!ecuio_json::parse(bytes_ != nullptr ? bytes_ : "", length_, &manifest_,
                            &error, limits)) {
@@ -312,7 +321,7 @@ void loader::read_identity(const Value& root, ecuio_plugin& p)
     if (name == nullptr) {
         refuse(root, "the manifest needs a \"name\"");
     }
-    p.name = text_of(*name, 1, 63, "\"name\"");
+    p.name = plain_of(*name, 1, 63, "\"name\"", false);
     /* Each variant's signal file takes its profile name from it */
     const std::string profile = ecuio_sf::profile_of(p.name);
     if (profile.empty()) {
@@ -668,6 +677,7 @@ const data_file* loader::file_at(const Value& at, const std::string& path)
     ecuio_json::Error error;
     ecuio_json::Limits limits;
     limits.max_bytes = ECUIO_SIGNAL_FILE_MAX_BYTES;
+    limits.spent = &memory_;
     if (!ecuio_json::parse(bytes != nullptr ? bytes : "", length, f.owned.get(),
                            &error, limits)) {
         throw placed_json(path + ", ", error);
@@ -696,7 +706,7 @@ void loader::check_data_file(data_file& f)
         {"havne_signals", "name", "source", "extends", "needs", "signals"},
         "a data file");
     if (const Value* name = root.find("name")) {
-        text_of(*name, 1, 63, "\"name\"");
+        plain_of(*name, 1, 63, "\"name\"", false);
     }
     if (const Value* source = root.find("source")) {
         ecuio_sf::read_source(*source);

@@ -402,11 +402,15 @@ std::vector<FixtureRun> read_fixture_runs(Output& out, const char* path,
         char name[ECUIO_PLUGIN_PATH_MAX + 1] = {};
         ecuio_plugin_fixture(p, f, name, sizeof name);
         std::string bytes;
-        ecuio_status_t st = read_whole((std::string(path) + "/" + name).c_str(),
-                                       ECUIO_SIGNAL_FILE_MAX_BYTES,
-                                       "fixture file", &bytes, &why)
-                                ? ECUIO_OK
-                                : ECUIO_ERR_LOAD_FAILED;
+        ecuio_status_t st = ECUIO_ERR_LOAD_FAILED;
+        if (!is_plain_file_under(path, name)) {
+            why = "the fixture file can't be read: it's missing, a link or "
+                  "not a regular file";
+        } else if (read_whole((std::string(path) + "/" + name).c_str(),
+                              ECUIO_SIGNAL_FILE_MAX_BYTES, "fixture file",
+                              &bytes, &why)) {
+            st = ECUIO_OK;
+        }
         uint32_t count = 0;
         if (st == ECUIO_OK) {
             st = ecuio_plugin_values(p, bytes.data(), bytes.size(), nullptr, 0,

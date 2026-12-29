@@ -385,7 +385,8 @@ struct PackageFolder {
     {
         auto* self = static_cast<PackageFolder*>(user);
         std::string why;
-        if (!read_whole((self->root + "/" + path).c_str(),
+        if (!is_plain_file_under(self->root, path) ||
+            !read_whole((self->root + "/" + path).c_str(),
                         ECUIO_SIGNAL_FILE_MAX_BYTES, "file", &self->bytes,
                         &why)) {
             return 1;
@@ -411,6 +412,11 @@ ecuio_status_t load_package(const char* path, ecuio_plugin_t** out,
     if (is_folder(path)) {
         PackageFolder folder;
         folder.root = path;
+        if (!is_plain_file_under(folder.root, "manifest.json")) {
+            *why = "the plugin's manifest.json can't be read: there's no "
+                   "such file, or it's a link or not a regular file";
+            return ECUIO_ERR_LOAD_FAILED;
+        }
         if (!read_whole((folder.root + "/manifest.json").c_str(),
                         ECUIO_PLUGIN_MANIFEST_MAX, "plugin's manifest.json",
                         &bytes, why)) {

@@ -1,0 +1,5 @@
+### Fixed
+- A plugin's `"name"` and a module's `"name"` in its manifest are read as plain text, as the publisher's texts are: an escape code, a line feed, a tab or a direction mark in one is refused, so it can't rewrite the consent prompt.
+- A JSON reader's values are counted in memory: a 16 MiB package of `0,` is refused at 128 MiB of values, not built to about a gigabyte, and a plugin's manifest and data files share the count. The reader's duplicate-key set hashes with a seed drawn at start, so a file can't be written to make its keys collide.
+- A plugin folder's file that is a symlink, a junction or not a regular file is refused by `havne-cli` and the Python `Plugin`, not read from where it points.
+- A merged set's part with no fingerprint no longer matches a plugin that names a publisher on its id and version alone. A plugin with no publisher writes no fingerprint into a merged set, so its own parts match as before.

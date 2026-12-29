@@ -309,6 +309,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     if ((data[0] & 0x80) != 0) {
         limits.max_bytes = n / 2;
     }
+    if ((data[0] & 0x40) != 0) {
+        limits.max_memory = 16 * n;
+    }
 
     Value v;
     Error e;
@@ -338,6 +341,22 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     check(n <= limits.max_bytes);
     check(e.line == 0 && e.words.empty());
     check(same(v, again, true));
+
+    size_t cost = 0;
+    Limits metered = limits;
+    metered.spent = &cost;
+    check(ecuio_json::parse(text, n, &again, &e2, metered));
+    check(cost > 0 && cost <= limits.max_memory);
+    size_t exact = 0;
+    metered.spent = &exact;
+    metered.max_memory = cost;
+    check(ecuio_json::parse(text, n, &again, &e2, metered));
+    check(exact == cost);
+    size_t short_by_one = 0;
+    metered.spent = &short_by_one;
+    metered.max_memory = cost - 1;
+    check(!ecuio_json::parse(text, n, &again, &e2, metered));
+
     Walk walk{limits.max_depth};
     walk.value(v, 0);
     if (walk.huge) {

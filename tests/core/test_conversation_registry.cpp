@@ -116,6 +116,64 @@ TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
     CASE_ROWS_RUN(session_holds);
 }
 
+TEST(ConversationRegistryTest, APartWithNoFingerprintIsNoMatchForAPublishersPlugin)
+{
+    Made made;
+    made.format = "3";
+    made.publisher =
+        R"({"name": "n", "contact": "c", "license": "l", "terms": "t"})";
+    Plugin p = load_packed(made.json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
+    ecuio_merge_options_t options{};
+    options.struct_size = sizeof options;
+    ecuio_signal_file_t* merged = nullptr;
+    ASSERT_EQ(ecuio_signal_file_merge(&variant, 1, &options, &merged), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_plugin_register_merged(p.get(), merged, "fp-own"),
+              ECUIO_OK);
+    ASSERT_EQ(ecuio_profile_unregister("fp-own"), ECUIO_OK);
+
+    size_t length = 0;
+    const char* text = ecuio_signal_file_text(merged, &length);
+    std::string bare(text, length);
+    const size_t at = bare.find("\"fingerprint\"");
+    ASSERT_NE(at, std::string::npos) << "the part carries it";
+    bare.replace(at, 13, "\"x-fingerprint\"");
+    ecuio_signal_file_t* claimed = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load_with(bare.data(), bare.size(),
+                                          ECUIO_SIGNAL_FILE_LOAD_SET, &claimed),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_plugin_register_merged(p.get(), claimed, "fp-claimed"),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "id and version alone name the plugin";
+    ecuio_signal_file_free(claimed);
+    ecuio_signal_file_free(merged);
+}
+
+TEST(ConversationRegistryTest, APluginWithNoPublisherStillOwnsItsFingerprintlessPart)
+{
+    Plugin p = load_packed(Made{}.json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
+    ecuio_merge_options_t options{};
+    options.struct_size = sizeof options;
+    ecuio_signal_file_t* merged = nullptr;
+    ASSERT_EQ(ecuio_signal_file_merge(&variant, 1, &options, &merged), ECUIO_OK)
+        << ecuio_last_error_detail();
+    size_t length = 0;
+    const char* text = ecuio_signal_file_text(merged, &length);
+    EXPECT_EQ(std::string(text, length).find("\"fingerprint\""),
+              std::string::npos)
+        << "no publisher, nothing for a consent to name";
+    EXPECT_EQ(ecuio_plugin_register_merged(p.get(), merged, "fp-bare"),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_profile_unregister("fp-bare"), ECUIO_OK);
+    ecuio_signal_file_free(merged);
+}
+
 TEST(ConversationRegistryTest, OutOfMemoryAnywhereInRegisterOrCreateIsAnswered)
 {
     const size_t before = ecuio_conversation_kept();

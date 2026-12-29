@@ -179,6 +179,8 @@ bool write_whole(const char* path, const std::string& bytes, std::string* why,
                  const char* what = "the converted file");
 bool is_file(const char* path);
 
+bool is_plain_file_under(const std::string& root, const std::string& rel);
+
 } // namespace cmd
 
 #endif // HAVNE_CLI_COMMON_H

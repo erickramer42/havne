@@ -46,9 +46,13 @@ constexpr size_t kMaxBytes = size_t{1} << 20;
  * thread. */
 constexpr unsigned kMaxDepth = 32;
 
+constexpr size_t kMaxMemory = size_t{128} << 20;
+
 struct Limits {
     size_t max_bytes = kMaxBytes;
     unsigned max_depth = kMaxDepth;
+    size_t max_memory = kMaxMemory;
+    size_t* spent = nullptr;
 };
 
 enum class Type : uint8_t { null, boolean, number, string, array, object };
