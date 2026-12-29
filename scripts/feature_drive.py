@@ -22,7 +22,8 @@ usage:
 objectName one of its keys matches. Where a key matches several shown
 controls, --text picks by label and --nth by place. A control whose effect is
 writes-module, deletes-file or leaves-app is refused unless --allow names that
-effect. A condition is visible, enabled or checked, ! before one, text=<exact>
+effect, judged on the one object really pressed: the entry with its whole
+objectName, else every entry whose key matches it. A condition is visible, enabled or checked, ! before one, text=<exact>
 or text~<part>. start takes mock://, replay:// or the fake J2534 DLL only.
 --run DIR (or HAVNE_DRIVE_RUN) holds one run's state; by default one folder
 for the user under the temp folder. stop ends the app by its PID.
@@ -105,11 +106,27 @@ class Map:
                 if not e.get("objectName"):
                     raise Refused(f"{e['name']} has no objectName: give it one (docs/testing.md)")
                 return e, e["objectName"]
-        for e in self.controls:
-            if name_matches(e.get("objectName", ""), name):
-                return e, name
+        judged = self.judged(name)
+        if judged:
+            return judged[0], name
         near = [f.split("  [")[0] for f in FM.find(ROOT, name.split(), limit=3)]
         raise Refused(f"no control named {name!r}" + (f"; near: {' | '.join(near)}" if near else ""))
+
+    def judged(self, name):
+        """The entries that judge the object called name: the ones with it as
+        a whole objectName (an alternative with no *), else every one with a
+        pattern it matches."""
+        exact = [e for e in self.controls
+                 if name in [a for a in (e.get("objectName") or "").split("|") if "*" not in a]]
+        return exact or [e for e in self.controls if name_matches(e.get("objectName", ""), name)]
+
+    def gate_object(self, name, allow):
+        """Gates the object really pressed on every entry that judges it."""
+        judged = self.judged(name)
+        if not judged:
+            raise Refused(f"{name} is in no entry of the map")
+        for e in judged:
+            gate(e, allow)
 
     def twins(self, entry):
         """The same control in other places: "Tab bar: A page" for
@@ -268,6 +285,37 @@ class Driver:
             raise Refused(f"no shown {key} has the label {self.args.text!r}")
         return req
 
+    def pin(self, req):
+        """The one object a press, type or pick lands on, by its own name:
+        a pattern is listed first, then --nth or the only shown match picks,
+        as the app would. Same-named objects keep their place by nth."""
+        if "*" not in req["object"]:
+            return req
+        items = self.send({"cmd": "list", "object": req["object"]}).get("items", [])
+        shown = [i for i in items if i.get("visible")]
+        pool = shown or items
+        nth = req.get("nth")
+        if not pool:
+            raise Refused(f"not found: {req['object']}")
+        if nth is not None and not 0 <= nth < len(pool):
+            raise Refused(f"only {len(pool)} match {req['object']}")
+        if nth is None and len(shown) > 1:
+            names = ", ".join(i["object"] for i in shown[:5])
+            raise Refused(f"{len(shown)} shown match {req['object']} ({names}): give --nth or --text")
+        hit = pool[nth or 0]
+        same = [i for i in pool if i["object"] == hit["object"]]
+        out = {"object": hit["object"]}
+        if len(same) > 1:
+            out["nth"] = next(k for k, i in enumerate(same) if i is hit)
+        return out
+
+    def gated(self, req):
+        """The request pinned to one object, once the gate passes that
+        object, whatever name, pattern, label or --nth found it."""
+        req = self.pin(req)
+        self.map.gate_object(req["object"], self.args.allow)
+        return req
+
     def shown(self, req):
         answer = self.send(dict(req, cmd="read"))
         return answer.get("ok") and answer.get("visible")
@@ -317,6 +365,12 @@ class Driver:
             via = self.concrete(e["objectName"], hints)
             if e is opener and not self.shown(via):
                 continue
+            try:
+                via = self.pin(via)
+            except Refused as r:
+                answer = {"ok": False, "error": str(r)}
+                continue
+            self.map.gate_object(via["object"], self.args.allow)
             answer = self.press_req(via)
             way.append(f"{e['name']} ({via['object']})")
             if answer.get("ok"):
@@ -468,12 +522,12 @@ def short(text, n=160):
     return text if len(text) <= n else text[: n - 3] + "..."
 
 
-def command(args):
+def command(args, d=None):
     if args.cmd == "start":
         return start(args)
     if args.cmd == "stop":
         return stop(args)
-    d = Driver(args, Map())
+    d = d or Driver(args, Map())
     if args.cmd == "log":
         answer = d.send({"cmd": "log"})
         if not answer.get("ok"):
@@ -490,6 +544,7 @@ def command(args):
     entry, req = d.target(args.name)
     if args.cmd in ("press", "type", "pick"):
         gate(entry, args.allow)
+        req = d.gated(req)
     if args.cmd == "go":
         return d.go(entry, req)
     if args.cmd == "press":
@@ -551,6 +606,63 @@ def parser():
     return p
 
 
+class FakeApp(Driver):
+    """A driver whose app shows the given objects, every one shown."""
+    def __init__(self, argv, fmap, objects):
+        super().__init__(parser().parse_args(["--run", tempfile.mkdtemp()] + argv), fmap)
+        self.objects, self.pressed = objects, []
+
+    def send(self, req, timeout=15.0):
+        if req["cmd"] == "list":
+            return {"ok": True, "items": [{"object": o, "label": label, "visible": True}
+                                          for o, label in self.objects if name_matches(req["object"], o)]}
+        if req["cmd"] != "read":
+            self.pressed.append(req["object"])
+        return {"ok": True, "visible": True}
+
+
+def gates_pressed(fmap):
+    """The gate judges the object really pressed, whatever found it."""
+    presets = [("preset_blank", "Blank page"), ("preset_sport", "Sport"),
+               ("preset_file", "From a file..."), ("preset_cancel", "Cancel")]
+
+    def drive(argv, m=fmap, objects=presets):
+        d = FakeApp(argv, m, objects)
+        try:
+            out = command(d.args, d)
+        except Refused as r:
+            out = r
+        return out, d.pressed
+
+    assert fmap.resolve("preset_file")[0]["name"] == "Page presets: From a file..."
+    for argv in (["press", "preset_file"],
+                 ["press", "Page presets: A preset", "--text", "From a file..."],
+                 ["press", "Page presets: A preset", "--nth", "2"],
+                 ["press", "preset_*", "--nth", "2"]):
+        out, pressed = drive(argv)
+        assert isinstance(out, Refused) and "--allow leaves-app" in str(out) and not pressed, (argv, out, pressed)
+        out, pressed = drive(argv + ["--allow", "leaves-app"])
+        assert out.get("ok") and pressed == ["preset_file"], (argv, out, pressed)
+    out, pressed = drive(["press", "Page presets: A preset", "--text", "Sport"])
+    assert out.get("ok") and pressed == ["preset_sport"], (out, pressed)
+    out, pressed = drive(["press", "preset_*"])
+    assert isinstance(out, Refused) and "give --nth" in str(out) and not pressed, (out, pressed)
+    step = {"name": "From a file...", "via": "preset_*", "state": None}
+    d = FakeApp(["go", "Page presets: From a file..."], fmap, presets)
+    try:
+        d.press_via(step, [], 2)
+        raise AssertionError("a step's opener was pressed past its gate")
+    except Refused as r:
+        assert "--allow leaves-app" in str(r) and not d.pressed, (r, d.pressed)
+    two = Map()
+    two.controls = [{"name": "A: a foo", "objectName": "foo_*", "effect": "safe"},
+                    {"name": "B: a bar", "objectName": "*_bar", "effect": "deletes-file"}]
+    out, pressed = drive(["press", "foo_bar"], two, [("foo_bar", "")])
+    assert isinstance(out, Refused) and "--allow deletes-file" in str(out) and not pressed, (out, pressed)
+    out, pressed = drive(["press", "foo_bar", "--allow", "deletes-file"], two, [("foo_bar", "")])
+    assert out.get("ok") and pressed == ["foo_bar"], (out, pressed)
+
+
 def selftest():
     for ok in ("mock://demo", "replay://C:/r/a.havnerec", "j2534://C:/b/tests/Release/fake_j2534.dll?x=1",
                "j2534:///b/libfake_j2534.so"):
@@ -601,6 +713,7 @@ def selftest():
     assert [t["name"] for t in fmap.twins(rail)] == ["Menu drawer: A page"], fmap.twins(rail)
     assert condition("!visible")({"visible": False}) and condition("text~ab")({"text": "xaby"})
     assert not condition("enabled")({"enabled": False}) and condition("text=a")({"text": "a"})
+    gates_pressed(fmap)
     args = parser().parse_args(["--run", tempfile.mkdtemp(), "start", "--uri", "elm327://COM5"])
     try:
         start(args)
