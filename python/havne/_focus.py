@@ -1,7 +1,7 @@
 import ctypes
 
 from . import _ecuio as e
-from ._core import check, lib, utf8
+from ._core import check, lib, text, utf8
 from .errors import Error
 
 TEXT_KINDS = (e.ECUIO_VALUE_TEXT, e.ECUIO_VALUE_HEX)
@@ -128,7 +128,7 @@ class _Focus:
         check(lib.ecuio_session_get_signal_label(self._handle(), sid, buf, len(buf),
                                                  ctypes.byref(length)),
               "ecuio_session_get_signal_label")
-        return buf.raw[:length.value].decode("utf-8")
+        return text(buf.raw[:length.value])
 
     def absent_signals(self):
         """The ids, in the set's order, of the signals the session's frames
