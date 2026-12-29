@@ -216,6 +216,7 @@
   {
     "file": "core/src/json.cpp",
     "line": "x ^= x >> 33;",
+    "anchor": "mix64",
     "mutant": "x ^= x >> 34;",
     "reason": "mix64 only spreads a duplicate-key set's buckets; any shift gives a hash the set answers the same, and the parse's result doesn't depend on it"
   },
