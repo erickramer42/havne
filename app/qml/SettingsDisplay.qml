@@ -73,6 +73,7 @@ ColumnLayout {
             spacing: Theme.spacing
             ThemedButton {
                 id: smaller
+                objectName: "displaySmaller"
                 compact: true
                 implicitWidth: Math.max(40, Theme.touchTarget)
                 text: "−"
@@ -90,6 +91,7 @@ ColumnLayout {
                 color: Theme.text
             }
             ThemedButton {
+                objectName: "displayLarger"
                 compact: true
                 implicitWidth: Math.max(40, Theme.touchTarget)
                 text: "+"
@@ -98,6 +100,7 @@ ColumnLayout {
                 onClicked: Theme.stepZoom(1)
             }
             ThemedButton {
+                objectName: "displayReset"
                 text: qsTr("Reset")
                 enabled: Math.abs(Theme.zoom - 1) > 0.001
                 onClicked: Theme.zoom = 1

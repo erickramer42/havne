@@ -130,6 +130,23 @@ What each area pins; the tests are the rows.
 
 A tree configured with `-DHAVNE_APP_GRAB=ON` (default OFF; no release or packaging build sets it) compiles in the app's grab hook: with `HAVNE_GRAB_DIR` and `HAVNE_GRAB_SCREEN` both set, the app opens that screen (`consent`, `dashboard`, `diagnostics` on `mock://demo`, or `connect`), saves the window at its logical size as `<dir>/<screen>.png` and keeps running. An unknown name logs once and writes nothing. `HAVNE_GRAB_MENU=wide` shoots the menu rail widened and `open` the menu drawer open. The LLMOrc tool `agent_tools ui-run --screen <name>`, which lives outside this repository, sets both variables and collects the file (ADR-0079). `ScreenGrabTest` pins the names and the gate; `ScreenGrabOffTest` pins the default.
 
+## The feature map
+
+`app/feature_map.json` lists every page and every control of the app (`scripts/feature_map.py`). Per control it says its name, its objectName, where it is, and what pressing it does:
+
+- **name**: unique, in the user's words, `<where>: <what>` (`Dashboard page menu: Reset all pages`).
+- **in**: the page or place it sits in. A place is a bar, menu, panel, dialog or question, `in` one page or place (or several), opened by the control `via` (an objectName in the map), by a `state` in words, or both. The check refuses a missing or dangling `in` or `via`, a place opened from inside itself, and a place on other pages than the QML reaches the control from (a file's users, up to a page).
+- **effect**: `safe` (changes only what the app shows or keeps in its own settings), `connects` (opens, closes or uses the link to an adapter or car, a scan, a read), `writes-module` (a write, clear, unlock or start of one), `deletes-file` (deletes or overwrites a file or saved user data), `leaves-app` (a browser, a file dialog, the system's settings or folder). The effect is of the press itself: a button that only opens a question is `safe`, the question's own button carries the effect. A control without one fails the check, so a new control is never safe by default.
+
+```
+python scripts/feature_map.py find <words>     # best matches: name, way there, file:line, objectName, effect
+python scripts/feature_map.py coverage         # controls no case in tests/qml or tests/app names
+python scripts/feature_map.py update           # after QML changes: add new controls, drop gone ones
+python scripts/feature_map.py check            # what CTest runs (FeatureMapTest.Map)
+```
+
+A new or changed control: give it an `objectName`, run `update`, then in `app/feature_map.json` set the new entry's `name` (the user's word, after `<where>: `), its `in` (add a place, with `via` or `state`, for a new panel) and its `effect`. `coverage` finds a control no test names (an exact objectName as a quoted string; a name with `*`, such as `alertPick_*`, by its literal parts: the first right after a quote, the others as they stand). `app/feature_map_untested.txt` holds the controls that had no test when the check began: it may only shrink, so a new control needs a case that names it, and a control a test now names has to leave the file (`coverage --shrink` drops those lines and never adds one).
+
 ## Conventions
 
 - **A test earns its place.** CI does not gate or report the suite's size; a prune pass (the `prune-tests` skill) holds the test-to-product line ratio at 0.75. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
