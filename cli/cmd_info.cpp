@@ -173,41 +173,6 @@ bool load_judged(Output& out, const char* path, JudgedSet& judged)
     return true;
 }
 
-uint64_t recorded_min_sweep_us(const char* folder)
-{
-    const std::string path = std::string(folder) + "/events.log";
-    std::FILE* f = std::fopen(path.c_str(), "r");
-    if (f == nullptr) {
-        return 0;
-    }
-    const char lead[] = "min sweep  ";
-    uint64_t us = 0;
-    char line[256];
-    for (int n = 0; n < 64 && std::fgets(line, sizeof line, f) != nullptr;
-         ++n) {
-        if (line[0] == '\n' || line[0] == '\r') {
-            break;
-        }
-        if (n == 0 && std::strncmp(line, "ecuio session recording, format ",
-                                   32) != 0) {
-            break;
-        }
-        if (std::strncmp(line, lead, sizeof lead - 1) == 0) {
-            char* end = nullptr;
-            const unsigned long long ms =
-                std::strtoull(line + sizeof lead - 1, &end, 10);
-            if (end != line + sizeof lead - 1 &&
-                std::strncmp(end, " ms", 3) == 0 &&
-                ms <= ECUIO_FOCUS_MIN_SWEEP_MAX_MS) {
-                us = ms * 1000;
-            }
-            break;
-        }
-    }
-    std::fclose(f);
-    return us;
-}
-
 } // namespace
 
 // A recording checked offline (ADR-0049): the frames check runs
@@ -283,7 +248,7 @@ int run_info(const InfoArgs& args)
     }
     cli::Line l(buf, sizeof buf);
     cli::summary_line(l, summary, args.options,
-                      recorded_min_sweep_us(args.folder));
+                      recorded_signals(args.folder).min_sweep_us);
     write_line(out, l);
     return ended(out, kExitOk);
 }

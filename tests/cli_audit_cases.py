@@ -64,18 +64,22 @@ def frames_folder(root, name, header):
 
 def min_sweep(cli):
     """The summary names the minimum sweep time a recording adds to the gap
-    limit: a 2.5 s silence is no gap past a 2 s sweep, and is one without"""
+    limit: a 2.5 s silence is no gap past a 2 s sweep, and is one without;
+    the same from a folder with a non-ASCII name"""
     with tempfile.TemporaryDirectory(prefix="havne-cli-sweep-") as root:
         kept = frames_folder(root, "sweep", "min sweep  2000 ms\n")
+        accented = frames_folder(root, "sweep-\u00e9\u00fc", "min sweep  2000 ms\n")
         plain = frames_folder(root, "plain", "")
         results = []
-        for folder in (kept, plain):
+        for folder in (kept, accented, plain):
             code, rows, err = run(cli, ["info", str(folder)], timeout=60)
             summary = of_type(rows, "summary")
             if code != 0 or len(summary) != 1:
                 return f"info {folder.name}: exit {code} {err!r}"
             results.append(summary[0])
-    swept, bare = results
+    swept, accent, bare = results
+    if accent != swept:
+        return f"in a non-ASCII folder: {accent} not {swept}"
     if swept.get("min_sweep_us") != 2000000 or swept["gap_us"] != 1000000 \
             or swept["findings"]["gap"] != 0:
         return f"with a min sweep: {swept}"
