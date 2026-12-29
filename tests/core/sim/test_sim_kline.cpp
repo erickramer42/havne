@@ -216,6 +216,7 @@ TEST(SimKlineTest, EachStepRefusesWhatItsPredecessorsHaveNotDone)
     const Row rows[] = {
         {"a seed outside the session", idle, kSeed, mode},
         {"an erase outside the session", idle, erase_sector(0), mode},
+        {"a bare erase outside it", idle, {0x31, ECUIO_SIM_KLINE_ERASE}, mode},
         {"a block outside the session", idle, {0x36, 1}, mode},
         {"an exit outside the session", idle, kExit, mode},
         {"a key before its seed", programming, key, sequence},
