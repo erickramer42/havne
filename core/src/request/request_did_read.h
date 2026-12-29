@@ -2,6 +2,7 @@
 #define ECUIO_REQUEST_DID_READ_H
 
 #include "request_engine.h"
+#include "run_holds.h"
 #include "session.h"
 
 #include <cstdint>
@@ -75,6 +76,11 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
         return;
     }
     if (d.asked == d.taken) {
+        return;
+    }
+    if (ecuio_run_holds(s)) {
+        d.taken = d.asked;
+        d.answer.state = ECUIO_DID_READ_BUSY;
         return;
     }
     const uint32_t c = d.request.channel;

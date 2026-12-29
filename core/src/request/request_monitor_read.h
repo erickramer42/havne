@@ -2,6 +2,7 @@
 #define ECUIO_REQUEST_MONITOR_READ_H
 
 #include "request_engine.h"
+#include "run_holds.h"
 #include "session.h"
 
 #include <cstdint>
@@ -129,6 +130,13 @@ inline void ecuio_take_monitor_read(ecuio_session_t* s, ecuio_request_engine* e,
     }
     if (ecuio_monitors::finished(m.walk)) {
         ecuio_monitor_finish(m, ECUIO_MONITOR_OK, 0);
+        return;
+    }
+    if (ecuio_run_holds(s)) {
+        if (m.walk.count > 0) {
+            m.report.flags |= ECUIO_MONITORS_PARTIAL;
+        }
+        ecuio_monitor_finish(m, ECUIO_MONITOR_UNSENT, 0);
         return;
     }
     ecuio_monitor_offer(m, e, now_us);

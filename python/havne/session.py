@@ -537,7 +537,9 @@ class Session(_Talk, _Run, _Focus, _Checks):
     def read_dids(self, dids, channel=0):
         """Asks channel's module for one to ECUIO_DID_READ_MAX DIDs in a single
         UDS 0x22 request. Returns the read's id; did_answer and
-        wait_did_answer give the answer"""
+        wait_did_answer give the answer. While a run is under way in the
+        session it is core's IN_USE: only the run's requests reach its
+        modules"""
         dids = list(dids)
         q = e.ecuio_did_read_t()
         q.channel = channel
@@ -577,7 +579,8 @@ class Session(_Talk, _Run, _Focus, _Checks):
     def read_monitors(self, channel=0):
         """Starts channel's Service 06 read (the monitors it lists, then
         each one's tests). Returns the read's id; monitors and
-        wait_monitors give the report"""
+        wait_monitors give the report. While a run is under way in the
+        session it is core's IN_USE"""
         read_id = ctypes.c_uint32()
         check(lib.ecuio_session_read_monitors(self._handle(), channel, ctypes.byref(read_id)),
               "ecuio_session_read_monitors")

@@ -3,6 +3,7 @@
 #include "error_detail.h"
 #include "part_written.h"
 #include "request/request_talk.h"
+#include "run_holds.h"
 #include "session.h"
 
 #include <cstring>
@@ -66,6 +67,10 @@ ecuio_status_t offer_read(ecuio_session_t* session, const ecuio_did_read_t* read
     }
     if (ecuio_module_part_written(session, read->channel)) {
         return ecuio_refuse_part_written(session, read->channel);
+    }
+    if (const ecuio_status_t run = ecuio_refuse_run_holds(session);
+        run != ECUIO_OK) {
+        return run;
     }
     ecuio_did_read_slot& d = session->did_read;
     std::lock_guard<std::mutex> lock(d.mutex);
