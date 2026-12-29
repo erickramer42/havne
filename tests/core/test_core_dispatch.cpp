@@ -60,23 +60,8 @@ TEST(CoreTest, CallbackExecutesOnTransportWorkerThread)
 }
 
 namespace {
-struct ReentryCtx {
-    ecuio_session_t* session = nullptr;
-    std::atomic<int> self_count{0};
-    std::atomic<int> other_count{0};
-};
-} // namespace
-
-namespace {
 struct Tally {
     int hits[8] = {};
-};
-
-struct SwapCtx {
-    ecuio_session_t* session = nullptr;
-    int removed = 0;
-    int added = 0;
-    bool swapped = false;
 };
 } // namespace
 
@@ -169,18 +154,6 @@ void tally_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
     t->lowest = std::fmin(t->lowest, boost);
     t->highest = std::fmax(t->highest, boost);
 }
-} // namespace
-
-namespace {
-struct ArbIdCapture {
-    std::atomic<int> telemetry_count{0};
-    std::atomic<int> diag_count{0};
-    std::atomic<int> other_count{0};
-    std::atomic<int> extended_mismatch{0};
-    std::atomic<int> fd_mismatch{0};
-    std::atomic<uint64_t> last_ts{0};
-    std::atomic<int> ts_regression{0};
-};
 } // namespace
 
 namespace {

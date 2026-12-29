@@ -272,6 +272,7 @@ private:
     ecuio_plugin_read_t read_;
     void* user_;
     size_t total_ = 0;
+    size_t memory_ = 0;
     conversation_ecu target_;
     std::string code_sha_filled_;
     std::vector<std::pair<std::string, std::string>> helper_sha_filled_;

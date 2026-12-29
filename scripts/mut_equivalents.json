@@ -194,5 +194,35 @@
     "anchor": "fflush",
     "mutant": "fail(errno == 0 ? errno : EIO);",
     "reason": "the branch of a flush, seek or write on an open recording file failing, which no test input can make; the code kept is only the number the failure is named by"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "int here = 0;",
+    "mutant": "int here = 1;",
+    "reason": "only the address of here is read, as one more word of the hash seed; its value never is"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "uint64_t drawn = 0;",
+    "mutant": "uint64_t drawn = 1;",
+    "reason": "drawn is overwritten by the random device's words or by the handler's 0 before it is read; and the seed's own value never reaches a parse's result"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "drawn = 0;",
+    "mutant": "drawn = 1;",
+    "reason": "a missing random device leaves one more fixed word in the hash seed; the seed only spreads a duplicate-key set's buckets, and the parse's result doesn't depend on it"
+  },
+  {
+    "file": "core/src/json.cpp",
+    "line": "x ^= x >> 33;",
+    "mutant": "x ^= x >> 34;",
+    "reason": "mix64 only spreads a duplicate-key set's buckets; any shift gives a hash the set answers the same, and the parse's result doesn't depend on it"
+  },
+  {
+    "file": "core/src/plugin/plugin_loader.h",
+    "line": "size_t memory_ = 0;",
+    "mutant": "size_t memory_ = 1;",
+    "reason": "one byte of the 128 MiB bound a plugin's files share; no test input can tell"
   }
 ]

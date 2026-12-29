@@ -270,19 +270,6 @@ struct Bench {
         }
     }
 
-    bool beside_live_in_silence() const
-    {
-        const int64_t back = silent_from() + restart_ms * engine_talk_test::kMs;
-        for (const Beside& b : beside) {
-            const int64_t at =
-                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
-            if (restart_ms != 0 && b.held_us >= 0 && at < back) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     int64_t beside_held_after_return() const
     {
         const int64_t back = node.s.boot.restart.back_us;

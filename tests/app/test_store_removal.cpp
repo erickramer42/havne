@@ -25,9 +25,6 @@ namespace {
 
 using Removal = StoreMigration::Removal;
 
-const QString kListRemoved =
-    QStringLiteral("The earlier version's vehicle list removed");
-
 QJsonObject record(const QString& sha, bool kept)
 {
     QJsonObject r{{QStringLiteral("sha256"), sha},
@@ -111,10 +108,6 @@ Five stageFive(const OldState& old)
                          {record(f.b, false)}));
     return f;
 }
-
-const QString kLeftOther1 =
-    QStringLiteral("Other signal files left in the earlier version's "
-                   "folder: 1");
 
 } // namespace
 

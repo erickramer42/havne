@@ -26,6 +26,8 @@
 
 namespace cli {
 
+inline constexpr size_t kDiagnosticsLineBytes = 32 * 1024;
+
 // An outcome's word: "answered", "refused", "unanswered", "unsupported"
 // (not asked: the ECU's bitmaps leave the PID out) or "unasked"
 inline const char* diagnostics_outcome_word(uint8_t outcome)

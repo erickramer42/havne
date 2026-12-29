@@ -18,10 +18,12 @@ from .lookup import dtc_format_uds
 
 OperationState = namedtuple("OperationState", "generation operation phase end reading step "
                             "nrc bytes_done bytes_total differ_offset name words volts_mv "
-                            "volts_min_mv checks waiting_ms rpm kmh sectors sectors_done")
+                            "volts_min_mv checks waiting_ms rpm kmh sectors sectors_done verified")
 OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing\", "
                           "\"written\"; end \"none\" while it runs), name the saved copy's, "
-                          "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
+                          "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits, "
+                          "verified True when a write was read back whole "
+                          "(ECUIO_OPERATION_CHECK_READ_BACK)")
 
 OperationCode = namedtuple("OperationCode",
                            "rx_id code outcome module_cleared status clear_unknown "
@@ -307,7 +309,8 @@ class Operation:
                               s.nrc, s.bytes_done,
                               s.bytes_total, s.differ_offset, text(s.name), text(s.words),
                               s.volts_mv, s.volts_min_mv, s.checks, s.waiting_ms, s.rpm,
-                              s.kmh, s.sectors, s.sectors_done)
+                              s.kmh, s.sectors, s.sectors_done,
+                              bool(s.checks & e.ECUIO_OPERATION_CHECK_READ_BACK))
 
     def codes(self):
         """The codes the last run caused, as OperationCode, once it has ended"""

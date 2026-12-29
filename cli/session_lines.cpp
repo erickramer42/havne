@@ -447,8 +447,8 @@ namespace {
 // One ECU's diagnostics once a read has completed (diagnostics_line.h)
 void write_diagnostics(Output& out, const ecuio_channel_diagnostics_t& d)
 {
-    char buf[8192];
-    cli::Line l(buf, sizeof buf);
+    std::vector<char> buf(cli::kDiagnosticsLineBytes);
+    cli::Line l(buf.data(), buf.size());
     cli::diagnostics_line(l, d);
     write_line(out, l);
 }

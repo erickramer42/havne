@@ -821,6 +821,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     ecuio_plugin_info_t info{};
     info.struct_size = sizeof info;
     check(ecuio_plugin_info(a, &info) == ECUIO_OK);
+    const size_t name_length = strlen(info.name);
+    for (size_t i = 0; i < name_length; ++i) {
+        const auto c = static_cast<unsigned char>(info.name[i]);
+        check(c >= 0x20 && c != 0x7F);
+        check(ecuio_json::invisible_length(info.name + i, name_length - i) ==
+              0);
+    }
     const uint32_t talks =
         ECUIO_PLUGIN_TIER_DATA | ECUIO_PLUGIN_TIER_CONVERSATION;
     check(info.tiers == ECUIO_PLUGIN_TIER_DATA || info.tiers == talks ||

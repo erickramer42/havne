@@ -155,6 +155,120 @@ TEST(JsonTest, NestingStopsAtTheDepthBound)
     refused("[[], [[[]]]]", 1, 7, "nested deeper than 2", two);
 }
 
+TEST(JsonTest, TheValuesAParseBuildsAreBoundedInMemory)
+{
+    const size_t one = sizeof(Value);
+    Limits exact;
+    exact.max_memory = 5 * one;
+    ok("[0,0,0,0]", exact);
+    const std::string bytes = " bytes of values: it holds too many";
+    refused("[0,0,0,0,0]", 1, 10,
+            "the file builds more than " + std::to_string(5 * one) + bytes,
+            exact);
+    exact.max_memory = 5 * one - 1;
+    refused("[0,0,0,0]", 1, 8,
+            "the file builds more than " + std::to_string(5 * one - 1) + bytes,
+            exact);
+    Limits full;
+    full.max_memory = 2 * one;
+    ok(R"([""])", full);
+
+    size_t spent = 0;
+    Limits shared;
+    shared.max_memory = 8 * one;
+    shared.spent = &spent;
+    ok("[0,0,0]", shared);
+    EXPECT_EQ(spent, 4 * one);
+    ok("[0,0,0]", shared);
+    EXPECT_EQ(spent, 8 * one);
+    refused("0", 1, 1,
+            "the files read together build more than " +
+                std::to_string(8 * one) +
+                " bytes of values: this one takes them past it",
+            shared);
+
+    size_t first = 0;
+    Limits alone;
+    alone.max_memory = 3 * one;
+    alone.spent = &first;
+    refused("[0,0,0]", 1, 6,
+            "the file builds more than " + std::to_string(3 * one) + bytes,
+            alone);
+
+    size_t held = one;
+    Limits tipped;
+    tipped.max_memory = 3 * one;
+    tipped.spent = &held;
+    refused("[0,0,0]", 1, 4,
+            "the files read together build more than " +
+                std::to_string(3 * one) +
+                " bytes of values: this one takes them past it",
+            tipped);
+
+    Limits keys;
+    keys.max_memory = 2 * one + sizeof(Member) - one + 2 * 3 + 64 + 5 - 1;
+    refused(R"({"key":"12345"})", 1, 8, "the file builds", keys);
+    ++keys.max_memory;
+    ok(R"({"key":"12345"})", keys);
+
+    const size_t flood_bytes = size_t{16} << 20;
+    std::string flood = "[";
+    flood.reserve(flood_bytes);
+    while (flood.size() + 3 < flood_bytes) {
+        flood += "0,";
+    }
+    flood += "0]";
+    Limits package;
+    package.max_bytes = flood_bytes;
+    Value v;
+    Error e;
+    EXPECT_FALSE(
+        ecuio_json::parse(flood.data(), flood.size(), &v, &e, package));
+    EXPECT_NE(e.words.find("the file builds more than 128 MiB of values: it "
+                           "holds too many"),
+              std::string::npos)
+        << e.words;
+    EXPECT_EQ(v.type, Type::null);
+    EXPECT_TRUE(v.items.empty());
+
+    std::string many = "[";
+    while (many.size() < 100000) {
+        many += "0,";
+    }
+    many += "0]";
+    for (const auto& [bound, words] :
+         {std::pair<size_t, std::string>{size_t{1} << 20, "more than 1 MiB of "},
+          {(size_t{1} << 20) - 1, "more than 1048575 bytes of "}}) {
+        Limits small;
+        small.max_memory = bound;
+        Value w;
+        Error we;
+        EXPECT_FALSE(
+            ecuio_json::parse(many.data(), many.size(), &w, &we, small));
+        EXPECT_NE(we.words.find(words), std::string::npos) << we.words;
+    }
+
+    std::string biggest = "[";
+    while (biggest.size() + 3 < ecuio_json::kMaxBytes) {
+        biggest += "0,";
+    }
+    biggest += "0]";
+    ok(biggest);
+}
+
+TEST(JsonTest, AWideObjectKeepsItsDuplicateCheck)
+{
+    std::string text = "{";
+    for (int i = 0; i < 2000; ++i) {
+        text += "\"k" + std::to_string(i) + "\":" + std::to_string(i) + ",";
+    }
+    const Value v = ok(text + "\"last\":0}");
+    EXPECT_EQ(v.members.size(), 2001u);
+    refused(text + "\"k1234\":0}", 1, text.size() + 1, "duplicate key 'k1234'");
+    refused(text + "\"last\":0,\"k7\":1}", 1, text.size() + 10,
+            "duplicate key 'k7'");
+}
+
 TEST(JsonTest, NoInputIsARefusalNotACrash)
 {
     Value v;

@@ -246,7 +246,7 @@ int cmd_health(int argc, char** argv)
     const char* uri = h.source;
     std::string opened;
     if (h.plugin != nullptr) {
-        const int rc = use_plugin(h.plugin, uri);
+        const int rc = use_plugin(h.plugin, &uri, &opened);
         if (rc >= 0) {
             return rc;
         }

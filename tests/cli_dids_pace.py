@@ -100,10 +100,31 @@ def named(cli, dll):
     return 0
 
 
+def fifth(cli):
+    ids = ["7E8", "7E9", "7EA", "7EB", "7EC", "7ED"]
+    uri = "mock://x?profile=uds-generic&" + "&".join(
+        "did=%s:F190" % i for i in ids)
+    for args in (["dids", uri, "F190", "--ecu", "7ED", "--timeout", "1"],
+                 ["monitors", uri, "--ecu", "7ED", "--timeout", "1"]):
+        code, out, err = run_text(cli, args)
+        got = rows(out)
+        session = [r for r in got if r.get("type") == "session"]
+        rx = [c["rx"] for r in session for c in r["channels"]]
+        said = [r.get("rx") for r in got if r.get("type") in ("dids", "monitors")]
+        if len(rx) < 6 or "no module answers" in err or not said or \
+                any(s != "0x7ED" for s in said):
+            return fail("%s --ecu 7ED of six modules: exit %d %r %r %r"
+                        % (args[0], code, rx, said, err))
+    print("ok    --ecu finds and labels a module past the info's first four")
+    return 0
+
+
 def main():
     case, cli = sys.argv[1], sys.argv[2]
     if case == "elm":
         return elm(cli)
+    if case == "fifth":
+        return fifth(cli)
     return {"many": many, "slow": slow, "named": named}[case](cli, sys.argv[3])
 
 

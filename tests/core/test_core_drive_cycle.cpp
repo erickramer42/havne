@@ -3,30 +3,6 @@
 
 using namespace core_test;
 
-namespace {
-constexpr int kPhaseCount = static_cast<int>(Phase::Cooldown) + 1;
-
-struct PhaseStats {
-    uint32_t ticks = 0;
-    float entry_rpm = 0.0f;
-    float entry_kmh = 0.0f;
-    float min_rpm = 1e9f;
-    float peak_rpm = 0.0f;
-    float peak_kmh = 0.0f;
-    float peak_coolant = -100.0f;
-    float peak_iat = -100.0f;
-    float peak_oil = -100.0f;
-    int max_gear = 0;
-};
-
-struct LoopRun {
-    PhaseStats phase[kPhaseCount];
-    std::vector<Phase> order;
-    bool closed = false;
-    DriveCycle end;
-};
-} // namespace
-
 TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
 {
     {

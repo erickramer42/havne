@@ -258,7 +258,8 @@ int cmd_dump(int argc, char** argv)
     if (rc >= 0) {
         return rc;
     }
-    rc = use_plugin(a.plugin, a.uri);
+    std::string opened;
+    rc = use_plugin(a.plugin, &a.uri, &opened);
     if (rc >= 0) {
         return rc;
     }

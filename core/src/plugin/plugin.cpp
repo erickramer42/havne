@@ -191,11 +191,12 @@ ecuio_status_t register_with_part(ecuio_plugin& p,
 bool holds_variant(const ecuio_plugin& p, const ecuio_signal_file& merged)
 {
     for (const ecuio_signal_file::part& part : merged.parts) {
-        const bool same =
-            part.has_plugin && part.plugin_id == p.id &&
-            part.plugin_version == p.version &&
-            (!part.has_fingerprint ||
-             std::memcmp(part.fingerprint, p.fingerprint, 32) == 0);
+        const bool print_ok =
+            part.has_fingerprint
+                ? std::memcmp(part.fingerprint, p.fingerprint, 32) == 0
+                : p.publisher == nullptr;
+        const bool same = part.has_plugin && part.plugin_id == p.id &&
+                          part.plugin_version == p.version && print_ok;
         for (const ecuio_plugin_loader::variant& v : p.variants) {
             if (same && v.id == part.plugin_variant) {
                 return true;

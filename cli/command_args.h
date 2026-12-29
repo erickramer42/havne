@@ -61,14 +61,12 @@ inline void say_no_module(uint32_t ecu)
                  static_cast<unsigned>(ecu));
 }
 
-inline bool module_channel(const ecuio_session_info_t& info, uint32_t ecu,
+inline bool module_channel(const ecuio_session_t* session,
+                           const ecuio_session_info_t& info, uint32_t ecu,
                            uint32_t& channel)
 {
-    for (uint32_t c = 0; c < module_count(info); ++c) {
-        if (info.rx_ids[c] == ecu) {
-            channel = c;
-            return true;
-        }
+    if (find_module(session, info, ecu, channel)) {
+        return true;
     }
     say_no_module(ecu);
     return false;

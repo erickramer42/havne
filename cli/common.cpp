@@ -6,6 +6,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "jsonl.h"
+#include "link_tag.h"
 #include "log/log_lines.h"
 #include "partial_file.h"
 
@@ -433,6 +434,51 @@ bool is_file(const char* path)
     struct stat st{};
     return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 #endif
+}
+
+bool is_plain_file_under(const std::string& root, const std::string& rel)
+{
+    std::string at = root;
+    size_t start = 0;
+    for (;;) {
+        size_t slash = rel.find('/', start);
+        const bool last = slash == std::string::npos;
+        if (last) {
+            slash = rel.size();
+        }
+        const std::string part = rel.substr(start, slash - start);
+        at += "/" + part;
+#ifdef _WIN32
+        // trap: FindFirstFileW reads * and ? as wildcards; refuse them first
+        if (part.find_first_of("*?") != std::string::npos) {
+            return false;
+        }
+        WIN32_FIND_DATAW found{};
+        HANDLE h =
+            FindFirstFileW(cli::utf8_to_wide(at.c_str()).c_str(), &found);
+        if (h == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        FindClose(h);
+        const DWORD a = found.dwFileAttributes;
+        if (((a & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+             cli::reparse_tag_is_link(found.dwReserved0)) ||
+            ((a & FILE_ATTRIBUTE_DIRECTORY) != 0) == last ||
+            (last && (a & FILE_ATTRIBUTE_DEVICE) != 0)) {
+            return false;
+        }
+#else
+        struct stat st{};
+        if (lstat(at.c_str(), &st) != 0 || S_ISLNK(st.st_mode) ||
+            !(last ? S_ISREG(st.st_mode) : S_ISDIR(st.st_mode))) {
+            return false;
+        }
+#endif
+        if (last) {
+            return true;
+        }
+        start = slash + 1;
+    }
 }
 
 bool parse_count(const char* text, uint64_t& out)

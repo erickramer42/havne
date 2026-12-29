@@ -1,134 +1,27 @@
-
-#include "ecuio/profile.h"
-#include "ecuio/signals.h"
-#include "ecuio/sim.h"
-#include "sim/sim_ecu.h"
+#include "sim_gateway_support.h"
 #include "../../test_paths.h"
-
-#include <gtest/gtest.h>
 
 #include <cstdint>
 #include <cstdio>
-#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
+using namespace sim_gateway_test;
+
 namespace {
-using Bytes = std::vector<uint8_t>;
+const Bytes kEntered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
 
-ecuio_sim_config parsed(const char* uri)
+bool lists(Sim& u, const Bytes& code)
 {
-    ecuio_sim_config c;
-    char why[256] = {};
-    EXPECT_EQ(ecuio_sim_parse_uri(uri, &c, why, sizeof why),
-              ecuio_sim_uri_result::ok)
-        << uri << ": " << why;
-    return c;
-}
-
-std::string refusal(const char* uri)
-{
-    ecuio_sim_config c;
-    char why[256] = {};
-    EXPECT_EQ(ecuio_sim_parse_uri(uri, &c, why, sizeof why),
-              ecuio_sim_uri_result::bad)
-        << uri;
-    return why;
-}
-
-ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
-{
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_length = 3;
-    d.mux_key = 0x620000u | did;
-    d.kind = ECUIO_VALUE_UINT;
-    d.byte_order = ECUIO_BYTE_ORDER_BE;
-    d.start_byte = 3;
-    d.bit_length = 8;
-    d.scale = 1.0;
-    std::snprintf(d.name, sizeof d.name, "Module %X", rx);
-    return d;
-}
-
-struct Modules {
-    std::string name;
-    std::vector<ecuio_signal_def_t> defs;
-    std::vector<ecuio_channel_decl_t> channels;
-    ecuio_signal_set_t set{};
-
-    Modules(const char* n, uint32_t count, uint32_t declared = UINT32_MAX)
-        : name(n)
-    {
-        for (uint32_t i = 0; i < count; ++i) {
-            ecuio_channel_decl_t c{};
-            c.rx_id = 0x740u + i;
-            c.tx_id = 0x700u + i;
-            if (i == declared) {
-                c.session = ECUIO_CHANNEL_SESSION_EXTENDED;
-            }
-            channels.push_back(c);
-            defs.push_back(did_def(static_cast<uint16_t>(100 + i), c.rx_id,
-                                   static_cast<uint16_t>(0x1000 + i)));
+    const Bytes d = u.one(0x7E1, {0x19, 0x02, 0xFF});
+    EXPECT_FALSE(d.empty());
+    for (size_t i = 3; i + 3 <= d.size(); i += 4) {
+        if (Bytes(d.begin() + i, d.begin() + i + 3) == code) {
+            return true;
         }
-        if (declared < count) {
-            defs.push_back(did_def(99, 0x740u + declared, 0xF190));
-        }
-        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        set.count = static_cast<uint32_t>(defs.size());
-        set.defs = defs.data();
-        set.channel_count = static_cast<uint32_t>(channels.size());
-        set.channels = channels.data();
-        ecuio_validation_t why{};
-        EXPECT_EQ(ecuio_profile_register(name.c_str(), &set, &why), ECUIO_OK)
-            << why.code << " at " << why.index;
     }
-    ~Modules() { EXPECT_EQ(ecuio_profile_unregister(name.c_str()), ECUIO_OK); }
-    Modules(const Modules&) = delete;
-    Modules& operator=(const Modules&) = delete;
-};
-
-struct Unbound {
-    ecuio_sim_t* sim = nullptr;
-    int64_t t = ECUIO_SIM_NOW;
-    explicit Unbound(const std::string& uri)
-    {
-        EXPECT_EQ(ecuio_sim_create_unbound(uri.c_str(), 0, &sim), ECUIO_OK)
-            << uri << ": " << ecuio_last_error_detail();
-    }
-    ~Unbound() { ecuio_sim_destroy(sim); }
-    Unbound(const Unbound&) = delete;
-    Unbound& operator=(const Unbound&) = delete;
-
-    std::vector<ecuio_sim_reply_t> ask(uint32_t id, const Bytes& q)
-    {
-        std::vector<ecuio_sim_reply_t> out(ECUIO_SIM_MAX_REPLIES);
-        uint32_t n = 0;
-        EXPECT_EQ(ecuio_sim_ask(sim, id, q.data(),
-                                static_cast<uint32_t>(q.size()), t, out.data(),
-                                static_cast<uint32_t>(out.size()), &n),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        out.resize(n);
-        return out;
-    }
-
-    Bytes one(uint32_t id, const Bytes& q)
-    {
-        const std::vector<ecuio_sim_reply_t> r = ask(id, q);
-        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
-                             : Bytes{};
-    }
-};
-
-std::string refused(const std::string& uri)
-{
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound(uri.c_str(), 0, &sim), ECUIO_ERR_BAD_URI)
-        << uri;
-    EXPECT_EQ(sim, nullptr);
-    return ecuio_last_error_detail();
+    return false;
 }
 } // namespace
 
@@ -170,8 +63,8 @@ TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
           "mock://sim?boot=on", "mock://sim?boot=down:0"}) {
         EXPECT_EQ(refusal(bad), words) << bad;
     }
-    Unbound u("mock://ask?modules=2&"
-              "faults=entryunanswered:1,seeddelay:1,busyrepeat:1");
+    Sim u("mock://ask?modules=2&"
+          "faults=entryunanswered:1,seeddelay:1,busyrepeat:1");
     EXPECT_EQ(u.one(0x7E1, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
     EXPECT_EQ(u.one(0x7E0, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x7F}));
     EXPECT_EQ(u.one(0x7E0, {0x10, 0x02}), Bytes{});
@@ -211,44 +104,17 @@ TEST(SimEcuTest, AnAimsRefusalsNameTheirCause)
 
 TEST(SimAskTest, ARequestIdThatIsAReplyIdIsRefused)
 {
-    struct Shape {
-        std::vector<ecuio_channel_decl_t> channels;
-        const char* why;
-    };
-    const Shape shapes[] = {
-        {{{0x740, 0x700, 0, 0, {}}, {0x741, 0x740, 0, 0, {}}},
-         "profile 'sim-car-crossed': channel 1's request ID 0x740 is "
-         "channel 0's reply ID: the simulated ECU would take its requests "
-         "for another node's replies"},
-        {{{0x740, 0x700, 0, 0, {}}, {0x741, 0x741, 0, 0, {}}},
-         "profile 'sim-car-crossed': channel 1's request ID 0x741 is "
-         "channel 1's reply ID: the simulated ECU would take its requests "
-         "for another node's replies"},
-    };
-    for (const Shape& shape : shapes) {
-        std::vector<ecuio_channel_decl_t> channels = shape.channels;
-        std::vector<ecuio_signal_def_t> defs;
-        for (const ecuio_channel_decl_t& c : channels) {
-            defs.push_back(did_def(static_cast<uint16_t>(100 + defs.size()),
-                                   c.rx_id, 0x1000));
-        }
-        ecuio_signal_set_t set{};
-        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        set.count = static_cast<uint32_t>(defs.size());
-        set.defs = defs.data();
-        set.channel_count = static_cast<uint32_t>(channels.size());
-        set.channels = channels.data();
-        ecuio_validation_t v{};
-        ASSERT_EQ(ecuio_profile_register("sim-car-crossed", &set, &v), ECUIO_OK)
-            << v.code << " at " << v.index;
-        ecuio_sim_t* sim = nullptr;
-        EXPECT_EQ(ecuio_sim_create_unbound("mock://ask?profile=sim-car-crossed",
-                                           0, &sim),
-                  ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_EQ(sim, nullptr);
-        EXPECT_STREQ(ecuio_last_error_detail(), shape.why);
-        ecuio_sim_destroy(sim);
-        EXPECT_EQ(ecuio_profile_unregister("sim-car-crossed"), ECUIO_OK);
+    for (const uint32_t second : {0x740u, 0x741u}) {
+        char why[192];
+        std::snprintf(why, sizeof why,
+                      "profile 'sim-car-crossed': channel 1's request ID "
+                      "0x%X is channel %u's reply ID: the simulated ECU would "
+                      "take its requests for another node's replies",
+                      second, second - 0x740);
+        const Profile p("sim-car-crossed", {{0x740, 0x700}, {0x741, second}});
+        EXPECT_EQ(refused("mock://ask?profile=sim-car-crossed",
+                          ECUIO_ERR_INVALID_ARGUMENT),
+                  why);
     }
 }
 
@@ -273,40 +139,31 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
                       "/2026-10-25-engine-start?faults=sessionlost:1"),
               "faults: sessionlost acts only on a module with an extended "
               "session, and the simulated car has none");
+    EXPECT_EQ(
+        refused("mock://ask?modules=2&faults=bad_sequence:2@7E9", ECUIO_OK),
+        "");
+    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
+                      "/no-such-recording?faults=sessionlost:1"),
+              "faults: sessionlost acts only on a module with an extended "
+              "session, and the simulated car has none")
+        << "before the load";
     ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound(
-                  "mock://ask?modules=2&faults=bad_sequence:2@7E9", 0, &sim),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_sim_destroy(sim);
-    sim = nullptr;
+    EXPECT_EQ(
+        ecuio_sim_create_with("mock://ask?modules=2&faults=busyrepeat:2@7E9",
+                              "vcan0", 0, &sim),
+        ECUIO_ERR_BAD_URI)
+        << "before the transport";
+    EXPECT_EQ(sim, nullptr);
 
-    Modules m("sim-car-refused", ECUIO_MAX_CHANNELS);
+    const Profile p("sim-car-refused", modules(ECUIO_MAX_CHANNELS));
     EXPECT_EQ(
         refused("mock://ask?profile=sim-car-refused&faults=stalled:4@7EA"),
         "faults: stalled:4@7EA aims at a module the simulated car "
         "hasn't; it answers on 7E8, 740, 741, 742, 743, 744, 745, "
         "746 and 25 more");
-    EXPECT_EQ(
-        ecuio_sim_create_unbound(
-            "mock://ask?profile=sim-car-refused&faults=late:2@75F", 0, &sim),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_sim_destroy(sim);
-}
-
-TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
-{
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(
-        ecuio_sim_create_with("mock://ask?modules=2&faults=busyrepeat:2@7E9",
-                              "vcan0", 0, &sim),
-        ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
-                      "/no-such-recording?faults=sessionlost:1"),
-              "faults: sessionlost acts only on a module with an extended "
-              "session, and the simulated car has none");
+    EXPECT_EQ(refused("mock://ask?profile=sim-car-refused&faults=late:2@75F",
+                      ECUIO_OK),
+              "");
 }
 
 TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
@@ -321,19 +178,16 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
               "sessions: 0 or 1 (a profile's modules have the extended "
               "session too)");
 
-    const Bytes entered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
-    Modules m("sim-car-sessions", 3);
+    const Profile p("sim-car-sessions", modules(3));
     {
-        Unbound u("mock://ask?profile=sim-car-sessions");
-        ASSERT_NE(u.sim, nullptr);
+        Sim u("mock://ask?profile=sim-car-sessions");
         EXPECT_EQ(u.one(0x701, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}))
             << "no session without the key";
     }
-    Unbound u("mock://ask?profile=sim-car-sessions&sessions=1");
-    ASSERT_NE(u.sim, nullptr);
+    Sim u("mock://ask?profile=sim-car-sessions&sessions=1");
     for (uint32_t i = 0; i < 3; ++i) {
         SCOPED_TRACE(i);
-        EXPECT_EQ(u.one(0x700 + i, {0x10, 0x03}), entered);
+        EXPECT_EQ(u.one(0x700 + i, {0x10, 0x03}), kEntered);
         EXPECT_EQ(u.one(0x700 + i, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
         EXPECT_EQ(u.one(0x700 + i, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}))
             << "no security access";
@@ -341,7 +195,7 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
             u.one(0x700 + i, {0x22, 0x10, static_cast<uint8_t>(i)}).size(), 4u)
             << "its DID still answers";
     }
-    EXPECT_EQ(u.one(0x7E0, {0x10, 0x03}), entered)
+    EXPECT_EQ(u.one(0x7E0, {0x10, 0x03}), kEntered)
         << "the engine ECU's own session";
 }
 
@@ -352,19 +206,17 @@ TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
     EXPECT_EQ(refusal("mock://ask?profile=x&gated=22"),
               "gated: 31 or 7f (how a declared module refuses a DID outside "
               "its extended session)");
-    Modules m("sim-car-declared", 2, 1);
+    const Profile p("sim-car-declared", modules(2), 1);
     for (const char* gated : {"", "&gated=7f"}) {
         SCOPED_TRACE(gated);
         const uint8_t nrc = std::string(gated).empty() ? 0x31 : 0x7F;
-        Unbound u(std::string("mock://ask?profile=sim-car-declared") + gated);
-        ASSERT_NE(u.sim, nullptr);
+        Sim u(std::string("mock://ask?profile=sim-car-declared") + gated);
         EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, nrc}));
         EXPECT_EQ(u.one(0x701, {0x22, 0xF1, 0x90}).size(), 4u)
             << "identification answers in default";
         EXPECT_EQ(u.one(0x700, {0x22, 0x10, 0x00}).size(), 4u)
             << "the undeclared module reads in default";
-        EXPECT_EQ(u.one(0x701, {0x10, 0x03}),
-                  (Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}));
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), kEntered);
         EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
         EXPECT_EQ(u.one(0x701, {0x10, 0x01}).size(), 6u);
         EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, nrc}))
@@ -376,42 +228,30 @@ TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
 
 TEST(SimAskTest, TheSessionFaultsStrikeTheirModule)
 {
-    const Bytes entered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
-    Modules m("sim-car-faults", 2, 1);
+    const Profile p("sim-car-faults", modules(2), 1);
     {
-        Unbound u("mock://ask?profile=sim-car-faults&sessions=1&"
-                  "faults=sessionrefused:2@741");
-        ASSERT_NE(u.sim, nullptr);
-        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+        Sim u("mock://ask?profile=sim-car-faults&sessions=1&"
+              "faults=sessionrefused:2@741");
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), kEntered);
         EXPECT_EQ(u.one(0x701, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x22}));
-        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
-        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), entered);
-        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), entered) << "aimed at 741 alone";
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), kEntered);
+        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), kEntered);
+        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), kEntered) << "aimed at 741 alone";
     }
-    Unbound u("mock://ask?profile=sim-car-faults&faults=sessionlost:3@741");
-    ASSERT_NE(u.sim, nullptr);
-    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+    Sim u("mock://ask?profile=sim-car-faults&faults=sessionlost:3@741");
+    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), kEntered);
     EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
     EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
     EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, 0x31}))
         << "the third request in its session finds it lost";
-    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), kEntered);
     EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
 }
 
 TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
 {
-    Unbound u("mock://sim?modules=2&boot=burst:1,switch:0");
-    const auto lost = [&u]() {
-        const Bytes d = u.one(0x7E1, {0x19, 0x02, 0xFF});
-        EXPECT_FALSE(d.empty());
-        for (size_t i = 3; i + 3 <= d.size(); i += 4) {
-            if (d[i] == 0xC1 && d[i + 1] == 0x00 && d[i + 2] == 0x00) {
-                return true;
-            }
-        }
-        return false;
-    };
+    Sim u("mock://sim?modules=2&boot=burst:1,switch:0");
+    const auto lost = [&u] { return lists(u, {0xC1, 0x00, 0x00}); };
     EXPECT_FALSE(lost());
     (void)u.ask(0x7DF, {0x10, 0x82});
     EXPECT_TRUE(lost()) << "U0100 after the quieter";
@@ -429,19 +269,8 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsReset)
 {
     const Bytes wake = {0x10, 0x01};
     const Bytes reset = {0x11, 0x01};
-    const auto answered = [](const std::vector<ecuio_sim_reply_t>& r) {
-        return !r.empty() && r[0].length > 0 && r[0].data[0] != 0x7F;
-    };
-    const auto stored = [](Unbound& u, uint32_t id) {
-        const std::vector<ecuio_sim_reply_t> r = u.ask(id, {0x19, 0x02, 0xFF});
-        const Bytes d =
-            r.empty() ? Bytes{} : Bytes(r[0].data, r[0].data + r[0].length);
-        for (size_t i = 3; i + 3 <= d.size(); i += 4) {
-            if (d[i] == 0xC4 && d[i + 1] == 0x02 && d[i + 2] == 0x00) {
-                return true;
-            }
-        }
-        return false;
+    const auto answered = [](const Bytes& r) {
+        return !r.empty() && r[0] != 0x7F;
     };
     struct Row {
         const char* boot;
@@ -468,52 +297,39 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsReset)
          true},
         {"norestart", 150, {{1200, true}, {4200, true}}, false, false},
     };
-    const auto unlocked = [&answered](Unbound& u) {
-        (void)u.ask(0x7E0, {0x27, 0x01});
-        const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
-        Bytes key = {0x27, 0x02};
-        key.resize(2u + l->bytes);
-        ecuio_sim_security_key(l->seed, l->bytes, key.data() + 2);
-        return answered(u.ask(0x7E0, key));
-    };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.boot);
-        Unbound u(std::string("mock://sim?modules=2&boot=burst:1,switch:0,") +
-                  row.boot);
-        u.t = 0;
+        Sim u(std::string("mock://sim?modules=2&boot=burst:1,switch:0,") +
+              row.boot);
         (void)u.ask(0x7DF, {0x10, 0x82});
         if (row.left) {
             (void)u.ask(0x7E1, wake);
         }
-        u.t = 100000;
-        ASSERT_TRUE(unlocked(u));
-        const std::vector<ecuio_sim_reply_t> r = u.ask(0x7E0, reset);
-        ASSERT_EQ(r.size(), 1u);
-        EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length),
-                  (Bytes{0x51, 0x01}));
-        u.t = row.left_ms * 1000;
-        EXPECT_TRUE(answered(u.ask(0x7E0, wake)));
+        u.now = 100000;
+        u.one(0x7E0, {0x27, 0x01});
+        ASSERT_EQ(u.one(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}));
+        EXPECT_EQ(u.one(0x7E0, reset), (Bytes{0x51, 0x01}));
+        u.now = row.left_ms * 1000;
+        EXPECT_TRUE(answered(u.one(0x7E0, wake)));
         for (const auto& poll : row.polls) {
-            u.t = poll.first * 1000;
-            EXPECT_EQ(answered(u.ask(0x7E0, wake)), poll.second) << poll.first;
+            u.now = poll.first * 1000;
+            EXPECT_EQ(answered(u.one(0x7E0, wake)), poll.second) << poll.first;
         }
-        u.t += 1000;
-        EXPECT_EQ(stored(u, 0x7E1), row.stored);
+        u.now += 1000;
+        EXPECT_EQ(lists(u, {0xC4, 0x02, 0x00}), row.stored);
     }
-    Unbound other("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
-    other.t = 0;
+    Sim other("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
     (void)other.ask(0x7DF, {0x10, 0x82});
-    other.t = 100000;
-    EXPECT_TRUE(answered(other.ask(0x7E0, {0x31, 0x01, 0x02, 0x00})));
-    other.t = 1500000;
-    EXPECT_TRUE(answered(other.ask(0x7E0, wake)))
+    other.now = 100000;
+    EXPECT_TRUE(answered(other.one(0x7E0, {0x31, 0x01, 0x02, 0x00})));
+    other.now = 1500000;
+    EXPECT_TRUE(answered(other.one(0x7E0, wake)))
         << "a routine restarts nothing";
-    Unbound u("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
-    u.t = 0;
+    Sim u("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
     (void)u.ask(0x7DF, {0x10, 0x82});
-    u.t = ECUIO_SIM_S3_US;
+    u.now = ECUIO_SIM_S3_US;
     (void)u.ask(0x7E0, reset);
-    u.t += 1500000;
-    EXPECT_TRUE(answered(u.ask(0x7E0, wake)))
+    u.now += 1500000;
+    EXPECT_TRUE(answered(u.one(0x7E0, wake)))
         << "S3 of silence left the programming session: no restart";
 }

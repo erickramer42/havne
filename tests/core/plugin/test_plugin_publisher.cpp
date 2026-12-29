@@ -35,12 +35,17 @@ Made format3(const std::string& publisher = block())
     return m;
 }
 
-std::string refusal(const Made& m)
+std::string refusal_of(const std::string& text)
 {
     ecuio_status_t s = ECUIO_OK;
-    const Plugin p = conversation_test::load_packed(m.json(), &s);
+    const Plugin p = conversation_test::load_packed(text, &s);
     EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
     return ecuio_last_error_detail();
+}
+
+std::string refusal(const Made& m)
+{
+    return refusal_of(m.json());
 }
 } // namespace
 
@@ -122,6 +127,56 @@ TEST(PluginPublisherTest, EachRefusalIsInItsWords)
                   "Havne doesn't check signatures: check the publisher's "
                   "signature yourself, then remove the key"),
               std::string::npos);
+}
+
+TEST(PluginPublisherTest, ThePluginsNameAndAnEcusNameAreReadAsPlainTextToo)
+{
+    const std::vector<std::string> bad = {
+        "a\\u001b[2Jb",  "a\\nb",     "a\\tb",     "a\\u007fb",
+        "a\\u202eb",     "a\\u200bb", "a\\u0085b", "a\\u2028b",
+        "a\\u2066b",     "a\\ufeffb", "a\\u061cb"};
+    for (const std::string& name : bad) {
+        Made m = format3();
+        const std::string field = R"("name": "Talker")";
+        std::string text = m.json();
+        text.replace(text.find(field), field.size(), "\"name\": \"" + name + "\"");
+        ecuio_status_t s = ECUIO_OK;
+        const Plugin p = conversation_test::load_packed(text, &s);
+        EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT) << name;
+        EXPECT_NE(std::string(ecuio_last_error_detail())
+                      .find("\"name\" holds a "),
+                  std::string::npos)
+            << name << ": " << ecuio_last_error_detail();
+
+        Made e = format3();
+        e.ecus = R"([{"id": "pcm", "rx": "7E8", "name": ")" + name +
+                 R"("}, {"id": "tcm", "rx": "7E9"}, {"id": "abs", "rx": )"
+                 R"("7EA"}])";
+        EXPECT_NE(refusal(e).find("an ECU's name holds a "), std::string::npos)
+            << name;
+    }
+    Made fine = format3();
+    std::string text = fine.json();
+    const std::string field = R"("name": "Talker")";
+    text.replace(text.find(field), field.size(),
+                 R"("name": "Talker \u00e9\u4e2d")");
+    const Plugin p = conversation_test::load_packed(text);
+    EXPECT_NE(p, nullptr) << "letters of other scripts stay";
+}
+
+TEST(PluginPublisherTest, ASixteenMibPackageOfZerosIsRefusedBeforeItsGigabyte)
+{
+    std::string text = format3().json();
+    text.pop_back();
+    text += R"(, "x-pad": [0)";
+    while (text.size() + 4 < ECUIO_PLUGIN_PACKAGE_MAX) {
+        text += ",0";
+    }
+    text += "]}";
+    ASSERT_LE(text.size(), size_t{ECUIO_PLUGIN_PACKAGE_MAX});
+    ASSERT_GT(text.size(), size_t{ECUIO_PLUGIN_PACKAGE_MAX} - 8);
+    const std::string words = refusal_of(text);
+    EXPECT_NE(words.find("128 MiB of values"), std::string::npos) << words;
 }
 
 TEST(PluginPublisherTest, TheTermsCallNeverCutsThem)

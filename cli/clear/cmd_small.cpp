@@ -78,8 +78,10 @@ int clear_ended(Output& out, ecuio_session_t* session,
         say_no_engine_speed(session, uds);
     }
     ecuio_session_destroy(session);
+    const int code =
+        std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
     if (out.failed) {
-        return ended(out, kExitOk);
+        return ended(out, code);
     }
     char buf[256];
     cli::Line l(buf, sizeof buf);
@@ -89,7 +91,7 @@ int clear_ended(Output& out, ecuio_session_t* session,
     if (!out.ok()) {
         return kExitFailed;
     }
-    return std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
+    return code;
 }
 
 } // namespace
