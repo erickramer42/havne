@@ -253,6 +253,34 @@ TEST(SessionOperationSideReadTest, ASideReadThatRacedTheStartIsRefusedAtTheWorke
     }
 }
 
+TEST(SessionOperationSideReadTest, ASideTalkOfferedAndUnsentAtTheArmIsWithdrawn)
+{
+    for (const Side side : kSides) {
+        SCOPED_TRACE(name_of(side));
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        Sides sides(b);
+        uint32_t id = 0;
+        ASSERT_EQ(ask(b, side, &id), ECUIO_OK) << ecuio_last_error_detail();
+        ecuio_take_did_read(b.s, b.e.get(), b.now);
+        ecuio_take_monitor_read(b.s, b.e.get(), b.now);
+        ASSERT_TRUE(b.e->chans[0].talk.offered) << "in the slot, not yet sent";
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        const Seen s = seen(b, side);
+        EXPECT_EQ(s.id, id);
+        if (side == Side::monitors) {
+            EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
+            EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
+        } else {
+            EXPECT_EQ(s.state, ECUIO_DID_READ_BUSY);
+        }
+        EXPECT_EQ(sides.sent, 0u) << "nothing of it reached the module";
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    }
+}
+
 TEST(SessionOperationSideReadTest, AMonitorWalkUnderWayAtTheArmStopsBeforeItsNextRequest)
 {
     Bench b;
