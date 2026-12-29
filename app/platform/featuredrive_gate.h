@@ -20,7 +20,7 @@ inline bool uriAllowed(const QString& uri)
     }
     const QString path = uri.mid(8).section(QLatin1Char('?'), 0, 0);
     const QFileInfo file(path);
-    const QString base = file.completeBaseName();
+    const QString base = file.completeBaseName().toLower();
     const QString suffix = file.suffix().toLower();
     return (base == QLatin1String("fake_j2534")
             || base == QLatin1String("libfake_j2534"))

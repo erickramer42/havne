@@ -43,8 +43,15 @@ def refusals(d, fd):
     out = d.start("--uri", "elm327://COM5", ok=False)
     assert "only mock://" in out["error"], out
     assert not (d.run / "state.json").exists()
-    started = d.start("--uri", "mock://demo")
+    started = d.start()
+    d("go", "Connection settings: Address")
+    d("type", "Connection settings: Address", "elm327://COM5", "--enter")
+    log = Path(d("log")["file"]).read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("Connect failed: elm327://COM5") and "(refused: only mock://" in line
+               for line in log), log[-5:]
+    assert not any(line.startswith("Connecting: elm327://") for line in log), log[-5:]
     state = fd.read_state(d.run)
+    assert fd.talk(state, {"cmd": "connect", "uri": "mock://demo"}, 30)["ok"] is True
     out = fd.talk(state, {"cmd": "connect", "uri": "elm327://COM5"}, 10)
     assert out["ok"] is False and out["error"].startswith("refused: only mock://"), out
     out = fd.talk(dict(state, token="x" * 32), {"cmd": "ping"}, 10)
@@ -70,6 +77,8 @@ def fields(d):
     out = d("type", "Diagnostics: Code lookup", "P0301", "--enter")
     assert out["text"] == "P0301", out
     assert d("read", "dtcLookupField", "text")["text"] == "P0301"
+    assert d("type", "Diagnostics: Code lookup", "")["text"] == ""
+    assert d("read", "dtcLookupField", "text")["text"] == ""
     out = d("go", "Display settings: Larger")
     assert "settingsRow_display" in out["way"], out
     shot = d("shot", "Display settings: Larger")

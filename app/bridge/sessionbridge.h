@@ -717,6 +717,10 @@ public:
     {
         m_streamPreparer = std::move(preparer);
     }
+    std::function<QString(const QString& uri)> streamPreparer() const
+    {
+        return m_streamPreparer;
+    }
 
 public slots:
     // Async disconnect: the GUI-facing state (connected, link state,

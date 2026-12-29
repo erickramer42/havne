@@ -59,7 +59,8 @@ TEST(FeatureDriveGateTest, OnlyAMockAReplayOrTheFakeDllIsDriven)
 {
     for (const char* ok : {"mock://demo", "replay://C:/r/a.havnerec",
                            "j2534://C:/b/tests/Release/fake_j2534.dll?profile=raw",
-                           "j2534:///b/tests/libfake_j2534.so", "j2534:///b/libfake_j2534.dylib"})
+                           "j2534:///b/tests/libfake_j2534.so", "j2534:///b/libfake_j2534.dylib",
+                           "j2534://C:/b/Fake_J2534.DLL"})
         EXPECT_TRUE(featuredrive::uriAllowed(ok)) << ok;
     for (const char* bad : {"", "elm327://COM5", "j2534://C:/Program Files/OBDX/obdx.dll",
                             "j2534://C:/x/fake_j2534.exe", "j2534://C:/x/notfake_j2534.dll",

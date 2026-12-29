@@ -52,6 +52,21 @@ QJsonObject fine(QJsonObject more = {})
     return more;
 }
 
+QString refusedUri()
+{
+    return QStringLiteral("refused: only mock://, replay:// or the fake J2534 DLL");
+}
+
+void refuseEveryOtherUriBeforeCore(SessionBridge* bridge)
+{
+    bridge->setStreamPreparer([inner = bridge->streamPreparer()](const QString& uri) {
+        if (!featuredrive::uriAllowed(uri)) {
+            return refusedUri();
+        }
+        return inner ? inner(uri) : QString();
+    });
+}
+
 struct Kept {
     QMutex lock;
     QStringList warnings;
@@ -328,6 +343,12 @@ void sendKey(QQuickWindow* window, int key, Qt::KeyboardModifiers mods, const QS
     QCoreApplication::sendEvent(window, &up);
 }
 
+void clearField(QQuickWindow* window)
+{
+    sendKey(window, Qt::Key_A, Qt::ControlModifier, {});
+    sendKey(window, Qt::Key_Backspace, Qt::NoModifier, {});
+}
+
 int keyOf(QChar c)
 {
     const QChar u = c.toUpper();
@@ -454,7 +475,7 @@ private:
     {
         SessionBridge* bridge = BridgeSingleton::instance;
         if (!featuredrive::uriAllowed(uri)) {
-            answer(failed(QStringLiteral("refused: only mock://, replay:// or the fake J2534 DLL")));
+            answer(failed(refusedUri()));
             return;
         }
         if (bridge == nullptr) {
@@ -513,7 +534,7 @@ private:
                 answer(failed(QStringLiteral("the press gave it no keyboard focus")));
                 return;
             }
-            sendKey(window, Qt::Key_A, Qt::ControlModifier, {});
+            clearField(window);
             for (const QChar c : text) {
                 sendKey(window, keyOf(c), Qt::NoModifier, QString(c));
             }
@@ -657,6 +678,16 @@ void armDrive()
         qWarning("feature drive: cannot listen on %s", qPrintable(name));
         return;
     }
+    // trap: queued now, so it runs after main() gives the bridge its preparer and before QML's Qt.callLater reconnect on open
+    QMetaObject::invokeMethod(qApp, [] {
+        SessionBridge* bridge = BridgeSingleton::instance;
+        if (bridge == nullptr) {
+            qWarning("feature drive: no bridge to guard, the app quits");
+            QCoreApplication::exit(1);
+            return;
+        }
+        refuseEveryOtherUriBeforeCore(bridge);
+    }, Qt::QueuedConnection);
     const QSize size = screengrab::sizeFrom(qEnvironmentVariable("HAVNE_DRIVE_SIZE"));
     auto* poll = new QTimer(qApp);
     poll->setInterval(PollMs);

@@ -24,9 +24,12 @@ controls, --text picks by label and --nth by place. A control whose effect is
 writes-module, deletes-file or leaves-app is refused unless --allow names that
 effect, judged on the one object really pressed: the entry with its whole
 objectName, else every entry whose key matches it. A condition is visible, enabled or checked, ! before one, text=<exact>
-or text~<part>. start takes mock://, replay:// or the fake J2534 DLL only.
+or text~<part>. start takes mock://, replay:// or the fake J2534 DLL only,
+and the driven app refuses any other address it is told to connect to.
+type clears the field first, so "" empties it.
 --run DIR (or HAVNE_DRIVE_RUN) holds one run's state; by default one folder
-for the user under the temp folder. stop ends the app by its PID.
+for the user under the temp folder. stop ends the app by its PID, once the
+PID's start time is the run's (a reused PID is not the app).
 """
 import argparse
 import getpass
@@ -129,8 +132,9 @@ class Map:
             gate(e, allow)
 
     def twins(self, entry):
-        """The same control in other places: "Tab bar: A page" for
-        "Side rail: A page"."""
+        """The same control in other places, by its name past the place and
+        its type: "Menu drawer: A page" for "Side rail: A page" (the tab bar's
+        "A page tab" is none)."""
         what = entry["name"].split(": ", 1)[-1]
         return [e for e in self.controls if e is not entry and e.get("objectName")
                 and e.get("type") == entry.get("type") and e["name"].split(": ", 1)[-1] == what]
@@ -205,6 +209,38 @@ def alive(pid):
         return True
 
 
+def started(pid):
+    """When the process with this PID started, as the OS keeps it; None when
+    there is none or it cannot be read."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        handle = k32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return None
+        times = [wintypes.FILETIME() for _ in range(4)]
+        ok = k32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times))
+        k32.CloseHandle(handle)
+        return f"{times[0].dwHighDateTime}:{times[0].dwLowDateTime}" if ok else None
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        pass
+    try:
+        ps = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return ps.stdout.strip() or None
+
+
+def ours(state):
+    """The run's app still runs: its PID is alive and started when the
+    run's app did, so a PID the OS gave again is not it."""
+    return (bool(state) and state.get("started") is not None and alive(state["pid"])
+            and started(state["pid"]) == state["started"])
+
+
 def talk(state, req, timeout):
     data = (json.dumps(dict(req, token=state["token"])) + "\n").encode()
     got = {}
@@ -261,7 +297,7 @@ class Driver:
     def send(self, req, timeout=15.0):
         if self.state is None:
             self.state = read_state(self.run)
-            if self.state is None or not alive(self.state["pid"]):
+            if not ours(self.state):
                 raise Refused(f"no app running for {self.run}: start one")
         return talk(self.state, req, timeout)
 
@@ -350,7 +386,7 @@ class Driver:
     def press_via(self, step, way, depth):
         """Presses the control that opens a step, else the same control in
         another place the window's form shows (the rail's page button, else
-        the tab bar's or the drawer's), going there first."""
+        the drawer's), going there first."""
         opener = self.map.by_key(step["via"]) or self.map.resolve(step["via"])[0]
         hints = [h for h in (step["name"], step["state"]) if h]
         answer = {"ok": False, "error": f"{opener['name']} is not shown"}
@@ -441,7 +477,7 @@ def offscreen_env(exe, env):
 def start(args):
     run = run_dir(args.run)
     old = read_state(run)
-    if old and alive(old["pid"]):
+    if ours(old):
         raise Refused(f"an app is running for {run} (pid {old['pid']}): stop it first")
     if args.uri and not uri_allowed(args.uri):
         raise Refused(f"refused {args.uri!r}: only mock://, replay:// or the fake J2534 DLL")
@@ -466,7 +502,7 @@ def start(args):
     proc = subprocess.Popen([str(exe)], env=env, cwd=str(run), stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT, **extra)
     log.close()
-    state = {"pid": proc.pid, "name": name, "token": token, "exe": str(exe)}
+    state = {"pid": proc.pid, "started": started(proc.pid), "name": name, "token": token, "exe": str(exe)}
     (run / "state.json").write_text(json.dumps(state), encoding="utf-8")
     end = time.monotonic() + args.timeout
     while True:
@@ -490,17 +526,16 @@ def start(args):
 
 
 def stop_pid(state):
-    pid = state["pid"]
-    if not alive(pid):
+    if not ours(state):
         return False
     talk(state, {"cmd": "quit"}, 3)
     end = time.monotonic() + 5
-    while alive(pid) and time.monotonic() < end:
+    while ours(state) and time.monotonic() < end:
         time.sleep(0.1)
-    if alive(pid):
-        os.kill(pid, signal.SIGTERM)
+    if ours(state):
+        os.kill(state["pid"], signal.SIGTERM)
         end = time.monotonic() + 5
-        while alive(pid) and time.monotonic() < end:
+        while ours(state) and time.monotonic() < end:
             time.sleep(0.1)
     return True
 
@@ -511,7 +546,7 @@ def stop(args):
     if state is None:
         return {"ok": True, "stopped": False}
     was = stop_pid(state)
-    if alive(state["pid"]):
+    if ours(state):
         return {"ok": False, "error": f"pid {state['pid']} still runs"}
     (run / "state.json").unlink(missing_ok=True)
     return {"ok": True, "stopped": was, "pid": state["pid"]}
@@ -663,9 +698,31 @@ def gates_pressed(fmap):
     assert out.get("ok") and pressed == ["foo_bar"], (out, pressed)
 
 
+def reused_pid():
+    """A run whose PID now names another process (this one) is stale: start
+    and the commands go past it and stop only drops its state."""
+    me = os.getpid()
+    assert ours({"pid": me, "started": started(me)})
+    run = Path(tempfile.mkdtemp())
+    (run / "state.json").write_text(json.dumps({"pid": me, "started": "another start", "name": "none",
+                                                "token": "x"}), encoding="utf-8")
+    try:
+        start(parser().parse_args(["--run", str(run), "start", "--uri", "elm327://COM5"]))
+        raise AssertionError("a real adapter's URI started")
+    except Refused as r:
+        assert "only mock://" in str(r), r
+    try:
+        Driver(parser().parse_args(["--run", str(run), "read", "x"]), None).send({"cmd": "ping"})
+        raise AssertionError("a stale run was talked to")
+    except Refused as r:
+        assert "no app running" in str(r), r
+    out = stop(parser().parse_args(["--run", str(run), "stop"]))
+    assert out == {"ok": True, "stopped": False, "pid": me} and not (run / "state.json").exists(), out
+
+
 def selftest():
     for ok in ("mock://demo", "replay://C:/r/a.havnerec", "j2534://C:/b/tests/Release/fake_j2534.dll?x=1",
-               "j2534:///b/libfake_j2534.so"):
+               "j2534:///b/libfake_j2534.so", "j2534://C:/b/Fake_J2534.DLL"):
         assert uri_allowed(ok), ok
     for bad in ("", "elm327://COM5", "j2534://C:/OBDX/obdx.dll", "j2534://C:/x/obdx.dll?fake_j2534.dll",
                 "j2534://C:/x/notfake_j2534.dll", "socketcan://vcan0", " mock://demo"):
@@ -720,6 +777,7 @@ def selftest():
         raise AssertionError("a real adapter's URI started")
     except Refused as r:
         assert "only mock://" in str(r), r
+    reused_pid()
     print("feature_drive selftest ok")
     return 0
 
