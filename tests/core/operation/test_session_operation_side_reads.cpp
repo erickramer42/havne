@@ -300,6 +300,7 @@ TEST(SessionOperationSideReadTest, ASideTalkOfferedAndUnsentAtTheArmIsWithdrawn)
             EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
             EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
             EXPECT_EQ(s.nrc, 0u);
+            EXPECT_EQ(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
         } else {
             EXPECT_EQ(s.state, ECUIO_DID_READ_BUSY);
         }
