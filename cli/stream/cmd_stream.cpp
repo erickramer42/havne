@@ -223,11 +223,12 @@ void on_values(const ecuio_value_batch_t* batch, void* user)
         if (v.kind == ECUIO_VALUE_ENUM) {
             // The raw number, and its label when the set has one
             // (ADR-0051): the label is at most ECUIO_ENUM_LABEL_MAX bytes
+            constexpr size_t kLabelOutputBytes = 2 + 6 * ECUIO_ENUM_LABEL_MAX;
             l.key("value");
             l.number(v.value);
             if (v.text) {
                 l.key("label");
-                l.string(v.text, v.text_len, ECUIO_ENUM_LABEL_MAX);
+                l.string(v.text, v.text_len, kLabelOutputBytes);
             }
         } else if (v.text) {
             l.key("text");

@@ -205,6 +205,13 @@ int run_module_clear_command(const ModuleClearArgs& args)
             channels.push_back(c);
         }
     }
+    if (args.ecus.empty() && channels.empty()) {
+        std::fprintf(stderr, "havne-cli: the session has no module of its "
+                             "own to clear\n");
+        cli::ClearResult none;
+        none.reason = "nothing-read";
+        return clear_ended(out, session, none, true);
+    }
     if (channels.size() < (args.ecus.empty() ? 1u : args.ecus.size())) {
         std::fprintf(stderr, "havne-cli: a module named by --ecu isn't one "
                              "of the session's\n");

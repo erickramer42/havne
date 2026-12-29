@@ -364,6 +364,17 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME StaleCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/stale_check.py selftest)
     add_test(NAME FeatureMapTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py selftest)
     add_test(NAME FeatureMapTest.Map COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py check)
+    add_test(NAME FeatureDriveTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_drive.py selftest)
+    if(HAVNE_APP_GRAB AND NOT HAVNE_BUILD_CORE_ONLY)
+        set(_drive_fake "")
+        if(WIN32)
+            set(_drive_fake "$<TARGET_FILE:fake_j2534>")
+        endif()
+        add_test(NAME FeatureDriveTest.DrivesTheApp
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/feature_drive_live.py
+                    $<TARGET_FILE:havne> ${_drive_fake})
+        set_tests_properties(FeatureDriveTest.DrivesTheApp PROPERTIES TIMEOUT 600 RUN_SERIAL ON)
+    endif()
     app_py_add_test(NAME TurnScriptsTest.SelfTest turn_scripts_selftest.py
         PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     app_py_add_test(NAME MsvcEnvTest.SelfTest msvc_env_selftest.py
@@ -664,6 +675,22 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_label.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
+            PROPERTIES TIMEOUT 60)
+        set(_cli_audit_cases ${CMAKE_CURRENT_SOURCE_DIR}/cli_audit_cases.py)
+        app_py_add_test(NAME CliReplayTest.AnEnumLabelOfTheLongestSizeIsWhole
+            ${_cli_audit_cases} label $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliSessionRunTest.TriageTextLeavesAPluginsRefusalOffStandardOutput
+            ${_cli_audit_cases} triage-text $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliInfoTest.TheSummaryNamesTheRecordingsMinSweep
+            ${_cli_audit_cases} min-sweep $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliConsentTest.ATermsTextThatCantBeWrittenIsExit1
+            ${_cli_audit_cases} terms-full $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliClearRunTest.UdsWithNoModuleDoesNotBlameAnEcu
+            ${_cli_audit_cases} uds-none $<TARGET_FILE:havne-cli>
             PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
@@ -994,7 +1021,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out,clear,keyoff)
+        set(_dump_modes saved,refusals,abort,before,declined,late,late-out,clear,keyoff)
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel,dll-keyoff,dll-keyoff-slow)
@@ -1256,6 +1283,9 @@ if(TARGET havne-cli)
         if(WIN32)
             app_py_add_test(NAME CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
                 ${_cli_record} hang $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+            app_py_add_test(NAME CliRecordTest.ALogWhoseCloseHangsStillCountsItsValues
+                ${_cli_record} hang-log $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endif()
         get_property(_golden_tables GLOBAL PROPERTY CLI_GOLDEN_TABLES)
@@ -1525,6 +1555,8 @@ if(TARGET havne-cli)
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
     app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
         "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
+    app_cli_usage_says(EnhancedCodesAMaskOfZeroIsUsage
+        "enhanced-codes|mock://x|--mask|00" "--mask takes one byte in hex, 01 to FF")
     app_cli_usage_says(EnhancedCodesANonHexEcuIsUsage
         "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
     app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage

@@ -194,7 +194,8 @@ clear    clears each ECU's trouble codes, freeze frame and
 ```text
 enhanced-codes
          reads each module's own trouble codes through UDS service
-         0x19 (19 01, then 19 02 under --mask, 0xAF unless given),
+         0x19 (19 01, then 19 02 under --mask, 01 to FF, 0xAF unless
+         given),
          one line a module as its read ends: the code, its title
          where the generic table has one, its state (active or not
          now), its class (stored, pending, history), the warning
@@ -202,8 +203,9 @@ enhanced-codes
          module that answered nothing says no_response. --ecu
          names one module by its reply ID, even one the URI does
          not name (opened as ?did= does, profile uds-generic
-         unless the URI has profile=); no module answering at
-         that ID is exit 2. --timeout is seconds a module, and a
+         unless the URI has profile=); a URI that can't name
+         that ID is exit 2, and an ID nothing answers at says
+         no_response. --timeout is seconds a module, and a
          module still reading (it answered pending, or its own
          timeout hasn't ended) gets up to 60 s more. Exit 1, with
          a line on stderr, when a module was not reached. The end
@@ -248,7 +250,7 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
          request to the module --ecu names (the first unless
          given; one the URI does not name is opened as ?did=
          does, profile uds-generic unless the URI has profile=;
-         no module answering at that ID is exit 2) and prints
+         a URI that can't name that ID is exit 2) and prints
          one dids line: each DID the module
          echoed with its record, in request order, the DIDs it
          left out (not_echoed), a refusal's code and name, and the
@@ -279,9 +281,10 @@ monitors reads a module's on-board monitor results (SAE J1979
          (partial) or tests were left out (truncated). --ecu names
          the module (the first unless given); --timeout is seconds
          (30). A read is many requests, so it is asked for and never
-         part of the connect. Reads only. No module at the --ecu
-         ID is exit 2, a read the core refuses is exit 3, and any
-         other read that did not run through is exit 1.
+         part of the connect. Reads only. An --ecu ID the URI
+         can't name is exit 2, a read the core refuses is exit
+         3, and any other read that did not run through is
+         exit 1.
 ```
 
 ## dump
@@ -314,7 +317,8 @@ dump     copies a module's memory by a plugin's dump plan
          monitors start over; one with no caused code gets none.
          Ctrl+C stops it after the
          module's session is left, keeping nothing. Exit 4: it
-         ended without a copy.
+         ended without a copy, a no to the terminal's question
+         too.
 ```
 
 ## dumps
@@ -557,10 +561,13 @@ view     reads recordings offline (the folders stream --record and
 
 ```text
 info     checks a recording's frames offline: what it holds, then
-         each gap (no frame for over --gap seconds, 1), ID whose
+         each gap (no frame for over --gap seconds, 1, plus the
+         minimum sweep time a recording names), ID whose
          interval passed --rate-drop times its median (10), ID first
          seen over --settle seconds in (2), overflow, broken ISO-TP
-         sequence, link change and sleep, then a summary.
+         sequence, link change and sleep, then a summary, which
+         gives gap_us as asked and min_sweep_us when the
+         recording names one.
          --conditions judges a condition file over its frames, as
          the session would have, an evaluated line for each event,
          decoded as view --frames decodes them (--profile).
