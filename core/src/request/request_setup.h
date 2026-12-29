@@ -344,6 +344,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const uint32_t* tx_ids, uint32_t chan_count,
                      ecuio_request_engine* e, bool* probe, bool* identify)
 {
+    session->identifies.store(false);
     /* The table's room (ADR-0065): what the set derives, each
      * def's row with it, and each DID the scan can find */
     const size_t defs = set != nullptr && set->defs != nullptr ? set->count : 0;
@@ -468,11 +469,6 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
     if (*identify) {
         ecuio_engine_identify(e);
     }
-    bool listed = false;
-    for (uint32_t c = 0; *identify && c < e->chan_count; ++c) {
-        listed = listed || e->chans[c].ident_count > 0;
-    }
-    session->identifies.store(listed);
     if (params.diagnose && !params.has_poll && requests) {
         ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
     }
@@ -502,6 +498,11 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
     }
     session->focus.set_maps(requests, pick_only, rows, askable, unasked,
                             e->count);
+    bool listed = false;
+    for (uint32_t c = 0; *identify && c < e->chan_count; ++c) {
+        listed = listed || e->chans[c].ident_count > 0;
+    }
+    session->identifies.store(listed);
     return ECUIO_OK;
 }
 
