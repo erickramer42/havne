@@ -18,6 +18,14 @@
 #include "platform/sessionendguard.h"
 #include "platform/windowtheme.h"
 #include "bridge_support.h"
+#include "../../cli/operation/operation_words.h"
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 struct TempDirScope {
     EnvRestore tmp{"TMP"};
@@ -121,7 +129,7 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
 TEST(BridgeTest, SessionEndGuardRefusesOnlyWhileAWriteIsPastItsFloor)
 {
     bool writing = false;
-    SessionEndGuard guard([&writing] { return writing; }, nullptr);
+    SessionEndGuard guard([&writing] { return writing; }, {}, nullptr);
     guard.refresh();
     EXPECT_FALSE(guard.refusing());
     writing = true;
@@ -130,7 +138,64 @@ TEST(BridgeTest, SessionEndGuardRefusesOnlyWhileAWriteIsPastItsFloor)
     writing = false;
     guard.refresh();
     EXPECT_FALSE(guard.refusing());
-    EXPECT_FALSE(SessionEndGuard::reasonWords().isEmpty());
+    EXPECT_EQ(SessionEndGuard::reasonWords().toStdString(), cli::kEndHoldWords);
+}
+
+TEST(BridgeTest, ASessionEndAskedCancelsARunBeforeItsFirstEraseAndIsRefusedPastIt)
+{
+    bool running = false;
+    bool past = false;
+    int stops = 0;
+    int canceled = 0;
+    SessionEndGuard guard(
+        [&] { return running && past; },
+        [&] {
+            ++stops;
+            if (running && !past) {
+                running = false;
+                ++canceled;
+            }
+            return running && past;
+        },
+        nullptr);
+
+    EXPECT_FALSE(guard.asked()) << "no run: the end is allowed";
+    EXPECT_EQ(stops, 1);
+    EXPECT_FALSE(guard.refusing());
+
+    running = true;
+    EXPECT_FALSE(guard.asked()) << "before the first erase: allowed";
+    EXPECT_EQ(canceled, 1) << "and the run is stopped in the same step";
+    EXPECT_FALSE(guard.refusing());
+
+    running = true;
+    past = true;
+    EXPECT_TRUE(guard.asked());
+    EXPECT_EQ(canceled, 1);
+    EXPECT_TRUE(guard.refusing());
+
+    running = false;
+    guard.refresh();
+    EXPECT_FALSE(guard.refusing());
+    EXPECT_FALSE(guard.asked()) << "the run has ended";
+
+#ifdef Q_OS_WIN
+    MSG query{};
+    query.message = WM_QUERYENDSESSION;
+    qintptr answer = 1;
+    running = true;
+    EXPECT_TRUE(guard.nativeEventFilter("windows_generic_MSG", &query, &answer));
+    EXPECT_EQ(answer, 0);
+    past = false;
+    answer = 1;
+    EXPECT_FALSE(guard.nativeEventFilter("windows_generic_MSG", &query, &answer));
+    EXPECT_EQ(answer, 1);
+    EXPECT_EQ(canceled, 2);
+    const int before = stops;
+    query.message = WM_ENDSESSION;
+    EXPECT_FALSE(guard.nativeEventFilter("windows_generic_MSG", &query, &answer));
+    EXPECT_EQ(stops, before);
+#endif
 }
 
 namespace {

@@ -105,7 +105,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_kernel.cpp core/operation/test_session_operation_session.cpp
     core/operation/test_session_operation_flash.cpp core/operation/test_session_flash_kernel.cpp
     core/operation/test_session_recovery.cpp core/operation/test_session_recovery_car.cpp
-    core/operation/test_session_recovery_image.cpp
+    core/operation/test_session_recovery_image.cpp core/test_end_hold.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
     core/operation/test_session_restore.cpp core/operation/test_session_flash_file.cpp
@@ -1051,6 +1051,12 @@ if(TARGET havne-cli)
             endforeach()
             app_py_add_test(NAME CliWriteTest.EveryModeIsInOneCase cli_write.py --groups ${_write_groups}
                 PROPERTIES TIMEOUT 60)
+            if(WIN32)
+                app_py_add_test(NAME CliEndHoldTest.ASessionEndIsRefusedOnlyPastTheFirstErase
+                    cli_end_hold.py $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_write_fixture>
+                    $<TARGET_FILE:fake_j2534>
+                    PROPERTIES TIMEOUT 300)
+            endif()
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan ${_cli_dump} held,chain
