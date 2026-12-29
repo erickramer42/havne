@@ -1,0 +1,3 @@
+### Changed
+
+- The feature map (app/feature_map.json) gives every control a unique name in the user's words, an objectName (six controls had none), where it is (its page or panel and the control or state that opens it) and what pressing it does (safe, connects, writes to a module, deletes or overwrites a file, or leaves the app); `scripts/feature_map.py check` refuses a missing or dangling place, a control with no effect marked, and a control no test names that is not in the committed baseline, which may only shrink. `find <words>` and `coverage` look a control up and list the untested ones (docs/testing.md).

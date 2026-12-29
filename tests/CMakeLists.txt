@@ -364,6 +364,17 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME StaleCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/stale_check.py selftest)
     add_test(NAME FeatureMapTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py selftest)
     add_test(NAME FeatureMapTest.Map COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py check)
+    add_test(NAME FeatureDriveTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_drive.py selftest)
+    if(HAVNE_APP_GRAB AND NOT HAVNE_BUILD_CORE_ONLY)
+        set(_drive_fake "")
+        if(WIN32)
+            set(_drive_fake "$<TARGET_FILE:fake_j2534>")
+        endif()
+        add_test(NAME FeatureDriveTest.DrivesTheApp
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/feature_drive_live.py
+                    $<TARGET_FILE:havne> ${_drive_fake})
+        set_tests_properties(FeatureDriveTest.DrivesTheApp PROPERTIES TIMEOUT 600 RUN_SERIAL ON)
+    endif()
     app_py_add_test(NAME TurnScriptsTest.SelfTest turn_scripts_selftest.py
         PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     app_py_add_test(NAME MsvcEnvTest.SelfTest msvc_env_selftest.py

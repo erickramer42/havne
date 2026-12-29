@@ -62,6 +62,7 @@ ColumnLayout {
                   : ""
         }
         ThemedButton {
+            objectName: "openRecordingFolder"
             text: qsTr("Open folder")
             visible: Bridge.recordingFolder !== "" && !Theme.mobile
             onClicked: Qt.openUrlExternally(Bridge.recordingFolderUrl)
