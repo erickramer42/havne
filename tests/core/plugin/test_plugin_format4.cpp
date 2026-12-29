@@ -77,13 +77,27 @@ struct Pack {
     std::string sha_key;
     std::string sha_helper;
     bool fill = false;
+    bool sha_first = false;
+
+    std::string key_sha() const
+    {
+        return "\"sha256\": \"" + (sha_key.empty() ? sha_of(key) : sha_key) +
+               "\"";
+    }
+
+    std::string helper_sha() const
+    {
+        return "\"sha256\": \"" +
+               (sha_helper.empty() ? sha_of(helper) : sha_helper) + "\"";
+    }
 
     std::string conversation() const
     {
-        return R"({"code": {"file": "key.wasm")" +
-               (fill ? std::string()
-                     : ", \"sha256\": \"" +
-                           (sha_key.empty() ? sha_of(key) : sha_key) + "\"") +
+        const std::string code =
+            fill        ? R"("file": "key.wasm")"
+            : sha_first ? key_sha() + R"(, "file": "key.wasm")"
+                        : R"("file": "key.wasm", )" + key_sha();
+        return R"({"code": {)" + code +
                R"(}, "security": [{"level": "01", "seed_bytes": 4, )"
                R"("key_bytes": 4}]})";
     }
@@ -99,12 +113,10 @@ struct Pack {
                R"("kind": "kernel_read", "title": "App", "level": "01", )"
                R"("ident": [{"did": "D221", "role": "hardware"}], "kernel": )"
                R"({"ram": {"address": "00F00000", "bytes": 16384}, )"
-               R"("start": ["0201"], "stays": true, "routine": "0201", )"
-               R"("file": "helper.bin")" +
-               (fill ? std::string()
-                     : ", \"sha256\": \"" +
-                           (sha_helper.empty() ? sha_of(helper) : sha_helper) +
-                           "\"") +
+               R"("start": ["0201"], "stays": true, "routine": "0201", )" +
+               (fill        ? std::string(R"("file": "helper.bin")")
+                : sha_first ? helper_sha() + R"(, "file": "helper.bin")"
+                            : R"("file": "helper.bin", )" + helper_sha()) +
                R"(}, "regions": ["app"], "method": "upload"}])";
     }
 
@@ -503,6 +515,13 @@ TEST(PluginFormat4Test, AFolderMayLeaveItsHashesOutAndKeepsOneFingerprint)
     const Plugin packed = conversation_test::load_packed(written.json());
     ASSERT_NE(packed, nullptr);
     EXPECT_EQ(fingerprint_of(packed.get()), fingerprint_of(a.get()));
+
+    Pack first;
+    first.sha_first = true;
+    const Plugin moved = conversation_test::load_packed(first.json());
+    ASSERT_NE(moved, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(fingerprint_of(moved.get()), fingerprint_of(b.get()))
+        << "a sha256 before its file is the same manifest";
 
     Pack changed;
     changed.helper[0] ^= 1;

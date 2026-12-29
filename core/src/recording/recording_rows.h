@@ -244,9 +244,20 @@ inline void append_value(std::string& out, double v)
      * recorder or reader runs; this only reads its decimal point */
     // NOLINTNEXTLINE(concurrency-mt-unsafe)
     const char* point = std::localeconv()->decimal_point;
-    const char p = (point != nullptr && point[0] != '\0') ? point[0] : '.';
-    for (int i = 0; i < n; ++i) {
-        out += (buf[i] == p) ? '.' : buf[i];
+    if (point == nullptr || point[0] == '\0') {
+        point = ".";
+    }
+    const size_t pn = std::strlen(point);
+    const auto len = static_cast<size_t>(n < static_cast<int>(sizeof buf)
+                                             ? n
+                                             : static_cast<int>(sizeof buf) - 1);
+    for (size_t i = 0; i < len; ++i) {
+        if (i + pn <= len && std::memcmp(buf + i, point, pn) == 0) {
+            out += '.';
+            i += pn - 1;
+        } else {
+            out += buf[i];
+        }
     }
 }
 
@@ -787,6 +798,15 @@ inline bool parse_utc(const char* p, size_t n, uint64_t* out)
         static_cast<uint64_t>(days) * 86400 + h * 3600 + mi * 60 + s;
     *out = secs * 1000000 + ms * 1000;
     return true;
+}
+
+constexpr uint64_t kStretchMaxUs = 1000000000000000ull;
+
+inline void stretch(uint64_t& duration_us, uint64_t t_us)
+{
+    if (t_us <= kStretchMaxUs && t_us > duration_us) {
+        duration_us = t_us;
+    }
 }
 
 /* An activity line, "HH:mm:ss.zzz  +S.sss  <rest>": its seconds since the

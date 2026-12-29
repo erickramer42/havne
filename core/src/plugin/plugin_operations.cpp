@@ -816,6 +816,9 @@ void loader::read_blob(const Value& file, const std::string& path,
                        const uint8_t* sha256, std::vector<uint8_t>& blob)
 {
     const std::string name = "file " + q(path);
+    if (packed() && sha256 == nullptr) {
+        refuse(file, name + ": a packed plugin's binary needs its \"sha256\"");
+    }
     if (packed()) {
         packed_binary(file, path, "bin", &blob);
     } else {
