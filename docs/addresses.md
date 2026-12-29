@@ -66,9 +66,10 @@ or a file or plugin that extends it, the car answers the OBD-II PIDs its drive c
 `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
 `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, up to a session's 32; those ECUs answer no
 OBD-II PID. The engine ECU also answers Service 06 (`havne-cli monitors`): four monitors, one failing. To a
-raw request (Python's `Session.request`, ADR-0086) a module answers `22` as a DID read, `10 01` and `10 03` with
-P2 25 ms and P2* 3000 ms, `3E 00` (a `3E 80` gets no reply) and `19 02` with no codes; `24` is refused `31` and
-any other service `11`.
+raw request (Python's `Session.request`, ADR-0086) the engine ECU answers `22` as a DID read (a DID it doesn't
+know is left out of its reply), `10 01` and `10 03` with P2 25 ms and P2* 3000 ms, `3E 00` (a `3E 80` gets no
+reply) and `19 02` with no codes; `24` is refused `31` and any other service `11`. A raw request to another ECU
+is `unanswered` at once and never written.
 
 ### replay://
 

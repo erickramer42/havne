@@ -18,21 +18,24 @@ the call is `ECUIO_ERR_IN_USE` ("a run is under way in this session"), and a req
 `BUSY` and never written, on any channel, as a raw `10` would end the run's session and a raw talk in the slot would
 make the run's next request busy. A `10` to a module whose session core holds (`?session=03` entering or entered,
 or a conversation bound to it) is `BUSY` and never written, as it would relock the module behind the engine's back,
-while `3E`, `19`, `22` and `24` still go. A request still waiting when the worker ends is `UNANSWERED` if it was
-written and `UNSENT` if not. The request goes as its module's talk of kind `raw`, whose door holds it to
-`core/src/raw_ceiling.h` again: `10 01`, `10 03`, `3E 00`, `3E 80`, `19` with a report sub-function (`01` to `1A`,
-`42`, `55`, `56`), `22` with one or more DIDs and `24` with one. A request outside it is taken and answered
-`ECUIO_RAW_NOT_ALLOWED` at once; a request past the transport's talk bound (60 bytes on ISO-TP, 7 on an ELM327) is
-`TOO_LONG`, though the struct holds `ECUIO_RAW_REQUEST_MAX` (4096) for the declared writes of step 3. Beside the
-ADR's states, `BUSY` (another talk holds the module, or one of the two holds above) and `UNSENT` (the write failed
-or never came). The first wait is `timeout_ms`, else the pair's P2 and 50 ms, no less than the engine's 100 ms;
-each `78` waits the pair's P2* and 50 ms, at most the engine's 25 s from the write. P2 and P2* are ISO 14229-2's 50
-and 5000 ms until a positive `50 xx` reply of six bytes gives the pair its own, and
+while `3E`, `19`, `22` and `24` still go. Any request to a module whose key window is open (a seed answered, its
+key not yet sent) is `BUSY` and never written, as it would wait in the slot for the window's end and make the key's
+offer busy. A request still waiting when the worker ends is `UNANSWERED` if it was written and `UNSENT` if not. The
+request goes as its module's talk of kind `raw`, whose door holds it to `core/src/raw_ceiling.h` again: `10 01`,
+`10 03`, `3E 00`, `3E 80`, `19` with a report sub-function (`01` to `1A`, `42`, `55`, `56`), `22` with one or more
+DIDs and `24` with one. A `22` of one DID is matched on the DID's echo; a `22` of more on its service and any DID it
+asks, as a module leaves a DID it doesn't know out of its reply. A request outside the ceiling is taken and
+answered `ECUIO_RAW_NOT_ALLOWED` at once; a request past the transport's talk bound (60 bytes on ISO-TP, 7 on an
+ELM327) is `TOO_LONG`, though the struct holds `ECUIO_RAW_REQUEST_MAX` (4096) for the declared writes of step 3.
+Beside the ADR's states, `BUSY` (another talk holds the module, or one of the holds above) and `UNSENT` (the write
+failed or never came). The first wait is `timeout_ms`, else the pair's P2 and 50 ms, no less than the engine's
+100 ms. Each `78` waits the pair's P2* and 50 ms, no less than the engine's 5.05 s and no more than 25.25 s
+(`ECUIO_ENGINE_PENDING_MOST_US`, five times 5.05 s), and the request ends 25.25 s after its write at the latest.
+P2 and P2* are ISO 14229-2's 50 and 5000 ms until a positive `50 xx` reply of six bytes gives the pair its own, and
 `ECUIO_RAW_ANSWER_TIMING_HEARD` says so; every answer carries them. A `3E 80` that no negative reply followed is
 `ANSWERED` with no reply and `ECUIO_RAW_ANSWER_SUPPRESSED`. `ecuio_session_get_pair_stats` counts the pair's raw
-requests alone:
-those written, positive replies, `78`s while the request is on the wire, waits run out and each final refusal by
-its code. Python's `Session.request(tx, rx, payload, timeout=None)` waits for the answer and returns
+requests alone: those written, positive replies, `78`s while the request is on the wire, waits run out and each
+final refusal by its code. Python's `Session.request(tx, rx, payload, timeout=None)` waits for the answer and returns
 `havne.Answer`, its state a word (`answered`, `refused`, `not-allowed` ...); a pair past `7FF` is 29-bit. Step 2
 holds the pair and adds `enter_session` and `Session.nrc_counts`.
 

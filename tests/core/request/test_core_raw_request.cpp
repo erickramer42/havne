@@ -63,6 +63,38 @@ TEST(RawRequestTest, AReadIsAnsweredWholeAndCountedOnItsPair)
     EXPECT_EQ(p->unanswered, 0u);
 }
 
+TEST(RawRequestTest, AReadOfTwoDidsIsAnsweredThoughTheModuleLeavesOneOut)
+{
+    Started m;
+    const auto a =
+        send_and_wait(m.s, kTx, kRx, {0x22, 0x12, 0x34, 0xF1, 0x95});
+    EXPECT_EQ(a->state, static_cast<uint32_t>(ECUIO_RAW_ANSWERED));
+    EXPECT_EQ(reply_of(*a), (Bytes{0x62, 0xF1, 0x95, 'M', '1', '.', '0'}))
+        << "the mock knows no 1234";
+    EXPECT_EQ(stats_of(m.s)->unanswered, 0u);
+}
+
+TEST(RawRequestTest, AnotherMockEcuIsUnansweredAtOnceAndNeverWritten)
+{
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create(
+                  "mock://x?profile=uds-generic&did=7E8:D100:u8,7E9:D101:u8",
+                  &s),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+    const auto a = send_and_wait(s, 0x7E1, 0x7E9, {0x22, 0xF1, 0x95});
+    EXPECT_EQ(a->state, static_cast<uint32_t>(ECUIO_RAW_UNANSWERED));
+    ecuio_pair_stats_t p{};
+    ASSERT_EQ(ecuio_session_get_pair_stats(s, 0x7E1, 0x7E9, 0, &p), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(p.requests, 0u) << "the mock simulates the engine ECU alone";
+    EXPECT_EQ(send_and_wait(s, kTx, kRx, {0x22, 0xF1, 0x95})->state,
+              static_cast<uint32_t>(ECUIO_RAW_ANSWERED))
+        << "the slot serves the next request";
+    ecuio_session_destroy(s);
+}
+
 TEST(RawRequestTest, TheExtendedSessionsReplyGivesThePairItsP2AndP2Star)
 {
     Started m;

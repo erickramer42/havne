@@ -36,9 +36,12 @@ constexpr bool ecuio_raw_suppressed(const uint8_t* pdu, uint32_t len)
     return len == 2 && pdu[0] == 0x3E && pdu[1] == 0x80;
 }
 
+// trap: a module leaves a DID it doesn't know out of its 62, so a 22 of more DIDs echoes the service alone (ecuio_talk_dids_asked)
 constexpr uint8_t ecuio_raw_echo(const uint8_t* pdu, uint32_t len)
 {
-    const uint8_t want = pdu[0] == 0x22 || pdu[0] == 0x24 ? 3 : 2;
+    const uint8_t want = pdu[0] == 0x22 ? (len > 3 ? 1 : 3)
+                         : pdu[0] == 0x24 ? 3
+                                          : 2;
     return len < want ? static_cast<uint8_t>(len) : want;
 }
 
@@ -81,8 +84,13 @@ constexpr uint8_t k3101[4] = {0x31, 0x01, 0xFF, 0x00};
 constexpr uint8_t k14[4] = {0x14, 0xFF, 0xFF, 0xFF};
 constexpr uint8_t k2201[2] = {0x22, 0xF1};
 constexpr uint8_t k22F1[3] = {0x22, 0xF1, 0x90};
+constexpr uint8_t k22Two[5] = {0x22, 0x12, 0x34, 0xF1, 0x95};
 constexpr uint8_t k1982[3] = {0x19, 0x82, 0xFF};
 }
+
+static_assert(ecuio_raw_echo(ecuio_raw_detail::k22F1, 3) == 3 &&
+                  ecuio_raw_echo(ecuio_raw_detail::k22Two, 5) == 1,
+              "one DID is matched on its echo, more on any DID asked");
 
 static_assert(ecuio_raw_ceiling_holds() &&
                   ecuio_raw_allowed(ecuio_raw_detail::k1003, 2) &&

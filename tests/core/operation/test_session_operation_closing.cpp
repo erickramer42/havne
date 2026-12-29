@@ -483,6 +483,9 @@ TEST(SessionOperationTest, NoRawRequestGoesOutWhileARunIsUnderWay)
     ecuio_take_raw(b.s, b.e.get(), b.now);
     b.e->chans[0].session_step = step;
     EXPECT_EQ(raw_state(b.s, id), busy) << "a conversation is bound on it";
+    b.e->chans[0].key.until_us = b.now + 1000000;
+    EXPECT_EQ(taken_under(ended, false), busy) << "a key's window is open";
+    b.e->chans[0].key.until_us = 0;
 
     EXPECT_EQ(taken_under(ended, false), static_cast<uint32_t>(ECUIO_RAW_WAITING))
         << "with no run, it is offered";

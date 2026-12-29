@@ -271,6 +271,7 @@ inline bool ecuio_talk_echo_fits(const ecuio_talk_request& q)
     return q.kind == ecuio_talk_kind::read || q.kind == ecuio_talk_kind::dids ||
            q.kind == ecuio_talk_kind::write ||
            q.kind == ecuio_talk_kind::closing ||
+           q.kind == ecuio_talk_kind::raw ||
            q.echo >= ecuio_talk_echo_min(q.pdu[0]);
 }
 
@@ -413,11 +414,13 @@ inline bool ecuio_talk_pending_capped(ecuio_talk_kind k)
            k == ecuio_talk_kind::monitors || k == ecuio_talk_kind::raw;
 }
 
-// trap: a dids talk echoes the service alone, so a late 62 to another 22 would answer it
+// trap: a dids talk, and a raw 22 of more DIDs, echo the service alone, so a late 62 to another 22 would answer it
 inline bool ecuio_talk_dids_asked(const ecuio_engine_talk_state& t,
                                   const uint8_t* data, uint16_t len)
 {
-    if (t.kind != ecuio_talk_kind::dids || len < 3) {
+    const bool dids = t.kind == ecuio_talk_kind::dids ||
+                      (t.kind == ecuio_talk_kind::raw && t.pdu[0] == 0x22);
+    if (!dids || len < 3) {
         return true;
     }
     for (uint32_t k = 1; k + 1 < t.len; k += 2) {

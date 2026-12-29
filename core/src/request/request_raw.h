@@ -163,6 +163,13 @@ inline bool ecuio_raw_session_held(ecuio_session_t* s,
            ecuio_bound_channel_of(s, c) != nullptr;
 }
 
+// trap: a raw talk offered in a key's window waits in the slot for its end, so the key's offer is busy and the unlock ends
+inline bool ecuio_raw_key_held(const ecuio_request_engine* e, uint32_t c,
+                               int64_t now_us)
+{
+    return ecuio_engine_key_awaited(e, e->chans[c], now_us);
+}
+
 // trap: the rotation's own request with the same bytes out on the channel would take the raw one's reply
 inline bool ecuio_raw_polled_now(const ecuio_request_engine* e, uint32_t c,
                                  const ecuio_raw_request_t& q)
@@ -212,8 +219,9 @@ inline void ecuio_take_raw(ecuio_session_t* s, ecuio_request_engine* e,
     }
     r.taken = r.asked;
     r.kept = false;
-    if (run ||
-        (c < e->chan_count && ecuio_raw_session_held(s, e, c, r.request))) {
+    if (run || (c < e->chan_count &&
+                (ecuio_raw_session_held(s, e, c, r.request) ||
+                 ecuio_raw_key_held(e, c, now_us)))) {
         ecuio_raw_answer_now(r, ECUIO_RAW_BUSY);
         return;
     }
