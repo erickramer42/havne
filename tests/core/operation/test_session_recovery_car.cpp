@@ -181,6 +181,48 @@ CASE_ROW(car_vin, a_pending_vin_waits_only_where_a_journal_could_be_bound,
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
+CASE_ROW(car_vin, a_pending_vin_holds_a_flash_over_a_keyed_unfinished_journal,
+         no_fixture)
+{
+    const ecuio_operation::journal_record own =
+        record_after(silent(), sim_flash(), kCarA);
+    ecuio_operation::journal_record finished = own;
+    finished.mark.state = ecuio_operation::journal_state::done;
+    struct row {
+        const ecuio_operation::journal_record* put;
+        uint8_t outcome;
+        uint32_t end;
+    };
+    for (const row& r :
+         {row{&own, ECUIO_IDENTITY_UNASKED, ECUIO_OPERATION_END_RECOVERED},
+          row{&finished, ECUIO_IDENTITY_UNASKED, ECUIO_OPERATION_END_WRITTEN},
+          row{&own, ECUIO_IDENTITY_UNANSWERED, ECUIO_OPERATION_END_WRITTEN}}) {
+        SCOPED_TRACE(r.put == &finished                    ? "finished"
+                     : r.outcome == ECUIO_IDENTITY_UNASKED ? "VIN pending"
+                                                           : "VIN can't come");
+        Bench b;
+        b.journals = true;
+        put_journal(b, r.put->head, r.put->mark);
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_NO_FATAL_FAILURE(identified(b, nullptr, r.outcome));
+        const CarLink car(b);
+        if (r.end == ECUIO_OPERATION_END_RECOVERED) {
+            const std::string kept = journal_file(b, kCarA);
+            const size_t before = b.sent.size();
+            ASSERT_EQ(start(b), ECUIO_ERR_TOO_SOON)
+                << "the car's own unfinished journal may be this one";
+            EXPECT_STREQ(ecuio_last_error_detail(), kWaitFlash);
+            EXPECT_EQ(b.sent.size(), before) << "nothing sent while it waits";
+            EXPECT_EQ(journal_file(b, kCarA), kept) << "the journal untouched";
+            ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        }
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, r.end) << v.words;
+    }
+}
+
 CASE_ROW(car_vin, the_sessions_own_unread_vins_journal_recovers_at_once,
          no_fixture)
 {

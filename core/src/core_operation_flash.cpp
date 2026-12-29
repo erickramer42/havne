@@ -758,6 +758,16 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
     return ECUIO_OK;
 }
 
+static bool keyed_unfinished(const std::string& folder, uint32_t rx)
+{
+    for (const std::string& k : journal_keys(folder, rx)) {
+        if (journal_judge(folder, rx, k).found == journal_found::unfinished) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static ecuio_status_t flash_claim(const ecuio_session* s, session_run& o,
                                   const plan& p, const std::string& folder,
                                   const std::string& car, uint32_t channel,
@@ -769,7 +779,9 @@ static ecuio_status_t flash_claim(const ecuio_session* s, session_run& o,
         return refuse(o.journal.refused(), why);
     }
     if (car.empty() && (!o.restore || o.src.flash) &&
-        unread_held(s, channel, folder, *found)) {
+        (unread_held(s, channel, folder, *found) ||
+         (found->found == journal_found::none &&
+          keyed_unfinished(folder, p.rx_id) && vin_may_yet_come(s)))) {
         o.journal.close(false);
         return vin_wait("flash");
     }
