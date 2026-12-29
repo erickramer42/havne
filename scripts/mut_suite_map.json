@@ -532,7 +532,13 @@
   "HealthTest",
   "HealthCancelTest"
  ],
+ "core/src/formula_start.h": [
+  "TextHelpersTest",
+  "CsvExportTest",
+  "CsvGuessTest"
+ ],
  "core/src/hex.h": [
+  "TextHelpersTest",
   "Elm327ConversationTest",
   "Elm327OperationTest",
   "Elm327SessionTest",

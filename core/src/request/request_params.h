@@ -11,6 +11,7 @@
 #define ECUIO_REQUEST_PARAMS_H
 
 #include "error_detail.h"
+#include "hex.h"
 #include "request_engine.h"
 #include "uri_query.h"
 
@@ -74,17 +75,11 @@ inline bool ecuio_parse_number(const char* s, size_t len,
     const unsigned long base = hex ? 16ul : 10ul;
     unsigned long value = 0;
     for (; i < len; ++i) {
-        unsigned long digit;
-        const char c = s[i];
-        if (c >= '0' && c <= '9') {
-            digit = static_cast<unsigned long>(c - '0');
-        } else if (hex && c >= 'a' && c <= 'f') {
-            digit = static_cast<unsigned long>(c - 'a') + 10;
-        } else if (hex && c >= 'A' && c <= 'F') {
-            digit = static_cast<unsigned long>(c - 'A') + 10;
-        } else {
+        const int d = ecuio_hex::value_in(s[i], hex ? 16 : 10);
+        if (d < 0) {
             return false;
         }
+        const auto digit = static_cast<unsigned long>(d);
         if (value > (max - digit) / base) {
             return false; /* would overflow unsigned long */
         }

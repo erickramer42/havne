@@ -14,6 +14,7 @@
 #include "json.h"
 #include "signal/signal_file_build.h"
 #include "status_guard.h"
+#include "text_kind.h"
 
 #include <cmath>
 #include <cstring>
@@ -518,8 +519,7 @@ const ecuio_signal_def_t* def_of(const ecuio_condition_reference_t& r,
 uint32_t why_not(const ecuio_condition_term_t& t, const ecuio_signal_def_t& d)
 {
     const bool computed = (d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0;
-    if (!computed &&
-        (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX)) {
+    if (!computed && ecuio_is_text_kind(d.kind)) {
         return ECUIO_CONDITION_WHY_NOT_A_NUMBER;
     }
     if (!computed && d.kind == ECUIO_VALUE_ENUM &&

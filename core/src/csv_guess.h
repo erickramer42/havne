@@ -447,7 +447,7 @@ private:
                 leave_out(i, "its name holds a control character");
                 continue;
             }
-            if (formula_start(base)) {
+            if (ecuio_formula_start(base.c_str())) {
                 leave_out(i, "its name starts as a spreadsheet formula does");
                 continue;
             }
@@ -516,7 +516,7 @@ private:
             }
             if (bracketed && !unit.empty() &&
                 (unit.size() > ecuio_recording_rows::kUnitMax ||
-                 !csv::plain_text(unit) || formula_start(unit))) {
+                 !csv::plain_text(unit) || ecuio_formula_start(unit.c_str()))) {
                 note(shown + "'s unit is left out: " +
                      (unit.size() > ecuio_recording_rows::kUnitMax
                           ? "it is longer than 15 bytes"
