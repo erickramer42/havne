@@ -32,6 +32,15 @@
       ]
     },
     {
+      "name": "unread_vins_journal_recovered_with_no_vin",
+      "plugin": "flash",
+      "held_vin": false,
+      "steps": [
+        {"row": "W16", "action": "recover", "vin": false, "flash": "1,boot",
+         "confirm": [], "end": "recovered", "bytes": "image"}
+      ]
+    },
+    {
       "name": "candidate_picked",
       "plugin": "pinned",
       "held_vin": true,
