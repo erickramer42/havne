@@ -108,11 +108,10 @@ inline void ecuio_did_read_hold(ecuio_session_t* s, ecuio_request_engine* e)
 {
     ecuio_did_read_slot& d = s->did_read;
     std::lock_guard<std::mutex> lock(d.mutex);
-    const uint32_t c = d.answer.channel;
-    if (!d.out.load() || c >= e->chan_count) {
+    if (!d.out.load()) {
         return;
     }
-    ecuio_engine_talk_state& t = e->chans[c].talk;
+    ecuio_engine_talk_state& t = e->chans[d.answer.channel].talk;
     if ((t.kind == ecuio_talk_kind::dids || t.kind == ecuio_talk_kind::probe) &&
         ecuio_talk_withdraw(t)) {
         d.out.store(false);

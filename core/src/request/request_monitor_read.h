@@ -20,14 +20,6 @@ inline void ecuio_monitor_finish(ecuio_monitor_slot& m, uint8_t outcome,
     m.report.mids_listed = m.walk.count;
 }
 
-inline void ecuio_monitor_unsent(ecuio_monitor_slot& m)
-{
-    if (m.walk.count > 0) {
-        m.report.flags |= ECUIO_MONITORS_PARTIAL;
-    }
-    ecuio_monitor_finish(m, ECUIO_MONITOR_UNSENT, 0);
-}
-
 inline uint8_t ecuio_monitor_outcome_of(ecuio_talk_end end)
 {
     switch (end) {
@@ -141,22 +133,26 @@ inline void ecuio_take_monitor_read(ecuio_session_t* s, ecuio_request_engine* e,
         return;
     }
     if (ecuio_run_holds(s)) {
-        ecuio_monitor_unsent(m);
+        if (m.walk.count > 0) {
+            m.report.flags |= ECUIO_MONITORS_PARTIAL;
+        }
+        ecuio_monitor_finish(m, ECUIO_MONITOR_UNSENT, 0);
         return;
     }
     ecuio_monitor_offer(m, e, now_us);
 }
 
+// trap: the withdrawn talk is settled unsent by the next take, as a talk gone
 inline void ecuio_monitor_read_hold(ecuio_session_t* s, ecuio_request_engine* e)
 {
     ecuio_monitor_slot& m = s->monitors;
     std::lock_guard<std::mutex> lock(m.mutex);
-    if (!m.out.load() || m.channel >= e->chan_count) {
+    if (!m.out.load()) {
         return;
     }
     ecuio_engine_talk_state& t = e->chans[m.channel].talk;
-    if (ecuio_monitor_owns(m, t) && ecuio_talk_withdraw(t)) {
-        ecuio_monitor_unsent(m);
+    if (ecuio_monitor_owns(m, t)) {
+        (void)ecuio_talk_withdraw(t);
     }
 }
 
