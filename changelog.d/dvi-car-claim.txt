@@ -1,0 +1,2 @@
+### Changed
+- The docs now say what `dvi://` has done: it ran on a car once (2026-12-15, Linux, one OBDX Pro VX over USB, engine idling, parked, signal reads only; 120 s at 330 values a second, 0 timeouts, 0 dropped frames). No write, trouble code, app, Windows, Android, Bluetooth or WiFi run has used it.

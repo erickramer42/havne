@@ -127,6 +127,19 @@ The MX+ over Bluetooth or the VX in ELM mode by USB, with the same safety.
   (#17), PID 0x42 within 0.2 V of the "Session:" battery.
 - Rate: `?poll=0x0C` 15 s (replies a second from `frames.csv`); the VX in ELM mode matches (#14).
 
+### The car over dvi://
+
+One run, 2026-12-15, core 0.9.1, on Linux: one OBDX Pro VX over USB, firmware 1.1.12.447, the engine idling, the car
+parked and in park. Signal reads only.
+
+- The first connect was refused: `ATZ` answered `STOPPED`, then `DXDP1` answered `?`. The setup now sends `ATZ`
+  once more (`dvi_setup.cpp`). The connects after it worked.
+- Runs of up to two minutes. One of 120 s on profile `obd2` read 330 values a second with 0 timeouts and 0 dropped
+  frames. The pacing rows had 0 timeouts.
+- Beside a listen-only capture of the bus, no single-frame reply was lost next to another module's. That is a weak
+  test of overlap: the replies it picked were single-frame.
+- Not run over `dvi://`: any write, trouble codes, the app, Windows, Android, Bluetooth and WiFi.
+
 ## The phone (Android)
 
 The CI APK (`gh run download <run id> -n havne-android-arm64-v8a`; `adb run-as` needs a debug build) with any
