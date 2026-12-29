@@ -333,6 +333,10 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         stage == ecuio_operation::kStageRunning) {
         return refuse(ECUIO_ERR_IN_USE, "a run is under way in this session");
     }
+    // trap: read after the start's mark is set, and a session end sets its bit before it asks the mark: one of the two sees the end
+    if (p.has_flash && host_end_hold::end_pending()) {
+        return refuse(ECUIO_ERR_IN_USE, host_end_hold::kPendingWords);
+    }
     return ECUIO_OK;
 }
 
@@ -806,10 +810,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
     if (copy != nullptr && !p->has_flash) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "only a flash takes a file: your own restore's");
-    }
-    // trap: read after the start's mark is set, and a session end sets its bit before it asks the mark: one of the two sees the end
-    if (p->has_flash && host_end_hold::end_pending()) {
-        return refuse(ECUIO_ERR_IN_USE, host_end_hold::kPendingWords);
     }
     const ecuio_clear_hold clears(s);
     if (!clears.taken) {
