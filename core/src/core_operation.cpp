@@ -382,8 +382,6 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.channel = channel;
     o.operation = index;
     o.marked = marked;
-    o.cancel.store(false);
-    o.gate.store(ecuio_operation::kGateOpen);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
     o.word_again = o.word_late = false;
@@ -441,8 +439,29 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
             p.has_flash ? o.f.written : ecuio_operation::image_bytes(p);
         o.view.sectors = static_cast<uint16_t>(p.has_flash ? o.f.chosen : 0);
     }
+    // trap: a cancel asked inside the start is taken here, and one that finds kStartArming waits for the stage: no cancel falls between the two
+    const bool asked =
+        s->operation_start.exchange(ecuio_operation::kStartArming) ==
+        ecuio_operation::kStartAsked;
+    o.cancel.store(asked);
+    o.gate.store(asked ? ecuio_operation::kGateCanceled
+                       : ecuio_operation::kGateOpen);
     o.stage.store(ecuio_operation::kStageArmed, std::memory_order_release);
 }
+
+struct start_mark {
+    ecuio_session_t* s;
+    explicit start_mark(ecuio_session_t* session) : s(session)
+    {
+        s->operation_start.store(ecuio_operation::kStartUnderWay);
+    }
+    start_mark(const start_mark&) = delete;
+    start_mark& operator=(const start_mark&) = delete;
+    ~start_mark()
+    {
+        s->operation_start.store(ecuio_operation::kStartNone);
+    }
+};
 
 /* Whether the plan's level is open, as the start sees it, and a run
  * that would need the unlock without it allowed refused. The worker
@@ -756,6 +775,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
 {
+    const start_mark under_way(s);
     const plan* p = nullptr;
     uint32_t channel = 0;
     ecuio_operation_request_t q = asked;

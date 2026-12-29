@@ -11,15 +11,16 @@
 #include <mutex>
 
 #ifdef _WIN32
+#include "status_guard.h"
 #include "win_utf8.h"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <memory>
 #include <string>
-#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -32,6 +33,19 @@ struct host_end_hold::hold {
     HANDLE released = nullptr;
     HWND window = nullptr;
     bool refusing = false;
+
+    hold() = default;
+    hold(const hold&) = delete;
+    hold& operator=(const hold&) = delete;
+    ~hold()
+    {
+        if (ready != nullptr) {
+            CloseHandle(ready);
+        }
+        if (released != nullptr) {
+            CloseHandle(released);
+        }
+    }
 };
 
 namespace {
@@ -139,16 +153,20 @@ bool released_within(const hold& h, DWORD ms)
 }
 
 // trap: once WM_ENDSESSION returns Windows may end the process, so a write past its erase keeps it until Windows' own limit
+// trap: the end is asked again each tick: a run started inside the wait is stopped short of its erase, and one past it is waited for
 void end_taken(hold& h)
 {
-    while (refuses(h.session) && !released_within(h, kTickMs)) {
+    uint32_t waited = 0;
+    for (;;) {
+        const bool refused = refuse_end(h);
         sync(h);
-    }
-    sync(h);
-    for (uint32_t waited = 0; waited < host_end_hold::kEndTakenMs &&
-                              !released_within(h, kTickMs);
-         waited += kTickMs) {
-        sync(h);
+        if (!refused && waited >= host_end_hold::kEndTakenMs) {
+            return;
+        }
+        if (released_within(h, kTickMs)) {
+            return;
+        }
+        waited = refused ? 0 : waited + kTickMs;
     }
 }
 
@@ -243,14 +261,19 @@ bool text_of(const char* utf8, std::wstring* out)
     return true;
 }
 
-void close_events(hold& h)
+void unlist(const hold* h) noexcept
 {
-    if (h.ready != nullptr) {
-        CloseHandle(h.ready);
-    }
-    if (h.released != nullptr) {
-        CloseHandle(h.released);
-    }
+    registry& all = holds();
+    const std::lock_guard<std::mutex> listed(all.mutex);
+    all.armed.erase(std::remove(all.armed.begin(), all.armed.end(), h),
+                    all.armed.end());
+}
+
+// trap: registered once, never removed and outside the registry's mutex: on_console takes that mutex, and with no hold listed it keeps nothing
+void console_handled()
+{
+    static const BOOL once = SetConsoleCtrlHandler(on_console, TRUE);
+    (void)once;
 }
 
 ecuio_status_t arm(ecuio_session_t* s, const char* title, const char* words)
@@ -280,35 +303,36 @@ ecuio_status_t arm(ecuio_session_t* s, const char* title, const char* words)
     h->released = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     bool up = h->ready != nullptr && h->released != nullptr;
     if (up) {
+        console_handled();
+        // trap: listed before the thread starts: a throw here leaves no thread to join
+        registry& all = holds();
+        const std::lock_guard<std::mutex> listed(all.mutex);
+        all.armed.push_back(h.get());
+    }
+    if (up) {
+        // trap: set before the window can answer: a store after it would wipe the ASKED or REFUSING of a query in between
+        state.flags.store(ECUIO_END_HOLD_ARMED);
         try {
             h->thread = std::thread(pump, h.get());
-        } catch (const std::system_error&) {
+        } catch (const std::exception&) {
             up = false;
         }
     }
-    if (up) {
+    if (h->thread.joinable()) {
         WaitForSingleObject(h->ready, INFINITE);
         up = h->window != nullptr;
     }
     if (!up) {
+        unlist(h.get());
         if (h->thread.joinable()) {
             h->thread.join();
         }
-        close_events(*h);
+        state.flags.store(0);
         ecuio_detail_set("Windows gave no window to hold the session's end "
                          "with");
         return ECUIO_ERR_NOT_IMPLEMENTED;
     }
-    {
-        registry& all = holds();
-        const std::lock_guard<std::mutex> listed(all.mutex);
-        all.armed.push_back(h.get());
-        if (all.armed.size() == 1) {
-            (void)SetConsoleCtrlHandler(on_console, TRUE);
-        }
-    }
     state.held = h.release();
-    state.flags.store(ECUIO_END_HOLD_ARMED);
     return ECUIO_OK;
 }
 
@@ -342,18 +366,9 @@ void ecuio_end_hold_release(ecuio_session_t* session)
     if (h == nullptr) {
         return;
     }
-    {
-        registry& all = holds();
-        const std::lock_guard<std::mutex> listed(all.mutex);
-        all.armed.erase(std::remove(all.armed.begin(), all.armed.end(), h),
-                        all.armed.end());
-        if (all.armed.empty()) {
-            (void)SetConsoleCtrlHandler(on_console, FALSE);
-        }
-    }
+    unlist(h);
     SetEvent(h->released);
     h->thread.join();
-    close_events(*h);
     delete h;
     state.held = nullptr;
     state.flags.store(0);
@@ -382,7 +397,7 @@ ecuio_status_t ecuio_session_hold_end(ecuio_session_t* session,
         return ECUIO_OK;
     }
 #ifdef _WIN32
-    return arm(session, title, words);
+    return ecuio_guard([&] { return arm(session, title, words); });
 #else
     (void)title;
     ecuio_detail_set("only Windows asks a process whether its session may "

@@ -157,6 +157,8 @@ struct ecuio_session {
                     void (*)(ecuio_operation::session_run*)>
         operation{nullptr, ecuio_operation_free};
     std::atomic<ecuio_operation::session_run*> operation_live{nullptr};
+    // trap: a cancel that finds no run asks the start under way through this (kStart*), never a later start
+    std::atomic<uint8_t> operation_start{0};
     /* Held across each conversation call (the unlock, the getters, the
      * bind's hand-over and close's release); never by a worker */
     mutable std::mutex conversation_mutex;

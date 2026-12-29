@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <thread>
 
 namespace {
 
@@ -133,14 +134,24 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     ecuio_detail_clear();
-    session_run* o = session->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr) {
-        return ECUIO_OK;
-    }
-    const uint8_t stage = o->stage.load(std::memory_order_acquire);
-    if (stage != ecuio_operation::kStageArmed &&
-        stage != ecuio_operation::kStageRunning) {
-        return ECUIO_OK;
+    session_run* o = nullptr;
+    for (;;) {
+        // trap: the start's mark is asked before the stage is read: a start that armed between the two shows in the stage
+        uint8_t mark = ecuio_operation::kStartUnderWay;
+        session->operation_start.compare_exchange_strong(
+            mark, ecuio_operation::kStartAsked);
+        o = session->operation_live.load(std::memory_order_acquire);
+        const uint8_t stage = o == nullptr
+                                  ? ecuio_operation::kStageIdle
+                                  : o->stage.load(std::memory_order_acquire);
+        if (stage == ecuio_operation::kStageArmed ||
+            stage == ecuio_operation::kStageRunning) {
+            break;
+        }
+        if (mark != ecuio_operation::kStartArming) {
+            return ECUIO_OK;
+        }
+        std::this_thread::yield();
     }
     uint8_t gate = ecuio_operation::kGateOpen;
     if (!o->gate.compare_exchange_strong(gate,
