@@ -25,6 +25,10 @@ constexpr char kSameCarAsked[] =
     "the bootloader answers: recovering by its ids assumes this is the car it "
     "began on, so confirm that, else the bench package is left; nothing was "
     "sent";
+constexpr char kUnplaced[] =
+    "no module answered the car's VIN, so its flash journal can't be told "
+    "from another car's: pick it among the module's candidates and confirm "
+    "it is this car's";
 constexpr char kWaitRecover[] =
     "the car's VIN isn't read yet, so its flash journal isn't known: recover "
     "once the car's identification is in";
@@ -174,6 +178,34 @@ CASE_ROW(car_vin, a_pending_vin_waits_only_where_a_journal_could_be_bound,
                                                  nullptr),
               ECUIO_OK)
         << "a picked journal goes by the pick: " << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
+CASE_ROW(car_vin, the_sessions_own_unread_vins_journal_recovers_at_once,
+         no_fixture)
+{
+    {
+        const ecuio_operation::journal_record own =
+            record_after(silent(), sim_flash(), kCarA);
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, own, 0));
+        ASSERT_NO_FATAL_FAILURE(
+            identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+        const CarLink car(b);
+        EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_STREQ(ecuio_last_error_detail(), kUnplaced);
+    }
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    b.s->identifies.store(true);
+    const CarLink car(b);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ASSERT_EQ(recover(b), ECUIO_OK)
+        << "this session's own run placed it: " << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
