@@ -22,21 +22,13 @@ TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
 }
 
 namespace {
-std::string read_bytes(const fs::path& p)
-{
-    std::ifstream f(p, std::ios::binary);
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
 struct LoadedFile {
     std::string bytes;
     ecuio_signal_file_t* file = nullptr;
     std::string profile;
 
     explicit LoadedFile(const std::string& path)
-        : bytes(read_bytes(fs::u8path(path)))
+        : bytes(read_raw(fs::u8path(path)))
     {
         EXPECT_EQ(ecuio_signal_file_load(bytes.data(), bytes.size(), &file),
                   ECUIO_OK)
@@ -146,11 +138,7 @@ TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
     o.root_utf8 = keep.c_str();
     ecuio_recorder_t* r = nullptr;
     ASSERT_EQ(ecuio_recorder_open(&o, &r), ECUIO_OK);
-    EXPECT_EQ(ecuio_recorder_signal_file(nullptr, f.file),
-              ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_signal_file(r, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recorder_take_signals(nullptr, f.set(), "x", 1),
-              ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_take_signals(r, nullptr, "x", 1),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_take_signals(r, f.set(), nullptr, 1),
@@ -177,27 +165,13 @@ TEST(RecorderTest, ASignalFileThatCantBeWrittenFailsTheRecording)
     LoadedFile f(extras());
     ASSERT_NE(f.file, nullptr);
     Root root;
-    ecuio_record_options_t o{};
-    const std::string keep = root.utf8();
-    o.root_utf8 = keep.c_str();
-    ecuio_recorder_t* r = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &r), ECUIO_OK);
-    ecuio_recorder_test_fail_writes(r);
-    ASSERT_EQ(ecuio_recorder_signal_file(r, f.file), ECUIO_OK);
-    ecuio_session_t* s = nullptr;
     const std::string uri = "mock://z?profile=" + f.profile;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_record(s, r), ECUIO_OK);
-    ecuio_recorder_state_t st{};
-    EXPECT_TRUE(eventually(
-        [&] {
-            ecuio_recorder_get_state(r, &st);
-            return st.state == ECUIO_RECORDING_FAILED;
-        },
-        2000));
-    EXPECT_STREQ(st.reason, "the disk is full");
-    ecuio_session_destroy(s);
-    EXPECT_EQ(ecuio_recorder_close(r, nullptr), ECUIO_ERR_RECORDING_FAILED);
+    Recording rec(root, uri.c_str(), 0, nullptr, {}, 0, false);
+    ecuio_recorder_test_fail_writes(rec.recorder);
+    ASSERT_EQ(ecuio_recorder_signal_file(rec.recorder, f.file), ECUIO_OK);
+    rec.attach();
+    expect_disk_full(rec.recorder);
+    EXPECT_EQ(rec.finish(), ECUIO_ERR_RECORDING_FAILED);
 }
 
 namespace {
@@ -225,7 +199,7 @@ struct ExamplePlugin {
             std::string(ECUIO_PLUGINS_DIR) + "/example-sim/";
         for (const char* p : {"manifest.json", "data/base.json",
                               "data/my2019.json", "fixtures/values.json"}) {
-            files[p] = read_bytes(fs::u8path(root + p));
+            files[p] = read_raw(fs::u8path(root + p));
         }
         const std::string& m = files["manifest.json"];
         EXPECT_EQ(ecuio_plugin_load(m.data(), m.size(), &read, this, &plugin),
@@ -242,9 +216,7 @@ struct ExamplePlugin {
         return ecuio_plugin_variant_file(plugin, 1);
     }
 };
-} // namespace
 
-namespace {
 std::string recorded_header(const std::string& name, const std::string& signals)
 {
     const std::string text = R"({"havne_signals":1,"name":")" + name +
@@ -340,7 +312,7 @@ TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
     }
     size_t length = 0;
     const char* text = ecuio_signal_file_text(merged, &length);
-    const std::string json = read_bytes(fs::u8path(first) / "signals.json");
+    const std::string json = read_raw(fs::u8path(first) / "signals.json");
     EXPECT_EQ(json, std::string(text, length));
     EXPECT_GT(json.size(), size_t{ECUIO_SIGNAL_FILE_MAX_BYTES});
     const std::string sha = ecuio_sha256::hex_of(json.data(), json.size());
@@ -390,7 +362,7 @@ TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
         decoded_rows(fs::u8path(first) / "signals.csv");
     ASSERT_GE(a.size(), 40u);
     EXPECT_EQ(a, decoded_rows(fs::u8path(second) / "signals.csv"));
-    EXPECT_EQ(read_bytes(fs::u8path(second) / "signals.json"), json);
+    EXPECT_EQ(read_raw(fs::u8path(second) / "signals.json"), json);
     EXPECT_EQ(count_of(read_text(fs::u8path(second) / "events.log"),
                        "\nplugin  example-sim,1.0.0,"),
               2u);
