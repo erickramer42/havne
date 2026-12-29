@@ -37,7 +37,9 @@
 #ifndef ECUIO_REQUEST_OPERATION_H
 #define ECUIO_REQUEST_OPERATION_H
 
+#include "request_did_read.h"
 #include "request_flash.h"
+#include "request_monitor_read.h"
 
 namespace ecuio_operation {
 
@@ -380,6 +382,8 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
         ecuio_conversation_hold(&t->bound[k].conversation, e);
     }
+    ecuio_did_read_hold(s, e);
+    ecuio_monitor_read_hold(s, e);
     if (session_wanted(o->r) == ECUIO_STEP_SESSION_PROGRAMMING) {
         ecuio_engine_session_taken(e, o->channel);
     }
