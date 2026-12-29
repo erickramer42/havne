@@ -11,6 +11,7 @@
 #define ECUIO_PLUGIN_RULES_H
 
 #include "ecuio/core.h"
+#include "hex.h"
 
 #include <atomic>
 #include <cstddef>
@@ -164,15 +165,7 @@ inline bool names_a_device(const std::string& p)
 /* A manifest's "lineage": ECUIO_PLUGIN_LINEAGE_LEN of 0-9 and a-f */
 inline bool lineage_ok(const std::string& s, size_t length)
 {
-    if (s.size() != length) {
-        return false;
-    }
-    for (char c : s) {
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-            return false;
-        }
-    }
-    return true;
+    return s.size() == length && ecuio_hex::all_lower(s.data(), s.size());
 }
 
 } // namespace ecuio_plugin_rules

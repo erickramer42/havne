@@ -20,6 +20,7 @@
 #include "profile_hold.h"
 #include "signal/signal_file_build.h"
 #include "status_guard.h"
+#include "signal/text_kind.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -111,7 +112,7 @@ std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
                        "variant " + q(id) + " has no signal " + q(key));
             }
             if ((def->flags & ECUIO_DEF_FLAG_COMPUTED) != 0 ||
-                def->kind == ECUIO_VALUE_TEXT || def->kind == ECUIO_VALUE_HEX) {
+                ecuio_is_text_kind(def->kind)) {
                 refuse(*signal, q(key) +
                                     " isn't a number or an enum: a value "
                                     "fixture checks a field the simulated ECU "

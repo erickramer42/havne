@@ -7,7 +7,9 @@
 #include "ecuio/recording.h"
 
 #include "asc_log.h"
+#include "hex.h"
 #include "pcapng.h"
+#include "signal/text_kind.h"
 
 #include <algorithm>
 #include <cstring>
@@ -51,25 +53,13 @@ uint64_t segments(uint32_t id, bool extended, uint16_t len)
  * one space between (either case), into *bytes; false for anything else */
 bool hex_pairs(const std::string& text, std::string* bytes)
 {
-    auto digit = [](char c) -> int {
-        if (c >= '0' && c <= '9') {
-            return c - '0';
-        }
-        if (c >= 'A' && c <= 'F') {
-            return c - 'A' + 10;
-        }
-        if (c >= 'a' && c <= 'f') {
-            return c - 'a' + 10;
-        }
-        return -1;
-    };
     if (text.size() < 2 || (text.size() + 1) % 3 != 0) {
         return false;
     }
     std::string out;
     for (size_t i = 0; i < text.size(); i += 3) {
-        const int hi = digit(text[i]);
-        const int lo = digit(text[i + 1]);
+        const int hi = ecuio_hex::value(text[i]);
+        const int lo = ecuio_hex::value(text[i + 1]);
         if (hi < 0 || lo < 0 || (i + 2 < text.size() && text[i + 2] != ' ')) {
             return false;
         }
@@ -117,7 +107,7 @@ bool recording_export::text_defs(const std::string& folder)
             if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
                 continue;
             }
-            if (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX) {
+            if (ecuio_is_text_kind(d.kind)) {
                 text_.push_back(&d);
                 text_names_.insert(ids[i]);
             } else if (identification_def(d)) {

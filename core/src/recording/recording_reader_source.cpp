@@ -7,6 +7,7 @@
 #include "recording_reader.h"
 #include "ecuio/recording.h"
 #include "error_detail.h"
+#include "signal/text_kind.h"
 
 #include <algorithm>
 
@@ -217,8 +218,7 @@ void ecuio_recording::take_set(const ecuio_signal_set_t& set,
         e.pub.first_us = ECUIO_RECORDING_NONE;
         e.pub.last_us = ECUIO_RECORDING_NONE;
         e.known_kind = true;
-        const bool text =
-            d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX;
+        const bool text = ecuio_is_text_kind(d.kind);
         e.pub.flags = text                         ? ECUIO_RECORDING_SIGNAL_TEXT
                       : d.kind == ECUIO_VALUE_ENUM ? ECUIO_RECORDING_SIGNAL_ENUM
                                                    : 0;

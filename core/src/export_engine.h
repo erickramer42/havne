@@ -553,11 +553,6 @@ private:
         return check_ends(ends) && check_joined(any, nullptr, false);
     }
 
-    /* A spreadsheet runs a cell starting with one of these as a formula
-     * (ADR-0049). A number is exempt: one parse_number takes
-     * whole, such as -12.5, is read as a number. */
-    static bool formula_start(const std::string& s);
-
     /* signals.csv in host_us order, each value a scrubbed export keeps:
      * counted (write false: the values, the signals, the times written)
      * or written. The same decisions both times. */

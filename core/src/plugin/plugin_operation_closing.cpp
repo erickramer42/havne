@@ -1,3 +1,4 @@
+#include "hex.h"
 #include "operation/operation_plan.h"
 #include "plugin_loader.h"
 #include "plugin_operation_read.h"
@@ -17,8 +18,8 @@ size_t request_bytes_of(const Value& v, const std::string& what, uint8_t* out)
         text_of(v, 2, 3 * ECUIO_PLUGIN_CLOSING_REQUEST_MAX - 1, what);
     bool ok = t.size() % 3 == 2;
     for (size_t i = 0; ok && i < t.size(); i += 3) {
-        const int a = upper_hex(t[i]);
-        const int b = upper_hex(t[i + 1]);
+        const int a = ecuio_hex::value(t[i], true);
+        const int b = ecuio_hex::value(t[i + 1], true);
         ok = a >= 0 && b >= 0 && (i + 2 == t.size() || t[i + 2] == ' ');
         out[i / 3] = static_cast<uint8_t>(a * 16 + b);
     }

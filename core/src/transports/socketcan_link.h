@@ -10,6 +10,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/socketcan.h"
+#include "hex.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -106,18 +107,11 @@ inline bool number(const char* s, size_t len, uint32_t* out)
     }
     uint64_t v = 0;
     for (; i < len; ++i) {
-        const char c = s[i];
-        uint32_t d;
-        if (c >= '0' && c <= '9') {
-            d = static_cast<uint32_t>(c - '0');
-        } else if (base == 16 && c >= 'a' && c <= 'f') {
-            d = static_cast<uint32_t>(c - 'a') + 10;
-        } else if (base == 16 && c >= 'A' && c <= 'F') {
-            d = static_cast<uint32_t>(c - 'A') + 10;
-        } else {
+        const int d = ecuio_hex::value_in(s[i], base);
+        if (d < 0) {
             return false;
         }
-        v = v * base + d;
+        v = v * base + static_cast<uint32_t>(d);
         if (v > 0xFFFFFFFFull) {
             return false;
         }
