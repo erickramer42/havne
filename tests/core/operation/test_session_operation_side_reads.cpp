@@ -59,6 +59,7 @@ struct Seen {
     uint32_t id = 0;
     uint32_t state = 0;
     uint32_t outcome = 0;
+    uint32_t nrc = 0;
     uint32_t flags = 0;
 };
 
@@ -72,6 +73,7 @@ Seen seen(const Bench& b, Side side)
         out.id = r->read_id;
         out.state = r->state;
         out.outcome = r->outcome;
+        out.nrc = r->nrc;
         out.flags = r->flags;
         return out;
     }
@@ -242,6 +244,7 @@ TEST(SessionOperationSideReadTest, ASideReadThatRacedTheStartIsRefusedAtTheWorke
             if (side == Side::monitors) {
                 EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
                 EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
+                EXPECT_EQ(s.nrc, 0u);
                 EXPECT_EQ(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
             } else {
                 EXPECT_EQ(s.state, ECUIO_DID_READ_BUSY);
@@ -273,6 +276,7 @@ TEST(SessionOperationSideReadTest, ASideTalkOfferedAndUnsentAtTheArmIsWithdrawn)
         if (side == Side::monitors) {
             EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
             EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
+            EXPECT_EQ(s.nrc, 0u);
         } else {
             EXPECT_EQ(s.state, ECUIO_DID_READ_BUSY);
         }
@@ -307,6 +311,7 @@ TEST(SessionOperationSideReadTest, AMonitorWalkUnderWayAtTheArmStopsBeforeItsNex
     EXPECT_EQ(s.id, id);
     EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
     EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
+    EXPECT_EQ(s.nrc, 0u);
     EXPECT_NE(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
 }
