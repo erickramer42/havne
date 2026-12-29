@@ -1585,6 +1585,12 @@ if(TARGET havne-cli)
     app_cli_usage(InfoAGapOfZeroIsUsage "info|x|--gap|0")
     app_cli_usage(InfoARateDropOfOneIsUsage "info|x|--rate-drop|1")
     app_cli_usage(InfoAnUnknownOptionIsUsage "info|x|--fast")
+    app_cli_usage_says(InfoTwoConditionFilesIsUsage
+        "info|x|--conditions|a.json|--conditions|b.json"
+        "--conditions takes one condition file")
+    app_cli_usage_says(InfoTwoProfilesIsUsage
+        "info|x|--conditions|a.json|--profile|obd2|--profile|mock"
+        "--profile takes one profile name")
     app_cli_usage(FramesWithoutARecordingIsUsage "frames")
     app_cli_usage(ExportWithoutAFileIsUsage "export|rec")
     app_cli_usage(ImportWithoutCandumpIsUsage "import|bus.log|rec")
