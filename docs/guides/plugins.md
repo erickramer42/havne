@@ -388,7 +388,7 @@ as a failed attempt, and no seed is asked for that level until its `delay_ms` ha
 carries is refused before any seed (an ELM327 sends one 7-byte frame, so 5 key bytes at most: `level 03's key of 16
 bytes doesn't fit one request on this adapter (7 bytes)`). A lost session locks every level again. A key module (no
 import; `ecuio_abi` answering 2, `ecuio_buffer`, `key(level, seed_len)`) writes the key at the buffer and answers its
-length. A trap, a spent budget or another length ends its conversation: no key is sent, later unlocks are refused.
+length; declaring no `10 03` drops the URI's session step on its channel. A trap, a spent budget or another length ends its conversation: no key is sent, later unlocks are refused.
 
 ### Build example-conversation
 
