@@ -314,6 +314,7 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    hardware numbers, ECU name and file: compare them with the module's label. Your yes (`--same-car`,
    `same_car=True`) recovers it from its own image or file, every sector written, even where it pins no id or the
    bootloader answers none; No sends nothing. A journal naming no sector goes by a flash of the plan's image (a file of your own, on a plan with no image).
+   A format 4 plugin's **Recover...** writes the file its journal names again, and is refused, with nothing sent, when that file is gone or has changed since the flash.
 
 ## The Activity page, Settings and the drive view
 

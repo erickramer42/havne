@@ -586,6 +586,10 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
 {
     const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
     const bool restore = image != nullptr;
+    if (recover && (!p.has_flash || copy != nullptr)) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a recovery is a flash's, with no copy");
+    }
     if (ecuio_operation::restore_only(p) && !restore) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this plan carries no image: flash a file of your "
@@ -596,10 +600,6 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this session keeps its flash journals in another "
                       "folder: flash and recover in that one");
-    }
-    if (recover && (!p.has_flash || copy != nullptr)) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a recovery is a flash's, with no copy");
     }
     if (!recover && (!p.has_flash || (restore && sha == nullptr)) &&
         ecuio_module_part_written(s, channel)) {
@@ -723,21 +723,51 @@ session_run* run_of(ecuio_session_t* s)
     return o;
 }
 
-ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
+bool write_of(const plan& p)
+{
+    return g_write_class.load() ||
+           ecuio_operation::class_of(p) == ECUIO_OPERATION_CLASS_WRITE;
+}
+
+ecuio_status_t pick_judged(ecuio_session_t* s, ecuio_operation_request_t* q,
+                           const char* folder, const char* copy,
+                           const char** image, const names_t* sha,
+                           uint32_t channel, const plan** p)
+{
+    if (!ecuio_operation::unpicked(**p)) {
+        return ECUIO_OK;
+    }
+    const ecuio_status_t st =
+        judge_gates(s, channel, ecuio_bound_channel_of(s, channel), q->flags,
+                    **p, write_of(**p));
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    if ((q->flags & ECUIO_OPERATION_RECOVER) != 0 && *image == nullptr &&
+        copy == nullptr) {
+        *image = "";
+        q->flags |= ECUIO_OPERATION_RAW_IMAGE;
+    }
+    return ecuio_operation::flash_plan_picked(s, *q, channel, folder, *image,
+                                              sha, p);
+}
+
+ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
 {
     const plan* p = nullptr;
     uint32_t channel = 0;
-    const bool restore = image != nullptr;
-    ecuio_status_t st = judge_request(q, restore, sha != nullptr);
+    ecuio_operation_request_t q = asked;
+    ecuio_status_t st = judge_request(q, image != nullptr, sha != nullptr);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
-    st = st == ECUIO_OK ? ecuio_operation::flash_plan_picked(
-                              s, q, channel, folder, image, sha, &p)
-                        : st;
+    st = st == ECUIO_OK
+             ? pick_judged(s, &q, folder, copy, &image, sha, channel, &p)
+             : st;
     if (st != ECUIO_OK) {
         return st;
     }
+    const bool restore = image != nullptr;
     st = judge_hold(s, *p, channel, q.flags, copy, folder, image, sha);
     st = st == ECUIO_OK
              ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
@@ -746,8 +776,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     ecuio_bound_channel* b = ecuio_bound_channel_of(s, channel);
-    const bool write = g_write_class.load() || ecuio_operation::class_of(*p) ==
-                                                   ECUIO_OPERATION_CLASS_WRITE;
+    const bool write = write_of(*p);
     st = judge_gates(s, channel, b, q.flags, *p, write);
     if (st != ECUIO_OK) {
         return st;
@@ -934,63 +963,6 @@ ecuio_status_t ecuio_session_operation_flash_file(
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
-}
-
-ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session)
-{
-    return ecuio_session_operation_cancel_clean(session);
-}
-
-ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
-{
-    if (session == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    ecuio_detail_clear();
-    session_run* o = session->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr) {
-        return ECUIO_OK;
-    }
-    const uint8_t stage = o->stage.load(std::memory_order_acquire);
-    if (stage != ecuio_operation::kStageArmed &&
-        stage != ecuio_operation::kStageRunning) {
-        return ECUIO_OK;
-    }
-    uint8_t gate = ecuio_operation::kGateOpen;
-    if (!o->gate.compare_exchange_strong(gate,
-                                         ecuio_operation::kGateCanceled) &&
-        gate == ecuio_operation::kGatePassed) {
-        ecuio_detail_set("the flash's first erase has gone: a cancel now "
-                         "would leave the module part-written");
-        return ECUIO_ERR_IN_USE;
-    }
-    o->cancel.store(true, std::memory_order_relaxed);
-    return ECUIO_OK;
-}
-
-ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
-                                           ecuio_operation_state_t* out)
-{
-    if (session == nullptr || out == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (out->struct_size < sizeof *out) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    const session_run* o =
-        session->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr) {
-        *out = ecuio_operation_state_t{};
-    } else {
-        const std::lock_guard<std::mutex> lock(session->support_mutex);
-        *out = o->view;
-    }
-    out->checks &= ~ECUIO_OPERATION_CHECK_PAST_FLOOR;
-    if (o != nullptr && ecuio_operation::refuses_cancel(*o)) {
-        out->checks |= ECUIO_OPERATION_CHECK_PAST_FLOOR;
-    }
-    out->struct_size = sizeof *out;
-    return ECUIO_OK;
 }
 
 } // extern "C"

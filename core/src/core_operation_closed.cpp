@@ -6,11 +6,13 @@
 
 #include "ecuio/operation.h"
 #include "ecuio/internal.h"
+#include "error_detail.h"
 #include "operation/operation_session.h"
 #include "recording/recorder.h"
 #include "recovery_open.h"
 #include "session.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -116,4 +118,65 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
         std::memcpy(v.words, kClosedWords, sizeof kClosedWords);
     }
     o->stage.store(ecuio_operation::kStageEnded);
+}
+
+extern "C" {
+
+ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session)
+{
+    return ecuio_session_operation_cancel_clean(session);
+}
+
+ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
+{
+    if (session == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    ecuio_detail_clear();
+    session_run* o = session->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr) {
+        return ECUIO_OK;
+    }
+    const uint8_t stage = o->stage.load(std::memory_order_acquire);
+    if (stage != ecuio_operation::kStageArmed &&
+        stage != ecuio_operation::kStageRunning) {
+        return ECUIO_OK;
+    }
+    uint8_t gate = ecuio_operation::kGateOpen;
+    if (!o->gate.compare_exchange_strong(gate,
+                                         ecuio_operation::kGateCanceled) &&
+        gate == ecuio_operation::kGatePassed) {
+        ecuio_detail_set("the flash's first erase has gone: a cancel now "
+                         "would leave the module part-written");
+        return ECUIO_ERR_IN_USE;
+    }
+    o->cancel.store(true, std::memory_order_relaxed);
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
+                                           ecuio_operation_state_t* out)
+{
+    if (session == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (out->struct_size < sizeof *out) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const session_run* o =
+        session->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr) {
+        *out = ecuio_operation_state_t{};
+    } else {
+        const std::lock_guard<std::mutex> lock(session->support_mutex);
+        *out = o->view;
+    }
+    out->checks &= ~ECUIO_OPERATION_CHECK_PAST_FLOOR;
+    if (o != nullptr && ecuio_operation::refuses_cancel(*o)) {
+        out->checks |= ECUIO_OPERATION_CHECK_PAST_FLOOR;
+    }
+    out->struct_size = sizeof *out;
+    return ECUIO_OK;
+}
+
 }
