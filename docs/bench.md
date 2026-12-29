@@ -126,6 +126,8 @@ The MX+ over Bluetooth or the VX in ELM mode by USB, with the same safety.
   then start: the ECU line within seconds, reply IDs printed as `7E8` or `07E8` (#14), any `7F xx 78` line
   (#17), PID 0x42 within 0.2 V of the "Session:" battery.
 - Rate: `?poll=0x0C` 15 s (replies a second from `frames.csv`); the VX in ELM mode matches (#14).
+- `dvi://`, 2026-12-15: one OBDX Pro VX over USB on Linux, signal reads only; the first connect was refused and
+  is since fixed. The facts and what has not run: [elm327.md](elm327.md#dvi-the-same-port-in-obdxs-frames).
 
 ## The phone (Android)
 
