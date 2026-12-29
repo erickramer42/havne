@@ -1,0 +1,12 @@
+expect: NoBurstAfterEnd FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -608,7 +608,6 @@
+ Leave ==
+     /\ run.ph = "leave"
+     /\ wire.st = "none"
+-    /\ ~run.aside
+     /\ ~LeaveRoutine
+     /\ IF Held
+        THEN /\ run' = [run EXCEPT !.ph = "ended"]

@@ -76,6 +76,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     if (live && ecuio_operation::flash_journal_goes_back(*o)) {
         o->journal.post_before();
     }
+    o->journal.settle();
     o->journal.close(live && flash && !past_floor && !o->recover);
     o->src = ecuio_operation::restore_source{};
     if (!live) {
