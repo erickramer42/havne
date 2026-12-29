@@ -238,12 +238,13 @@ CASE_ROW(all_modules, a_part_written_module_is_neither_swept_nor_hangs_the_end,
     b.node.s.kernel.on = true;
     b.beside.resize(1);
     ASSERT_NO_FATAL_FAILURE(
-        b.start(made_of(1, false, R"([{"request": "14 FF FF FF"}])")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        b.start(made_of(1, false, R"([{"request": "14 FF FF FF"}])", "")));
     b.s->part_written.fetch_or(1u << 1);
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(count_of(b.beside[0], kClear), 0u);
+    EXPECT_TRUE(b.beside[0].heard.empty())
+        << "the module beside is sent nothing: " << heard_of(b.beside[0]);
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClear), 1)
         << "the run's own module still gets its one clear";
 }
