@@ -144,7 +144,10 @@ CASE_ROW(close_after, a_close_after_a_whole_write_with_a_failed_journal_says_so,
                    (q[0] == 0x11 || (q[0] == 0x10 && q[1] == 0x01));
         },
         false));
+    ecuio_operation::journal_test_fail_at = 1;
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    EXPECT_EQ(ecuio_operation::journal_test_fail_at.exchange(0), 0)
+        << "the close tried the last mark once more";
     const ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_EQ(std::string(v.words).rfind("the flash was written, not read "

@@ -1,0 +1,13 @@
+expect: PreFloorClean FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -680,7 +680,7 @@
+     /\ faults < MaxFaults
+     /\ faults' = faults + 1
+     /\ wire' = NoWire
+-    /\ run' = run
++    /\ run' = [run EXCEPT !.sentErase = FALSE]
+     /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, runs, hist>>
+
+ CheckFails ==

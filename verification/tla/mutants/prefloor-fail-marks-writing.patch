@@ -2,11 +2,11 @@ expect: PreFloorClean FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -331,7 +331,6 @@
-     /\ run.ph = "finish"
-     /\ wire.st = "none"
-     /\ disk' = CASE run.result = "written" -> "done"
--                 [] ~run.sentErase /\ ~run.rec /\ disk = "writing" -> "none"
-                  [] OTHER -> disk
-     /\ jmatch' = (jmatch /\ disk' = "writing")
-     /\ run' = [run EXCEPT !.ph = "leave"]
+@@ -571,7 +571,6 @@
+     /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, faults, runs, hist>>
+
+ LastMark == CASE run.result = "written" -> "done"
+-              [] ~run.sentErase /\ ~run.rec /\ disk = "writing" -> "none"
+               [] OTHER -> disk
+
+ Finish ==

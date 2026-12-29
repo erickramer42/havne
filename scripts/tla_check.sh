@@ -22,21 +22,23 @@ done
 
 cost() {
     case $1 in
-        FlashRecovery) echo 510 ;;
-        FlashRecoveryLive) echo 418 ;;
-        FlashSequence) echo 348 ;;
-        FlashRecoveryForeign) echo 244 ;;
-        FlashSequenceRoutine) echo 189 ;;
-        FlashRecoveryForeignLive) echo 123 ;;
-        FlashRecoveryLiveClean) echo 117 ;;
-        FlashSequenceLive) echo 62 ;;
-        FlashRecoveryForeignLabel) echo 46 ;;
+        FlashSequenceRoutine) echo 1100 ;;
+        FlashSequence) echo 819 ;;
+        FlashRecovery) echo 476 ;;
+        FlashRecoveryForeign) echo 312 ;;
+        FlashRecoveryLive) echo 151 ;;
+        FlashSequenceLive | read-back-unjudged) echo 61 ;;
         check-fail-resumes) echo 44 ;;
-        read-back-unjudged) echo 42 ;;
-        FlashRecoveryRogueJournal | journal-fail-unexcused) echo 37 ;;
-        reset-before-check | FlashSequenceSplitBoot) echo 35 ;;
+        FlashSequenceSplitBoot) echo 40 ;;
+        journal-fail-unexcused) echo 37 ;;
+        reset-before-check) echo 35 ;;
         check-ends-unread) echo 29 ;;
+        FlashRecoveryForeignLabel) echo 28 ;;
+        FlashRecoveryForeignLive) echo 26 ;;
+        FlashRecoveryLiveClean) echo 19 ;;
         burst-after-unlock) echo 15 ;;
+        keyoff-answer-keeps-count) echo 13 ;;
+        FlashRecoveryRogueJournal) echo 11 ;;
         journal-wait-forever | keyoff-two-polls) echo 11 ;;
         recovery-skips-helper | wake-never-gives-up) echo 11 ;;
         FlashSequenceWideUnit | end-skips-close) echo 9 ;;
