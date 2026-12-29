@@ -261,6 +261,10 @@ class Walk:
         if effect != "safe":
             return self.note(entry, "shown", f"{effect}: shown, not pressed", way)
         answer = self.press(entry)
+        if answer.get("error", "").startswith("outside the window"):
+            # trap: a panel that just opened may still grow, so the scroll into view falls short once
+            time.sleep(0.5)
+            answer = self.press(entry)
         if answer.get("error", "").startswith(("covered", "not shown")):
             self.app.start()
             self.reach(entry)
