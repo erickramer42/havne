@@ -115,7 +115,8 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_closing.cpp core/operation/test_session_operation_modules.cpp
     core/operation/test_session_operation_restart.cpp
     core/operation/test_session_operation_keyoff.cpp
-    core/operation/test_session_operation_codes.cpp core/operation/test_session_operation_answers.cpp)
+    core/operation/test_session_operation_codes.cpp core/operation/test_session_operation_answers.cpp
+    core/operation/test_session_operation_side_reads.cpp)
 
 target_include_directories(test_core PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
