@@ -576,6 +576,8 @@ bool cancel_at(const char* where)
     return at.find("," + std::string(where) + ",") != std::string::npos;
 }
 
+namespace {
+
 // trap: ASKED never clears, so an end after the first shows only as PENDING rising again: both edges count
 bool session_end_asked(const ecuio_session_t* session)
 {
@@ -591,13 +593,6 @@ bool session_end_asked(const ecuio_session_t* session)
     return risen;
 }
 
-void heed_session_end(const ecuio_session_t* session)
-{
-    if (session_end_asked(session)) {
-        g_interrupted.store(true);
-    }
-}
-
 // trap: core stops the question at the query itself, so it may be gone before the next poll: the words are still owed
 void say_question_stopped(const ecuio_session_t* session,
                           const ecuio_operation_state_t& s, Watch* w)
@@ -605,6 +600,15 @@ void say_question_stopped(const ecuio_session_t* session,
     if (!w->said_whole && session_end_asked(session)) {
         w->said_whole = true;
         std::fprintf(stderr, "havne-cli: %s\n", question_words(s, *w, true));
+    }
+}
+
+}
+
+void heed_session_end(const ecuio_session_t* session)
+{
+    if (session_end_asked(session)) {
+        g_interrupted.store(true);
     }
 }
 
