@@ -151,7 +151,9 @@ ecuio_status_t ecuio_session_request(ecuio_session_t* session,
         ++r.asked;
     } else {
         r.answer.state = ECUIO_RAW_NOT_ALLOWED;
-        ecuio_raw_stamp(r.answer, r.stats[channel]);
+        if (channel < ECUIO_MAX_CHANNELS) {
+            ecuio_raw_stamp(r.answer, r.stats[channel]);
+        }
     }
     if (out_id != nullptr) {
         *out_id = id;
