@@ -345,6 +345,27 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
+SIDE_READS = [("read_dids", lambda s: s.read_dids([0xF186])),
+              ("read_monitors", lambda s: s.read_monitors())]
+
+
+@pytest.mark.parametrize("phase", [None, "unlocking", "writing"],
+                         ids=["armed", "before the first erase", "past the first erase"])
+def test_a_side_read_is_refused_while_a_run_holds_the_module(kit, phase):
+    with fake(kit, **SLOW) as s:
+        run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        if phase is not None:
+            until(f"the flash is {phase}", lambda: run.state().phase == phase)
+        for name, read in SIDE_READS:
+            with pytest.raises(havne.Error) as refused:
+                read(s)
+            assert refused.value.name == "IN_USE", name
+            assert "a run is under way" in refused.value.detail, name
+        done = run.wait(60)
+        assert done.end == "written", done.words
+        assert s.read_dids([0xF186]) > 0, "the ended run's session takes it"
+
+
 def press_ctrl_c(monkeypatch, phase=None, fresh=None):
     from havne import _operation
 

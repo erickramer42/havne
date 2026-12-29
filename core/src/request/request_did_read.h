@@ -2,6 +2,7 @@
 #define ECUIO_REQUEST_DID_READ_H
 
 #include "request_engine.h"
+#include "run_holds.h"
 #include "session.h"
 
 #include <cstdint>
@@ -81,6 +82,11 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
     if (d.asked == d.taken) {
         return;
     }
+    if (ecuio_run_holds(s)) {
+        d.taken = d.asked;
+        d.answer.state = ECUIO_DID_READ_BUSY;
+        return;
+    }
     const uint32_t c = d.request.channel;
     if (c < e->chan_count && ecuio_did_read_polled_now(e, c, d.request)) {
         return;
@@ -100,6 +106,21 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
     d.answer.state = ecuio_did_read_offer_state(offer);
     d.kept = false;
     d.out.store(offer == ecuio_talk_offer::taken);
+}
+
+inline void ecuio_did_read_hold(ecuio_session_t* s, ecuio_request_engine* e)
+{
+    ecuio_did_read_slot& d = s->did_read;
+    const ecuio_sync::lock lock(d.mutex);
+    if (!d.out.load()) {
+        return;
+    }
+    ecuio_engine_talk_state& t = e->chans[d.answer.channel].talk;
+    if ((t.kind == ecuio_talk_kind::dids || t.kind == ecuio_talk_kind::probe) &&
+        ecuio_talk_withdraw(t)) {
+        d.out.store(false);
+        d.answer.state = ECUIO_DID_READ_BUSY;
+    }
 }
 
 inline void ecuio_did_read_frame(ecuio_session_t* s,

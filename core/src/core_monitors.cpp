@@ -1,6 +1,7 @@
 #include "ecuio/core.h"
 #include "error_detail.h"
 #include "part_written.h"
+#include "run_holds.h"
 #include "session.h"
 
 #include <mutex>
@@ -39,6 +40,10 @@ ecuio_status_t ecuio_session_read_monitors(ecuio_session_t* session,
     }
     if (ecuio_module_part_written(session, channel)) {
         return ecuio_refuse_part_written(session, channel);
+    }
+    if (const ecuio_status_t run = ecuio_refuse_run_holds(session);
+        run != ECUIO_OK) {
+        return run;
     }
     ecuio_monitor_slot& m = session->monitors;
     std::lock_guard<std::mutex> lock(m.mutex);
