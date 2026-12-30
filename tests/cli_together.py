@@ -6,15 +6,10 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from cli_kit import Emulator, of_type, run  # noqa: E402
+from cli_kit import Emulator, gave_up as fail, of_type, run, run_modes  # noqa: E402
 
 OBD2_RPM = "7E8:410C:2.0:16"
 PART_RPM = "7E8:62F40C:3.0:16"
-
-
-def fail(what):
-    print(f"FAIL  {what}")
-    return 1
 
 
 def merged_name(base, parts):
@@ -106,8 +101,6 @@ ROOM = {
 
 
 def noroom(cli, fx, dll):
-    if os.name != "nt":
-        return 77
     env = dict(os.environ)
     env.update({"ECUIO_FAKE_MODULE_DIDS":
                 "7E9:1000=11;7EA:1001=12;7EB:1002=13;7EC:1003=14",
@@ -130,13 +123,9 @@ def noroom(cli, fx, dll):
     return 0
 
 
-def main():
-    case, cli, fx = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-    if case == "noroom":
-        return noroom(cli, fx, sys.argv[4])
-    return {"ranked": ranked, "view": view,
-            "out": out}[case](cli, fx)
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    cli, fx = sys.argv[1], Path(sys.argv[2])
+    modes = {f.__name__: (lambda f=f: f(cli, fx)) for f in (ranked, out, view)}
+    if len(sys.argv) > 3:
+        modes["noroom"] = lambda: noroom(cli, fx, sys.argv[3])
+    sys.exit(run_modes(modes, ",".join(modes), 4))

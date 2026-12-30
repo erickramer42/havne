@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from cli_kit import Fails, held_at, send_interrupt, spawn  # noqa: E402
+from cli_kit import Fails, held_at, run_modes, send_interrupt, spawn  # noqa: E402
 
 SIGNALS = ["--signal", "RPM", "--signal", "Throttle", "--signal", "Coolant",
            "--signal", "VIN"]
@@ -234,13 +234,8 @@ def interrupt(cli, folders):
                   f"{' (second call)' if second else ''}: {why}")
     return 1 if fail.bad else 0
 
-def main(argv):
-    modes = {"once": once, "deltas": deltas,
-             "instant": instant, "interrupt": interrupt}
-    if len(argv) != 5 or argv[1] not in modes:
-        print(__doc__ or "see the header", file=sys.stderr)
-        return 2
-    return modes[argv[1]](argv[2], argv[3:5])
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    early, late, twice = (os.path.join(sys.argv[2], "pull-" + n) for n in ("early", "late", "twice"))
+    modes = {"once": lambda: once(sys.argv[1], [early, late])}
+    modes.update({f.__name__: (lambda f=f: f(sys.argv[1], [twice, early])) for f in (deltas, instant, interrupt)})
+    sys.exit(run_modes(modes, ",".join(modes), 4))

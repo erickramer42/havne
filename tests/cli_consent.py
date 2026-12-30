@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_text as run  # noqa: E402
+from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
 
 def terms_case(cli, package, golden, update):
@@ -522,28 +522,13 @@ def seam_ignored_case(cli, package):
     return 0
 
 
-def main(argv):
-    if len(argv) == 5 and argv[1] == "classes":
-        return classes_case(argv[2], argv[3], argv[4])
-    if len(argv) == 4 and argv[1] == "unlock":
-        return unlock_case(argv[2], argv[3])
-    if len(argv) == 4 and argv[1] == "run":
-        return run_case(argv[2], argv[3])
-    if len(argv) == 4 and argv[1] == "seam":
-        return seam_ignored_case(argv[2], argv[3])
-    if len(argv) == 3 and argv[1] == "declared":
-        return declared_case(argv[2])
-    if len(argv) == 4 and argv[1] == "vcan":
-        return vcan_case(argv[2], argv[3])
-    if len(argv) >= 5 and argv[1] == "terms":
-        return terms_case(argv[2], argv[3], argv[4], "--update" in argv[5:])
-    if len(argv) == 4 and argv[1] == "store":
-        return store_case(argv[2], argv[3])
-    if len(argv) == 4 and argv[1] == "no-publisher":
-        return no_publisher_case(argv[2], argv[3])
-    print(__doc__ or "usage: cli_consent.py terms|store|no-publisher ...")
-    return 2
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    spec, cli, plugins, *rest = sys.argv[1:]
+    talker = os.path.join(plugins, "talker3.json")
+    modes = {"terms": lambda: terms_case(cli, talker, rest[1], "--update" in rest),
+             "store": lambda: store_case(cli, talker), "run": lambda: run_case(cli, talker),
+             "seam": lambda: seam_ignored_case(cli, talker), "declared": lambda: declared_case(cli),
+             "vcan": lambda: vcan_case(cli, talker), "unlock": lambda: unlock_case(cli, rest[0]),
+             "classes": lambda: classes_case(cli, rest[0], talker),
+             "no-publisher": lambda: no_publisher_case(cli, os.path.join(plugins, "conversation.json"))}
+    sys.exit(run_modes(modes, spec, 4))

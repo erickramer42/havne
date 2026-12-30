@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import (Emulator, gave_up, header_lines, run,  # noqa: E402
+from cli_kit import (Emulator, gave_up, header_lines, run, run_modes,  # noqa: E402
                      send_interrupt, spawn, the_folder)
 
 PICKS = ["Vehicle Speed", "RPM"]
@@ -488,17 +488,12 @@ def pick_only(cli):
     finally:
         emulator.end()
 
-def main(argv):
-    modes = {"pick": (3, pick), "pick-only": (3, pick_only), "armed": (4, armed),
-             "interrupt": (3, interrupt), "closed-pipe": (3, closed_pipe),
-             "focus-refused": (4, focus_refused), "pace": (3, pace)}
-    mode = argv[1] if len(argv) > 1 else ""
-    if mode == "session" and len(argv) >= 5:
-        return session_line(argv[2], argv[3], argv[4], "--update" in argv[5:])
-    if mode in modes and len(argv) >= modes[mode][0]:
-        return modes[mode][1](*argv[2:modes[mode][0]])
-    print("usage: cli_log.py <mode> <havne-cli> ...")
-    return 2
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    cli, fixture, golden_file, *rest = sys.argv[1:]
+    dll = [a for a in rest if a != "--update"]
+    modes = {f.__name__: (lambda f=f: f(cli)) for f in (pace, pick, pick_only, interrupt, closed_pipe)}
+    modes["armed"] = lambda: armed(cli, fixture)
+    if dll:
+        modes["focus_refused"] = lambda: focus_refused(cli, dll[0])
+        modes["session_line"] = lambda: session_line(cli, dll[0], golden_file, "--update" in rest)
+    sys.exit(run_modes(modes, ",".join(modes), 4))

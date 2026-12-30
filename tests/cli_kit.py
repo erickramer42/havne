@@ -4,6 +4,7 @@ import signal
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 def header_lines(folder, word):
@@ -139,29 +140,26 @@ class Fails:
         print(f"FAIL  {what}")
         self.bad += 1
 
-def run_modes(modes, spec):
+def outcome(mode):
+    began = time.monotonic()
+    try:
+        rc = mode()
+    except SystemExit as e:
+        rc = e.code
+    except Exception as e:
+        rc = f"{type(e).__name__}: {e}"
+    return rc, time.monotonic() - began
+
+def run_modes(modes, spec, at_once=1):
     names = spec.split(",")
     unknown = [n for n in names if n not in modes]
     if unknown:
         print("usage: modes from " + ",".join(modes) + f", not {unknown}")
         return 2
-    failed = skipped = 0
-    for name in names:
-        try:
-            rc = modes[name]()
-        except SystemExit as e:
-            rc = e.code
-        except Exception as e:
-            rc = f"{type(e).__name__}: {e}"
-        if rc == 77:
-            skipped += 1
-            print(f"skip  {name}")
-        elif rc:
-            failed += 1
-            text = rc if isinstance(rc, str) else f"exit {rc}"
-            print(f"FAIL  {name}: {text.replace('FAIL', '', 1).strip()}")
-        else:
-            print(f"ok    {name}")
-    if failed:
-        return 1
-    return 77 if skipped == len(names) else 0
+    with ThreadPoolExecutor(at_once) as pool:
+        got = dict(zip(names, pool.map(lambda n: outcome(modes[n]), names)))
+    for name, (rc, took) in got.items():
+        text = "ok   " if not rc else "skip " if rc == 77 else "FAIL "
+        print(f"{text} {name} ({took:.1f} s)" + (f": {str(rc).replace('FAIL', '', 1).strip()}" if text == "FAIL " else ""))
+    codes = {rc or 0 for rc, _ in got.values()}
+    return 1 if codes - {0, 77} else 77 if codes == {77} else 0

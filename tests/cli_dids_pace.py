@@ -1,23 +1,12 @@
-import json
 import os
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from cli_kit import Emulator, run_text  # noqa: E402
+from cli_kit import Emulator, gave_up as fail, rows_of as rows, run_modes, run_text  # noqa: E402
 
-SKIP = 77
 QUIET = "identify=0&diagnose=0"
 DIDS = ["F187", "F188", "F189", "F18A", "F18C", "F190"]
-
-
-def rows(text):
-    return [json.loads(l) for l in text.splitlines() if l.strip()]
-
-
-def fail(what):
-    print("FAIL  " + what)
-    return 1
 
 
 def many(cli, dll):
@@ -120,14 +109,8 @@ def fifth(cli):
     return 0
 
 
-def main():
-    case, cli = sys.argv[1], sys.argv[2]
-    if case == "elm":
-        return elm(cli)
-    if case == "fifth":
-        return fifth(cli)
-    return {"many": many, "slow": slow, "named": named}[case](cli, sys.argv[3])
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    modes = {f.__name__: (lambda f=f: f(sys.argv[1])) for f in (elm, fifth)}
+    if len(sys.argv) > 2:
+        modes.update({f.__name__: (lambda f=f: f(*sys.argv[1:3])) for f in (many, slow, named)})
+    sys.exit(run_modes(modes, ",".join(modes), 3))

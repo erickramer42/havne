@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-from cli_kit import Emulator
+from cli_kit import Emulator, run_modes
 
 SIM_VIN = "ZZZFAKE11M0000001"
 
@@ -41,7 +41,7 @@ def on_emulator(cli, sim_uri, uri, out, extra=()):
     finally:
         emulator.end()
 
-def session(cli):
+def mock(cli):
     with tempfile.TemporaryDirectory() as d:
         txt = os.path.join(d, "mock.txt")
         lines, _, _ = run(cli, ["health", "mock://Daily driver", txt,
@@ -76,6 +76,10 @@ def session(cli):
         if ecu["state"] != "not asked":
             raise SystemExit(f"FAIL  the unasked ECU reads {ecu}")
 
+    return 0
+
+def simulated_car(cli):
+    with tempfile.TemporaryDirectory() as d:
         car = os.path.join(d, "car.json")
         lines, out, took = on_emulator(
             cli, "mock://sim?values=canned",
@@ -92,6 +96,10 @@ def session(cli):
                 v["source"]["uri"] != "elm327://<address>?profile=obd2":
             raise SystemExit(f"FAIL  the car's report {v}")
 
+    return 0
+
+def slow_car(cli):
+    with tempfile.TemporaryDirectory() as d:
         slow = os.path.join(d, "slow.json")
         lines, _, slow_took = on_emulator(
             cli, "mock://sim?values=canned&faults=late:3",
@@ -102,6 +110,10 @@ def session(cli):
             raise SystemExit(f"FAIL  the slow car's health line {h_slow} in "
                              f"{slow_took:.1f} s")
 
+    return 0
+
+def late_car(cli):
+    with tempfile.TemporaryDirectory() as d:
         late = os.path.join(d, "late.json")
         lines, _, late_took = on_emulator(
             cli, "mock://sim?faults=late:1",
@@ -112,8 +124,6 @@ def session(cli):
                 any(i["outcome"] == "unasked" for i in items):
             raise SystemExit(f"FAIL  a late car's report in {late_took:.1f} "
                              f"s: {items}")
-    print(f"ok    the mock's, an unasked session's and the simulated car's "
-          f"reports ({h['values']} values, {took:.1f} s)")
     return 0
 
 def recording(cli, values_only):
@@ -161,9 +171,6 @@ def recording(cli, values_only):
     return 0
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "session":
-        sys.exit(session(sys.argv[2]))
-    if len(sys.argv) == 4 and sys.argv[1] == "recording":
-        sys.exit(recording(sys.argv[2], sys.argv[3]))
-    print(__doc__ or "usage: cli_health.py session|recording <havne-cli> ...")
-    sys.exit(2)
+    modes = {f.__name__: (lambda f=f: f(sys.argv[1])) for f in (mock, simulated_car, slow_car, late_car)}
+    modes["recording"] = lambda: recording(*sys.argv[1:3])
+    sys.exit(run_modes(modes, ",".join(modes), 5))

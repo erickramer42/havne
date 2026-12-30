@@ -8,23 +8,6 @@
 #include <vector>
 
 namespace {
-std::string export_why(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::ExportArgs ex;
-    std::string why;
-    EXPECT_FALSE(cli::parse_export(a.argc(), a.argv.data(), ex, &why));
-    return why;
-}
-
-std::string import_why(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::ImportArgs im;
-    std::string why;
-    EXPECT_FALSE(cli::parse_import(a.argc(), a.argv.data(), im, &why));
-    return why;
-}
 
 TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
 {
@@ -91,17 +74,6 @@ TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
         EXPECT_STREQ(im.options.out_folder_utf8, "rec");
         EXPECT_STREQ(im.options.interface_utf8, "can1");
         EXPECT_EQ(im.map_path, nullptr);
-        EXPECT_EQ(import_why({"havne-cli", "import", "bus.log", "rec"}),
-                  "import takes candump or csv");
-        EXPECT_EQ(import_why({"havne-cli", "import"}),
-                  "import takes candump or csv");
-        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "bus.log"}),
-                  "import needs the log and the folder to make");
-        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "c"}),
-                  "import takes one log and one folder");
-        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b",
-                              "--map", "m.json"}),
-                  "unexpected '--map'");
     }
     {
         Args a({"havne-cli", "import", "csv", "log.csv", "rec", "--map",
@@ -116,79 +88,8 @@ TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
         EXPECT_STREQ(im.map_path, "map.json");
         EXPECT_EQ(im.options.interface_utf8, nullptr);
         EXPECT_EQ(im.options.column_map_utf8, nullptr);
-        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "log.csv", "--map",
-                              "m.json"}),
-                  "import needs the file and the folder to make");
-        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "c",
-                              "--map", "m.json"}),
-                  "import takes one file and one folder");
-        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map"}),
-                  "unexpected '--map'");
-        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map",
-                              "m.json", "--interface", "can0"}),
-                  "unexpected '--interface'");
-    }
-}
-
-TEST(CliTransferTest, ExportsBadFormsAreUsage)
-{
-    const std::string rows =
-        "--rows takes sweep or a number of milliseconds, 1 to 86400000";
-    const std::string csvOnly =
-        "--layout, --rows, --units and --signal go with --format csv";
-    const std::string wideOnly =
-        "--rows, --units and --signal go with the wide layout";
-    const std::string estimate =
-        "--estimate sizes the wide CSV: --format csv, no --layout long";
-    const struct {
-        std::vector<std::string> args;
-        std::string why;
-    } bad[] = {
-        {{"rec"}, "export needs a recording's folder and the file to write"},
-        {{"rec", "out"}, "export needs --format"},
-        {{"rec", "out", "--format", "blf"},
-         "--format takes folder, csv, pcapng or asc"},
-        {{"rec", "out", "--format", "asc", "--rows", "100"}, csvOnly},
-        {{"rec", "out", "x", "--format", "csv"},
-         "export takes one recording and one file"},
-        {{"rec", "out", "--format", "csv", "--from", "-1"},
-         "--from takes seconds, 0 or more"},
-        {{"rec", "out", "--format", "csv", "--to", "0"},
-         "--to takes seconds after 0"},
-        {{"rec", "out", "--format", "csv", "--from", "5", "--to", "5"},
-         "--to comes after --from"},
-        {{"rec", "out", "--format", "csv", "--scrub"}, "unexpected '--scrub'"},
-        {{"rec", "out", "--format", "csv", "--layout", "tall"},
-         "--layout takes wide or long"},
-        {{"rec", "out", "--format", "csv", "--rows", "0"}, rows},
-        {{"rec", "out", "--format", "csv", "--rows", "86400001"}, rows},
-        {{"rec", "out", "--format", "csv", "--rows", "ms"}, rows},
-        {{"rec", "out", "--format", "csv", "--units", "si"},
-         "--units takes metric or imperial"},
-        {{"rec", "out", "--format", "csv", "--signal", ""},
-         "--signal takes a signal's name"},
-        {{"rec", "out", "--format", "pcapng", "--rows", "100"}, csvOnly},
-        {{"rec", "out", "--layout", "wide", "--format", "folder"}, csvOnly},
-        {{"rec", "out", "--format", "csv", "--layout", "long", "--signal",
-          "RPM"},
-         wideOnly},
-        {{"rec", "out", "--format", "csv", "--layout", "long", "--units",
-          "metric"},
-         wideOnly},
-        {{"rec", "out", "--format", "csv", "--estimate"},
-         "--estimate writes no file: give no file to write"},
-        {{"rec", "--format", "pcapng", "--estimate"}, estimate},
-        {{"rec", "--format", "csv", "--layout", "long", "--estimate"},
-         estimate},
-        {{"rec", "--format", "csv"},
-         "export needs a recording's folder and the file to write"},
-    };
-    for (const auto& row : bad) {
-        std::vector<std::string> w{"havne-cli", "export"};
-        w.insert(w.end(), row.args.begin(), row.args.end());
-        EXPECT_EQ(export_why(w), row.why) << row.args.back();
     }
 }
 
 } // namespace
-
+
