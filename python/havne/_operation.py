@@ -564,7 +564,10 @@ class _Run:
         same_car=True where the bootloader is silent or the journal pins no
         id; an answered id that differs stops it either way. One begun by
         another plugin or plan, or naming no sector, goes on by
-        flash(same_car=True). The codes are cleared as flash() clears
+        flash(same_car=True). While the car's VIN may still be read, a
+        recovery with no candidate, like a flash over a journal of an
+        unread VIN, raises Error with status TOO_SOON: start it again once
+        identification is in. The codes are cleared as flash() clears
         them"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER |

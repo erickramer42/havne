@@ -410,3 +410,38 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
               ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_session_destroy(s);
 }
+
+TEST(CoreTest, ABuildStoresWhetherItListsIdentification)
+{
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
+    const auto build = [&](const request_params& params) {
+        auto e = std::make_unique<ecuio_request_engine>();
+        bool probe = false;
+        bool identify = false;
+        return ecuio_build_requests(s, set, params, s->info.rx_ids,
+                                    s->info.tx_ids, s->info.channel_count,
+                                    e.get(), &probe, &identify);
+    };
+    const request_params on;
+    request_params off;
+    off.identify = false;
+    request_params poll;
+    poll.has_poll = true;
+    poll.poll_pid = 0x0C;
+    request_params refused;
+    refused.scan_first = true;
+
+    ASSERT_EQ(build(on), ECUIO_OK);
+    EXPECT_TRUE(s->identifies.load());
+    ASSERT_EQ(build(off), ECUIO_OK);
+    EXPECT_FALSE(s->identifies.load());
+    ASSERT_EQ(build(on), ECUIO_OK);
+    ASSERT_EQ(build(poll), ECUIO_OK);
+    EXPECT_FALSE(s->identifies.load());
+    ASSERT_EQ(build(on), ECUIO_OK);
+    EXPECT_EQ(build(refused), ECUIO_ERR_BAD_URI);
+    EXPECT_FALSE(s->identifies.load());
+    ecuio_session_destroy(s);
+}
