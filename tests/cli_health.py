@@ -76,7 +76,6 @@ def mock(cli):
         if ecu["state"] != "not asked":
             raise SystemExit(f"FAIL  the unasked ECU reads {ecu}")
 
-    return 0
 
 def simulated_car(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -96,7 +95,6 @@ def simulated_car(cli):
                 v["source"]["uri"] != "elm327://<address>?profile=obd2":
             raise SystemExit(f"FAIL  the car's report {v}")
 
-    return 0
 
 def slow_car(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -110,7 +108,6 @@ def slow_car(cli):
             raise SystemExit(f"FAIL  the slow car's health line {h_slow} in "
                              f"{slow_took:.1f} s")
 
-    return 0
 
 def late_car(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -124,7 +121,6 @@ def late_car(cli):
                 any(i["outcome"] == "unasked" for i in items):
             raise SystemExit(f"FAIL  a late car's report in {late_took:.1f} "
                              f"s: {items}")
-    return 0
 
 def recording(cli, values_only):
     with tempfile.TemporaryDirectory() as d:
@@ -166,9 +162,6 @@ def recording(cli, values_only):
                     b["why"] == "its folder is gone: it was moved or deleted"
             if not ok:
                 raise SystemExit(f"FAIL  --baseline {base}: {h} {b}")
-    print(f"ok    a recording of values alone ({h['values']} values), a "
-          "range past its end, and its baseline read, copied and gone")
-    return 0
 
 if __name__ == "__main__":
     modes = {f.__name__: (lambda f=f: f(sys.argv[1])) for f in (mock, simulated_car, slow_car, late_car)}

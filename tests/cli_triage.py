@@ -46,7 +46,6 @@ def boot(cli):
     if code != 0 or engine.get("state") != "bootloader" or \
             "answers tester present (7E 00)" not in engine.get("reasons", []):
         return f"exit {code}, {out}, {err}"
-    return 0
 
 
 def whole(cli):
@@ -58,7 +57,6 @@ def text(cli):
     code, out, err = triage(cli, "--text")
     if code != 0 or "Module 0x7E8: answers its reads" not in out or "VIN" in out or '{"type"' in out:
         return f"exit {code}, {out!r}, {err}"
-    return 0
 
 
 def gap(cli):
@@ -68,7 +66,6 @@ def gap(cli):
     if code != 0 or [g["words"] for g in of_type(rows, "triage_gap")] != [SILENT] or \
             [s["profile"] for s in of_type(rows, "session")] != ["plugin.gaps.base"]:
         return f"one variant, no profile=: exit {code}, {out}, {err}"
-    return 0
 
 
 def gap_text(cli):
@@ -90,7 +87,6 @@ def declared(cli):
     if code != 0 or err.splitlines() != [NO_JOURNAL, f"havne-cli: module ghost: {SILENT}"] or \
             engine.get("state") != "answering" or engine.get("reasons"):
         return f"a consent applied or a session asked: exit {code}, {out}, {err}"
-    return 0
 
 
 def mock(cli):
@@ -101,7 +97,6 @@ def mock(cli):
         took = time.monotonic() - began
     if code != 0 or took >= 10 or "module ghost: expected at 0x7EA, not asked" not in err:
         return f"exit {code}, {took:.1f} s, {err!r}"
-    return 0
 
 
 def no_adapter(cli):

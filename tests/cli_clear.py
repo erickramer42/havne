@@ -61,7 +61,6 @@ def two_ecus(cli, dll, knobs):
     if got != {"0x7E8": "cleared", "0x7E9": "not-emissions"}:
         print("clear lines %r: %s" % (got, run.stderr.strip()))
         return 1
-    return 0
 
 CASES = {
     "engine-running": ([], {}, "engine-running", 1, 2000, None),
@@ -92,7 +91,6 @@ def late_14(cli, dll):
     if (got != ["unanswered"] or code != 0 or after["list"]["codes"] != []
             or end != [{"type": "end", "reason": "cleared", "cleared": 1, "not_cleared": 0}]):
         return "exit %d %r %r: %s" % (code, got, end, err)
-    return 0
 
 def unread_14(cli, dll):
     code, lines, err = uds_clear(cli, dll, MODULE_CODES="silent")

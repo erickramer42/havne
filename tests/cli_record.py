@@ -1,5 +1,4 @@
 
-import csv
 import json
 import subprocess
 import sys
@@ -76,8 +75,6 @@ def marks(cli):
         events = (the_folder(root) / "events.log").read_bytes().decode("utf-8")
         if f"  note  {end}" not in events:
             return gave_up(f"events.log has no note of the end line {end}")
-    print("ok    each line typed is a marker")
-    return 0
 
 def hang(cli, dll, command="stream"):
     import os
@@ -155,8 +152,6 @@ def hang(cli, dll, command="stream"):
                                f"{logged} rows:\n{events[-600:]}")
             print("ok    a log whose close hangs still counts its values")
             return 0
-    print("ok    an interrupted close that hangs still ends the recording whole")
-    return 0
 
 if __name__ == "__main__":
     cli, fixture, lines, folder, *rest = sys.argv[1:]

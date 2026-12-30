@@ -261,8 +261,6 @@ def delta(cli):
         got = deltas([other, one], ["RPM"])
         if got != {RPM1: (0, 50)}:
             fail(f"one RPM each under two keys: {got}")
-    if fail.bad == 0:
-        print("ok    a delta pairs by key, else by a name each has once")
     return 1 if fail.bad else 0
 
 if __name__ == "__main__":

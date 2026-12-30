@@ -40,8 +40,6 @@ def ranked(cli, fx):
     read = [r for r in of_type(logged[1], "interval") if r.get("key") == PART_RPM]
     if not read or read[0].get("values", 0) == 0:
         return fail(f"the emulator didn't serve the merged set: {read}")
-    print("ok    the ranked pick leaves out the obd2 signal read beside")
-    return 0
 
 
 def out(cli, fx):
@@ -63,8 +61,6 @@ def out(cli, fx):
         code, rows, err = run(cli, args + ["--out", str(Path(root) / "no" / "x.json")])
         if code != 1 or not of_type(rows, "error") or of_type(rows, "end"):
             return fail(f"a write that fails: exit {code}, {rows}")
-    print("ok    plugins together writes the merged set's text")
-    return 0
 
 
 def view(cli, fx):
@@ -83,8 +79,6 @@ def view(cli, fx):
     want = merged_name(None, ["user.trans-part"])
     if code != 0 or opened.get("frames") != want:
         return fail(f"view --frames: exit {code}, {opened}\n{err}")
-    print("ok    view --frames decodes through --together's set")
-    return 0
 
 
 ROOM = {
@@ -119,8 +113,6 @@ def noroom(cli, fx, dll):
     lines = [l for l in err.splitlines() if "no room" in l]
     if code != 0 or lines != [words]:
         return fail(f"exit {code}, {lines}\n{err}")
-    print("ok    log names the signals the adapter has no room for")
-    return 0
 
 
 if __name__ == "__main__":

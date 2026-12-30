@@ -25,8 +25,6 @@ def terms_case(cli, package, golden, update):
     if text != want:
         print("FAIL  plugins terms differs from its golden:\n" + text)
         return 1
-    print(f"ok    plugins terms ({len(text)} bytes)")
-    return 0
 
 
 def store_case(cli, package):
@@ -93,8 +91,6 @@ def store_case(cli, package):
         if code != 3 or len(errors) != 1:
             print(f"FAIL  an unreadable store: exit {code} {out!r}")
             return 1
-    print("ok    give, list and withdraw in the default store")
-    return 0
 
 
 def no_publisher_case(cli, package):
@@ -110,8 +106,6 @@ def no_publisher_case(cli, package):
         print(f"FAIL  --give to a plugin with no publisher: exit {code} "
               f"{err!r}")
         return 1
-    print("ok    a plugin with no publisher reads signals only")
-    return 0
 
 
 def stream(cli, port, package, store, env=None):
@@ -200,8 +194,6 @@ def run_case(cli, package):
                 or "this plugin needs your consent" not in err2:
             print(f"FAIL  a withdrawn record: exit {code} {code2} {err2!r}")
             return 1
-    print("ok    a run refused, consented, changed and withdrawn")
-    return 0
 
 
 def vcan_runs(cli, package, iface, d):
@@ -277,8 +269,6 @@ def vcan_case(cli, package):
     if failed is not None:
         print(f"FAIL  {failed}")
         return 1
-    print("ok    vcan reads no store; a car's link refuses, then runs consented")
-    return 0
 
 
 def unlock_stream(cli, package, consent, security, folder, together=False):
@@ -405,8 +395,6 @@ def unlock_case(cli, writer):
                   f"{seeds_asked(wire)} seeds {len(took)} connections "
                   f"{err!r}")
             return 1
-    print("ok    unlocked once; a wrong key failed, then delayed unsent")
-    return 0
 
 
 def declared_case(cli):
@@ -451,8 +439,6 @@ def declared_case(cli):
         if asked[2][0] != 0 or not asked[2][3] or asked[2][2] != ["7F 22 31"]:
             print(f"FAIL  a store that doesn't read: {asked[2]!r}")
             return 1
-    print("ok    a declared session is asked only with its file's record")
-    return 0
 
 
 def terms_of(cli, package):
@@ -489,8 +475,6 @@ def classes_case(cli, writer, talker):
             if code != 0 or not all(shown):
                 print(f"FAIL  {os.path.basename(package)}'s lines: {lines!r}")
                 return 1
-    print("ok    a plugin's consent shows the same lines under its plans' class's title")
-    return 0
 
 
 def seam_ignored_case(cli, package):
@@ -518,8 +502,6 @@ def seam_ignored_case(cli, package):
         print(f"FAIL  a piped yes with the seam variable set: exit "
               f"{done.returncode} {done.stdout!r} {done.stderr!r} {took!r}")
         return 1
-    print("ok    the shipped build ignores HAVNE_CLI_ASK_TERMINAL")
-    return 0
 
 
 if __name__ == "__main__":

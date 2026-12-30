@@ -21,8 +21,6 @@ def many(cli, dll):
         want = ["0x" + d for d in DIDS[:n]]
         if l["outcome"] != "answered" or echoed != want or l["not_echoed"]:
             return fail("%d DIDs: %r" % (n, l))
-    print("ok    dids reads 2 to 6 DIDs in one request, hold=0 packframes=2 gap=0")
-    return 0
 
 
 def interval_p50(cli, dll, gap, seconds):
@@ -46,8 +44,6 @@ def slow(cli, dll):
     if not 1400000 <= paced <= 6000000 or free >= 375000:
         return fail("a read every 1.5 s has a median interval of %d us, "
                     "gap=0 %d us" % (paced, free))
-    print("ok    a read period over 1 s paces a 22 F190 read; gap=0 does not")
-    return 0
 
 
 def elm(cli):
@@ -63,8 +59,6 @@ def elm(cli):
         return fail("the ELM327 sim: exit %d %r %r" % (code, out, err))
     if hold[0] == 0 or "no query key 'hold'" not in hold[2]:
         return fail("elm327:// took hold=: exit %d %r" % (hold[0], hold[2]))
-    print("ok    elm327:// takes gap=0 and packframes=2 and refuses hold=")
-    return 0
 
 
 def named(cli, dll):
@@ -86,8 +80,6 @@ def named(cli, dll):
     if code != 2 or "--ecu 0x5 can't be addressed on this URI: " not in err or \
             "no module answers" in err:
         return fail("an unaddressable --ecu: exit %d %r" % (code, err))
-    print("ok    --ecu names a module the URI does not, one open at a time")
-    return 0
 
 
 def fifth(cli):
@@ -105,8 +97,6 @@ def fifth(cli):
                 any(s != "0x7ED" for s in said):
             return fail("%s --ecu 7ED of six modules: exit %d %r %r %r"
                         % (args[0], code, rx, said, err))
-    print("ok    --ecu finds and labels a module past the info's first four")
-    return 0
 
 
 if __name__ == "__main__":

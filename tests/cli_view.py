@@ -40,9 +40,6 @@ def once(cli, folders):
                     fail(f"{' '.join(args)}: recording {key[0]}'s "
                           f"{key[1]} counts {sum(r['samples'])} of "
                           f"{samples[key]} samples")
-    if fail.bad == 0:
-        print(f"ok    {len(alignments) * len(zooms)} views count every "
-              f"sample once")
     return 1 if fail.bad else 0
 
 def samples_of(folder):
@@ -112,8 +109,6 @@ def deltas(cli, folders):
         fail(f"a recording took a delta from itself: {own}")
     if len(theirs) != 2 or any(r.get("delta_from") != 0 for r in theirs):
         fail(f"the second recording's lines lack their delta: {theirs}")
-    if fail.bad == 0:
-        print("ok    a delta is between one name in one unit in two recordings")
     return 1 if fail.bad else 0
 
 def instant(cli, folders):
@@ -175,9 +170,6 @@ def instant(cli, folders):
             for key in ("first", "last", "lowest", "highest", "lowest_us",
                         "highest_us", "mean")):
         fail(f"a text signal's sample at 0: {note}")
-    if fail.bad == 0:
-        print("ok    a span ending at 0 holds the sample there and no later "
-              "one")
     return 1 if fail.bad else 0
 
 HOLD_MS = 20000
@@ -215,8 +207,6 @@ def interrupted_view(cli, args, second=False):
     if second and took > hold_ms / 2000:
         return f"ended {took:.2f} s after the interrupt: the hold ran out"
     where = "its second call" if second else "its first search"
-    print(f"ok    view {' '.join(args[1:])}: interrupted in {where}, ended "
-          f"{took:.2f} s after it")
     return None
 
 def interrupt(cli, folders):

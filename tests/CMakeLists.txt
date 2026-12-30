@@ -487,12 +487,8 @@ if(TARGET havne-cli)
             "mock://sim?modules=2&gateway=1&behind=7E9&sa=key:01020304:0A0B0C0D&sa_delay=200" --elm327 tcp:0
             --seconds 1)
         function(app_cli_elm327 name modes timeout)
-            add_test(NAME CliElm327RunTest.${name}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_elm327.py
-                        ${modes} $<TARGET_FILE:havne-cli>
-                        ${CMAKE_SOURCE_DIR}/plugins/example-sim)
-            set_tests_properties(CliElm327RunTest.${name} PROPERTIES
-                TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
+            app_py_add_test(NAME CliElm327RunTest.${name} cli_elm327.py ${modes} ${_cli}
+                ${CMAKE_SOURCE_DIR}/plugins/example-sim PROPERTIES TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
             adapter,reconnect,session,journal-note,modules,gateway,codes-silent,codes-many,slow-adapter,interrupt,clear-keeps,aimed,log 600)
@@ -563,17 +559,9 @@ if(TARGET havne-cli)
         endif()
         app_py_add_test(NAME CliPathTest.ANonAsciiPathWorks cli_paths.py ${_cli}
             ${_fix}/replay/2026-10-25-engine-start ${_fix}/signal-files/daily-driver-extras.json
-            ${_fix}/obdb/example-car.json ${CMAKE_SOURCE_DIR}/plugins/example-sim)
-        set_tests_properties(CliPathTest.ANonAsciiPathWorks PROPERTIES TIMEOUT 120)
-        add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
-            COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
-        set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
-            PROPERTIES TIMEOUT 60)
+            ${_fix}/obdb/example-car.json ${CMAKE_SOURCE_DIR}/plugins/example-sim PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliInfoRunTest.ASetIsJudgedOverTheRecording cli_info_conditions.py ${_cli}
-            ${_fix}/replay/2026-10-25-engine-start ${_fix}/conditions PROPERTIES TIMEOUT 120)
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine cli_conditions_drop.py
             ${_cli} PROPERTIES TIMEOUT 200 COST 5)
         app_py_add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile cli_replay_signals.py ${_cli}

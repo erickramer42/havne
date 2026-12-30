@@ -46,14 +46,12 @@ def label(cli):
     got = [v["label"] for r in of_type(rows, "values") for v in r["values"] if "label" in v]
     if code != 0 or not got or any(g != LABEL for g in got):
         return f"values labels {sorted(set(got))!r}, exit {code} {err!r}"
-    return 0
 
 
 def triage_text(cli):
     code, out, err = run_text(cli, ["triage", "mock://x", "--text", "--plugin", "missing.havne"])
     if code != 3 or out != "" or '"type":"error"' not in err:
         return f"exit {code} stdout {out!r} stderr {err!r}"
-    return 0
 
 
 def min_sweep(cli):
@@ -75,7 +73,6 @@ def min_sweep(cli):
         return f"with a min sweep: {swept}"
     if "min_sweep_us" in bare or bare["findings"]["gap"] != 1:
         return f"without one: {bare}"
-    return 0
 
 
 def terms_full(cli):
@@ -95,7 +92,6 @@ def uds_none(cli):
     if code != 1 or "named by --ecu" in err or "no module of its own" not in err \
             or not ends or ends[-1].get("reason") != "nothing-read":
         return f"exit {code} {err!r} end {ends!r}"
-    return 0
 
 
 def torn(cli):
@@ -111,7 +107,6 @@ def torn(cli):
         if code != 0 or replay.get("frames") != 3 or replay.get("rows_torn") != want or \
                 len(of_type(rows, "frame")) != 3 or rows[-1].get("reason") != "replay-end":
             return f"want rows_torn {want}: exit {code} {replay} {rows[-1]} {err!r}"
-    return 0
 
 
 def absent(cli):
@@ -123,7 +118,6 @@ def absent(cli):
     gone = [r.get("ids") for r in of_type(rows, "absent")]
     if code != 0 or gone != [[bank1 + 1]] or bank1 not in values or rows[-1].get("reason") != "replay-end":
         return f"exit {code}, absent {gone}, want {bank1 + 1}; values of {set(values)}; {rows[-1:]} {err!r}"
-    return 0
 
 
 def named(cli):
@@ -138,7 +132,6 @@ def named(cli):
     want = {"type": "label", "id": found["id"], "key": found["key"], "label": "O2 B1S1 Voltage"}
     if code != 0 or len(labels) != 1 or not isinstance(labels[0].pop("t_us", None), int) or labels[0] != want:
         return f"label lines {labels} unlike {want}, exit {code} {err!r}"
-    return 0
 
 
 def cut(cli, command):
@@ -165,7 +158,6 @@ def cut(cli, command):
     if code != 0 or not was_cut or not lines[-1].startswith(b'{"type":"end","reason":"recording-changed"') or \
             not any(line.startswith(b'{"type":"health","code":16,') for line in lines) or frames >= total:
         return f"exit {code} (past 25 s it is killed), {frames} frames, last {lines[-1:]}"
-    return 0
 
 
 def one_variant(cli):
@@ -184,7 +176,6 @@ def one_variant(cli):
             profiles = [s.get("profile") for s in of_type(rows, "session")]
             if code != 0 or profiles != ["plugin.one.base"]:
                 return f"{args[0]}: exit {code}, profiles {profiles}, {err!r}"
-    return 0
 
 
 def awake(cli):
@@ -206,7 +197,6 @@ def awake(cli):
         emulator.end()
     if got[0] not in ((True, False), (False, True)) or got[1:] != [(False, False), (None, False)]:
         return f"(awake, refusal said) live, --allow-sleep, mock: {got}"
-    return 0
 
 
 def clock(cli):
@@ -225,7 +215,6 @@ def clock(cli):
         code, rows, err = run(cli, ["stream", uri, "--count", "1"])
         if code != want or rows[0].get("type") != "start" or any(k in rows[0] for k in anchor):
             return f"{uri} carries an anchor: exit {code} {rows[0]} {err!r}"
-    return 0
 
 
 def enhanced_interrupt(cli):
@@ -240,7 +229,6 @@ def enhanced_interrupt(cli):
     if p.returncode != 1 or [r["type"] for r in rows] != ["start", "session", "end"] or \
             rows[-1] != {"type": "end", "reason": "interrupted"}:
         return f"exit {p.returncode}, {rows}, {got[1]!r}"
-    return 0
 
 
 def deadline(cli, dll):
@@ -252,7 +240,6 @@ def deadline(cli, dll):
             if code != 3 or rows[0].get("type") != "start" or \
                     "the connect didn't finish within 1 s" not in json.dumps(of_type(rows, "error")):
                 return f"{args[0]}: exit {code} {rows} {err!r}"
-    return 0
 
 
 MODES = {"label": label, "triage-text": triage_text, "min-sweep": min_sweep, "terms-full": terms_full,
