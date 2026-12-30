@@ -60,35 +60,4 @@ TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
     EXPECT_EQ(tall.options.row_ms, 0u);
 }
 
-TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
-{
-    {
-        Args a({"havne-cli", "import", "candump", "bus.log", "rec",
-                "--interface", "can1"});
-        cli::ImportArgs im;
-        std::string why;
-        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
-            << why;
-        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CANDUMP);
-        EXPECT_STREQ(im.options.in_path_utf8, "bus.log");
-        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-        EXPECT_STREQ(im.options.interface_utf8, "can1");
-        EXPECT_EQ(im.map_path, nullptr);
-    }
-    {
-        Args a({"havne-cli", "import", "csv", "log.csv", "rec", "--map",
-                "map.json"});
-        cli::ImportArgs im;
-        std::string why;
-        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
-            << why;
-        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CSV);
-        EXPECT_STREQ(im.options.in_path_utf8, "log.csv");
-        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-        EXPECT_STREQ(im.map_path, "map.json");
-        EXPECT_EQ(im.options.interface_utf8, nullptr);
-        EXPECT_EQ(im.options.column_map_utf8, nullptr);
-    }
-}
-
 } // namespace

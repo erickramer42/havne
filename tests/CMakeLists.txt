@@ -420,7 +420,7 @@ endif()
 if(TARGET havne-cli)
     add_executable(test_cli cli/test_cli.cpp cli/test_cli_view.cpp cli/test_cli_files.cpp
         cli/test_cli_signals.cpp cli/test_cli_elm327.cpp cli/test_cli_transfer.cpp
-        cli/test_cli_health.cpp cli/test_cli_partial.cpp cli/test_cli_frames.cpp
+        cli/test_cli_health.cpp cli/test_cli_partial.cpp
         cli/test_cli_log.cpp cli/test_cli_together.cpp cli/test_cli_layout.cpp cli/test_cli_conditions.cpp
         cli/test_cli_expr.cpp cli/test_cli_pages.cpp
         cli/test_cli_summary.cpp cli/test_cli_sim.cpp

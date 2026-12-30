@@ -139,6 +139,7 @@ def cut(cli, command):
     with temp() as root:
         uri = recorded(Path(root, "rec"), [(5000000 + 1000 * i, RPM) for i in range(total)])
         path = Path(root, "rec", "frames.csv")
+        kept = len(b"".join(path.read_bytes().splitlines(True)[:101]))
         args, started = (["stream", uri], b'{"type":"frame"') if command == "stream" else \
             (["log", uri + "?profile=obd2", str(Path(root, "log")), "--signal", "RPM"], b'{"type":"focus"')
         Path(root, "log").mkdir()
@@ -151,7 +152,7 @@ def cut(cli, command):
             if not was_cut and line.startswith(started):
                 was_cut = True
                 with open(path, "r+b") as f:
-                    f.truncate(4000)
+                    f.truncate(kept)
         code = p.wait()
         limit.cancel()
     frames = sum(b'"type":"frame"' in line for line in lines)
