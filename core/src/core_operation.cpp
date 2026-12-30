@@ -442,32 +442,14 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
         o.view.sectors = static_cast<uint16_t>(p.has_flash ? o.f.chosen : 0);
     }
     // trap: a cancel asked inside the start is taken here, and one that finds kStartArming waits for the stage: no cancel falls between the two
-    // trap: a session end's query marks a flash's start alone (kStartFlashAsked): a copy or another read drops it and runs
-    const uint8_t mark =
-        s->operation_start.exchange(ecuio_operation::kStartArming);
     const bool asked =
-        mark == ecuio_operation::kStartAsked ||
-        (mark == ecuio_operation::kStartFlashAsked && p.has_flash);
+        ecuio_operation::start_asked(s->operation_start, p.has_flash);
     g_arming.call();
     o.flash_plan.store(p.has_flash);
     o.gate.store(asked ? ecuio_operation::kGateStopped
                        : ecuio_operation::kGateOpen);
     o.stage.store(ecuio_operation::kStageArmed, std::memory_order_release);
 }
-
-struct start_mark {
-    ecuio_session_t* s;
-    explicit start_mark(ecuio_session_t* session) : s(session)
-    {
-        s->operation_start.store(ecuio_operation::kStartUnderWay);
-    }
-    start_mark(const start_mark&) = delete;
-    start_mark& operator=(const start_mark&) = delete;
-    ~start_mark()
-    {
-        s->operation_start.store(ecuio_operation::kStartNone);
-    }
-};
 
 /* Whether the plan's level is open, as the start sees it, and a run
  * that would need the unlock without it allowed refused. The worker
@@ -789,7 +771,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
 {
-    const start_mark under_way(s);
+    const ecuio_operation::start_mark under_way(s->operation_start);
     const plan* p = nullptr;
     uint32_t channel = 0;
     ecuio_operation_request_t q = asked;

@@ -64,6 +64,27 @@ enum start_state : uint8_t {
     kStartFlashAsked
 };
 
+struct start_mark {
+    std::atomic<uint8_t>& mark;
+    explicit start_mark(std::atomic<uint8_t>& of) : mark(of)
+    {
+        mark.store(kStartUnderWay);
+    }
+    start_mark(const start_mark&) = delete;
+    start_mark& operator=(const start_mark&) = delete;
+    ~start_mark()
+    {
+        mark.store(kStartNone);
+    }
+};
+
+// trap: the arming's one exchange on the mark: a full ask stops any plan, a query's only a plan with a flash
+inline bool start_asked(std::atomic<uint8_t>& start, bool has_flash)
+{
+    const uint8_t mark = start.exchange(kStartArming);
+    return mark == kStartAsked || (mark == kStartFlashAsked && has_flash);
+}
+
 /* The worker's wait while a run has no request out: for the ring's room,
  * the session's entry, the unlock's end or the seal */
 constexpr int64_t kPollUs = 5000;

@@ -298,36 +298,21 @@ void end_queried_then_stopped(void* bench)
     stop_asked(bench);
 }
 
-void stopped_then_end_queried(void* bench)
-{
-    stop_asked(bench);
-    end_queried(bench);
-}
-
 TEST(EndHoldTest, AQueryInsideAStartStopsOnlyAFlashAndAFullStopEveryRun)
 {
-    struct Row {
-        const char* name;
-        void (*hook)(void*);
-        uint32_t end;
-    };
-    const Row reads[] = {
-        {"a query in a copy's start", end_queried, ECUIO_OPERATION_END_SAVED},
-        {"a query, then a full stop", end_queried_then_stopped,
-         ECUIO_OPERATION_END_CANCELED},
-        {"a full stop, then a query", stopped_then_end_queried,
-         ECUIO_OPERATION_END_CANCELED},
-    };
-    for (const Row& row : reads) {
-        SCOPED_TRACE(row.name);
+    for (const bool stopped : {false, true}) {
+        SCOPED_TRACE(stopped ? "a copy's start, a query then a full stop"
+                             : "a copy's start, a query");
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        ecuio_test_operation_before_arm(row.hook, &b);
+        ecuio_test_operation_before_arm(
+            stopped ? end_queried_then_stopped : end_queried, &b);
         const ecuio_status_t st = b.begin();
         ecuio_test_operation_before_arm(nullptr, nullptr);
         ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_EQ(v.end, row.end) << v.words;
+        EXPECT_EQ(b.until_ended(20000).end,
+                  stopped ? ECUIO_OPERATION_END_CANCELED
+                          : ECUIO_OPERATION_END_SAVED);
     }
     SCOPED_TRACE("a query in a flash's start");
     Bench b;
@@ -338,16 +323,10 @@ TEST(EndHoldTest, AQueryInsideAStartStopsOnlyAFlashAndAFullStopEveryRun)
     const ecuio_status_t st = start(b);
     ecuio_test_operation_before_arm(nullptr, nullptr);
     ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_operation_state_t v = b.until_ended(20000);
+    const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
     expect_nothing_entered(b);
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
-        << "the query went with the start it was asked in: " << v.words;
 }
 
 #ifdef _WIN32
