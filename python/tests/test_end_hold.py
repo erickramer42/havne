@@ -208,9 +208,12 @@ def test_a_query_at_the_ignition_off_question_is_allowed_and_stops_it(kit):
 
 @windows_only
 def test_a_run_failed_past_its_erase_drops_the_hold_with_the_session_open(kit):
-    with fake(kit, "silent") as s:
+    with fake(kit, "silent", **SLOW) as s:
         run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
         (hwnd,) = hold_windows()
+        until("the first erase is out, unanswered", lambda: erase_out(run.state()))
+        assert ask(hwnd) == 0
+        assert refusing(s)
         stopped = run.wait(60)
         assert stopped.end == "recovery_needed", stopped.words
         assert dropped(s) and reason_of(hwnd) is None
