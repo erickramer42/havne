@@ -33,7 +33,6 @@ struct Json {
     bool is_object() const { return kind == Obj; }
     bool is_array() const { return kind == Arr; }
     bool is_string() const { return kind == Str; }
-    bool is_number() const { return kind == Num; }
 
     static std::u16string ascii(const char* s)
     {
