@@ -96,6 +96,7 @@ window_calls loaded()
     return c;
 }
 
+// trap: clang-tidy 22's analyzer takes each pointer of the table for null; arm() returns unless ok, which is every one bound, before a window or a pump exists (the NOLINTNEXTLINE lines)
 const window_calls& user32()
 {
     static const window_calls calls = loaded();
@@ -211,6 +212,7 @@ LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM wparam,
         h->session->end_hold.pending.fetch_and(host_end_hold::kEndTaken);
         return 0;
     }
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     return user32().default_proc(window, message, wparam, lparam);
 }
 
@@ -229,6 +231,7 @@ HWND make_window(const hold& h)
     c.lpfnWndProc = on_message;
     c.hInstance = self;
     c.lpszClassName = host_end_hold::kWindowClass;
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     if (u.register_class(&c) == 0 &&
         GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
         return nullptr;
@@ -249,6 +252,7 @@ void pump(hold* h)
     }
     bool released = false;
     while (!released) {
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
         released = u.wait(1, &h->released, FALSE, kTickMs, QS_ALLINPUT) ==
                    WAIT_OBJECT_0;
         MSG m;
@@ -260,6 +264,7 @@ void pump(hold* h)
         }
     }
     if (h->refusing) {
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
         (void)u.reason_destroy(h->window);
     }
     (void)u.destroy(h->window);
