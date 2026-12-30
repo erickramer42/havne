@@ -1,8 +1,0 @@
-### Added
-
-- `obd2` reads the fuel trims of banks 3 and 4: the second byte of PIDs 06 to 09 as "Short Term Fuel Trim B3", "Long Term Fuel Trim B3" and the two for bank 4. A car that answers one byte shows bank 1 and 2 alone, alone or packed with other PIDs, and so does a car whose PID 1D, answered without PID 13, lists no sensor of that bank. The simulated ECU answers both bytes.
-- `obd2` reads six more Service 01 PIDs, as words but for one number: 5F ("Emission Requirements", Euro VI included), 65 (the power take-off, automatic and manual transmission and glow plug lamp status as words and the recommended gear as a number, each only where the car says it is supported), 7D and 7E (the NOx and PM control area bits), A9 ("ABS Disable Switch", only where supported) and C8 (the PCD and NCD warning lamps and the lamp they share: off, on or blinking). The simulated ECU answers all six.
-
-### Fixed
-
-- A reading J1979 marks as unused (an FF fuel trim of PIDs 14 to 1B, a sensor of PIDs 66 to 68 its support byte leaves out) is listed absent after three replies, as a field the car never sends is.

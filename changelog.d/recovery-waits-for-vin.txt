@@ -1,2 +1,0 @@
-### Fixed
-- A recovery, or a flash over a module whose earlier flash didn't finish, waits while the car's VIN may still be read, so the car's own journal is found first and a journal saved with no VIN is never taken without the check of the module's ids or your confirm that this is its car. `havne-cli` and the app wait for the VIN; Python's `recover()` and `flash()` raise `TOO_SOON` ("the car's VIN isn't read yet...") until it is in. Once no module can answer the VIN, everything recovers as before.

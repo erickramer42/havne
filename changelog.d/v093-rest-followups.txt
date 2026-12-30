@@ -1,5 +1,0 @@
-### Fixed
-
-- SocketCAN: a bus-off's hard failure on a session that had proven its link ends once the bus reads clean, with nothing asked meanwhile; before, it never ended.
-- The app's enhanced-codes read waits for a module that still answers "response pending" (7F 19 78), up to 60 s, as havne-cli does; before, it gave up on it at 15 s, called it not reached and then logged its codes anyway.
-- Python: `signal_label` returns a label that is not UTF-8 with U+FFFD for the bad bytes, as the other texts do, in place of raising `UnicodeDecodeError`.

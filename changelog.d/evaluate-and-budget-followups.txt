@@ -1,4 +1,0 @@
-### Fixed
-- A signal's description in Live now shows as a card drawn in the row, so it scales with the page's zoom; it was a pop-up that drew at the screen's size beside a zoomed row.
-- `havne-cli info` with a second `--conditions` or `--profile` is refused as a usage error, as `stream` refuses a second `--conditions`; it kept the last one before.
-- `havne-cli info --conditions` and `view --frames` decode a recording with its own `signals.json` when that file is the one events.log names, even when the recording's signals.csv is missing or won't read.
