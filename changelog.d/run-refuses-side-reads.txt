@@ -1,2 +1,0 @@
-### Fixed
-- While a dump, flash, restore or recovery is armed or running, a DID read, a module probe and a monitor read in the same session are refused as in use, and one asked just before the run began is dropped unsent. Such a read could take the module's channel between two flash steps and end the flash as link lost, past its first erase too.

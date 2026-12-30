@@ -1,2 +1,0 @@
-### Changed
-- Plugins: the guide now says a key module that declares no `10 03` drops the URI's session step on its channel. The fuzzers cover a key module's seed in and key out, and check the export lookup against a separate parse of the export section.

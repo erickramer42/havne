@@ -1,3 +1,0 @@
-### Fixed
-- ELM327: a DID whose reply was cut and then answered when asked again is no longer held as cut, so a later NO DATA counts as the timeout it is. A reply under way when the port was lost no longer marks the next reply after the reconnect as cut.
-- SocketCAN: after a bus-off on a proven session nothing more is sent (no request, Flow Control or leave), as ADR-0040 says.

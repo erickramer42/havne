@@ -6,6 +6,8 @@ Havne reads and logs first, and writes only behind safety gates. Anything that r
 
 ## What Havne is for
 
+The goal: Havne reads any car, and writes where the module accepts an owner-authorized tester (secure gateways and SFD cap the rest).
+
 Havne is a vehicle ECU reader, logger and diagnostic tool. It covers these areas:
 
 - **Vehicle communication:** diagnostic protocols, bus transports and adapters, and simulated vehicles and ECUs for testing.
