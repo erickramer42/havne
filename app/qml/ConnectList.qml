@@ -119,6 +119,16 @@ Rectangle {
         return real.length === 1 ? real[0].uri : ""
     }
 
+    function connectChosen() {
+        if (busy)
+            return true
+        if (chosen === "" || Relay.running)
+            return false
+        errorText = ""
+        connectTo(chosen)
+        return true
+    }
+
     readonly property bool bluetoothAsk: bluetoothAvailable && bluetoothPermission !== "granted"
     readonly property bool bluetoothNone: bluetoothAvailable && bluetoothPermission === "granted"
         && !adapters.some(a => a.other !== true
@@ -416,10 +426,7 @@ Rectangle {
                 text: Bridge.connecting ? qsTr("Connecting…")
                     : Bridge.disconnecting ? qsTr("Disconnecting…")
                     : qsTr("Connect")
-                onClicked: {
-                    list.errorText = ""
-                    list.connectTo(list.chosen)
-                }
+                onClicked: list.connectChosen()
             }
         }
     }

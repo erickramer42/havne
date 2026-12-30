@@ -7,6 +7,11 @@ pragma ComponentBehavior: Bound
 SwipeView {
     id: swipe
     required property DashboardPage host
+    property var shownList: null
+    function connectFromHeader() {
+        const l = host.connectShown ? shownList : null
+        return l !== null && l.visible && l.connectChosen()
+    }
 
     Component {
         id: cellPanel
@@ -248,6 +253,13 @@ SwipeView {
                     pageView.contentY = 0
                     sideHost.contentY = 0
                 }
+            }
+            Binding {
+                target: swipe
+                property: "shownList"
+                value: panelHost.item
+                when: pageView.shown && panelHost.item !== null
+                      && panelHost.item.objectName === "dashConnectList"
             }
 
             Label {

@@ -536,6 +536,7 @@ Page {
     readonly property bool connectShown: form === "phone" && !Bridge.connected && !editing
     property bool reconnectOffer: false
     signal reconnectAnswered(bool yes)
+    function connectFromHeader() { return swipe.connectFromHeader() }
     signal connectToUri(string uri)
     signal otherAddressRequested()
     signal logRequested()

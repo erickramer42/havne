@@ -1,0 +1,2 @@
+### Fixed
+- On Dash with no session, the top bar's Connect now does what the list's Connect does for the selected row: it connects in place, with the same checks and the same error shown on Dash, and stays on Dash. With no row to connect it still opens Settings > Connection, and other pages' Connect still opens Settings.

@@ -299,8 +299,13 @@ ToolBar {
             text: Bridge.connected ? qsTr("Disconnect")
                 : Bridge.disconnecting ? qsTr("Disconnecting…")
                 : qsTr("Connect…")
-            onClicked: Bridge.connected ? WriteGuard.disconnect()
-                                        : headerBar.host.openConnect()
+            onClicked: {
+                if (Bridge.connected)
+                    WriteGuard.disconnect()
+                else if (!(headerBar.host.currentPage === headerBar.host.dashboardPage
+                           && headerBar.host.dashboardItem.connectFromHeader()))
+                    headerBar.host.openConnect()
+            }
         }
 
         HeaderButton {
