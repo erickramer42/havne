@@ -65,6 +65,8 @@ _CODE_OUTCOMES = {e.ECUIO_OPERATION_CODE_CLEARED: "cleared",
                   e.ECUIO_OPERATION_CODE_STORED: "stored"}
 _PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
                      "module if it fails")
+_END_HOLD_TITLE = "Havne"
+_END_HOLD_WORDS = "Havne is writing to a module. Stopping now would leave it half written."
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
                     e.ECUIO_RECOVERY_UNREADABLE: "unreadable",
                     e.ECUIO_RECOVERY_RECOVERED: "recovered"}
@@ -82,6 +84,14 @@ def _past_floor(handle):
     """Asks the run to stop: True when core refuses, the run being a flash
     past its first erase, which runs to its end"""
     return lib.ecuio_session_operation_cancel_clean(handle) == e.ECUIO_ERR_IN_USE
+
+
+def _hold_end(handle):
+    """Before a write's start: asks core to refuse Windows' sign-out or
+    shutdown while the run is past its first erase, and to stop the run
+    before it (ecuio_session_hold_end); any thread, dropped by the session's
+    close. Elsewhere core has none and the terminate signals hold"""
+    lib.ecuio_session_hold_end(handle, utf8(_END_HOLD_TITLE), utf8(_END_HOLD_WORDS))
 
 
 class WriteHeldWarning(UserWarning):
@@ -498,6 +508,7 @@ class _Run:
         if own_file is not None:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags)
+        _hold_end(self._handle())
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
@@ -506,6 +517,7 @@ class _Run:
     def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
               candidate=None):
         q = self._request(plan, flags, candidate)
+        _hold_end(self._handle())
         check(lib.ecuio_session_operation_flash_file(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
@@ -518,6 +530,7 @@ class _Run:
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags, candidate)
+        _hold_end(self._handle())
         check(lib.ecuio_session_operation_restore(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
@@ -560,6 +573,7 @@ class _Run:
         if image is not None:
             return self._restore(plan, folder, image, raw, flags, sha256, candidate)
         q = self._request(plan, flags, candidate)
+        _hold_end(self._handle())
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")

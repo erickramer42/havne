@@ -11,16 +11,22 @@
 #include "recording/recorder.h"
 #include "recovery_open.h"
 #include "session.h"
+#include "test_hook.h"
 
 #include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <thread>
 
 namespace {
 
 using ecuio_operation::session_run;
 using ecuio_operation::sink_state;
+
+ecuio_seam::hook g_cancel_taken;
+
+ecuio_status_t cancel_run(ecuio_session_t* session, bool flash_only);
 
 constexpr char kClosedWords[] =
     "the session closed before the read ended: nothing was kept";
@@ -134,26 +140,15 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     ecuio_detail_clear();
-    session_run* o = session->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr) {
-        return ECUIO_OK;
-    }
-    const uint8_t stage = o->stage.load(std::memory_order_acquire);
-    if (stage != ecuio_operation::kStageArmed &&
-        stage != ecuio_operation::kStageRunning) {
-        return ECUIO_OK;
-    }
-    uint8_t gate = ecuio_operation::kGateOpen;
-    if (!o->gate.compare_exchange_strong(gate,
-                                         ecuio_operation::kGateCanceled) &&
-        gate == ecuio_operation::kGatePassed) {
-        ecuio_detail_set("the flash's first erase has gone: a cancel now "
-                         "would leave the module part-written");
-        return ECUIO_ERR_IN_USE;
-    }
-    o->cancel.store(true, std::memory_order_relaxed);
-    return ECUIO_OK;
+    return cancel_run(session, false);
 }
+
+#ifdef ECUIO_TEST_SEAMS
+void ecuio_test_operation_cancel_taken(void (*hook)(void* user), void* user)
+{
+    g_cancel_taken.set(hook, user);
+}
+#endif
 
 ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
                                            ecuio_operation_state_t* out)
@@ -180,4 +175,58 @@ ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
     return ECUIO_OK;
 }
 
+}
+
+namespace {
+
+// trap: the gate's exchange is the cancel's last step: a store after it could land on the next run, past its erase
+ecuio_status_t cancel_run(ecuio_session_t* session, bool flash_only)
+{
+    session_run* o = nullptr;
+    for (;;) {
+        // trap: the start's mark is asked before the stage is read: a start that armed between the two shows in the stage
+        // trap: a query (flash_only) asks the mark for a flash alone, and arm() drops that for a read; a full ask also replaces a query's, and its second exchange leaves the mark's latest state in `mark` for the wait below
+        uint8_t mark = ecuio_operation::kStartUnderWay;
+        session->operation_start.compare_exchange_strong(
+            mark, flash_only ? ecuio_operation::kStartFlashAsked
+                             : ecuio_operation::kStartAsked);
+        if (!flash_only) {
+            mark = ecuio_operation::kStartFlashAsked;
+            session->operation_start.compare_exchange_strong(
+                mark, ecuio_operation::kStartAsked);
+        }
+        o = session->operation_live.load(std::memory_order_acquire);
+        const uint8_t stage = o == nullptr
+                                  ? ecuio_operation::kStageIdle
+                                  : o->stage.load(std::memory_order_acquire);
+        if (stage == ecuio_operation::kStageArmed ||
+            stage == ecuio_operation::kStageRunning) {
+            break;
+        }
+        if (mark != ecuio_operation::kStartArming) {
+            return ECUIO_OK;
+        }
+        std::this_thread::yield();
+    }
+    if (flash_only && !o->flash_plan.load(std::memory_order_acquire)) {
+        return ECUIO_OK;
+    }
+    uint8_t gate = o->gate.load(std::memory_order_acquire);
+    do {
+        if (gate == ecuio_operation::kGatePassed) {
+            ecuio_detail_set("the flash's first erase has gone: a cancel now "
+                             "would leave the module part-written");
+            return ECUIO_ERR_IN_USE;
+        }
+    } while (!o->gate.compare_exchange_weak(gate,
+                                            ecuio_operation::kGateStopped));
+    g_cancel_taken.call();
+    return ECUIO_OK;
+}
+
+}
+
+ecuio_status_t ecuio_operation_end_asked(ecuio_session* session, bool taken)
+{
+    return cancel_run(session, !taken);
 }

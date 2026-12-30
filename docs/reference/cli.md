@@ -362,9 +362,11 @@ flash    writes a plugin's images into a module, every sector:
          word as that restore's raw file (the
          plan's images end to end) unless the word starts
          with -- or holds ://. Ctrl+C stops a flash only before
-         its first erase. The one question also covers a charger
-         holding the power: a script adds --battery-support,
-         or the run warns.
+         its first erase. Past it a Windows shutdown or sign-out
+         is refused; a closed console, a forced shutdown and
+         power loss still end it: recover the module. The one
+         question also covers a charger holding the power: a
+         script adds --battery-support, or the run warns.
          The journal, and the copies restore takes, are in the
          backups folder (the app's, or --folder).
 ```
@@ -834,6 +836,13 @@ from a recording and removes what it had made. A second one ends
 the process at once and can leave a file or folder named
 <out>.partial-<pid>-<n> beside <out>: it holds nothing the run
 needs, so delete it once no havne-cli is still writing there.
+
+A flash, restore or recovery is stopped by Ctrl+C, a terminate
+signal or a Windows shutdown or sign-out only before its first
+erase; past it each is held or refused until the write ends. A
+closed console window or terminal tab, a shutdown forced from
+Windows' own screen and lost power still end a write: recover
+the module.
 
 Exit: 0 the stream ended, 1 the CLI or its recording failed, 2 usage,
       3 the connect, a recording's open or its check failed, or a

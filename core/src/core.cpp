@@ -287,6 +287,7 @@ ecuio_status_t ecuio_session_close(ecuio_session_t* session)
     ecuio_conversation_unbind(session);
     /* After the detach, so the hold covers the close's 10 01 */
     ecuio_awake_release_all(session);
+    ecuio_end_hold_release(session);
     /* The worker has stopped: the recorder takes no more frames, and its
      * notes go on until the caller closes it (ADR-0049) */
     ecuio_record_detach(*session->record_link);

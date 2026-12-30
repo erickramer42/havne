@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE QVariantMap cancel();
     // trap: acts, not a query: cancels a run before its first erase (false)
     Q_INVOKABLE bool stopForClose();
+    // trap: a session end's query: stopForClose for a flash, restore or recovery alone, its start included; a copy or another read runs on (false)
+    bool stopForEndQuery();
     Q_INVOKABLE void refreshCopies();
     Q_INVOKABLE void refreshJournals();
     Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);
@@ -140,6 +142,7 @@ private:
     bool m_running = false;
     bool m_starting = false;
     bool m_cancelAsked = false;
+    bool m_flash = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
     std::atomic<uint32_t> m_startFlags{0};
     std::atomic<int> m_startCandidate{-1};
