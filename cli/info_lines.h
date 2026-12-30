@@ -90,11 +90,8 @@ inline void open_failed_line(Line& l, uint32_t recording, ecuio_status_t status,
     l.ch('}');
 }
 
-// {"type":"finding", kind, id (null for the whole bus's), extended,
-// at_us, length_us, count, and a link's code and message}
-inline void finding_line(Line& l, const ecuio_check_finding_t& f)
+inline void finding_fields(Line& l, const ecuio_check_finding_t& f)
 {
-    l.raw("{\"type\":\"finding\"");
     l.key("kind");
     l.string(check_kind_word(f.kind), SIZE_MAX);
     l.key("id");
@@ -111,6 +108,26 @@ inline void finding_line(Line& l, const ecuio_check_finding_t& f)
     l.u64(f.length_us);
     l.key("count");
     l.u64(f.count);
+}
+
+inline void threshold_fields(Line& l, const ecuio_check_options_t& o)
+{
+    l.key("gap_us");
+    l.u64(o.gap_us != 0 ? o.gap_us : ECUIO_CHECK_DEFAULT_GAP_US);
+    l.key("rate_drop");
+    l.number((o.rate_drop_x100 != 0 ? o.rate_drop_x100
+                                    : ECUIO_CHECK_DEFAULT_RATE_DROP_X100) /
+             100.0);
+    l.key("settle_us");
+    l.u64(o.settle_us != 0 ? o.settle_us : ECUIO_CHECK_DEFAULT_SETTLE_US);
+}
+
+// {"type":"finding", kind, id (null for the whole bus's), extended,
+// at_us, length_us, count, and a link's code and message}
+inline void finding_line(Line& l, const ecuio_check_finding_t& f)
+{
+    l.raw("{\"type\":\"finding\"");
+    finding_fields(l, f);
     if (f.kind == ECUIO_CHECK_LINK) {
         l.key("code");
         l.number(f.code);

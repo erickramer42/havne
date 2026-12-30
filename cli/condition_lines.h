@@ -10,6 +10,7 @@
 #ifndef HAVNE_CLI_CONDITION_LINES_H
 #define HAVNE_CLI_CONDITION_LINES_H
 
+#include "info_lines.h"
 #include "jsonl.h"
 #include "value_options.h"
 
@@ -205,15 +206,7 @@ inline void condition_set_line(Line& l, const char* name, uint32_t conditions,
     l.string_or_null(name);
     l.key("conditions");
     l.u64(conditions);
-    l.key("gap_us");
-    l.u64(checks.gap_us != 0 ? checks.gap_us : ECUIO_CHECK_DEFAULT_GAP_US);
-    l.key("rate_drop");
-    l.number((checks.rate_drop_x100 != 0 ? checks.rate_drop_x100
-                                         : ECUIO_CHECK_DEFAULT_RATE_DROP_X100) /
-             100.0);
-    l.key("settle_us");
-    l.u64(checks.settle_us != 0 ? checks.settle_us
-                                : ECUIO_CHECK_DEFAULT_SETTLE_US);
+    threshold_fields(l, checks);
     l.key("against");
     if (against != nullptr) {
         word(l, against);

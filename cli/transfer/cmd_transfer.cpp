@@ -10,6 +10,7 @@
 #include "transfer_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 
@@ -164,9 +165,7 @@ int cmd_frames(int argc, char** argv)
     cli::FramesArgs fr;
     std::string why;
     if (!cli::parse_frames(argc, argv, fr, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     return run_frames(fr);
 }
@@ -221,9 +220,7 @@ int cmd_export(int argc, char** argv)
     cli::ExportArgs ex;
     std::string why;
     if (!cli::parse_export(argc, argv, ex, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     // A named column the recording has no values for stays empty
     // (a focus pick that never answered is a column of a log): each is
@@ -357,9 +354,7 @@ int cmd_import(int argc, char** argv)
     cli::ImportArgs im;
     std::string why;
     if (!cli::parse_import(argc, argv, im, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     if (im.print_map) {
         return print_guessed_map(im);

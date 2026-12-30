@@ -4,6 +4,7 @@
 #include "value_options.h"
 #include "write_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -138,9 +139,7 @@ int read_write(int argc, char** argv, WriteArgs* a)
             a->kind == cli::WriteKind::restore && a->uri != nullptr;
         if (std::strncmp(w, "--", 2) == 0 ||
             (a->uri != nullptr && (!second || a->copy != nullptr))) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", w);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(w);
         }
         (a->uri == nullptr ? a->uri : a->copy) = w;
     }

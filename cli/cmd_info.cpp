@@ -7,6 +7,7 @@
 #include "view/view_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 
@@ -293,9 +294,7 @@ int cmd_info(int argc, char** argv)
             std::fprintf(stderr, "havne-cli: --profile takes one profile name\n");
             return kExitUsage;
         } else if (a.rfind("--", 0) == 0) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else if (info.folder != nullptr) {
             std::fprintf(stderr, "havne-cli: info takes one recording\n");
             return kExitUsage;
@@ -304,9 +303,7 @@ int cmd_info(int argc, char** argv)
         }
     }
     if (info.folder == nullptr) {
-        std::fprintf(stderr, "havne-cli: info needs a recording's folder\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("info needs a recording's folder");
     }
     if (info.profile != nullptr && info.conditions == nullptr) {
         std::fprintf(stderr, "havne-cli: --profile goes with --conditions\n");

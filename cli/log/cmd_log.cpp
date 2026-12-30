@@ -14,6 +14,7 @@
 #include "summary_lines.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -488,12 +489,9 @@ void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
         std::this_thread::sleep_for(kPoll);
         const uint64_t now = ecuio_clock_us();
         if (const uint64_t slept = sleep_watch.poll(ecuio_clock_slept_us())) {
-            char buf[64];
+            char buf[cli::kSleptLineBytes];
             cli::Line l(buf, sizeof buf);
-            l.raw("{\"type\":\"slept\"");
-            l.key("us");
-            l.u64(slept);
-            l.ch('}');
+            cli::slept_line(l, slept);
             write_line(out, l);
         }
         poll_recording(out, recorder, nullptr, &recording_failed);
@@ -670,9 +668,7 @@ int cmd_log(int argc, char** argv)
         return kExitUsage;
     }
     if (!cli::parse_log(argc, argv, la, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     std::string opened;
     const int rc =

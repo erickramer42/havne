@@ -20,6 +20,7 @@
 #include "sleep_watch.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -536,12 +537,9 @@ int run_stream(const StreamArgs& args)
         }
 
         if (const uint64_t slept = sleep_watch.poll(ecuio_clock_slept_us())) {
-            char buf[64];
+            char buf[cli::kSleptLineBytes];
             cli::Line l(buf, sizeof buf);
-            l.raw("{\"type\":\"slept\"");
-            l.key("us");
-            l.u64(slept);
-            l.ch('}');
+            cli::slept_line(l, slept);
             write_line(out, l);
         }
 
@@ -671,20 +669,14 @@ namespace {
 int check_stream_args(const StreamArgs& args)
 {
     if (!args.uri) {
-        std::fprintf(stderr, "havne-cli: stream needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("stream needs a URI");
     }
     if (args.label && !args.record) {
-        std::fprintf(stderr, "havne-cli: --label names a --record's folder\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("--label names a --record's folder");
     }
     if (args.signals != nullptr && args.plugin != nullptr) {
-        std::fprintf(stderr, "havne-cli: --signals and --plugin each give "
-                             "the profile: one at a time\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("--signals and --plugin each give "
+                             "the profile: one at a time");
     }
     return -1;
 }
@@ -753,9 +745,7 @@ int read_stream_options(int argc, char** argv, StreamArgs& args)
             }
             args.pick_ranked = true;
         } else if (a.rfind("--", 0) == 0 || args.uri) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else {
             args.uri = argv[i];
         }
