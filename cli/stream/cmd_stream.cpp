@@ -537,9 +537,12 @@ int run_stream(const StreamArgs& args)
         }
 
         if (const uint64_t slept = sleep_watch.poll(ecuio_clock_slept_us())) {
-            char buf[cli::kSleptLineBytes];
+            char buf[64];
             cli::Line l(buf, sizeof buf);
-            cli::slept_line(l, slept);
+            l.raw("{\"type\":\"slept\"");
+            l.key("us");
+            l.u64(slept);
+            l.ch('}');
             write_line(out, l);
         }
 

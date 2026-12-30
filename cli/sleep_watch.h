@@ -9,8 +9,6 @@
 #ifndef HAVNE_CLI_SLEEP_WATCH_H
 #define HAVNE_CLI_SLEEP_WATCH_H
 
-#include "jsonl.h"
-
 #include <cstdint>
 
 namespace cli {
@@ -34,16 +32,6 @@ public:
 private:
     uint64_t last_;
 };
-
-constexpr size_t kSleptLineBytes = 64;
-
-inline void slept_line(Line& l, uint64_t us)
-{
-    l.raw("{\"type\":\"slept\"");
-    l.key("us");
-    l.u64(us);
-    l.ch('}');
-}
 
 } // namespace cli
 
