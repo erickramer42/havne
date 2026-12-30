@@ -92,4 +92,3 @@ TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
 }
 
 } // namespace
-

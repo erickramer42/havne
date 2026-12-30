@@ -171,4 +171,3 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
               "{\"type\":\"value\",\"value\":null,\"why\":\"unknown\","
               "\"leaf\":null,\"bound_us\":null}");
 }
-
