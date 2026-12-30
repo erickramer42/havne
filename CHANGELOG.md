@@ -10,7 +10,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 
 ## [Unreleased]
 
-## [0.9.3] - 2026-12-29
+## [0.9.3] - 2026-12-30
 
 ### Added
 
