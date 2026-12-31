@@ -77,15 +77,7 @@ struct header {
 
 namespace detail {
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
+using ecuio_files::file_ptr;
 
 struct signal_file_free {
     void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }

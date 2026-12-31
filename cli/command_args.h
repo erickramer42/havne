@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <string>
 #include <thread>
 
 namespace cmd {
@@ -53,6 +54,28 @@ inline bool parse_timeout(const char* value, uint64_t& seconds)
     }
     refused_value("--timeout takes seconds (1 to 3600)", value);
     return false;
+}
+
+inline bool parse_module_option(const std::string& option, const char* value,
+                                ModuleArgs& a)
+{
+    if (option == "--ecu") {
+        a.has_ecu = parse_ecu(value, a.ecu);
+        return a.has_ecu;
+    }
+    return parse_timeout(value, a.timeout_s);
+}
+
+inline int open_module_session(Output& out, const ModuleArgs& args,
+                               ecuio_session_t** session,
+                               ecuio_session_info_t* info)
+{
+    bool no_module = false;
+    if (open_started(out, args.uri, session, info,
+                     args.has_ecu ? &args.ecu : nullptr, &no_module)) {
+        return kExitOk;
+    }
+    return ended(out, no_module ? kExitUsage : kExitConnect);
 }
 
 inline void say_no_module(uint32_t ecu)

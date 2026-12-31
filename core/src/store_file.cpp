@@ -18,18 +18,13 @@ namespace ecuio_store_file {
 
 namespace {
 
-struct file_closer {
-    void operator()(FILE* f) const { std::fclose(f); }
-};
-
 /* text into a file of this write's own beside path, flushed to the disk
  * and closed, its name in *name; false with *why, the file removed and
  * *name empty. fail is the seam's step. */
 bool write_beside(const std::string& path, const std::string& text, int fail,
                   std::string* name, std::string* why)
 {
-    std::unique_ptr<FILE, file_closer> f(
-        ecuio_files::partial_file(path, name, why));
+    ecuio_files::file_ptr f(ecuio_files::partial_file(path, name, why));
     if (f == nullptr) {
         name->clear(); /* none was made: the name may be another's */
         return false;
@@ -61,7 +56,7 @@ file_read read_file(const std::string& path, size_t max, int open_errno,
     bytes->clear();
     bool none = false;
     std::string opened;
-    const std::unique_ptr<FILE, file_closer> f(
+    const ecuio_files::file_ptr f(
         open_errno != 0 ? nullptr
                         : ecuio_files::open_existing(path, &none, &opened));
     if (f == nullptr) {

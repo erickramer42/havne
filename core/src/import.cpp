@@ -133,15 +133,6 @@ private:
     bool cut_ = false;
 };
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-
 /* "a", "a and b", "a, b and c" */
 std::string joined(const std::vector<std::string>& names)
 {
@@ -371,7 +362,7 @@ bool place_events(const std::string& partial, const std::string& out,
                   const std::string& log, std::string* made)
 {
     std::string why;
-    std::unique_ptr<FILE, file_closer> events(
+    files::file_ptr events(
         files::open_file(partial + "/" ECUIO_REC_EVENTS, true, &why));
     if (!events) {
         return fail("events.log can't be written: %s", why);
@@ -394,8 +385,7 @@ bool import_candump(const ecuio_import_options_t& o, const std::string& out,
                     ecuio_import_report_t& r, stopper& st, std::string* made)
 {
     std::string why;
-    std::unique_ptr<FILE, file_closer> in(
-        files::open_file(o.in_path_utf8, false, &why));
+    files::file_ptr in(files::open_file(o.in_path_utf8, false, &why));
     if (!in) {
         return fail("the log can't be opened: %s", why);
     }
@@ -428,7 +418,7 @@ bool import_candump(const ecuio_import_options_t& o, const std::string& out,
     }
     const std::string partial = *made;
     {
-        std::unique_ptr<FILE, file_closer> frames(
+        files::file_ptr frames(
             files::open_file(partial + "/" ECUIO_REC_FRAMES, true, &why));
         if (!frames) {
             return fail("frames.csv can't be written: %s", why);
@@ -596,8 +586,7 @@ bool import_csv(const ecuio_import_options_t& o, const std::string& out,
                         &why)) {
         return fail("%s", why);
     }
-    std::unique_ptr<FILE, file_closer> in(
-        files::open_file(o.in_path_utf8, false, &why));
+    files::file_ptr in(files::open_file(o.in_path_utf8, false, &why));
     if (!in) {
         return fail("the file can't be opened: %s", why);
     }
@@ -625,7 +614,7 @@ bool import_csv(const ecuio_import_options_t& o, const std::string& out,
     const std::string partial = *made;
     csv::outcome second;
     {
-        std::unique_ptr<FILE, file_closer> sig(
+        files::file_ptr sig(
             files::open_file(partial + "/" ECUIO_REC_SIGNALS, true, &why));
         if (!sig) {
             return fail("signals.csv can't be written: %s", why);
@@ -797,8 +786,7 @@ extern "C" ecuio_status_t ecuio_import_csv_guess(const char* path_utf8,
     ecuio_detail_clear();
     try {
         std::string why;
-        std::unique_ptr<FILE, file_closer> in(
-            files::open_file(path_utf8, false, &why));
+        files::file_ptr in(files::open_file(path_utf8, false, &why));
         if (!in) {
             fail("the file can't be opened: %s", why);
             return ECUIO_ERR_LOAD_FAILED;
