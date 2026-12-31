@@ -220,6 +220,42 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
         EXPECT_TRUE(m.ask(kStatus).empty());
         EXPECT_EQ(heard.empty(), row.address != kAddress);
     }
+
+    const int64_t sync_start = sync_end - byte;
+    const int64_t kb1_end = sync_end + ECUIO_SIM_KLINE_W2_US + byte;
+    const int64_t kb2_start = kb1_end + ECUIO_SIM_KLINE_W3_US;
+    enum class cut { send, low, slow };
+    const struct {
+        const char* name;
+        int64_t at_us;
+        cut how;
+        Bytes heard;
+    } abandoned[] = {
+        {"a byte before the sync", sync_start - ECUIO_SIM_KLINE_W1_US / 2,
+         cut::send, {0x00}},
+        {"a byte between KB1 and KB2", kb1_end + ECUIO_SIM_KLINE_W3_US / 2,
+         cut::send, {ECUIO_SIM_KLINE_SYNC, ECUIO_SIM_KLINE_KB1, 0x00}},
+        {"a low pulse a microsecond into the sync", sync_start + 1, cut::low,
+         {ECUIO_SIM_KLINE_SYNC}},
+        {"a second slow init as KB2 begins", kb2_start, cut::slow,
+         {ECUIO_SIM_KLINE_SYNC, ECUIO_SIM_KLINE_KB1}},
+    };
+    for (const auto& row : abandoned) {
+        SCOPED_TRACE(row.name);
+        Line m;
+        ecuio_sim_kline_wire_slow(m.w, m.now, kAddress);
+        m.now = row.at_us;
+        if (row.how == cut::send) {
+            m.send({0x00});
+        } else if (row.how == cut::low) {
+            ecuio_sim_kline_wire_low(m.w, m.now, ECUIO_SIM_KLINE_LOW_US);
+        } else {
+            ecuio_sim_kline_wire_slow(m.w, m.now, kAddress);
+        }
+        m.now += 100000;
+        EXPECT_EQ(m.read(), row.heard) << "only what had begun";
+        EXPECT_EQ(m.w.inits, 0u);
+    }
 }
 
 TEST(SimKlineWireTest, EachHeaderFormIsAnsweredInItsOwnAndABadOneIsNot)
@@ -419,6 +455,22 @@ TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
     m.now += kWait;
     EXPECT_EQ(m.read(), cat(f, reply_of(kStatusUp)))
         << "a frame begun inside P3max is heard to its end";
+
+    for (const uint32_t early : {1u, 0u}) {
+        SCOPED_TRACE(early);
+        Line r;
+        r.wake();
+        r.send(f);
+        const int64_t answered = r.w.p3_us;
+        r.now = answered - early;
+        r.send(f);
+        r.now += kWait;
+        const Bytes status = reply_of(kStatusUp);
+        EXPECT_EQ(r.read(),
+                  cat(cat(f, status), early != 0 ? f : cat(f, status)));
+        EXPECT_EQ(r.w.dropped, early) << "a request over the module's reply";
+        EXPECT_EQ(r.w.p3_us > answered, early == 0);
+    }
 }
 
 TEST(SimKlineWireTest, OnTheWireP3maxAloneEndsTheSessionAtItsBound)
@@ -539,7 +591,12 @@ TEST(SimKlineWireTest, AStopEndsTheLinkAndTheSession)
     Line l;
     l.wake();
     l.unlock_development();
-    EXPECT_EQ(l.ask({0x82}), reply_of({0xC2}));
+    const Bytes stop = physical({0x82});
+    l.send(stop);
+    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
+    l.now += kWait;
+    EXPECT_EQ(l.read(), cat(stop, reply_of({0xC2})))
+        << "a low pulse leaves the C2 in flight";
     EXPECT_FALSE(l.w.k.developing);
     EXPECT_EQ(l.w.k.security.unlocked, 0);
     EXPECT_NE(l.w.k.sectors[0], ecuio_sim_sector::erased)
@@ -565,6 +622,10 @@ TEST(SimKlineWireTest, AWireNotArmedOrMisaddressedStaysSilent)
     no_length.kb1 = 0x8C;
     EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, no_length, {}))
         << "key bytes with no length form";
+    ecuio_sim_kline_wire_config no_header;
+    no_header.kb1 = 0x83;
+    EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, no_header, {}))
+        << "key bytes with no header form";
     EXPECT_FALSE(w.k.on);
 }
 

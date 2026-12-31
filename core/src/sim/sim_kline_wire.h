@@ -49,6 +49,7 @@ struct ecuio_sim_kline_byte {
     int64_t end_us;
     uint32_t baud;
     uint8_t value;
+    bool module;
 };
 
 struct ecuio_sim_kline_wire {
@@ -61,6 +62,7 @@ struct ecuio_sim_kline_wire {
     int64_t switch_us = 0;
     int64_t quiet_us = INT64_MIN / 2;
     int64_t p3_us = 0;
+    int64_t talk_us = 0;
     int64_t woke_us = 0;
     int64_t kb2_end_us = 0;
     std::vector<uint8_t> rx;
@@ -86,7 +88,9 @@ inline bool ecuio_sim_kline_wire_arm(ecuio_sim_kline_wire& w,
     } else if (config.kb1 & ECUIO_SIM_KLINE_KB_LENGTH_IN_FORMAT) {
         frame_max = ECUIO_SIM_KLINE_IN_FORMAT_MAX;
     }
-    if (config.address > 0x7F || frame_max == 0) {
+    const uint8_t headers =
+        ECUIO_SIM_KLINE_KB_ADDRESS | ECUIO_SIM_KLINE_KB_NO_ADDRESS;
+    if (config.address > 0x7F || frame_max == 0 || !(config.kb1 & headers)) {
         return false;
     }
     ecuio_sim_kline_config fitted = module;
@@ -120,13 +124,13 @@ inline bool odd(uint8_t b)
 }
 
 inline int64_t put(ecuio_sim_kline_wire& w, int64_t start_us, uint32_t baud,
-                   const uint8_t* bytes, uint32_t n)
+                   const uint8_t* bytes, uint32_t n, bool module)
 {
     const int64_t each = byte_us(baud);
     int64_t end = start_us;
     for (uint32_t i = 0; i < n; ++i) {
         end += each;
-        const ecuio_sim_kline_byte b{end, baud, bytes[i]};
+        const ecuio_sim_kline_byte b{end, baud, bytes[i], module};
         const auto at = std::upper_bound(
             w.line.begin(), w.line.end(), b,
             [](const ecuio_sim_kline_byte& x, const ecuio_sim_kline_byte& y) {
@@ -135,6 +139,9 @@ inline int64_t put(ecuio_sim_kline_wire& w, int64_t start_us, uint32_t baud,
         w.line.insert(at, b);
     }
     w.quiet_us = std::max(w.quiet_us, end);
+    if (module) {
+        w.talk_us = std::max(w.talk_us, end);
+    }
     return end;
 }
 
@@ -152,6 +159,20 @@ inline void sleep(ecuio_sim_kline_wire& w)
     w.module_baud = ECUIO_SIM_KLINE_INIT_BAUD;
     w.next_baud = 0;
     w.rx.clear();
+}
+
+inline void give_up(ecuio_sim_kline_wire& w, int64_t now_us)
+{
+    if (w.link == ecuio_sim_kline_link::slow) {
+        w.line.erase(
+            std::remove_if(w.line.begin(), w.line.end(),
+                           [&](const ecuio_sim_kline_byte& b) {
+                               return b.module &&
+                                      b.end_us - byte_us(b.baud) >= now_us;
+                           }),
+            w.line.end());
+    }
+    sleep(w);
 }
 
 inline void end_link_session(ecuio_sim_kline_wire& w)
@@ -296,7 +317,7 @@ inline int64_t reply(ecuio_sim_kline_wire& w, int64_t end_us, const parsed& p,
     }
     settle(w, end_us);
     const int64_t end = put(w, end_us + w.config.p2_us, w.module_baud, f.data(),
-                            static_cast<uint32_t>(f.size()));
+                            static_cast<uint32_t>(f.size()), true);
     w.p3_us = std::max(w.p3_us, end);
     return end;
 }
@@ -319,7 +340,7 @@ inline void start(ecuio_sim_kline_wire& w, int64_t end_us, const parsed& p)
 inline void on_frame(ecuio_sim_kline_wire& w, const std::vector<uint8_t>& f)
 {
     parsed p{};
-    if (!accept(w, f, p)) {
+    if (w.rx_start_us < w.talk_us || !accept(w, f, p)) {
         ++w.dropped;
         return;
     }
@@ -366,13 +387,13 @@ inline void answer_slow(ecuio_sim_kline_wire& w, int64_t start_us,
                         start_us <= w.kb2_end_us + ECUIO_SIM_KLINE_W4_MAX_US;
     if (n != 1 || bytes[0] != want || !timely ||
         !near(w.tester_baud, ECUIO_SIM_KLINE_INIT_BAUD)) {
-        sleep(w);
+        give_up(w, start_us);
         return;
     }
     const uint8_t done = static_cast<uint8_t>(~w.config.address);
     const int64_t end = start_us + byte_us(w.tester_baud);
-    w.p3_us =
-        put(w, end + ECUIO_SIM_KLINE_W4_US, ECUIO_SIM_KLINE_INIT_BAUD, &done, 1);
+    w.p3_us = put(w, end + ECUIO_SIM_KLINE_W4_US, ECUIO_SIM_KLINE_INIT_BAUD,
+                  &done, 1, true);
     w.link = ecuio_sim_kline_link::awake;
     ++w.inits;
 }
@@ -384,7 +405,7 @@ inline void ecuio_sim_kline_wire_send(ecuio_sim_kline_wire& w, int64_t now_us,
 {
     namespace detail = ecuio_sim_kline_wire_detail;
     detail::advance(w, now_us);
-    detail::put(w, now_us, w.tester_baud, bytes, n);
+    detail::put(w, now_us, w.tester_baud, bytes, n, false);
     if (w.link == ecuio_sim_kline_link::slow) {
         detail::answer_slow(w, now_us, bytes, n);
         return;
@@ -441,7 +462,7 @@ inline void ecuio_sim_kline_wire_low(ecuio_sim_kline_wire& w, int64_t now_us,
         w.woke_us = now_us;
         return;
     }
-    detail::sleep(w);
+    detail::give_up(w, now_us);
 }
 
 inline void ecuio_sim_kline_wire_slow(ecuio_sim_kline_wire& w, int64_t now_us,
@@ -459,15 +480,15 @@ inline void ecuio_sim_kline_wire_slow(ecuio_sim_kline_wire& w, int64_t now_us,
     }
     if (was != ecuio_sim_kline_link::asleep || !rested ||
         !detail::odd(address) || (address & 0x7F) != w.config.address) {
-        detail::sleep(w);
+        detail::give_up(w, now_us);
         return;
     }
     const uint32_t baud = ECUIO_SIM_KLINE_INIT_BAUD;
     int64_t t = detail::put(w, end + ECUIO_SIM_KLINE_W1_US, baud,
-                            &ECUIO_SIM_KLINE_SYNC, 1);
-    t = detail::put(w, t + ECUIO_SIM_KLINE_W2_US, baud, &w.config.kb1, 1);
-    w.kb2_end_us =
-        detail::put(w, t + ECUIO_SIM_KLINE_W3_US, baud, &w.config.kb2, 1);
+                            &ECUIO_SIM_KLINE_SYNC, 1, true);
+    t = detail::put(w, t + ECUIO_SIM_KLINE_W2_US, baud, &w.config.kb1, 1, true);
+    w.kb2_end_us = detail::put(w, t + ECUIO_SIM_KLINE_W3_US, baud,
+                               &w.config.kb2, 1, true);
     w.link = ecuio_sim_kline_link::slow;
 }
 
