@@ -145,6 +145,15 @@ name="havne-$version-$arch.AppImage"
 export QML_SOURCES_PATHS=$PWD/app/qml
 export EXTRA_PLATFORM_PLUGINS=libqoffscreen.so
 export OUTPUT=$out/$name
+# trap: a stray LDAI_ variable of the machine's would embed the information
+unset LDAI_UPDATE_INFORMATION LDAI_UPD_INFO LDAI_GUESS_UPDATE_INFORMATION
+update_info=
+if [ "${HAVNE_UPDATE_INFO:-}" = 1 ]; then
+    update_repo=${HAVNE_UPDATE_REPO:-erickramer42/havne}
+    [[ "$update_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "HAVNE_UPDATE_REPO $update_repo isn't <owner>/<repo>"
+    update_info="gh-releases-zsync|${update_repo%/*}|${update_repo#*/}|latest|havne-*-$arch.AppImage.zsync"
+    export LDAI_UPDATE_INFORMATION=$update_info
+fi
 # Two runs: the first fills the AppDir, so the notices below can name
 # the libraries it took; the second packs it
 "linuxdeploy-$arch.AppImage" --appdir "$appdir" \
@@ -295,7 +304,10 @@ grep -q "type2-runtime release $runtime_release (commit $runtime_commit)" "$noti
 echo "notices: $(find "$doc" -type f | wc -l) files, $(echo "$packages" | wc -w) system packages' copyrights in usr/share/doc"
 
 # ---- The AppImage, packed from the AppDir as it stands
-"linuxdeploy-$arch.AppImage" --appdir "$appdir" --output appimage >> "$build/appimage.log" 2>&1 \
+# trap: the plugin writes the .zsync into its working folder, so run it from the out folder
+rm -f "$out/$name.zsync"
+out_abs=$(cd "$out" && pwd) appdir_abs=$(cd "$appdir" && pwd) log_abs=$(cd "$build" && pwd)/appimage.log
+(cd "$out_abs" && OUTPUT=$out_abs/$name "linuxdeploy-$arch.AppImage" --appdir "$appdir_abs" --output appimage >> "$log_abs" 2>&1) \
     || { tail -n 30 "$build/appimage.log"; die "linuxdeploy's packing failed (log: $build/appimage.log)"; }
 [ -f "$out/$name" ] || die "linuxdeploy wrote no $out/$name (log: $build/appimage.log)"
 
@@ -319,6 +331,20 @@ got=$("$out/$name" --appimage-version 2>&1 | tr -d '\r') || true
 grep -q "type2-runtime/commit/$runtime_commit\b" <<< "$got" \
     || die "the AppImage's runtime isn't type2-runtime $runtime_commit: $got"
 echo "runtime: type2-runtime $runtime_release ($runtime_commit)"
+
+got=$("$out/$name" --appimage-updateinformation 2>&1 | tr -d '\r\0') || true
+if [ -n "$update_info" ]; then
+    [ "$got" = "$update_info" ] || die "the AppImage's update information isn't $update_info: '$got'"
+    zsync=$out/$name.zsync
+    [ -s "$zsync" ] || die "no $zsync: zsyncmake wrote none (log: $build/appimage.log)"
+    [ "$(head -c 1024 "$zsync" | grep -a '^Filename: ' | head -n 1 | tr -d '\r')" = "Filename: $name" ] \
+        || die "$zsync doesn't name $name in its Filename header"
+    echo "update information: $update_info, $name.zsync beside it"
+else
+    [ -z "$got" ] || die "the AppImage carries update information without HAVNE_UPDATE_INFO=1: '$got'"
+    [ ! -e "$out/$name.zsync" ] || die "$out/$name.zsync exists without HAVNE_UPDATE_INFO=1"
+    echo "update information: none (HAVNE_UPDATE_INFO isn't 1)"
+fi
 
 # ---- Check: the AppImage starts and stays up
 smoke=${SMOKE_SECONDS:-10}

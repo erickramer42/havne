@@ -56,6 +56,18 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
 gh attestation verify havne-X.Y.Z-x86_64.AppImage -R erickramer42/havne
 ```
 
+**Updating with AppImageUpdate.** A release's AppImage carries update
+information, so AppImageUpdate (`appimageupdatetool havne-X.Y.Z-x86_64.AppImage`,
+or the GUI) can fetch the newest release's file by its
+`havne-X.Y.Z-<arch>.AppImage.zsync`; it never offers a release candidate.
+AppImageUpdate checks the download against the block checksums in that
+`.zsync`, not Havne's signature or provenance. Check the new file by hand
+as above: the checksums from the newest release's `SHA256SUMS.txt`
+(`sha256sum -c --ignore-missing`) and `gh attestation verify` on the
+updated AppImage. A mismatch means delete it and download from the
+releases page. Havne's own update check (Settings) is the verified route
+and never replaces the running file.
+
 ## Core alone: the deb and the tarball
 
 For `havne-cli` and for programs of your own that link the core

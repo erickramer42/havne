@@ -25,6 +25,17 @@ names another Qt, ICU or runtime than it packed, one whose runtime reports anoth
 (`--appimage-version`), or one that isn't still running 10 s after it starts on the offscreen
 platform.
 
+- **Update information:** with `HAVNE_UPDATE_INFO=1`, which only `release.yml`'s `linux` build sets
+  (never a local or CI build), linuxdeploy's `LDAI_UPDATE_INFORMATION` embeds
+  `gh-releases-zsync|<owner>|<repo>|latest|havne-*-<arch>.AppImage.zsync` (the repository is
+  `HAVNE_UPDATE_REPO`, `erickramer42/havne` by default, the running one in the release) and
+  appimagetool's `zsyncmake` writes `dist/havne-<version>-<arch>.AppImage.zsync`. `zsyncmake` ships
+  inside the pinned linuxdeploy's appimage plugin, so nothing is installed. The script runs the pack
+  from the out folder, since the plugin writes the `.zsync` into its working folder, then fails when
+  `--appimage-updateinformation` reports another string, the `.zsync` is missing or its `Filename:`
+  isn't the AppImage, or, without the variable, either exists. `latest` skips pre-releases, so a
+  release candidate is offered to no one. `publish` lists both `.zsync` files in `SHA256SUMS.txt`,
+  the provenance and the release; the SBOM leaves them out (they hold block checksums, no component).
 - **The runtime's sources:** the runtime links libfuse statically, so LGPL-2.1 section 6 wants
   libfuse's source and the runtime's offered beside the AppImage.
   `packaging/linux/runtime-sources.sh [out dir]` fetches both tarballs, each checked against its

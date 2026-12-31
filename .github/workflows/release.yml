@@ -608,6 +608,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GLIBC_MAX: ${{ matrix.glibc }}
+          HAVNE_UPDATE_INFO: '1'
+          HAVNE_UPDATE_REPO: ${{ github.repository }}
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build
@@ -817,6 +819,8 @@ jobs:
             echo "TARBALL=dist/havne-core-$VERSION-linux-x86_64.tar.gz"
             echo "DEBUG_TARBALL=dist/havne-core-$VERSION-linux-x86_64-debug.tar.gz"
             echo "APPIMAGE_ARM=dist/havne-$VERSION-aarch64.AppImage"
+            echo "ZSYNC=dist/havne-$VERSION-x86_64.AppImage.zsync"
+            echo "ZSYNC_ARM=dist/havne-$VERSION-aarch64.AppImage.zsync"
             echo "DEB_ARM=dist/havne-core_${VERSION}_arm64.deb"
             echo "DBGSYM_ARM=dist/havne-core-dbgsym_${VERSION}_arm64.deb"
             echo "TARBALL_ARM=dist/havne-core-$VERSION-linux-aarch64.tar.gz"
@@ -862,6 +866,7 @@ jobs:
           (cd dist && sha256sum "${ZIP#dist/}" "${SYMBOLS#dist/}" "${APK#dist/}" "${APPIMAGE#dist/}" \
             "${DEB#dist/}" "${DBGSYM#dist/}" "${TARBALL#dist/}" "${DEBUG_TARBALL#dist/}" \
             "${APPIMAGE_ARM#dist/}" "${DEB_ARM#dist/}" "${DBGSYM_ARM#dist/}" "${TARBALL_ARM#dist/}" \
+            "${ZSYNC#dist/}" "${ZSYNC_ARM#dist/}" \
             "${DEBUG_TARBALL_ARM#dist/}" "${WHEEL_WIN#dist/}" "${WHEEL_LINUX#dist/}" \
             "${WHEEL_LINUX_ARM#dist/}" "${WHEEL_MACOS#dist/}" "${IPA#dist/}" "${MACOS_APP#dist/}" \
             "${SBOM#dist/}" \
@@ -889,6 +894,8 @@ jobs:
             ${{ env.DBGSYM_ARM }}
             ${{ env.TARBALL_ARM }}
             ${{ env.DEBUG_TARBALL_ARM }}
+            ${{ env.ZSYNC }}
+            ${{ env.ZSYNC_ARM }}
             ${{ env.WHEEL_WIN }}
             ${{ env.WHEEL_LINUX }}
             ${{ env.WHEEL_LINUX_ARM }}
@@ -936,7 +943,7 @@ jobs:
         if: env.DRY != 'true'
         run: |
           files=("$ZIP" "$SYMBOLS" "$APK" "$APPIMAGE" "$DEB" "$DBGSYM" "$TARBALL" "$DEBUG_TARBALL"
-            "$APPIMAGE_ARM" "$DEB_ARM" "$DBGSYM_ARM" "$TARBALL_ARM" "$DEBUG_TARBALL_ARM"
+            "$APPIMAGE_ARM" "$DEB_ARM" "$DBGSYM_ARM" "$TARBALL_ARM" "$DEBUG_TARBALL_ARM" "$ZSYNC" "$ZSYNC_ARM"
             "$WHEEL_WIN" "$WHEEL_LINUX" "$WHEEL_LINUX_ARM" "$WHEEL_MACOS"
             "$IPA" "$MACOS_APP"
             "$SBOM" "$FUSE_SOURCE" "$RUNTIME_SOURCE" dist/SHA256SUMS.txt "dist/havne-$VERSION.intoto.jsonl")
