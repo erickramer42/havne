@@ -109,38 +109,15 @@ Page {
         host: root
     }
     readonly property DashNeeds needsPart: needs
-    readonly property var storeNeeded: {
-        void visible
-        void needs.storeRev
-        const needed = {}
-        if (sessionProfile === "")
-            return needed
-        const v = VehicleBook.picked(vehicles)
-        const picks = v ? v.picks : []
-        const offered = Bridge.offeredVariants(v ? v.id : "", "", picks)
-        const rank = o => picks.indexOf(o.profile) < 0 ? picks.length : picks.indexOf(o.profile)
-        const ordered = offered.map((o, i) => ({ o: o, rank: rank(o), i: i }))
-                               .sort((a, b) => a.rank - b.rank || a.i - b.i).map(e => e.o)
-        for (const o of ordered) {
-            if (o.profile === sessionProfile)
-                continue
-            const name = offered.some(p => p !== o && p.sha256 === o.sha256)
-                         ? qsTr("%1: %2").arg(o.name).arg(o.variant) : o.name
-            for (const row of Bridge.profileSignals("mock://?profile=" + o.profile)) {
-                if (row.ref.startsWith("key:") && needed[row.ref] === undefined)
-                    needed[row.ref] = name
-            }
-        }
-        return needed
-    }
     function missingNote(refs) {
         for (const ref of refs) {
             if (neededSets[ref] !== undefined)
                 return qsTr("needs %1").arg(neededSets[ref])
         }
         for (const ref of refs) {
-            if (storeNeeded[ref] !== undefined)
-                return qsTr("needs %1").arg(storeNeeded[ref])
+            const n = needs.named[ref]
+            if (sessionProfile !== "" && n !== undefined && n.profile !== sessionProfile)
+                return qsTr("needs %1").arg(n.name)
         }
         if (refs.some(ref => ref.startsWith("key:")))
             return qsTr("needs a plugin")

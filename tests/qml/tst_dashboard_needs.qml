@@ -18,6 +18,7 @@ TestCase {
     }
 
     function cleanup() {
+        WriteGuard.heldForTesting = false
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         for (const p of Bridge.plugins())
@@ -39,6 +40,89 @@ TestCase {
         for (let p = item; p !== null; p = p.parent)
             waitForItemPolished(p)
         mouseClick(item)
+    }
+
+    function keptExtras() {
+        const r = Bridge.keepSignalText(JSON.stringify({ havne_signals: 1, name: "Extras", source: { name: "t" },
+                       ecus: [{ id: "pcm", rx: "7E8" }],
+                       signals: [{ key: "a", name: "A", read: { service: "22", number: "D100" },
+                                   field: { byte: 0, bits: 8 } }] }), "", "", "")
+        verify(r.ok, r.words)
+        return r.profiles[0]
+    }
+
+    function dashOf(main, book) {
+        settings = find(main.contentItem, "settingsPage")
+        bookBefore = settings.vehicles
+        settings.saveVehicles(book)
+        const dash = find(main.contentItem, "dashboardPage")
+        const d = DashboardBook.builtIn("desktop")
+        d.pages = [{ name: "Test", cells: [{ kind: "digital", w: 2, h: 4, label: "A", refs: ["key:a"],
+                                             unit: "", options: {} }] }]
+        dash.doc = d
+        main.gotoPage(main.dashboardPage)
+        return dash
+    }
+
+    function test_aVehicleChosenWhileNoneIsPickedYieldsToOnePickedLater() {
+        const profile = keptExtras()
+        const main = createTemporaryObject(mainComponent, testCase)
+        verify(main, "Main loads")
+        const two = VehicleBook.add(VehicleBook.add(VehicleBook.empty(), "Bench"), "Spare car")
+        const dash = dashOf(main, VehicleBook.pick(two, ""))
+        const part = dash.needsPart
+        part.open()
+        verify(part.whichFirst, "None picked")
+        press(find(dash, "needsVehicle_v2"))
+        compare(find(dash, "needsPick").text, "Pick for Spare car")
+        press(find(dash, "needsClose"))
+        settings.ownPart.pickVehicle("v1")
+        part.open()
+        compare(part.forVehicle.id, "v1", "the vehicle picked under Settings")
+        const pick = find(dash, "needsPick")
+        compare(pick.text, "Pick for Bench")
+        press(pick)
+        compare(settings.pickedVehicle.id, "v1", part.note)
+        verify(settings.pickedVehicle.picks.indexOf(profile) >= 0, "Bench gets the pick: " + part.note)
+        compare(VehicleBook.find(settings.vehicles, "v2").picks.indexOf(profile), -1, "Spare car doesn't")
+    }
+
+    function test_aReconnectTheWriteGuardHoldsPicksNothingAndFreesThePanel() {
+        if (Harness.fakeDllPath === "")
+            skip("needs the fake J2534 DLL (Windows)")
+        const profile = keptExtras()
+        const main = createTemporaryObject(mainComponent, testCase)
+        verify(main, "Main loads")
+        const dash = dashOf(main, VehicleBook.add(VehicleBook.empty(), "Bench"))
+        compare(Harness.connectNow("j2534://" + Harness.fakeDllPath + "?identify=0&diagnose=0&gap=150"), "",
+                "the fake connects")
+        const cell = find(dash, "dashCell_0_0")
+        tryVerify(() => cell.note === "needs Extras", 3000, cell.note)
+        mouseClick(cell)
+        const part = dash.needsPart
+        const pick = find(dash, "needsPick")
+        verify(pick.visible, part.refusal)
+        press(pick)
+        compare(part.step, "asking")
+        WriteGuard.heldForTesting = true
+        press(find(dash, "needsYes"))
+        compare(main.writeAsked, "disconnect", "the guard asks as at any disconnect")
+        find(main.contentItem, "writeKeep").clicked()
+        verify(Bridge.connected, "the session stays")
+        compare(part.step, "")
+        compare(part.note, "An operation is running: pick or reconnect once it ends")
+        compare(settings.pickedVehicle.picks.indexOf(profile), -1, "nothing is picked")
+        WriteGuard.heldForTesting = false
+        verify(pick.visible && pick.enabled, "the panel is usable again")
+
+        press(pick)
+        compare(part.step, "asking")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+        press(find(dash, "needsYes"))
+        compare(part.step, "")
+        compare(part.note, "The session ended before the answer, so nothing is picked")
+        compare(settings.pickedVehicle.picks.indexOf(profile), -1)
     }
 
     function test_aPickFromTheDashboardReconnectsAndTheConsentIsAskedAsAtAnyConnect() {

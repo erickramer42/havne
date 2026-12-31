@@ -22,7 +22,8 @@ Item {
     readonly property var vehicle: VehicleBook.picked(host.vehicles)
     readonly property var picks: vehicle !== null ? vehicle.picks : []
     readonly property bool whichFirst: host.vehicles.picked === "" && host.vehicles.list.length > 0
-    readonly property var forVehicle: chosenVehicle !== "" ? VehicleBook.find(host.vehicles, chosenVehicle) : vehicle
+    readonly property var chosen: whichFirst && chosenVehicle !== "" ? VehicleBook.find(host.vehicles, chosenVehicle) : null
+    readonly property var forVehicle: chosen !== null ? chosen : vehicle
     readonly property string vehicleLabel: forVehicle !== null ? forVehicle.label
                                                                : VehicleBook.defaultNewLabel(host.vehicles)
 
@@ -104,7 +105,7 @@ Item {
     }
     readonly property bool idle: !Bridge.connecting && !Bridge.disconnecting
     readonly property bool offered: settings !== null && needs.rows.length > 0 && refusal === ""
-                                    && (!whichFirst || chosenVehicle !== "")
+                                    && (!whichFirst || chosen !== null)
                                     && (Bridge.connected || toPick.length > 0)
 
     readonly property string buttonText: !Bridge.connected
@@ -124,8 +125,10 @@ Item {
     function open() {
         host.commitTyping()
         host.selected = -1
-        if (step === "")
+        if (step === "") {
             note = ""
+            chosenVehicle = ""
+        }
         host.panel = "needs"
     }
 
@@ -165,22 +168,32 @@ Item {
     function answer(yes) {
         if (step !== "asking")
             return
-        if (!yes || !Bridge.connected || !offered) {
+        const words = !yes ? ""
+                    : !Bridge.connected ? qsTr("The session ended before the answer, so nothing is picked")
+                    : !offered ? (refusal !== "" ? refusal : qsTr("This pick is no longer offered, so nothing is picked"))
+                    : null
+        if (words !== null) {
             step = ""
             picking = []
+            if (words !== "")
+                say(words, true)
             return
         }
         address = addressOf(Bridge.currentUri)
         step = "leaving"
-        Bridge.disconnectSession()
+        WriteGuard.disconnect()
+        if (step === "leaving" && Bridge.connected && !Bridge.disconnecting) {
+            step = ""
+            picking = []
+            say(qsTr("An operation is running: pick or reconnect once it ends"), true)
+        }
     }
 
     function applyPicks() {
-        if (chosenVehicle !== "") {
-            if (settings.pickedVehicle === null || settings.pickedVehicle.id !== chosenVehicle)
-                settings.ownPart.pickVehicle(chosenVehicle)
-            chosenVehicle = ""
-        }
+        const id = chosen !== null ? chosen.id : ""
+        chosenVehicle = ""
+        if (id !== "" && (settings.pickedVehicle === null || settings.pickedVehicle.id !== id))
+            settings.ownPart.pickVehicle(id)
         settings.importPart.vehicleForImport()
         if (settings.pickedVehicle === null)
             return qsTr("No vehicle is picked: pick one under Settings, Vehicle")
