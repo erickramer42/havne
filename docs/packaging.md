@@ -19,27 +19,17 @@ Before the second linuxdeploy run packs the AppDir, the script puts the notices 
 `usr/share/doc/havne/`: `LICENSE`, `packaging/notices/`'s third-party notices, the LGPL-3.0, GPL-3.0
 and ICU texts, Qt's own third-party credits (from Qt's SBOM for the modules shipped), the runtime's
 MIT text and those of what it links statically, and under `common-licenses/` the texts the bundled
-Ubuntu packages' copyright files name. It then fails a package that holds `qmltooling` (a Debug
-build's QML debugger), one missing a notice or a bundled package's copyright file, one whose notice
-names another Qt, ICU or runtime than it packed, one whose runtime reports another commit
-(`--appimage-version`), or one that isn't still running 10 s after it starts on the offscreen
-platform.
+Ubuntu packages' copyright files name. It then fails a package that holds `qmltooling`, one missing
+a notice or a bundled package's copyright file, one whose notice names another Qt, ICU or runtime
+than it packed, or whose runtime reports another commit (`--appimage-version`), or one that isn't
+still running 10 s after it starts on the offscreen platform. Only `release.yml`'s build sets
+`HAVNE_UPDATE_INFO=1` (`HAVNE_UPDATE_REPO`: the running repository): `LDAI_UPDATE_INFORMATION` embeds
+`gh-releases-zsync|<owner>|<repo>|latest|havne-*-<arch>.AppImage.zsync`, the plugin's `zsyncmake`
+writes the `.zsync`, and the pack checks both.
 
-- **Update information:** with `HAVNE_UPDATE_INFO=1`, which only `release.yml`'s `linux` build sets
-  (never a local or CI build), linuxdeploy's `LDAI_UPDATE_INFORMATION` embeds
-  `gh-releases-zsync|<owner>|<repo>|latest|havne-*-<arch>.AppImage.zsync` (the repository is
-  `HAVNE_UPDATE_REPO`, `erickramer42/havne` by default, the running one in the release) and
-  appimagetool's `zsyncmake` writes `dist/havne-<version>-<arch>.AppImage.zsync`. `zsyncmake` ships
-  inside the pinned linuxdeploy's appimage plugin, so nothing is installed. The script runs the pack
-  from the out folder, since the plugin writes the `.zsync` into its working folder, then fails when
-  `--appimage-updateinformation` reports another string, the `.zsync` is missing or its `Filename:`
-  isn't the AppImage, or, without the variable, either exists. `latest` skips pre-releases, so a
-  release candidate is offered to no one. `publish` lists both `.zsync` files in `SHA256SUMS.txt`,
-  the provenance and the release; the SBOM leaves them out (they hold block checksums, no component).
 - **The runtime's sources:** the runtime links libfuse statically, so LGPL-2.1 section 6 wants
-  libfuse's source and the runtime's offered beside the AppImage.
-  `packaging/linux/runtime-sources.sh [out dir]` fetches both tarballs, each checked against its
-  SHA-256, and `release.yml`'s `publish` attaches them to each release.
+  libfuse's source and the runtime's offered beside the AppImage. `packaging/linux/runtime-sources.sh
+  [out dir]` fetches both tarballs, each checked against its SHA-256; `publish` attaches them.
 - **A new runtime pin** changes together: `make-appimage.sh`'s release, commit and both SHA-256s;
   `runtime-sources.sh`'s release, commit and tarball SHA-256, and libfuse's version and SHA-256 when
   the runtime's `scripts/common/install-dependencies.sh` names another; the notice's runtime section
@@ -58,8 +48,7 @@ platform.
   out is CI's (`linux-appimage`): x86_64 on Ubuntu 22.04 (glibc 2.35), aarch64 on 24.04 (2.39) on
   the ARM runner, since Qt's `linux_gcc_arm64` kit needs glibc 2.38. With `GLIBC_MAX` set (CI and
   the release), the pack fails when any file in the AppDir needs a later `GLIBC_` version (`objdump
-  -T`), naming the file. The Qt-free files (the core packages and the wheel) build on Ubuntu 22.04
-  for both architectures and run on glibc 2.35 or later.
+  -T`), naming the file.
 - **Some libraries come from the system:** linuxdeploy leaves out OpenGL, fontconfig, freetype and
   libgpg-error. A minimal install lacks some, and the app stops with "error while loading shared
   libraries"; the fix is in [linux.md](linux.md#the-app-the-appimage).
@@ -213,8 +202,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   and the system. The zip is `ditto -c -k --keepParent`, which keeps links and signature.
 - **`publish`: the SBOM.** `sbom.py build` over every download except the symbols and debug files,
   dated by the commit, validated by `pyspdxtools` before anything is published.
-- **`publish`: checksums and provenance.** `SHA256SUMS.txt` lists every download, the debug files
-  and the SBOM, with LF line ends. `actions/attest-build-provenance` signs one SLSA build provenance
+- **`publish`: checksums and provenance.** `SHA256SUMS.txt` lists every download, the debug files,
+  the AppImages' `.zsync` files and the SBOM, with LF line ends. `actions/attest-build-provenance` signs one SLSA build provenance
   over every download and `actions/attest` attests the SBOM over them. The job copies the Sigstore
   bundle into `dist/` as `havne-X.Y.Z.intoto.jsonl` (OpenSSF Scorecard's Signed-Releases check reads
   only release files), so a download can be checked with `gh attestation verify <file> --bundle
