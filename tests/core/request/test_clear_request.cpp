@@ -948,8 +948,13 @@ TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
     t.len = 1;
     t.echo = 1;
     t.kind = ecuio_talk_kind::plain;
+    EXPECT_EQ(ecuio_engine_offer_talk(&m->e, 0, t, m->now),
+              ecuio_talk_offer::refused)
+        << "a plugin's plain 04 stops at the engine's door";
+    t.kind = ecuio_talk_kind::closing;
     ASSERT_EQ(ecuio_engine_offer_talk(&m->e, 0, t, m->now),
-              ecuio_talk_offer::taken);
+              ecuio_talk_offer::taken)
+        << "a plan's closing step is the one talk that carries a 04";
     bool out = false;
     bool passed = false;
     Clears& k = *m;
