@@ -93,6 +93,27 @@ std::string packed_hex(const std::string& text)
 
 } // namespace
 
+TEST(PluginFingerprintTest, EveryCommittedFormat3PackageKeepsItsFingerprint)
+{
+    const std::map<std::string, std::string> folders = {
+        {ECUIO_PLUGINS_DIR + "/example-conversation", "PIN"},
+    };
+    for (const auto& [root, want] : folders) {
+        DiskFolder folder{root, {}, {}};
+        EXPECT_EQ(hex_of(folder.load()), want) << root;
+    }
+    const std::map<std::string, std::string> packed = {
+        {"operation.json", "PIN"},
+        {"operation-download.json", "PIN"},
+        {"talker3.json", "PIN"},
+    };
+    for (const auto& [name, want] : packed) {
+        EXPECT_EQ(packed_hex(read_file(ECUIO_TEST_FIXTURES + "/plugins/" + name)),
+                  want)
+            << name;
+    }
+}
+
 TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
 {
     {
