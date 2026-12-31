@@ -274,6 +274,7 @@ fi
 
 if [ "$dry" = 1 ]; then
     run_or_skip() { if [ "$2" = 1 ]; then note "$1" "run${3:+: $3}"; else note "$1" skip; fi; }
+    [ "$changed" = 1 ] && [ -n "$base" ] && note growth "run first: test_size.py delta (a warning only)"
     [ "$have_win32" = 1 ] && run_or_skip win32 "$do_win32"
     [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$plan" != qml ] \
         && note clang "run: clang_syntax.py check build --changed (skips where clang is not found)"
@@ -399,18 +400,19 @@ cached() {
     [ -z "$jobs" ] || printf ', %s jobs' "$jobs"
 }
 
+if [ "$changed" = 1 ] && [ -n "$base" ]; then
+    py=$(python_cmd) || py=""
+    if [ -n "$py" ]; then
+        "$py" -I scripts/test_size.py delta "$base" --body-file .dispatch-body.md
+        rc=$?
+        [ "$rc" = 1 ] && echo "test growth: the pull request body will need a Tests: line (docs/testing.md)"
+    fi
+fi
+
 if [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$plan" != qml ]; then
     py=$(python_cmd) || py=""
     if [ -n "$py" ]; then
         "$py" -I scripts/clang_syntax.py check build --changed ${base:+"$base"} || exit 1
-    fi
-fi
-
-if [ "$changed" = 1 ]; then
-    py=$(python_cmd) || py=""
-    if [ -n "$py" ]; then
-        "$py" -I scripts/test_size.py delta "${base:-origin/main}" --body-file .dispatch-body.md \
-            || echo "test growth: the pull request body will need a Tests: line (docs/testing.md)"
     fi
 fi
 

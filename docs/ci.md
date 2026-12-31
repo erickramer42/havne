@@ -85,7 +85,7 @@ before or the PR's base, failing past 5 %).
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
 `-rc0`, SBOM and checksums checked, nothing published). `pr-text.yml` runs `scripts/pr_text_check.py` on a
-PR when it is opened, edited, reopened or pushed to, in a workflow of its own
+PR when it is opened, edited, reopened, pushed to, labeled or unlabeled, in a workflow of its own
 so an edited title never re-runs `ci.yml`: the title and body come through
 env, and a line shaped like a tool's footer fails it. So does a line that attributes a decision to the owner (`(owner`, "the owner merges", "accepted by the owner"): the text states the decision as fact. `scripts/docs_lint.py message FILE...` applies the same pattern to commit messages; `pr-text.yml` runs it over every commit of the PR. Its `docs-map` job fails a PR that changes a path `scripts/docs_map.json` maps without changing that path's doc, unless the body holds a line `Docs: none (<why>)`; editing the body re-runs it ([ADR-0075](adr/gates.md)). Its `test-growth` job runs `scripts/test_size.py delta`: past 0.75 net test lines per net product line and 150 net test lines it fails unless the body holds a line `Tests: <what the new cases pin that no existing case does>` (a safety path or label only warns; [testing.md](testing.md#conventions)). `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder

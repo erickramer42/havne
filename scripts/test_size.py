@@ -172,7 +172,8 @@ RATIO_LIMIT = 0.75
 MIN_NET_TEST_LINES = 150
 TESTS_LINE = re.compile(r"^[ \t]*Tests:[ \t]*(?P<what>\S.*?)[ \t]*$", re.M)
 NEW_CASE = re.compile(r"^\+\s*(?:(?:TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\s*\(\s*(\w+)\s*,\s*(\w+)"
-                      r"|(?:def|function)\s+(test_\w+)|add_test\s*\(\s*NAME\s+([\w.]+))")
+                      r"|(?:(?:async\s+)?def|function)\s+(test_\w+)|\w*add_test\s*\(\s*NAME\s+([\w.]+))")
+DIFF_HEAD = re.compile(r"^diff --git a/.* b/(.*)$")
 OLD_CASE = re.compile(NEW_CASE.pattern.replace(r"^\+", r"^-"))
 
 
@@ -203,17 +204,21 @@ def net_lines(numstat):
 
 
 def case_names(diff):
-    """names of the cases a `git diff -U0` adds, not counting one the same diff removes (a move)"""
+    """names of the cases a `git diff -U0` adds, not counting one the same file (or rename) removes (a move)"""
     def names(pattern):
-        out = []
+        out, path = [], None
         for line in diff.splitlines():
+            h = DIFF_HEAD.match(line)
+            if h:
+                path = h.group(1)
+                continue
             m = pattern.match(line)
             if m:
                 suite, case, py, ct = m.groups()
-                out.append(f"{suite}.{case}" if suite else py or ct)
+                out.append((path, f"{suite}.{case}" if suite else py or ct))
         return out
     removed = set(names(OLD_CASE))
-    return [n for n in names(NEW_CASE) if n not in removed]
+    return [n for p, n in names(NEW_CASE) if (p, n) not in removed]
 
 
 def judge(test_net, product_net, names, safety, body):
@@ -240,18 +245,22 @@ def untracked_stat(paths, read):
     """(numstat text, pseudo diff of the test files) as if each untracked, not ignored file were added"""
     stat, diff = [], []
     for p in paths:
-        data = read(p)
+        data = read(p) if is_code(p) and (is_test(p) or is_product(p)) else b"\0"
         if b"\0" in data:
             stat.append(f"-\t-\t{p}\0")
             continue
         text = data.decode("utf-8", "replace")
         stat.append(f"{lines(text)}\t0\t{p}\0")
         if is_test(p):
+            diff.append(f"diff --git a/{p} b/{p}\n")
             diff.extend("+" + ln + "\n" for ln in text.splitlines())
     return "".join(stat), "".join(diff)
 
 
 def read_file(path):
+    """the file's bytes; a nested repository, a dangling symlink or a directory reads as binary"""
+    if not os.path.isfile(path):
+        return b"\0"
     with open(path, "rb") as f:
         return f.read()
 
@@ -287,13 +296,19 @@ def selftest():
             "-\t-\tpython/tests/x.bin\0" "500\t0\ttests/data/g.txt\0" "40\t0\tpython/havne/_ecuio.py\0")
     assert net_lines(stat) == (190, 39, ["tests/core/test_a.cpp", "core/src/a.cpp", "core/new.cpp",
                                          "python/tests/x.bin", "tests/data/g.txt", "python/havne/_ecuio.py"])
-    diff = ("+TEST(Foo, Bar) {\n+def test_x():\n-TEST(Foo, Moved) {\n+TEST(Foo, Moved) {\n+  add_test(NAME Z.y\n"
-            "+    function test_q()\n-    function test_old()\n")
-    assert case_names(diff) == ["Foo.Bar", "test_x", "Z.y", "test_q"]
+    diff = ("diff --git a/tests/a.cpp b/tests/a.cpp\n+TEST(Foo, Bar) {\n+def test_x():\n-TEST(Foo, Moved) {\n"
+            "+TEST(Foo, Moved) {\n+  add_test(NAME Z.y\n+    function test_q()\n-    function test_old()\n"
+            "+app_py_add_test(NAME W.SelfTest s.py selftest)\n+async def test_a():\n"
+            "diff --git a/tests/b.cpp b/tests/b.cpp\n-def test_x():\n+def test_other():\n"
+            "diff --git a/python/tests/c.py b/python/tests/c.py\n+def test_x():\n")
+    assert case_names(diff) == ["Foo.Bar", "test_x", "Z.y", "test_q", "W.SelfTest", "test_a",
+                                "test_other", "test_x"]
     blobs = {"tests/core/test_n.cpp": b"TEST(N, a) {}\n\n\n", "core/n.cpp": b"x\ny\n",
-             "tests/qml/tst_n.qml": b"    function test_n() {}\n", "tests/data/g.bin": b"\0\1"}
+             "tests/qml/tst_n.qml": b"    function test_n() {}\n", "tests/data/g.bin": b"\0\1",
+             "docs/not_read.md": None}
     stat, pseudo = untracked_stat(list(blobs), blobs.__getitem__)
     assert net_lines(stat)[:2] == (4, 2) and case_names(pseudo) == ["N.a", "test_n"]
+    assert "docs/not_read.md" in net_lines(stat)[2] and read_file("no/such/dir/") == b"\0"
     assert judge(100, 10, [], False, "")[0] == 0
     assert judge(300, 400, [], False, "")[0] == 0
     assert judge(300, 100, ["A.b"], False, "")[0] == 1
@@ -331,7 +346,12 @@ def main():
             with open(a.body_file, encoding="utf-8", errors="replace") as f:
                 body = f.read()
         labels = {s.strip() for s in re.split(r"[,\n]", os.environ.get("PR_LABELS", ""))}
-        return delta(a.base, a.head, body or "", labels)
+        try:
+            return delta(a.base, a.head, body or "", labels)
+        except (subprocess.CalledProcessError, OSError) as e:
+            why = (e.stderr or b"").decode("utf-8", "replace").strip() if hasattr(e, "stderr") else str(e)
+            print(f"test_size: could not measure the change: {why.splitlines()[0] if why else e}", file=sys.stderr)
+            return 2
     m = measure(a.ref)
     if a.ctest:
         m["ctest_cases"] = ctest_count(a.ctest)
