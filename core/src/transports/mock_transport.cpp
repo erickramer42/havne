@@ -678,6 +678,26 @@ void advance_to_start_tick(ecuio_mock_transport& t)
 
 } // namespace
 
+static ecuio_status_t make_transport(
+    ecuio_session_t* session, const request_params& params,
+    ecuio_mock_transport** out, std::unique_ptr<ecuio_request_engine>* probe)
+{
+    ecuio_mock_transport* impl = new ecuio_mock_transport();
+    *out = impl;
+    impl->interval_ms = frame_interval_ms();
+    advance_to_start_tick(*impl);
+    impl->diag.reset(new ecuio_request_engine());
+    impl->diagnose = params.diagnose;
+    impl->session_off = params.session == ECUIO_SESSION_DEFAULT;
+    impl->real = session->active_signal_set == ecuio_mock_real_signal_set();
+    if (reads_pids(session->active_signal_set)) {
+        probe->reset(new ecuio_request_engine());
+    }
+    impl->session = session;
+    impl->epoch = host_clock::now();
+    return ECUIO_OK;
+}
+
 extern "C" {
 
 /* profile and did are core's; diagnose is the request key
@@ -703,21 +723,8 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     }
     ecuio_mock_transport* impl = nullptr;
     std::unique_ptr<ecuio_request_engine> probe; /* attach's alone */
-    const ecuio_status_t made = ecuio_guard([&] {
-        impl = new ecuio_mock_transport();
-        impl->interval_ms = frame_interval_ms();
-        advance_to_start_tick(*impl);
-        impl->diag.reset(new ecuio_request_engine());
-        impl->diagnose = params.diagnose;
-        impl->session_off = params.session == ECUIO_SESSION_DEFAULT;
-        impl->real = session->active_signal_set == ecuio_mock_real_signal_set();
-        if (reads_pids(session->active_signal_set)) {
-            probe.reset(new ecuio_request_engine());
-        }
-        impl->session = session;  /* for callback dispatch */
-        impl->epoch = host_clock::now();  /* session start */
-        return ECUIO_OK;
-    });
+    const ecuio_status_t made = ecuio_guard(
+        [&] { return make_transport(session, params, &impl, &probe); });
     if (made != ECUIO_OK) {
         delete impl;
         return made;
