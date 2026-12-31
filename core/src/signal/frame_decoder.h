@@ -17,6 +17,7 @@
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
+#include "computed.h"
 #include "def_index.h"
 
 #include <atomic>
@@ -45,6 +46,10 @@ struct ecuio_frame_decoder {
         /* 1 reads only number defs; 0 none worked out (a circle in a set
          * the validator never saw), so never worked out */
         uint8_t depth = 0;
+        uint64_t leaf_bound_us = 0;
+        uint32_t past_first = 0;
+        uint32_t past_calls = 0;
+        uint64_t join_us[ECUIO_COMPUTED_MAX_PAST] = {};
     };
 
     /* The set prepare took; NULL decodes nothing */
@@ -87,6 +92,7 @@ struct ecuio_frame_decoder {
     std::vector<uint32_t> by_depth;
     std::vector<uint8_t> chain_state;
     std::vector<double> chain_value;
+    std::vector<ecuio_computed_past> past;
 
     /* Sizes the buffers for set, which must stay valid and unchanged
      * while this decodes; absent keeps the absent signals' counts. A NULL

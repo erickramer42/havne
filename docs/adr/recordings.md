@@ -176,3 +176,7 @@ end, a recording that dies with its session (it would not bracket the teardown),
 is better evidence than a stalled bus), an index file (a second format; measured opens are well within
 budget), SQLite (a core dependency, no longer a folder), indexing every row (memory grows with the file).
 
+**Note (2026-12-30), section 5, past functions:** a mark of a recording read through its frames also keeps
+each past call's state (ADR-0098): 32 bytes a call a second with frames, in a pool beside the leaves', so a
+second read again gives the open's values. Every reading begins with every function empty at its first frame.
+

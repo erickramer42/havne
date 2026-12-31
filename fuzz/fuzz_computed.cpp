@@ -164,6 +164,10 @@ const uint8_t kOperations[] = {
     ECUIO_COMPUTED_ANY,
     ECUIO_COMPUTED_NOT,
     ECUIO_COMPUTED_IF,
+    ECUIO_COMPUTED_PREV,
+    ECUIO_COMPUTED_RATE,
+    ECUIO_COMPUTED_SMOOTH,
+    ECUIO_COMPUTED_TOTAL,
 };
 
 /* Where IEEE 754's corners are: an infinite input is format 1's value */
@@ -385,6 +389,48 @@ void over_a_file(ecuio_computed_t p, bool checked, Reader& r)
     }
 }
 
+bool past_kept(const ecuio_computed_past* past)
+{
+    for (uint32_t j = 0; j < ECUIO_COMPUTED_MAX_PAST; ++j) {
+        if (past[j].has_out != 0 &&
+            (past[j].sampled == 0 || !isfinite(past[j].out))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void runs_with_a_past(const ecuio_computed_t& p, bool checked,
+                      const double* inputs, Reader& r)
+{
+    ecuio_computed_past a[ECUIO_COMPUTED_MAX_PAST] = {};
+    ecuio_computed_past b[ECUIO_COMPUTED_MAX_PAST] = {};
+    uint64_t join[ECUIO_COMPUTED_MAX_PAST];
+    for (uint64_t& j : join) {
+        j = uint64_t{r.byte()} * 100000u;
+    }
+    uint64_t t = 0;
+    for (uint32_t n = 0; n < 6; ++n) {
+        const uint8_t step = r.byte();
+        const uint64_t back = step & 0x7Fu;
+        t = (step & 0x80u) == 0 ? t + uint64_t{step} * 50000u
+            : t >= back         ? t - back
+                                : 0;
+        const uint8_t fed = r.byte();
+        const ecuio_computed_now now_a{t, fed, join, a};
+        const ecuio_computed_now now_b{t, fed, join, b};
+        double out_a = 0.0;
+        double out_b = 0.0;
+        const bool ran_a = ecuio_computed_run(p, inputs, &out_a, &now_a);
+        const bool ran_b = ecuio_computed_run(p, inputs, &out_b, &now_b);
+        if (ran_a != ran_b || (ran_a && !same_bits(out_a, out_b)) ||
+            memcmp(a, b, sizeof a) != 0 || !past_kept(a) ||
+            (checked && ran_a && !isfinite(out_a))) {
+            abort();
+        }
+    }
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -440,5 +486,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         }
     }
     over_a_file(p, checked, r);
+    runs_with_a_past(p, checked, inputs, r);
     return 0;
 }

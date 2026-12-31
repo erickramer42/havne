@@ -409,6 +409,7 @@ struct ecuio_recording {
     std::vector<std::array<uint8_t, 256>> lengths;
     std::vector<uint32_t> inputs;
     std::vector<saved_latest> latest_pool;
+    std::vector<ecuio_computed_past> past_pool;
 
     /* The raw rows' cache: the seconds parsed last, newest first */
     struct block {

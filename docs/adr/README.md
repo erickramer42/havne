@@ -175,6 +175,7 @@ Finding a signal, signal files and computed signals, split from signals.
 - Finding a signal among many (0050)
 - Signal files (0051)
 - Computed signals in format 2 (0062)
+- Functions with a past in format 4: prev, rate, smooth and total (0098)
 - Candidates: an unknown DID's meaning, found from a recording and a signal only once a person accepts it (0100)
 
 ## [simulator](simulator.md)

@@ -302,6 +302,14 @@ typedef struct ecuio_enum_entry {
                                                has none or the one picked
                                                has none */
 
+#define ECUIO_COMPUTED_PREV          0x40u
+#define ECUIO_COMPUTED_RATE          0x41u
+#define ECUIO_COMPUTED_SMOOTH        0x42u
+#define ECUIO_COMPUTED_TOTAL         0x43u
+#define ECUIO_COMPUTED_MAX_PAST      4u
+#define ECUIO_COMPUTED_SMOOTH_MIN_S  0.1
+#define ECUIO_COMPUTED_SMOOTH_MAX_S  600.0
+
 /* The age past which a value is stale: the app dims it and a computed
  * input older than this, with no max_age of its own, gives no value
  * (ADR-0051). On the samples' session time. */
