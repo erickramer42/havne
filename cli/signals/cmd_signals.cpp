@@ -11,6 +11,7 @@
 #include "plugins/plugin_lines.h"
 #include "signal_file_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "common.h"
@@ -364,9 +365,7 @@ int run_signals_expr(int argc, char** argv)
     cli::ExprArgs args;
     std::string why;
     if (!cli::parse_signals_expr(argc, argv, &args, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     ExprFile held;
     ecuio_status_t st = ECUIO_OK;
@@ -473,28 +472,19 @@ int signals_import_obdb(int argc, char** argv)
                 return kExitUsage;
             }
         } else {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         }
     }
     if (im.out == nullptr || *im.out == '\0') {
-        std::fprintf(stderr,
-                     "havne-cli: signals import obdb needs --out <file>\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("signals import obdb needs --out <file>");
     }
     if (!im.plugin && (!im.wmi.empty() || im.years[0] != 0)) {
-        std::fprintf(stderr, "havne-cli: --wmi and --years go with "
-                             "--plugin: a match is a plugin's\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("--wmi and --years go with "
+                             "--plugin: a match is a plugin's");
     }
     if (im.years[0] != 0 && im.wmi.empty()) {
-        std::fprintf(stderr, "havne-cli: --years goes with --wmi: a "
-                             "match needs its manufacturer codes\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("--years goes with --wmi: a "
+                             "match needs its manufacturer codes");
     }
     return run_signals_import(im);
 }
@@ -514,11 +504,9 @@ int cmd_signals(int argc, char** argv)
     if (word == "expr") {
         return run_signals_expr(argc - 3, argv + 3);
     }
-    std::fprintf(stderr, "havne-cli: signals takes check <file>, import obdb "
+    return refused_usage("signals takes check <file>, import obdb "
                          "<file> --out <file>, or expr (--signals <file> | "
-                         "--plugin <pkg>) [<expr>]\n");
-    usage(stderr);
-    return kExitUsage;
+                         "--plugin <pkg>) [<expr>]");
 }
 
 } // namespace cmd

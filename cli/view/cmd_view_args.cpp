@@ -133,9 +133,7 @@ Option view_stretch_option(const std::string& a, bool has_value, char** argv,
 int check_view_args(ViewArgs& view, const StretchWords& words)
 {
     if (view.folders.empty()) {
-        std::fprintf(stderr, "havne-cli: view needs a recording's folder\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("view needs a recording's folder");
     }
     const bool aligns_pulls = view.align.kind == cli::AlignOn::pull;
     if (!view.stretches && !aligns_pulls &&
