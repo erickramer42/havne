@@ -3,6 +3,7 @@
 
 #include "request/request_setup.h"
 #include "session.h"
+#include "transports/elm327_legacy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -862,5 +864,104 @@ CASE_ROW(modules_own, a_modules_clear_call_refuses_then_clears_the_mock,
 TEST(ClearRequestTest, AModulesOwnClearIsGatedAndReadsAgain)
 {
     CASE_ROWS_RUN(modules_own);
+}
+
+std::string typed_of(const Bytes& q)
+{
+    char cmd[ELM327_CMD_MAX] = {};
+    (void)elm327_format_request(q.data(), q.size(), 0, cmd, sizeof cmd);
+    return cmd;
+}
+
+bool sends(const Clears& m, uint32_t c, int32_t r, const std::string& cmd)
+{
+    return elm327_legacy_sends(&m.e, c, r, cmd.c_str());
+}
+
+TEST(LegacyClearGateTest, OnlyTheClearsOwnFourPassesALegacyBus)
+{
+    auto m = std::make_unique<Clears>();
+    ASSERT_NO_FATAL_FAILURE(m->make(1));
+    EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r")) << "no clear running";
+    EXPECT_FALSE(sends(*m, 0, 0, "04\r")) << "a table row";
+    struct Seen {
+        Bytes q;
+        bool passed;
+    };
+    std::vector<Seen> seen;
+    bool wider = false;
+    Clears& k = *m;
+    k.respond = [&](uint32_t c, const Bytes& q) {
+        const int32_t r = k.sent.back().once ? ECUIO_ENGINE_ONCE : 0;
+        seen.push_back({q, sends(k, c, r, typed_of(q))});
+        if (q == kClear) {
+            wider = sends(k, c, r, "0400\r") || sends(k, c, r, "14FFFFFF\r") ||
+                    sends(k, c, 0, "04\r");
+        }
+        return Clears::answer(q);
+    };
+    ASSERT_TRUE(m->request({0}, ECUIO_CLEAR_ALLOW_RUNNING));
+    m->until(m->now + 3000 * kMs);
+    ASSERT_EQ(m->clear_of(0), ECUIO_CLEAR_CLEARED);
+    size_t fours = 0;
+    for (const Seen& s : seen) {
+        SCOPED_TRACE(typed_of(s.q));
+        EXPECT_TRUE(s.passed) << "the clear's 04 and the reads around it";
+        fours += s.q == kClear ? 1 : 0;
+    }
+    EXPECT_EQ(fours, 1u);
+    EXPECT_GE(m->senders(kRpm).size(), 1u);
+    EXPECT_EQ(m->senders(kSpeed).size(), 1u);
+    EXPECT_FALSE(wider) << "only 04 alone, only as the clear's one-shot";
+    EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r"))
+        << "the clear has settled";
+}
+
+TEST(LegacyClearGateTest, TheJudgmentsStepsDoNotPassAFour)
+{
+    auto m = std::make_unique<Clears>();
+    ASSERT_NO_FATAL_FAILURE(m->make(1));
+    size_t judged = 0;
+    bool passed = false;
+    Clears& k = *m;
+    k.respond = [&](uint32_t c, const Bytes& q) {
+        if (k.sent.back().once && (q == kRpm || q == kSpeed)) {
+            ++judged;
+            passed = passed || sends(k, c, ECUIO_ENGINE_ONCE, "04\r");
+            EXPECT_TRUE(sends(k, c, ECUIO_ENGINE_ONCE, typed_of(q)));
+        }
+        return Clears::answer(q);
+    };
+    ASSERT_TRUE(m->request({0}, ECUIO_CLEAR_ALLOW_RUNNING));
+    m->until(m->now + 3000 * kMs);
+    EXPECT_GE(judged, 2u) << "01 0C and 01 0D as the clear's one-shot";
+    EXPECT_FALSE(passed);
+}
+
+TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
+{
+    auto m = std::make_unique<Clears>();
+    ASSERT_NO_FATAL_FAILURE(m->make(1));
+    const uint8_t four[1] = {0x04};
+    ecuio_talk_request t;
+    t.pdu = four;
+    t.len = 1;
+    t.echo = 1;
+    t.kind = ecuio_talk_kind::plain;
+    ASSERT_EQ(ecuio_engine_offer_talk(&m->e, 0, t, m->now),
+              ecuio_talk_offer::taken);
+    bool out = false;
+    bool passed = false;
+    Clears& k = *m;
+    k.respond = [&](uint32_t c, const Bytes& q) {
+        if (k.e.chans[c].talk.out) {
+            out = true;
+            passed = passed || sends(k, c, ECUIO_ENGINE_ONCE, typed_of(q));
+        }
+        return Clears::answer(q);
+    };
+    m->until(m->now + 2000 * kMs);
+    EXPECT_TRUE(out) << "the talk went out";
+    EXPECT_FALSE(passed) << "a plain 04 is never typed on a legacy bus";
 }
 } // namespace
