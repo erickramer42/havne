@@ -38,17 +38,10 @@ DriveViewKit {
         return s
     }
 
-    // trap: a Digits gauge's two-line note is logged, not failed, until dispatch/phone-drive-overlaps merges its fix
-    readonly property string awaiting: "[awaits phone-drive-overlaps]"
-
     function clean(bad) {
         const count = {}
         const order = []
         for (const b of bad) {
-            if (b.indexOf(awaiting) === 0) {
-                console.info(b)
-                continue
-            }
             const key = b.replace(/'[^']*'/, "'..'")
             if (count[key] === undefined) {
                 count[key] = 0
@@ -165,8 +158,7 @@ DriveViewKit {
             const digits = findChild(card, "readout") || findChild(card, "digits")
             if (note && note.visible && note.text !== "" && digits && digits.visible
                     && crosses(paintedOf(note, root), paintedOf(digits, root)))
-                bad.push((cells[i].kind === "seven-segment" ? awaiting : "[note]")
-                         + " the note is over the digits: '" + note.text + "'" + at)
+                bad.push("[note] the note is over the digits: '" + note.text + "'" + at)
             if (box.y >= port.y - 0.5 && box.y + box.h <= port.y + port.h + 0.5) {
                 for (const t of texts(card, [])) {
                     const own = boxOf(t, root)
