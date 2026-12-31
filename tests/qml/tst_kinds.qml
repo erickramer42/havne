@@ -124,6 +124,40 @@ TestCase {
         }
     }
 
+    function test_aRingsWordsKeepToTheOpeningAndGrowDown_data() {
+        return [{ tag: "56x110", w: 56, h: 110 }, { tag: "65x110", w: 65, h: 110 },
+                { tag: "240x220", w: 240, h: 220 }]
+    }
+    function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
+        const words = { label: "Transmission fluid temperature", note: "not sent by this ECU" }
+        const g = make(ringC, Object.assign({ width: data.w, height: data.h }, words))
+        const plain = make(ringC, { width: data.w, height: data.h })
+        const value = find(g, "readout")
+        const valueAt = value.mapToItem(g, 0, 0).y
+        compare(valueAt, find(plain, "readout").mapToItem(plain, 0, 0).y, "the words don't move the value")
+        const title = find(g, "gaugeTitle")
+        const note = find(g, "gaugeNote")
+        const opening = 2 * (g.rr - g.ringWidth / 2)
+        for (const item of [title, note]) {
+            const at = item.mapToItem(g, 0, 0).x
+            verify(at >= g.cx - opening / 2 - 0.5 && at + item.width <= g.cx + opening / 2 + 0.5,
+                   item.objectName + " " + at + " + " + item.width + " in the opening " + opening)
+        }
+        verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
+        const noteTop = note.mapToItem(g, 0, 0).y
+        const numbersLeft = find(g, "scaleFrom"), numbersRight = find(g, "scaleTo")
+        for (const n of [numbersLeft, numbersRight]) {
+            const r = n.mapToItem(g, 0, 0)
+            for (const item of [title, note]) {
+                const p = item.mapToItem(g, 0, 0)
+                const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
+                    || p.x + item.contentWidth <= r.x + 0.5 || p.x >= r.x + n.width - 0.5
+                verify(apart, item.objectName + " crosses a scale number")
+            }
+        }
+        verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
+    }
+
     function test_aRingsLongWordIsBrokenNotPaintedPastTheCell() {
         const g = make(ringC, { width: 56, height: 110, label: "Temperaturesensorreading",
                                 note: "Unavailableeverywhere" })

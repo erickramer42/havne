@@ -99,6 +99,8 @@ SwipeView {
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
             function restBelowTheChip() {
+                if (dragging || flicking)
+                    return
                 if (contentY <= 0 && contentY !== -topMargin)
                     contentY = -topMargin
             }
