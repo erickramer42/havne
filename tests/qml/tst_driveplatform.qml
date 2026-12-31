@@ -10,8 +10,6 @@ TestCase {
 
     Component { id: awakeComponent; KeepAwake {} }
     Component { id: windowComponent; QtObject { property int visibility: Window.Maximized } }
-    SignalSpy { id: keepSpy; target: PhoneWindow; signalName: "keepScreenOnChanged" }
-    SignalSpy { id: orientationSpy; target: PhoneWindow; signalName: "orientationChanged" }
 
     function cleanup() {
         Immersive.leave()

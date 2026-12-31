@@ -1975,7 +1975,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h
-        fakes/fake_bt_socket.h
         fakes/fake_theme.h
     )
 

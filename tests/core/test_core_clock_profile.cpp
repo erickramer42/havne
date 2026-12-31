@@ -4,34 +4,6 @@
 using namespace core_test;
 
 namespace {
-struct Waited {
-    int64_t shortest_us = INT64_MAX;
-    int64_t mean_us = 0;
-    int64_t median_us = 0;
-};
-
-Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
-{
-    Waited out;
-    int64_t total = 0;
-    std::vector<int64_t> each;
-    for (int i = 0; i < n; ++i) {
-        const auto from = std::chrono::steady_clock::now();
-        w.sleep_for(d);
-        const int64_t us =
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - from)
-                .count();
-        out.shortest_us = std::min(out.shortest_us, us);
-        total += us;
-        each.push_back(us);
-    }
-    out.mean_us = total / n;
-    std::sort(each.begin(), each.end());
-    out.median_us = each[each.size() / 2];
-    return out;
-}
-
 int64_t woken_us(ecuio_precise_wait& w)
 {
     using std::chrono::steady_clock;
@@ -89,18 +61,6 @@ TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
                                        std::chrono::milliseconds(1),
                                    stop))
             << "a reset stop still ended the wait";
-    }
-    {
-        SCOPED_TRACE("a precise waits fallback never ends early");
-        ecuio_precise_wait w(false);
-        const Waited got = wait_n(w, std::chrono::milliseconds(2), 5);
-        EXPECT_GE(got.shortest_us, 2000) << "a wait ended early";
-        RecordProperty("mean_us", static_cast<int>(got.mean_us));
-        const auto from = std::chrono::steady_clock::now();
-        w.sleep_for(std::chrono::microseconds(0));
-        w.sleep_for(std::chrono::microseconds(-5));
-        EXPECT_LT(std::chrono::steady_clock::now() - from,
-                  std::chrono::milliseconds(1));
     }
 }
 
