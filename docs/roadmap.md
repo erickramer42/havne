@@ -43,14 +43,11 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 
 ### The app's layout and Live view
 
-- A side menu that wastes less space: a collapsed icon rail with tooltips on the desktop, and a bottom bar or drawer on narrow screens and Android, so Live and the Dashboard get the width back.
 - Every screen reviewed at phone sizes: margins and headers that waste space, touch targets under 48 dp, text that wraps or clips and scrolling where none is needed.
 - A steadier "now" marker on a slow adapter, value labels that stay put when two traces cross, and a mounted phone's drive view with captions, swatches and lamps sized for glancing.
 - Screen-reader support on the signal settings, with Narrator on the desktop and TalkBack on the phone.
 
 ### For other programs
-
-The line-based stream interface gains a clock anchor on its start line (the UTC time at time zero and the clock it counts on), so another program aligns Havne's lines and a Havne packet capture merges with another capture on one timeline. Bus anomalies (a new ID, a rate change, malformed ISO-TP) arrive as lines of their own, driven by conditions.
 
 The Python package becomes a library for security research tools ([ADR-0086](adr/research.md)): a raw request to any address pair with core's ISO-TP and timing, a declared and consented scope beyond the read-only services, sessions held open with a `10 01` at close, discovery, a hazard deny-list in a plugin's data, and the raw bus where the adapter allows. For bench unlock work it gains functional suppressed requests inside a conversation with core undoing them, a responder sweep, frame replay, each request's timing in the recording, private bytes kept out of shared logs and a hazard net of ISO 14229's own with no plugin loaded ([ADR-0090](adr/research.md)).
 
