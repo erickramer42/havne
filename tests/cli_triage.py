@@ -139,6 +139,19 @@ def main():
             failed += 1
         else:
             print("ok    declared session: no consent applied, default session")
+        format4 = json.loads(json.dumps(EXPECTING_PLUGIN))
+        format4["havne_plugin"] = 4
+        del format4["tiers"]
+        format4["protocol"] = "uds"
+        format4["target"] = "pcm"
+        pkg.write_text(json.dumps(format4), "utf-8")
+        code, out, err = run(cli, "mock://sim", "--plugin", str(pkg),
+                             "--timeout", "5", "--text", uri=uri)
+        if code != 0 or "Module ghost: expected at 0x7EA, silent" not in out:
+            print(f"FAIL  format 4 gap: exit {code}, {out!r}, {err}")
+            failed += 1
+        else:
+            print("ok    format 4 gap")
         pkg.write_text(json.dumps(EXPECTING_PLUGIN), "utf-8")
         began = time.monotonic()
         p = subprocess.run(

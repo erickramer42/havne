@@ -1,0 +1,2 @@
+### Added
+- A format 4 plugin manifest takes the optional `expected` key (the modules a vehicle of the plugin's kind should have), with the same triage line as format 3; a manifest that holds it needs core 0.9.4.

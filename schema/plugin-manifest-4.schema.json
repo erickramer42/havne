@@ -48,6 +48,7 @@
     "pages": { "$ref": "plugin-manifest.schema.json#/properties/pages" },
     "conversation": { "$ref": "#/$defs/conversation" },
     "publisher": { "$ref": "plugin-manifest.schema.json#/$defs/publisher" },
+    "expected": { "$ref": "plugin-manifest.schema.json#/properties/expected" },
     "operations": {
       "title": "Operations",
       "description": "The operation tier's plans, 1 to 8, each id once. They need \"conversation\" and \"memory\"; a manifest names no \"tiers\", and holds this tier exactly when it holds this key.",
