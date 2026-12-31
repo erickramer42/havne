@@ -180,8 +180,6 @@ public:
         }
     }
 
-    size_t ids() const { return detector_.ids(); }
-
 private:
     static sleep_list sleeps_of(const std::vector<event>& events)
     {

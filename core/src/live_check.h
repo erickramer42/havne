@@ -63,8 +63,6 @@ struct ecuio_live_check {
     const uint32_t* ids() const { return last_id_; }
     const uint32_t* flags() const { return last_flags_; }
 
-    size_t bytes() const;
-
 private:
     struct delta {
         uint64_t at_us;
