@@ -52,8 +52,8 @@ gh attestation verify havne-X.Y.Z-x86_64.AppImage -R erickramer42/havne
 a release candidate. It checks the download against the block checksums in the release's `.zsync`,
 not Havne's signature or provenance: check the new file by hand as above (`SHA256SUMS.txt` from the
 newest release, then `gh attestation verify`), and on a mismatch delete it and download from the
-releases page. Havne's own update check (Settings) is the verified route and never replaces the
-running file.
+releases page. That check by hand is the only verified route today; ADR-0093's update check in
+Settings, not built yet, is designed to verify both and never to replace the running file.
 
 ## Core alone: the deb and the tarball
 

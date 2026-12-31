@@ -1,2 +1,2 @@
 ### Added
-- The Linux AppImage downloads (x86_64 and aarch64) carry update information, and each release publishes their `.zsync` files, so AppImageUpdate can update them to the newest release (never a release candidate). Havne's own update check stays the verified route; docs/linux.md says how to check what AppImageUpdate fetched.
+- The Linux AppImage downloads (x86_64 and aarch64) carry update information, and each release publishes their `.zsync` files, so AppImageUpdate can update them to the newest release (never a release candidate). AppImageUpdate doesn't check Havne's checksums or provenance; docs/linux.md says how to check what it fetched.
