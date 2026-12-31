@@ -1,7 +1,7 @@
 # Signal files decisions
 
-Finding a signal and a user's own signal files. Decoding, layout, units and Service 01 coverage are in
-[signals.md](signals.md); computed signals are in [computed-signals.md](computed-signals.md).
+Finding a signal and a user's own signal files. Decoding, layout, units, Service 01 coverage and computed
+signals are in [signals.md](signals.md).
 
 ## ADR-0050: Finding a signal among many: a group per def, one filter
 

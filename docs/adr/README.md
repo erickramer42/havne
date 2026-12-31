@@ -161,12 +161,14 @@ What a security research tool may send through core and the checks core holds at
 
 ## [signals](signals.md)
 
-Signal definitions, decoding, units and coverage.
+Signal definitions, decoding, units, coverage and computed signals.
 
 - Signal decoding (0004)
 - Signal definition layout (0016)
 - Display units (0022)
 - Full Service 01 coverage in one set (0039)
+- Computed signals in format 2 (0062)
+- Functions with a past in format 4: prev, rate, smooth and total (0098)
 
 ## [signal-files](signal-files.md)
 
@@ -175,13 +177,6 @@ Finding a signal and signal files, split from signals.
 - Finding a signal among many (0050)
 - Signal files (0051)
 - Candidates: an unknown DID's meaning, found from a recording and a signal only once a person accepts it (0100)
-
-## [computed-signals](computed-signals.md)
-
-Computed signals: functions, conditionals, chains and functions with a past, split from signal-files.
-
-- Computed signals in format 2 (0062)
-- Functions with a past in format 4: prev, rate, smooth and total (0098)
 
 ## [simulator](simulator.md)
 
