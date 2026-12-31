@@ -552,6 +552,7 @@ def start(args):
         time.sleep(0.2)
     out = {"ok": True, "pid": proc.pid, "run": str(run)}
     if args.uri:
+        time.sleep(1.5)   # trap: a connect while the Connect list's first refresh runs destroys the list inside its own handler (a crash in the phone form)
         answer = talk(state, {"cmd": "connect", "uri": args.uri}, 30)
         out.update(ok=bool(answer.get("ok")), uri=args.uri)
         if not answer.get("ok"):

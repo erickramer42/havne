@@ -127,6 +127,20 @@ LiveViewKit {
         }
     }
 
+    function test_thePauseButtonPausesAndSpaceOnItPressesIt() {
+        const page = pageInGrownWindow()
+        connectMock(page)
+        waitForHistory(1500)
+        const pause = findChild(page, "pauseButton")
+        verify(pause.visible && pause.enabled, "Pause shows while the chart follows")
+        pause.clicked()
+        verify(page.paused, "Pause pauses")
+        verify(!pause.visible, "and gives its place to Live")
+        findChild(page, "liveButton").clicked()
+        verify(!page.paused, "Live follows again")
+        verify(pause.visible, "Pause is back")
+    }
+
     function test_spaceAndTheCursor() {
         if (Theme.mobile)
             skip("Space is a desktop's key")

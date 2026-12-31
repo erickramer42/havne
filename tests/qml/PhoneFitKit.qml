@@ -115,6 +115,39 @@ PhoneKit {
             find(page, "clearCancel").clicked()
     }
 
+    function test_theDashboardBarsFitAPhonesWidth_data() {
+        return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 }]
+    }
+
+    function test_theDashboardBarsFitAPhonesWidth(data) {
+        const main = mainAt(data.w, data.h)
+        main.testMobile = true
+        main.font.pixelSize = 16
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
+        const page = find(main.contentItem, "dashboardPage")
+        main.gotoPage(stackIndex(page))
+        page.form = "phone"
+        verify(waitForPolish(main), "laid out")
+        const edge = main.contentItem.width + 0.5
+        const inside = (name, state) => {
+            const b = find(page, name)
+            verify(b.visible, name + " shows " + state)
+            const at = b.mapToItem(main.contentItem, 0, 0)
+            verify(at.x >= 0 && at.x + b.width <= edge,
+                   name + " " + state + " spans " + at.x + " to " + (at.x + b.width) + " of " + edge)
+        }
+        inside(find(page, "resetPeaks").visible ? "resetPeaks" : "moreResetPeaks", "in the bar")
+        page.startEditing()
+        verify(waitForPolish(main), "editing laid out")
+        for (const n of ["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone"])
+            inside(n, "in the edit bar")
+        page.moreShown = true
+        verify(waitForPolish(main), "the page menu laid out")
+        const out = pastTheEdge(page, main.contentItem, [])
+        compare(out.length, 0, "past " + edge + " px: " + out.join(", "))
+        inside(find(page, "resetPeaks").visible ? "resetPeaks" : "moreResetPeaks", "in the page menu")
+    }
+
     function test_theCodesActionsAreOneRowOfTouchTargets_data() {
         return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 },
                 { tag: "800", w: 800, h: 360 }, { tag: "915", w: 915, h: 412 }]

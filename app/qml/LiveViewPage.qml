@@ -843,7 +843,7 @@ Page {
         id: windowRow
         objectName: "chartWindowRow"
         readonly property real touchMin: Theme.touchTarget
-        readonly property bool tight: root.paused && Theme.compact && !root.sideways
+        readonly property bool tight: Theme.compact && !root.sideways
         readonly property bool rail: root.sideways
         parent: rail ? sideRailSlot : windowSlot
         width: parent ? parent.width : 0
@@ -884,6 +884,18 @@ Page {
             Accessible.name: root.chartMaximized ? qsTr("Show the list again")
                                                  : qsTr("Give the chart the page")
             onClicked: root.toggleMaximized()
+        }
+        ThemedButton {
+            objectName: "pauseButton"
+            visible: !root.paused
+            enabled: Bridge.connected
+            compact: windowRow.tight
+            text: qsTr("Pause")
+            Layout.fillWidth: windowRow.rail
+            Layout.minimumWidth: Math.max(48, Theme.touchTarget)
+            Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 96
+            Accessible.name: Theme.mobile ?qsTr("Pause the chart") : qsTr("Pause the chart (Space)")
+            onClicked: root.pause()
         }
         ThemedButton {
             objectName: "liveButton"
