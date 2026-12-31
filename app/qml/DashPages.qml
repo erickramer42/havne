@@ -13,6 +13,10 @@ SwipeView {
     function connectFromHeader() {
         return headerConnects && shownList.connectChosen()
     }
+    function showRefusal(words) {
+        if (shownList !== null)
+            shownList.errorText = words
+    }
 
     Component {
         id: cellPanel

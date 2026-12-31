@@ -284,6 +284,36 @@ PhoneKit {
         verify(!Bridge.connected, "nothing connected")
     }
 
+    function test_aRefusedRowOnDashSaysWhyAndConnectsNothing() {
+        const main = dashListMain(["elm327://COM5"])
+        const settings = find(main.contentItem, "settingsPage")
+        const list = find(main.contentItem, "dashConnectList")
+        settings.saveVehicles(VehicleBook.setPicks(VehicleBook.add(settings.vehicles, "Car"),
+                                                   ["obd2", "plugin.gone.base"]))
+        compare(settings.picksPart.together.reads, "refused")
+        const words = settings.picksPart.together.words
+        tryCompare(list, "chosen", "elm327://COM5", 2000)
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect"), "it still tries in place")
+        find(main.contentItem, "disconnectButton").clicked()
+        compare(list.errorText, words, "the refusal's words on the list")
+        compare(find(list, "connectError").text, words, "shown on Dash")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        verify(!Bridge.connecting && !Bridge.connected, "nothing connects")
+    }
+
+    function test_theHeadersConnectOnTheDesktopDashOpensSettings() {
+        const main = mainAt(1280, 720)
+        find(main.contentItem, "settingsPage").connectFromPart.recentUris = ["mock://demo"]
+        find(main.contentItem, "dashboardPage").form = "desktop"
+        main.gotoPage(main.dashboardPage)
+        const header = find(main.contentItem, "disconnectButton")
+        verify(!find(main.contentItem, "dashboardPage").connectShown, "the desktop Dash has no connect list")
+        compare(header.text, qsTr("Connect…"), "the ellipsis: it opens Settings")
+        header.clicked()
+        compare(main.currentPage, main.settingsPage)
+        verify(!Bridge.connected && !Bridge.connecting)
+    }
+
     function test_aSecondPressWhileConnectingDoesNothingNew() {
         const main = dashListMain(["mock://demo"])
         const list = find(main.contentItem, "dashConnectList")

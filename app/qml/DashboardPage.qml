@@ -538,6 +538,7 @@ Page {
     signal reconnectAnswered(bool yes)
     readonly property bool headerConnects: swipe.headerConnects
     function connectFromHeader() { return swipe.connectFromHeader() }
+    function showConnectRefusal(words) { swipe.showRefusal(words) }
     signal connectToUri(string uri)
     signal otherAddressRequested()
     signal logRequested()
