@@ -184,7 +184,13 @@ GaugeBase {
             textFormat: Text.PlainText
             Accessible.ignored: true
             anchors.horizontalCenter: parent.horizontalCenter
+            objectName: "gaugeTitle"
             text: gauge.label
+            width: Math.min(implicitWidth, gauge.width)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
             font.pixelSize: Math.max(9, gauge.rr * 0.13)
             color: gauge.titleColor
         }
@@ -195,6 +201,11 @@ GaugeBase {
             objectName: "gaugeNote"
             visible: text !== ""
             text: gauge.shownNote
+            width: Math.min(implicitWidth, gauge.width)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
             font.pixelSize: Math.max(9, gauge.rr * 0.12)
             color: Qt.alpha(Theme.textDim, 0.7)
         }

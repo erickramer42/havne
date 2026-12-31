@@ -88,6 +88,12 @@ SwipeView {
             topMargin: swipe.host.driveStatusItem.chipOverhang
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
+            function restBelowTheChip() {
+                if (contentY <= 0 && contentY !== -topMargin)
+                    contentY = -topMargin
+            }
+            onTopMarginChanged: restBelowTheChip()
+            onShownChanged: restBelowTheChip()
             ScrollBar.vertical: ScrollBar {
                 topPadding: swipe.host.driveStatusItem.chipOverhang
                 policy: pageView.contentHeight > pageView.height ? ScrollBar.AlwaysOn
