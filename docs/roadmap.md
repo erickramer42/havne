@@ -39,6 +39,7 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 - One OBDb variant per model-year range.
 - The app catching up with the command line: checking plugins, value fixtures for packed replies and managing installed plugins.
 - Calibration matching against the calibration an ECU reports.
+- Signals back in one step: a gauge that names the plugin it needs and picks it after one question, a layout file that names its plugins, and one setup file that restores dashboards, vehicles, picks and plugins on a fresh install ([ADR-0105](adr/app.md)).
 
 ### The app's layout and Live view
 
