@@ -409,7 +409,7 @@ fi
 if [ "$changed" = 1 ]; then
     py=$(python_cmd) || py=""
     if [ -n "$py" ]; then
-        "$py" -I scripts/test_size.py delta "${base:-origin/main}" HEAD --body-file .dispatch-body.md \
+        "$py" -I scripts/test_size.py delta "${base:-origin/main}" --body-file .dispatch-body.md \
             || echo "test growth: the pull request body will need a Tests: line (docs/testing.md)"
     fi
 fi

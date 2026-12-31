@@ -172,7 +172,7 @@ RATIO_LIMIT = 0.75
 MIN_NET_TEST_LINES = 150
 TESTS_LINE = re.compile(r"^[ \t]*Tests:[ \t]*(?P<what>\S.*?)[ \t]*$", re.M)
 NEW_CASE = re.compile(r"^\+\s*(?:(?:TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\s*\(\s*(\w+)\s*,\s*(\w+)"
-                      r"|def\s+(test_\w+)|add_test\s*\(\s*NAME\s+([\w.]+))")
+                      r"|(?:def|function)\s+(test_\w+)|add_test\s*\(\s*NAME\s+([\w.]+))")
 OLD_CASE = re.compile(NEW_CASE.pattern.replace(r"^\+", r"^-"))
 
 
@@ -236,17 +236,45 @@ def judge(test_net, product_net, names, safety, body):
     return 1, [head, hint]
 
 
+def untracked_stat(paths, read):
+    """(numstat text, pseudo diff of the test files) as if each untracked, not ignored file were added"""
+    stat, diff = [], []
+    for p in paths:
+        data = read(p)
+        if b"\0" in data:
+            stat.append(f"-\t-\t{p}\0")
+            continue
+        text = data.decode("utf-8", "replace")
+        stat.append(f"{lines(text)}\t0\t{p}\0")
+        if is_test(p):
+            diff.extend("+" + ln + "\n" for ln in text.splitlines())
+    return "".join(stat), "".join(diff)
+
+
+def read_file(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def delta(base, head, body, labels):
-    merge_base = git("merge-base", base, head).decode().strip()
-    numstat = git("diff", "--numstat", "-z", "-M", f"{merge_base}", head).decode("utf-8", "surrogateescape")
+    """head None: the merge base against the working tree, untracked files counted as added"""
+    merge_base = git("merge-base", base, head or "HEAD").decode().strip()
+    end = [head] if head else []
+    numstat = git("diff", "--numstat", "-z", "-M", merge_base, *end).decode("utf-8", "surrogateescape")
+    extra_diff = ""
+    if not head:
+        new = [p for p in git("ls-files", "--others", "--exclude-standard", "-z").decode(
+            "utf-8", "surrogateescape").split("\0") if p]
+        extra_stat, extra_diff = untracked_stat(new, read_file)
+        numstat += extra_stat
     test, product, paths = net_lines(numstat)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import verify_scope
     safety = "safety" in labels or any(verify_scope.SAFETY.match(p) for p in paths)
     names = []
     if test > MIN_NET_TEST_LINES:
-        diff = git("diff", "-U0", "-M", merge_base, head, "--", "tests", "python/tests").decode("utf-8", "replace")
-        names = case_names(diff)
+        diff = git("diff", "-U0", "-M", merge_base, *end, "--", "tests", "python/tests").decode("utf-8", "replace")
+        names = case_names(diff + extra_diff)
     code, out = judge(test, product, names, safety, body)
     for n, line in enumerate(out):
         print(("::error title=Test growth::" if code and n == 0 else "") + line)
@@ -259,8 +287,13 @@ def selftest():
             "-\t-\tpython/tests/x.bin\0" "500\t0\ttests/data/g.txt\0" "40\t0\tpython/havne/_ecuio.py\0")
     assert net_lines(stat) == (190, 39, ["tests/core/test_a.cpp", "core/src/a.cpp", "core/new.cpp",
                                          "python/tests/x.bin", "tests/data/g.txt", "python/havne/_ecuio.py"])
-    diff = "+TEST(Foo, Bar) {\n+def test_x():\n-TEST(Foo, Moved) {\n+TEST(Foo, Moved) {\n+  add_test(NAME Z.y\n"
-    assert case_names(diff) == ["Foo.Bar", "test_x", "Z.y"]
+    diff = ("+TEST(Foo, Bar) {\n+def test_x():\n-TEST(Foo, Moved) {\n+TEST(Foo, Moved) {\n+  add_test(NAME Z.y\n"
+            "+    function test_q()\n-    function test_old()\n")
+    assert case_names(diff) == ["Foo.Bar", "test_x", "Z.y", "test_q"]
+    blobs = {"tests/core/test_n.cpp": b"TEST(N, a) {}\n\n\n", "core/n.cpp": b"x\ny\n",
+             "tests/qml/tst_n.qml": b"    function test_n() {}\n", "tests/data/g.bin": b"\0\1"}
+    stat, pseudo = untracked_stat(list(blobs), blobs.__getitem__)
+    assert net_lines(stat)[:2] == (4, 2) and case_names(pseudo) == ["N.a", "test_n"]
     assert judge(100, 10, [], False, "")[0] == 0
     assert judge(300, 400, [], False, "")[0] == 0
     assert judge(300, 100, ["A.b"], False, "")[0] == 1
@@ -285,7 +318,8 @@ def main():
     pd = sub.add_parser("delta", help="net test lines against net product lines since the merge base; "
                                       "over 0.75 and 150 lines it wants a `Tests:` line in PR_BODY")
     pd.add_argument("base")
-    pd.add_argument("head", nargs="?", default="HEAD")
+    pd.add_argument("head", nargs="?", default=None,
+                    help="compare with this commit (CI); none: the working tree and untracked files")
     pd.add_argument("--body-file", help="read the pull request body from this file when PR_BODY is unset")
     sub.add_parser("selftest")
     a = p.parse_args()
