@@ -1,0 +1,2 @@
+### Added
+- Clear codes now works on a car before CAN (J1850 PWM or VPW, ISO 9141-2, ISO 14230-4 through an ELM327), the same way it does on CAN: the report is saved first, both confirmations and the engine and vehicle speed checks come before anything is sent, and the codes are read again after the clear. Service `04` goes out only from Clear codes; nothing else can send it on these buses. Tested on the simulated adapter only; it has not run on a real car yet.

@@ -313,10 +313,10 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     }
     const int64_t sent_us = now_us(t);
     ecuio_engine_sent(&e, c, r, true, sent_us);
-    if (legacy(t) && !elm327_legacy_reads(typed.cmd)) {
+    if (legacy(t) && !elm327_legacy_sends(&e, c, r, typed.cmd)) {
         elm327_log_write(t->log,
-                         "%.2s is not a read: a legacy bus is read "
-                         "only, so it is never sent",
+                         "%.2s is not a read: a legacy bus is read only "
+                         "but for Clear codes' own 04, so it is never sent",
                          typed.cmd);
         return elm327_io::prompt;
     }

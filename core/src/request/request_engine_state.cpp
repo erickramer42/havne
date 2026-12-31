@@ -82,6 +82,20 @@ bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch)
             (ch.clear_step != ECUIO_CLEAR_STEP_NONE || ch.clearing));
 }
 
+bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
+                                 int32_t r)
+{
+    if (r != ECUIO_ENGINE_ONCE || c >= e->chan_count) {
+        return false;
+    }
+    const ecuio_engine_channel& ch = e->chans[c];
+    return ch.clearing && !ch.talk.out && !ch.keepalive_under_floor &&
+           ch.judge_step == ECUIO_CLEAR_STEP_NONE &&
+           ch.clear_step == ECUIO_CLEAR_STEP_CLEAR &&
+           ch.clear_service == ECUIO_CLEAR_SERVICE && ch.once.len == 1 &&
+           ch.once.bytes[0] == ECUIO_CLEAR_SERVICE;
+}
+
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch)
 {
     return ecuio_engine_clear_obd(ch) || ch.diag_pending > 0 || ch.diagnosing ||

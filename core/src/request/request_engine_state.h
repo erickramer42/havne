@@ -616,6 +616,9 @@ bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd);
 /* A module's own 14 is no OBD service; the judgment's 01 0C and 01 0D are */
 bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch);
 
+bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
+                                 int32_t r);
+
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch);
 
 bool ecuio_engine_obd_in_session(const ecuio_engine_channel& ch);
