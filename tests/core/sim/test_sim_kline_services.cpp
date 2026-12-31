@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 namespace {
@@ -31,7 +33,8 @@ struct Module {
 
     Bytes ask(const Bytes& q)
     {
-        uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX] = {};
+        uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX];
+        std::fill(std::begin(out), std::end(out), uint8_t{0xAA});
         const uint32_t n = ecuio_sim_kline_answer(
             k, 0, q.data(), static_cast<uint32_t>(q.size()), out);
         return Bytes(out, out + n);
@@ -284,6 +287,8 @@ TEST(SimKlineServicesTest, CodesAreReadInEachFormAndClearedWhole)
     EXPECT_EQ(m.ask({0x13, 0xFF, 0x00}), (Bytes{0x53, 2, 0x01, 0x01, 0x04, 0x20}));
     EXPECT_EQ(m.ask({0x17, 0x04, 0x20}), (Bytes{0x57, 1, 0x04, 0x20, 0x08}));
     EXPECT_EQ(m.ask({0x17, 0x04, 0x21}), (Bytes{0x57, 0}));
+    EXPECT_EQ(m.ask({0x17, 0x00, 0x00}), (Bytes{0x57, 0}))
+        << "only the stored codes are looked at";
     EXPECT_EQ(m.ask({0x12, 0x01, 0x00}),
               (Bytes{0x52, 0x01, 0x04, 0x20, 5, 6, 7, 8}));
 
