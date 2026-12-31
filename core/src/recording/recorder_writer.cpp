@@ -572,7 +572,7 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
         std::memcpy(&vh, body + at, sizeof vh);
         at += sizeof vh;
         const def_entry* d = def(vh.signal_id);
-        const bool text = is_text_kind(vh.kind);
+        const bool text = ecuio_is_text_kind(vh.kind);
         const size_t len = text ? vh.text_len : sizeof(double);
         if (at + len > size) {
             return;

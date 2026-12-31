@@ -17,6 +17,7 @@
 
 #include "civil_days.h"
 #include "ecuio/recording.h"
+#include "hex.h"
 
 #include <clocale>
 #include <cmath>
@@ -642,11 +643,8 @@ inline bool parse_named_file(const char* p, size_t n, const char* file,
         return false;
     }
     const char* digits = p + name + 1;
-    for (size_t i = 0; i < kSha256Hex; ++i) {
-        const char c = digits[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-            return false;
-        }
+    if (!ecuio_hex::all_lower(digits, kSha256Hex)) {
+        return false;
     }
     hex->assign(digits, kSha256Hex);
     return true;

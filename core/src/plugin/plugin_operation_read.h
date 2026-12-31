@@ -26,13 +26,6 @@ inline const Value& required(const Value& in, const char* key, const char* what)
     return required(in, key, std::string(what));
 }
 
-inline int upper_hex(char c)
-{
-    return (c >= '0' && c <= '9')   ? c - '0'
-           : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                                    : -1;
-}
-
 uint64_t hex_of(const Value& v, size_t lo, size_t hi, const std::string& what);
 size_t hex_bytes_of(const Value& v, size_t lo, size_t hi,
                     const std::string& what, uint8_t* out);

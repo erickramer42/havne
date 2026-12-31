@@ -79,7 +79,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/test_sha256.cpp core/test_queue.cpp core/test_health.cpp core/test_health_recording.cpp
     core/test_health_baseline.cpp core/test_csv_import.cpp core/test_csv_import_recording.cpp
     core/signal/test_frames_read.cpp core/test_csv_guess.cpp core/test_csv_guess_rows.cpp
-    core/test_csv_guess_call.cpp core/recording/test_recording_aids.cpp
+    core/test_csv_guess_call.cpp core/test_text_helpers.cpp core/recording/test_recording_aids.cpp
     core/test_condition_session.cpp core/test_condition_session_link.cpp
     core/test_condition_check.cpp core/recording/test_frame_check.cpp
     core/test_condition_recording.cpp core/test_condition_recording_events.cpp
