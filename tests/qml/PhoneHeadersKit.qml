@@ -217,9 +217,15 @@ PhoneKit {
         const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
         dash.form = "phone"
-        find(main.contentItem, "settingsPage").connectFromPart.recentUris = recents
+        const settings = find(main.contentItem, "settingsPage")
+        settings.connectFromPart.recentUris = recents
         main.gotoPage(main.dashboardPage)
         tryVerify(() => findChild(dash, "dashConnectList") !== null, 3000, "the list loads")
+        settings.j2534Devices = []
+        settings.serialPorts = []
+        settings.canInterfaces = []
+        settings.bluetoothAdapters = []
+        verify(waitForPolish(main), "laid out")
         return main
     }
 
@@ -229,6 +235,28 @@ PhoneKit {
         tryCompare(list, "chosen", "mock://demo", 2000, "a row is selected")
         compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect"), "no ellipsis: it connects in place")
         find(main.contentItem, "disconnectButton").clicked()
+        tryVerify(() => Bridge.connected, 5000, "it connects")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+    }
+
+    function test_theHeadersConnectOnDashKeepsConnectingInPlaceAfterSwipes() {
+        const main = dashListMain(["mock://demo"])
+        const dash = find(main.contentItem, "dashboardPage")
+        dash.doc = { format: 2, pages: [{ name: "A", cells: [] }, { name: "B", cells: [] }] }
+        const swipe = find(main.contentItem, "dashPages")
+        tryCompare(swipe, "count", 2)
+        const header = find(main.contentItem, "disconnectButton")
+        for (const to of [1, 0, 1, 0]) {
+            swipe.setCurrentIndex(to)
+            tryCompare(dash, "pageIndex", to)
+            tryVerify(() => swipe.shownList !== null && swipe.shownList.chosen === "mock://demo", 3000)
+            verify(waitForPolish(main), "laid out")
+            verify(swipe.headerConnects, "page " + to + ": the bar connects in place")
+            compare(header.text, qsTr("Connect"), "page " + to + ": no ellipsis")
+        }
+        header.clicked()
         tryVerify(() => Bridge.connected, 5000, "it connects")
         compare(main.currentPage, main.dashboardPage, "still on Dash")
         Bridge.disconnectSession()

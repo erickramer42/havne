@@ -7,7 +7,7 @@ pragma ComponentBehavior: Bound
 SwipeView {
     id: swipe
     required property DashboardPage host
-    property var shownList: null
+    property ConnectList shownList: null
     readonly property bool headerConnects: host.connectShown && shownList !== null
                                            && shownList.visible && shownList.canConnectChosen
     function connectFromHeader() {
@@ -258,6 +258,7 @@ SwipeView {
             Binding {
                 target: swipe
                 property: "shownList"
+                restoreMode: Binding.RestoreNone
                 value: panelHost.item
                 when: pageView.shown && panelHost.item !== null
                       && panelHost.item.objectName === "dashConnectList"
