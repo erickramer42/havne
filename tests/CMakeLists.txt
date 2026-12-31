@@ -730,7 +730,7 @@ if(TARGET havne-cli)
         app_py_add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
             cli_plugin_conversation.py ${_cli} ${_cli_plugins}/conversation.json PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliPluginMakeTest.NewMakesAFolderThatChecksAndPackKeepsItsFingerprint
-            cli_plugin_pack.py ${_cli} ${_cli_plugins}/operation-download.json
+            cli_plugin_pack.py ${_cli}
             PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
             cli_plugin_example_conversation.py ${_cli} ${CMAKE_SOURCE_DIR}/plugins/example-conversation

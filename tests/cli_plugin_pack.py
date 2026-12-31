@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cli_flash_pick import key_module  # noqa: E402
 from cli_kit import fingerprint_of, of_type, run  # noqa: E402
+from schema_fixtures_format4 import PACKEDF4  # noqa: E402
 
 
 def fail(words):
@@ -56,16 +58,14 @@ def check_pack(cli, folder, root, name):
     return packed
 
 
-def check_shared_helper(cli, root, fixture):
-    """Two operations name one helper file with no sha256: both get it."""
-    manifest = json.loads(fixture.read_text("utf-8"))
+def check_shared_helper(cli, root):
+    """A kernel and a flash step name one helper file with no sha256: both get it."""
+    manifest = copy.deepcopy(PACKEDF4)
     files = manifest.pop("files")
-    manifest["havne_plugin"] = 4
-    first = manifest["operations"][0]
-    del first["steps"][0]["sha256"]
-    second = json.loads(json.dumps(first))
-    second["id"] = "flash-code-again"
-    manifest["operations"].append(second)
+    kernel = manifest["operations"][2]["kernel"]
+    del kernel["sha256"]
+    manifest["operations"][1]["kernel"] = copy.deepcopy(kernel)
+    del manifest["conversation"]["code"]["sha256"]
     folder = root / "shared"
     for name, entry in files.items():
         path = folder / name
@@ -76,8 +76,8 @@ def check_shared_helper(cli, root, fixture):
             path.write_text(json.dumps(entry), encoding="utf-8")
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     packed = check_pack(cli, folder, root, "shared")
-    wanted = hashlib.sha256((folder / "code.bin").read_bytes()).hexdigest()
-    got = [op["steps"][0].get("sha256") for op in packed["operations"]]
+    wanted = hashlib.sha256((folder / "helper.bin").read_bytes()).hexdigest()
+    got = [packed["operations"][i]["kernel"].get("sha256") for i in (1, 2)]
     if got != [wanted, wanted]:
         fail(f"the shared helper's sha256 in each place is {got}, not {wanted}")
 
@@ -121,7 +121,7 @@ def main():
                 base64.b64decode(entry.get("base64", "")) != wasm:
             fail(f"the module is not packed as its bytes: {entry.get('kind')}")
 
-        check_shared_helper(cli, root, Path(sys.argv[2]))
+        check_shared_helper(cli, root)
 
         (talker / "a.json").write_text("{", encoding="utf-8")
         out = root / "refused.json"
