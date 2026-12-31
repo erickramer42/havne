@@ -390,18 +390,22 @@ TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
     l.wake();
     Bytes bad_sum = physical(kStatus);
     bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
-    const int64_t step = ECUIO_SIM_KLINE_P3MAX_US / 4;
-    l.now += step;
+    const int64_t last = l.w.p3_us;
+    const int64_t step = ECUIO_SIM_KLINE_P3MAX_US / 5;
+    l.now = last + step;
     EXPECT_TRUE(l.exchange(bad_sum).empty());
-    l.now += step;
+    l.now = last + 2 * step;
     EXPECT_TRUE(l.exchange(physical(kStatus, 0x02)).empty());
-    l.now += step;
+    l.now = last + 3 * step;
     ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
     ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
-    l.now += step;
+    l.now = last + 4 * step;
     l.rate(115200);
+    ASSERT_EQ(l.w.link, ecuio_sim_kline_link::awake);
     EXPECT_TRUE(l.exchange(physical(kStatus)).empty());
+    EXPECT_EQ(l.w.dropped, 3u) << "the wrong rate frame was heard awake";
     l.rate(kInit);
+    l.now = last + ECUIO_SIM_KLINE_P3MAX_US;
     EXPECT_TRUE(l.ask(kStatus).empty()) << "P3max ran from the last answer";
 
     Line m;
@@ -417,30 +421,117 @@ TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
         << "a frame begun inside P3max is heard to its end";
 }
 
+TEST(SimKlineWireTest, OnTheWireP3maxAloneEndsTheSessionAtItsBound)
+{
+    const Bytes read = {0x23, 0x08, 0x00, 0x00, 0x04};
+    const Bytes f = physical(read);
+    const Bytes head(f.begin(), f.begin() + 2);
+    const Bytes rest(f.begin() + 2, f.end());
+    Bytes bad_sum = physical(kStatus);
+    bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
+    const int64_t byte = (10000000 + kInit / 2) / kInit;
+    const struct {
+        const char* name;
+        int64_t begun_us;
+        bool parts;
+        bool answered;
+    } rows[] = {
+        {"a request a microsecond inside P3max", -1, false, true},
+        {"a request at P3max", 0, false, false},
+        {"a head a microsecond inside P3max, ending past it", -1, true, true},
+        {"a head at P3max", 0, true, false},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.name);
+        Line l;
+        l.wake();
+        l.unlock_development();
+        const Bytes data = reply_of(
+            cat({0x63}, Bytes(l.w.k.code.begin(), l.w.k.code.begin() + 4)));
+        const int64_t begun =
+            l.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US + row.begun_us;
+        Bytes echo = f;
+        if (row.parts) {
+            echo = cat(bad_sum, f);
+            l.now = begun - static_cast<int64_t>(bad_sum.size()) * byte;
+            l.send(cat(bad_sum, head));
+            l.now = begun + static_cast<int64_t>(head.size()) * byte;
+            l.send(rest);
+        } else {
+            l.now = begun;
+            l.send(f);
+        }
+        l.now += kWait;
+        EXPECT_EQ(l.read(), row.answered ? cat(echo, data) : echo);
+    }
+
+    Line l;
+    l.wake();
+    l.unlock_development();
+    for (int i = 0; i < 3; ++i) {
+        l.now = l.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US / 2;
+        ASSERT_EQ(l.ask(kStart), reply_of(kStarted)) << i;
+    }
+    l.now = l.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US / 2;
+    EXPECT_EQ(l.ask(read),
+              reply_of(cat({0x63}, Bytes(l.w.k.code.begin(),
+                                         l.w.k.code.begin() + 4))))
+        << "a link held past S3 by starts alone keeps its session";
+}
+
 TEST(SimKlineWireTest, AP3maxLapseEndsTheSessionWhileAnEraseIsPending)
 {
     ecuio_sim_kline_config module;
     module.boot = true;
     module.erase_polls = 2;
-    Line l(module);
-    l.wake();
-    ASSERT_EQ(l.ask({0x10, 0x85}), reply_of({0x50, 0x85}));
-    ASSERT_EQ(l.ask(l.key_request()), reply_of({0x67, 0x02}));
     const uint32_t first = ECUIO_SIM_MEMORY_CODE_ADDRESS;
     const uint32_t last = first + ECUIO_SIM_FLASH_SECTOR_BYTES - 1;
-    ASSERT_EQ(l.ask({0x31, ECUIO_SIM_KLINE_ERASE, static_cast<uint8_t>(first >> 16),
-                     static_cast<uint8_t>(first >> 8), static_cast<uint8_t>(first),
-                     static_cast<uint8_t>(last >> 16),
-                     static_cast<uint8_t>(last >> 8), static_cast<uint8_t>(last)}),
-              reply_of({0x71, ECUIO_SIM_KLINE_ERASE}));
+    const Bytes erase = {0x31,
+                         ECUIO_SIM_KLINE_ERASE,
+                         static_cast<uint8_t>(first >> 16),
+                         static_cast<uint8_t>(first >> 8),
+                         static_cast<uint8_t>(first),
+                         static_cast<uint8_t>(last >> 16),
+                         static_cast<uint8_t>(last >> 8),
+                         static_cast<uint8_t>(last)};
     const Bytes poll = {0x33, ECUIO_SIM_KLINE_ERASE};
-    ASSERT_EQ(l.ask(poll), reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_RUNNING}));
-    l.now += ECUIO_SIM_KLINE_P3MAX_US;
-    EXPECT_TRUE(l.ask(poll).empty());
-    l.wake();
-    EXPECT_EQ(l.ask(poll), reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_MODE}))
-        << "the session went with the link";
-    EXPECT_EQ(l.w.k.security.unlocked, 0);
+    const Bytes running = reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_RUNNING});
+    const auto pending = [&](Line& l) {
+        ASSERT_EQ(l.ask({0x10, 0x85}), reply_of({0x50, 0x85}));
+        ASSERT_EQ(l.ask(l.key_request()), reply_of({0x67, 0x02}));
+        ASSERT_EQ(l.ask(erase), reply_of({0x71, ECUIO_SIM_KLINE_ERASE}));
+        ASSERT_EQ(l.ask(poll), running);
+    };
+    const auto again = [&](Line& l) {
+        EXPECT_EQ(l.w.k.sectors[0], ecuio_sim_sector::erased)
+            << "the pending erase finished";
+        l.wake();
+        EXPECT_EQ(l.ask(poll), reply_of({0x7F, 0x33, ECUIO_SIM_KLINE_NRC_MODE}))
+            << "the session went with the link";
+        EXPECT_EQ(l.w.k.security.unlocked, 0);
+        pending(l);
+        EXPECT_EQ(l.ask(poll), running);
+        EXPECT_EQ(l.ask(poll), reply_of({0x73, ECUIO_SIM_KLINE_ERASE,
+                                         ECUIO_SIM_KLINE_PASSED}))
+            << "a new erase runs to its end";
+    };
+    {
+        SCOPED_TRACE("a P3max lapse");
+        Line l(module);
+        l.wake();
+        pending(l);
+        l.now += ECUIO_SIM_KLINE_P3MAX_US;
+        EXPECT_TRUE(l.ask(poll).empty());
+        again(l);
+    }
+    {
+        SCOPED_TRACE("a stop");
+        Line l(module);
+        l.wake();
+        pending(l);
+        ASSERT_EQ(l.ask({0x82}), reply_of({0xC2}));
+        again(l);
+    }
 }
 
 TEST(SimKlineWireTest, AStopEndsTheLinkAndTheSession)
@@ -451,6 +542,8 @@ TEST(SimKlineWireTest, AStopEndsTheLinkAndTheSession)
     EXPECT_EQ(l.ask({0x82}), reply_of({0xC2}));
     EXPECT_FALSE(l.w.k.developing);
     EXPECT_EQ(l.w.k.security.unlocked, 0);
+    EXPECT_NE(l.w.k.sectors[0], ecuio_sim_sector::erased)
+        << "no erase was pending";
     EXPECT_TRUE(l.ask(kStatus).empty());
     l.wake();
     EXPECT_EQ(l.ask({0x23, 0x08, 0x00, 0x00, 0x04}),

@@ -154,6 +154,15 @@ inline void sleep(ecuio_sim_kline_wire& w)
     w.rx.clear();
 }
 
+inline void end_link_session(ecuio_sim_kline_wire& w)
+{
+    if (w.k.erasing) {
+        w.k.erasing = false;
+        ecuio_sim_kline_detail::erase_done(w.k);
+    }
+    ecuio_sim_kline_detail::end_session(w.k);
+}
+
 inline void advance(ecuio_sim_kline_wire& w, int64_t now_us)
 {
     settle(w, now_us);
@@ -168,7 +177,7 @@ inline void advance(ecuio_sim_kline_wire& w, int64_t now_us)
     const bool lapsed = w.link == ecuio_sim_kline_link::awake && !receiving &&
                         now_us - w.p3_us >= ECUIO_SIM_KLINE_P3MAX_US;
     if (lapsed) {
-        ecuio_sim_kline_detail::end_session(w.k);
+        end_link_session(w);
     }
     if (late_slow || late_woken || lapsed) {
         sleep(w);
@@ -337,11 +346,12 @@ inline void on_frame(ecuio_sim_kline_wire& w, const std::vector<uint8_t>& f)
     if (p.len == 1 && p.pdu[0] == 0x82) {
         const uint8_t stopped = 0xC2;
         reply(w, w.rx_end_us, p, &stopped, 1);
-        ecuio_sim_kline_detail::end_session(w.k);
+        end_link_session(w);
         sleep(w);
         return;
     }
     uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX];
+    w.k.heard_us = w.rx_end_us;
     const uint32_t n =
         ecuio_sim_kline_answer(w.k, w.rx_end_us, p.pdu, p.len, out);
     const int64_t end = n != 0 ? reply(w, w.rx_end_us, p, out, n) : w.rx_end_us;
