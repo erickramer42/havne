@@ -493,6 +493,24 @@ def ci_safety(paths):
     return "yes" if any(SAFETY.match(p) for p in paths) else "no"
 
 
+MEASURE_ROOTS = ("core/", "cli/", "app/", "surrogate/")
+MEASURE_FILES = ("scripts/verify_scope.py", "scripts/diff_cover.py", "scripts/mut_gate.py", "scripts/mut_lines.py")
+
+
+def ci_measure(paths):
+    """{mutate, sanitize: yes|no}: whether a change gives the measuring jobs of a
+    pull request with no safety or abi label (mutation, sanitizers, diff-coverage)
+    anything to measure: mutate for core/src, sanitize for C or C++ of core, cli,
+    app or surrogate; a build file, a workflow or one of those scripts, and no
+    path at all, answer yes to both"""
+    if not paths or any(p in MEASURE_FILES or p.startswith(".github/") or is_build_file(p) for p in paths):
+        return {"mutate": "yes", "sanitize": "yes"}
+    return {
+        "mutate": "yes" if any(p.startswith("core/src/") for p in paths) else "no",
+        "sanitize": "yes" if any(p.startswith(MEASURE_ROOTS) and p.endswith(CPP) for p in paths) else "no",
+    }
+
+
 OWN_TABLE = [
     ("load", r"tests/bench_bridge|app/bridge"),
     ("fuzz", r"fuzz/|core/include/"),
@@ -581,8 +599,9 @@ def main(argv):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
         core, why = ci_core(paths)
+        measure = ci_measure(paths)
         sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n"
-                         f"safety={ci_safety(paths)}\n")
+                         f"safety={ci_safety(paths)}\nmutate={measure['mutate']}\nsanitize={measure['sanitize']}\n")
         return 0
     if command == "own" and len(argv) == 2:
         data = sys.stdin.buffer.read().decode("utf-8", "replace")

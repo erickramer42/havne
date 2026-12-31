@@ -70,6 +70,26 @@ def selftest():
     ]:
         check(f"ci tidy {paths}", ci_tidy(paths), tidy_want)
         check(f"ci build {paths}", ci_build(paths), build_want)
+    both = {"mutate": "yes", "sanitize": "yes"}
+    code = {"mutate": "no", "sanitize": "yes"}
+    neither = {"mutate": "no", "sanitize": "no"}
+    for paths, want in [
+        (["core/src/sim/sim.cpp"], both),
+        (["core/src/sim/sim.cpp", "docs/ci.md"], both),
+        (["core/include/ecuio/ecuio.h"], code),
+        (["cli/main.cpp"], code),
+        (["app/bridge/bridge_files.cpp"], code),
+        (["surrogate/main.cpp"], code),
+        (["app/qml/Main.qml", "tests/qml/tst_settings.qml"], neither),
+        (["docs/ci.md", "README.md", "changelog.d/a-branch.txt"], neither),
+        (["tests/core/test_core.cpp", "python/havne/_session.py"], neither),
+        (["app/CMakeLists.txt"], both),
+        (["cmake/x.cmake"], both),
+        ([".github/workflows/mutation.yml"], both),
+        (["scripts/diff_cover.py"], both),
+        ([], both),
+    ]:
+        check(f"ci measure {paths}", ci_measure(paths), want)
     none = dict(load="no", fuzz="no", mac="no")
     everything = {group: "yes" for group in none}
     for paths, want in [
