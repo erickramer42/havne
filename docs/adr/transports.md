@@ -170,6 +170,8 @@ addresses onto CAN's reply IDs keeps profiles, recordings and the Dashboard on o
 transport keeps the engine one format. Proven on the fake ELM327 with recorded-style lines per protocol
 (`test_elm327_legacy.cpp`); no car run yet.
 
+**Note (2026-12-30), a bound K-line plugin (ADR-0078's notes of this date; designed, not built):** this record stays whole for a session with no bound plugin: its read list, its functional headers, its sources `0x10` to `0x17` and its floor. A bound, consented `kwp2000` plugin's physical header moves that plugin's `target` alone out of it; its bind stops this record's generic poll on that link. There a frame from another source is dropped and counted, and the floor is the module's own P3min, or the lowered one its plan states, `?gap=` still overriding. `04` (a clear on a car before CAN, through the Clear codes path alone) and `05` and `06` join the read list by their own changes, each with its note, not here.
+
 ## ADR-0074: dvi:// enters OBDX's DVI from ELM327 mode on the same byte stream
 
 **Status:** Accepted for a spike: proven on `tests/fakes/fake_dvi.h`, bench checks open. **Context:** The VX's J2534
