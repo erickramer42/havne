@@ -166,7 +166,7 @@ test code answering from the tests' ECU. `havne-cli` includes only public header
   detail) and exit 3; a URI core refuses is the bus's `error` line. `--signals` and `--plugin` give the profile
   as for `--on`; `--desk-bus` is for `--on` alone; `--on` with `--elm327` is usage.
 - Tests: `SimAskTest`, `CliElm327Test`, `CliElm327RunTest` (every desktop platform, with core's own `elm327://`
-  session and python-OBD when installed), `CliUsageTest.SimElm327*`.
+  session and python-OBD when installed), `CliUsageTest.EachBadCommandIsRefusedWithItsWords`.
 - python-OBD 0.7.3 strips `0`, `1`, `2`, `x` and a backslash from both ends of a text item, so it reads the
   default VIN truncated.
 

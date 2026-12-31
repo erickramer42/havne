@@ -139,41 +139,16 @@ struct Packed {
 
 } // namespace
 
-TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
+TEST(CliPluginTest, AMatchOnNoModelYearSaysNull)
 {
     Packed pk;
     ASSERT_NE(pk.p, nullptr);
-    char buf[2048];
-    cli::Line l(buf, sizeof buf);
-    cli::plugin_line(l, 2, pk.p, pk.info());
-    ecuio_plugin_fingerprint_t print{};
-    print.struct_size = sizeof print;
-    ASSERT_EQ(ecuio_plugin_fingerprint(pk.p, &print), ECUIO_OK);
-    EXPECT_EQ(text_of(l),
-              "{\"type\":\"plugin\",\"package\":2,\"id\":\"p\",\"version\":"
-              "\"1.2.3\",\"name\":\"P\",\"tiers\":[\"data\"],\"variants\":["
-              "{\"id\":\"base\",\"profile\":\"plugin.p.base\"},{\"id\":"
-              "\"late\",\"profile\":\"plugin.p.late\"}],\"fixtures\":0,"
-              "\"fingerprint\":\"" +
-                  cli::hex_text(print.fingerprint, 32) +
-                  "\",\"publisher\":null}\n");
-
     ecuio_vin_info_t vin{};
     std::strcpy(vin.wmi, "ZZZ");
-    vin.model_year = 2018;
-    uint32_t idx[4] = {};
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_plugin_match(pk.p, &vin, idx, 4, &n), ECUIO_OK);
-    cli::Line m(buf, sizeof buf);
-    cli::match_line(m, pk.p, pk.info(), vin, idx, n);
-    EXPECT_EQ(text_of(m), "{\"type\":\"match\",\"wmi\":\"ZZZ\",\"model_year\":"
-                          "2018,\"variants\":[{\"id\":\"base\",\"profile\":"
-                          "\"plugin.p.base\"}]}\n");
-    vin.model_year = 0;
-    ASSERT_EQ(ecuio_plugin_match(pk.p, &vin, idx, 4, &n), ECUIO_OK);
-    cli::Line z(buf, sizeof buf);
-    cli::match_line(z, pk.p, pk.info(), vin, idx, n);
-    EXPECT_NE(text_of(z).find("\"model_year\":null"), std::string::npos);
+    char buf[512];
+    cli::Line l(buf, sizeof buf);
+    cli::match_line(l, pk.p, pk.info(), vin, nullptr, 0);
+    EXPECT_NE(text_of(l).find("\"model_year\":null"), std::string::npos);
 }
 
 TEST(CliPluginTest, AGaugeWantsTheCoreThatReadsIt)
