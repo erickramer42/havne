@@ -16,7 +16,7 @@
 
 #include "jsonl.h"
 #include "transfer/transfer_lines.h" /* left_out_word */
-#include "view/view_lines.h"     /* parse_seconds */
+#include "view/view_lines.h"
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
@@ -74,31 +74,15 @@ inline bool parse_health(int argc, char** argv, HealthArgs& a, std::string* why)
                 return false;
             }
         } else if (s == "--units" && has_value) {
-            const std::string u = argv[++i];
-            if (u == "metric") {
-                a.options.units = ECUIO_UNITS_METRIC;
-            } else if (u == "imperial") {
-                a.options.units = ECUIO_UNITS_IMPERIAL;
-            } else {
-                *why = "--units takes metric or imperial";
+            if (!parse_units(argv[++i], a.options.units, why)) {
                 return false;
             }
         } else if ((s == "--from" || s == "--to") && has_value) {
-            int64_t us = 0;
-            if (!parse_seconds(argv[++i], us) || us < 0) {
-                *why = s + " takes seconds, 0 or more";
+            if (!parse_edge(s, argv[++i], a.options.from_us, a.options.to_us,
+                            why)) {
                 return false;
             }
-            if (s == "--from") {
-                a.options.from_us = static_cast<uint64_t>(us);
-                a.from = true;
-            } else if (us == 0) {
-                *why = "--to takes seconds after 0";
-                return false;
-            } else {
-                a.options.to_us = static_cast<uint64_t>(us);
-                a.to = true;
-            }
+            (s == "--from" ? a.from : a.to) = true;
         } else if (s == "--seconds" && has_value) {
             const char* text = argv[++i];
             char* end = nullptr;

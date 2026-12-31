@@ -14,6 +14,7 @@
 #include "summary_lines.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -670,9 +671,7 @@ int cmd_log(int argc, char** argv)
         return kExitUsage;
     }
     if (!cli::parse_log(argc, argv, la, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     std::string opened;
     const int rc =

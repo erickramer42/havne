@@ -11,6 +11,7 @@
 #include "plugin_lines.h"
 #include "signals/signal_file_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -821,9 +822,7 @@ int plugins_list(int argc, char** argv)
     std::vector<const char*> paths;
     for (int i = 3; i < argc; ++i) {
         if (argv[i][0] == '-' && argv[i][1] == '-') {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         }
         paths.push_back(argv[i]);
     }
@@ -836,10 +835,7 @@ int plugins_check(int argc, char** argv)
     const char* on = nullptr;
     if (argc == 6) {
         if (std::string(argv[4]) != "--on" || *argv[5] == '\0') {
-            std::fprintf(stderr, "havne-cli: plugins check takes "
-                                 "<pkg> [--on <vcan>]\n");
-            usage(stderr);
-            return kExitUsage;
+            return refused_usage("plugins check takes <pkg> [--on <vcan>]");
         }
         on = argv[5];
     }
@@ -859,9 +855,7 @@ int plugins_make(const std::string& word, int argc, char** argv)
     std::string why;
     if (!parse_plugin_make(word, word == "put" ? 5 : 4, argc, argv, &make,
                            &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     return word == "wrap"  ? run_plugins_wrap(make)
            : word == "put" ? run_plugins_put(make)
@@ -900,14 +894,12 @@ int cmd_plugins(int argc, char** argv)
         (word == "drop" && package)) {
         return plugins_make(word, argc, argv);
     }
-    std::fprintf(stderr, "havne-cli: plugins takes list <pkg>..., check <pkg> "
+    return refused_usage("plugins takes list <pkg>..., check <pkg> "
                          "[--on <vcan>], match <pkg> --vin <VIN>, wrap "
                          "<signal-file> --out <pkg>, put <pkg> <signal-file> "
                          "--out <pkg>, drop <pkg> --variant <id> --out <pkg>, "
                          "terms <pkg>, consent <pkg> --give <fingerprint>, "
-                         "or together --together <profiles>\n");
-    usage(stderr);
-    return kExitUsage;
+                         "or together --together <profiles>");
 }
 
 } // namespace cmd
