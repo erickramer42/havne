@@ -470,13 +470,14 @@ TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
         r.wake();
         r.send(f);
         const int64_t answered = r.w.p3_us;
-        r.now = answered - early;
+        r.now = answered + ECUIO_SIM_KLINE_P3MIN_US - early;
         r.send(f);
         r.now += kWait;
         const Bytes status = reply_of(kStatusUp);
         EXPECT_EQ(r.read(),
                   cat(cat(f, status), early != 0 ? f : cat(f, status)));
-        EXPECT_EQ(r.w.dropped, early) << "a request over the module's reply";
+        EXPECT_EQ(r.w.dropped, early)
+            << "a request sooner than P3min after the module's reply";
         EXPECT_EQ(r.w.p3_us > answered, early == 0);
     }
 }
@@ -694,5 +695,102 @@ TEST(SimKlineWireTest, AWholeUploadFitsItsBlocksToTheLargestFrameTheKeyBytesAllo
         EXPECT_EQ(l.ask({0x37}), reply_of({0x77}));
         EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp)) << "the status bit clear";
     }
+}
+
+TEST(SimKlineWireTest, AnAbandonedInitsUnsentBytesDoNotHoldOffAFastInit)
+{
+    const int64_t byte = (10000000 + kInit / 2) / kInit;
+    const int64_t sync_start = ECUIO_SIM_KLINE_SLOW_BYTE_US + ECUIO_SIM_KLINE_W1_US;
+    for (const int64_t early : {int64_t{1}, int64_t{0}}) {
+        SCOPED_TRACE(early);
+        Line l;
+        ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
+        l.now = sync_start - ECUIO_SIM_KLINE_W1_US / 2;
+        l.send({0x00});
+        l.now += byte;
+        ASSERT_EQ(l.read(), Bytes{0x00}) << "the init gave up before its sync";
+        l.now += ECUIO_SIM_KLINE_IDLE_US - early;
+        ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
+        l.now += ECUIO_SIM_KLINE_WAKE_US;
+        EXPECT_EQ(l.ask(kStart), early != 0 ? Bytes{} : reply_of(kStarted))
+            << "the idle runs from the tester's byte, not the unsent key bytes";
+        EXPECT_EQ(l.w.inits, early != 0 ? 0u : 1u);
+    }
+}
+
+TEST(SimKlineWireTest, TimingFromItsAnswerOnSetsP2P3minAndP3max)
+{
+    Line l;
+    l.wake();
+    const int64_t byte = (10000000 + kInit / 2) / kInit;
+    const Bytes set = physical({0x83, 0x03, 0x64, 0x04, 0x14, 0x04, 0x00});
+    const Bytes set_on = reply_of({0xC3, 0x03});
+    l.send(set);
+    const int64_t end = l.now + static_cast<int64_t>(set.size()) * byte;
+    l.now = end + ECUIO_SIM_KLINE_P2_US + byte;
+    EXPECT_EQ(l.read(), cat(set, {set_on[0]})) << "its own answer at the old P2";
+    l.now += kWait;
+    ASSERT_EQ(l.read(), Bytes(set_on.begin() + 1, set_on.end()));
+    EXPECT_EQ(l.w.p2_us, 50000);
+    EXPECT_EQ(l.w.p3min_us, 10000);
+    EXPECT_EQ(l.w.p3max_us, 1000000);
+
+    const Bytes status = physical(kStatus);
+    l.now = l.w.talk_us + 10000;
+    l.send(status);
+    const int64_t asked = l.now + static_cast<int64_t>(status.size()) * byte;
+    l.now = asked + 50000 + byte - 1;
+    EXPECT_EQ(l.read(), status) << "heard 10 ms after the answer, as P3min says";
+    l.now += 1;
+    EXPECT_EQ(l.read(), Bytes{reply_of(kStatusUp)[0]}) << "answered at P2min";
+    l.now += kWait;
+    l.read();
+    l.now = l.w.p3_us + 1000000;
+    EXPECT_TRUE(l.ask(kStatus).empty()) << "P3max of 1 s ended the link";
+    l.wake();
+    EXPECT_EQ(l.w.p3min_us, ECUIO_SIM_KLINE_P3MIN_US);
+    EXPECT_EQ(l.w.p3max_us, ECUIO_SIM_KLINE_P3MAX_US);
+    EXPECT_EQ(l.w.p2_us, ECUIO_SIM_KLINE_P2_US);
+}
+
+TEST(SimKlineWireTest, ARateByteOnTheWayDownSwitchesAfterItsAnswer)
+{
+    Line l;
+    l.wake();
+    ASSERT_EQ(l.ask({0x10, 0x85, 0x05}), reply_of({0x50, 0x85}));
+    l.rate(115200);
+    EXPECT_EQ(l.ask({0x10, 0x81, 0x02}), reply_of({0x50, 0x81}))
+        << "the answer at the old rate";
+    EXPECT_TRUE(l.ask(kAlive).empty());
+    l.rate(19200);
+    EXPECT_EQ(l.ask(kAlive), reply_of(kAliveOn));
+}
+
+TEST(SimKlineWireTest, WithNoInitTheModuleListensAtOnceInItsStatedHeaderForm)
+{
+    ecuio_sim_kline_wire_config wire;
+    wire.no_init = true;
+    wire.kb1 = 0x8D;
+    Line l({}, wire);
+    const Bytes no_start = reply_of({0x7F, 0x81, ECUIO_SIM_NRC_NOT_SUPPORTED});
+    EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp)) << "no init first";
+    EXPECT_EQ(l.ask(kStart), no_start);
+    EXPECT_TRUE(
+        l.exchange(summed(cat({0x80, kAddress, kTester, 0x02}, kStatus))).empty())
+        << "no length byte in its stated form";
+    l.unlock_development();
+    l.now = l.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US;
+    EXPECT_EQ(l.ask({0x23, 0x08, 0x00, 0x00, 0x04}),
+              reply_of({0x7F, 0x23, ECUIO_SIM_KLINE_NRC_MODE}))
+        << "P3max ended the session and not the listening";
+    l.now += ECUIO_SIM_KLINE_IDLE_US;
+    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
+    l.now += ECUIO_SIM_KLINE_WAKE_US;
+    EXPECT_EQ(l.ask(kStart), no_start) << "a fast init is no init to it";
+    ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
+    l.now += 3000000;
+    EXPECT_TRUE(l.read().empty()) << "nor a 5-baud one";
+    EXPECT_EQ(l.w.inits, 0u);
+    EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp));
 }
 }
