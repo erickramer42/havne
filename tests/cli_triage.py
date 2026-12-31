@@ -83,7 +83,7 @@ def declared(cli):
         settings.mkdir()
         code, out, err = triage(cli, "--plugin", made, query=PROFILE,
                                 env=dict(os.environ, HAVNE_SETTINGS_DIR=str(settings)))
-        format4 = json.loads(json.dumps(EXPECTING_PLUGIN))
+        format4 = json.loads(Path(made).read_text("utf-8"))
         format4["havne_plugin"] = 4
         del format4["tiers"]
         format4["protocol"] = "uds"
