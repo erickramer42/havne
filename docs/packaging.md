@@ -126,31 +126,28 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
    notes name what the release candidate still has to prove (its APK on a phone, the AppImage on the
    distributions) as steps the final tag waits on; the dry run's result goes in the release page's
    text.
-2. Make that commit on a topic branch, push it and open its PR to `main`. Once the PR's CI run
-   passes, squash-merge it, and wait for the squash's CI run on `main` to pass: the release job
-   refuses a commit whose CI hasn't. A tag pushed first fails the job at its CI gate; once CI
-   passes, rerun it (`gh run rerun <run id>`), which keeps the tag's ref and so the provenance's
-   signer. A correction to the notes after the merge is a docs-only commit through a topic PR ([The
-   release job's CI gate](#the-release-jobs-ci-gate)); the release page's text is `gh release edit
-   <tag> --notes-file docs/releases/<tag>.md`. For a dry run, tag that commit `vX.Y.Z-rc1` and push
-   the tag: the workflow publishes a pre-release. Run its zip on a PC without Visual Studio, install
-   its APK on a phone, run its AppImage on the distributions, and check the provenances with `gh
-   attestation verify <file> -R erickramer42/havne` (the SBOM's with `--predicate-type
-   https://spdx.dev/Document/v2.3` added). Then delete the pre-release and its tag.
-3. Tag `vX.Y.Z` and push it.
+2. Make that commit on a topic branch, push it and open its PR to `main`; once its CI passes, squash-merge
+   it. For a dry run, tag the squash commit `vX.Y.Z-rc1` and push the tag at once: the release builds beside
+   the squash's CI run on `main` and signs and publishes a pre-release only once that run is green ([The
+   release job's CI gate](#the-release-jobs-ci-gate)). Run its zip on a PC without Visual Studio, its APK on
+   a phone, its AppImage on the distributions, and check the provenances with `gh attestation verify <file>
+   -R erickramer42/havne` (the SBOM's with `--predicate-type https://spdx.dev/Document/v2.3`). Then delete
+   the pre-release and its tag. A notes fix after the merge is a docs-only commit through a topic PR; the
+   page's text is `gh release edit <tag> --notes-file docs/releases/<tag>.md`.
+3. Once the rc's checks pass, tag `vX.Y.Z` on the same commit and push it.
 
 **What the jobs do,** in order:
 
 - **`gate`: the version.** The tag must be `vX.Y.Z` or `vX.Y.Z-rcN`, its `X.Y.Z` must equal the
   CMake project version, and `docs/releases/vX.Y.Z.md` must exist, or the run fails before anything
   builds. An `-rcN` tag publishes as a pre-release with the same notes.
-- **`gate`: CI.** ci.yml never runs on tags, so the job reads the newest `push` run of ci.yml on the
-  tagged commit and fails unless it completed with `success` and its `core-and-tests` job passed
-  ([The release job's CI gate](#the-release-jobs-ci-gate)).
+- **`ci-passed`: CI.** ci.yml never runs on tags: the job waits for the tagged commit's `push` run while the
+  builds run beside it, and `android-sign` and `publish` need it ([The release job's CI gate](#the-release-jobs-ci-gate)).
 - **`windows`: build.** Qt 6.12.0 as `win-build` installs it, then `build-win32` (the surrogate
   only) and `build` (the app only), both with `BUILD_TESTING=OFF`, in the usual order so the app's
-  build copies the x86 surrogate beside `havne.exe`. Dated by the commit (`SOURCE_DATE_EPOCH`); the
-  `repro` job fails unless its zip is this job's, byte for byte.
+  build copies the x86 surrogate beside `havne.exe`. Dated by the commit (`SOURCE_DATE_EPOCH`); `repro`
+  (`repro-windows.yml`, beside it) builds the commit twice more on two runners, in other folders and file
+  times, and `publish` fails unless its zip is the rebuilt one, byte for byte.
 - **`windows`: stage, check and zip:** `packaging/windows/stage.ps1`, which also runs locally
   against a built tree (`pwsh packaging/windows/stage.ps1 -Version X.Y.Z-local -OutDir dist`). It
   copies the deployed app without its `.pdb`, `.lib`, `.exp` and `.ilk` files, adds the x64 CRT from
@@ -235,7 +232,10 @@ green: arm nothing during a freeze, and unarm what was armed.
 
 ### The release job's CI gate
 
-A commit passes the gate in one of two ways:
+`ci-passed` (`scripts/ci_result.py release-wait`) fails when the run ends red or canceled (a failure `apple-rerun.yml`
+reruns is waited on), when no run has started in 5 minutes, or at 100 minutes, and then skips `android-sign` and
+`publish`. Once CI is green, `gh run rerun <run id> --failed` reruns the three, keeping the builds (a day) and the
+tag's ref, so the provenance's signer (`publish` in `release.yml` at the tag). It passes a commit in one of two ways:
 
 1. Its own `push` run of ci.yml completed with `success` and ran the tests (its `core-and-tests` job
    passed). A run that completed with `failure` counts only when its `ci-result` job succeeded and

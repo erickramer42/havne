@@ -17,10 +17,12 @@ name: Release
 # .intoto.jsonl); one SPDX SBOM lists what each download contains,
 # attested over them.
 # A tag with -rcN publishes a pre-release, for a dry run.
-# The tagged commit must already have passed CI (ci.yml's push run on
-# main, which the release PR's merge starts), or differ from the newest
-# commit that did by docs alone (scripts/docs_only.py's list), so a fix
-# to the notes needs no second round of CI.
+# The tagged commit must pass CI (ci.yml's push run on main, which the
+# release PR's merge starts), or differ from the newest commit that did
+# by docs alone (scripts/docs_only.py's list), so a fix to the notes needs
+# no second round of CI. The tag may be pushed while that run still
+# runs: the builds run beside it, and nothing is signed or published
+# before it passes.
 #
 #   git tag v0.3.1 && git push origin v0.3.1
 #
@@ -35,11 +37,13 @@ name: Release
 # run's own commit as the next -rc0, checks the SBOM and the checksums, and
 # publishes nothing: no release, no tag, no attestation, no release key.
 #
-# Jobs: gate (the tag, CI and the tagged commit's SHA, which every later
-# job checks out) -> windows, android (then android-sign), linux,
-# linux-core, macos, ios and macos-app, side by side, and repro (the
-# reproducible Windows build, checked against windows's zip) after
-# windows -> publish (the SBOM, checksums, provenance, the release). Each
+# Jobs: gate (the tag and the tagged commit's SHA, which every later job
+# checks out) -> ci-passed (waits for CI on that commit, passes on green
+# only), windows, android, linux, linux-core, macos, ios, macos-app and
+# repro (the reproducible Windows build, twice), side by side ->
+# android-sign (after android and ci-passed) -> publish (after them all:
+# repro's zip against windows's, the SBOM, checksums, provenance, the
+# release). Each
 # build job writes a <download>.components.json beside its download for
 # the SBOM (packaging/sbom.py); those lists are job artifacts only, never
 # release files. Each wheel is installed into a fresh venv and
@@ -84,10 +88,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read         # read ci.yml's runs on the tagged commit
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     outputs:
       version: ${{ steps.version.outputs.version }}
       notes_tag: ${{ steps.version.outputs.notes_tag }}
@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REF }}
-          fetch-depth: 0  # the ancestors the CI gate walks
+          persist-credentials: false
 
       # The tag names the version the binaries report, so they must agree
       # before anything builds: v0.3.1 and v0.3.1-rc2 both need
@@ -141,11 +141,38 @@ jobs:
             if [ -n "${BASH_REMATCH[2]}" ]; then echo "prerelease=--prerelease"; else echo "prerelease="; fi
           } >> "$GITHUB_OUTPUT"
 
-      # The build jobs run no tests: ci.yml ran them when the commit was
-      # pushed to main, the release PR's merge (it never runs on tags). So
-      # the newest push run must have finished green, or a tag pushed
-      # early, or on a red commit, would publish an untested build.
-      #
+  # The build jobs run no tests: ci.yml runs them when the commit is
+  # pushed to main, the release PR's merge (it never runs on tags). The
+  # builds start beside that run; this job waits for it and passes only
+  # on green, and android-sign (the release key) and publish need it, so
+  # nothing is signed or published from a commit CI hasn't passed. A red
+  # or canceled run fails it when it ends (a failure apple-rerun.yml
+  # reruns is waited on), no run 5 minutes after the start fails it
+  # (unless the docs-only rule below passes the commit), and a run still
+  # unfinished at 100 minutes fails it then (scripts/ci_result.py
+  # release-wait). Once CI is green, `gh run rerun <id> --failed` reruns
+  # this job and the two after it, keeping the builds (artifacts kept a
+  # day) and the tag's ref, so the provenance's signer.
+  ci-passed:
+    needs: gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash   # -eo pipefail
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read         # read ci.yml's runs on the tagged commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.pinned }}
+          fetch-depth: 0  # the ancestors the CI gate walks
+          persist-credentials: false
+
       # A docs-only change to main gets a green run that skipped the
       # tests (ci.yml's scope job), so a run counts as having tested the
       # commit only when its core-and-tests job passed; rename that job
@@ -156,10 +183,10 @@ jobs:
       # can't vouch for itself). Any doubt fails: no such ancestor in the
       # last 50 first-parent commits or the last 100 green runs, no script
       # there, an API or git error, an empty diff.
-      - name: Check CI passed on the tagged commit
-        if: env.DRY != 'true'
+      - name: Wait for CI on the tagged commit
+        if: needs.gate.outputs.dry != 'true'
         env:
-          SHA: ${{ steps.version.outputs.sha }}
+          SHA: ${{ needs.gate.outputs.pinned }}
         run: |
           sha=$SHA
           bound=50
@@ -168,26 +195,22 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
               --jq '[.jobs[] | select(.name == "core-and-tests" and .conclusion == "success")] | length'
           }
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main --commit "$sha" --limit 1 \
-            --json status,conclusion,databaseId,url \
-            --jq '.[0] // empty | "\(.status) \(if (.conclusion // "") == "" then "none" else .conclusion end) \(.databaseId) \(.url)"')
-          if [ -n "$run" ]; then
-            read -r status conclusion id url <<< "$run"
-            if [ "$status" = completed ] && [ "$conclusion" = failure ] \
-                && python3 -P scripts/ci_result.py release-gate "$id"; then
-              conclusion=success
-            fi
-            if [ "$status" != completed ] || [ "$conclusion" != success ]; then
-              echo "::error::CI on $sha is $status, conclusion $conclusion ($url): tag a commit whose CI passed"
-              exit 1
-            fi
-            tested=$(tested_count "$id")
-            if [ "$tested" = 1 ]; then
-              echo "CI passed on $sha: $url"
-              exit 0
-            fi
-            echo "The run on $sha skipped the tests, a docs-only change ($url)"
-          fi
+          # 0 green (its run_id= line), 3 no run, else red or the limit
+          rc=0
+          out=$(python3 -P scripts/ci_result.py release-wait "$sha" --minutes 100) || rc=$?
+          grep -v '^run_id=' <<< "$out" || true
+          case $rc in
+            0) id=$(sed -n 's/^run_id=//p' <<< "$out")
+               tested=$(tested_count "$id")
+               if [ "$tested" = 1 ]; then
+                 echo "CI tested $sha"
+                 exit 0
+               fi
+               echo "The run on $sha skipped the tests, a docs-only change" ;;
+            3) ;;
+            *) echo "::error::CI on $sha didn't pass: nothing is signed or published; once it's green, rerun this run's failed jobs"
+               exit 1 ;;
+          esac
 
           green=
           candidates=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event push --branch main \
@@ -460,7 +483,7 @@ jobs:
   # outside the repository: it downloads the unsigned APK, checks and
   # signs it with the SDK's build tools. No Qt install, no Gradle, no cache.
   android-sign:
-    needs: [gate, android]
+    needs: [gate, android, ci-passed]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -766,18 +789,18 @@ jobs:
       retention_days: 1
       components: true
 
-  # The Windows build twice from the tag, byte for byte (ADR-0035), and
-  # its zip against the windows job's, the one that's published
+  # The Windows build twice from the tag, byte for byte (ADR-0035), beside
+  # windows; publish checks its zip against the windows job's, the one
+  # that's published
   repro:
-    needs: [gate, windows]
+    needs: gate
     uses: ./.github/workflows/repro-windows.yml
     with:
       ref: ${{ needs.gate.outputs.pinned }}
       version: ${{ needs.gate.outputs.version }}
-      published: windows
 
   publish:
-    needs: [gate, windows, android, android-sign, linux, linux-core, macos, ios, macos-app, repro]
+    needs: [gate, ci-passed, windows, android, android-sign, linux, linux-core, macos, ios, macos-app, repro]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -803,6 +826,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      # repro rebuilt the tag twice in other folders, on other runners; the
+      # zip this job publishes must be its first build's, byte for byte
+      - name: The rebuilt Windows zip
+        env:
+          REBUILT: ${{ needs.repro.outputs.zip_sha256 }}
+        run: |
+          zip="dist/havne-$VERSION-windows-x64.zip"
+          [ -f "$zip" ] || { echo "::error::no $zip"; exit 1; }
+          [[ "$REBUILT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::repro gave no zip SHA-256 ('$REBUILT')"; exit 1; }
+          have=$(sha256sum "$zip" | cut -d' ' -f1)
+          echo "rebuilt   $REBUILT"
+          echo "published $have"
+          [ "$have" = "$REBUILT" ] || { echo "::error::$(basename "$zip") differs from the one repro rebuilt"; exit 1; }
+          echo "the rebuilt zip is the published one, byte for byte"
 
       # LF line ends (sha256sum's own): sha256sum -c reads a CR as part
       # of the name

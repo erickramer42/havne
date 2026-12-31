@@ -88,12 +88,12 @@ dry_run=true` as a dry run (every download built and packaged as the next
 PR when it is opened, edited, reopened or pushed to, in a workflow of its own
 so an edited title never re-runs `ci.yml`: the title and body come through
 env, and a line shaped like a tool's footer fails it. So does a line that attributes a decision to the owner (`(owner`, "the owner merges", "accepted by the owner"): the text states the decision as fact. `scripts/docs_lint.py message FILE...` applies the same pattern to commit messages; `pr-text.yml` runs it over every commit of the PR. Its `docs-map` job fails a PR that changes a path `scripts/docs_map.json` maps without changing that path's doc, unless the body holds a line `Docs: none (<why>)`; editing the body re-runs it ([ADR-0075](adr/gates.md)). `repro-windows.yml`
-builds the Windows release targets twice, the second copy in another folder
+builds the Windows release targets twice on two runners at once, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
-(`packaging/windows/repro-compare.ps1`); it runs on a push to `build/**` or
+(`packaging/windows/repro-compare.ps1` over the builds' manifests); it runs on a push to `build/**` or
 `main` that changes `CMakeLists.txt`, `packaging/windows` or the workflow, on
-demand, or called by `release.yml`'s `repro` job, takes about 30 minutes and
-is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` (Mondays 06:23 UTC, on demand) reads the project's line coverage from Codecov's public API, which needs no secret, and opens or updates one issue titled "Line coverage is below the 90% floor" while the number is under 90%; no run goes red on the number, and an unreadable answer fails only that workflow (`scripts/coverage_floor.py`; its threshold logic's self-test runs in `scope` and in the workflow).
+demand, or called by `release.yml`'s `repro` job beside `windows`, takes about 15 minutes
+and is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` (Mondays 06:23 UTC, on demand) reads the project's line coverage from Codecov's public API, which needs no secret, and opens or updates one issue titled "Line coverage is below the 90% floor" while the number is under 90%; no run goes red on the number, and an unreadable answer fails only that workflow (`scripts/coverage_floor.py`; its threshold logic's self-test runs in `scope` and in the workflow).
 
 ## Caches
 

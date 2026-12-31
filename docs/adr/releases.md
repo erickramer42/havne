@@ -201,6 +201,23 @@ now (soname policy), one SPDX document per download (more files for the same con
 software by package metadata that a windeployqt folder and an AppImage do not carry). A second glibc base for
 aarch64 would split toolchains for one architecture; users on older systems upgrade or build from source.
 
+**Note (2026-12-30), the Windows rebuild beside the build, and the CI wait beside both:** `repro-windows.yml`
+builds its two copies on two runners at once, beside `release.yml`'s `windows` job, and its `compare` job reads
+the two trees' manifests (`repro-compare.ps1 -Hash`, `-ManifestA`/`-ManifestB`); `publish` requires its zip to
+be the first copy's, byte for byte. The checks are those of section 4, and the two copies now also build on
+different machines. Measured on the dry run of 12-29: the rebuild took 30.1 minutes because it built its copies
+one after the other (14.2 and 15.0 minutes, against 9.4 for `windows`; one build takes 9 to 16 minutes from
+runner to runner) and started only when `windows` ended, so the Windows path was 40 minutes of a 43-minute run.
+Release's CI check moved from `gate` to `ci-passed`, which waits for the commit's run while the builds run, and
+only `android-sign` and `publish` need it: the release key and the attestation wait for green, the builds don't.
+The same dry run started 26 seconds after `main`'s push run and is the measure of two runs at once: the
+release's jobs queued at most 0.1 minutes (the signing and publishing 2), while CI's macOS jobs queued 20 to 25
+minutes (5 macOS jobs ran at once at most, the account's limit) and its Windows jobs 9 to 13 minutes (20 at
+once at most). CI's first attempt took 34 minutes against 27 to 28 alone. So a release beside CI costs CI
+about 6 minutes, on macOS: the rc's run ends about 3 minutes after CI's (about 50 minutes from the merge, where
+CI and then the rc took 90), and the final tag's, with CI long green, about 22 instead of 43 (the aarch64
+AppImage, 18 to 20 minutes, is then the longest build).
+
 ## ADR-0093: Updates, a check the person turns on, provenance verified before any offer, and no installer while the builds are unsigned
 
 **Status:** Accepted as a design; nothing of it is built. Built, it changes DISCLAIMER.md's sentence that Havne sends nothing over the network except to the adapter, and adds `SHA256SUMS.txt.sig` to ADR-0035's release files.
