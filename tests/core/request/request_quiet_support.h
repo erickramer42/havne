@@ -62,56 +62,6 @@ struct Pair {
     }
 };
 
-struct SideBySide {
-    ecuio_request_engine e;
-    std::vector<std::vector<int64_t>> asked;
-    int64_t now = 0;
-    int64_t answer0 = INT64_MAX;
-    explicit SideBySide(uint32_t chans) : asked(chans)
-    {
-        EXPECT_TRUE(ecuio_engine_init(&e, chans));
-        for (uint32_t c = 0; c < chans; ++c) {
-            dids(&e, c, 4, static_cast<int>(0x10 * c));
-        }
-    }
-    void answer_0()
-    {
-        const ecuio_request& q = e.requests[e.chans[0].outstanding];
-        const Bytes r = answer(Bytes(q.bytes, q.bytes + q.len));
-        (void)ecuio_engine_on_frame(&e, 0, r.data(),
-                                    static_cast<uint16_t>(r.size()), now,
-                                    nullptr);
-        answer0 = INT64_MAX;
-    }
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            for (uint32_t c = 0; c < e.chan_count; ++c) {
-                (void)ecuio_engine_expire(&e, c, now);
-            }
-            if (now >= answer0) {
-                answer_0();
-            }
-            for (uint32_t c = 0; c < e.chan_count; ++c) {
-                const int32_t r = ecuio_engine_due(&e, c, now);
-                if (r == ECUIO_ENGINE_NONE) {
-                    continue;
-                }
-                ecuio_engine_sent(&e, c, r, true, now);
-                asked[c].push_back(now);
-                answer0 = c == 0 ? now + 10 * kMs : answer0;
-            }
-            const int64_t next = ecuio_engine_next_event_us(&e, now);
-            const int64_t step = std::min(next, answer0 - now);
-            ASSERT_NE(step, INT64_MAX);
-            now += std::max<int64_t>(step, 1);
-        }
-    }
-};
-
-constexpr int64_t kSteps[] = {500 * kMs, 1000 * kMs, 2000 * kMs, 4000 * kMs,
-                              5000 * kMs};
-
 inline size_t items_of(const ecuio_request_engine& e, uint32_t c, uint8_t o)
 {
     ecuio_channel_identity_t id{};
@@ -134,63 +84,6 @@ inline std::unique_ptr<Adapter> rowless(const Ecus& ecu1)
     ecuio_engine_identify(&a->e);
     return a;
 }
-
-struct Rotating {
-    ecuio_request_engine e;
-    std::vector<std::vector<int64_t>> asked;
-    int64_t now = 0;
-    int64_t answer1 = INT64_MAX;
-    uint32_t next_chan = 0;
-    explicit Rotating(uint32_t chans) : asked(chans)
-    {
-        EXPECT_TRUE(ecuio_engine_init(&e, chans));
-        for (uint32_t c = 0; c < chans; ++c) {
-            dids(&e, c, 4, static_cast<int>(0x10 * c));
-        }
-    }
-    void answer_1()
-    {
-        const ecuio_request& q = e.requests[e.chans[1].outstanding];
-        const Bytes r = answer(Bytes(q.bytes, q.bytes + q.len));
-        (void)ecuio_engine_on_frame(
-            &e, 1, r.data(), static_cast<uint16_t>(r.size()), now, nullptr);
-        answer1 = INT64_MAX;
-    }
-    bool send_due()
-    {
-        for (uint32_t k = 0; k < e.chan_count; ++k) {
-            const uint32_t c = (next_chan + k) % e.chan_count;
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r != ECUIO_ENGINE_NONE) {
-                ecuio_engine_sent(&e, c, r, true, now);
-                asked[c].push_back(now);
-                answer1 = c == 1 ? now + 10 * kMs : answer1;
-                next_chan = (c + 1) % e.chan_count;
-                return true;
-            }
-        }
-        return false;
-    }
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            for (uint32_t c = 0; c < e.chan_count; ++c) {
-                (void)ecuio_engine_expire(&e, c, now);
-            }
-            if (now >= answer1) {
-                answer_1();
-            }
-            if (send_due()) {
-                now += kMs;
-                continue;
-            }
-            const int64_t next = ecuio_engine_next_event_us(&e, now);
-            const int64_t step = std::min(next, answer1 - now);
-            ASSERT_NE(step, INT64_MAX);
-            now += std::max<int64_t>(step, 1);
-        }
-    }
-};
 } // namespace request_quiet_test
 
 #endif

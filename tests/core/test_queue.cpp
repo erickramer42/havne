@@ -123,15 +123,6 @@ struct Values {
     }
 };
 
-struct Seen {
-    uint64_t t;
-    uint32_t id;
-    uint16_t signal;
-    uint8_t kind;
-    double value;
-    std::string text;
-};
-
 void count_cb(const ecuio_frame_t*, void* user)
 {
     ++*static_cast<std::atomic<int>*>(user);

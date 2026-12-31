@@ -60,7 +60,7 @@ DashboardBookKit {
             compare(c.unit, unit, label)
             compare([c.w, c.h], span, label)
             const accent = c.options.accent
-            verify(accent === undefined || DashboardBook.accents.indexOf(accent) >= 0, label)
+            verify(accent === undefined || ["accent", "info", "success"].indexOf(accent) >= 0, label)
         }
         compare(cells[0].options, { from: 4500, to: 6500, count: data.count })
         verify(cells[0].refs !== cells[1].refs)

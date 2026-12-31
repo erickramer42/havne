@@ -41,10 +41,6 @@ struct ecuio_profile_hold {
     ecuio_profile_hold() = default;
     ecuio_profile_hold(const ecuio_profile_hold&) = delete;
     ecuio_profile_hold& operator=(const ecuio_profile_hold&) = delete;
-    ecuio_profile_hold(ecuio_profile_hold&& other) noexcept : set(other.set)
-    {
-        other.set = nullptr;
-    }
     ecuio_profile_hold& operator=(ecuio_profile_hold&& other) noexcept
     {
         if (this != &other) {
