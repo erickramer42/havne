@@ -1,2 +1,0 @@
-### Changed
-- DISCLAIMER.md matches what main holds: writes have run on one car's engine module over one adapter, three adapters on one car, the older-car protocols, module trouble codes, dump, copy and unlock among the reads, `socketcan://` and `dvi://` among the transports with the links a write may use, no Cancel once a flash starts, and what the signal hold and `dvi://` have run on.

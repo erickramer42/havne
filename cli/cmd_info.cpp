@@ -7,6 +7,7 @@
 #include "view/view_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "common.h"
 
@@ -19,6 +20,9 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -244,7 +248,8 @@ int run_info(const InfoArgs& args)
         write_evaluation(out, args.folder, args.profile, judged.get());
     }
     cli::Line l(buf, sizeof buf);
-    cli::summary_line(l, summary, args.options);
+    cli::summary_line(l, summary, args.options,
+                      recorded_signals(args.folder).min_sweep_us);
     write_line(out, l);
     return ended(out, kExitOk);
 }
@@ -289,9 +294,7 @@ int cmd_info(int argc, char** argv)
             std::fprintf(stderr, "havne-cli: --profile takes one profile name\n");
             return kExitUsage;
         } else if (a.rfind("--", 0) == 0) {
-            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", argv[i]);
-            usage(stderr);
-            return kExitUsage;
+            return unexpected_word(argv[i]);
         } else if (info.folder != nullptr) {
             std::fprintf(stderr, "havne-cli: info takes one recording\n");
             return kExitUsage;
@@ -300,9 +303,7 @@ int cmd_info(int argc, char** argv)
         }
     }
     if (info.folder == nullptr) {
-        std::fprintf(stderr, "havne-cli: info needs a recording's folder\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("info needs a recording's folder");
     }
     if (info.profile != nullptr && info.conditions == nullptr) {
         std::fprintf(stderr, "havne-cli: --profile goes with --conditions\n");

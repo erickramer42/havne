@@ -15,6 +15,7 @@
 #include "security_store_owner.h"
 #include "signal/frame_decoder.h"
 #include "host_awake.h"
+#include "host_end_hold.h"
 #include "monitors.h"
 #include "operation/operation_journal.h"
 #include "profile_hold.h"
@@ -169,6 +170,8 @@ struct ecuio_session {
                     void (*)(ecuio_operation::session_run*)>
         operation{nullptr, ecuio_operation_free};
     std::atomic<ecuio_operation::session_run*> operation_live{nullptr};
+    // trap: a cancel that finds no run asks the start under way through this (kStart*), never a later start
+    std::atomic<uint8_t> operation_start{0};
     /* Held across each conversation call (the unlock, the getters, the
      * bind's hand-over and close's release); never by a worker */
     mutable std::mutex conversation_mutex;
@@ -262,6 +265,7 @@ struct ecuio_session {
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     uint32_t support_count = 0;
+    std::atomic<bool> identifies{false};
     struct label_state {
         uint32_t rx = 0;
         uint8_t layout = 0;
@@ -331,6 +335,7 @@ struct ecuio_session {
     /* The host held awake (host_awake.h): the caller's claim and core's
      * own, released at close after the detach */
     ecuio_awake_state awake;
+    ecuio_end_hold_state end_hold;
 };
 
 void ecuio_focus_no_rows(ecuio_session_t* session);

@@ -123,6 +123,11 @@ constexpr char kPastFloorWords[] =
     "past the point of no return: the write runs to its end; recover the "
     "module if it fails";
 
+constexpr char kEndHoldTitle[] = "Havne";
+
+constexpr char kEndHoldWords[] =
+    "Havne is writing to a module. Stopping now would leave it half written.";
+
 inline bool write_past_floor(const ecuio_operation_state_t& s)
 {
     return (s.checks &

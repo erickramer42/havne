@@ -236,6 +236,7 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `at-hand-by-presence`: FILE_AT_HAND for any file at the path | `FileAtHandAdvisory` | `FlashRecovery` |
 | `beside-when-held`: a request beside the close goes out while the module is held | `HeldStaysQuiet` | `FlashSequence` |
 | `burst-after-unlock`: a recovery whose bootloader answers its ids sends the burst after the unlock, not first | `RecoveryEnds` | `FlashSequenceLive` |
+| `busy-erase-forgets-floor`: an erase answered busy and sent again is forgotten as the floor | `PreFloorClean` | `FlashSequence` |
 | `cancel-past-erase`: a cancel is taken after the erase went out | `CancelBeforeFloor` | `FlashSequence` |
 | `cancel-past-gate`: a cancel is taken at any gate but a canceled one, not only an open one | `CancelBeforeFloor` | `FlashRecovery` |
 | `check-ends-unread`: a passed check ends the run written, with no read-back | `WrittenIsWhole` | `FlashSequence` |
@@ -254,9 +255,11 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `erase-before-journal`: a flash goes from its checks to the erase, skipping the journal | `EraseAfterChecks` | `FlashSequence` |
 | `erase-id-outside-gate`: a start passes the gate with any routine id | `NoProtectedWrite` | `FlashSequence` |
 | `file-reflash-keeps-journal-image`: a restore from a file keeps the journal's old image | `SendsJournaledImages` | `FlashRecovery` |
+| `finish-skips-aside-wait`: a flash ends with its burst still queued | `NoBurstAfterEnd` | `FlashSequence` |
 | `foreign-entry-needs-no-journal`: a foreign recovery is offered only with no journal at all | `NeverLockedOut` | `FlashRecoveryForeign` |
 | `foreign-skips-id`: a foreign recovery starts with no id step | `IdSettledBeforeWrite` | `FlashRecoveryForeign` |
 | `foreign-writes-unjournaled`: a foreign recovery writes with its journal not marked writing | `JournalCoversPartWrite` | `FlashRecoveryForeign` |
+| `functional-past-other-held`: a first flash starts while another module is part-written | `OtherHeldStaysQuiet` | `FlashSequenceOtherHeld` |
 | `gate-reads-plan-address`: the gate checks the plan's address, not the one in the request | `NoProtectedWrite` | `FlashSequence` |
 | `gate-skips-boot`: the gate passes an erase of a claimed range outside the map | `NoBootWrite` | `FlashSequence` |
 | `gate-skips-counter`: the gate passes a block one past the next unacked one | `NoBlockPastUnacked` | `FlashSequence` |
@@ -273,7 +276,9 @@ Each `verification/tla/mutants/*.patch` changes one line of the spec; its first 
 | `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` | `FlashRecoveryLive` |
 | `keyoff-answer-keeps-count`: an answer during the key-off polls keeps the silent count | `KeyOffByRule` | `FlashSequence` |
 | `keyoff-silent-from-first`: the key-off polls count silence before the module was ever heard | `KeyOffByRule` | `FlashSequence` |
+| `keyoff-start-outlasts-polls`: a starting application leaves as many polls unanswered as a key-off takes | `KeyOffIsReal` | `FlashSequenceStart` |
 | `keyoff-two-polls`: two silent polls, not three, are a key-off | `KeyOffIsReal` | `FlashSequence` |
+| `last-mark-fail-untold`: a last journal mark that failed leaves no word of it | `PreFloorClean` | `FlashSequence` |
 | `map-as-deny-list`: the gate passes any claimed range that is not a declared boot range | `NoProtectedWrite` | `FlashSequenceSplitBoot` |
 | `map-skips-erase-unit`: the gate checks an address, not the whole erase unit around it | `NoProtectedWrite` | `FlashSequenceWideUnit` |
 | `prefloor-fail-marks-writing`: a run that failed before its erase keeps its journal writing | `PreFloorClean` | `FlashSequence` |

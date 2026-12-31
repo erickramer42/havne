@@ -205,11 +205,6 @@ public:
         }
         return true;
     }
-    size_t bytes() const
-    {
-        return sizeof *this + states_.capacity() * sizeof(id_state) +
-               order_.capacity() * sizeof(uint16_t);
-    }
 
 private:
     uint32_t probe(uint64_t key) const
@@ -357,13 +352,6 @@ public:
     {
         summary_.duration_us = (std::max)(summary_.duration_us, t);
     }
-
-    size_t ids() const { return store_.size(); }
-    bool ids_full() const
-    {
-        return (summary_.flags & ECUIO_CHECK_IDS_FULL) != 0;
-    }
-    Store& store() { return store_; }
 
 private:
     static uint64_t gap_limit(uint64_t gap_us, uint64_t min_sweep_us)

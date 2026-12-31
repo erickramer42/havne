@@ -414,6 +414,51 @@ DashboardKit {
         compare(hub.lookup(["toString", "__proto__"]), null)
     }
 
+    function test_aSignalFlippedOnLiveKeepsItsZonesScaleAndAlert() {
+        const page = pageOf({}, docOf([{ kind: "analog", w: 2, h: 8, label: "Coolant", refs: ["id:2001"],
+                          unit: "°C",
+                          options: { from: 0, to: 130, majorStep: 10, dangerFrom: 115, peak: true } }]), true)
+        const hub = createTemporaryObject(hubComponent, testCase)
+        const g = gaugeOf(findChild(page, "dashCell_0_0"))
+        connect("mock://demo")
+        tryVerify(() => g.hasValue, 3000, "the value shows")
+        const entry = hub.lookup(["id:2001"])
+        let row = -1
+        for (let i = 0; i < hub.count; ++i) {
+            if (hub.objectAt(i) === entry)
+                row = i
+        }
+        verify(row >= 0, "the signal's row")
+        compare(g.unit, "°C")
+        compare(g.dangerFrom, 115)
+        tryVerify(() => !isNaN(g.peakValue), 3000, "a peak is held")
+        try {
+            Bridge.signalModel.toggleUnitFlip(row)
+            compare(g.unit, "°F", "the row shows the other system")
+            compare(g.from, 30, "0 °C is 32 °F, the analog scale's ends snap to its step")
+            compare(g.to, 270, "130 °C is 266 °F")
+            fuzzyCompare(g.dangerFrom, 239, 1e-9)
+            compare(g.note, "")
+            verify(isNaN(g.peakValue), "the held peak was in °C")
+
+            page.startEditing()
+            page.select(0)
+            tryVerify(() => findChild(page, "panelAlert") !== null && findChild(page, "panelAlert").visible,
+                      3000, "the cell's Alert stays")
+            page.stopEditing()
+
+            Bridge.unitSystem = 1
+            compare(g.unit, "°C", "a flip under imperial is metric")
+            compare(g.to, 130)
+            compare(g.dangerFrom, 115)
+        } finally {
+            Bridge.unitSystem = 0
+            Bridge.signalModel.setFlippedKeys([])
+        }
+        compare(g.unit, "°C")
+        compare(g.dangerFrom, 115)
+    }
+
     function test_anEnumerationShowsItsLabel() {
         const values = {}
         for (let raw = 0; raw < 256; ++raw)

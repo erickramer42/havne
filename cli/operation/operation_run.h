@@ -41,6 +41,7 @@ bool plan_channel(Output& out, ecuio_session_t* session, uint32_t index,
                   uint32_t channels, uint32_t* channel);
 bool await_talking(Output& out, ecuio_session_t* session, uint32_t channel);
 bool cancel_at(const char* where);
+void heed_session_end(const ecuio_session_t* session);
 ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
                                uint32_t index);
 using PlanRun = std::function<int(Output&, ecuio_session_t*, uint32_t)>;

@@ -1,0 +1,12 @@
+expect: OtherHeldStaysQuiet FlashSequenceOtherHeld
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -244,7 +244,6 @@
+     /\ run.ph \in {"idle", "ended"}
+     /\ wire.st = "none"
+     /\ rec \/ runs < MaxRuns
+-    /\ rec \/ ~OtherHeld
+     /\ \E c \in Claims, h \in HClaims,
+                                  t \in IF CloseRoutine THEN BOOLEAN ELSE {FALSE} :
+            run' = [IdleRun EXCEPT !.ph = Entry(rec)[1], !.rec = rec,

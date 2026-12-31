@@ -76,7 +76,7 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
             return;
         }
         closing_wake_line(s, o, "unanswered: asked again");
-        o.closing_due_us = now_us;
+        o.closing_due_us = now_us + kClosingAgainUs;
         return;
     }
     const closing_step& c = o.p->closing[o.closing_at];
@@ -88,7 +88,7 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
 inline bool keyoff_asking(ecuio_session_t* s, session_run& o,
                           ecuio_request_engine* e, int64_t now_us)
 {
-    if (o.cancel.load(std::memory_order_relaxed)) {
+    if (cancel_asked(o)) {
         closing_wake_line(s, o,
                           "canceled at the ignition-off prompt: nothing "
                           "cleared");
@@ -268,7 +268,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
         o.keyoff = keyoff_step::asking;
         o.closing_due_us = now_us;
         if (canceled_past_burst(o, e)) {
-            o.cancel.store(false, std::memory_order_relaxed);
+            o.gate.fetch_and(kGateUnasked, std::memory_order_relaxed);
         }
         closing_wake_line(
             s, o, "ignition off asked: polled until 3 in a row go unanswered");

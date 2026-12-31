@@ -817,6 +817,17 @@ inline void check_step(ecuio_session_t* s, session_run& o,
     }
 }
 
+inline void volts_stop(session_run& o, bool held)
+{
+    if ((o.v.refused_low || o.v.refused_high) &&
+        o.r.at != run_stage::done && !held) {
+        o.orphan = o.out && !o.fed;
+        stop(o.r, o.v.refused_high && !o.v.refused_low
+                      ? run_end::voltage_high
+                      : run_end::voltage_low);
+    }
+}
+
 /* The machine at its end: the copy sealed and the writer's word waited
  * for, or nothing kept. The hold ends with the last request. */
 inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,

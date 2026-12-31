@@ -254,9 +254,14 @@ void SessionBridge::setUnitSystem(int units)
 
 double SessionBridge::displayValue(const QString& unit, double value) const
 {
+    return displayValueIn(unitSystem(), unit, value);
+}
+
+double SessionBridge::displayValueIn(int units, const QString& unit, double value) const
+{
     ecuio_display_value_t out;
     const QByteArray u = unit.toUtf8();
-    if (ecuio_display_convert(u.constData(), 0, value, m_signalModel->unitSystem(), &out) !=
+    if (ecuio_display_convert(u.constData(), 0, value, static_cast<uint32_t>(units), &out) !=
         ECUIO_DISPLAY_OK) {
         return value;
     }
@@ -265,10 +270,15 @@ double SessionBridge::displayValue(const QString& unit, double value) const
 
 double SessionBridge::decodedValue(const QString& unit, double shown) const
 {
+    return decodedValueIn(unitSystem(), unit, shown);
+}
+
+double SessionBridge::decodedValueIn(int system, const QString& unit, double shown) const
+{
     ecuio_display_value_t at0;
     ecuio_display_value_t at1;
     const QByteArray u = unit.toUtf8();
-    const uint32_t units = m_signalModel->unitSystem();
+    const auto units = static_cast<uint32_t>(system);
     if (ecuio_display_convert(u.constData(), 0, 0.0, units, &at0) != ECUIO_DISPLAY_OK ||
         ecuio_display_convert(u.constData(), 0, 1.0, units, &at1) != ECUIO_DISPLAY_OK ||
         at0.converted == 0 || at1.value == at0.value) {
@@ -279,9 +289,14 @@ double SessionBridge::decodedValue(const QString& unit, double shown) const
 
 QString SessionBridge::displayUnit(const QString& unit) const
 {
+    return displayUnitIn(unitSystem(), unit);
+}
+
+QString SessionBridge::displayUnitIn(int units, const QString& unit) const
+{
     ecuio_display_value_t out;
     const QByteArray u = unit.toUtf8();
-    if (ecuio_display_convert(u.constData(), 0, 0.0, m_signalModel->unitSystem(), &out) !=
+    if (ecuio_display_convert(u.constData(), 0, 0.0, static_cast<uint32_t>(units), &out) !=
         ECUIO_DISPLAY_OK) {
         return unit;
     }

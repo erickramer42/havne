@@ -103,7 +103,8 @@ int run_triage(const TriageArgs& args)
     const char* uri = args.uri;
     std::string opened;
     if (args.plugin != nullptr) {
-        const int rc = use_plugin(args.plugin, &uri, &opened);
+        const int rc = use_plugin(args.plugin, &uri, &opened,
+                                  args.text ? stderr : stdout);
         if (rc >= 0) {
             return rc;
         }
@@ -179,9 +180,7 @@ int cmd_triage(int argc, char** argv)
         } else if (o == "--plugin") {
             if (i + 1 >= argc || argv[i + 1][0] == '\0' ||
                 a.plugin != nullptr) {
-                std::fprintf(stderr, "havne-cli: --plugin takes one package\n");
-                usage(stderr);
-                return kExitUsage;
+                return refused_usage("--plugin takes one package");
             }
             a.plugin = argv[++i];
         } else if (o.rfind("--", 0) == 0 || a.uri != nullptr) {

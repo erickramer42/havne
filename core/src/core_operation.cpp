@@ -47,6 +47,7 @@ using ecuio_operation::session_run;
 
 std::atomic<bool> g_write_class{false};
 ecuio_seam::hook g_before_arm;
+ecuio_seam::hook g_arming;
 
 int64_t utc_now()
 {
@@ -332,7 +333,8 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         stage == ecuio_operation::kStageRunning) {
         return refuse(ECUIO_ERR_IN_USE, "a run is under way in this session");
     }
-    return ECUIO_OK;
+    // trap: read after the start's mark is set, and a session end sets its bit before it asks the mark: one of the two sees the end
+    return p.has_flash ? host_end_hold::judge_start() : ECUIO_OK;
 }
 
 /* The host's half of the envelope, last before the copy's file: its power
@@ -382,8 +384,6 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.channel = channel;
     o.operation = index;
     o.marked = marked;
-    o.cancel.store(false);
-    o.gate.store(ecuio_operation::kGateOpen);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
     o.word_again = o.word_late = false;
@@ -441,6 +441,13 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
             p.has_flash ? o.f.written : ecuio_operation::image_bytes(p);
         o.view.sectors = static_cast<uint16_t>(p.has_flash ? o.f.chosen : 0);
     }
+    // trap: a cancel asked inside the start is taken here, and one that finds kStartArming waits for the stage: no cancel falls between the two
+    const bool asked =
+        ecuio_operation::start_asked(s->operation_start, p.has_flash);
+    g_arming.call();
+    o.flash_plan.store(p.has_flash);
+    o.gate.store(asked ? ecuio_operation::kGateStopped
+                       : ecuio_operation::kGateOpen);
     o.stage.store(ecuio_operation::kStageArmed, std::memory_order_release);
 }
 
@@ -543,6 +550,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
                           const char* copy, uint32_t flags, uint32_t channel,
                           std::unique_ptr<dump_sink>* sink)
 {
+    o.journal.settle();
     o.journal.close(false);
     o.recover = false;
     o.unplaced = false;
@@ -604,6 +612,13 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
     if (!recover && (!p.has_flash || (restore && sha == nullptr)) &&
         ecuio_module_part_written(s, channel)) {
         return ecuio_refuse_part_written(s, channel);
+    }
+    if (!recover && !ecuio_module_part_written(s, channel) &&
+        s->part_written.load() != 0 &&
+        ecuio_operation::plan_sends_functional(p)) {
+        return refuse(ECUIO_ERR_IN_USE,
+                      "a module was left part-written: this run's requests "
+                      "to every module would reach it; recover it first");
     }
     return ecuio_operation::same_car_judged(p, flags, restore, sha != nullptr);
 }
@@ -756,6 +771,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& asked,
                      const char* folder, const char* copy,
                      const char* image = nullptr, const names_t* sha = nullptr)
 {
+    const ecuio_operation::start_mark under_way(s->operation_start);
     const plan* p = nullptr;
     uint32_t channel = 0;
     ecuio_operation_request_t q = asked;
@@ -858,6 +874,11 @@ void ecuio_test_operation_write_class(int on)
 void ecuio_test_operation_before_arm(void (*hook)(void* user), void* user)
 {
     g_before_arm.set(hook, user);
+}
+
+void ecuio_test_operation_arming(void (*hook)(void* user), void* user)
+{
+    g_arming.set(hook, user);
 }
 #endif
 

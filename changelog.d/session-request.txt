@@ -1,2 +1,0 @@
-### Added
-- Python: `Session.request(tx, rx, payload, timeout=None)` sends a security research tool's own request to one of the session's modules and returns its answer: the reply, a refusal's code, the 7F xx 78 replies waited out, and the module's P2 and P2* from its last session reply. With no declaration only read-only requests go out (10 01, 10 03, 3E 00, 3E 80, 19's reports, 22 and 24); anything else is answered "not-allowed" and never sent. Core gains `ecuio_session_request`, `ecuio_session_get_raw_answer` and `ecuio_session_get_pair_stats` (ADR-0086, step 1).

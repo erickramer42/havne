@@ -137,6 +137,9 @@ static std::unique_ptr<SessionEndGuard> guardSessionEnd(
     }
     auto guard = std::make_unique<SessionEndGuard>(
         [operation] { return operation != nullptr && operation->writing(); },
+        [operation] {
+            return operation != nullptr && operation->stopForEndQuery();
+        },
         qobject_cast<QWindow*>(engine.rootObjects().constFirst()));
     if (operation != nullptr) {
         QObject::connect(operation, &OperationFlow::stateChanged, guard.get(),

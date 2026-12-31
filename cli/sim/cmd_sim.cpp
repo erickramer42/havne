@@ -359,9 +359,7 @@ int cmd_sim(int argc, char** argv)
     }
     const char* const clash = options_clash(sim);
     if (clash != nullptr) {
-        std::fprintf(stderr, "havne-cli: %s\n", clash);
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(clash);
     }
     std::string opened;
     if (sim.together.given) {

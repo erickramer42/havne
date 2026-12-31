@@ -685,4 +685,163 @@ TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
 {
     CASE_ROWS_RUN(module_lost);
 }
+
+TEST(SessionOperationTest,
+     APreFloorEndWhoseReadyMarkFailsSaysTheJournalStillSaysWriting)
+{
+    using ecuio_operation::journal_found;
+    enum class Next { close, close_still_failing, start };
+    for (const Next next :
+         {Next::close, Next::close_still_failing, Next::start}) {
+        SCOPED_TRACE(static_cast<int>(next));
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ecuio_operation::journal_test_hold = true;
+        const ecuio_status_t began = start(b);
+        const ecuio_operation::session_run* o = b.s->operation.get();
+        for (int i = 0;
+             began == ECUIO_OK && i < 4000 && o->journal.posted() == 0; ++i) {
+            b.pass();
+        }
+        const bool posted = began == ECUIO_OK && o->journal.posted() == 1;
+        const ecuio_status_t canceled =
+            posted ? ecuio_session_operation_cancel(b.s) : ECUIO_ERR_IN_USE;
+        ecuio_operation::journal_test_hold = false;
+        ASSERT_EQ(began, ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_TRUE(posted) << "the writing mark, held on its way to the disk";
+        ASSERT_EQ(canceled, ECUIO_OK) << "before the erase a cancel is taken";
+        for (int i = 0; i < 5000 && o->journal.flushed() != 1; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ASSERT_EQ(o->journal.flushed(), 1u);
+        ASSERT_EQ(journal_of(b), journal_found::unfinished);
+        ecuio_operation::journal_test_fail_at = 1;
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(ecuio_operation::journal_test_fail_at.exchange(0), 0)
+            << "the ready mark's write was the one that failed";
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+        const std::string words = v.words;
+        EXPECT_EQ(words.rfind("nothing was written, but the flash journal "
+                              "can't be written: ",
+                              0),
+                  0u)
+            << words;
+        EXPECT_NE(words.find(": the next connect offers a recovery while the "
+                             "journal says writing"),
+                  std::string::npos)
+            << words;
+        EXPECT_EQ(b.node.s.flash.erases, 0u);
+        EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+        EXPECT_EQ(journal_of(b), journal_found::unfinished);
+        const bool failing = next == Next::close_still_failing;
+        ecuio_operation::journal_test_fail_at = failing ? 1 : 0;
+        if (next != Next::start) {
+            ecuio_session_close(b.s);
+            EXPECT_EQ(journal_of(b), failing ? journal_found::unfinished
+                                             : journal_found::none)
+                << "the close tries the last mark once more";
+        } else {
+            ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+            EXPECT_EQ(journal_of(b), journal_found::none)
+                << "the next start tries the last mark once more";
+            EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE);
+            ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+            EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_CANCELED);
+        }
+        ecuio_operation::journal_test_fail_at = 0;
+    }
+}
+
+TEST(SessionOperationTest,
+     AWritingMarkThatFailedUnderACancelSaysNothingOfAJournalSayingWriting)
+{
+    using ecuio_operation::journal_found;
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ecuio_operation::journal_test_hold = true;
+    const ecuio_status_t began = start(b);
+    const ecuio_operation::session_run* o = b.s->operation.get();
+    for (int i = 0; began == ECUIO_OK && i < 4000 && o->journal.posted() == 0;
+         ++i) {
+        b.pass();
+    }
+    const bool posted = began == ECUIO_OK && o->journal.posted() == 1;
+    const ecuio_status_t canceled =
+        posted ? ecuio_session_operation_cancel(b.s) : ECUIO_ERR_IN_USE;
+    for (int i = 0;
+         canceled == ECUIO_OK && i < 4000 && o->journal.posted() < 2; ++i) {
+        b.pass();
+    }
+    const uint32_t marks = began == ECUIO_OK ? o->journal.posted() : 0u;
+    ecuio_operation::journal_test_fail_at = 1;
+    ecuio_operation::journal_test_hold = false;
+    ASSERT_EQ(began, ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(posted) << "the writing mark, held on its way to the disk";
+    ASSERT_EQ(canceled, ECUIO_OK) << "before the erase a cancel is taken";
+    ASSERT_EQ(marks, 2u) << "the ready mark is posted behind the held one";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(ecuio_operation::journal_test_fail_at.exchange(0), 0)
+        << "the writing mark's write was the one that failed";
+    EXPECT_EQ(o->journal.flushed(), 0u);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_STREQ(v.words, "it was stopped: nothing was written");
+    EXPECT_EQ(journal_of(b), journal_found::none)
+        << "the disk never said writing";
+    EXPECT_EQ(b.node.s.flash.erases, 0u);
+    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+}
+
+TEST(SessionOperationTest, AnEraseAnswered21IsSentAgainAndStaysPastTheFloor)
+{
+    for (const bool every : {false, true}) {
+        SCOPED_TRACE(every ? "every erase answered 21" : "the first answered 21");
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        std::vector<Bytes> erases;
+        bool tried = false;
+        ecuio_status_t clean = ECUIO_OK;
+        b.script = [&](const Bytes& q, size_t, Answer* out) {
+            if (!(q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+                  q[3] == 0x00)) {
+                return false;
+            }
+            erases.push_back(q);
+            if (erases.size() > 1 && !every) {
+                return false;
+            }
+            out->frames = {Bytes{0x7F, 0x31, 0x21}};
+            return true;
+        };
+        b.each_pass = [&](Bench& x) {
+            if (erases.size() == 1 && !tried) {
+                tried = true;
+                clean = ecuio_session_operation_cancel_clean(x.s);
+            }
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(40000);
+        ASSERT_TRUE(tried);
+        EXPECT_EQ(clean, ECUIO_ERR_IN_USE)
+            << "waiting to send the erase again is past the floor";
+        ASSERT_GE(erases.size(), 2u);
+        EXPECT_EQ(erases[1], erases[0]) << "the same bytes again";
+        if (!every) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+            EXPECT_EQ(erases.size(), 3u) << "two sectors, one sent twice";
+            EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+            continue;
+        }
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+        EXPECT_EQ(v.nrc, 0x21);
+        EXPECT_EQ(std::string(v.words).rfind(kEcuioHeldWords, 0), 0u)
+            << v.words;
+        EXPECT_NE(std::string(v.words).find("code 21"), std::string::npos)
+            << v.words;
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+        EXPECT_EQ(b.count(0x11), 0u) << "held: no reset";
+    }
+}
 } // namespace

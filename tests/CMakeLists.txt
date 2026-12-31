@@ -106,7 +106,7 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_kernel.cpp core/operation/test_session_operation_session.cpp
     core/operation/test_session_operation_flash.cpp core/operation/test_session_flash_kernel.cpp
     core/operation/test_session_recovery.cpp core/operation/test_session_recovery_car.cpp
-    core/operation/test_session_recovery_image.cpp
+    core/operation/test_session_recovery_image.cpp core/test_end_hold.cpp
     core/operation/test_session_recovery_close.cpp core/operation/test_session_recovery_unplaced.cpp
     core/operation/test_session_recovery_points.cpp
     core/operation/test_session_restore.cpp core/operation/test_session_flash_file.cpp
@@ -116,7 +116,8 @@ add_executable(test_core core/test_core.cpp core/test_core_dispatch.cpp
     core/operation/test_session_operation_closing.cpp core/operation/test_session_operation_modules.cpp
     core/operation/test_session_operation_restart.cpp
     core/operation/test_session_operation_keyoff.cpp
-    core/operation/test_session_operation_codes.cpp core/operation/test_session_operation_answers.cpp)
+    core/operation/test_session_operation_codes.cpp core/operation/test_session_operation_answers.cpp
+    core/operation/test_session_operation_side_reads.cpp)
 
 target_include_directories(test_core PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -677,6 +678,22 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ARecordingsNamedLineIsAStreamLabelLine
             PROPERTIES TIMEOUT 60)
+        set(_cli_audit_cases ${CMAKE_CURRENT_SOURCE_DIR}/cli_audit_cases.py)
+        app_py_add_test(NAME CliReplayTest.AnEnumLabelOfTheLongestSizeIsWhole
+            ${_cli_audit_cases} label $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliSessionRunTest.TriageTextLeavesAPluginsRefusalOffStandardOutput
+            ${_cli_audit_cases} triage-text $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliInfoTest.TheSummaryNamesTheRecordingsMinSweep
+            ${_cli_audit_cases} min-sweep $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
+        app_py_add_test(NAME CliConsentTest.ATermsTextThatCantBeWrittenIsExit1
+            ${_cli_audit_cases} terms-full $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        app_py_add_test(NAME CliClearRunTest.UdsWithNoModuleDoesNotBlameAnEcu
+            ${_cli_audit_cases} uds-none $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 60)
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
@@ -1006,7 +1023,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out,clear,keyoff)
+        set(_dump_modes saved,refusals,abort,before,declined,late,late-out,clear,keyoff)
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel,dll-keyoff,dll-keyoff-slow)
@@ -1064,6 +1081,12 @@ if(TARGET havne-cli)
             endforeach()
             app_py_add_test(NAME CliWriteTest.EveryModeIsInOneCase cli_write.py --groups ${_write_groups}
                 PROPERTIES TIMEOUT 60)
+            if(WIN32)
+                app_py_add_test(NAME CliEndHoldTest.ASessionEndIsRefusedOnlyPastTheFirstErase
+                    cli_end_hold.py $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_write_fixture>
+                    $<TARGET_FILE:fake_j2534>
+                    PROPERTIES TIMEOUT 300)
+            endif()
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan ${_cli_dump} held,chain
@@ -1268,6 +1291,9 @@ if(TARGET havne-cli)
         if(WIN32)
             app_py_add_test(NAME CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
                 ${_cli_record} hang $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
+                PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+            app_py_add_test(NAME CliRecordTest.ALogWhoseCloseHangsStillCountsItsValues
+                ${_cli_record} hang-log $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endif()
         get_property(_golden_tables GLOBAL PROPERTY CLI_GOLDEN_TABLES)
@@ -1537,6 +1563,8 @@ if(TARGET havne-cli)
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
     app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
         "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
+    app_cli_usage_says(EnhancedCodesAMaskOfZeroIsUsage
+        "enhanced-codes|mock://x|--mask|00" "--mask takes one byte in hex, 01 to FF")
     app_cli_usage_says(EnhancedCodesANonHexEcuIsUsage
         "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
     app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage
@@ -1746,7 +1774,7 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             set(_app_operation_groups
                 test_a_terminate_signal_stops_a_flash_before_its_first_erase_and_is_held_past_it,test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal
                 test_ctrl_c_in_wait_stops_a_flash_only_before_its_first_erase,test_a_stopped_flash_leaves_a_notice_and_is_recovered,test_your_file_is_flashed_on_a_car_link_and_recovered_by_it,test_a_picked_candidate_is_recovered_from_the_restore_file_it_names
-                test_a_cancel_never_cuts_a_write,test_a_close_past_the_first_erase_skips_the_ignition_off_question,test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it,test_a_terminate_signal_held_by_the_close_at_exit_is_not_sent_again,test_a_candidate_is_picked_and_recovered_on_the_persons_word
+                test_a_cancel_never_cuts_a_write,test_a_side_read_is_refused_while_a_run_holds_the_module,test_a_close_past_the_first_erase_skips_the_ignition_off_question,test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it,test_a_terminate_signal_held_by_the_close_at_exit_is_not_sent_again,test_a_candidate_is_picked_and_recovered_on_the_persons_word
                 test_a_ctrl_c_held_by_a_collected_sessions_close_is_raised_after_it,test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_end,test_leaving_the_session_past_the_first_erase_waits_for_the_write,test_a_run_writes_every_sector,test_the_car_is_confirmed_only_by_same_car,test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error,test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop,test_a_caused_code_reads_as_havne_cli_writes_it,test_verified_is_the_read_back_bit_alone)
             set(_app_cases)
             set(_app_part 0)

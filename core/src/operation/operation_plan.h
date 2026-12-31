@@ -358,6 +358,12 @@ inline bool restore_only(const plan& p)
     return p.has_flash && !p.steps.empty() && p.steps[0].file.empty();
 }
 
+inline bool plan_sends_functional(const plan& p)
+{
+    return p.helper.quiet_session != 0 || p.helper.quiet_keepalive != 0 ||
+           p.leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET;
+}
+
 /* The image's bytes: the steps' added, each range once */
 inline uint64_t image_bytes(const plan& p)
 {

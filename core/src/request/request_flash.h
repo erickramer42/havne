@@ -102,8 +102,8 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered%s, but %.64s: the next connect holds this "
-                      "module while it says writing",
+                      "recovered%s, but %.64s: the next connect offers its "
+                      "recovery while it says writing",
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
@@ -126,6 +126,13 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         held_words(out, cap, why);
     } else if (end == ECUIO_OPERATION_END_RECOVERY_NEEDED) {
         held_words(out, cap, flash_cause(f));
+    } else if (end != ECUIO_OPERATION_END_FILE && !o.recover &&
+               !flash_erase_out(f) && o.journal.failed() &&
+               o.journal.flushed() >= 1) {
+        std::snprintf(out, cap,
+                      "nothing was written, but %.64s: the next connect offers "
+                      "a recovery while the journal says writing",
+                      o.journal.words());
     } else if (end == ECUIO_OPERATION_END_FILE) {
         std::snprintf(out, cap, "%.138s: nothing was written",
                       o.journal.words());
@@ -249,7 +256,7 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
     uint8_t gate = kGateOpen;
     if (flash_moves_floor(o.f) &&
         !o.gate.compare_exchange_strong(gate, kGatePassed) &&
-        gate == kGateCanceled) {
+        gate != kGatePassed) {
         o.f.asked = false;
         flash_stop(o.f, flash_end::canceled);
         return;
@@ -483,6 +490,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     } else if (o.recover) {
         s->part_written.fetch_and(~(1u << o.channel));
     }
+    if (o.closing_left_us == 0 && e->aside_due) {
+        return;
+    }
     if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us) ||
         word_owed(s, o)) {
         return;
@@ -512,7 +522,7 @@ inline void flash_busy(session_run& o, int64_t now_us)
         return;
     }
     o.busy = false;
-    if (!o.cancel.load(std::memory_order_relaxed) && retry_left(o, now_us)) {
+    if (!cancel_asked(o) && retry_left(o, now_us)) {
         o.resend = true;
         o.pause_until_us = now_us + kBusyGapUs;
         return;
@@ -569,7 +579,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
 {
     run& r = o.r;
     ecuio_engine_talk_state& t = e->chans[o.channel].talk;
-    if (o.cancel.load(std::memory_order_relaxed)) {
+    if (cancel_asked(o)) {
         if (r.at == run_stage::flash) {
             flash_cancel(o.f);
         } else {
@@ -583,14 +593,10 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
     const bool flash_held = r.at == run_stage::flash && (o.f.floor || o.out);
-    if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done &&
-        !flash_held) {
-        o.orphan = o.out && !o.fed;
-        stop(r, o.v.refused_high && !o.v.refused_low ? run_end::voltage_high
-                                                     : run_end::voltage_low);
-    }
+    volts_stop(o, flash_held);
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
+        volts_stop(o, flash_held);
     }
     functional_step(s, o, e, now_us);
     const bool reading_codes =

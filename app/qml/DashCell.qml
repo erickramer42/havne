@@ -67,7 +67,8 @@ GaugeCard {
     readonly property bool stale: hasValue && entry.ageMs > Theme.staleMs
     readonly property string valueLabel: entry && entry.isEnum ? entry.label : ""
 
-    readonly property string expectedUnit: card.host.shownUnit(cellUnit)
+    readonly property int unitSystem: card.host.systemOf(entry)
+    readonly property string expectedUnit: card.host.shownUnit(cellUnit, unitSystem)
     readonly property bool mismatch: entry !== null && entry.unit !== ""
                                      && expectedUnit !== "" && entry.unit !== expectedUnit
     readonly property string unit: entry && entry.unit !== "" ? entry.unit : expectedUnit
@@ -92,7 +93,7 @@ GaugeCard {
     }
     function zone(name) {
         return mismatch || options[name] === undefined ? NaN
-                                                       : card.host.shown(cellUnit, options[name])
+                                                       : card.host.shown(cellUnit, options[name], unitSystem)
     }
 
     readonly property var axis: {
@@ -107,9 +108,9 @@ GaugeCard {
                 b = hi
             }
         } else {
-            a = card.host.shown(cellUnit, f)
-            b = card.host.shown(cellUnit, t)
-            snap = kind === "analog" && Bridge.unitSystem !== 0
+            a = card.host.shown(cellUnit, f, unitSystem)
+            b = card.host.shown(cellUnit, t, unitSystem)
+            snap = kind === "analog" && unitSystem !== 0
         }
         if (!(a < b)) b = a + 1
         let major = opt("majorStep", NaN)
@@ -187,6 +188,8 @@ GaugeCard {
     })
 
     onEntryChanged: if (gauge.item) (gauge.item as GaugeBase).resetPeaks()
+    onUnitSystemChanged: if (gauge.item) (gauge.item as GaugeBase).resetPeaks()
+    onUnitChanged: if (gauge.item) (gauge.item as GaugeBase).resetPeaks()
 
     Loader {
         id: gauge

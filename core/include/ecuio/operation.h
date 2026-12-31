@@ -513,6 +513,7 @@ ecuio_status_t ecuio_session_operation_flash_file(
  * a NULL session.
  */
 /* trap: from a flash's first erase to a whole write: ECUIO_ERR_IN_USE */
+/* trap: asked while a start call is running on another thread, it is that start's: the run it arms ends CANCELED with nothing entered, a refused start drops it, and no later start sees it */
 ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session);
 /* As _cancel, refused once a flash's first erase has gone: ECUIO_ERR_IN_USE */
 ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);

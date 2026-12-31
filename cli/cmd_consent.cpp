@@ -17,6 +17,7 @@
 #include "settings_home.h"
 #include "uri_scheme.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -63,9 +64,11 @@ void make_home(const char* named)
     }
 }
 
-void print_text(const std::string& text)
+bool print_text(Output& out, const std::string& text)
 {
-    std::fwrite(text.data(), 1, text.size(), stdout);
+    out.write(text.data(), text.size());
+    out.flush();
+    return !out.failed;
 }
 
 // The package loaded and its facts; false with words on standard error
@@ -91,22 +94,19 @@ int run_plugins_terms(const char* package, bool json)
         ecuio_plugin_free(p);
         return kExitConnect;
     }
-    int code = kExitOk;
+    Output out;
     if (json) {
-        Output out;
         write_start(out);
         BigLine b(cli::terms_line_bytes(f));
         cli::terms_line(b.line, 0, f);
         write_line(out, b.line);
-        code = ended(out, kExitOk);
     } else if (!f.has_publisher) {
-        print_text(std::string(cli::kNoPublisher) + "\n");
+        print_text(out, std::string(cli::kNoPublisher) + "\n");
     } else {
-        print_text(cli::terms_text(f, package, nullptr));
+        print_text(out, cli::terms_text(f, package, nullptr));
     }
     ecuio_plugin_free(p);
-    std::fflush(stdout);
-    return code;
+    return ended(out, kExitOk);
 }
 
 // --give's fingerprint against the plugin's: 0 to go on, else exit 2 with
@@ -154,8 +154,11 @@ int run_plugins_give(const char* package, const char* given, const char* named)
         ecuio_plugin_free(p);
         return code;
     }
-    print_text(cli::terms_text(f, package, named));
-    std::fflush(stdout);
+    Output out;
+    if (!print_text(out, cli::terms_text(f, package, named))) {
+        ecuio_plugin_free(p);
+        return ended(out, kExitFailed);
+    }
     make_home(named);
     ecuio_consent_store_t* store = nullptr;
     ecuio_status_t st = ecuio_consent_store_open(path.c_str(), &store);
@@ -168,14 +171,13 @@ int run_plugins_give(const char* package, const char* given, const char* named)
                      ecuio_last_error_detail());
         code = kExitConnect;
     } else {
-        print_text("\nAllowed: " + std::string(f.info.id) + " " +
-                   f.info.version + ", fingerprint " +
-                   cli::hex_text(f.fingerprint, 32) + "\n");
+        print_text(out, "\nAllowed: " + std::string(f.info.id) + " " +
+                            f.info.version + ", fingerprint " +
+                            cli::hex_text(f.fingerprint, 32) + "\n");
     }
     ecuio_consent_store_close(store);
     ecuio_plugin_free(p);
-    std::fflush(stdout);
-    return code;
+    return ended(out, code);
 }
 
 // The store opened for --list and --withdraw: start, and an error line
@@ -525,8 +527,14 @@ ecuio_status_t apply_declared(ecuio_session_t* session)
     }
     const std::string path = store_path(g_store_named);
     ecuio_consent_store_t* store = nullptr;
-    if (path.empty() ||
-        ecuio_consent_store_open(path.c_str(), &store) != ECUIO_OK) {
+    if (path.empty()) {
+        return ECUIO_OK;
+    }
+    if (ecuio_consent_store_open(path.c_str(), &store) != ECUIO_OK) {
+        std::fprintf(stderr,
+                     "havne-cli: the consent store doesn't read: %s; a part "
+                     "that declares a session reads in the default session\n",
+                     ecuio_last_error_detail());
         return ECUIO_OK;
     }
     ecuio_status_t st = ECUIO_OK;
@@ -603,9 +611,7 @@ int plugins_terms(int argc, char** argv)
 {
     const bool json = argc == 5 && std::string(argv[4]) == "--json";
     if (argc != 4 && !json) {
-        std::fprintf(stderr, "havne-cli: plugins terms takes <pkg> [--json]\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("plugins terms takes <pkg> [--json]");
     }
     return run_plugins_terms(argv[3], json);
 }
@@ -616,13 +622,11 @@ int plugins_consent(int argc, char** argv)
 {
     ConsentArgs a;
     if (!parse_consent(argc, argv, &a)) {
-        std::fprintf(stderr,
-                     "havne-cli: plugins consent takes <pkg> --give "
-                     "<fingerprint>, --list, --withdraw <id> "
-                     "[<fingerprint>], or --withdraw-file <fingerprint>, each "
-                     "with [--consent-store <path>]\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(
+            "plugins consent takes <pkg> --give "
+            "<fingerprint>, --list, --withdraw <id> "
+            "[<fingerprint>], or --withdraw-file <fingerprint>, each "
+            "with [--consent-store <path>]");
     }
     if (a.give != nullptr) {
         return run_plugins_give(a.package, a.give, a.store);

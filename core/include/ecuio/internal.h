@@ -576,6 +576,8 @@ void ecuio_test_set_host_power(ecuio_test_host_power_t read);
 void ecuio_test_operation_write_class(int on);
 
 void ecuio_test_operation_before_arm(void (*hook)(void* user), void* user);
+void ecuio_test_operation_arming(void (*hook)(void* user), void* user);
+void ecuio_test_operation_cancel_taken(void (*hook)(void* user), void* user);
 #endif
 
 #ifdef __cplusplus

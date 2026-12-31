@@ -27,15 +27,6 @@ ecuio_live_check::make(const ecuio_check_options_t& options, bool isotp,
     return c;
 }
 
-size_t ecuio_live_check::bytes() const
-{
-    return sizeof *this + sizeof(detector) - sizeof(ecuio_check::table_store) +
-           found->store().bytes() +
-           findings.capacity() * sizeof(ecuio_check_finding_t) +
-           changes.capacity() * sizeof(change) +
-           deltas_.capacity() * sizeof(delta);
-}
-
 bool ecuio_live_check::take(const ecuio_check_finding_t& f, uint64_t term_us,
                             void* user)
 {

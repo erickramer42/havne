@@ -13,6 +13,7 @@ using namespace bridgetext;
 namespace {
 
 constexpr qint64 kStepMs = 15000;
+constexpr qint64 kReadingBoundMs = 60000;
 constexpr uint8_t kExtendedOnly = 0x7F;
 
 bool readEnded(const ecuio_module_codes_t& r)
@@ -316,13 +317,16 @@ bool SessionBridge::stepCodesVisit()
         return false;
     }
     ecuio_module_codes_t r{};
-    if ((ecuio_session_get_module_codes(m_session, c, &r) == ECUIO_OK &&
-         (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
-         r.read_id >= v.read_id)) {
+    const bool got =
+        ecuio_session_get_module_codes(m_session, c, &r) == ECUIO_OK;
+    const bool pending = got && (r.flags & ECUIO_MODULE_CODES_READING) != 0 &&
+                         v.clock.elapsed() <= kReadingBoundMs;
+    if (got && (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+        r.read_id >= v.read_id) {
         if ((r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
             missed();
         }
-    } else if (late) {
+    } else if (late && !pending) {
         missed();
     } else {
         return false;

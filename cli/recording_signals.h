@@ -30,6 +30,7 @@ struct RecordedSignals {
     // The same for conditions.json; last and initialized, so the app's
     // {profile, sha256, ended} builds one and draws no warning
     std::string conditions_sha256 = {};
+    uint64_t min_sweep_us = 0;
 
     // Takes one line of events.log from its first, its line end cut;
     // false once the header has ended (the blank line), so a caller stops
@@ -54,8 +55,32 @@ struct RecordedSignals {
         } else {
             named(l, "signal file  signals.json,", &sha256);
             named(l, "conditions  conditions.json,", &conditions_sha256);
+            sweep(l);
         }
         return true;
+    }
+
+    void sweep(const std::string& l)
+    {
+        static const char kLead[] = "min sweep  ";
+        static const char kUnit[] = " ms";
+        const size_t nl = sizeof kLead - 1;
+        const size_t nu = sizeof kUnit - 1;
+        if (l.size() <= nl + nu || l.compare(0, nl, kLead) != 0 ||
+            l.compare(l.size() - nu, nu, kUnit) != 0) {
+            return;
+        }
+        uint64_t ms = 0;
+        for (size_t i = nl; i < l.size() - nu; ++i) {
+            if (l[i] < '0' || l[i] > '9') {
+                return;
+            }
+            ms = ms * 10 + static_cast<uint64_t>(l[i] - '0');
+            if (ms > ECUIO_FOCUS_MIN_SWEEP_MAX_MS) {
+                return;
+            }
+        }
+        min_sweep_us = ms * 1000;
     }
 
     // A header line of a copy and its SHA-256 into *hash, when the line is

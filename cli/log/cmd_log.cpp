@@ -14,6 +14,7 @@
 #include "summary_lines.h"
 #include "together.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -129,6 +130,16 @@ cli::LogReadout log_readout(uint64_t started, const std::string& folder,
     return r;
 }
 
+void note_end(ecuio_recorder_t* recorder, const char* reason,
+              const cli::LogReadout& last)
+{
+    char noted_buf[256];
+    cli::Line noted(noted_buf, sizeof noted_buf);
+    cli::log_end_line(noted, reason, nullptr, last);
+    const std::string text(noted.data(), noted.size());
+    ecuio_recorder_note(recorder, text.c_str());
+}
+
 // An armed log's recording lines (cli::armed_due): a window's with its
 // folder, which becomes the one the log and end lines name, and an armed
 // line once none is open
@@ -218,6 +229,8 @@ struct LogRun {
     uint64_t started = 0;
     const char* reason = nullptr;
     std::vector<std::string> no_room_said;
+    bool closed_early = false;
+    cli::LogReadout early;
 };
 
 // A phase's answer: kGoOn, or the command's exit code
@@ -542,6 +555,11 @@ void log_close(Output& out, const cli::LogArgs& args, LogRun& r)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         if (recorder != nullptr && g_interrupted.load() &&
             std::chrono::steady_clock::now() - closing >= kRecordingCloseWait) {
+            r.early = log_readout(r.started, r.folder, recorder, args.armed);
+            r.closed_early = true;
+            if (!out.failed) {
+                note_end(recorder, r.reason, r.early);
+            }
             close_recording(out, &recorder,
                             "interrupted: the session's close didn't finish",
                             &recording_failed, args.armed);
@@ -575,8 +593,11 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
         wait_for_drain(recorder);
         poll_armed(out, recorder, &armed_seen, &folder);
     }
-    const cli::LogReadout last =
-        log_readout(started, folder, recorder, args.armed);
+    cli::LogReadout last = log_readout(started, folder, recorder, args.armed);
+    if (r.closed_early) {
+        last.values = r.early.values;
+        last.windows = r.early.windows;
+    }
     BigLine end(cli::log_end_line_bytes(folder.c_str()));
     if (!out.failed) {
         cli::log_end_line(end.line, reason,
@@ -586,11 +607,7 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
     // path holds the account name, and a recording gets shared); it closes
     // after its session, as the app's does
     if (recorder != nullptr && end.line.size() > 0) {
-        char noted_buf[256];
-        cli::Line noted(noted_buf, sizeof noted_buf);
-        cli::log_end_line(noted, reason, nullptr, last);
-        const std::string text(noted.data(), noted.size());
-        ecuio_recorder_note(recorder, text.c_str());
+        note_end(recorder, reason, last);
     }
     const std::string why_closed = std::string("havne-cli: ") + reason;
     close_recording(out, &recorder, why_closed.c_str(), &recording_failed,
@@ -654,9 +671,7 @@ int cmd_log(int argc, char** argv)
         return kExitUsage;
     }
     if (!cli::parse_log(argc, argv, la, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     std::string opened;
     const int rc =

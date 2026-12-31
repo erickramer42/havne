@@ -201,12 +201,14 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
         Bench b;
         key_off_after(b, -1);
         uint32_t polls = 0;
-        b.script = [&b, &polls, d](const Bytes& q, size_t, Answer*) {
+        std::vector<int64_t> at;
+        b.script = [&b, &polls, &at, d](const Bytes& q, size_t, Answer*) {
             if (q != kWake ||
                 b.state().phase != ECUIO_OPERATION_PHASE_IGNITION_OFF ||
                 polls >= 32u) {
                 return false;
             }
+            at.push_back(b.now);
             return ((d.mask >> polls++) & 1u) != 0;
         };
         ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
@@ -215,7 +217,10 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
             const ecuio_operation_state_t v = b.until_ended(20000);
             EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
             EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size());
-            EXPECT_EQ(polls, 4u);
+            ASSERT_EQ(polls, 4u);
+            EXPECT_GE(at[2] - at[1], 500 * kMs)
+                << "an unanswered poll is asked again after the close's wait";
+            EXPECT_GE(at[3] - at[2], 500 * kMs);
             continue;
         }
         b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);
@@ -238,6 +243,55 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED)
             << "a cancel at the prompt keeps the saved copy: " << v.words;
     }
+}
+
+TEST(SessionOperationTest, AModuleQuietWhileItsApplicationStartsIsNotTheKeyOff)
+{
+    Bench b;
+    key_off_after(b, -1);
+    uint32_t polls = 0;
+    int64_t quiet_from = -1;
+    std::vector<int64_t> dropped;
+    b.script = [&](const Bytes& q, size_t, Answer*) {
+        if (q != kWake ||
+            b.state().phase != ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+            return false;
+        }
+        if (++polls == 1) {
+            return false;
+        }
+        quiet_from = quiet_from < 0 ? b.now : quiet_from;
+        if (b.now - quiet_from >= 1000 * kMs) {
+            return false;
+        }
+        dropped.push_back(b.now);
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);
+    for (int i = 0; i < 20000 && polls < 6u; ++i) {
+        b.passes(1);
+    }
+    ASSERT_GE(polls, 6u);
+    ASSERT_EQ(dropped.size(), 2u)
+        << "a second of silence holds two polls, not three";
+    EXPECT_GE(dropped[1] - dropped[0], 500 * kMs);
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF);
+    const std::vector<std::string> lines = closing_lines(b.s);
+    EXPECT_FALSE(has_line(
+        lines, "run closing  7E8  10 01  unanswered: the ignition is off"));
+    EXPECT_TRUE(
+        has_line(lines, "run closing  7E8  10 01  unanswered: asked again"));
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+    for (const auto& f : b.functional) {
+        EXPECT_NE(f.second, kObdClear) << "no clear with the key on";
+    }
+    for (uint32_t c = 0; c <= b.beside.size(); ++c) {
+        EXPECT_FALSE(b.e->chans[c].keyed_off) << "channel " << c;
+    }
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
 }
 
 TEST(SessionOperationTest, AnUnsentClosingRoutineStopsTheClearsPastThePolls)
