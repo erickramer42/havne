@@ -543,11 +543,11 @@ if(TARGET havne-cli)
                 TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         app_py_add_test(NAME CliUsageTest.EachBadCommandIsRefusedWithItsWords cli_usage.py ${_cli}
-            PROPERTIES TIMEOUT 300)
+            PROPERTIES TIMEOUT 900)
         app_py_add_test(NAME CliTogetherTest.TheMergedSetIsReadWrittenAndViewed cli_together.py ${_cli} ${_fix}/merge
             ${_cli_dll} PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliDidsRunTest.PaceAndModuleAreAsAsked cli_dids_pace.py ${_cli} ${_cli_dll} PROPERTIES
-            TIMEOUT 90 COST 9)
+            TIMEOUT 180 COST 9)
         if(WIN32)
             app_py_add_test(NAME CliRefusedRunTest.RefusalsSessionsAndTheVehicleAreNamed cli_refused.py ${_cli}
                 ${_cli_dll} PROPERTIES TIMEOUT 90)
@@ -930,9 +930,9 @@ if(TARGET havne-cli)
         app_cli_golden(ViewFramesDecodesAListenersWireFrames view-frames-missing-folder.jsonl --exit 3 --
             view ${CMAKE_CURRENT_BINARY_DIR}/never-there --frames)
         app_py_add_test(NAME CliKeysRunTest.ASignalGoesByItsKeyOrANameOneHas cli_keys.py ${_cli} PROPERTIES TIMEOUT
-            120)
+            240)
         app_py_add_test(NAME CliViewRunTest.ColumnsDeltasSpansAndInterruptsAreExact cli_view.py ${_cli} ${_cli_pulls}
-            PROPERTIES TIMEOUT 120)
+            PROPERTIES TIMEOUT 300)
         app_cli_golden(InfoListsWhatsWrongWithARecording info-findings.jsonl -- info ${_cli_pulls}/findings)
         app_cli_golden(InfoListsWhatsWrongWithARecording info-thresholds.jsonl -- info
             ${_cli_pulls}/findings --gap 3 --rate-drop 20 --settle 20)

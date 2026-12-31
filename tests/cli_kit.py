@@ -150,13 +150,16 @@ def outcome(mode):
         rc = f"{type(e).__name__}: {e}"
     return rc, time.monotonic() - began
 
+def workers(wanted):
+    return max(1, min(wanted, int(os.environ.get("HAVNE_CASES_AT_ONCE") or wanted)))
+
 def run_modes(modes, spec, at_once=1):
     names = spec.split(",")
     unknown = [n for n in names if n not in modes]
     if unknown:
         print("usage: modes from " + ",".join(modes) + f", not {unknown}")
         return 2
-    with ThreadPoolExecutor(at_once) as pool:
+    with ThreadPoolExecutor(workers(at_once)) as pool:
         got = dict(zip(names, pool.map(lambda n: outcome(modes[n]), names)))
     for name, (rc, took) in got.items():
         text = "ok   " if not rc else "skip " if rc == 77 else "FAIL "
