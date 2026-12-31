@@ -27,8 +27,6 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 
 ### Conditions
 
-- Live checks as condition terms: gaps, rate drops, an ID never seen and broken ISO-TP on a live session, feeding alerts and armed recording.
-- Link-health terms beside signal terms.
 - A set of conditions evaluated over a recording in the viewer (the command-line tool's `info --conditions` does it).
 - Functions over a signal's history: rate of change, smoothing, a running total and the previous value, in the next signal-file format.
 - A sound on the desktop and a background notification on Android.
