@@ -18,6 +18,7 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUrl>
 #include <QWindow>
 
 #include <functional>
@@ -436,6 +437,8 @@ private:
             list(req, answer);
         } else if (cmd == QLatin1String("log")) {
             log(answer);
+        } else if (cmd == QLatin1String("file")) {
+            answerDialog(req.value(QStringLiteral("file")).toString(), answer);
         } else if (cmd == QLatin1String("quit")) {
             answer(fine());
             QTimer::singleShot(0, qApp, &QCoreApplication::quit);
@@ -493,6 +496,28 @@ private:
             answer(failed(QStringLiteral("no connect result in %1 s").arg(ConnectGiveUpMs / 1000)));
         });
         bridge->connectSessionAsync(uri);
+    }
+
+    static void answerDialog(const QString& path, const Answer& answer)
+    {
+        QQuickWindow* window = mainWindow();
+        if (window == nullptr || path.isEmpty()) {
+            answer(failed(QStringLiteral("no window or no file")));
+            return;
+        }
+        for (QObject* o : window->findChildren<QObject*>()) {
+            const bool folder = o->inherits("QQuickFolderDialog");
+            if ((!folder && !o->inherits("QQuickFileDialog")) || !o->property("visible").toBool()) {
+                continue;
+            }
+            // trap: accept() takes the non-native dialog's own pick over selectedFile, so close it and answer as it would
+            QMetaObject::invokeMethod(o, "close");
+            o->setProperty(folder ? "selectedFolder" : "selectedFile", QUrl::fromLocalFile(path));
+            QMetaObject::invokeMethod(o, "accepted", Qt::QueuedConnection);
+            answer(fine({{QStringLiteral("dialog"), o->property("title").toString()}}));
+            return;
+        }
+        answer(failed(QStringLiteral("no file dialog is open")));
     }
 
     static void list(const QJsonObject& req, const Answer& answer)
@@ -687,11 +712,17 @@ void armDrive()
             return;
         }
         refuseEveryOtherUriBeforeCore(bridge);
+        // trap: the test mode leaves Documents as it is, so a driven run would record into, and list, the user's own recordings
+        const QString prefs = qEnvironmentVariable("HAVNE_SETTINGS_DIR");
+        if (!prefs.isEmpty()) {
+            bridge->setRecordingsRootForTesting(prefs + QStringLiteral("/recordings"));
+        }
     }, Qt::QueuedConnection);
     const QSize size = screengrab::sizeFrom(qEnvironmentVariable("HAVNE_DRIVE_SIZE"));
+    const bool phone = qEnvironmentVariable("HAVNE_DRIVE_FORM") == QLatin1String("phone");
     auto* poll = new QTimer(qApp);
     poll->setInterval(PollMs);
-    QObject::connect(poll, &QTimer::timeout, poll, [poll, size] {
+    QObject::connect(poll, &QTimer::timeout, poll, [poll, size, phone] {
         QQuickWindow* window = mainWindow();
         SessionBridge* bridge = BridgeSingleton::instance;
         if (window == nullptr || bridge == nullptr) {
@@ -699,6 +730,9 @@ void armDrive()
         }
         poll->stop();
         poll->deleteLater();
+        if (phone) {
+            window->setProperty("testMobile", true);
+        }
         if (size.isValid()) {
             window->resize(size);
         }

@@ -487,35 +487,6 @@ inline void whole_recording(const Folder& f)
     f.write("rec/notes.txt", "the user's own file\n");
 }
 
-inline std::string export_line(const char* kind, uint64_t frames, uint64_t ident,
-                        uint64_t values, uint64_t text, uint64_t markers,
-                        uint64_t lines, unsigned others)
-{
-    char b[1024];
-    std::snprintf(
-        b, sizeof b,
-        "export  %s (ADR-0054), Havne %s: frames.csv %llu frames (left out: "
-        "%llu of identification replies, 0 of text signals' messages, 0 "
-        "segments of messages that couldn't be reassembled, 0 of messages "
-        "holding a VIN-shaped token); signals.csv "
-        "%llu values (left out: 0 of identification signals, %llu of text "
-        "signals); markers.csv %llu markers, their labels %s; "
-        "events.log %llu lines left out (the caller's notes, its other "
-        "lines and lines of a kind the export doesn't know); other files "
-        "left out: %u\n",
-        kind, ecuio_version_string(), static_cast<unsigned long long>(frames),
-        static_cast<unsigned long long>(ident),
-        static_cast<unsigned long long>(values),
-        static_cast<unsigned long long>(text),
-        static_cast<unsigned long long>(markers),
-        std::strncmp(kind, "a raw", 5) == 0
-            ? "as typed"
-            : "as typed but for VIN-shaped tokens, masked (masks.txt counts "
-              "them)",
-        static_cast<unsigned long long>(lines), others);
-    return b;
-}
-
 const char* const kHead =
     "ecuio session recording, format 3 (ADR-0049)\n"
     "started  2023-11-14 22:13:20.250 (UTC)\n"

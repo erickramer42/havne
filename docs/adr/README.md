@@ -18,6 +18,7 @@ The desktop and phone app: vehicle profiles, dashboards, night and drive views, 
 - A screen-grab hook for scripted runs (0079)
 - One navigation whose form follows the window's height (0082)
 - Connecting without hunting: grouped adapters and a reconnect on open (0097)
+- Signals back in one step: the gauge, the layout file and the setup file (0105, proposed)
 
 ## [clients](clients.md)
 

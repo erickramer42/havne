@@ -12,7 +12,6 @@ constexpr int64_t kMs = 1000;
 struct Scan {
     ecuio_request_engine e;
     int64_t now = 0;
-    uint32_t rotation_asked = 0;
 
     Scan(std::initializer_list<uint16_t> dids,
          std::initializer_list<uint16_t> second = {}, bool first = true)
@@ -45,45 +44,10 @@ struct Scan {
         ASSERT_EQ(q.bytes[2], static_cast<uint8_t>(did));
         ecuio_engine_sent(&e, c, r, false, now);
     }
-    void next(uint32_t c, uint16_t did)
-    {
-        for (int k = 0; k < 16; ++k) {
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r == ECUIO_ENGINE_NONE) {
-                now += kMs;
-                continue;
-            }
-            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
-            if (r == ECUIO_ENGINE_ONCE) {
-                ASSERT_EQ(q.bytes[1], static_cast<uint8_t>(did >> 8));
-                ASSERT_EQ(q.bytes[2], static_cast<uint8_t>(did));
-                ecuio_engine_sent(&e, c, r, true, now);
-                return;
-            }
-            ecuio_engine_sent(&e, c, r, true, now);
-            ++rotation_asked;
-            found(c, static_cast<uint16_t>((q.bytes[1] << 8) | q.bytes[2]));
-        }
-        FAIL() << "the scan's " << std::hex << did << " never went out";
-    }
-    void pending(uint32_t c)
-    {
-        const uint8_t reply[] = {0x7F, 0x22, 0x78};
-        (void)ecuio_engine_on_frame(&e, c, reply, sizeof reply, now + 4 * kMs,
-                                    nullptr);
-        now += 50 * kMs;
-    }
     void found(uint32_t c, uint16_t did)
     {
         const uint8_t reply[] = {0x62, static_cast<uint8_t>(did >> 8),
                                  static_cast<uint8_t>(did), 0x01};
-        (void)ecuio_engine_on_frame(&e, c, reply, sizeof reply, now + 4 * kMs,
-                                    nullptr);
-        now += ECUIO_ENGINE_GAP_US;
-    }
-    void refused(uint32_t c)
-    {
-        const uint8_t reply[] = {0x7F, 0x22, 0x31};
         (void)ecuio_engine_on_frame(&e, c, reply, sizeof reply, now + 4 * kMs,
                                     nullptr);
         now += ECUIO_ENGINE_GAP_US;

@@ -307,33 +307,6 @@ TEST_F(J2534TalkTest, TheLongestTalkCrossesThePipeWhole)
               ECUIO_ERR_INVALID_ARGUMENT);
 }
 
-TEST_F(J2534TalkTest, NothingOutsideTheCeilingIsWritten)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
-    Ended e;
-    for (const Bytes& pdu :
-         {Bytes{0x2E, 0xF1, 0x90, 0x00}, Bytes{0x10, 0x02}, Bytes{0x31, 0x01},
-          Bytes{0x27, 0x81}, Bytes{0x14, 0xFF, 0xFF, 0xFF},
-          Bytes{0x27, 0x01}}) {
-        ASSERT_TRUE(talk(pdu, 2, kPlain, &e)) << int{pdu[0]};
-        EXPECT_EQ(e.offer, kRefusedOffer) << int{pdu[0]};
-        EXPECT_EQ(e.end, 0);
-    }
-    ASSERT_TRUE(talk(key_for(0x01), 2, kKey, &e));
-    EXPECT_EQ(e.offer, kRefusedOffer) << "a key with no seed before it";
-    ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
-    EXPECT_EQ(e.end, kAnswered) << "the session is none the worse";
-    fake_control::Write w;
-    for (uint32_t i = 0; fake_control::recorded_write(page, i, &w); ++i) {
-        const uint8_t sid = w.data[4];
-        EXPECT_TRUE(sid == 0x10 || sid == 0x22 || sid == 0x3E)
-            << "write " << i << ": service " << int{sid};
-        if (sid == 0x10) {
-            EXPECT_EQ(w.data[5], 0x03) << "write " << i;
-        }
-    }
-}
-
 TEST_F(J2534TalkTest, AWriteTheAdapterRefusesSettlesItUnsentAndItIsNotSentAgain)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(kQuery));

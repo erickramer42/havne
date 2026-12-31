@@ -25,10 +25,6 @@ struct Called {
             text.assign(buf.data());
         }
     }
-    std::string map() const
-    {
-        return text.substr(report.map_offset, report.map_length);
-    }
 };
 
 using Imported = import_test::CsvImported;

@@ -22,21 +22,14 @@ QVariantMap SessionBridge::saveLayoutFile(const QString& text, const QUrl& url)
     const QByteArray bytes = text.toUtf8();
     const bool removable = pickedDocumentRemovable(url);
     QString words;
-    bool written = false;
     if (bytes.isEmpty()) {
         words = QStringLiteral("There is no layout to save");
     } else if (bytes.size() > layoutFileMaxBytes) {
         words = QStringLiteral("The layout is over %1 bytes, a layout file's most")
                     .arg(layoutFileMaxBytes);
-    } else {
-        written = writeToUrl(url, bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
     }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, bytes, words.isEmpty(), removable, &words);
     emit logMessage(written ? QStringLiteral("Layout saved to a file (%1 bytes)")
                                   .arg(bytes.size())
                             : QStringLiteral("Layout not saved: %1").arg(words));
@@ -106,16 +99,8 @@ QVariantMap SessionBridge::exportFrames(const QUrl& url)
     const FrameListModel::ScrubbedCsv csv = m_frameLog->scrubbedCsv();
     QString words = csv.words;
     const bool removable = pickedDocumentRemovable(url);
-    bool written = false;
-    if (csv.ok) {
-        written = writeToUrl(url, csv.bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
-    }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, csv.bytes, csv.ok, removable, &words);
     const qulonglong leftOut =
         csv.identification + csv.textValues + csv.vinShaped;
     emit logMessage(

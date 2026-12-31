@@ -55,15 +55,6 @@ bool refused(const char* fmt, const std::string& a = std::string())
     return false;
 }
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-
 struct recording_closer {
     void operator()(ecuio_recording_t* r) const { ecuio_recording_close(r); }
 };
@@ -84,7 +75,7 @@ baseline_facts read_baseline(const std::string& folder)
         return b;
     }
     std::string why;
-    std::unique_ptr<FILE, file_closer> f(
+    files::file_ptr f(
         files::open_file(folder + "/" ECUIO_REC_EVENTS, false, &why));
     if (!f) {
         b.why = "its folder holds no events.log";
@@ -437,8 +428,7 @@ bool put(const std::string& out, const std::string& bytes,
     }
     std::string partial;
     std::string why;
-    std::unique_ptr<FILE, file_closer> f(
-        files::partial_file(out, &partial, &why));
+    files::file_ptr f(files::partial_file(out, &partial, &why));
     if (!f) {
         return refused("the report can't be written: %s", why);
     }

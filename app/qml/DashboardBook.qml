@@ -18,7 +18,6 @@ QtObject {
 
     readonly property var kinds: ["analog", "ring", "bar", "segments", "digital",
                                   "seven-segment", "sparkline", "shift-light", "blank"]
-    readonly property var accents: ["accent", "info", "success"]
 
     readonly property var optionRules: ({
         from: { type: "number" }, to: { type: "number" },

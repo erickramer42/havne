@@ -67,15 +67,7 @@ constexpr uint32_t kCancelRows = 1024;
 constexpr uint64_t kSilenceUs = 1000000;
 constexpr uint64_t kSilenceTimes = 3;
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
+using ecuio_files::file_ptr;
 
 /* Sets the error detail from a printf-style format; false, so a refusal
  * reads "return fail(...)" */

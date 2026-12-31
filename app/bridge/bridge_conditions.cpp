@@ -357,21 +357,14 @@ QVariantMap SessionBridge::exportConditions(const QUrl& url)
                                                                 : m_conditionStore.bytes();
     const bool removable = pickedDocumentRemovable(url);
     QString words;
-    bool written = false;
     if (bytes.isEmpty()) {
         // A file that couldn't be read is not an empty store: its problem says so
         words = m_conditionsProblem.isEmpty()
                     ? QStringLiteral("There are no saved alerts to export")
                     : m_conditionsProblem;
-    } else {
-        written = writeToUrl(url, bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
     }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, bytes, !bytes.isEmpty(), removable, &words);
     emit logMessage(written ? QStringLiteral("Alerts exported to a file (%1 bytes)")
                                   .arg(bytes.size())
                             : QStringLiteral("Alerts not exported: %1").arg(words));

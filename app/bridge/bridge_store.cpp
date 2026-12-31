@@ -417,16 +417,8 @@ QVariantMap SessionBridge::saveUnmigratedFile(const QString& sha,
     if (bytes.isEmpty()) {
         bytes = StoreMigration::oldCopy(sha, &words);
     }
-    bool written = false;
-    if (!bytes.isEmpty()) {
-        written = writeToUrl(url, bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
-    }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, bytes, !bytes.isEmpty(), removable, &words);
     emit logMessage(
         written ? QStringLiteral("Signal file %1 that wasn't moved saved to "
                                  "a file (%2 bytes)")
@@ -450,16 +442,8 @@ QVariantMap SessionBridge::exportPlugin(const QString& sha, const QUrl& url)
     QString words;
     const bool removable = pickedDocumentRemovable(url);
     const QByteArray bytes = m_pluginStore.packed(sha, &words);
-    bool written = false;
-    if (!bytes.isEmpty()) {
-        written = writeToUrl(url, bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
-    }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, bytes, !bytes.isEmpty(), removable, &words);
     emit logMessage(
         written ? QStringLiteral("Plugin %1 exported to a file (%2 bytes)")
                       .arg(sha.left(12))
@@ -488,16 +472,8 @@ QVariantMap SessionBridge::saveVariantFile(const QString& sha,
     QString words;
     const bool removable = pickedDocumentRemovable(url);
     const QByteArray bytes = m_pluginStore.variantBytes(sha, variant, &words);
-    bool written = false;
-    if (!bytes.isEmpty()) {
-        written = writeToUrl(url, bytes);
-        if (!written) {
-            words = QStringLiteral("Couldn't write the file");
-        }
-    }
-    if (!written) {
-        dropPickedDocument(url, removable);
-    }
+    const bool written =
+        savePickedDocument(url, bytes, !bytes.isEmpty(), removable, &words);
     emit logMessage(
         written ? QStringLiteral("Variant %1 of plugin %2 saved as a signal "
                                  "file (%3 bytes)")

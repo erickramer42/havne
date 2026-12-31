@@ -123,6 +123,19 @@ void dropPickedDocument(const QUrl& url, bool removable)
     }
 }
 
+bool savePickedDocument(const QUrl& url, const QByteArray& bytes, bool ready,
+                        bool removable, QString* words)
+{
+    if (ready) {
+        if (writeToUrl(url, bytes)) {
+            return true;
+        }
+        *words = QStringLiteral("Couldn't write the file");
+    }
+    dropPickedDocument(url, removable);
+    return false;
+}
+
 QVariantMap writeHealthReport(ecuio_health_options_t options, const QUrl& url,
                               std::atomic<bool>* stop, bool throughProvider)
 {

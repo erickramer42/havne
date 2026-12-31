@@ -132,6 +132,33 @@ void ecuio_recording::finish()
     info.marker_count = static_cast<uint32_t>(markers.size());
 }
 
+namespace {
+
+using rows_reader = bool (ecuio_recording::*)(ecuio_open_progress_t, void*,
+                                              bool*);
+
+ecuio_status_t read_whole(std::unique_ptr<ecuio_recording>& r,
+                          const std::string& folder, rows_reader read_rows,
+                          ecuio_open_progress_t progress, void* user_data,
+                          ecuio_recording_t** out)
+{
+    bool canceled = false;
+    r->open_progress = progress;
+    r->open_user = user_data;
+    if (!r->read_events(folder) ||
+        !(r.get()->*read_rows)(progress, user_data, &canceled) ||
+        !r->read_markers(folder)) {
+        return canceled || r->open_canceled ? ECUIO_ERR_CANCELED
+                                            : ECUIO_ERR_LOAD_FAILED;
+    }
+    r->read_copies(folder);
+    r->finish();
+    *out = r.release();
+    return ECUIO_OK;
+}
+
+}
+
 extern "C" {
 
 ecuio_status_t ecuio_recording_open(const char* folder_utf8,
@@ -149,19 +176,8 @@ ecuio_status_t ecuio_recording_open(const char* folder_utf8,
         std::unique_ptr<ecuio_recording> r(new ecuio_recording);
         const std::string folder = ecuio_frames_csv::folder_of(folder_utf8);
         r->source_path = folder + "/" ECUIO_REC_SIGNALS;
-        bool canceled = false;
-        r->open_progress = progress;
-        r->open_user = user_data;
-        if (!r->read_events(folder) ||
-            !r->read_signals(progress, user_data, &canceled) ||
-            !r->read_markers(folder)) {
-            return canceled || r->open_canceled ? ECUIO_ERR_CANCELED
-                                                : ECUIO_ERR_LOAD_FAILED;
-        }
-        r->read_copies(folder);
-        r->finish();
-        *out = r.release();
-        return ECUIO_OK;
+        return read_whole(r, folder, &ecuio_recording::read_signals, progress,
+                          user_data, out);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
@@ -216,19 +232,8 @@ ecuio_status_t ecuio_recording_open_frames_with(
             r->signals[r->def_signal[i]].description =
                 ecuio_signal_file_description(file, &signal_set->defs[i]);
         }
-        bool canceled = false;
-        r->open_progress = progress;
-        r->open_user = user_data;
-        if (!r->read_events(folder) ||
-            !r->read_frames(progress, user_data, &canceled) ||
-            !r->read_markers(folder)) {
-            return canceled || r->open_canceled ? ECUIO_ERR_CANCELED
-                                                : ECUIO_ERR_LOAD_FAILED;
-        }
-        r->read_copies(folder);
-        r->finish();
-        *out = r.release();
-        return ECUIO_OK;
+        return read_whole(r, folder, &ecuio_recording::read_frames, progress,
+                          user_data, out);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

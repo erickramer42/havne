@@ -313,7 +313,6 @@ ColumnLayout {
     }
 
     Repeater {
-        id: termRepeater
         model: root.terms.length
         GaugeCard {
             id: termCard

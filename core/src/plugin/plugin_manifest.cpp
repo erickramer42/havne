@@ -237,6 +237,7 @@ void loader::read_manifest(ecuio_plugin& p)
         read_conversation4(root, p);
         read_operations4(root, p);
         declare_session4(p);
+        read_expected(root, p);
     } else {
         read_conversation(root, p);
         read_operations(root, p);
@@ -285,7 +286,7 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
                   {"havne_plugin", "id", "name", "version", "requires",
                    "lineage", "source", "protocol", "target", "match", "ecus",
                    "variants", "fixtures", "files", "conversation", "pages",
-                   "publisher", "operations", "memory"},
+                   "publisher", "operations", "memory", "expected"},
                   "a format 4 manifest");
         return;
     }

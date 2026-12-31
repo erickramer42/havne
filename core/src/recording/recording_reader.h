@@ -202,24 +202,8 @@ private:
     uint64_t start_ = 0;
 };
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
-
-inline file_ptr open_file(const std::string& utf8)
-{
-    ecuio_frames_csv::native_path p;
-    if (!p.set(utf8)) {
-        return nullptr;
-    }
-    return file_ptr(p.open());
-}
+using ecuio_files::file_ptr;
+using ecuio_frames_csv::open_file;
 
 /* The caller's set, copied: the reader decodes with it after the open
  * returns, when the caller may have freed its own */

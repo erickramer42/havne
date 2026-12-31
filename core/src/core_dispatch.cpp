@@ -20,14 +20,10 @@
 namespace {
 /* ecuio_session_test_after_dispatch_takes's (internal.h) */
 ecuio_seam::hook g_after_dispatch_takes;
-} // namespace
 
-extern "C" {
-
-ecuio_status_t ecuio_register_frame_callback(
-    ecuio_session_t* session,
-    ecuio_frame_callback_t callback,
-    void* user_data)
+template <typename Callback>
+ecuio_status_t listen(ecuio_session_t* session, Callback callback,
+                      void* user_data)
 {
     if (session == nullptr || callback == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
@@ -35,21 +31,35 @@ ecuio_status_t ecuio_register_frame_callback(
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
-
     return session->listeners.add(callback, user_data);
 }
 
-ecuio_status_t ecuio_unregister_frame_callback(
-    ecuio_session_t* session,
-    ecuio_frame_callback_t callback,
-    void* user_data)
+template <typename Callback>
+ecuio_status_t unlisten(ecuio_session_t* session, Callback callback,
+                        void* user_data)
 {
     if (session == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-
     session->listeners.remove(callback, user_data);
     return ECUIO_OK;
+}
+} // namespace
+
+extern "C" {
+
+ecuio_status_t ecuio_register_frame_callback(ecuio_session_t* session,
+                                             ecuio_frame_callback_t callback,
+                                             void* user_data)
+{
+    return listen(session, callback, user_data);
+}
+
+ecuio_status_t ecuio_unregister_frame_callback(ecuio_session_t* session,
+                                               ecuio_frame_callback_t callback,
+                                               void* user_data)
+{
+    return unlisten(session, callback, user_data);
 }
 
 ecuio_status_t ecuio_register_values_callback(
@@ -57,14 +67,7 @@ ecuio_status_t ecuio_register_values_callback(
     ecuio_values_callback_t callback,
     void* user_data)
 {
-    if (session == nullptr || callback == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (session->closed.load()) {
-        return ECUIO_ERR_SESSION_CLOSED;
-    }
-
-    return session->listeners.add(callback, user_data);
+    return listen(session, callback, user_data);
 }
 
 ecuio_status_t ecuio_unregister_values_callback(
@@ -72,12 +75,7 @@ ecuio_status_t ecuio_unregister_values_callback(
     ecuio_values_callback_t callback,
     void* user_data)
 {
-    if (session == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-
-    session->listeners.remove(callback, user_data);
-    return ECUIO_OK;
+    return unlisten(session, callback, user_data);
 }
 
 #ifdef ECUIO_TEST_SEAMS
@@ -93,13 +91,7 @@ ecuio_register_conditions_callback(ecuio_session_t* session,
                                    ecuio_conditions_callback_t callback,
                                    void* user_data)
 {
-    if (session == nullptr || callback == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (session->closed.load()) {
-        return ECUIO_ERR_SESSION_CLOSED;
-    }
-    return session->listeners.add(callback, user_data);
+    return listen(session, callback, user_data);
 }
 
 ecuio_status_t
@@ -107,11 +99,20 @@ ecuio_unregister_conditions_callback(ecuio_session_t* session,
                                      ecuio_conditions_callback_t callback,
                                      void* user_data)
 {
-    if (session == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    session->listeners.remove(callback, user_data);
-    return ECUIO_OK;
+    return unlisten(session, callback, user_data);
+}
+
+ecuio_status_t ecuio_register_checks_callback(ecuio_session_t* session,
+                                              ecuio_checks_callback_t callback,
+                                              void* user_data)
+{
+    return listen(session, callback, user_data);
+}
+
+ecuio_status_t ecuio_unregister_checks_callback(
+    ecuio_session_t* session, ecuio_checks_callback_t callback, void* user_data)
+{
+    return unlisten(session, callback, user_data);
 }
 
 namespace {

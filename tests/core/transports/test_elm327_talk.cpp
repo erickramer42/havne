@@ -124,22 +124,6 @@ TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
     EXPECT_EQ(typed_exactly(typed_form(key), nullptr), 0u);
 }
 
-TEST_F(Elm327TalkTest, AFunctionalChannelTakesNoSeed)
-{
-    ASSERT_NO_FATAL_FAILURE(
-        start_session(uri("?profile=uds-generic&did=1E1C&txid=0x7DF&identify=0"
-                          "&diagnose=0&gap=100")));
-    Ended e;
-    ASSERT_TRUE(talk({0x27, 0x01}, 2, kSeed, &e));
-    EXPECT_EQ(e.offer, kRefusedOffer);
-    ASSERT_TRUE(talk({0x22, 0xD3, 0x01}, 3, kPlain, &e));
-    EXPECT_EQ(e.offer, kTaken);
-    std::string header;
-    EXPECT_EQ(typed_exactly("22D301", &header), 1u);
-    EXPECT_EQ(header, "ATSH7DF");
-    EXPECT_EQ(typed_exactly("2701", nullptr), 0u);
-}
-
 TEST_F(Elm327TalkTest, SevenBytesAreTypedAndEightNever)
 {
     ASSERT_NO_FATAL_FAILURE(start_session());

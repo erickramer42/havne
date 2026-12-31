@@ -7,6 +7,7 @@ Item {
     required property SettingsPage host
 
     property string connectKeeps: ""
+    signal refusedWords(string words)
     function requestConnect(uri, kept) {
         if (uri === "")
             return
@@ -15,6 +16,7 @@ Item {
             host.connectPart.errorLabel.text = words
             host.connectPart.errorLabel.visible = true
             Bridge.logEvent(words)
+            refusedWords(words)
             return
         }
         const refused = setRefusal(uri)
@@ -22,6 +24,7 @@ Item {
             host.connectPart.errorLabel.text = refused
             host.connectPart.errorLabel.visible = true
             Bridge.logEvent(refused)
+            refusedWords(refused)
             return
         }
         const reads = withVehicleSet(uri)
