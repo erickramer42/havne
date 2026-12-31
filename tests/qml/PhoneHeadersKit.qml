@@ -227,6 +227,7 @@ PhoneKit {
         const main = dashListMain(["mock://demo"])
         const list = find(main.contentItem, "dashConnectList")
         tryCompare(list, "chosen", "mock://demo", 2000, "a row is selected")
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect"), "no ellipsis: it connects in place")
         find(main.contentItem, "disconnectButton").clicked()
         tryVerify(() => Bridge.connected, 5000, "it connects")
         compare(main.currentPage, main.dashboardPage, "still on Dash")
@@ -238,6 +239,7 @@ PhoneKit {
         const main = dashListMain([])
         const list = find(main.contentItem, "dashConnectList")
         compare(list.chosen, "", "no row to connect")
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect…"), "the ellipsis: it opens Settings")
         find(main.contentItem, "disconnectButton").clicked()
         compare(main.currentPage, main.settingsPage)
         verify(!Bridge.connected && !Bridge.connecting)
@@ -272,6 +274,7 @@ PhoneKit {
     function test_theHeadersConnectOnAnotherPageStillOpensSettings() {
         const main = dashListMain(["mock://demo"])
         main.gotoPage(main.livePage)
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect…"), "the ellipsis off Dash")
         find(main.contentItem, "disconnectButton").clicked()
         compare(main.currentPage, main.settingsPage)
         verify(!Bridge.connected && !Bridge.connecting)

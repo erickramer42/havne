@@ -8,9 +8,10 @@ SwipeView {
     id: swipe
     required property DashboardPage host
     property var shownList: null
+    readonly property bool headerConnects: host.connectShown && shownList !== null
+                                           && shownList.visible && shownList.canConnectChosen
     function connectFromHeader() {
-        const l = host.connectShown ? shownList : null
-        return l !== null && l.visible && l.connectChosen()
+        return headerConnects && shownList.connectChosen()
     }
 
     Component {

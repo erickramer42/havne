@@ -119,10 +119,12 @@ Rectangle {
         return real.length === 1 ? real[0].uri : ""
     }
 
+    readonly property bool canConnectChosen: busy || (chosen !== "" && !Relay.running)
+
     function connectChosen() {
         if (busy)
             return true
-        if (chosen === "" || Relay.running)
+        if (!canConnectChosen)
             return false
         errorText = ""
         connectTo(chosen)

@@ -16,6 +16,8 @@ menu button at the top left opens them. Shots are `mock://demo` in US units; pag
 1. Plug the adapter into the car's OBD-II port and turn the ignition on.
 2. **Desktop:** open Home. Under **Adapters** it lists the J2534 adapters and serial ports the computer has.
    Pick yours and press **Connect**. **Phone:** open Dash; with no session it shows the same list.
+   The top bar's **Connect** on Dash connects the selected row too; with no row to connect it opens
+   **Settings > Connection**.
 3. The status at the top reads "Session active" with the address once the adapter answers. A connect that
    fails says why under the list; **Show activity** has the rest.
 
