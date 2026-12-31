@@ -53,9 +53,9 @@ The URI says what the car is; [the key list below](#the-simulated-ecu-havne-cli-
 
 A signal of a plugin that isn't picked is a layout's to name: its ids sit in no set of the session, so its gauge reads
 "not in" the profile. [`tests/fixtures/layouts/crowded-phone.json`](../tests/fixtures/layouts/crowded-phone.json) is a
-phone layout for this car: four pages of 10 to 12 gauges, one to six columns wide, every kind, with long names and
-three plugin ids (`id:31001` to `id:31003`). `tst_demo_real.qml` loads it on this car and checks every page, in the page
-and in the drive view, at 360x800, 412x915 and sideways.
+phone layout for this car: four pages of 10 to 12 gauges, 1, 2, 3, 4 or 6 columns wide, every kind, with long names and
+three plugin ids (`id:31001` to `id:31003`). `tst_demo_real.qml` loads it on this car and checks every gauge of every
+page, scrolled through, in the page and in the drive view, at 360x800, 412x915 and sideways.
 
 ## Files it takes
 

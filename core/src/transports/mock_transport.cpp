@@ -518,6 +518,7 @@ void refuse_real_did(ecuio_mock_transport* t)
     r.length = 3;
     r.reason = ECUIO_DROP_NOT_SUPPORTED;
     r.nrc = 0x31;
+    ++s.requests;
     ++s.dropped;
     s.generation += 1;
 }

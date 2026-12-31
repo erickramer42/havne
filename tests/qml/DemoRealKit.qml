@@ -66,9 +66,18 @@ DriveViewKit {
 
     function paintedOf(item, root) {
         const at = item.mapToItem(root, 0, 0)
-        const own = typeof item.contentWidth === "number" && item.contentWidth > 0
-        return { x: at.x, y: at.y, w: own ? Math.min(item.width, item.contentWidth) : item.width,
-                 h: own ? Math.min(item.height, item.contentHeight) : item.height }
+        if (typeof item.contentWidth !== "number" || item.contentWidth <= 0)
+            return { x: at.x, y: at.y, w: item.width, h: item.height }
+        const w = Math.min(item.width, item.contentWidth)
+        const h = Math.min(item.height, item.contentHeight)
+        const across = item.effectiveHorizontalAlignment !== undefined ? item.effectiveHorizontalAlignment
+                                                                       : item.horizontalAlignment
+        const down = item.verticalAlignment
+        return { x: at.x + (across === Text.AlignHCenter ? (item.width - w) / 2
+                            : across === Text.AlignRight ? item.width - w : 0),
+                 y: at.y + (down === Text.AlignVCenter ? (item.height - h) / 2
+                            : down === Text.AlignBottom ? item.height - h : 0),
+                 w: w, h: h }
     }
 
     function crosses(a, b) {
@@ -138,44 +147,75 @@ DriveViewKit {
             verify(barBox, "page " + p + " is taller than its view, so the scroll bar shows")
         if (s.dash.drivePart.driving)
             verify(chipBox, "the Exit chip shows in the drive view")
+        const ctx = { root: root, barBox: barBox }
         const cells = s.dash.pages[p].cells
-        for (let i = 0; i < cells.length; ++i) {
-            const card = find(view, "dashCell_" + p + "_" + i)
-            const at = " (" + when + ", page " + p + ", " + cells[i].kind + " " + i + " " + cells[i].label + ")"
-            const box = boxOf(card, root)
-            const seen = { x: Math.max(box.x, port.x), y: Math.max(box.y, port.y),
-                           w: Math.min(box.x + box.w, port.x + port.w) - Math.max(box.x, port.x),
-                           h: Math.min(box.y + box.h, port.y + port.h) - Math.max(box.y, port.y) }
-            if (seen.w <= 0 || seen.h <= 0)
-                continue
-            if (chipBox && crosses(seen, chipBox))
-                bad.push("[chip] a gauge sits under the Exit chip" + at)
-            if (barBox && crosses(seen, barBox))
-                bad.push("[bar] a gauge sits under the scroll bar" + at)
-            if (cells[i].kind === "blank")
-                continue
-            const note = findChild(card, "gaugeNote")
-            const digits = findChild(card, "readout") || findChild(card, "digits")
-            if (note && note.visible && note.text !== "" && digits && digits.visible
-                    && crosses(paintedOf(note, root), paintedOf(digits, root)))
-                bad.push("[note] the note is over the digits: '" + note.text + "'" + at)
-            if (box.y >= port.y - 0.5 && box.y + box.h <= port.y + port.h + 0.5) {
-                for (const t of texts(card, [])) {
-                    const own = boxOf(t, root)
-                    if (!within(own, box, 1))
-                        bad.push("[text] '" + t.text + "' leaves its cell by " + Math.round(Math.max(box.x - own.x,
-                                 own.y + own.h - box.y - box.h, own.x + own.w - box.x - box.w, box.y - own.y)) + at)
-                    if (t.contentWidth > t.width + 1)
-                        bad.push("[width] '" + t.text + "' runs past its width " + t.width + " by "
-                                 + Math.round(t.contentWidth - t.width) + at)
+        const rest = -view.topMargin
+        const end = Math.max(rest, view.contentHeight - view.height)
+        const done = []
+        try {
+            for (let aim = -1; aim < cells.length; ++aim) {
+                if (aim >= 0 && done[aim])
+                    continue
+                const top = aim < 0 ? rest
+                                    : find(view, "dashCell_" + p + "_" + aim).mapToItem(view.contentItem, 0, 0).y
+                scrollTo(s, view, Math.max(rest, Math.min(end, top)))
+                for (let i = 0; i < cells.length; ++i) {
+                    const card = find(view, "dashCell_" + p + "_" + i)
+                    const at = " (" + when + ", page " + p + ", " + cells[i].kind + " " + i + " " + cells[i].label + ")"
+                    const box = boxOf(card, root)
+                    const seen = { x: Math.max(box.x, port.x), y: Math.max(box.y, port.y),
+                                   w: Math.min(box.x + box.w, port.x + port.w) - Math.max(box.x, port.x),
+                                   h: Math.min(box.y + box.h, port.y + port.h) - Math.max(box.y, port.y) }
+                    const visible = seen.w > 0 && seen.h > 0
+                    // trap: a page scrolls under the chip and rests below it, so only the rest stop checks it
+                    if (aim < 0 && visible && chipBox && crosses(seen, chipBox))
+                        bad.push("[chip] a gauge sits under the Exit chip" + at)
+                    const whole = box.y >= port.y - 0.5 && box.y + box.h <= port.y + port.h + 0.5
+                    if (done[i] || !(whole || i === aim))
+                        continue
+                    done[i] = true
+                    if (!visible)
+                        bad.push("[scroll] the gauge is out of the view after scrolling to it" + at)
+                    else
+                        checkCell(card, cells[i], box, seen, ctx, at, bad)
                 }
             }
-            if (!card.hasValue) {
-                if (!(note && note.visible && note.text !== ""))
-                    bad.push("[dead] a dead gauge says nothing" + at)
-                else if (card.note === "" || note.text.indexOf(card.note) < 0)
-                    bad.push("[dead] a dead gauge's note '" + note.text + "' isn't '" + card.note + "'" + at)
-            }
+        } finally {
+            view.contentY = rest
+        }
+    }
+
+    function scrollTo(s, view, y) {
+        view.contentY = y
+        verify(waitForPolish(s.main), "laid out")
+        tryVerify(() => !view.moving, 2000, "the page is at rest")
+        fuzzyCompare(view.contentY, y, 1, "the page is at " + y)
+    }
+
+    function checkCell(card, cell, box, seen, ctx, at, bad) {
+        if (ctx.barBox && crosses(seen, ctx.barBox))
+            bad.push("[bar] a gauge sits under the scroll bar" + at)
+        if (cell.kind === "blank")
+            return
+        const note = findChild(card, "gaugeNote")
+        const digits = findChild(card, "readout") || findChild(card, "digits")
+        if (note && note.visible && note.text !== "" && digits && digits.visible
+                && crosses(paintedOf(note, ctx.root), paintedOf(digits, ctx.root)))
+            bad.push("[note] the note is over the digits: '" + note.text + "'" + at)
+        for (const t of texts(card, [])) {
+            const own = boxOf(t, ctx.root)
+            if (!within(own, box, 1))
+                bad.push("[text] '" + t.text + "' leaves its cell by " + Math.round(Math.max(box.x - own.x,
+                         own.y + own.h - box.y - box.h, own.x + own.w - box.x - box.w, box.y - own.y)) + at)
+            if (t.contentWidth > t.width + 1)
+                bad.push("[width] '" + t.text + "' runs past its width " + t.width + " by "
+                         + Math.round(t.contentWidth - t.width) + at)
+        }
+        if (!card.hasValue) {
+            if (!(note && note.visible && note.text !== ""))
+                bad.push("[dead] a dead gauge says nothing" + at)
+            else if (card.note === "" || note.text.indexOf(card.note) < 0)
+                bad.push("[dead] a dead gauge's note '" + note.text + "' isn't '" + card.note + "'" + at)
         }
     }
 }
