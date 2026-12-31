@@ -44,11 +44,9 @@ Havne recovers only a flash it journaled itself. A module another tool left part
 ### The app's layout and Live view
 
 - A side menu that wastes less space: a collapsed icon rail with tooltips on the desktop, and a bottom bar or drawer on narrow screens and Android, so Live and the Dashboard get the width back.
-- Every screen reviewed at phone sizes: margins and headers that waste space, touch targets under 48 dp, text that wraps or clips, scrolling where none is needed, and a landscape layout that holds up.
-- Strip chart panes the user arranges: Live takes the Recordings page's pane model (move a signal to a pane, new panes, a range per pane, saved per vehicle), drag a signal's label between panes by mouse or touch, a pane count the user sets, and paired signals (air-fuel ratio with lambda, short-term with long-term trim, engine speed with load) that join one pane.
+- Every screen reviewed at phone sizes: margins and headers that waste space, touch targets under 48 dp, text that wraps or clips and scrolling where none is needed.
 - A steadier "now" marker on a slow adapter, value labels that stay put when two traces cross, and a mounted phone's drive view with captions, swatches and lamps sized for glancing.
 - Screen-reader support on the signal settings, with Narrator on the desktop and TalkBack on the phone.
-- The demo vehicle gains ambient temperature and knock retard.
 
 ### For other programs
 
