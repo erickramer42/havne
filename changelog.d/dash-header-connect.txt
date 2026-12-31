@@ -1,0 +1,2 @@
+### Fixed
+- On the phone's Dash with no session, the top bar's Connect now does what the list's Connect does for the selected row: it connects in place, with the same checks, and stays on Dash. A refusal (a vehicle's set that cannot be read, a running relay) or a failed connect is shown under the list on Dash. With no row to connect it still opens Settings > Connection; on the desktop's Dash, which has no list, and on other pages Connect still opens Settings.

@@ -17,6 +17,7 @@
 #include "settings_home.h"
 #include "uri_scheme.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -610,9 +611,7 @@ int plugins_terms(int argc, char** argv)
 {
     const bool json = argc == 5 && std::string(argv[4]) == "--json";
     if (argc != 4 && !json) {
-        std::fprintf(stderr, "havne-cli: plugins terms takes <pkg> [--json]\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage("plugins terms takes <pkg> [--json]");
     }
     return run_plugins_terms(argv[3], json);
 }
@@ -623,13 +622,11 @@ int plugins_consent(int argc, char** argv)
 {
     ConsentArgs a;
     if (!parse_consent(argc, argv, &a)) {
-        std::fprintf(stderr,
-                     "havne-cli: plugins consent takes <pkg> --give "
-                     "<fingerprint>, --list, --withdraw <id> "
-                     "[<fingerprint>], or --withdraw-file <fingerprint>, each "
-                     "with [--consent-store <path>]\n");
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(
+            "plugins consent takes <pkg> --give "
+            "<fingerprint>, --list, --withdraw <id> "
+            "[<fingerprint>], or --withdraw-file <fingerprint>, each "
+            "with [--consent-store <path>]");
     }
     if (a.give != nullptr) {
         return run_plugins_give(a.package, a.give, a.store);

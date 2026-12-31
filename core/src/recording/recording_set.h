@@ -237,7 +237,6 @@ public:
         return set_;
     }
 
-    const ecuio_signal_set_t* set() const { return set_; }
     /* The recording's own signals.json when it gave the set, else NULL */
     const ecuio_signal_file_t* file() const { return file_.get(); }
     /* load found a signals.json it couldn't read or load */
