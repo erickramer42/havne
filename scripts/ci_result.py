@@ -6,7 +6,8 @@ import sys
 import time
 
 USAGE = ("usage: ci_result.py <run id> [--skip <job name>] [--only <job>,<job>...]"
-         " | rerun <run id> <attempt> | release-gate <run id> | selftest")
+         " | rerun <run id> <attempt> | release-gate <run id>"
+         " | release-wait <commit SHA> [--minutes N] | selftest")
 APPLE_PREFIXES = ("macos-", "ios-")
 RETRY_DELAYS = (8, 16, 32, 64)
 MAX_ATTEMPTS = 3
@@ -24,17 +25,17 @@ def jobs_path(run_id):
     return f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
 
 
-def gh_argv(path):
-    return ["gh", "api", "--paginate", path, "--jq", ".jobs[]"]
+def gh_argv(path, jq=".jobs[]", paginate=True):
+    return ["gh", "api", *(["--paginate"] if paginate else []), path, "--jq", jq]
 
 
-def run_gh(path):
-    return subprocess.run(gh_argv(path), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+def run_gh(path, jq=".jobs[]", paginate=True):
+    return subprocess.run(gh_argv(path, jq, paginate), capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
-def gh_api(path):
+def gh_api(path, jq=".jobs[]", paginate=True):
     for tries, delay in enumerate(RETRY_DELAYS + (None,), start=1):
-        done = run_gh(path)
+        done = run_gh(path, jq, paginate)
         if done.returncode == 0:
             return done.stdout
         err = " ".join(done.stderr.split()) or f"exit {done.returncode}"
@@ -143,6 +144,89 @@ def release_gate(run_id):
     return 1 if refusals else 0
 
 
+WAIT_MINUTES = 100
+MISSING_MINUTES = 5
+RERUN_MINUTES = 10
+POLL_SECONDS = 60
+
+
+def ci_run_path(sha):
+    return (f"repos/{{owner}}/{{repo}}/actions/workflows/ci.yml/runs"
+            f"?head_sha={sha}&event=push&branch=main&per_page=1")
+
+
+def ci_run_of(sha):
+    """The newest push run of ci.yml on main at sha, or None"""
+    out = gh_api(ci_run_path(sha), ".workflow_runs[0] // empty", paginate=False).strip()
+    return json.loads(out) if out else None
+
+
+def wait_step(run, jobs, waited, since_red, limit):
+    """One look at a commit's CI: ("wait", why), ("green", run id),
+    ("missing", why) or ("red", why). waited is the minutes since the wait
+    began, since_red those since this attempt was first seen finished red
+    (None when it isn't). jobs is the run's when it finished failed."""
+    if run is None:
+        if waited >= MISSING_MINUTES:
+            return "missing", f"no push run of ci.yml on main after {MISSING_MINUTES} minutes"
+        return "wait", "no CI run yet"
+    where = f"run {run['id']} attempt {run.get('run_attempt', 1)} ({run.get('html_url', '')})"
+    if run.get("status") != "completed":
+        if waited >= limit:
+            return "red", f"CI is still {run.get('status')} after {limit} minutes: {where}"
+        return "wait", f"CI is {run.get('status')}: {where}"
+    concl = run.get("conclusion") or "none"
+    if concl == "success":
+        return "green", str(run["id"])
+    if concl != "failure":
+        return "red", f"CI finished {concl}: {where}"
+    refusals, _ = gate_verdict(jobs)
+    if not refusals:
+        return "green", str(run["id"])
+    if should_rerun(jobs, run.get("run_attempt", 1)) and since_red < RERUN_MINUTES and waited < limit:
+        return "wait", f"CI failed on Apple jobs no runner took; apple-rerun.yml reruns it: {where}"
+    return "red", f"CI failed ({'; '.join(refusals)}): {where}"
+
+
+def release_wait(sha, limit):
+    """release.yml's ci-passed: wait for ci.yml's push run on sha and pass
+    only on green. Exit 0 and print run_id=<id> on green (the caller checks
+    it ran the tests), 3 when no run came, 1 on red, canceled or the limit,
+    2 when GitHub can't be read"""
+    start = time.monotonic()
+    red_seen = {}
+    said = None
+    while True:
+        waited = (time.monotonic() - start) / 60
+        try:
+            run = ci_run_of(sha)
+            failed = run and run.get("status") == "completed" and run.get("conclusion") == "failure"
+            jobs = jobs_of(run["id"]) if failed else []
+        except (GhError, OSError, ValueError) as e:
+            print(f"::error::can't read CI on {sha}: {e}")
+            return 2
+        key = (run["id"], run.get("run_attempt", 1)) if failed else None
+        if key:
+            red_seen.setdefault(key, waited)
+        verdict_, why = wait_step(run, jobs, waited, waited - red_seen[key] if key else None, limit)
+        if verdict_ == "green":
+            for job in gate_verdict(jobs)[1]:
+                print(f"::warning::{job} was canceled before any runner took it; its build did not run")
+            print(f"CI passed on {sha} after {waited:.0f} minutes")
+            print(f"run_id={why}")
+            return 0
+        if verdict_ == "missing":
+            print(f"{why}: {sha}")
+            return 3
+        if verdict_ == "red":
+            print(f"::error::{why}")
+            return 1
+        if why != said:
+            print(f"{waited:.0f} min: {why}", file=sys.stderr, flush=True)
+            said = why
+        time.sleep(POLL_SECONDS)
+
+
 def selftest():
     import contextlib
     import io
@@ -155,7 +239,7 @@ def selftest():
         sleeps, seen = [], []
         replies = list(replies)
 
-        def fake_gh(path):
+        def fake_gh(path, jq=None, paginate=True):
             seen.append(path)
             return replies.pop(0)
 
@@ -241,6 +325,59 @@ def selftest():
     check("a gate run refuses when ci-result failed",
           gate_verdict([job("ci-result", "failure"), apple])[0] == ["ci-result: failure"])
     check("a gate run refuses when ci-result is missing", gate_verdict([apple])[0] == ["ci-result: missing"])
+
+    def ci(status, concl=None, attempt=1):
+        return {"id": 9, "status": status, "conclusion": concl, "run_attempt": attempt, "html_url": "u"}
+
+    red = [job("ci-result", "failure"), job("linux-build", "failure")]
+    stuck_red = [job("ci-result", "success"), job("linux-build", "success"), job("ios-build", "failure", "", ())]
+    check("the wait passes a green run", wait_step(ci("completed", "success"), [], 3, None, 100) == ("green", "9"))
+    check("the wait fails a red run at once",
+          wait_step(ci("completed", "failure"), red, 3, 0, 100)[0] == "red")
+    check("the wait fails a canceled run", wait_step(ci("completed", "canceled"), [], 3, None, 100)[0] == "red")
+    check("the wait waits on a running run", wait_step(ci("in_progress"), [], 40, None, 100)[0] == "wait")
+    check("the wait fails a run still running at the limit",
+          wait_step(ci("in_progress"), [], 100, None, 100)[0] == "red")
+    check("the wait waits a while for a missing run", wait_step(None, [], 1, None, 100)[0] == "wait")
+    check("a run still missing after the grace is missing", wait_step(None, [], 5, None, 100)[0] == "missing")
+    check("the wait passes a failed run the gate excuses",
+          wait_step(ci("completed", "failure"), gate + [apple], 3, 0, 100) == ("green", "9"))
+    check("the wait waits for apple-rerun.yml's rerun",
+          wait_step(ci("completed", "failure"), stuck_red, 30, 2, 100)[0] == "wait")
+    check("no rerun within its grace fails",
+          wait_step(ci("completed", "failure"), stuck_red, 40, RERUN_MINUTES, 100)[0] == "red")
+    check("no rerun past the third attempt",
+          wait_step(ci("completed", "failure", MAX_ATTEMPTS), stuck_red, 30, 0, 100)[0] == "red")
+
+    def wait(runs, jobs=()):
+        clock, out = [0.0], io.StringIO()
+        runs, polls = list(runs), []
+
+        def sleep(s):
+            clock[0] += s
+
+        def run_of(sha):
+            polls.append(sha)
+            return runs.pop(0) if len(runs) > 1 else runs[0]
+
+        with mock.patch.object(sys.modules[__name__], "ci_run_of", run_of), \
+                mock.patch.object(sys.modules[__name__], "jobs_of", lambda _id: list(jobs)), \
+                mock.patch.object(time, "sleep", sleep), mock.patch.object(time, "monotonic", lambda: clock[0]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = release_wait("abc", 100)
+        return code, out.getvalue(), len(polls)
+
+    code, out, polls = wait([None, ci("queued"), ci("in_progress"), ci("completed", "success")])
+    check("green after a wait: exit 0 and the run's id", code == 0 and "run_id=9" in out and polls == 4)
+    code, out, _ = wait([ci("in_progress"), ci("completed", "failure")], red)
+    check("red after a wait: exit 1 naming the failed job", code == 1 and "linux-build: failure" in out)
+    code, out, polls = wait([ci("in_progress")])
+    check("running past the limit: exit 1 at about the limit", code == 1 and "100 minutes" in out and polls == 101)
+    code, out, polls = wait([None])
+    check("missing: exit 3 after the grace", code == 3 and polls == MISSING_MINUTES + 1)
+    code, out, _ = wait([ci("completed", "failure"), ci("in_progress", None, 2), ci("completed", "success", 2)],
+                        stuck_red)
+    check("an Apple rerun's green passes", code == 0 and "run_id=9" in out)
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -254,6 +391,11 @@ def main(argv):
         return rerun(argv[2], int(argv[3]))
     if len(argv) == 3 and argv[1] == "release-gate" and argv[2].isdigit():
         return release_gate(argv[2])
+    if len(argv) in (3, 5) and argv[1] == "release-wait" and re.fullmatch(r"[0-9a-f]{40}", argv[2]):
+        if len(argv) == 5 and (argv[3] != "--minutes" or not argv[4].isdigit()):
+            print(USAGE, file=sys.stderr)
+            return 2
+        return release_wait(argv[2], int(argv[4]) if len(argv) == 5 else WAIT_MINUTES)
     if len(argv) < 2 or not argv[1].isdigit():
         print(USAGE, file=sys.stderr)
         return 2
