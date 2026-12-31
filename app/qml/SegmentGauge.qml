@@ -40,6 +40,7 @@ GaugeBase {
     readonly property bool noteAlone: noteTakesLine(title.implicitWidth, width - readout.width - 8)
     Text {
         textFormat: Text.PlainText
+        id: note
         objectName: "gaugeNote"
         Accessible.ignored: true
         anchors { left: gauge.noteAlone ? parent.left : title.right
@@ -92,7 +93,8 @@ GaugeBase {
     Item {
         id: field
         objectName: "cellField"
-        anchors { left: parent.left; right: parent.right; top: readout.bottom; topMargin: 8
+        anchors { left: parent.left; right: parent.right; top: readout.bottom
+                  topMargin: 8 + (gauge.noteAlone ? Math.max(0, note.height - readout.height) : 0)
                   bottom: ends.top; bottomMargin: 4 }
 
         Repeater {

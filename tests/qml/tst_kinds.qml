@@ -94,6 +94,44 @@ TestCase {
         }
     }
 
+    function test_aTwoLineNoteLeavesTheDigitsBelowIt_data() {
+        return [{ tag: "360 wide", w: 110 }, { tag: "412 wide", w: 128 }, { tag: "one column", w: 150 }]
+    }
+    function test_aTwoLineNoteLeavesTheDigitsBelowIt(data) {
+        const words = { label: "Transmission fluid temp", note: "not in obd2" }
+        for (const c of [readoutC, segmentsC]) {
+            const g = make(c, Object.assign({ width: data.w, height: 130 }, words))
+            const n = find(g, "gaugeNote")
+            verify(g.noteAlone, "the note takes the title's line")
+            compare(n.lineCount, 2, "two lines")
+            const noteBottom = n.mapToItem(g, 0, n.height).y
+            const below = c === readoutC ? find(g, "digits") : find(g, "cellField")
+            verify(below.mapToItem(g, 0, 0).y >= noteBottom - 0.5,
+                   "starts at " + below.mapToItem(g, 0, 0).y + ", the note ends at " + noteBottom)
+        }
+    }
+
+    function test_aRingsTitleAndNoteStayInTheirCell_data() {
+        return [{ tag: "360 wide", w: 56 }, { tag: "412 wide", w: 65 }]
+    }
+    function test_aRingsTitleAndNoteStayInTheirCell(data) {
+        const g = make(ringC, { width: data.w, height: 110, label: "Engine Oil Temperature Sensor B",
+                                note: "not sent by this ECU" })
+        for (const item of [find(g, "gaugeTitle"), find(g, "gaugeNote")]) {
+            const at = item.mapToItem(g, 0, 0).x
+            verify(at >= -0.5 && at + item.width <= g.width + 0.5,
+                   item.objectName + " " + at + " + " + item.width + " in " + g.width)
+        }
+    }
+
+    function test_aRingsLongWordIsBrokenNotPaintedPastTheCell() {
+        const g = make(ringC, { width: 56, height: 110, label: "Temperaturesensorreading",
+                                note: "Unavailableeverywhere" })
+        for (const item of [find(g, "gaugeTitle"), find(g, "gaugeNote")])
+            verify(item.contentWidth <= g.width + 0.5,
+                   item.objectName + " paints " + item.contentWidth + " in " + g.width)
+    }
+
     function test_aStaleValueSaysSo_data() {
         return [{ tag: "digits", c: readoutC, narrow: 125 },
                 { tag: "number", c: digitalC, narrow: 120 },

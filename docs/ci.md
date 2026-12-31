@@ -79,8 +79,8 @@ sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 
 `nightly.yml` (03:17 UTC, on demand; `bench` also on the `perf` label) runs
 `fuzz` (15 minutes per fuzzer), `property` (the property tests at 50 times
-their rounds) and `bench` (`scripts/bench_ab.py` against the commit 24 hours
-before or the PR's base, failing past 5 %).
+their rounds), `walk` (the feature map's walk and flows, the one grab-hook build; docs/testing.md)
+and `bench` (`scripts/bench_ab.py` against the commit 24 hours before or the PR's base, failing past 5 %).
 
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
