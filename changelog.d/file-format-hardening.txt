@@ -1,6 +1,0 @@
-### Fixed
-- A flash or restore refuses an image path that isn't UTF-8 text at its start, naming why; the journal could write such a path but never read it back, which locked out recovery, flash and export.
-- A dump no longer refuses to save when the adapter's firmware text is 64 to 79 characters: it is cut to the file's 63.
-- A recording that drops frames when its ring is full flags the next frame it keeps as overflowed and ends its header's `frame flags  complete` (it reads `overflow`); a replay of it delivers the flag.
-- A replay reads a recording's `frame flags` line behind header lines up to 1 KB.
-- On Windows, a renamed dump, export or journal is written through to the disk when the rename returns.

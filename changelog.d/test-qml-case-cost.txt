@@ -1,2 +1,0 @@
-### Changed
-- Tests only: the drive view QML files keep one window between cases, the page strip cases use one-cell pages, and the sweep case runs a shorter sweep through a new seam (a gauge sweep now takes its length from the page), keeping every check.

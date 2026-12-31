@@ -339,11 +339,35 @@ inline ecuio_status_t ecuio_make_focus_maps(
 }
 
 inline ecuio_status_t
+ecuio_hand_focus(ecuio_session_t* session, const ecuio_signal_set_t* set,
+                 const ecuio_request_engine& e, const uint32_t* rx_ids,
+                 uint32_t chan_count, std::vector<uint32_t>& rows,
+                 bool requests, bool pick_only, bool identify)
+{
+    std::vector<uint8_t> askable;
+    std::vector<uint8_t> unasked;
+    const ecuio_status_t made = ecuio_make_focus_maps(
+        set, e, rx_ids, chan_count, rows, askable, unasked, pick_only);
+    if (made != ECUIO_OK) {
+        return made;
+    }
+    session->focus.set_maps(requests, pick_only, rows, askable, unasked,
+                            e.count);
+    bool listed = false;
+    for (uint32_t c = 0; identify && c < e.chan_count; ++c) {
+        listed = listed || e.chans[c].ident_count > 0;
+    }
+    session->identifies.store(listed);
+    return ECUIO_OK;
+}
+
+inline ecuio_status_t
 ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const request_params& params, const uint32_t* rx_ids,
                      const uint32_t* tx_ids, uint32_t chan_count,
                      ecuio_request_engine* e, bool* probe, bool* identify)
 {
+    session->identifies.store(false);
     /* The table's room (ADR-0065): what the set derives, each
      * def's row with it, and each DID the scan can find */
     const size_t defs = set != nullptr && set->defs != nullptr ? set->count : 0;
@@ -488,16 +512,8 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
      * ?poll='s one request is no plan's, so its defs are found here. A
      * session that asks only its picks lists every signal unasked from
      * the start. Made whole first, then handed over. */
-    std::vector<uint8_t> askable;
-    std::vector<uint8_t> unasked;
-    const ecuio_status_t made = ecuio_make_focus_maps(
-        set, *e, rx_ids, chan_count, rows, askable, unasked, pick_only);
-    if (made != ECUIO_OK) {
-        return made;
-    }
-    session->focus.set_maps(requests, pick_only, rows, askable, unasked,
-                            e->count);
-    return ECUIO_OK;
+    return ecuio_hand_focus(session, set, *e, rx_ids, chan_count, rows,
+                            requests, pick_only, *identify);
 }
 
 /* Hands what channel c's ECU has said it supports to the session, for

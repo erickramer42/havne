@@ -480,6 +480,7 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
         say_held(session, channel);
         return kExitUsage;
     }
+    heed_session_end(session);
     const int refused = g_interrupted.load()
                             ? kNotStarted
                             : start_write(out, session, a, b);
