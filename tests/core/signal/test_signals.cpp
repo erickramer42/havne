@@ -291,11 +291,12 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
     }
     {
         SCOPED_TRACE("validator accepts exactly what the decoder decodes");
-        const uint8_t payload[8] = {0x01, 0x02, 0x03, 0x04,
-                                    0x05, 0x06, 0x07, 0x08};
+        const uint8_t payload[16] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+                                     0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C,
+                                     0x0D, 0x0E, 0x0F, 0x10};
         const int kinds[] = {0, 1, 2, 3, 4, 5, 6, 255};
-        const int orders[] = {0, 1, 2};
-        const uint8_t lengths[] = {0, 1, 7, 8, 12, 16, 24, 32, 33};
+        const int orders[] = {0, 1, 2, 3};
+        const uint8_t lengths[] = {0, 1, 7, 8, 12, 16, 24, 32, 33, 40, 64, 65};
         for (int k : kinds) {
             for (int order : orders) {
                 for (uint8_t len : lengths) {

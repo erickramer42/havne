@@ -157,6 +157,72 @@ call says); numbers as truths (`(a > b) + 1` would load); jumps; `min`/`max` ski
 aged computed signal; a wider program (a layout break); the grammar in format 1 (older Havne would read `max`
 as a missing signal). A comparison has no hysteresis, so a level that must not flap belongs in a condition term.
 
+## ADR-0099: Wide and packed replies: fields to 64 bits, a big-endian bit run, a block of status bits and a record
+
+**Status:** Accepted for the decoder (width to 64, the bit run, the text of a large number); the file syntax below
+is proposed and lands with signal-file format 4 (`least_core.h`, shared with the format's other changes). Amends
+ADR-0016 (`bit_length` to 64, a third byte order), ADR-0051 (format 4's keys), ADR-0065 (the address key of a bit
+run, `member` in a merged set) and ADR-0049 (a large number's text).
+
+**Context:** A module's reply often holds a counter wider than 32 bits, a word of status bits, a big-endian
+field that starts inside a byte, or one shape many times (a cell, a cylinder, a wheel). A signal file says none
+of them but bit by bit and row by row, and the OBDb import leaves the first and third out. A def is 120 bytes,
+a value is one double, a worker allocates nothing and a patch release adds append-only.
+
+**Decision:**
+- A record and a block of status bits are syntax: the loader turns each into ordinary defs, so the worker, the
+  batch, recordings and exports change for neither. The decoder gains two things: a width to 64 and a
+  big-endian bit run.
+- Width: `bit_length` is 1 to 64 on `UINT` and `INT`; an `ENUM` stays at 32 (its labels are keyed by a 32-bit
+  raw value) and a `FLOAT` is binary32. The raw value is read as a 64-bit integer, made the nearest `double`
+  before scale and offset (exact through 2^53) and, for `INT`, sign-extended from `bit_length` first. For a
+  field of 32 bits or fewer the value is what it was. `ecuio_def_range` gives the nearest doubles of the
+  field's ends (2^64 for the top of a 64-bit `UINT`).
+- Bit run: `ECUIO_BYTE_ORDER_BE_BITS` (2) with `bit_offset` the number (0 to 7) of the bit of `start_byte` that
+  holds the field's top bit, the field running down through that byte and on into the next. The validator
+  refuses a run that fits one byte or is whole bytes from a byte's top (`ECUIO_VALIDATE_ERR_BIT_RUN`, 21): the
+  loader writes those as little-endian and as big-endian, so one address has one key. The decoder refuses what
+  the validator refuses (`ECUIO_DECODE_ERR_BAD_PARAMS`). A text kind or a `FLOAT` in a run is refused
+  (`ECUIO_VALIDATE_ERR_BYTE_ORDER`). The address key of a run is `<id>:<key>:<byte>.<msb>:b<bits>`; every other
+  key is unchanged, so no little-endian def over other bits shares one.
+- Where a numeric field ends is one sum (`ecuio_numeric_field_end`, `core/src/signal/field_end.h`): the decode
+  bounds, the simulated ECU's reply size, ELM327's response-count digit, the request engine's test for a long
+  reply. A run's `bit_offset` is its top bit, so `bit_offset + bit_length` is wrong for it. The J1979
+  judgments (`ecuio_obd2_field_unused`, `ecuio_service01_bit_unsupported`) never take a run for J1979's own
+  field. The simulated ECU inverts a wide field and a run, so a plugin's value fixtures cover them.
+- `"kind": "bits"`: `read`, `ecu`, `word {byte, bytes 1 to 8, order}`, optional `group` and `values`, and `bits`,
+  1 to 64 entries of `bit` (0 the word's least significant, in the word's order), `bits` (1 to 32, default 1),
+  `key`, `name` and optional `values`, `description`, `group`, `plot`. Each entry is one enum def; its labels
+  are its `values`, else the block's, else none (the value shows as 0 or 1). Entries sharing a bit are refused.
+- `"kind": "record"`: `key`, `read`, `ecu`, optional `group`, `record {byte, bytes, count 1 to 256 | each,
+  first}` and `signals`, 1 to 32 number, enum, text or hex entries whose `field` lies inside one record. Member i
+  of a field reads at `byte + i x bytes`. Its key is `<record key>_<n>_<field key>` and its name the field's with
+  `{n}` replaced, n counted from `first` (default 1) or taken from `each` (a `key` and a `name` a record). A name
+  without `{n}` in a record of more than one, a key or name over 31 bytes, a record ending past
+  `ECUIO_FRAME_DATA_MAX`, a computed field and a block inside a record are refused by name. Members are in field
+  order and count toward the file's and the set's signals.
+- A reply with fewer records than `count` leaves the rest without a value and, after `ECUIO_ABSENT_AFTER_FRAMES`,
+  absent (ADR-0039). No count is read from the reply.
+- ABI: no struct changes size and `ECUIO_SIGNAL_SET_LAYOUT` stays 5. `ecuio_signal_file_member(file, def, out)`
+  gives a member's record, index, count and field; a merged set keeps them in a `member` key Havne writes. An
+  older core handed a set refuses a width over 32 or the new byte order by the validator's codes.
+- Formats: format 4 is Havne 0.9.4. A format 1 to 3 file using any of this is refused naming format 4; an older
+  Havne refuses a format 4 file by its format and still opens its recording by `signals.csv`. A merged set is
+  written at format 4 only when a part is. The OBDb import converts fields of 33 to 64 bits and big-endian
+  fields across bytes, writing format 4 only when it must.
+- Recordings: `signals.csv` writes a number of 1e12 or more with 17 significant digits and every other as
+  before, no recording format step. The text feeds the reader, the wide CSV, the import and a condition's value
+  alike. A value of 1e12 or more reads back as the double the session decoded; one under it keeps 12 digits,
+  so a 48-bit counter at a scale under 1 can still show only 12.
+
+**Why:** Turning a shape into defs at load costs the worker nothing and leaves one decoder for a session, a
+replay and a read. Refused: a record the decoder walks (state and a second address form for what position
+says); a record found by an id inside it or of unequal lengths (Service 06 and trouble codes are core's own
+reads, ADR-0084); a count byte (a short reply already says it); an exact 64-bit value beside the double
+(`ecuio_value_t` has no room without a size break); counting bits from the reply's top (a second numbering
+beside `byte` and `bit`); a new kind for a status bit (an enum of one bit is one); a wider def or a set layout
+step in a patch.
+
 ## ADR-0100: Candidates: an unknown DID's meaning, found from a recording, graded by its evidence, a signal only once a person accepts it
 
 **Status:** Proposed; nothing of it is built. Built, it adds a file kind beside ADR-0051's and amends nothing.

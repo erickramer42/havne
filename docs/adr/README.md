@@ -175,6 +175,7 @@ Finding a signal, signal files and computed signals, split from signals.
 - Finding a signal among many (0050)
 - Signal files (0051)
 - Computed signals in format 2 (0062)
+- Wide and packed replies: fields to 64 bits, a big-endian bit run, a block of status bits and a record (0099)
 - Candidates: an unknown DID's meaning, found from a recording and a signal only once a person accepts it (0100)
 
 ## [simulator](simulator.md)

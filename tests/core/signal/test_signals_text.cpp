@@ -58,7 +58,7 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
     d.byte_length = static_cast<uint16_t>(ECUIO_FRAME_DATA_MAX + 1u);
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_ERR_BAD_PARAMS);
     d.byte_length = 0;
-    d.byte_order = 2;
+    d.byte_order = 3;
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_ERR_UNSUPPORTED);
 
     d = text_def(ECUIO_VALUE_TEXT, 0, 0);
@@ -117,7 +117,7 @@ TEST(SignalsTest, ValidatorChecksTextKinds)
     d = text_def(ECUIO_VALUE_HEX, 0, 0);
     d.byte_order = ECUIO_BYTE_ORDER_BE;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
-    d.byte_order = 2;
+    d.byte_order = 3;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_ORDER);
 
     d = four_byte_def(ECUIO_VALUE_UINT);
@@ -319,21 +319,28 @@ TEST(SignalsTest, ADefsRangeRefusesWhatHasNoSpan)
     refused(four_byte_def(ECUIO_VALUE_FLOAT), unsupported, "a FLOAT");
     refused(field_def(ECUIO_VALUE_TEXT, 0), unsupported, "TEXT");
     refused(field_def(9, 8), unsupported, "a kind with no decoder");
-    refused(field_def(ECUIO_VALUE_UINT, 8, 1.0, 0.0, 2), unsupported,
+    refused(field_def(ECUIO_VALUE_UINT, 8, 1.0, 0.0, 3), unsupported,
             "a byte order with none");
     ecuio_signal_def_t computed = field_def(ECUIO_VALUE_UINT, 0);
     computed.flags = ECUIO_DEF_FLAG_COMPUTED;
     refused(computed, unsupported, "a COMPUTED def, before its zero bits");
 
     refused(field_def(ECUIO_VALUE_UINT, 0), bad, "no bits");
-    refused(field_def(ECUIO_VALUE_UINT, 33), bad, "33 bits");
+    refused(field_def(ECUIO_VALUE_UINT, 65), bad, "65 bits");
+    refused(field_def(ECUIO_VALUE_ENUM, 33), bad, "an enum of 33 bits");
+    refused(field_def(ECUIO_VALUE_UINT, 4, 1.0, 0.0,
+                      ECUIO_BYTE_ORDER_BE_BITS, 3),
+            bad, "a bit run inside one byte");
+    refused(field_def(ECUIO_VALUE_UINT, 16, 1.0, 0.0,
+                      ECUIO_BYTE_ORDER_BE_BITS, 7),
+            bad, "a bit run of whole bytes");
     refused(field_def(ECUIO_VALUE_INT, 8, 1.0, 0.0, ECUIO_BYTE_ORDER_LE, 8),
             bad, "bit 8");
     refused(field_def(ECUIO_VALUE_UINT, 12, 1.0, 0.0, ECUIO_BYTE_ORDER_BE), bad,
             "big-endian, not whole bytes");
     refused(field_def(ECUIO_VALUE_ENUM, 0), bad, "an enum with no bits");
 
-    refused(field_def(ECUIO_VALUE_UINT, 0, 1.0, 0.0, 2), unsupported,
+    refused(field_def(ECUIO_VALUE_UINT, 0, 1.0, 0.0, 3), unsupported,
             "an unknown order, no bits");
     refused(field_def(ECUIO_VALUE_FLOAT, 0), bad, "FLOAT, no bits");
 

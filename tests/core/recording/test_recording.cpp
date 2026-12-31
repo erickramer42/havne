@@ -59,6 +59,43 @@ TEST(RecordingRowsTest, AValueIsWrittenWithAPointUnderACommaLocale)
     EXPECT_EQ(out, "12.5");
 }
 
+TEST(RecordingRowsTest, ANumberOf1e12OrMoreKeepsSeventeenDigitsAndLessKeepsTwelve)
+{
+    const struct {
+        double value;
+        const char* text;
+    } golden[] = {
+        {0.0, "0"},
+        {12.5, "12.5"},
+        {0.1 + 0.2, "0.3"},
+        {-40.0, "-40"},
+        {123456789012.345, "123456789012"},
+        {999999999999.0, "999999999999"},
+        {-999999999999.0, "-999999999999"},
+        {1.23456789012345e-5, "1.23456789012e-05"},
+        {1e12, "1000000000000"},
+        {-1e12, "-1000000000000"},
+        {281474976710655.0, "281474976710655"},
+        {-281474976710656.0, "-281474976710656"},
+        {9007199254740992.0, "9007199254740992"},
+    };
+    for (const auto& g : golden) {
+        std::string out;
+        rows::append_value(out, g.value);
+        EXPECT_EQ(out, g.text) << g.value;
+    }
+    for (double v : {1e12, 281474976710655.0, 1000000000000.5,
+                     123456789012345.67, -4503599627370497.0,
+                     9007199254740991.0, 1.8446744073709550e19}) {
+        std::string out;
+        rows::append_value(out, v);
+        double back = 0.0;
+        ASSERT_TRUE(rows::parse_number(out.data(), out.size(), &back)) << out;
+        EXPECT_EQ(back, v) << "reads back as the double that was decoded: "
+                           << out;
+    }
+}
+
 TEST(RecordingRowsTest, FieldsAreQuotedAsTheWriterQuotesThem)
 {
     rows::signal_row r;

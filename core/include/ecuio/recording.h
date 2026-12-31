@@ -646,6 +646,7 @@ ecuio_status_t ecuio_recording_open(const char* folder_utf8,
  * order, each with its def's name, unit, decimal places, plot rank,
  * group and kind (TEXT and HEX are text, an ENUM has its labels); a
  * number reads as signals.csv would hold it, to 12 significant digits.
+ * trap: 17 significant digits from 1e12 in either sign.
  * A frame on ISO 15765-4's IDs that isn't REASSEMBLED and carries a
  * Single, First or Consecutive Frame's PCI is a frame as it crossed the
  * bus: the message it completes decodes, at the time of its last frame;

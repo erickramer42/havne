@@ -45,6 +45,7 @@ typedef enum {
 /* A field's byte order. Values are append-only. */
 #define ECUIO_BYTE_ORDER_LE 0u   /* Intel: LSB first, bit fields at any offset */
 #define ECUIO_BYTE_ORDER_BE 1u   /* Motorola: MSB first, whole bytes only */
+#define ECUIO_BYTE_ORDER_BE_BITS 2u /* trap: bit_offset is the top bit's number (ADR-0099) */
 
 /* The part of the car a signal reads, for finding it among many
  * (ADR-0050). Values are append-only; ecuio_signal_group_name names
@@ -82,9 +83,8 @@ typedef struct ecuio_signal_def {
     uint8_t  kind;                /* ecuio_value_kind_t */
     uint8_t  byte_order;          /* ECUIO_BYTE_ORDER_* */
     uint16_t start_byte;
-    uint8_t  bit_offset;          /* 0..7; 0 for BE and FLOAT */
-    uint8_t  bit_length;          /* 1..32; 32 for FLOAT; whole bytes for BE;
-                                     0 for a text kind */
+    uint8_t  bit_offset;          /* trap: 0..7; 0 for BE and FLOAT; the top bit's number for BE_BITS */
+    uint8_t  bit_length;          /* trap: 1..64 for UINT and INT, 1..32 for ENUM; 32 for FLOAT; whole bytes for BE; 0 for a text kind */
     uint16_t byte_length;         /* text kinds: the field's bytes from
                                      start_byte, 0 = to the end of the
                                      payload; 0 for every other kind */
@@ -452,8 +452,7 @@ const char* ecuio_enum_label(const ecuio_signal_set_t* set,
  * decoder's checks, in its order: ECUIO_DECODE_ERR_NULL for a NULL
  * argument; ECUIO_DECODE_ERR_UNSUPPORTED for a kind or byte order with
  * no decoder, a text kind or a COMPUTED def; ECUIO_DECODE_ERR_BAD_PARAMS
- * for bit parameters the decoder refuses (bit_length 0 or over 32,
- * bit_offset over 7, a big-endian field not whole bytes); then
+ * trap: for the bit parameters ecuio_decode_signal refuses (BAD_PARAMS there); then
  * ECUIO_DECODE_ERR_UNSUPPORTED for a FLOAT, whose field holds any
  * binary32. Last, ECUIO_DECODE_ERR_BAD_PARAMS for an end that isn't
  * finite or a span of zero width (a scale of 0, inf or NaN, an offset
@@ -470,8 +469,7 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi);
                                                     defs */
 /* 2, 5 and 10 are retired, and never reused. 10 was a mux key past a
  * 64-byte payload; every key a mux_offset can place fits the frame. */
-#define ECUIO_VALIDATE_ERR_BIT_LENGTH         3  /* 0, or over 32; a text
-                                                    kind's not 0 */
+#define ECUIO_VALIDATE_ERR_BIT_LENGTH         3  /* trap: 0, or over 64 (32 for an ENUM); a text kind's not 0 */
 #define ECUIO_VALIDATE_ERR_BIT_OFFSET         4  /* over 7; a text kind's
                                                     not 0 */
 #define ECUIO_VALIDATE_ERR_NAME               6  /* name not terminated
@@ -488,7 +486,7 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi);
                                                     at bit 0 */
 #define ECUIO_VALIDATE_ERR_RESERVED          15  /* a reserved byte, or
                                                     flags, not zero */
-#define ECUIO_VALIDATE_ERR_BYTE_ORDER        16  /* an unknown byte_order */
+#define ECUIO_VALIDATE_ERR_BYTE_ORDER        16  /* trap: an unknown byte_order, or BE_BITS on a text kind or a FLOAT */
 #define ECUIO_VALIDATE_ERR_BYTE_LENGTH       17  /* byte_length on a numeric
                                                     kind, or over
                                                     ECUIO_FRAME_DATA_MAX */
@@ -507,6 +505,7 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi);
                                                     UINT, zeros, scale 1
                                                     and offset 0; or a
                                                     table_count */
+#define ECUIO_VALIDATE_ERR_BIT_RUN           21  /* trap: a BE_BITS field that fits one byte, or is whole bytes from a byte's top */
 #define ECUIO_VALIDATE_ERR_CHANNELS_NULL    (-10)  /* channel_count > 0 with
                                                       NULL channels */
 #define ECUIO_VALIDATE_ERR_CHANNEL_COUNT    (-11)  /* over ECUIO_MAX_CHANNELS */
@@ -1301,6 +1300,7 @@ _Static_assert(sizeof(ecuio_signal_key_t) == 32, "ecuio_signal_key_t size is ABI
 
 /* The def's address key, out zeroed past it. "" for a computed def
  * (ECUIO_DEF_FLAG_COMPUTED), which reads no address.
+ * trap: a bit run's is <id>:<key>:<byte>.<msb>:b<bits>.
  * ECUIO_ERR_NULL_ARGUMENT for a NULL argument, out untouched;
  * ECUIO_ERR_INVALID_ARGUMENT, out "", for a def whose text has no room:
  * a def ecuio_validate_signal refuses may have none, one it takes

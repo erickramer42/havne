@@ -11,6 +11,7 @@
 #include "hex.h"
 #include "isotp.h"         /* a frame line's messages */
 #include "obd2_reply.h"    /* J1979's record length per PID */
+#include "signal/field_end.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -464,7 +465,7 @@ inline uint32_t elm327_def_end(const ecuio_signal_def_t& d)
         return (d.byte_length == 0) ? 0u
                                     : uint32_t{d.start_byte} + d.byte_length;
     }
-    return d.start_byte + (uint32_t{d.bit_offset} + d.bit_length + 7) / 8;
+    return ecuio_numeric_field_end(d);
 }
 
 /* The PIDs a set's requests get the response-count digit for: the

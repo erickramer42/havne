@@ -57,7 +57,11 @@ bool address_of(const ecuio_signal_def_t& d, ecuio_signal_key_t* out)
                           static_cast<unsigned>(d.start_byte),
                           static_cast<unsigned>(d.byte_length));
     } else {
-        ecuio_append_text(text, sizeof text, at, ":%u.%u:%u",
+        // trap: a run's bit_offset is its top bit, and "b" keeps its key from a little-endian def over other bits
+        ecuio_append_text(text, sizeof text, at,
+                          d.byte_order == ECUIO_BYTE_ORDER_BE_BITS
+                              ? ":%u.%u:b%u"
+                              : ":%u.%u:%u",
                           static_cast<unsigned>(d.start_byte),
                           static_cast<unsigned>(d.bit_offset),
                           static_cast<unsigned>(d.bit_length));
