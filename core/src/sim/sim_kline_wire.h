@@ -62,7 +62,7 @@ struct ecuio_sim_kline_wire {
     int64_t switch_us = 0;
     int64_t quiet_us = INT64_MIN / 2;
     int64_t p3_us = 0;
-    int64_t talk_us = 0;
+    int64_t talk_us = INT64_MIN / 2;
     int64_t woke_us = 0;
     int64_t kb2_end_us = 0;
     std::vector<uint8_t> rx;

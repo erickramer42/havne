@@ -31,6 +31,12 @@
     "reason": "the catch of the code image's resize (k was just reset to its default, whose on is false, and on is set only after the try, so the line returns false as before): std::vector::resize of the fixed-size code region throws only on an exhausted allocator, which no test input can make"
   },
   {
+    "file": "core/src/sim/sim_kline_wire.h",
+    "line": "int64_t talk_us = INT64_MIN / 2;",
+    "mutant": "int64_t talk_us = INT64_MIN / 3;",
+    "reason": "both stand for a module that has not talked yet: each lies far below any time a frame can begin, so no frame is held against either"
+  },
+  {
     "file": "core/src/conversation_bind.cpp",
     "line": "for (uint32_t k = 0; k < s.sub_count; ++k) {",
     "mutant": "for (uint32_t k = 0; k <= s.sub_count; ++k) {",

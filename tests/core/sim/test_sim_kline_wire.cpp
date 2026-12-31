@@ -183,8 +183,13 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
     EXPECT_EQ(l.read(), Bytes{ECUIO_SIM_KLINE_KB2});
     l.now += ECUIO_SIM_KLINE_W4_MIN_US;
     const Bytes inverted = {static_cast<uint8_t>(~ECUIO_SIM_KLINE_KB2)};
-    EXPECT_EQ(l.exchange(inverted, 100000),
-              Bytes{static_cast<uint8_t>(~kAddress)});
+    l.send(inverted);
+    l.now = l.w.p3_us - 1;
+    l.send(physical(kStatus));
+    l.now += kWait;
+    EXPECT_EQ(l.read(), cat(cat(inverted, {static_cast<uint8_t>(~kAddress)}),
+                            physical(kStatus)))
+        << "a request over the inverted address is not heard";
     EXPECT_EQ(l.w.inits, 1u);
     EXPECT_EQ(l.ask(kStatus), reply_of(kStatusUp));
 
@@ -222,8 +227,8 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
     }
 
     const int64_t sync_start = sync_end - byte;
-    const int64_t kb1_end = sync_end + ECUIO_SIM_KLINE_W2_US + byte;
-    const int64_t kb2_start = kb1_end + ECUIO_SIM_KLINE_W3_US;
+    const int64_t kb2_start = kb2_end - byte;
+    const int64_t kb1_end = kb2_start - ECUIO_SIM_KLINE_W3_US;
     enum class cut { send, low, slow };
     const struct {
         const char* name;
@@ -252,8 +257,11 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
         } else {
             ecuio_sim_kline_wire_slow(m.w, m.now, kAddress);
         }
+        m.now = kb2_end + ECUIO_SIM_KLINE_W4_MIN_US;
+        m.send(inverted);
         m.now += 100000;
-        EXPECT_EQ(m.read(), row.heard) << "only what had begun";
+        EXPECT_EQ(m.read(), cat(row.heard, inverted))
+            << "only what had begun, and an abandoned init is not finished";
         EXPECT_EQ(m.w.inits, 0u);
     }
 }
