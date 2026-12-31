@@ -213,6 +213,131 @@ PhoneKit {
         verify(header.highlighted, "primary elsewhere")
     }
 
+    function dashListMain(recents) {
+        const main = mainAt(384, 832)
+        const dash = find(main.contentItem, "dashboardPage")
+        dash.form = "phone"
+        const settings = find(main.contentItem, "settingsPage")
+        settings.connectFromPart.recentUris = recents
+        main.gotoPage(main.dashboardPage)
+        tryVerify(() => findChild(dash, "dashConnectList") !== null, 3000, "the list loads")
+        settings.j2534Devices = []
+        settings.serialPorts = []
+        settings.canInterfaces = []
+        settings.bluetoothAdapters = []
+        verify(waitForPolish(main), "laid out")
+        return main
+    }
+
+    function test_theHeadersConnectOnDashConnectsTheSelectedRowInPlace() {
+        const main = dashListMain(["mock://demo"])
+        const list = find(main.contentItem, "dashConnectList")
+        tryCompare(list, "chosen", "mock://demo", 2000, "a row is selected")
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect"), "no ellipsis: it connects in place")
+        find(main.contentItem, "disconnectButton").clicked()
+        tryVerify(() => Bridge.connected, 5000, "it connects")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+    }
+
+    function test_theHeadersConnectOnDashKeepsConnectingInPlaceAfterSwipes() {
+        const main = dashListMain(["mock://demo"])
+        const dash = find(main.contentItem, "dashboardPage")
+        dash.doc = { format: 2, pages: [{ name: "A", cells: [] }, { name: "B", cells: [] }] }
+        const swipe = find(main.contentItem, "dashPages")
+        tryCompare(swipe, "count", 2)
+        const header = find(main.contentItem, "disconnectButton")
+        for (const to of [1, 0, 1, 0]) {
+            swipe.setCurrentIndex(to)
+            tryCompare(dash, "pageIndex", to)
+            tryVerify(() => swipe.shownList !== null && swipe.shownList.chosen === "mock://demo", 3000)
+            verify(waitForPolish(main), "laid out")
+            verify(swipe.headerConnects, "page " + to + ": the bar connects in place")
+            compare(header.text, qsTr("Connect"), "page " + to + ": no ellipsis")
+        }
+        header.clicked()
+        tryVerify(() => Bridge.connected, 5000, "it connects")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+    }
+
+    function test_theHeadersConnectOnDashWithNoRowOpensSettings() {
+        const main = dashListMain([])
+        const list = find(main.contentItem, "dashConnectList")
+        compare(list.chosen, "", "no row to connect")
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect…"), "the ellipsis: it opens Settings")
+        find(main.contentItem, "disconnectButton").clicked()
+        compare(main.currentPage, main.settingsPage)
+        verify(!Bridge.connected && !Bridge.connecting)
+    }
+
+    function test_aFailedHeaderConnectOnDashStaysWithItsWords() {
+        const main = dashListMain(["mock://demo?profile=no-such-profile"])
+        const list = find(main.contentItem, "dashConnectList")
+        tryCompare(list, "chosen", "mock://demo?profile=no-such-profile", 2000)
+        find(main.contentItem, "disconnectButton").clicked()
+        tryVerify(() => list.errorText !== "", 5000, "the refusal's words")
+        verify(find(list, "connectError").text !== "", "shown on Dash")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        verify(!Bridge.connected, "nothing connected")
+    }
+
+    function test_aRefusedRowOnDashSaysWhyAndConnectsNothing() {
+        const main = dashListMain(["elm327://COM5"])
+        const settings = find(main.contentItem, "settingsPage")
+        const list = find(main.contentItem, "dashConnectList")
+        settings.saveVehicles(VehicleBook.setPicks(VehicleBook.add(settings.vehicles, "Car"),
+                                                   ["obd2", "plugin.gone.base"]))
+        compare(settings.picksPart.together.reads, "refused")
+        const words = settings.picksPart.together.words
+        tryCompare(list, "chosen", "elm327://COM5", 2000)
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect"), "it still tries in place")
+        find(main.contentItem, "disconnectButton").clicked()
+        compare(list.errorText, words, "the refusal's words on the list")
+        compare(find(list, "connectError").text, words, "shown on Dash")
+        compare(main.currentPage, main.dashboardPage, "still on Dash")
+        verify(!Bridge.connecting && !Bridge.connected, "nothing connects")
+    }
+
+    function test_theHeadersConnectOnTheDesktopDashOpensSettings() {
+        const main = mainAt(1280, 720)
+        find(main.contentItem, "settingsPage").connectFromPart.recentUris = ["mock://demo"]
+        find(main.contentItem, "dashboardPage").form = "desktop"
+        main.gotoPage(main.dashboardPage)
+        const header = find(main.contentItem, "disconnectButton")
+        verify(!find(main.contentItem, "dashboardPage").connectShown, "the desktop Dash has no connect list")
+        compare(header.text, qsTr("Connect…"), "the ellipsis: it opens Settings")
+        header.clicked()
+        compare(main.currentPage, main.settingsPage)
+        verify(!Bridge.connected && !Bridge.connecting)
+    }
+
+    function test_aSecondPressWhileConnectingDoesNothingNew() {
+        const main = dashListMain(["mock://demo"])
+        const list = find(main.contentItem, "dashConnectList")
+        tryCompare(list, "chosen", "mock://demo", 2000)
+        let asked = 0
+        list.connectTo.connect(() => ++asked)
+        verify(list.connectChosen(), "the first press connects")
+        verify(list.connectChosen(), "the second is taken")
+        compare(asked, 1, "one connect")
+        compare(main.currentPage, main.dashboardPage)
+        tryVerify(() => Bridge.connected, 5000)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+    }
+
+    function test_theHeadersConnectOnAnotherPageStillOpensSettings() {
+        const main = dashListMain(["mock://demo"])
+        main.gotoPage(main.livePage)
+        compare(find(main.contentItem, "disconnectButton").text, qsTr("Connect…"), "the ellipsis off Dash")
+        find(main.contentItem, "disconnectButton").clicked()
+        compare(main.currentPage, main.settingsPage)
+        verify(!Bridge.connected && !Bridge.connecting)
+    }
+
     function test_aConnectFromOtherAddressAndALogRoundTripKeepBackGoingToTheSender() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")

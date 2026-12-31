@@ -127,7 +127,7 @@
     },
     "expected": {
       "title": "Expected modules",
-      "description": "The modules a vehicle of the plugin's kind should have, 1 to 32 of the manifest's \"ecus\" by id, each once. Havne asks nothing for the list: a scan names each one a session found silent or didn't ask, as a gap. A core older than 0.10.0 refuses the key.",
+      "description": "The modules a vehicle of the plugin's kind should have, 1 to 32 of the manifest's \"ecus\" by id, each once. Havne asks nothing for the list: a scan names each one a session found silent or didn't ask, as a gap. A core older than 0.9.3 refuses the key (0.9.4 in a format 4 manifest).",
       "type": "array",
       "minItems": 1,
       "maxItems": 32,

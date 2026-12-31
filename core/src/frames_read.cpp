@@ -30,15 +30,6 @@ namespace files = ecuio_files;
  * bytes, which a forward scan then reads */
 constexpr uint64_t kScanBytes = 64 * 1024;
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-
 /* The file's position, past 2 GiB too */
 uint64_t tell(FILE* f)
 {
@@ -127,7 +118,7 @@ ecuio_status_t read_frames(const char* folder_utf8, uint64_t from_us,
         return ECUIO_ERR_LOAD_FAILED;
     }
     std::string why;
-    std::unique_ptr<FILE, file_closer> f(files::open_file(path, false, &why));
+    files::file_ptr f(files::open_file(path, false, &why));
     if (!f) {
         ecuio_detail_set("the recording's frames.csv can't be opened: %s",
                          why.c_str());

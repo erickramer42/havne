@@ -379,8 +379,8 @@ Rectangle {
             onCanceled: if (dragging) root.host.cursorsPart.dropHandle(handle.isB)
         }
     }
-    CursorHandle { id: handleA; objectName: "cursorHandleA"; isB: false }
-    CursorHandle { id: handleB; objectName: "cursorHandleB"; isB: true }
+    CursorHandle { objectName: "cursorHandleA"; isB: false }
+    CursorHandle { objectName: "cursorHandleB"; isB: true }
 
     ThemedButton {
         id: stripFold

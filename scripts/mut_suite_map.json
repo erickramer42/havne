@@ -1282,7 +1282,6 @@
   "DviSessionTest",
   "Elm327SessionTest",
   "J2534AdoptionTest",
-  "Elm327TurnsTest",
   "J2534HealthTest"
  ],
  "core/src/request/request_engine_modules.cpp": [
@@ -1305,7 +1304,6 @@
   "PacingTest",
   "Elm327SessionTest",
   "Elm327PackTest",
-  "Elm327TurnsTest",
   "J2534PackTest"
  ],
  "core/src/request/request_engine_quiet.cpp": [
@@ -1429,7 +1427,6 @@
   "J2534AdoptionTest",
   "DviSessionTest",
   "J2534ConditionTest",
-  "Elm327TurnsTest",
   "Elm327AwakeTest"
  ],
  "core/src/request/request_flash.h": [
@@ -1455,8 +1452,7 @@
   "J2534ModulesTest",
   "Elm327OperationTest",
   "J2534OperationTest",
-  "J2534ConditionTest",
-  "J2534CarTest"
+  "J2534ConditionTest"
  ],
  "core/src/request/request_monitor_read.h": [
   "MonitorReadTest",
@@ -1557,8 +1553,7 @@
   "J2534ModulesTest",
   "Elm327ModulesTest",
   "DviSessionTest",
-  "ProbeRangeTest",
-  "Elm327TurnsTest"
+  "ProbeRangeTest"
  ],
  "core/src/request/request_setup.h": [
   "Elm327SessionTest",
@@ -1976,6 +1971,18 @@
  "core/src/sim/sim_kline.h": [
   "SimKlineTest"
  ],
+ "core/src/sim/sim_kline_flash.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_read.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_state.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_wire.h": [
+  "SimKlineWireTest"
+ ],
  "core/src/sim/sim_memory.h": [
   "SimMemoryTest",
   "OperationRunTest",
@@ -2179,8 +2186,7 @@
   "Elm327OperationTest",
   "Elm327SessionTest",
   "Elm327ConversationTest",
-  "Elm327TalkTest",
-  "Elm327TurnsTest"
+  "Elm327TalkTest"
  ],
  "core/src/transports/elm327_legacy.h": [
   "Elm327SessionTest",
@@ -2199,8 +2205,7 @@
   "Elm327PackTest",
   "Elm327StreamTest",
   "Elm327TalkTest",
-  "Elm327TcpTest",
-  "Elm327TurnsTest"
+  "Elm327TcpTest"
  ],
  "core/src/transports/elm327_port.cpp": [
   "Elm327PortTest",
@@ -2212,13 +2217,11 @@
   "Elm327OperationTest",
   "Elm327PackTest",
   "Elm327TalkTest",
-  "Elm327TurnsTest",
   "Elm327AwakeTest"
  ],
  "core/src/transports/elm327_protocol.h": [
   "Elm327ProtocolTest",
   "Elm327SessionTest",
-  "Elm327TurnsTest",
   "Elm327PackTest",
   "Elm327AwakeTest",
   "Elm327OperationTest",
@@ -2236,8 +2239,7 @@
   "Elm327PackTest",
   "Elm327StreamTest",
   "Elm327TalkTest",
-  "Elm327TcpTest",
-  "Elm327TurnsTest"
+  "Elm327TcpTest"
  ],
  "core/src/transports/elm327_stream.cpp": [
   "Elm327StreamTest"
@@ -2255,8 +2257,7 @@
   "Elm327TalkTest",
   "Elm327ModulesTest",
   "Elm327OperationTest",
-  "Elm327PackTest",
-  "Elm327TurnsTest"
+  "Elm327PackTest"
  ],
  "core/src/transports/elm327_transport.h": [
   "Elm327SessionTest",
@@ -2280,7 +2281,6 @@
   "J2534HealthTest",
   "J2534ModulesTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534OperationTest",
@@ -2294,7 +2294,6 @@
   "J2534ModulesTest",
   "J2534AdoptionTest",
   "J2534TalkTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534OperationTest",
   "J2534ConversationTest",
@@ -2306,7 +2305,6 @@
   "J2534OperationTest",
   "J2534ProbeTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534HealthTest",
   "J2534PackTest",
@@ -2323,13 +2321,11 @@
   "J2534StreamTest",
   "J2534ModulesTest",
   "J2534OperationTest",
-  "J2534CarTest",
   "J2534ConversationTest"
  ],
  "core/src/transports/j2534_surrogate_client.cpp": [
   "J2534SurrogateTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534HealthTest",
@@ -2344,7 +2340,6 @@
   "J2534OperationTest",
   "J2534TalkTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534HealthTest",
@@ -2358,7 +2353,6 @@
   "J2534HealthTest",
   "J2534OperationTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534PackTest",
@@ -2373,7 +2367,6 @@
   "J2534ProbeTest",
   "J2534TalkTest",
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534PackTest"
@@ -2395,7 +2388,6 @@
   "J2534ProbeTest",
   "J2534AdoptionTest",
   "J2534HealthTest",
-  "J2534CarTest",
   "J2534ConversationTest",
   "J2534OperationTest",
   "J2534PackTest",
@@ -2405,7 +2397,6 @@
  ],
  "core/src/transports/j2534_transport.h": [
   "J2534AdoptionTest",
-  "J2534CarTest",
   "J2534ConditionTest",
   "J2534ConversationTest",
   "J2534HealthTest",
@@ -2424,7 +2415,6 @@
   "J2534ModulesTest",
   "J2534ConversationTest",
   "J2534ConditionTest",
-  "J2534CarTest",
   "J2534PackTest",
   "J2534StreamTest",
   "J2534QueryParamTest"

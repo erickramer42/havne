@@ -30,10 +30,6 @@ struct listed {
     journal_record j;
 };
 
-struct file_closer {
-    void operator()(FILE* f) const { std::fclose(f); }
-};
-
 enum class read_got : uint8_t { read, gone, unread };
 
 ecuio_status_t refuse(ecuio_status_t st, const std::string& words)
@@ -263,7 +259,7 @@ private:
     std::string final_;
     std::string partial_;
     undo* u_;
-    std::unique_ptr<FILE, file_closer> f_;
+    ecuio_files::file_ptr f_;
 };
 
 ecuio_status_t copy_image(const image_source& src, const std::string& dest,
@@ -271,7 +267,7 @@ ecuio_status_t copy_image(const image_source& src, const std::string& dest,
 {
     bool none = false;
     std::string why;
-    const std::unique_ptr<FILE, file_closer> in(
+    const ecuio_files::file_ptr in(
         ecuio_files::open_existing(src.path, &none, &why));
     if (in == nullptr) {
         return refuse(ECUIO_ERR_LOAD_FAILED,

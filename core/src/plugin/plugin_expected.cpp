@@ -33,7 +33,8 @@ void loader::read_expected(const Value& root, ecuio_plugin& p)
         ecuio_sf::ecu_addresses(*found, &ecu.rx, &ecu.tx);
         p.expected.push_back(std::move(ecu));
     }
-    ecuio_least::raise(p.least, ecuio_least::kExpected);
+    ecuio_least::raise(p.least, p.format >= 4 ? ecuio_least::kExpectedFormat4
+                                              : ecuio_least::kExpected);
 }
 
 }

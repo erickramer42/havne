@@ -10,6 +10,7 @@
 #include "layout_check.h"
 #include "plugins/plugin_lines.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "common.h"
@@ -200,9 +201,7 @@ int cmd_conditions(int argc, char** argv)
         cli::parse_conditions_check(argc - 3, argv + 3, &check, &why)) {
         return run_conditions_check(check);
     }
-    std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-    usage(stderr);
-    return kExitUsage;
+    return refused_usage(why.c_str());
 }
 
 // layout check's arguments, then run_layout_check

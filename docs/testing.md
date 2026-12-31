@@ -159,11 +159,26 @@ python scripts/feature_drive.py shot "Display settings: Larger"
 python scripts/feature_drive.py stop
 ```
 
+`start --form phone` gives the window the phone form (the tab bar); `start --recording DIR` copies a recording folder into the run's own, never the user's Documents. `file <path>` answers the open file or folder dialog as a pick of a path inside the run's folder or a file under `tests/`. A way there whose opener has several shown matches no label names (recording rows, gauge kinds) takes the first; a page's never does.
+
 `FeatureDriveTest.SelfTest` checks the client's rules in every tree; `FeatureDriveTest.DrivesTheApp` drives the real app, registered only in a tree with the hook on.
+
+### The walk and the main flows
+
+`feature_drive.py walk` (`scripts/feature_walk.py`) starts the app on `mock://demo` in the desktop form (1280x800) and the phone form (412x860), goes to every control of the map by its way there and presses it when it is `safe`; it fails on a crash, a hang, a new warning (QML's among them) or a control it cannot reach. A control it does not press is listed with why, and so is every control of `app/feature_walk_skips.txt`, the controls a fresh `mock://demo` run does not show, each with the state it needs. `--check-skips` tries the listed controls too and, with both forms, fails a line every control of which it reached. It restarts the app for each page and after a failed way there, and shoots each place once per form.
+
+`feature_drive.py flows` runs `app/feature_flows.json`: connect and disconnect, a dashboard edit, Live with a plotted chart, read codes, clear codes on the simulated ECU, record and open the recording, export, import a signal file, settings kept over a restart. Each step uses the map's names and carries `see`, the conditions that must hold after it. The flows check a whole path end to end; what a case in `tests/qml` already pins (the consent screen: `tst_consent.qml`, which needs a conversation plugin with a publisher that no fresh run has) is not repeated. Both commands write `report.json`, the shots and each flow's log under `--out`, print one JSON line and exit 0 when nothing failed.
+
+CI builds no app with the hook, and the walk takes about 6 minutes for both forms, so the nightly workflow's `walk` job runs both and keeps the reports and shots 14 days. By hand, in a tree built with the hook (`agent_tools ui-run --build --cmake-option=-DHAVNE_APP_GRAB=ON`):
+
+```
+python scripts/feature_drive.py walk --exe build/app/Release/havne.exe --out <dir>
+python scripts/feature_drive.py flows --flow export --out <dir>
+```
 
 ## Conventions
 
-- **A test earns its place.** CI does not gate or report the suite's size; a prune pass (the `prune-tests` skill) holds the test-to-product line ratio at 0.75. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
+- **A test earns its place.** Extend an existing case or table first; kill a mutant by an assertion in an existing case; add a case only where none fits. `scripts/test_size.py delta <base> [<head>]` checks a change against that: net test lines (`tests/`, `python/tests/`) against net product lines from the merge base (to `<head>` when given, as CI does; otherwise to the working tree, untracked files that are not ignored counted as added, their cases by name too), renames, data and generated files not counted. Over 0.75 and over 150 net test lines it lists the new cases by name and fails until the pull request body has a line `Tests: <what the new cases pin that no existing case does>`; a change on a safety path, or labeled `safety`, is warned only. The `test-growth` job of `pr-text.yml` runs it, and `verify.sh --changed` runs it first, before the syntax check and the build, as a warning (reading `.dispatch-body.md` if present; a run that cannot measure the change says so and prints no hint). The mutation gate and the coverage floor are separate. CI does not gate the suite's total size; a prune pass (the `prune-tests` skill) holds the test-to-product line ratio at 0.75. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
 - **Exact counts against the deterministic fake.** It emits only what a test injected or what it echoes back, so a fabricated or dropped frame fails the test.
 - **When you change shared plumbing, pin the contract you changed, at the point you changed it.**
 - Wait on a flag that says a value arrived, never on a field that already reads as the answer (a model's value role reads 0 before any value), because the wait ends at once and the test fails only under load.

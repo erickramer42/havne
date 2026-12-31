@@ -84,6 +84,7 @@ inline constexpr version kCloseIgnitionOff = {{0, 9, 2}};
 inline constexpr version kMemoryMap = {{0, 9, 2}};
 inline constexpr version kExpected = {{0, 9, 3}};
 inline constexpr version kKeyModule = {{0, 9, 3}};
+inline constexpr version kExpectedFormat4 = {{0, 9, 4}};
 
 /* Each "havne_signals" by its number: [0] stands for none */
 inline constexpr version kSignalFormatSince[] = {kSignalFile, kSignalFile,

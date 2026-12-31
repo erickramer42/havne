@@ -9,6 +9,7 @@
 #define HAVNE_CLI_VIEW_ARGS_H
 
 #include "ecuio/recording.h"
+#include "ecuio/signals.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -126,6 +127,39 @@ inline bool parse_seconds(const char* text, int64_t& us)
         return false;
     }
     us = static_cast<int64_t>(std::llround(s * 1e6));
+    return true;
+}
+
+inline bool parse_edge(const std::string& option, const char* text,
+                       uint64_t& from_us, uint64_t& to_us, std::string* why)
+{
+    int64_t us = 0;
+    if (!parse_seconds(text, us) || us < 0) {
+        *why = option + " takes seconds, 0 or more";
+        return false;
+    }
+    if (option == "--from") {
+        from_us = static_cast<uint64_t>(us);
+        return true;
+    }
+    if (us == 0) {
+        *why = "--to takes seconds after 0";
+        return false;
+    }
+    to_us = static_cast<uint64_t>(us);
+    return true;
+}
+
+inline bool parse_units(const char* text, uint32_t& units, std::string* why)
+{
+    if (std::strcmp(text, "metric") == 0) {
+        units = ECUIO_UNITS_METRIC;
+    } else if (std::strcmp(text, "imperial") == 0) {
+        units = ECUIO_UNITS_IMPERIAL;
+    } else {
+        *why = "--units takes metric or imperial";
+        return false;
+    }
     return true;
 }
 

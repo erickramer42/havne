@@ -83,10 +83,19 @@ def declared(cli):
         settings.mkdir()
         code, out, err = triage(cli, "--plugin", made, query=PROFILE,
                                 env=dict(os.environ, HAVNE_SETTINGS_DIR=str(settings)))
+        format4 = json.loads(json.dumps(EXPECTING_PLUGIN))
+        format4["havne_plugin"] = 4
+        del format4["tiers"]
+        format4["protocol"] = "uds"
+        format4["target"] = "pcm"
+        Path(made).write_text(json.dumps(format4), "utf-8")
+        code4, out4, err4 = triage(cli, "--plugin", made, "--text", query=PROFILE)
     engine = engine_of(out)
     if code != 0 or err.splitlines() != [NO_JOURNAL, f"havne-cli: module ghost: {SILENT}"] or \
             engine.get("state") != "answering" or engine.get("reasons"):
         return f"a consent applied or a session asked: exit {code}, {out}, {err}"
+    if code4 != 0 or f"Module ghost: {SILENT}" not in out4:
+        return f"format 4 gap: exit {code4}, {out4!r}, {err4}"
 
 
 def mock(cli):

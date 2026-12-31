@@ -231,7 +231,6 @@ Rectangle {
                     Layout.fillWidth: true
                     Label {
                         textFormat: Text.PlainText
-                        id: payloadLabel
                         width: parent.width
                         text: frameRow.model.payloadHex   // spaced uppercase bytes, from the bridge
                         Accessible.ignored: true

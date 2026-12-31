@@ -6,7 +6,7 @@ client. The app runs offscreen with its own preferences. Every command
 prints one JSON line and exits 0 when its "ok" is true, else 1.
 
 usage:
-  feature_drive.py start [--exe PATH] [--uri URI] [--size WxH] [--keep-prefs]
+  feature_drive.py start [--exe PATH] [--uri URI] [--size WxH] [--form desktop|phone] [--keep-prefs]
   feature_drive.py go <name>
   feature_drive.py press <name>
   feature_drive.py type <name> <text> [--enter]
@@ -15,6 +15,7 @@ usage:
   feature_drive.py wait <name> <condition> [--timeout S]
   feature_drive.py shot [<name>] [--out FILE]
   feature_drive.py log [--out FILE]
+  feature_drive.py file <path>  feature_drive.py walk|flows ...   (scripts/feature_walk.py)
   feature_drive.py stop
   feature_drive.py selftest
 
@@ -87,8 +88,10 @@ def name_matches(pattern, name):
 
 
 def label_matches(label, hint):
+    """A label is the hint, starts it, or opens a bracket in it ("Dash" in
+    "pick Dashboard (Dash on the tab bar)")."""
     label, hint = (label or "").strip().lower(), (hint or "").strip().lower()
-    return bool(label) and (hint == label or hint.startswith(label + " "))
+    return bool(label) and (hint == label or hint.startswith(label + " ") or f"({label} " in hint)
 
 
 class Refused(Exception):
@@ -133,17 +136,36 @@ class Map:
 
     def twins(self, entry):
         """The same control in other places, by its name past the place and
-        its type: "Menu drawer: A page" for "Side rail: A page" (the tab bar's
-        "A page tab" is none)."""
+        its type: "Menu drawer: A page" for "Side rail: A page", then the tab
+        bar's "A page tab"."""
         what = entry["name"].split(": ", 1)[-1]
-        return [e for e in self.controls if e is not entry and e.get("objectName")
+        same = [e for e in self.controls if e is not entry and e.get("objectName")
                 and e.get("type") == entry.get("type") and e["name"].split(": ", 1)[-1] == what]
+        tabs = [e for e in self.controls if e is not entry and e.get("objectName")
+                and e["name"].split(": ", 1)[-1] == what + " tab" and e.get("type") == "TabButton"]
+        return same + tabs
 
     def by_key(self, key):
         for e in self.controls:
             if e.get("objectName") == key:
                 return e
         return None
+
+    def within(self, names, seen=()):
+        """The places and pages names are in, themselves among them."""
+        out = set(names)
+        for n in names:
+            if n in self.places and n not in seen:
+                out |= self.within(FM.parents(self.places[n]), seen + (n,))
+        return out
+
+    def opener(self, step):
+        """The entry of the control that opens a step: of those with its
+        objectName, one within a place the step's place is in."""
+        same = [e for e in self.controls if e.get("objectName") == step["via"]]
+        place = self.places.get(step["name"]) or self.pages.get(step["name"]) or {}
+        inside = [e for e in same if self.within(FM.parents(e)) & set(FM.parents(place))]
+        return (inside or same or [self.resolve(step["via"])[0]])[0]
 
     def chains(self, entry):
         def up(name, seen):
@@ -387,11 +409,15 @@ class Driver:
         """Presses the control that opens a step, else the same control in
         another place the window's form shows (the rail's page button, else
         the drawer's), going there first."""
-        opener = self.map.by_key(step["via"]) or self.map.resolve(step["via"])[0]
+        opener = self.map.opener(step)
         hints = [h for h in (step["name"], step["state"]) if h]
         answer = {"ok": False, "error": f"{opener['name']} is not shown"}
         for e in [opener] + (self.map.twins(opener) if depth < 2 else []):
             gate(e, self.args.allow)
+            if e is opener and depth < 2 and not self.shown({"object": e["objectName"]}):
+                there = self.go(e, {"object": e["objectName"]}, depth + 1)
+                if there.get("ok") and there["way"] != "already shown":
+                    way.append(there["way"])
             if e is not opener:
                 there = self.go(e, {"object": e["objectName"]}, depth + 1)
                 if not there.get("ok"):
@@ -404,10 +430,16 @@ class Driver:
             try:
                 via = self.pin(via)
             except Refused as r:
-                answer = {"ok": False, "error": str(r)}
-                continue
+                # trap: a place opened by any of several alike (a recording row, a gauge kind) opens from the first; a page never
+                if "give --nth" not in str(r) or step["name"] in self.map.pages:
+                    answer = {"ok": False, "error": str(r)}
+                    continue
+                via = self.pin(dict(via, nth=0))
             self.map.gate_object(via["object"], self.args.allow)
             answer = self.press_req(via)
+            if "shown match" in (answer.get("error") or "") and "nth" not in via and step["name"] not in self.map.pages:
+                via = dict(via, nth=0)
+                answer = self.press_req(via)
             way.append(f"{e['name']} ({via['object']})")
             if answer.get("ok"):
                 return answer
@@ -488,13 +520,15 @@ def start(args):
     if prefs.exists() and not args.keep_prefs:
         shutil.rmtree(prefs)
     prefs.mkdir(exist_ok=True)
+    for folder in args.recording or []:
+        shutil.copytree(folder, prefs / "recordings" / Path(folder).name, dirs_exist_ok=True)
     name = (str(run / "drive.sock") if os.name != "nt"
             else f"havne-drive-{secrets.token_hex(8)}")
     token = secrets.token_hex(16)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HAVNE_GRAB_", "HAVNE_DRIVE"))}
     env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
                HAVNE_SETTINGS_DIR=str(prefs), HAVNE_DRIVE=name, HAVNE_DRIVE_TOKEN=token,
-               HAVNE_DRIVE_SIZE=args.size)
+               HAVNE_DRIVE_SIZE=args.size, HAVNE_DRIVE_FORM=args.form)
     env.update(offscreen_env(exe, env))
     log = open(run / "app.log", "wb")
     extra = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
@@ -552,6 +586,15 @@ def stop(args):
     return {"ok": True, "stopped": was, "pid": state["pid"]}
 
 
+def dialog_path(path, run):
+    """The answer for an open file dialog: inside the run's folder, or a file
+    under tests/ to read; anything else could be a user's file overwritten."""
+    p = Path(path).resolve()
+    if Path(run).resolve() in p.parents or (p.is_file() and ROOT / "tests" in p.parents):
+        return p
+    raise Refused(f"{path} is outside the run's folder and no file under tests/")
+
+
 def short(text, n=160):
     text = text or ""
     return text if len(text) <= n else text[: n - 3] + "..."
@@ -573,6 +616,8 @@ def command(args, d=None):
         return {"ok": True, "warnings": answer["warningsSeen"], "activity": answer["activitySeen"],
                 "file": str(out), "last_warning": short((answer["warnings"] or [""])[-1]),
                 "last_activity": short((answer["activity"] or [""])[-1])}
+    if args.cmd == "file":
+        return d.send({"cmd": "file", "file": str(dialog_path(args.path, d.run))})
     if args.cmd == "shot" and not args.name:
         out = Path(args.out or d.run / "window.png").resolve()
         return d.send({"cmd": "shot", "file": str(out)})
@@ -619,11 +664,14 @@ def parser():
     s.add_argument("--exe")
     s.add_argument("--uri")
     s.add_argument("--size", default="1280x800")
+    s.add_argument("--form", choices=["desktop", "phone"], default="desktop")
     s.add_argument("--timeout", type=float, default=60)
     s.add_argument("--keep-prefs", action="store_true")
+    s.add_argument("--recording", action="append", help="a recording folder to copy into the run's own")
     sub.add_parser("stop")
     lg = sub.add_parser("log")
     lg.add_argument("--out")
+    sub.add_parser("file").add_argument("path")
     for cmd, value in (("go", None), ("press", None), ("type", "text"), ("pick", "option"),
                        ("read", "prop?"), ("wait", "condition"), ("shot", None)):
         c = sub.add_parser(cmd)
@@ -767,7 +815,8 @@ def selftest():
     assert ["Dashboard", "Dashboard bar", "Dashboard edit bar", "Dashboard page menu"] in steps \
         or ["Dashboard", "Dashboard edit bar", "Dashboard page menu"] in steps, steps
     rail = next(c for c in fmap.controls if c["name"] == "Side rail: A page")
-    assert [t["name"] for t in fmap.twins(rail)] == ["Menu drawer: A page"], fmap.twins(rail)
+    assert [t["name"] for t in fmap.twins(rail)] == ["Menu drawer: A page", "Tab bar: A page tab"], fmap.twins(rail)
+    assert label_matches("Dash", "pick Dashboard (Dash on the tab bar)") and not label_matches("Dash", "Dashboard")
     assert condition("!visible")({"visible": False}) and condition("text~ab")({"text": "xaby"})
     assert not condition("enabled")({"enabled": False}) and condition("text=a")({"text": "a"})
     gates_pressed(fmap)
@@ -786,6 +835,11 @@ def main(argv):
     sys.stdout.reconfigure(encoding="utf-8")
     if argv[1:] == ["selftest"]:
         return selftest()
+    if argv[1:2] in (["walk"], ["flows"]):
+        spec = importlib.util.spec_from_file_location("feature_walk", ROOT / "scripts" / "feature_walk.py")
+        walk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(walk)
+        return walk.main(argv)
     args = parser().parse_args(argv[1:])
     try:
         out = command(args)

@@ -12,7 +12,7 @@
 #define HAVNE_CLI_FRAMES_LINES_H
 
 #include "jsonl.h"
-#include "view/view_lines.h" /* parse_seconds */
+#include "view/view_lines.h"
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
@@ -37,18 +37,8 @@ inline bool parse_frames(int argc, char** argv, FramesArgs& a, std::string* why)
     for (int i = 2; i < argc; ++i) {
         const std::string s = argv[i];
         if ((s == "--from" || s == "--to") && i + 1 < argc) {
-            int64_t us = 0;
-            if (!parse_seconds(argv[++i], us) || us < 0) {
-                *why = s + " takes seconds, 0 or more";
+            if (!parse_edge(s, argv[++i], a.from_us, a.to_us, why)) {
                 return false;
-            }
-            if (s == "--from") {
-                a.from_us = static_cast<uint64_t>(us);
-            } else if (us == 0) {
-                *why = "--to takes seconds after 0";
-                return false;
-            } else {
-                a.to_us = static_cast<uint64_t>(us);
             }
         } else if (s.rfind("--", 0) == 0) {
             *why = "unexpected '" + s + "'";

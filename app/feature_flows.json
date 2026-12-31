@@ -1,0 +1,94 @@
+{
+ "flows": [
+  {
+   "name": "Connect and disconnect",
+   "uri": null,
+   "steps": [
+    {"go": "Connection settings: Address", "see": [["Header: Disconnect", "!visible"]]},
+    {"type": "Connection settings: Address", "value": "mock://demo", "enter": true,
+     "see": [["Header: Disconnect", "visible"], ["Header: Link status", "text~mock"]]},
+    {"press": "Header: Disconnect", "see": [["Header: Disconnect", "!visible"], ["Connection settings: Connect", "enabled"]]}
+   ]
+  },
+  {
+   "name": "A dashboard edit",
+   "steps": [
+    {"go": "Dashboard bar: Edit dashboard"},
+    {"press": "Dashboard bar: Edit dashboard", "see": [["Dashboard edit bar: Done", "visible"], ["Dashboard edit bar: Undo", "!enabled"]]},
+    {"press": "Dashboard edit bar: Add gauge", "see": [["Add gauge panel: Pick a gauge kind", "visible"]]},
+    {"press": "Add gauge panel: Pick a gauge kind", "nth": 0, "see": [["Signal panel: A signal", "visible"]]},
+    {"press": "Signal panel: A signal", "nth": 0, "see": [["Dashboard edit bar: Undo", "enabled"]]},
+    {"press": "Dashboard edit bar: Done", "see": [["Dashboard bar: Edit dashboard", "visible"], ["Dashboard edit bar: Done", "!visible"]]}
+   ]
+  },
+  {
+   "name": "Live with a plotted chart",
+   "steps": [
+    {"go": "Live signal list: Plot this signal"},
+    {"press": "Live signal list: Plot this signal", "nth": 0, "see": [["Live view: Chart window", "visible"]]},
+    {"press": "Live view: Chart window", "nth": 1, "see": [["Live view: Back to live", "!visible"]]},
+    {"press": "Live view: Maximize the chart", "see": [["Live signal list: Plot this signal", "!visible"]]},
+    {"press": "Live view: Maximize the chart", "see": [["Live signal list: Plot this signal", "visible"]]}
+   ]
+  },
+  {
+   "name": "Read codes",
+   "steps": [
+    {"go": "Diagnostics: Read"},
+    {"press": "Diagnostics: Read", "timeout": 20, "see": [["Diagnostics: Read", "enabled"], ["Diagnostics: Clear codes…", "enabled"]]}
+   ]
+  },
+  {
+   "name": "Clear codes on the simulated ECU",
+   "steps": [
+    {"go": "Diagnostics: Clear codes…", "see": [["Diagnostics: Clear codes…", "enabled"]]},
+    {"press": "Diagnostics: Clear codes…", "see": [["Clear codes question: Clear codes", "visible"]]},
+    {"press": "Clear codes question: Clear codes", "allow": ["writes-module"], "timeout": 20,
+     "see": [["Clear codes question: Clear codes", "!visible"]]},
+    {"logged": "cleared", "timeout": 20}
+   ]
+  },
+  {
+   "name": "Record and open the recording",
+   "steps": [
+    {"press": "Header: Start log", "see": [["Header: Stop log", "visible"]]},
+    {"press": "Header: Stop log", "timeout": 15, "see": [["Header: Start log", "visible"]]},
+    {"press": "Side rail: A page", "text": "Recordings", "timeout": 20, "see": [["Recording viewer: Back to the list", "visible"]]}
+   ]
+  },
+  {
+   "name": "Export",
+   "steps": [
+    {"go": "Recording list: A recording"},
+    {"press": "Recording list: A recording", "nth": 0, "timeout": 20, "see": [["Recording viewer: Export…", "visible"]]},
+    {"press": "Recording viewer: Export…", "see": [["Export panel: Export", "enabled"]]},
+    {"press": "Export panel: CSV"},
+    {"press": "Export panel: Export", "allow": ["leaves-app"]},
+    {"file": "{run}/export.csv", "timeout": 30, "see": [["Export panel: Close", "visible"]]},
+    {"exists": "export.csv"}
+   ]
+  },
+  {
+   "name": "Import a signal file",
+   "uri": null,
+   "steps": [
+    {"go": "Signal settings: Import...", "see": [["Signal settings: Import...", "enabled"]]},
+    {"press": "Signal settings: Import...", "allow": ["leaves-app"]},
+    {"file": "tests/fixtures/signal-files/daily-driver-extras.json", "see": [["Signal import panel: As a new plugin", "visible"]]},
+    {"press": "Signal import panel: As a new plugin", "see": [["Signal import panel: As a new plugin", "!visible"], ["Signal settings: More", "visible"]]}
+   ]
+  },
+  {
+   "name": "Settings kept over a restart",
+   "steps": [
+    {"go": "Connection settings: Keep awake"},
+    {"press": "Connection settings: Keep awake", "see": [["Connection settings: Keep awake", "!checked"]]},
+    {"go": "Display settings: Larger"},
+    {"press": "Display settings: Larger", "see": [["Display settings: Reset the size", "enabled"]]},
+    {"restart": "mock://demo"},
+    {"go": "Display settings: Reset the size", "see": [["Display settings: Reset the size", "enabled"]]},
+    {"go": "Connection settings: Keep awake", "see": [["Connection settings: Keep awake", "!checked"]]}
+   ]
+  }
+ ]
+}

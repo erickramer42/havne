@@ -23,10 +23,9 @@ int run_dids(const DidsArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    bool no_module = false;
-    if (!open_started(out, args.uri, &session, &info,
-                      args.has_ecu ? &args.ecu : nullptr, &no_module)) {
-        return ended(out, no_module ? kExitUsage : kExitConnect);
+    const int opened = open_module_session(out, args, &session, &info);
+    if (opened != kExitOk) {
+        return opened;
     }
     uint32_t channel = 0;
     uint32_t rx = module_rx(session, 0);
@@ -78,13 +77,8 @@ int cmd_dids(int argc, char** argv)
     DidsArgs a;
     for (int i = 2; i < argc; ++i) {
         const std::string o = argv[i];
-        if (o == "--ecu" && i + 1 < argc) {
-            a.has_ecu = parse_ecu(argv[++i], a.ecu);
-            if (!a.has_ecu) {
-                return kExitUsage;
-            }
-        } else if (o == "--timeout" && i + 1 < argc) {
-            if (!parse_timeout(argv[++i], a.timeout_s)) {
+        if ((o == "--ecu" || o == "--timeout") && i + 1 < argc) {
+            if (!parse_module_option(o, argv[++i], a)) {
                 return kExitUsage;
             }
         } else if (o.rfind("--", 0) == 0) {

@@ -56,6 +56,19 @@ bool decimalLength(QString text, int* out)
     return true;
 }
 
+template <typename Read, typename Range>
+bool readEnds(const QString& item, Read read, Range* r)
+{
+    const qsizetype dash = item.indexOf(QLatin1Char('-'));
+    if (dash < 0) {
+        const bool ok = read(item, &r->first);
+        r->last = r->first;
+        return ok;
+    }
+    return read(item.left(dash), &r->first) &&
+           read(item.mid(dash + 1), &r->last);
+}
+
 // Seconds as the table shows them ("12.5", "30", ".25"), into
 // microseconds; false for a sign, an exponent or past a million hours
 bool seconds(QString text, uint64_t* out)
@@ -108,20 +121,13 @@ QString FrameFilter::parseIds(const QString& text, std::vector<IdRange>* out)
             ranges.push_back(r);
             continue;
         }
-        const qsizetype dash = item.indexOf(QLatin1Char('-'));
-        const bool ok =
-            dash < 0 ? hexId(item, &r.first)
-                     : hexId(item.left(dash), &r.first) &&
-                           hexId(item.mid(dash + 1), &r.last);
-        if (!ok) {
+        if (!readEnds(item, hexId, &r)) {
             return QStringLiteral(
                        "\"%1\" isn't a hex ID (up to 1FFFFFFF) or a range "
                        "like 7E0-7EF")
                 .arg(item);
         }
-        if (dash < 0) {
-            r.last = r.first;
-        } else if (r.last < r.first) {
+        if (r.last < r.first) {
             return QStringLiteral("\"%1\" runs backward").arg(item);
         }
         ranges.push_back(r);
@@ -187,21 +193,14 @@ QString FrameFilter::parseLengths(const QString& text,
             return QStringLiteral("an empty item between commas");
         }
         LengthRange r;
-        const qsizetype dash = item.indexOf(QLatin1Char('-'));
-        const bool ok = dash < 0
-                            ? decimalLength(item, &r.first)
-                            : decimalLength(item.left(dash), &r.first) &&
-                                  decimalLength(item.mid(dash + 1), &r.last);
-        if (!ok) {
+        if (!readEnds(item, decimalLength, &r)) {
             return QStringLiteral(
                        "\"%1\" isn't a length in bytes (up to %2) or a range "
                        "like 1-7")
                 .arg(item)
                 .arg(ECUIO_FRAME_DATA_MAX);
         }
-        if (dash < 0) {
-            r.last = r.first;
-        } else if (r.last < r.first) {
+        if (r.last < r.first) {
             return QStringLiteral("\"%1\" runs backward").arg(item);
         }
         ranges.push_back(r);
