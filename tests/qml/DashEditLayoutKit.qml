@@ -321,6 +321,7 @@ DashEditKit {
         verify(!find(page, "dashMoreRow").visible, "in the buttons' place")
         compare(find(page, "exportQuestion").text,
                 "1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it. Save anyway?")
+        verify(find(page, "exportConfirm").visible, "beside Don't save")
         click(page, "exportKeep")
         compare(page.confirmExport, 0)
         verify(find(page, "dashMoreRow").visible)

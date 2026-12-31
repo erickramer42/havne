@@ -33,6 +33,10 @@ SwipeView {
         DashSignalPanel { host: swipe.host }
     }
     Component {
+        id: needsPanel
+        DashNeedsPanel { host: swipe.host }
+    }
+    Component {
         id: connectPanel
         ConnectList {
             objectName: "dashConnectList"
@@ -261,6 +265,7 @@ SwipeView {
                 sourceComponent: swipe.host.panel === "cell" ? cellPanel
                                : swipe.host.panel === "add" ? addPanel
                                : swipe.host.panel === "signal" ? signalPanel
+                               : swipe.host.panel === "needs" ? needsPanel
                                : swipe.host.connectShown ? connectPanel : null
                 onLoaded: {
                     pageView.contentY = 0

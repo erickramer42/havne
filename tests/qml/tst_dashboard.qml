@@ -172,4 +172,78 @@ DashboardKit {
         verify(a.note.indexOf("needs") < 0 && a.note.indexOf("not in") < 0, "read here: " + a.note)
     }
 
+    function test_aDeadGaugeOpensWhatThePageNeedsAndSaysWhyItCantPick() {
+        const signalFile = (name, key, number) => JSON.stringify({ havne_signals: 1, name: name, source: { name: "t" },
+                       ecus: [{ id: "pcm", rx: "7E8" }],
+                       signals: [{ key: key, name: key, read: { service: "22", number: number },
+                                   field: { byte: 0, bits: 8 } }] })
+        const extras = keptFile(signalFile("Extras", "a", "D100"))
+        const spare = keptFile(signalFile("Spare", "s", "D101"))
+        verify(extras.ok && spare.ok, "both files import")
+        const cellOf = (label, ref) => ({ kind: "digital", w: 2, h: 4, label: label, refs: [ref], unit: "", options: {} })
+        const d = DashboardBook.builtIn("desktop")
+        d.pages = [{ name: "Test", cells: [cellOf("S", "key:s"), cellOf("A", "key:a"), cellOf("Z", "key:z"),
+                                          cellOf("I", "id:65534")] },
+                   { name: "More", cells: [cellOf("S2", "key:s")] }]
+        const page = pageOf({}, d, true)
+        const book = VehicleBook.add(VehicleBook.empty(), "Bench")
+        page.vehicles = VehicleBook.setPicks(book, ["obd2", extras.profile])
+        const part = page.needsPart
+        const find = (within, name) => {
+            const item = findChild(within, name)
+            verify(item, name + " is there")
+            return item
+        }
+
+        connect("mock://demo")
+        const dead = find(page, "dashCell_0_0")
+        tryVerify(() => dead.note === "needs Spare", 3000, dead.note)
+        mouseClick(find(page, "dashCell_0_3"))
+        compare(page.panel, "", "an id: gauge opens nothing")
+        mouseClick(dead)
+        compare(page.panel, "needs", "a tap on a dead plugin gauge opens the panel")
+        const panel = find(page, "dashNeedsPanel")
+        compare(find(panel, "needsRow_" + extras.profile).text, "Extras: picked, not read by this session (1 gauge)")
+        compare(find(panel, "needsRow_" + spare.profile).text, "Spare: in the store, not picked (2 gauges)",
+                "every page of the form, each plugin once")
+        compare(find(panel, "needsAbsent").text, "1 gauge reads a signal no plugin in the store has: import its plugin")
+        compare(part.refusal, "This session is a demo or a replay, which reads no vehicle's picks: pick under Settings, Signals")
+        verify(find(panel, "needsRefusal").visible)
+        verify(!find(panel, "needsPick").visible, "mock:// offers no pick")
+        part.operationRunning = true
+        compare(find(panel, "needsRefusal").text, "An operation is running: pick or reconnect once it ends")
+        part.operationRunning = false
+        part.relayRunning = true
+        compare(find(panel, "needsRefusal").text, "The relay is running: stop it before picking here")
+        part.relayRunning = false
+
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+        connect("replay://" + Harness.replayFixtures + "/2026-10-25-engine-start?profile=obd2&speed=max")
+        tryVerify(() => part.refusal.startsWith("This session is a demo or a replay"), 3000, "replay:// too: " + part.refusal)
+
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+        compare(page.panel, "needs", "the panel stays through a disconnect")
+        compare(part.toPick.map(r => r.profile), [spare.profile], "with no session the picked variant counts as read")
+        const full = ["obd2"]
+        for (let i = 0; i < 16; ++i)
+            full.push("plugin.none.v" + i)
+        page.vehicles = VehicleBook.setPicks(book, full)
+        compare(part.refusal, "A vehicle picks at most 16 plugin variants: unpick one first")
+        verify(find(panel, "needsRefusal").visible)
+
+        const two = VehicleBook.add(book, "Spare car")
+        page.vehicles = VehicleBook.pick(two, "")
+        compare(part.refusal, "")
+        verify(find(panel, "needsWhich").visible, "None picked: which vehicle first")
+        verify(!part.offered)
+        waitForItemPolished(find(panel, "needsWhich").parent)
+        mouseClick(find(panel, "needsVehicle_v2"))
+        compare(part.chosenVehicle, "v2")
+        compare(part.buttonText, "Pick for Spare car")
+        mouseClick(find(panel, "needsClose"))
+        compare(page.panel, "")
+    }
+
 }

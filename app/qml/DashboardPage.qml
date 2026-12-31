@@ -103,8 +103,15 @@ Page {
         }
         return needed
     }
+    property SettingsPage settingsHost: null
+    DashNeeds {
+        id: needs
+        host: root
+    }
+    readonly property DashNeeds needsPart: needs
     readonly property var storeNeeded: {
         void visible
+        void needs.storeRev
         const needed = {}
         if (sessionProfile === "")
             return needed
@@ -248,6 +255,8 @@ Page {
     onSelectedCellChanged: if (selectedCell === null && panel === "cell") panel = ""
 
     function startEditing() {
+        if (panel === "needs")
+            panel = ""
         editing = true
     }
     function setPhoneEdit(on) {
