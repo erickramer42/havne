@@ -743,7 +743,8 @@ void armDrive()
         poll->deleteLater();
         if (phone) {
             window->setProperty("testMobile", true);
-            window->setProperty("driveMobile", true);        }
+            window->setProperty("driveMobile", true);
+        }
         if (size.isValid()) {
             window->resize(size);
         }
