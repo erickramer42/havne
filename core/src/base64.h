@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 /* A character's six bits, or -1 for one outside the alphabet ('=' too) */
@@ -81,6 +82,26 @@ inline bool ecuio_base64_decode(const char* text, size_t n,
         }
     }
     return true;
+}
+
+inline std::string ecuio_base64_encode(const uint8_t* data, size_t n)
+{
+    static const char alphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((n + 2) / 3 * 4);
+    for (size_t i = 0; i < n; i += 3) {
+        const size_t left = n - i;
+        const uint32_t group =
+            (static_cast<uint32_t>(data[i]) << 16) |
+            (left > 1 ? static_cast<uint32_t>(data[i + 1]) << 8 : 0u) |
+            (left > 2 ? static_cast<uint32_t>(data[i + 2]) : 0u);
+        out += alphabet[(group >> 18) & 0x3F];
+        out += alphabet[(group >> 12) & 0x3F];
+        out += left > 1 ? alphabet[(group >> 6) & 0x3F] : '=';
+        out += left > 2 ? alphabet[group & 0x3F] : '=';
+    }
+    return out;
 }
 
 #endif /* ECUIO_BASE64_H */

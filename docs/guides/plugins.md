@@ -23,8 +23,8 @@ rules are in [the field reference](../reference/plugin-manifest.md), and `havne-
   `"session": "extended"` needs the consent too on a car, since Havne then enters that session on the module.
 
 A plugin comes as a folder (`manifest.json`, `data/`, `fixtures/`) or packed into one file named
-`<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. You write the folder; Havne
-packs it.
+`<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. `plugins new <folder> --id <id>`
+starts a format 4 folder and `plugins pack <folder> --out <file>` packs one, with the folder's fingerprint.
 
 ## Build one from example-car
 

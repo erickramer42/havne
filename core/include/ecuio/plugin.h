@@ -1484,6 +1484,10 @@ ecuio_status_t ecuio_plugin_drop_variant(const char* packed, size_t length,
                                          const char* variant, char** out,
                                          size_t* out_length);
 
+ecuio_status_t ecuio_plugin_pack(const char* manifest, size_t length,
+                                 ecuio_plugin_read_t read, void* user,
+                                 char** out, size_t* out_length);
+
 /* Releases a text one of the three calls above gave; NULL is nothing */
 void ecuio_plugin_text_free(char* text);
 

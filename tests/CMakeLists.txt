@@ -979,6 +979,9 @@ if(TARGET havne-cli)
         app_py_add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
             cli_plugin_conversation.py $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json
             PROPERTIES TIMEOUT 120)
+        app_py_add_test(NAME CliPluginMakeTest.NewMakesAFolderThatChecksAndPackKeepsItsFingerprint
+            cli_plugin_pack.py $<TARGET_FILE:havne-cli>
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
             cli_plugin_example_conversation.py $<TARGET_FILE:havne-cli>
             ${CMAKE_SOURCE_DIR}/plugins/example-conversation
