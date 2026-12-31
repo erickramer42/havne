@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -167,8 +168,107 @@ def fmt(ref, m):
     return f"ref={ref} " + " ".join(f"{k}={v}" for k, v in m.items())
 
 
+RATIO_LIMIT = 0.75
+MIN_NET_TEST_LINES = 150
+TESTS_LINE = re.compile(r"^[ \t]*Tests:[ \t]*(?P<what>\S.*?)[ \t]*$", re.M)
+NEW_CASE = re.compile(r"^\+\s*(?:(?:TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)\s*\(\s*(\w+)\s*,\s*(\w+)"
+                      r"|def\s+(test_\w+)|add_test\s*\(\s*NAME\s+([\w.]+))")
+OLD_CASE = re.compile(NEW_CASE.pattern.replace(r"^\+", r"^-"))
+
+
+def net_lines(numstat):
+    """(net test lines, net product lines, paths) from `git diff --numstat -z -M` output"""
+    toks = numstat.split("\0")
+    test = product = 0
+    paths = []
+    i = 0
+    while i < len(toks):
+        parts = toks[i].split("\t")
+        i += 1
+        if len(parts) < 3:
+            continue
+        added, deleted, path = parts[0], parts[1], parts[2]
+        if not path:
+            path = toks[i + 1]
+            i += 2
+        paths.append(path)
+        if not added.isdigit() or not is_code(path):
+            continue
+        net = int(added) - int(deleted)
+        if is_test(path):
+            test += net
+        elif is_product(path):
+            product += net
+    return test, product, paths
+
+
+def case_names(diff):
+    """names of the cases a `git diff -U0` adds, not counting one the same diff removes (a move)"""
+    def names(pattern):
+        out = []
+        for line in diff.splitlines():
+            m = pattern.match(line)
+            if m:
+                suite, case, py, ct = m.groups()
+                out.append(f"{suite}.{case}" if suite else py or ct)
+        return out
+    removed = set(names(OLD_CASE))
+    return [n for n in names(NEW_CASE) if n not in removed]
+
+
+def judge(test_net, product_net, names, safety, body):
+    """(exit code, message lines): over 0.75 and over 150 net test lines needs a `Tests:` line"""
+    ratio = test_net / product_net if product_net > 0 else float("inf")
+    if test_net <= MIN_NET_TEST_LINES or ratio <= RATIO_LIMIT:
+        return 0, [f"test growth: {test_net:+d} test lines, {product_net:+d} product lines: fine"]
+    shown = ", ".join(names[:12]) + (f" ... ({len(names)} in all)" if len(names) > 12 else "")
+    head = (f"test growth: {test_net:+d} net test lines against {product_net:+d} net product lines "
+            f"(over {RATIO_LIMIT} and over {MIN_NET_TEST_LINES}); new cases: {shown or 'none by name'}")
+    found = TESTS_LINE.search(body or "")
+    if found:
+        return 0, [head, f"Tests: {found.group('what')}"]
+    hint = ("extend an existing case or table first, kill a mutant by an assertion in an existing case, "
+            "a new case only where none fits (docs/testing.md); or say what the new cases pin that no "
+            "existing case does with a line `Tests: <what the new cases pin that no existing case does>` "
+            "in the pull request body")
+    if safety:
+        return 0, [head, "warning, a safety change: " + hint]
+    return 1, [head, hint]
+
+
+def delta(base, head, body, labels):
+    merge_base = git("merge-base", base, head).decode().strip()
+    numstat = git("diff", "--numstat", "-z", "-M", f"{merge_base}", head).decode("utf-8", "surrogateescape")
+    test, product, paths = net_lines(numstat)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import verify_scope
+    safety = "safety" in labels or any(verify_scope.SAFETY.match(p) for p in paths)
+    names = []
+    if test > MIN_NET_TEST_LINES:
+        diff = git("diff", "-U0", "-M", merge_base, head, "--", "tests", "python/tests").decode("utf-8", "replace")
+        names = case_names(diff)
+    code, out = judge(test, product, names, safety, body)
+    for n, line in enumerate(out):
+        print(("::error title=Test growth::" if code and n == 0 else "") + line)
+    return code
+
+
 def selftest():
     assert len(GTEST.findall("TEST(A, b) {}\n  TEST_F(C, d) {}\nTESTING(x, y)\n")) == 2
+    stat = ("200\t10\ttests/core/test_a.cpp\0" "30\t0\tcore/src/a.cpp\0" "9\t0\t\0core/old.cpp\0core/new.cpp\0"
+            "-\t-\tpython/tests/x.bin\0" "500\t0\ttests/data/g.txt\0" "40\t0\tpython/havne/_ecuio.py\0")
+    assert net_lines(stat) == (190, 39, ["tests/core/test_a.cpp", "core/src/a.cpp", "core/new.cpp",
+                                         "python/tests/x.bin", "tests/data/g.txt", "python/havne/_ecuio.py"])
+    diff = "+TEST(Foo, Bar) {\n+def test_x():\n-TEST(Foo, Moved) {\n+TEST(Foo, Moved) {\n+  add_test(NAME Z.y\n"
+    assert case_names(diff) == ["Foo.Bar", "test_x", "Z.y"]
+    assert judge(100, 10, [], False, "")[0] == 0
+    assert judge(300, 400, [], False, "")[0] == 0
+    assert judge(300, 100, ["A.b"], False, "")[0] == 1
+    assert judge(300, -5, ["A.b"], False, "")[0] == 1
+    assert judge(300, 100, ["A.b"], False, "x\nTests: pins the retry edge\n")[0] == 0
+    assert judge(300, 100, ["A.b"], False, "Tests:  \nnext line")[0] == 1
+    code, out = judge(300, 100, ["A.b"], True, "")
+    assert code == 0 and "warning" in out[1] and "A.b" in out[0]
     text = "function(w n)\n add_test(NAME x COMMAND x)\nendfunction()\nadd_test(NAME a COMMAND x)\nw(b)\n"
     assert cmake_cases([text], {}) == 2
     assert lines("a\nb") == 2 and lines("a\n") == 1 and lines("") == 0
@@ -182,10 +282,22 @@ def main():
     pm = sub.add_parser("measure", help="one line: scanned cases, test and product lines, their ratio")
     pm.add_argument("--ref", default="HEAD")
     pm.add_argument("--ctest", metavar="BUILD_DIR", help="add ctest -N -C Release's count of a built tree")
+    pd = sub.add_parser("delta", help="net test lines against net product lines since the merge base; "
+                                      "over 0.75 and 150 lines it wants a `Tests:` line in PR_BODY")
+    pd.add_argument("base")
+    pd.add_argument("head", nargs="?", default="HEAD")
+    pd.add_argument("--body-file", help="read the pull request body from this file when PR_BODY is unset")
     sub.add_parser("selftest")
     a = p.parse_args()
     if a.cmd == "selftest":
         return selftest()
+    if a.cmd == "delta":
+        body = os.environ.get("PR_BODY")
+        if body is None and a.body_file and os.path.exists(a.body_file):
+            with open(a.body_file, encoding="utf-8", errors="replace") as f:
+                body = f.read()
+        labels = {s.strip() for s in re.split(r"[,\n]", os.environ.get("PR_LABELS", ""))}
+        return delta(a.base, a.head, body or "", labels)
     m = measure(a.ref)
     if a.ctest:
         m["ctest_cases"] = ctest_count(a.ctest)

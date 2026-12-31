@@ -406,6 +406,14 @@ if [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$pla
     fi
 fi
 
+if [ "$changed" = 1 ]; then
+    py=$(python_cmd) || py=""
+    if [ -n "$py" ]; then
+        "$py" -I scripts/test_size.py delta "${base:-origin/main}" HEAD --body-file .dispatch-body.md \
+            || echo "test growth: the pull request body will need a Tests: line (docs/testing.md)"
+    fi
+fi
+
 if [ "$do_build" = 1 ]; then
     if [ "$do_win32" = 1 ] && [ "$have_win32" = 1 ]; then
         # test_signals and test_sandbox build here for the cross-arch step's
