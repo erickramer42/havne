@@ -134,6 +134,70 @@ inline bool ecuio_computed_check(const ecuio_computed_t& program)
     return depth == 1 && (truths & 1u) == 0;
 }
 
+inline double ecuio_computed_number(uint8_t s, double a, double b)
+{
+    double v = 0.0;
+    switch (s) {
+    case ECUIO_COMPUTED_ADD:
+        v = a + b;
+        break;
+    case ECUIO_COMPUTED_SUBTRACT:
+        v = a - b;
+        break;
+    case ECUIO_COMPUTED_MULTIPLY:
+        v = a * b;
+        break;
+    case ECUIO_COMPUTED_DIVIDE:
+        v = a / b;
+        break;
+    case ECUIO_COMPUTED_MIN:
+        v = b < a ? b : a;
+        break;
+    case ECUIO_COMPUTED_MAX:
+        v = b > a ? b : a;
+        break;
+    case ECUIO_COMPUTED_ABS:
+        v = fabs(a);
+        break;
+    case ECUIO_COMPUTED_SQRT:
+        /* NaN below zero, so no value; sqrt(-0) is -0 */
+        v = a < 0.0 ? NAN : sqrt(a);
+        break;
+    case ECUIO_COMPUTED_ROUND:
+        /* Half away from zero, whatever the rounding mode */
+        v = round(a);
+        break;
+    case ECUIO_COMPUTED_FLOOR:
+        v = floor(a);
+        break;
+    case ECUIO_COMPUTED_CEIL:
+        v = ceil(a);
+        break;
+    case ECUIO_COMPUTED_LESS:
+        v = a < b ? 1.0 : 0.0;
+        break;
+    case ECUIO_COMPUTED_LESS_EQUAL:
+        v = a <= b ? 1.0 : 0.0;
+        break;
+    case ECUIO_COMPUTED_GREATER:
+        v = a > b ? 1.0 : 0.0;
+        break;
+    case ECUIO_COMPUTED_GREATER_EQUAL:
+        v = a >= b ? 1.0 : 0.0;
+        break;
+    case ECUIO_COMPUTED_EQUAL:
+        v = a == b ? 1.0 : 0.0;
+        break;
+    case ECUIO_COMPUTED_NOT_EQUAL:
+        v = a != b ? 1.0 : 0.0;
+        break;
+    default: /* ECUIO_COMPUTED_NOT */
+        v = a == 0.0 ? 1.0 : 0.0;
+        break;
+    }
+    return v;
+}
+
 /* Runs a checked program: true with *out written, false for no value.
  * A NaN input has no value (the decoder passes NaN for one past its age
  * bound or never seen); an infinite one is a value, as in format 1,
@@ -194,65 +258,7 @@ inline bool ecuio_computed_run(const ecuio_computed_t& program,
         } else if (x[0].has && (shape.takes < 2 || x[1].has)) {
             const double a = x[0].value;
             const double b = shape.takes < 2 ? 0.0 : x[1].value;
-            double v = 0.0;
-            switch (s) {
-            case ECUIO_COMPUTED_ADD:
-                v = a + b;
-                break;
-            case ECUIO_COMPUTED_SUBTRACT:
-                v = a - b;
-                break;
-            case ECUIO_COMPUTED_MULTIPLY:
-                v = a * b;
-                break;
-            case ECUIO_COMPUTED_DIVIDE:
-                v = a / b;
-                break;
-            case ECUIO_COMPUTED_MIN:
-                v = b < a ? b : a;
-                break;
-            case ECUIO_COMPUTED_MAX:
-                v = b > a ? b : a;
-                break;
-            case ECUIO_COMPUTED_ABS:
-                v = fabs(a);
-                break;
-            case ECUIO_COMPUTED_SQRT:
-                /* NaN below zero, so no value; sqrt(-0) is -0 */
-                v = a < 0.0 ? NAN : sqrt(a);
-                break;
-            case ECUIO_COMPUTED_ROUND:
-                /* Half away from zero, whatever the rounding mode */
-                v = round(a);
-                break;
-            case ECUIO_COMPUTED_FLOOR:
-                v = floor(a);
-                break;
-            case ECUIO_COMPUTED_CEIL:
-                v = ceil(a);
-                break;
-            case ECUIO_COMPUTED_LESS:
-                v = a < b ? 1.0 : 0.0;
-                break;
-            case ECUIO_COMPUTED_LESS_EQUAL:
-                v = a <= b ? 1.0 : 0.0;
-                break;
-            case ECUIO_COMPUTED_GREATER:
-                v = a > b ? 1.0 : 0.0;
-                break;
-            case ECUIO_COMPUTED_GREATER_EQUAL:
-                v = a >= b ? 1.0 : 0.0;
-                break;
-            case ECUIO_COMPUTED_EQUAL:
-                v = a == b ? 1.0 : 0.0;
-                break;
-            case ECUIO_COMPUTED_NOT_EQUAL:
-                v = a != b ? 1.0 : 0.0;
-                break;
-            default: /* ECUIO_COMPUTED_NOT */
-                v = a == 0.0 ? 1.0 : 0.0;
-                break;
-            }
+            const double v = ecuio_computed_number(s, a, b);
             /* A step that isn't finite has no value even if a later one
              * would make it finite again: 1 / (1 / 0) is no value */
             r = {v, isfinite(v)};
