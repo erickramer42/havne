@@ -579,7 +579,7 @@ void build(const parts& in, ecuio_signal_file& f, needs_pass* pass)
     /* The rules above leave the validator nothing to refuse; if it does,
      * the words name the signal it named */
     ecuio_validation_t why{};
-    if (ecuio_validate_signal_set(&f.set, &why) ==
+    if (ecuio_sf::validate_set(&f.set, &why, true) ==
         ECUIO_VALIDATE_ERR_OUT_OF_MEMORY) {
         throw std::bad_alloc();
     }

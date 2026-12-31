@@ -6,6 +6,7 @@
 #include <ecuio/signal_sets.h>
 #include "bounded_text.h"
 #include "computed.h"
+#include "signal_file_build.h"
 #include <string.h>
 
 #include <memory>
@@ -333,7 +334,15 @@ static int channel_fields(const ecuio_channel_decl_t& d)
 /* The set checks, in order. A code that names one def, channel, entry
  * or program sets *index to it; the others leave it as the caller set
  * it. */
-static int check_set(const ecuio_signal_set_t* set, uint32_t* index)
+static bool kline_pair(uint32_t rx, uint32_t tx)
+{
+    const uint32_t address = rx & 0xFFu;
+    return (rx & ~0xFFu) == ECUIO_KLINE_KEY_TAG && address != 0x00 &&
+           address != 0xF1 && tx == ECUIO_KLINE_TX_KEY(address);
+}
+
+static int check_set(const ecuio_signal_set_t* set, uint32_t* index,
+                     bool kline)
 {
     if (!set) return ECUIO_VALIDATE_ERR_NULL;
     /* Before any other member: a set built for another layout has its
@@ -374,8 +383,9 @@ static int check_set(const ecuio_signal_set_t* set, uint32_t* index)
         for (uint32_t i = 0; i < set->channel_count; ++i) {
             const uint32_t rx = set->channels[i].rx_id;
             const uint32_t tx = set->channels[i].tx_id;
-            if (rx == 0 || rx > 0x1FFFFFFFu ||
-                tx == 0 || tx > 0x1FFFFFFFu) {
+            const bool keyed = kline && kline_pair(rx, tx);
+            if (!keyed && (rx == 0 || rx > 0x1FFFFFFFu ||
+                           tx == 0 || tx > 0x1FFFFFFFu)) {
                 *index = i;
                 return ECUIO_VALIDATE_ERR_CHANNEL_ID;
             }
@@ -398,8 +408,14 @@ static int check_set(const ecuio_signal_set_t* set, uint32_t* index)
 int ecuio_validate_signal_set(const ecuio_signal_set_t* set,
                               ecuio_validation_t* out)
 {
+    return ecuio_sf::validate_set(set, out, false);
+}
+
+int ecuio_sf::validate_set(const ecuio_signal_set_t* set,
+                           ecuio_validation_t* out, bool kline)
+{
     uint32_t index = UINT32_MAX;
-    const int code = check_set(set, &index);
+    const int code = check_set(set, &index, kline);
     if (out) {
         ecuio_validation_t result = {};   /* reserved zero */
         result.code = code;

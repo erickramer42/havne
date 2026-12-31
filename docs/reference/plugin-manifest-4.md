@@ -17,10 +17,10 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `lineage`: as in [formats 1 to 3](plugin-manifest.md)
 - `requires`: as in [formats 1 to 3](plugin-manifest.md), required
 - `source`: [signal file's source](../signal-files.md), required
-- `protocol`: one of `"uds"`, `"kwp2000"`, required. The one diagnostic protocol the plugin speaks, required. "uds" is ISO 14229-1's. "kwp2000" is a module on a K-line (ADR-0078): a Havne that runs no kwp2000 plan refuses the plugin whole at load ("this Havne runs no kwp2000 plan"). A second protocol is a second plugin.
-- `target`: string (pattern `^[a-z0-9_]{1,31}$`), required. The one of "ecus" that every plan, security level and memory map is for, by id, with an "rx" address. The other ecus serve signals and a plan's closing clears alone.
+- `protocol`: one of `"uds"`, `"kwp2000"`, required. The one diagnostic protocol the plugin speaks, required. "uds" is ISO 14229-1's. "kwp2000" is a module on a K-line (ADR-0078, ADR-0077's 2026-12-30 note): it loads "dump" plans and signals only, its ECUs are klineEcu, its plans klineOperation, its maps klineMap; a "flash" or "kernel_read" is refused ("this Havne runs no kwp2000 flash"), and its variants register nothing, since this Havne sends nothing to a kwp2000 module yet. A second protocol is a second plugin.
+- `target`: string (pattern `^[a-z0-9_]{1,31}$`), required. The one of "ecus" that every plan, security level and memory map is for, by id, with an "rx" address (a kwp2000 plugin's: an "address"). The other ecus serve signals and a plan's closing clears alone.
 - `match`: as in [formats 1 to 3](plugin-manifest.md)
-- `ecus`: as in [formats 1 to 3](plugin-manifest.md), required
+- `ecus`: any, required
 - `variants`: as in [formats 1 to 3](plugin-manifest.md), required
 - `fixtures`: as in [formats 1 to 3](plugin-manifest.md)
 - `files`: object. A packed plugin's files, at most 80, each by the path the manifest names it by: a data file, a binary file (an object with "kind": the key module "wasm", a helper "bin"), or a page. A folder's manifest takes none. A package carries no image: a flash's bytes are a file the person picks when it runs.
@@ -28,8 +28,8 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `conversation`: [conversation](#conversation)
 - `publisher`: [publisher](plugin-manifest.md#publisher)
 - `expected`: as in [formats 1 to 3](plugin-manifest.md)
-- `operations`: array of [operation](#operation) (1 to 8 items). The operation tier's plans, 1 to 8, each id once. They need "conversation" and "memory"; a manifest names no "tiers", and holds this tier exactly when it holds this key.
-- `memory` (Memory maps): array of [memoryMap](#memorymap) (1 to 4 items). The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.
+- `operations`: array of any (1 to 8 items). The operation tier's plans, 1 to 8, each id once. They need "conversation" and "memory"; a manifest names no "tiers", and holds this tier exactly when it holds this key.
+- `memory` (Memory maps): array of any (1 to 4 items). The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.
 
 - `notes`: free text for people, never read by Havne.
 - A key starting `x-` is kept for tools and ignored by Havne.
@@ -50,6 +50,154 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - an operation's regions each a range of every map, a flash's regions flash ranges in the order of their addresses, none repeated
 - the plan lowered for each map passing the checks a format 3 plan meets (steps in one session, the ranges' end within the map's widths, the helper's RAM window inside a ram range and clear of the regions, sectors whole erase units, the boot ranges clear of every download, an identifier of the map's did read by a plan that writes, the erase and check two routines of which the erase is the map's)
 - a helper file a binary file pinned by its SHA-256, which a packed plugin states and a folder may leave out
+
+## hexByte
+
+- string (pattern `^[0-9A-F]{2}$`)
+
+## rate
+
+- integer (1200 to 250000)
+
+## klineEcu
+
+**K-line ECU.** A kwp2000 plugin's module (ADR-0096): its address alone, never "rx" or "tx"; core keys it 0x40000000 | address. Core fixes the envelope: no header, parity or check key. A "signin" is refused until the sign-in's keys are read. A rate byte rides "session" and needs its "rate".
+
+- `id`: string (pattern `^[a-z0-9_]{1,31}$`), required
+- `name`: string
+- `reads`: boolean
+- `address`: [hexByte](#hexbyte), required. One byte, never 00 or F1.
+- `framing`: one of `"iso14230"`, `"kwp2000_star"`
+- `session`: [hexByte](#hexbyte). The one session byte a log asks in, shown at consent; never 81 (the default) or 85 (a plan's).
+- `rate_byte`: [hexByte](#hexbyte)
+- `rate`: [rate](#rate)
+- `engine_speed`: [engineSpeed](#enginespeed)
+- `codes`: [codes](#codes)
+- `dynamic_id`: [hexByte](#hexbyte). The one byte a 2C definition core builds takes; the only 2C key.
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## engineSpeed
+
+**Engine speed read.** Core's engine check on a K-line dump: a 21 (one-byte id) or 22 (two-byte id) read, non-zero meaning running; with none stated the run shows "engine-off not confirmed".
+
+- `service`: one of `"21"`, `"22"`, required
+- `id`: string (pattern `^([0-9A-F]{2}){1,2}$`), required
+- `offset`: integer (0 to 253), required
+- `bytes`: integer (1 to 4), required
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## codes
+
+**Codes.** Fields alone: the 18's status byte, its one group (two bytes) and a code record's width. Core builds the 18 and the 14 from them; a service byte, a request or a second group is refused.
+
+- `status`: [hexByte](#hexbyte), required
+- `group`: string (pattern `^[0-9A-F]{4}$`), required
+- `width`: integer (2 to 4), required
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## klineOperation
+
+**K-line dump.** A kwp2000 plugin's plan: a dump alone. "flash", "kernel_read", a held init, "closing", "ident" and "chunk" are refused. "header" goes with init "none" alone; a rate byte rides "session"; a leave's rate byte rides "default" (10 81). "block" is 1 to 254 (62 with no length byte) and defaults to that room.
+
+- `id`: string, required
+- `kind`: always `"dump"`, required
+- `title`: string (1 to 63 bytes), required
+- `level`: [hexByte](#hexbyte), required
+- `regions`: array of string (at least 1 items), required
+- `method`: one of `"read"`, `"upload"`, required
+- `init`: string (pattern `^(fast|none|5baud:[0-9A-F]{2})$`), required
+- `header`: one of `"length_byte"`, `"no_length_byte"`
+- `session`: [hexByte](#hexbyte). 85, or the ECU's own session byte; absent is the default session.
+- `rate_byte`: [hexByte](#hexbyte)
+- `rate`: [rate](#rate)
+- `timing`: [klineTiming](#klinetiming)
+- `leave`: one of `"reset"`, `"default"`, `"none"`
+- `leave_rate_byte`: [hexByte](#hexbyte)
+- `leave_rate`: [rate](#rate)
+- `block`: integer (1 to 254)
+- `close`: always `"ignition_off"`
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## klineTiming
+
+**83 03 timing.** The five bytes of 83 03, each stated. A P3max over core's cap of 20 s (FF included) needs "restore": 83 01 before the leave.
+
+- `p2min`: [hexByte](#hexbyte), required
+- `p2max`: [hexByte](#hexbyte), required
+- `p3min`: [hexByte](#hexbyte), required
+- `p3max`: [hexByte](#hexbyte), required
+- `p4min`: [hexByte](#hexbyte), required
+- `restore`: boolean
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## klineMap
+
+**K-line memory map.** A kwp2000 map: its 1A identifier's option ("did", one byte), the values, its read (23) and upload (35) shapes, its ranges. "erase", "erase_record", "tail" and "poll" are a flash's and refused, as are UDS's "address_bytes" and "size_bytes".
+
+- `id`: string, required
+- `did`: [hexByte](#hexbyte), required
+- `values`: array of string (at least 1 items), required
+- `file`: [fileWindow](#filewindow)
+- `marks`: array of [fileMark](#filemark) (1 to 8 items)
+- `ranges`: array of [klineRange](#klinerange) (at least 1 items), required
+- `read`: [shape](#shape)
+- `upload`: [shape](#shape)
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## shape
+
+**Request shape.** Closed data for a 23 or a 35: core builds every request from it and the map's ranges; a stated request or frame is refused.
+
+- `address_bytes`: integer (2 to 4), required
+- `size_bytes`: integer (1 to 2), required
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## klineRange
+
+**K-line memory range.** A format 4 range, with a segment byte where it has one.
+
+- `name`: string, required
+- `kind`: one of `"boot"`, `"flash"`, `"ram"`, required
+- `address`: string, required
+- `bytes`: integer (at least 1), required
+- `erase_unit`: integer (at least 1)
+- `segment`: [segment](#segment)
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
+
+## segment
+
+**Segment.** One byte a request places before or after the address.
+
+- `byte`: [hexByte](#hexbyte), required
+- `at`: one of `"before"`, `"after"`, required
+
+- `notes`: free text for people, never read by Havne.
+- A key starting `x-` is kept for tools and ignored by Havne.
+- Any other key is refused.
 
 ## conversation
 

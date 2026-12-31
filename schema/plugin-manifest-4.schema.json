@@ -24,17 +24,22 @@
     "source": { "$ref": "signal-file.schema.json#/$defs/source" },
     "protocol": {
       "title": "Protocol",
-      "description": "The one diagnostic protocol the plugin speaks, required. \"uds\" is ISO 14229-1's. \"kwp2000\" is a module on a K-line (ADR-0078): a Havne that runs no kwp2000 plan refuses the plugin whole at load (\"this Havne runs no kwp2000 plan\"). A second protocol is a second plugin.",
+      "description": "The one diagnostic protocol the plugin speaks, required. \"uds\" is ISO 14229-1's. \"kwp2000\" is a module on a K-line (ADR-0078, ADR-0077's 2026-12-30 note): it loads \"dump\" plans and signals only, its ECUs are klineEcu, its plans klineOperation, its maps klineMap; a \"flash\" or \"kernel_read\" is refused (\"this Havne runs no kwp2000 flash\"), and its variants register nothing, since this Havne sends nothing to a kwp2000 module yet. A second protocol is a second plugin.",
       "enum": ["uds", "kwp2000"]
     },
     "target": {
       "title": "Target",
-      "description": "The one of \"ecus\" that every plan, security level and memory map is for, by id, with an \"rx\" address. The other ecus serve signals and a plan's closing clears alone.",
+      "description": "The one of \"ecus\" that every plan, security level and memory map is for, by id, with an \"rx\" address (a kwp2000 plugin's: an \"address\"). The other ecus serve signals and a plan's closing clears alone.",
       "type": "string",
       "pattern": "^[a-z0-9_]{1,31}$"
     },
     "match": { "$ref": "plugin-manifest.schema.json#/properties/match" },
-    "ecus": { "$ref": "plugin-manifest.schema.json#/properties/ecus" },
+    "ecus": {
+      "anyOf": [
+        { "$ref": "plugin-manifest.schema.json#/properties/ecus" },
+        { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/klineEcu" } }
+      ]
+    },
     "variants": { "$ref": "plugin-manifest.schema.json#/properties/variants" },
     "fixtures": { "$ref": "plugin-manifest.schema.json#/properties/fixtures" },
     "files": {
@@ -55,7 +60,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 8,
-      "items": { "$ref": "#/$defs/operation" }
+      "items": { "anyOf": [{ "$ref": "#/$defs/operation" }, { "$ref": "#/$defs/klineOperation" }] }
     },
     "memory": {
       "title": "Memory maps",
@@ -63,7 +68,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 4,
-      "items": { "$ref": "#/$defs/memoryMap" }
+      "items": { "anyOf": [{ "$ref": "#/$defs/memoryMap" }, { "$ref": "#/$defs/klineMap" }] }
     },
     "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
   },
@@ -99,6 +104,166 @@
     }
   ],
   "$defs": {
+    "hexByte": { "type": "string", "pattern": "^[0-9A-F]{2}$" },
+    "rate": { "type": "integer", "minimum": 1200, "maximum": 250000 },
+    "klineEcu": {
+      "title": "K-line ECU",
+      "description": "A kwp2000 plugin's module (ADR-0096): its address alone, never \"rx\" or \"tx\"; core keys it 0x40000000 | address. Core fixes the envelope: no header, parity or check key. A \"signin\" is refused until the sign-in's keys are read. A rate byte rides \"session\" and needs its \"rate\".",
+      "type": "object",
+      "required": ["id", "address"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]{1,31}$" },
+        "name": { "type": "string" },
+        "reads": { "type": "boolean" },
+        "address": { "description": "One byte, never 00 or F1.", "$ref": "#/$defs/hexByte" },
+        "framing": { "enum": ["iso14230", "kwp2000_star"], "default": "iso14230" },
+        "session": { "description": "The one session byte a log asks in, shown at consent; never 81 (the default) or 85 (a plan's).", "$ref": "#/$defs/hexByte" },
+        "rate_byte": { "$ref": "#/$defs/hexByte" },
+        "rate": { "$ref": "#/$defs/rate" },
+        "engine_speed": { "$ref": "#/$defs/engineSpeed" },
+        "codes": { "$ref": "#/$defs/codes" },
+        "dynamic_id": { "description": "The one byte a 2C definition core builds takes; the only 2C key.", "$ref": "#/$defs/hexByte" },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "engineSpeed": {
+      "title": "Engine speed read",
+      "description": "Core's engine check on a K-line dump: a 21 (one-byte id) or 22 (two-byte id) read, non-zero meaning running; with none stated the run shows \"engine-off not confirmed\".",
+      "type": "object",
+      "required": ["service", "id", "offset", "bytes"],
+      "properties": {
+        "service": { "enum": ["21", "22"] },
+        "id": { "type": "string", "pattern": "^([0-9A-F]{2}){1,2}$" },
+        "offset": { "type": "integer", "minimum": 0, "maximum": 253 },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "codes": {
+      "title": "Codes",
+      "description": "Fields alone: the 18's status byte, its one group (two bytes) and a code record's width. Core builds the 18 and the 14 from them; a service byte, a request or a second group is refused.",
+      "type": "object",
+      "required": ["status", "group", "width"],
+      "properties": {
+        "status": { "$ref": "#/$defs/hexByte" },
+        "group": { "type": "string", "pattern": "^[0-9A-F]{4}$" },
+        "width": { "type": "integer", "minimum": 2, "maximum": 4 },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "klineOperation": {
+      "title": "K-line dump",
+      "description": "A kwp2000 plugin's plan: a dump alone. \"flash\", \"kernel_read\", a held init, \"closing\", \"ident\" and \"chunk\" are refused. \"header\" goes with init \"none\" alone; a rate byte rides \"session\"; a leave's rate byte rides \"default\" (10 81). \"block\" is 1 to 254 (62 with no length byte) and defaults to that room.",
+      "type": "object",
+      "required": ["id", "kind", "title", "level", "regions", "method", "init"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "const": "dump" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 63 },
+        "level": { "$ref": "#/$defs/hexByte" },
+        "regions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "method": { "enum": ["read", "upload"] },
+        "init": { "type": "string", "pattern": "^(fast|none|5baud:[0-9A-F]{2})$" },
+        "header": { "enum": ["length_byte", "no_length_byte"] },
+        "session": { "description": "85, or the ECU's own session byte; absent is the default session.", "$ref": "#/$defs/hexByte" },
+        "rate_byte": { "$ref": "#/$defs/hexByte" },
+        "rate": { "$ref": "#/$defs/rate" },
+        "timing": { "$ref": "#/$defs/klineTiming" },
+        "leave": { "enum": ["reset", "default", "none"], "default": "none" },
+        "leave_rate_byte": { "$ref": "#/$defs/hexByte" },
+        "leave_rate": { "$ref": "#/$defs/rate" },
+        "block": { "type": "integer", "minimum": 1, "maximum": 254 },
+        "close": { "const": "ignition_off" },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "klineTiming": {
+      "title": "83 03 timing",
+      "description": "The five bytes of 83 03, each stated. A P3max over core's cap of 20 s (FF included) needs \"restore\": 83 01 before the leave.",
+      "type": "object",
+      "required": ["p2min", "p2max", "p3min", "p3max", "p4min"],
+      "properties": {
+        "p2min": { "$ref": "#/$defs/hexByte" },
+        "p2max": { "$ref": "#/$defs/hexByte" },
+        "p3min": { "$ref": "#/$defs/hexByte" },
+        "p3max": { "$ref": "#/$defs/hexByte" },
+        "p4min": { "$ref": "#/$defs/hexByte" },
+        "restore": { "type": "boolean", "default": false },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "klineMap": {
+      "title": "K-line memory map",
+      "description": "A kwp2000 map: its 1A identifier's option (\"did\", one byte), the values, its read (23) and upload (35) shapes, its ranges. \"erase\", \"erase_record\", \"tail\" and \"poll\" are a flash's and refused, as are UDS's \"address_bytes\" and \"size_bytes\".",
+      "type": "object",
+      "required": ["id", "did", "values", "ranges"],
+      "properties": {
+        "id": { "type": "string" },
+        "did": { "$ref": "#/$defs/hexByte" },
+        "values": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "file": { "$ref": "#/$defs/fileWindow" },
+        "marks": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/fileMark" } },
+        "ranges": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/klineRange" } },
+        "read": { "$ref": "#/$defs/shape" },
+        "upload": { "$ref": "#/$defs/shape" },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "shape": {
+      "title": "Request shape",
+      "description": "Closed data for a 23 or a 35: core builds every request from it and the map's ranges; a stated request or frame is refused.",
+      "type": "object",
+      "required": ["address_bytes", "size_bytes"],
+      "properties": {
+        "address_bytes": { "type": "integer", "minimum": 2, "maximum": 4 },
+        "size_bytes": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "klineRange": {
+      "title": "K-line memory range",
+      "description": "A format 4 range, with a segment byte where it has one.",
+      "type": "object",
+      "required": ["name", "kind", "address", "bytes"],
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "enum": ["boot", "flash", "ram"] },
+        "address": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "erase_unit": { "type": "integer", "minimum": 1 },
+        "segment": { "$ref": "#/$defs/segment" },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "segment": {
+      "title": "Segment",
+      "description": "One byte a request places before or after the address.",
+      "type": "object",
+      "required": ["byte", "at"],
+      "properties": {
+        "byte": { "$ref": "#/$defs/hexByte" },
+        "at": { "enum": ["before", "after"] },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
     "conversation": {
       "title": "Conversation",
       "description": "The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03, where a plan runs in the extended session or where the plugin has no \"operations\" at all. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.",

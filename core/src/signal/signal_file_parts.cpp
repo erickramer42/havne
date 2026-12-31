@@ -115,6 +115,22 @@ bool is_11_bit(uint32_t id)
     return id <= 0x7FFu;
 }
 
+bool is_kline(uint32_t id)
+{
+    return (id & ~0xFFu) == ECUIO_KLINE_KEY_TAG;
+}
+
+uint8_t kline_address_of(const Value& v, const std::string& id)
+{
+    const uint32_t a = hex_of(v, 2, 2, "ecu " + q(id) + "'s address");
+    if (a == 0x00 || a == 0xF1) {
+        refuse(v, "ecu " + q(id) + "'s address " + v.text +
+                      " isn't a module's address: 00 is none and F1 the "
+                      "tester's");
+    }
+    return static_cast<uint8_t>(a);
+}
+
 /* ADR-0020's tx, only where it's the standard's: rx - 8 for 0x7E8 to
  * 0x7EF, the 18DA swap for 18DAF1xx; 0 elsewhere */
 uint32_t standard_tx(uint32_t rx)
@@ -170,6 +186,24 @@ uint32_t tx_of(const Value& e, const std::string& id, uint32_t rx)
         refuse(e, "ecu " + q(id) + ": rx " + hex + " needs a tx");
     }
     return tx;
+}
+
+uint32_t kline_rx_of(const Value& e, const std::string& id)
+{
+    for (const char* key : {"rx", "tx"}) {
+        if (const Value* v = e.find(key)) {
+            refuse(*v, "ecu " + q(id) +
+                           " is a K-line module, which states \"address\", "
+                           "never \"rx\" or \"tx\"");
+        }
+    }
+    for (const char* key : {"session", "session_parts"}) {
+        if (const Value* v = e.find(key)) {
+            refuse(*v, "ecu " + q(id) +
+                           ": a K-line module's session is its plugin's");
+        }
+    }
+    return ECUIO_KLINE_KEY(kline_address_of(*e.find("address"), id));
 }
 
 /* An ECU's "name", "" with none: a label a screen shows for the module */
@@ -273,6 +307,11 @@ void add_channel(const Value& e, const std::string& id, uint32_t rx,
                       " ECUs one session reads, the base's counted");
     }
     for (const ecuio_channel_decl_t& c : f.channels) {
+        if (is_kline(c.rx_id) != is_kline(rx)) {
+            refuse(e, "ecu " + q(id) +
+                          ": a K-line module and a CAN one aren't on one "
+                          "link, and one session carries one");
+        }
         if (is_11_bit(c.rx_id) != is_11_bit(rx)) {
             refuse(e, "ecu " + q(id) + " is " +
                           (is_11_bit(rx) ? "11-bit" : "29-bit") + " beside " +
@@ -300,8 +339,8 @@ void read_ecus(const Value* ecus, ecuio_signal_file& f,
     for (const Value& e : ecus->items) {
         expect(e, Type::object, "an ECU");
         only_keys(e,
-                  {"id", "rx", "tx", "name", "session", "session_parts", "part",
-                   "reads"},
+                  {"id", "rx", "tx", "address", "name", "session",
+                   "session_parts", "part", "reads"},
                   "an ECU");
         const Value* id_v = e.find("id");
         if (id_v == nullptr) {
@@ -317,14 +356,17 @@ void read_ecus(const Value* ecus, ecuio_signal_file& f,
             }
         }
         const Value* rx_v = e.find("rx");
-        if (rx_v == nullptr) {
+        const bool kline = e.find("address") != nullptr;
+        if (rx_v == nullptr && !kline) {
             refuse(e, "ecu " + q(id) + " needs an \"rx\"");
         }
-        const uint32_t rx = hex_of(*rx_v, 1, 8, "ecu " + q(id) + "'s rx");
-        if (rx == 0 || rx > 0x1FFFFFFFu) {
+        const uint32_t rx = kline ? kline_rx_of(e, id)
+                                  : hex_of(*rx_v, 1, 8, "ecu " + q(id) + "'s rx");
+        if (!kline && (rx == 0 || rx > 0x1FFFFFFFu)) {
             refuse(*rx_v, "ecu " + q(id) + "'s rx is outside 1 to 1FFFFFFF");
         }
-        const uint32_t tx = tx_of(e, id, rx);
+        const uint32_t tx = kline ? (rx | ECUIO_KLINE_KEY_TX_BIT)
+                                  : tx_of(e, id, rx);
         size_t channel = 0; /* the one at its rx, or the count */
         while (channel < f.channels.size() && f.channels[channel].rx_id != rx) {
             ++channel;
@@ -355,6 +397,12 @@ void read_ecus(const Value* ecus, ecuio_signal_file& f,
 
 void ecu_addresses(const Value& ecu, uint32_t* rx, uint32_t* tx)
 {
+    if (const Value* address = ecu.find("address")) {
+        const uint32_t a = hex_of(*address, 2, 2, "an ECU's address");
+        *rx = ECUIO_KLINE_KEY(a);
+        *tx = ECUIO_KLINE_TX_KEY(a);
+        return;
+    }
     *rx = hex_of(*ecu.find("rx"), 1, 8, "an ECU's rx");
     const Value* given = ecu.find("tx");
     *tx = given != nullptr ? hex_of(*given, 1, 8, "an ECU's tx")

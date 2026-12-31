@@ -342,7 +342,7 @@ TEST(PluginFormat4Test, EveryFormat4RefusalNamesItsCause)
     };
     const Case cases[] = {
         {R"("protocol": "uds")", R"("protocol": "kwp2000")",
-         "this Havne runs no kwp2000 plan"},
+         "states \"address\", never \"rx\" or \"tx\""},
         {R"("protocol": "uds")", R"("protocol": "doip")", "isn't one of"},
         {R"("protocol": "uds", )", "", "needs 'protocol'"},
         {R"("protocol": "uds", )", R"("protocol": "uds", "tiers": ["data"], )",

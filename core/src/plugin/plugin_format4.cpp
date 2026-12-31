@@ -472,9 +472,6 @@ void loader::read_family(const Value& root, ecuio_plugin& p)
     const Value& protocol = required(root, "protocol", "the manifest");
     p.protocol = word_of(protocol, {"uds", "kwp2000"}, "\"protocol\"",
                          " isn't one of \"uds\" and \"kwp2000\"");
-    if (p.protocol == ECUIO_PLUGIN_PROTOCOL_KWP2000) {
-        refuse(protocol, "this Havne runs no kwp2000 plan");
-    }
     const Value* conversation = root.find("conversation");
     const Value* operations = root.find("operations");
     p.tiers = ECUIO_PLUGIN_TIER_DATA;
@@ -501,7 +498,8 @@ void loader::read_target(const Value& root)
         for (const Value& d : ecus->items) {
             const Value* did = d.type == Type::object ? d.find("id") : nullptr;
             if (did != nullptr && did->type == Type::string &&
-                did->text == id && d.find("rx") != nullptr) {
+                did->text == id &&
+                d.find(kline_ ? "address" : "rx") != nullptr) {
                 found = &d;
             }
         }
@@ -593,7 +591,11 @@ void loader::read_operations4(const Value& root, ecuio_plugin& p)
         refuse(*ops, "\"operations\" lists 1 to " +
                          std::to_string(ECUIO_PLUGIN_MAX_OPERATIONS));
     }
-    read_maps4(root, p.maps);
+    if (kline_) {
+        read_kline_operations(root, p);
+        return;
+    }
+    read_maps4(root, p.maps, false);
     if (p.maps.empty()) {
         refuse(*ops, "\"operations\" needs \"memory\": the maps its plans' "
                      "regions are named in");

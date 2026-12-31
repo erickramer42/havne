@@ -165,7 +165,8 @@ struct SignalFile {
     explicit SignalFile(const std::string& ecus)
     {
         const std::string text =
-            R"({"havne_signals": 1, "name": "K", "ecus": [)" + ecus +
+            R"({"havne_signals": 1, "name": "K", "source": {"name": "t"}, )"
+            R"("ecus": [)" + ecus +
             R"(], "signals": [{"key": "rpm", "name": "RPM", "ecu": "ecm", )"
             R"("read": {"service": "22", "number": "1001"}, )"
             R"("field": {"byte": 0}}]})";
@@ -350,6 +351,8 @@ TEST(PluginKwp2000Test, TheEcuIsItsAddressAndItsFramingWord)
              "core fixes the envelope"},
             {R"("dynamic_id": "F0")", R"("dynamic_id": "F0", "signin": {})",
              "reads no sign-in yet"},
+            {R"("target": "ecm", )", R"("target": "ecm", "expected": ["ecm"], )",
+             "asks no K-line module"},
         });
 }
 

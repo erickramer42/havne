@@ -56,6 +56,13 @@ typedef struct ecuio_session ecuio_session_t;
                                                          its block counter
                                                          the same way
                                                          (section 4) */
+#define ECUIO_FRAME_FLAG_KLINE            0x00000800u
+#define ECUIO_KLINE_KEY_TAG               0x40000000u
+#define ECUIO_KLINE_KEY_TX_BIT            0x00000100u
+#define ECUIO_KLINE_KEY(address) \
+    (ECUIO_KLINE_KEY_TAG | ((uint32_t)(address) & 0xFFu))
+#define ECUIO_KLINE_TX_KEY(address) \
+    (ECUIO_KLINE_KEY(address) | ECUIO_KLINE_KEY_TX_BIT)
 
 /* The most payload a frame carries: room for a whole ISO 15765-2 message
  * on classic CAN (4095 bytes, its 12-bit length), so a reassembled

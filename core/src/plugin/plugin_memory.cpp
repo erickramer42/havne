@@ -14,10 +14,24 @@ namespace {
 using ecuio_operation::memory_map;
 using ecuio_operation::memory_range;
 
-memory_range read_memory_range(const Value& v, bool format4)
+void read_segment(const Value& v, memory_range& r)
+{
+    expect(v, Type::object, "a range's segment");
+    only_keys(v, {"byte", "at"}, "a segment");
+    r.segment = static_cast<uint8_t>(
+        hex_of(required(v, "byte", "a segment"), 1, 1, "a segment's byte"));
+    r.segment_at = static_cast<uint8_t>(
+        word_of(required(v, "at", "a segment"), {"before", "after"},
+                "a segment's at", " isn't one of \"before\" and \"after\""));
+}
+
+memory_range read_memory_range(const Value& v, bool format4, bool kline)
 {
     expect(v, Type::object, "a memory range");
-    if (format4) {
+    if (kline) {
+        only_keys(v, {"name", "kind", "address", "bytes", "erase_unit", "segment"},
+                  "a kwp2000 memory range");
+    } else if (format4) {
         only_keys(v, {"name", "kind", "address", "bytes", "erase_unit"},
                   "a format 4 memory range");
     } else {
@@ -48,7 +62,68 @@ memory_range read_memory_range(const Value& v, bool format4)
     } else if (unit != nullptr) {
         refuse(*unit, "only a flash range takes an erase_unit");
     }
+    if (const Value* segment = v.find("segment")) {
+        read_segment(*segment, r);
+    }
     return r;
+}
+
+void read_shape(const Value& v, const char* what, uint8_t& address_bytes,
+                uint8_t& size_bytes)
+{
+    expect(v, Type::object, what);
+    for (const char* key : {"request", "frame"}) {
+        if (const Value* stated = v.find(key)) {
+            refuse(*stated, std::string(what) +
+                                " states no frame: core builds every request "
+                                "from the shape and the map's ranges");
+        }
+    }
+    only_keys(v, {"address_bytes", "size_bytes"}, "a shape");
+    const Value& a = required(v, "address_bytes", what);
+    const Value& s = required(v, "size_bytes", what);
+    const int64_t aw = whole_of(a, 0, 255, std::string(what) + "'s address_bytes");
+    const int64_t sw = whole_of(s, 0, 255, std::string(what) + "'s size_bytes");
+    if (aw < 2 || aw > 4) {
+        refuse(a, std::string(what) + "'s address_bytes is 2 to 4");
+    }
+    if (sw < 1 || sw > 2) {
+        refuse(s, std::string(what) + "'s size_bytes is 1 or 2");
+    }
+    address_bytes = static_cast<uint8_t>(aw);
+    size_bytes = static_cast<uint8_t>(sw);
+}
+
+void read_kline_shapes(const Value& v, memory_map& m)
+{
+    for (const char* key : {"erase", "erase_record", "tail", "poll"}) {
+        if (const Value* flash = v.find(key)) {
+            refuse(*flash, std::string("a kwp2000 map's \"") + key +
+                               "\" is a flash's, and this Havne runs no "
+                               "kwp2000 flash");
+        }
+    }
+    for (const char* key : {"address_bytes", "size_bytes"}) {
+        if (const Value* uds = v.find(key)) {
+            refuse(*uds, "a kwp2000 map states its \"read\" and \"upload\" "
+                         "shapes, each with its own widths");
+        }
+    }
+    const Value* read = v.find("read");
+    const Value* upload = v.find("upload");
+    if (read == nullptr && upload == nullptr) {
+        refuse(v, "a kwp2000 map states its \"read\" or \"upload\" shape");
+    }
+    if (read != nullptr) {
+        read_shape(*read, "the map's read", m.read_address_bytes,
+                   m.read_size_bytes);
+    }
+    if (upload != nullptr) {
+        read_shape(*upload, "the map's upload", m.upload_address_bytes,
+                   m.upload_size_bytes);
+    }
+    m.address_bytes = std::max(m.read_address_bytes, m.upload_address_bytes);
+    m.size_bytes = std::max(m.read_size_bytes, m.upload_size_bytes);
 }
 
 void read_map_values(const Value& v, memory_map& m)
@@ -155,14 +230,16 @@ void read_mark(const Value& v, memory_map& m)
     m.marks.push_back(std::move(mark));
 }
 
-void read_map4_extras(const Value& v, memory_map& m)
+void read_map4_extras(const Value& v, memory_map& m, bool kline)
 {
-    m.address_bytes = static_cast<uint8_t>(
-        whole_of(required(v, "address_bytes", "a memory map"), 1, 4,
-                 "a memory map's address_bytes"));
-    m.size_bytes =
-        static_cast<uint8_t>(whole_of(required(v, "size_bytes", "a memory map"),
-                                      1, 4, "a memory map's size_bytes"));
+    if (!kline) {
+        m.address_bytes = static_cast<uint8_t>(
+            whole_of(required(v, "address_bytes", "a memory map"), 1, 4,
+                     "a memory map's address_bytes"));
+        m.size_bytes = static_cast<uint8_t>(
+            whole_of(required(v, "size_bytes", "a memory map"), 1, 4,
+                     "a memory map's size_bytes"));
+    }
     for (size_t i = 0; i < m.ranges.size(); ++i) {
         for (size_t j = 0; j < i; ++j) {
             if (m.ranges[j].name == m.ranges[i].name) {
@@ -192,10 +269,17 @@ void read_map4_extras(const Value& v, memory_map& m)
     }
 }
 
-memory_map read_map(const Value& v, bool format4)
+memory_map read_map(const Value& v, bool format4, bool kline)
 {
     expect(v, Type::object, "a memory map");
-    if (format4) {
+    memory_map m;
+    if (kline) {
+        read_kline_shapes(v, m);
+        only_keys(v,
+                  {"id", "did", "values", "file", "marks", "ranges", "read",
+                   "upload"},
+                  "a kwp2000 memory map");
+    } else if (format4) {
         only_keys(v,
                   {"id", "did", "values", "erase", "erase_record",
                    "address_bytes", "size_bytes", "file", "marks", "ranges"},
@@ -204,12 +288,15 @@ memory_map read_map(const Value& v, bool format4)
         only_keys(v, {"id", "did", "values", "erase", "erase_record", "ranges"},
                   "a memory map");
     }
-    memory_map m;
     m.id = id_of(required(v, "id", "a memory map"), "a memory map's id");
-    m.did = static_cast<uint32_t>(
-        hex_of(required(v, "did", "a memory map"), 2, 2, "a memory map's did"));
+    const int did_bytes = kline ? 1 : 2;
+    m.did = static_cast<uint32_t>(hex_of(required(v, "did", "a memory map"),
+                                         did_bytes, did_bytes,
+                                         "a memory map's did"));
     read_map_values(v, m);
-    read_map_erases(v, m);
+    if (!kline) {
+        read_map_erases(v, m);
+    }
     const Value& ranges = required(v, "ranges", "a memory map");
     expect(ranges, Type::array, "a memory map's ranges");
     if (ranges.items.empty() || ranges.items.size() > ECUIO_PLUGIN_MAX_RANGES) {
@@ -217,13 +304,13 @@ memory_map read_map(const Value& v, bool format4)
                            std::to_string(ECUIO_PLUGIN_MAX_RANGES));
     }
     for (const Value& r : ranges.items) {
-        m.ranges.push_back(read_memory_range(r, format4));
+        m.ranges.push_back(read_memory_range(r, format4, kline));
     }
     if (const char* fault = ecuio_operation::map_fault(m)) {
         refuse(v, "memory map " + q(m.id) + ": " + fault);
     }
     if (format4) {
-        read_map4_extras(v, m);
+        read_map4_extras(v, m, kline);
     }
     return m;
 }
@@ -243,7 +330,7 @@ void check_shared_values(const Value& at, const memory_map& m,
     }
 }
 
-void read_map_list(const Value& root, bool format4,
+void read_map_list(const Value& root, bool format4, bool kline,
                    std::vector<memory_map>& out)
 {
     const Value* list = root.find("memory");
@@ -256,7 +343,7 @@ void read_map_list(const Value& root, bool format4,
                           std::to_string(ECUIO_PLUGIN_MAX_MAPS) + " maps");
     }
     for (const Value& v : list->items) {
-        memory_map m = read_map(v, format4);
+        memory_map m = read_map(v, format4, kline);
         if (format4) {
             check_shared_values(v, m, out);
         }
@@ -273,12 +360,12 @@ void read_map_list(const Value& root, bool format4,
 
 void read_maps(const Value& root, std::vector<memory_map>& out)
 {
-    read_map_list(root, false, out);
+    read_map_list(root, false, false, out);
 }
 
-void read_maps4(const Value& root, std::vector<memory_map>& out)
+void read_maps4(const Value& root, std::vector<memory_map>& out, bool kline)
 {
-    read_map_list(root, true, out);
+    read_map_list(root, true, kline, out);
 }
 
 void bind_map(const Value& op, const std::vector<memory_map>& maps,
