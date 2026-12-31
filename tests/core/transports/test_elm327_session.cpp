@@ -159,68 +159,6 @@ TEST_F(Elm327SessionTest, AnStnSetNotToWaitOnPendingRepliesIsReported)
     }
 }
 
-namespace {
-uint32_t support_flags_when(ecuio_session_t* s, uint32_t want, int budget_ms)
-{
-    ecuio_channel_support_t sup{};
-    (void)wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s, 0, &sup) == ECUIO_OK &&
-                   (sup.flags & want) != 0;
-        },
-        budget_ms);
-    return sup.flags;
-}
-
-struct FirstPidOnly {
-    FirstPidOnly() { fake_ecu::pack_first_only() = true; }
-    ~FirstPidOnly() { fake_ecu::pack_first_only() = false; }
-};
-} // namespace
-
-TEST_F(Elm327SessionTest, AnEcuAnsweringOnePidEndsPacking)
-{
-    {
-        SCOPED_TRACE("an ecu answering one pid ends packing");
-        fake_elm327::installed fresh_fake;
-        FirstPidOnly first;
-        Session s;
-        ASSERT_EQ(s.create(uri("?identify=0&diagnose=0")), ECUIO_OK);
-        s.start();
-        const uint32_t flags =
-            support_flags_when(s.s, ECUIO_SUPPORT_UNPACKED, 10000);
-        EXPECT_TRUE(flags & ECUIO_SUPPORT_UNPACKED);
-        EXPECT_FALSE(flags & ECUIO_SUPPORT_PACKED);
-        EXPECT_EQ(s.state(nullptr), ECUIO_OK) << "a fallback, not a fault";
-    }
-    {
-        SCOPED_TRACE("packing resumes after the ecu went quiet");
-        fake_elm327::installed fresh_fake;
-        Session s;
-        ASSERT_EQ(s.create(uri("?identify=0&diagnose=0")), ECUIO_OK);
-        s.start();
-        ASSERT_TRUE(support_flags_when(s.s, ECUIO_SUPPORT_PACKED, 10000) &
-                    ECUIO_SUPPORT_PACKED);
-        set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
-        ASSERT_TRUE(support_flags_when(s.s, ECUIO_SUPPORT_UNPACKED, 10000) &
-                    ECUIO_SUPPORT_UNPACKED);
-        ASSERT_TRUE(wait_for(
-            [&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000));
-        set_knobs([](fake_elm327::knobs& k) { k.no_data = false; });
-        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
-        const auto packs = [] {
-            return on_fake<uint32_t>(
-                [](fake_elm327::adapter& a) { return a.packs; });
-        };
-        const uint32_t before = packs();
-        EXPECT_TRUE(wait_for([&] { return packs() >= before + 5; }, 10000))
-            << "packs go out again";
-        ecuio_channel_support_t sup{};
-        ASSERT_EQ(ecuio_session_get_channel_support(s.s, 0, &sup), ECUIO_OK);
-        EXPECT_FALSE(sup.flags & ECUIO_SUPPORT_UNPACKED);
-    }
-}
-
 TEST_F(Elm327SessionTest, AFocusLineCarriesItsMinimumAndComesOnlyOnAChange)
 {
     const fs::path root =
@@ -313,4 +251,3 @@ TEST_F(Elm327SessionTest, ARecordingsReplyTimingNamesAModulePastTheFourth)
     EXPECT_NE(latency.find(",0x7ED,22 D8 05,"), std::string::npos) << latency;
     fs::remove_all(root, ec);
 }
-

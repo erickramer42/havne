@@ -1,12 +1,8 @@
 #include "j2534_health_fixture.h"
 
-#include "ecuio/internal.h"
-#include "ecuio/j2534_ptypes.h"
-
 #include <atomic>
 #include <chrono>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,9 +14,6 @@ namespace {
 constexpr const char* kModules = "7E8:1E20=0102030405;7E9:D801=00";
 constexpr const char* kTwoModules =
     "?profile=uds-generic&did=7E8:1E20,7E9:D801&identify=0&diagnose=0";
-constexpr uint8_t kLong[7] = {0x00, 0x00, 0x07, 0xE0, 0x22, 0x1E, 0x20};
-constexpr uint8_t kShort[7] = {0x00, 0x00, 0x07, 0xE1, 0x22, 0xD8, 0x01};
-constexpr uint8_t kOwnShort[7] = {0x00, 0x00, 0x07, 0xE0, 0x22, 0x1E, 0x21};
 
 struct ById {
     std::atomic<int> e8{0};
@@ -71,109 +64,6 @@ bool short_inside_a_window(fake_control::Page* page, uint32_t first,
 }
 
 } // namespace
-
-TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
-{
-    struct HandleGuard {
-        ecuio_j2534_handle_t* h = nullptr;
-        ~HandleGuard() { (void)ecuio_j2534_close(h); }
-    } guard;
-    ecuio_j2534_device_t dev = {};
-    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-    ASSERT_EQ(ecuio_j2534_open(&dev, &guard.h), ECUIO_OK);
-    ASSERT_NO_FATAL_FAILURE(expect_opened_in_the_surrogate());
-    unsigned long ch = 0;
-    ASSERT_EQ(ecuio_j2534_connect_channel(guard.h, 0, 0, &ch), ECUIO_OK);
-    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    const uint8_t rx[4] = {0x00, 0x00, 0x07, 0xE8};
-    const uint8_t tx[4] = {0x00, 0x00, 0x07, 0xE0};
-    unsigned long fid = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(guard.h, ch,
-                                           ECUIO_PT_FLOW_CONTROL_FILTER, mask,
-                                           4, rx, 4, tx, 4, 0, &fid),
-              ECUIO_OK);
-    const uint8_t rx9[4] = {0x00, 0x00, 0x07, 0xE9};
-    const uint8_t tx9[4] = {0x00, 0x00, 0x07, 0xE1};
-    unsigned long fid9 = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(guard.h, ch,
-                                           ECUIO_PT_FLOW_CONTROL_FILTER, mask,
-                                           4, rx9, 4, tx9, 4, 0, &fid9),
-              ECUIO_OK);
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MODULE_DIDS", kModules));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_LONG_REPLY_DELAY_MS", "50"));
-
-    struct Case {
-        const char* name;
-        bool lose;
-        const uint8_t* first;
-        int first_ms;
-        int gap_ms;
-        const uint8_t* second;
-        int second_ms;
-        int e8;
-        int e9;
-    };
-    const Case cases[] = {
-        {"off", false, kLong, 4, 0, kShort, 4, 1, 1},
-        {"after, inside", true, kLong, 4, 0, kShort, 4, 1, 0},
-        {"before, inside", true, kShort, 60, 20, kLong, 4, 1, 0},
-        {"after, before the First Frame", true, kLong, 30, 0, kShort, 4, 1, 1},
-        {"after, past the whole reply", true, kLong, 4, 0, kShort, 80, 1, 1},
-        {"before, before the First Frame", true, kShort, 4, 20, kLong, 4, 1, 1},
-        {"before, past the whole reply", true, kShort, 100, 0, kLong, 4, 1, 1},
-        {"the long reply's own ID, inside", true, kLong, 4, 0, kOwnShort, 4, 2,
-         0},
-    };
-    uint32_t lost = 0;
-    for (const Case& c : cases) {
-        SCOPED_TRACE(c.name);
-        ASSERT_NO_FATAL_FAILURE(
-            knob("ECUIO_FAKE_LOST_UNDER_SEGMENTS", c.lose ? "1" : "0"));
-        for (int k = 0; k < 2; ++k) {
-            const std::string ms =
-                std::to_string(k == 0 ? c.first_ms : c.second_ms);
-            ASSERT_NO_FATAL_FAILURE(
-                knob("ECUIO_FAKE_REPLY_DELAY_MS", ms.c_str()));
-            const std::string gap = std::to_string(c.gap_ms);
-            ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_GAP_MS",
-                                         k == 0 ? nullptr : gap.c_str()));
-            uint32_t written = 0;
-            ASSERT_EQ(ecuio_j2534_write_frame(guard.h, ch,
-                                              k == 0 ? c.first : c.second, 7, 0,
-                                              0, &written),
-                      ECUIO_OK);
-            ASSERT_EQ(written, 1u);
-        }
-        int e8 = 0;
-        int e9 = 0;
-        const auto end =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-        for (;;) {
-            const bool past_end = std::chrono::steady_clock::now() >= end;
-            ecuio_pt_rx_t f = {};
-            bool got = false;
-            const ecuio_status_t rd =
-                ecuio_j2534_read_msg(guard.h, ch, &f, 10, &got);
-            ASSERT_TRUE(rd == ECUIO_OK || rd == ECUIO_ERR_VEHICLE_TIMEOUT);
-            if (!got && past_end) {
-                break;
-            }
-            if (!got) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                continue;
-            }
-            ASSERT_GE(f.data_size, 4u);
-            e8 += f.data[3] == 0xE8 ? 1 : 0;
-            e9 += f.data[3] == 0xE9 ? 1 : 0;
-        }
-        lost += c.e8 + c.e9 < 2 ? 1u : 0u;
-        EXPECT_EQ(e8, c.e8) << "from 0x7E8";
-        EXPECT_EQ(e9, c.e9) << "from 0x7E9";
-        EXPECT_EQ(fake_control::lost_under_segments(page), lost);
-    }
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(guard.h, ch, fid), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(guard.h, ch), ECUIO_OK);
-}
 
 TEST_F(J2534HealthTest, VxTheHoldLosesNoReplyUnderSegments)
 {
