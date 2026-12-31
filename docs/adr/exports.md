@@ -146,7 +146,7 @@ settled, and when that wait runs out first, each one still waiting as "expected 
 without the conversation tier keeps its list in a part that never talks, never needs consent and never refuses a
 signal set another plugin's part holds.
 
-**Note (2026-12-30): expected modules in format 4.** A format 4 manifest takes the same `expected` key, judged the same way; its least core is 0.9.4 (`kExpectedFormat4`), format 3's stays 0.9.3.
+**Note (2026-12-30): expected modules in format 4.** A format 4 manifest takes the same `expected` key, judged the same way; its least core is 0.9.4 (`kExpectedFormat4`), formats 1 to 3 stay at 0.9.3.
 
 ## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics
 
