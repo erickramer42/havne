@@ -237,7 +237,7 @@ ColumnLayout {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
         visible: topBar.host.editing && topBar.host.moreShown && !topBar.host.confirmReset && !topBar.host.confirmRemovePage && topBar.host.confirmReplaceKey === ""
-                 && topBar.host.presetList === ""
+                 && topBar.host.confirmExport === 0 && topBar.host.presetList === ""
         spacing: 8
         ThemedTextField {
             id: pageName
@@ -298,7 +298,8 @@ ColumnLayout {
             text: qsTr("Export layout")
             onClicked: {
                 topBar.host.layoutFilePart.noteLayout("")
-                layoutSaveDialog.open()
+                if (!topBar.host.layoutFilePart.askBeforeExport())
+                    layoutSaveDialog.open()
             }
         }
         ThemedButton {
@@ -497,6 +498,38 @@ ColumnLayout {
             compact: topBar.host.form === "phone"
             text: qsTr("Keep")
             onClicked: topBar.host.confirmReplaceKey = ""
+        }
+    }
+    RowLayout {
+        objectName: "dashExportConfirm"
+        readonly property real touchMin: Theme.touchTarget
+        Layout.fillWidth: true
+        visible: topBar.host.editing && topBar.host.confirmExport > 0
+        spacing: 8
+        Label {
+            textFormat: Text.PlainText
+            objectName: "exportQuestion"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap
+            color: Theme.warning
+            font.pixelSize: Theme.fontCaption
+            text: qsTr("%1. Save anyway?").arg(topBar.host.layoutFilePart.unboundWords(topBar.host.confirmExport))
+        }
+        ThemedButton {
+            objectName: "exportConfirm"
+            compact: topBar.host.form === "phone"
+            text: qsTr("Save anyway")
+            onClicked: {
+                topBar.host.confirmExport = 0
+                layoutSaveDialog.open()
+            }
+        }
+        ThemedButton {
+            objectName: "exportKeep"
+            compact: topBar.host.form === "phone"
+            text: qsTr("Don't save")
+            onClicked: topBar.host.confirmExport = 0
         }
     }
     RowLayout {

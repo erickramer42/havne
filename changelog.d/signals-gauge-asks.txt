@@ -1,0 +1,2 @@
+### Fixed
+- A Dashboard gauge reading a plugin signal the session lacks now says "needs" and the name of a plugin in the store that has it (the vehicle's picks first, then any other), or "needs a plugin" where the store has none, instead of "not in obd2". Loading a layout counts every plugin gauge the vehicle's picks don't answer, even when the file lists no plugin, and Export layout asks "Save anyway?" before it writes a file in which a gauge has no plugin to name.

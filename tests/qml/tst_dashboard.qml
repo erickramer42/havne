@@ -139,24 +139,36 @@ DashboardKit {
                                    field: { byte: 0, bits: 8 } }] }
         const r = keptFile(JSON.stringify(file))
         verify(r.ok, "the file imports")
+        const spare = keptFile(JSON.stringify({ havne_signals: 1, name: "Spare", source: { name: "t" },
+                       ecus: [{ id: "pcm", rx: "7E8" }],
+                       signals: [{ key: "s", name: "S", read: { service: "22", number: "D101" },
+                                   field: { byte: 0, bits: 8 } }] }))
+        verify(spare.ok, "the second file imports")
         const cellA = { kind: "digital", w: 2, h: 4, label: "A", refs: ["key:a"], unit: "", options: {} }
         const cellZ = { kind: "digital", w: 2, h: 4, label: "Z", refs: ["key:z"], unit: "", options: {} }
+        const cellS = { kind: "digital", w: 2, h: 4, label: "S", refs: ["key:s"], unit: "", options: {} }
+        const cellI = { kind: "digital", w: 2, h: 4, label: "I", refs: ["id:65534"], unit: "", options: {} }
         const d = DashboardBook.builtIn("desktop")
-        d.pages = [{ name: "Test", cells: [cellA, cellZ] }]
+        d.pages = [{ name: "Test", cells: [cellA, cellZ, cellS, cellI] }]
         const page = pageOf({}, d, true)
         page.pickedSets = [{ profile: r.profile, name: "Extras", variant: "" }]
         page.profileNames = { [r.profile]: "Extras" }
         const a = findChild(page, "dashCell_0_0")
         const z = findChild(page, "dashCell_0_1")
+        const s = findChild(page, "dashCell_0_2")
+        const i = findChild(page, "dashCell_0_3")
 
         connect("mock://demo")
         tryVerify(() => a.note === "needs Extras", 3000, "the vehicle's file has it: " + a.note)
-        compare(z.note, "not in mock", "no set has it")
+        compare(z.note, "needs a plugin", "no set and no store variant has it")
+        compare(s.note, "needs Spare", "a store variant the vehicle doesn't pick has it")
+        compare(i.note, "not in mock", "an id: reference keeps its note")
 
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         connect("mock://demo?profile=" + r.profile)
-        tryVerify(() => z.note === "not in Extras", 3000, "the file's own name: " + z.note)
+        tryVerify(() => z.note === "needs a plugin", 3000, "the file's own set lacks it: " + z.note)
+        compare(s.note, "needs Spare", "still named")
         verify(a.note.indexOf("needs") < 0 && a.note.indexOf("not in") < 0, "read here: " + a.note)
     }
 
