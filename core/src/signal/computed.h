@@ -338,12 +338,15 @@ inline ecuio_computed_slot ecuio_computed_past_step(
     const uint64_t t = now != nullptr ? now->time_us : 0;
     const uint64_t join = now != nullptr ? now->join_us[call] : 0;
     const bool sample = x[0].has && x[0].fed;
+    if (sample && !isfinite(x[0].value)) {
+        return {0.0, false, false};
+    }
     const bool after = p.sampled == 0 || t > p.last_us;
     if (!sample || !after) {
         const bool held =
             p.has_out != 0 && (s == ECUIO_COMPUTED_TOTAL || !after ||
                                ecuio_computed_fresh(t - p.last_us, join));
-        if (sample && isfinite(x[0].value)) {
+        if (sample) {
             p.last = x[0].value;
         }
         return {p.out, held, false};
@@ -364,7 +367,7 @@ inline ecuio_computed_slot ecuio_computed_past_step(
         const double sum = p.has_out != 0 ? p.out : 0.0;
         next.out = joined ? sum + (p.last + v) / 2.0 * dt : sum;
     }
-    if (!isfinite(v) || (next.has_out != 0 && !isfinite(next.out))) {
+    if (next.has_out != 0 && !isfinite(next.out)) {
         return {0.0, false, false};
     }
     p = next;

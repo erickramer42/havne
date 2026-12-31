@@ -357,6 +357,7 @@ TEST(ComputedTest, EachPastFunctionFollowsItsTableRowByRow)
          {50.0, 20.0, y3, s3}},
         {"fed with no value", 5600000, kNone, 1, {50.0, 20.0, y3, s3}},
         {"not finite", 6000000, inf, 1, {kNone, kNone, kNone, kNone}},
+        {"not finite, dt of 0", 5500000, inf, 1, {kNone, kNone, kNone, kNone}},
         {"the state as it was", 6200000, 61.0, 1,
          {60.0, (61.0 - 60.0) / 0.7, y4, s4}},
         {"past the bound by 1 us", 7200001, 62.0, 1, {kNone, kNone, 62.0, s4}},
