@@ -89,7 +89,7 @@ bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
         return false;
     }
     const ecuio_engine_channel& ch = e->chans[c];
-    return ch.clearing && !ch.talk.out && !ch.keepalive_under_floor &&
+    return ch.clearing && !ch.talk.out &&
            ch.judge_step == ECUIO_CLEAR_STEP_NONE &&
            ch.clear_step == ECUIO_CLEAR_STEP_CLEAR &&
            ch.clear_service == ECUIO_CLEAR_SERVICE && ch.once.len == 1 &&

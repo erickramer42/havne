@@ -915,6 +915,24 @@ TEST(LegacyClearGateTest, OnlyTheClearsOwnFourPassesALegacyBus)
     EXPECT_FALSE(wider) << "only 04 alone, only as the clear's one-shot";
     EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r"))
         << "the clear has settled";
+    size_t fourteens = 0;
+    bool fourteen_passed = false;
+    k.respond = [&](uint32_t c, const Bytes& q) {
+        if (k.sent.back().once && q == kAll) {
+            ++fourteens;
+            fourteen_passed = fourteen_passed ||
+                              sends(k, c, ECUIO_ENGINE_ONCE, typed_of(q)) ||
+                              sends(k, c, ECUIO_ENGINE_ONCE, "04\r");
+        }
+        return Clears::answer(q);
+    };
+    m->read_codes({0});
+    ASSERT_TRUE(m->own({0}));
+    m->until(m->now + 3000 * kMs);
+    EXPECT_EQ(m->codes(0).clear, ECUIO_CLEAR_CLEARED);
+    EXPECT_EQ(fourteens, 1u) << "an accepted module clear's 14 is the one-shot";
+    EXPECT_FALSE(fourteen_passed)
+        << "neither its 14 nor a 04 is typed on a legacy bus";
 }
 
 TEST(LegacyClearGateTest, TheJudgmentsStepsDoNotPassAFour)

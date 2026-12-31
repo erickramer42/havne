@@ -359,9 +359,12 @@ TEST_F(Elm327SessionTest, LegacyPlainFourAndAModulesClearAreNeverTyped)
     (void)ecuio_session_get_module_codes(s.s, 0, &r);
     const ecuio_module_clear_t own = {0, r.generation, ECUIO_MODULE_CLEAR_ALL,
                                       0};
-    const ecuio_status_t mod = ecuio_session_clear_module_codes(
-        s.s, &own, 1, ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING);
-    SCOPED_TRACE(mod);
+    EXPECT_EQ(ecuio_session_clear_module_codes(
+                  s.s, &own, 1,
+                  ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING),
+              ECUIO_ERR_REPORT_CHANGED)
+        << "a module's clear is refused before the engine: no module-codes "
+           "report is complete on a legacy bus";
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
     EXPECT_EQ(fake_count("14"), 0u) << "a module's 14 is no OBD-II clear";
     EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u)
