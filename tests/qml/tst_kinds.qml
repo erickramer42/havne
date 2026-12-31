@@ -124,6 +124,14 @@ TestCase {
         }
     }
 
+    function test_aRingsLongWordIsBrokenNotPaintedPastTheCell() {
+        const g = make(ringC, { width: 56, height: 110, label: "Temperaturesensorreading",
+                                note: "Unavailableeverywhere" })
+        for (const item of [find(g, "gaugeTitle"), find(g, "gaugeNote")])
+            verify(item.contentWidth <= g.width + 0.5,
+                   item.objectName + " paints " + item.contentWidth + " in " + g.width)
+    }
+
     function test_aStaleValueSaysSo_data() {
         return [{ tag: "digits", c: readoutC, narrow: 125 },
                 { tag: "number", c: digitalC, narrow: 120 },

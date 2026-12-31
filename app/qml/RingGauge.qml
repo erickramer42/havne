@@ -188,7 +188,7 @@ GaugeBase {
             text: gauge.label
             width: Math.min(implicitWidth, gauge.width)
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             maximumLineCount: 2
             elide: Text.ElideRight
             font.pixelSize: Math.max(9, gauge.rr * 0.13)
@@ -203,7 +203,7 @@ GaugeBase {
             text: gauge.shownNote
             width: Math.min(implicitWidth, gauge.width)
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
             maximumLineCount: 2
             elide: Text.ElideRight
             font.pixelSize: Math.max(9, gauge.rr * 0.12)
