@@ -151,7 +151,7 @@ def outcome(mode):
     return rc, time.monotonic() - began
 
 def workers(wanted):
-    return min(wanted, int(os.environ.get("HAVNE_CASES_AT_ONCE") or wanted))
+    return max(1, min(wanted, int(os.environ.get("HAVNE_CASES_AT_ONCE") or wanted)))
 
 def run_modes(modes, spec, at_once=1):
     names = spec.split(",")

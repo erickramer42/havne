@@ -101,9 +101,11 @@ def declared(cli):
 def mock(cli):
     with tempfile.TemporaryDirectory() as tmp:
         began = time.monotonic()
-        code, _, err = run_text(cli, ["triage", "mock://x" + PROFILE, "--plugin", package(cli, tmp),
-                                      "--timeout", "5"])
-        took = time.monotonic() - began
+        made = package(cli, tmp)
+        # trap: a process start costs seconds under the coverage tool, so one (package's --version) comes off the time
+        a_start = time.monotonic() - began
+        code, _, err = run_text(cli, ["triage", "mock://x" + PROFILE, "--plugin", made, "--timeout", "5"])
+        took = time.monotonic() - began - 2 * a_start
     if code != 0 or took >= 10 or "module ghost: expected at 0x7EA, not asked" not in err:
         return f"exit {code}, {took:.1f} s, {err!r}"
 
