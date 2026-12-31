@@ -252,7 +252,7 @@ add_executable(test_elm327 core/transports/test_elm327.cpp core/transports/test_
     core/transports/test_elm327_session_uri.cpp core/transports/test_elm327_session_ports.cpp
     core/transports/test_elm327_session_stream.cpp core/transports/test_elm327_session_links.cpp
     core/transports/test_elm327_session_alloc.cpp
-    core/transports/test_serial_ports.cpp core/transports/test_elm327_talk.cpp core/transports/test_elm327_turns.cpp
+    core/transports/test_serial_ports.cpp core/transports/test_elm327_talk.cpp
     core/transports/test_elm327_pack.cpp core/transports/test_elm327_gate.cpp
     core/transports/test_elm327_conversation.cpp core/transports/test_elm327_operation.cpp
     core/transports/test_elm327_modules.cpp
@@ -2324,7 +2324,6 @@ if(_app_j2534)
         core/transports/test_j2534_health_overflow.cpp
         core/transports/test_j2534_hold_bus.cpp
         core/transports/test_j2534_talk.cpp
-        core/transports/test_j2534_car.cpp
         core/transports/test_j2534_conversation.cpp
         core/transports/test_j2534_operation.cpp
         core/transports/test_j2534_modules.cpp

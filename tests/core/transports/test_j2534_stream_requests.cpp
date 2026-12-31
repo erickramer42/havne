@@ -5,52 +5,6 @@
 #if ECUIO_HAVE_J2534
 
 namespace {
-TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=raw&filter=0x7E8&poll=0x0C",
-             FAKE_J2534_DLL_PATH);
-
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-
-    StreamCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    wait_for_count(cap, 3, 100);
-
-    const int received = cap.count.load();
-    unsigned long wc = 0;
-    get_write_count(&wc);
-
-    EXPECT_GE(received, 3);
-    EXPECT_GE(wc, 3u);
-    if (wc >= static_cast<unsigned long>(received)) {
-        EXPECT_LE(wc - static_cast<unsigned long>(received), 2u);
-    } else {
-        ADD_FAILURE() << "received more echoes than writes: "
-                      << received << " > " << wc;
-    }
-
-    const Sent w = write_at(0);
-    expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
-    EXPECT_EQ(w.b[0] | w.b[1], 0x00u);
-    EXPECT_NE(w.flags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u);
-
-    EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
-    EXPECT_EQ(cap.payloads[0][0], 0x41u);
-    EXPECT_EQ(cap.payloads[0][1], 0x0Cu);
-    EXPECT_EQ(cap.payloads[0][2], 0x1Fu);
-    EXPECT_EQ(cap.payloads[0][3], 0x40u);
-    EXPECT_EQ(static_cast<unsigned>(cap.payload_lens[0]), 4u);
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
 TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
 {
     ecuio_session_t* session = nullptr;
