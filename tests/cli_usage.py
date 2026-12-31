@@ -4,6 +4,9 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+from cli_kit import workers  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 FIX = (HERE / "fixtures").as_posix()
 TALKER3 = f"{FIX}/plugins/talker3.json"
@@ -305,7 +308,7 @@ def main(cli):
         names = dict(NAMES, replay=f"replay://{Path(folder).as_posix()}?profile=obd2&speed=max")
         rows = [""] + (ROWS + PLAY).split("\n")[1:]
         rows = rows[:1] + [r for r in rows if r]
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(workers(4)) as pool:
             why = [w for w in pool.map(lambda r: failed(cli, r, names), rows) if w]
     shown = subprocess.run([cli, "flash", "--help"], capture_output=True, text=True, timeout=60)
     if shown.returncode != 0 or "havne-cli flash <uri>" not in shown.stdout + shown.stderr \

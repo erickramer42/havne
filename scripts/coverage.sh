@@ -140,6 +140,8 @@ rm -rf "$LOGDIR/html" "$LOGDIR"/rc-* "$LOGDIR"/raw*.xml "$LOGDIR"/cover-*.log "$
 # A program the tool starts runs under a debugger, which gives it Windows'
 # debug heap: an allocation-heavy case runs many times slower there.
 export _NO_DEBUG_HEAP=1
+# trap: a CLI script's modes side by side under one tool wait on each other and run out of their time
+export HAVNE_CASES_AT_ONCE=1
 cover() { # cover <name> <seconds, 0 for none> <program> [args...]: into raw-<name>.xml
     local name=$1 limit=$2; shift 2
     run "cover-$name" timeout --kill-after=10 "$limit" "$tool" --quiet --cover_children \
@@ -199,10 +201,8 @@ for t in json.load(sys.stdin)["tests"]:
     [ -z "$owned" ] || skip="$skip|^(${owned#|})\."
 fi
 # trap: these fail only under the coverage tool (a module wait runs out, a Ctrl+Break child is killed); the plain suite runs them
-left="CliSessionRunTest\.TheStreamNamesEachModulesSession|CliSignalTest\.CtrlBreakEndsTheStreamCleanly"
-left="$left|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar|CliTogetherTest\.TheRankedPickLeavesOutAnObd2SignalReadBeside"
-left="$left|CliRefusedRunTest\.RefusalsPastTheListAreCounted|CliReplayTest\.AReplayReadsWithItsOwnSignalFile"
-left="$left|CliViewRunTest\.ColumnsCountEverySampleOnce|TurnScriptsTest\.SelfTest|ShellScriptsTest\.SelfTest"
+left="CliSignalTest\.CtrlBreakEndsTheStreamCleanly|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar"
+left="$left|CliReplayTest\.AReplayReadsWithItsOwnSignalFile|TurnScriptsTest\.SelfTest|ShellScriptsTest\.SelfTest"
 # trap: msvc_env.sh's cmd and made-up vcvars fail under the tool in the Developer shell; the plain suite runs it
 left="$left|MsvcEnvTest\.SelfTest"
 skip="^($left)\$$skip"
@@ -230,7 +230,7 @@ cover_share() {
         # trap: -I k,,n deals cases out by number, blind to cost, so the 45 s CLI cases can land in one share and time out under the tool; the plan deals them out by cost (every case once across all shares)
         local bin=$((k + n * (j - 1))) list="$LOGDIR/shard-cases-$j.txt"
         "${PYTHON:-python}" -I "$PWD_ROOT/scripts/ctest_shard.py" plan "$(cygpath -m "$PWD_ROOT/$TREE")" RelWithDebInfo \
-            "$(cygpath -m "$PWD_ROOT/scripts/ctest_costs.txt")" "$bin" "$((n * shares))" "$(cygpath -m "$list")" "$skip_cases" || return 1
+            "$(cygpath -m "$PWD_ROOT/scripts/coverage_costs.txt")" "$bin" "$((n * shares))" "$(cygpath -m "$list")" "$skip_cases" || return 1
         cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" --test-dir "$(cygpath -m "$PWD_ROOT/$TREE")" \
             -C RelWithDebInfo --output-on-failure --no-tests=error -j 1 --tests-from-file "$(cygpath -m "$list")"
     else
