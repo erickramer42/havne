@@ -25,10 +25,6 @@ ecuio_status_t refuse(const std::string& words)
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-struct file_closer {
-    void operator()(FILE* f) const { std::fclose(f); }
-};
-
 bool utf8_text(const std::string& s)
 {
     const auto* p = reinterpret_cast<const unsigned char*>(s.data());
@@ -91,8 +87,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
         return refuse(what + "'s path isn't UTF-8 text: the journal can't "
                              "name it, so move or rename the file");
     }
-    const std::unique_ptr<FILE, file_closer> f(
-        ecuio_files::open_file(path, false, &why));
+    const ecuio_files::file_ptr f(ecuio_files::open_file(path, false, &why));
     if (f == nullptr) {
         return refuse(what + " can't be read: " + why);
     }
