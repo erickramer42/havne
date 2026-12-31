@@ -1,4 +1,5 @@
 #include "request_engine.h"
+#include "signal/field_end.h"
 
 bool ecuio_engine_request_for_def(const ecuio_signal_def_t* d,
                                   uint8_t out[3], uint8_t* out_len)
@@ -29,10 +30,8 @@ bool ecuio_engine_def_long(const ecuio_signal_def_t* d)
     if (text && d->byte_length == 0) {
         return true;
     }
-    const uint32_t bytes =
-        text ? uint32_t{d->byte_length}
-             : (uint32_t{d->bit_offset} + d->bit_length + 7u) / 8u;
-    return isotp_frames(uint32_t{d->start_byte} + bytes) > 1;
+    return isotp_frames(text ? uint32_t{d->start_byte} + d->byte_length
+                             : ecuio_numeric_field_end(*d)) > 1;
 }
 
 bool ecuio_engine_init(ecuio_request_engine* e, uint32_t chan_count,

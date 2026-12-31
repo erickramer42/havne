@@ -253,6 +253,19 @@ inline void text_field(Line& l, const char* key, const char* text)
     }
 }
 
+inline void number_field(Line& l, const ecuio_signal_def_t& d)
+{
+    const bool le = d.byte_order == ECUIO_BYTE_ORDER_LE;
+    l.key("bits");
+    l.u64(d.bit_length);
+    if (le || d.byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
+        l.key(le ? "bit" : "msb");
+        l.u64(d.bit_offset);
+    }
+    l.key("order");
+    l.raw(le ? "\"le\"" : "\"be\"");
+}
+
 inline void def_line(Line& l, const ecuio_signal_set_t& set,
                      const ecuio_signal_def_t& d,
                      const ecuio_signal_gauge_t* gauge, const char* expr,
@@ -334,15 +347,7 @@ inline void def_line(Line& l, const ecuio_signal_set_t& set,
         l.ch('}');
         return;
     }
-    const bool le = d.byte_order == ECUIO_BYTE_ORDER_LE;
-    l.key("bits");
-    l.u64(d.bit_length);
-    if (le) {
-        l.key("bit");
-        l.u64(d.bit_offset);
-    }
-    l.key("order");
-    l.raw(le ? "\"le\"" : "\"be\"");
+    number_field(l, d);
     l.key("signed");
     l.raw(d.kind == ECUIO_VALUE_INT ? "true" : "false");
     uint32_t count = 0;

@@ -69,6 +69,12 @@ so a set written against an older struct could not be told apart.
 checked against the published table. Refused: keeping the type enum with a byte-order field (width stated
 twice); `is_signed` plus flags; a struct size as the version (equal sizes look alike); a bare code out-parameter.
 
+**Note (2026-12-30), a wider field and a third byte order (ADR-0099):** `bit_length` is 1 to 64 for `UINT` and
+`INT` (an `ENUM` stays at 32, a `FLOAT` at binary32), read as a 64-bit integer and made the nearest `double`
+before scale and offset. `ECUIO_BYTE_ORDER_BE_BITS` (2) is the sub-byte Motorola order this ADR left for a new
+value: `bit_offset` is the top bit's number in `start_byte`, and the validator refuses a run of one byte or of
+whole bytes (code 21, `ECUIO_VALIDATE_ERR_BIT_RUN`). No struct changes and `ECUIO_SIGNAL_SET_LAYOUT` stays 5.
+
 ## ADR-0022: Display units, metric or imperial, converted in core at the edge of the UI
 
 **Status:** Accepted.

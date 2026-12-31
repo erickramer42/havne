@@ -2,10 +2,12 @@
 // Testing: UNIT: SignalsTest, SignalTablesTest (test_signals)
 
 #include "hex.h"
+#include "field_end.h"
 
 #include <ecuio/signals.h>
 #include <ecuio/internal.h>
 #include <ecuio/signal_sets.h>
+#include <algorithm>
 #include <string.h>
 #include <math.h>
 #include <cmath>
@@ -13,31 +15,47 @@
 /* Little-endian (Intel) bit numbering: the field's LSB sits at bit
  * `bit_offset` of byte `start_byte` and runs upward, so a 32-bit field at
  * bit 7 spans five bytes. */
-static uint32_t extract_bitfield_le(const uint8_t* data,
+static uint64_t extract_bitfield_le(const uint8_t* data,
                                      uint16_t start_byte,
                                      uint8_t bit_offset,
                                      uint8_t bit_length)
 {
-    uint32_t result = 0;
-    for (uint8_t i = 0; i < bit_length; ++i) {
-        uint32_t abs_bit =
-            static_cast<uint32_t>(start_byte) * 8u + bit_offset + i;
-        if (data[abs_bit >> 3] & (1u << (abs_bit & 7u))) {
-            result |= (1u << i);
-        }
+    uint64_t result = 0;
+    uint32_t pos = static_cast<uint32_t>(start_byte) * 8u + bit_offset;
+    for (uint32_t got = 0; got < bit_length;) {
+        const uint32_t take = std::min(8u - (pos & 7u), bit_length - got);
+        const uint64_t chunk = (data[pos >> 3] >> (pos & 7u)) & ((1u << take) - 1u);
+        result |= chunk << got;
+        got += take;
+        pos += take;
     }
     return result;
 }
 
-/* Big-endian: whole bytes only (the caller checks), first byte most
- * significant. The last_bit bounds check already covers start_byte + n. */
-static uint32_t extract_bytes_be(const uint8_t* data,
+static uint64_t extract_bytes_be(const uint8_t* data,
                                   uint16_t start_byte, uint8_t bit_length)
 {
-    uint32_t result = 0;
+    uint64_t result = 0;
     const uint8_t n = bit_length / 8;
     for (uint8_t i = 0; i < n; ++i) {
         result = (result << 8) | data[static_cast<uint32_t>(start_byte) + i];
+    }
+    return result;
+}
+
+// trap: msb is the number of the field's top bit in start_byte, and the run goes down into the next bytes
+static uint64_t extract_bit_run(const uint8_t* data, uint16_t start_byte,
+                                 uint8_t msb, uint8_t bit_length)
+{
+    uint64_t result = 0;
+    uint32_t pos = static_cast<uint32_t>(start_byte) * 8u + (7u - msb);
+    for (uint32_t got = 0; got < bit_length;) {
+        const uint32_t room = 8u - (pos & 7u);
+        const uint32_t take = std::min(room, bit_length - got);
+        const uint64_t chunk = (data[pos >> 3] >> (room - take)) & ((1u << take) - 1u);
+        result = (result << take) | chunk;
+        got += take;
+        pos += take;
     }
     return result;
 }
@@ -89,10 +107,10 @@ static bool is_text_kind(uint8_t kind)
 static bool is_known_byte_order(uint8_t byte_order)
 {
     return byte_order == ECUIO_BYTE_ORDER_LE ||
-           byte_order == ECUIO_BYTE_ORDER_BE;
+           byte_order == ECUIO_BYTE_ORDER_BE ||
+           byte_order == ECUIO_BYTE_ORDER_BE_BITS;
 }
 
-/* A big-endian field is whole bytes; the extractor can't read less. */
 /* A spreadsheet runs a cell starting with one of these as a formula,
  * quoted or not */
 static bool starts_like_formula(const char* text)
@@ -102,9 +120,83 @@ static bool starts_like_formula(const char* text)
            c == '\r';
 }
 
+/* A big-endian field is whole bytes; the extractor can't read less. */
 static bool is_whole_bytes(const ecuio_signal_def_t* signal)
 {
     return signal->bit_offset == 0 && (signal->bit_length % 8) == 0;
+}
+
+// trap: a run in one byte or of whole bytes from a byte's top is little-endian's or big-endian's to say, so one address has one key
+static bool is_bit_run(const ecuio_signal_def_t* signal)
+{
+    return ecuio_field_lead_bits(signal->byte_order, signal->bit_offset) +
+                   signal->bit_length > 8 &&
+           !(signal->bit_offset == 7 && (signal->bit_length % 8) == 0);
+}
+
+static uint8_t max_bits(uint8_t kind)
+{
+    return kind == ECUIO_VALUE_UINT || kind == ECUIO_VALUE_INT ? 64 : 32;
+}
+
+static int bits_refusal(const ecuio_signal_def_t* def)
+{
+    if (def->bit_length == 0 || def->bit_length > max_bits(def->kind) ||
+        def->bit_offset > 7) {
+        return ECUIO_DECODE_ERR_BAD_PARAMS;
+    }
+    if ((def->byte_order == ECUIO_BYTE_ORDER_BE && !is_whole_bytes(def)) ||
+        (def->byte_order == ECUIO_BYTE_ORDER_BE_BITS && !is_bit_run(def))) {
+        return ECUIO_DECODE_ERR_BAD_PARAMS;
+    }
+    return ECUIO_DECODE_OK;
+}
+
+static uint64_t extract_raw(const ecuio_signal_def_t* def, const uint8_t* data)
+{
+    switch (def->byte_order) {
+    case ECUIO_BYTE_ORDER_BE:
+        return extract_bytes_be(data, def->start_byte, def->bit_length);
+    case ECUIO_BYTE_ORDER_BE_BITS:
+        return extract_bit_run(data, def->start_byte, def->bit_offset,
+                               def->bit_length);
+    default:
+        return extract_bitfield_le(data, def->start_byte, def->bit_offset,
+                                   def->bit_length);
+    }
+}
+
+// trap: a raw past 2^53 is the nearest double, and a FLOAT's raw is its binary32 pattern in host order whichever byte order the payload used
+static int scaled_value(const ecuio_signal_def_t* def, uint64_t raw,
+                        double* out_value)
+{
+    double number;
+    switch (def->kind) {
+    case ECUIO_VALUE_UINT:
+    case ECUIO_VALUE_ENUM:
+        number = static_cast<double>(raw);
+        break;
+    case ECUIO_VALUE_INT: {
+        if (def->bit_length < 64 && (raw & (1ull << (def->bit_length - 1)))) {
+            raw |= (~0ull << def->bit_length);
+        }
+        int64_t signed_raw;
+        memcpy(&signed_raw, &raw, sizeof signed_raw);
+        number = static_cast<double>(signed_raw);
+        break;
+    }
+    case ECUIO_VALUE_FLOAT: {
+        const uint32_t pattern = static_cast<uint32_t>(raw);
+        float raw_float;
+        memcpy(&raw_float, &pattern, sizeof raw_float);
+        number = static_cast<double>(raw_float);
+        break;
+    }
+    default:
+        return ECUIO_DECODE_ERR_UNSUPPORTED;
+    }
+    *out_value = number * def->scale + def->offset;
+    return ECUIO_DECODE_OK;
 }
 
 static bool all_zero(const void* bytes, size_t n)
@@ -134,26 +226,17 @@ int ecuio_decode_signal(const ecuio_signal_def_t* signal,
         return ECUIO_DECODE_ERR_UNSUPPORTED;
     }
 
-    const bool big_endian = signal->byte_order == ECUIO_BYTE_ORDER_BE;
-    if (signal->bit_length == 0 || signal->bit_length > 32) {
-        return ECUIO_DECODE_ERR_BAD_PARAMS;
-    }
-    if (signal->bit_offset > 7) {
-        return ECUIO_DECODE_ERR_BAD_PARAMS;
-    }
-    if (big_endian && !is_whole_bytes(signal)) {
-        return ECUIO_DECODE_ERR_BAD_PARAMS;
+    const int bad = bits_refusal(signal);
+    if (bad != ECUIO_DECODE_OK) {
+        return bad;
     }
     if (signal->kind == ECUIO_VALUE_FLOAT &&
-        (signal->bit_offset != 0 || signal->bit_length != 32)) {
+        (signal->bit_offset != 0 || signal->bit_length != 32 ||
+         signal->byte_order == ECUIO_BYTE_ORDER_BE_BITS)) {
         return ECUIO_DECODE_ERR_UNSUPPORTED;   /* binary32 only */
     }
 
-    /* Highest bit consumed lies in this byte index: single uniform
-       bounds check for every kind and byte order. */
-    uint32_t last_bit = static_cast<uint32_t>(signal->start_byte) * 8u +
-                        signal->bit_offset + signal->bit_length - 1u;
-    if ((last_bit >> 3) >= payload_len) {
+    if (ecuio_numeric_field_end(*signal) > payload_len) {
         return ECUIO_DECODE_ERR_PAST_PAYLOAD;
     }
 
@@ -171,46 +254,7 @@ int ecuio_decode_signal(const ecuio_signal_def_t* signal,
         }
     }
 
-    uint32_t raw;
-    if (big_endian) {
-        raw = extract_bytes_be(frame_payload, signal->start_byte,
-                                  signal->bit_length);
-    } else {
-        raw = extract_bitfield_le(frame_payload, signal->start_byte,
-                                  signal->bit_offset, signal->bit_length);
-    }
-
-    switch (signal->kind) {
-    case ECUIO_VALUE_UINT:
-    case ECUIO_VALUE_ENUM:
-        *out_value = static_cast<double>(raw) * signal->scale + signal->offset;
-        return ECUIO_DECODE_OK;
-
-    case ECUIO_VALUE_INT: {
-        if (signal->bit_length < 32 &&
-            (raw & (1u << (signal->bit_length - 1)))) {
-            raw |= (0xFFFFFFFFu << signal->bit_length); /* sign-extend */
-        }
-        int32_t signed_raw;
-        memcpy(&signed_raw, &raw, sizeof signed_raw);
-        *out_value =
-            static_cast<double>(signed_raw) * signal->scale + signal->offset;
-        return ECUIO_DECODE_OK;
-    }
-
-    case ECUIO_VALUE_FLOAT: {
-        /* raw holds the binary32 bit pattern in host order, whichever
-         * byte order the payload used. */
-        float raw_float;
-        memcpy(&raw_float, &raw, sizeof raw_float);
-        *out_value =
-            static_cast<double>(raw_float) * signal->scale + signal->offset;
-        return ECUIO_DECODE_OK;
-    }
-
-    default:
-        return ECUIO_DECODE_ERR_UNSUPPORTED;
-    }
+    return scaled_value(signal, extract_raw(signal, frame_payload), out_value);
 }
 
 int ecuio_decode_text(const ecuio_signal_def_t* signal,
@@ -227,7 +271,8 @@ int ecuio_decode_text(const ecuio_signal_def_t* signal,
      * means nothing to bytes, but an unknown one is still a def the
      * validator refuses. */
     if (!is_text_kind(signal->kind) ||
-        !is_known_byte_order(signal->byte_order)) {
+        !is_known_byte_order(signal->byte_order) ||
+        signal->byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
         return ECUIO_DECODE_ERR_UNSUPPORTED;
     }
     if (signal->bit_length != 0 || signal->bit_offset != 0 ||
@@ -299,9 +344,9 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi)
         !is_known_byte_order(def->byte_order) || is_computed(def)) {
         return ECUIO_DECODE_ERR_UNSUPPORTED;
     }
-    if (def->bit_length == 0 || def->bit_length > 32 || def->bit_offset > 7 ||
-        (def->byte_order == ECUIO_BYTE_ORDER_BE && !is_whole_bytes(def))) {
-        return ECUIO_DECODE_ERR_BAD_PARAMS;
+    const int bad = bits_refusal(def);
+    if (bad != ECUIO_DECODE_OK) {
+        return bad;
     }
     if (def->kind == ECUIO_VALUE_FLOAT) {
         return ECUIO_DECODE_ERR_UNSUPPORTED;
@@ -395,6 +440,58 @@ int ecuio_def_applies_to_frame(const ecuio_signal_def_t* signal,
 static constexpr uint32_t kDefFlags =
     ECUIO_DEF_FLAG_COMPUTED | ECUIO_DEF_FLAG_DESCRIBED;
 
+static int field_shape_error(const ecuio_signal_def_t* signal)
+{
+    if (is_text_kind(signal->kind)) {
+        if (signal->bit_length != 0) {
+            return ECUIO_VALIDATE_ERR_BIT_LENGTH;
+        }
+        if (signal->bit_offset != 0) {
+            return ECUIO_VALIDATE_ERR_BIT_OFFSET;
+        }
+        if (signal->byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
+            return ECUIO_VALIDATE_ERR_BYTE_ORDER;
+        }
+        if (signal->byte_length > ECUIO_FRAME_DATA_MAX) {
+            return ECUIO_VALIDATE_ERR_BYTE_LENGTH;
+        }
+        return ECUIO_VALIDATE_OK;
+    }
+    if (signal->bit_length == 0 || signal->bit_length > max_bits(signal->kind)) {
+        return ECUIO_VALIDATE_ERR_BIT_LENGTH;
+    }
+    if (signal->bit_offset > 7) {
+        return ECUIO_VALIDATE_ERR_BIT_OFFSET;
+    }
+    return signal->byte_length != 0 ? ECUIO_VALIDATE_ERR_BYTE_LENGTH
+                                    : ECUIO_VALIDATE_OK;
+}
+
+static int kind_order_error(const ecuio_signal_def_t* signal)
+{
+    if (signal->byte_order == ECUIO_BYTE_ORDER_BE && !is_whole_bytes(signal)) {
+        return ECUIO_VALIDATE_ERR_BIG_ENDIAN;
+    }
+    if (signal->byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
+        if (signal->kind == ECUIO_VALUE_FLOAT) {
+            return ECUIO_VALIDATE_ERR_BYTE_ORDER;
+        }
+        if (!is_bit_run(signal)) {
+            return ECUIO_VALIDATE_ERR_BIT_RUN;
+        }
+    }
+    if (signal->kind == ECUIO_VALUE_FLOAT &&
+        (signal->bit_length != 32 || signal->bit_offset != 0)) {
+        return ECUIO_VALIDATE_ERR_FLOAT32;
+    }
+    if (signal->kind == ECUIO_VALUE_ENUM &&
+        (signal->scale != 1.0 || signal->offset != 0.0 ||
+         signal->table_count > ECUIO_ENUM_MAX_ENTRIES)) {
+        return ECUIO_VALIDATE_ERR_ENUM;
+    }
+    return ECUIO_VALIDATE_OK;
+}
+
 int ecuio_validate_signal(const ecuio_signal_def_t* signal)
 {
     if (!signal) {
@@ -427,26 +524,9 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
         /* A text kind is a byte field (no bit parameters, byte_length within
          * a frame); a numeric kind is bits, and byte_length is the text
          * kinds' alone: the shapes ecuio_decode_text and _signal take. */
-        if (is_text_kind(signal->kind)) {
-            if (signal->bit_length != 0) {
-                return ECUIO_VALIDATE_ERR_BIT_LENGTH;
-            }
-            if (signal->bit_offset != 0) {
-                return ECUIO_VALIDATE_ERR_BIT_OFFSET;
-            }
-            if (signal->byte_length > ECUIO_FRAME_DATA_MAX) {
-                return ECUIO_VALIDATE_ERR_BYTE_LENGTH;
-            }
-        } else {
-            if (signal->bit_length == 0 || signal->bit_length > 32) {
-                return ECUIO_VALIDATE_ERR_BIT_LENGTH;
-            }
-            if (signal->bit_offset > 7) {
-                return ECUIO_VALIDATE_ERR_BIT_OFFSET;
-            }
-            if (signal->byte_length != 0) {
-                return ECUIO_VALIDATE_ERR_BYTE_LENGTH;
-            }
+        const int shape = field_shape_error(signal);
+        if (shape != ECUIO_VALIDATE_OK) {
+            return shape;
         }
 
         /* Any region a one-byte mux_offset names fits ECUIO_FRAME_DATA_MAX,
@@ -462,25 +542,9 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
             }
         }
 
-        /* The big-endian extractor reads whole bytes MSB-first, and the
-         * decoder refuses any other shape. */
-        if (signal->byte_order == ECUIO_BYTE_ORDER_BE &&
-            !is_whole_bytes(signal)) {
-            return ECUIO_VALIDATE_ERR_BIG_ENDIAN;
-        }
-
-        /* A FLOAT is binary32: 32 bits at bit 0, in either byte order. */
-        if (signal->kind == ECUIO_VALUE_FLOAT &&
-            (signal->bit_length != 32 || signal->bit_offset != 0)) {
-            return ECUIO_VALIDATE_ERR_FLOAT32;
-        }
-
-        /* An enum shows its raw number, so nothing scales it, and its
-         * labels fit one def's room in the table. */
-        if (signal->kind == ECUIO_VALUE_ENUM &&
-            (signal->scale != 1.0 || signal->offset != 0.0 ||
-             signal->table_count > ECUIO_ENUM_MAX_ENTRIES)) {
-            return ECUIO_VALIDATE_ERR_ENUM;
+        const int order = kind_order_error(signal);
+        if (order != ECUIO_VALIDATE_OK) {
+            return order;
         }
     }
 

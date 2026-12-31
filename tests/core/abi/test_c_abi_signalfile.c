@@ -24,8 +24,66 @@ static int def_module_fail(void)
            ecuio_signal_set_def_module(obd2, &copy) != ECUIO_SIGNAL_MODULE_NONE;
 }
 
+static int wide_fail(void)
+{
+    static const uint8_t reply[8] = {0x12, 0x34, 0x56, 0x78,
+                                     0x9A, 0xBC, 0xDE, 0xF0};
+    ecuio_signal_def_t d;
+    double v = 0.0;
+    double lo = 0.0;
+    double hi = 0.0;
+    memset(&d, 0, sizeof d);
+    d.kind = ECUIO_VALUE_UINT;
+    d.byte_order = ECUIO_BYTE_ORDER_BE;
+    d.bit_length = 40;
+    d.scale = 1.0;
+    if (ECUIO_BYTE_ORDER_BE_BITS != 2u || ECUIO_VALIDATE_ERR_BIT_RUN != 21 ||
+        ecuio_validate_signal(&d) != ECUIO_VALIDATE_OK ||
+        ecuio_decode_signal(&d, reply, sizeof reply, &v) != ECUIO_DECODE_OK ||
+        v != 78187493530.0) {
+        return 1;
+    }
+    d.byte_order = ECUIO_BYTE_ORDER_BE_BITS;
+    d.bit_offset = 3;
+    d.bit_length = 12;
+    if (ecuio_validate_signal(&d) != ECUIO_VALIDATE_OK ||
+        ecuio_decode_signal(&d, reply, sizeof reply, &v) != ECUIO_DECODE_OK ||
+        v != 564.0 || ecuio_def_range(&d, &lo, &hi) != ECUIO_DECODE_OK ||
+        lo != 0.0 || hi != 4095.0) {
+        return 1;
+    }
+    d.bit_offset = 0;
+    if (ecuio_decode_signal(&d, reply, 2, &v) != ECUIO_DECODE_ERR_PAST_PAYLOAD ||
+        ecuio_decode_signal(&d, reply, 3, &v) != ECUIO_DECODE_OK) {
+        return 1;
+    }
+    d.bit_offset = 3;
+    d.bit_length = 4;
+    if (ecuio_validate_signal(&d) != ECUIO_VALIDATE_ERR_BIT_RUN) {
+        return 1;
+    }
+    d.bit_offset = 7;
+    d.bit_length = 16;
+    if (ecuio_validate_signal(&d) != ECUIO_VALIDATE_ERR_BIT_RUN) {
+        return 1;
+    }
+    d.kind = ECUIO_VALUE_ENUM;
+    d.bit_offset = 3;
+    d.bit_length = 33;
+    if (ecuio_validate_signal(&d) != ECUIO_VALIDATE_ERR_BIT_LENGTH) {
+        return 1;
+    }
+    d.kind = ECUIO_VALUE_UINT;
+    d.byte_order = ECUIO_BYTE_ORDER_LE;
+    d.bit_length = 65;
+    return ecuio_validate_signal(&d) != ECUIO_VALIDATE_ERR_BIT_LENGTH;
+}
+
 int c_abi_signalfile(void)
 {
+    if (wide_fail() != 0) {
+        return 1;
+    }
     {
         ecuio_signal_def_t byte_def;
         double lo = 0.0;

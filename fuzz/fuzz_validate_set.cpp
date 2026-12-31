@@ -364,6 +364,7 @@ int validated(const uint8_t* data, size_t size)
     case ECUIO_VALIDATE_ERR_FLOAT32:
     case ECUIO_VALIDATE_ERR_RESERVED:
     case ECUIO_VALIDATE_ERR_BYTE_ORDER:
+    case ECUIO_VALIDATE_ERR_BIT_RUN:
     case ECUIO_VALIDATE_ERR_FORMULA:
     case ECUIO_VALIDATE_ERR_DUPLICATE_ID:
         if (v1.index >= count) abort();

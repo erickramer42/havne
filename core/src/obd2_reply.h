@@ -154,12 +154,13 @@ inline ecuio_obd2_reply ecuio_obd2_split(const uint8_t* reply, uint16_t len,
     return data <= table ? alone() : ecuio_obd2_reply::unsplit;
 }
 
-// trap: only J1979's own field is judged (a whole sensor of 66, two bytes, of 67 and 68, one; the trim byte of 14-1B); any other def of those bytes decodes
+// trap: only J1979's own field is judged (a whole sensor of 66, two bytes, of 67 and 68, one; the trim byte of 14-1B); any other def of those bytes decodes, a bit run (ECUIO_BYTE_ORDER_BE_BITS, whose bit_offset is its top bit) never J1979's own
 inline bool ecuio_obd2_field_unused(const uint8_t* record, uint16_t len,
                                     uint16_t at, uint8_t bit_offset,
-                                    uint16_t bits)
+                                    uint16_t bits, bool bit_run = false)
 {
-    if (at < 3 || at >= len || record[0] != 0x41u || bit_offset != 0) {
+    if (at < 3 || at >= len || record[0] != 0x41u || bit_offset != 0 ||
+        bit_run) {
         return false;
     }
     const uint8_t pid = record[1];

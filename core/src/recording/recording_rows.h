@@ -225,6 +225,7 @@ inline double nearest_double(const char* p, size_t n)
  * form it, so both read back the same double. A value that isn't finite is
  * nan, inf or -inf, the words parse_number takes, on every C library
  * (MSVC's %g writes -nan(ind), which none reads). */
+// trap: 17 digits from 1e12 in either sign, so a 48-bit counter reads back exact; the wide CSV, the import and a condition's value form it too
 inline void append_value(std::string& out, double v)
 {
     if (std::isnan(v)) {
@@ -236,7 +237,8 @@ inline void append_value(std::string& out, double v)
         return;
     }
     char buf[40];
-    const int n = std::snprintf(buf, sizeof buf, "%.12g", v);
+    const int n =
+        std::snprintf(buf, sizeof buf, "%.*g", std::fabs(v) >= 1e12 ? 17 : 12, v);
     if (n <= 0) {
         return;
     }

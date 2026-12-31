@@ -1,0 +1,7 @@
+### Added
+
+- A signal def's field can be up to 64 bits wide (`bit_length` 1 to 64 for unsigned and signed numbers; an enum stays at 32), read exactly through 2^53 and as the nearest double past it, and a third byte order, `ECUIO_BYTE_ORDER_BE_BITS`, reads a big-endian field that starts inside a byte. The validator refuses a run that fits one byte or is whole bytes (`ECUIO_VALIDATE_ERR_BIT_RUN`, 21). The simulated ECU answers both, so a plugin's value fixtures cover them. Signal files take neither yet.
+
+### Changed
+
+- A number of 1e12 or more is written with 17 significant digits in `signals.csv`, the wide CSV export, an import and a condition's recorded value (it was 12), so a counter wider than 32 bits reads back as the double the session decoded. A number under 1e12 keeps its text.

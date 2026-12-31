@@ -29,6 +29,27 @@ bool same_double_bits(double a, double b)
     return memcmp(&a, &b, sizeof a) == 0;
 }
 
+uint64_t reference_raw(const ecuio_signal_def_t& d, const uint8_t* p)
+{
+    uint64_t raw = 0;
+    const uint32_t base = (uint32_t)d.start_byte * 8u;
+    for (unsigned k = 0; k < d.bit_length; ++k) {
+        unsigned bit;
+        if (d.byte_order == ECUIO_BYTE_ORDER_LE) {
+            const uint32_t at = base + d.bit_offset + k;
+            bit = (p[at / 8u] >> (at % 8u)) & 1u;
+        } else {
+            const uint32_t lead =
+                d.byte_order == ECUIO_BYTE_ORDER_BE_BITS ? 7u - d.bit_offset
+                                                         : 0u;
+            const uint32_t at = base + lead + (d.bit_length - 1u - k);
+            bit = (p[at / 8u] >> (7u - at % 8u)) & 1u;
+        }
+        raw |= (uint64_t)bit << k;
+    }
+    return raw;
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -90,6 +111,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
     /* Nothing written unless the decode succeeded */
     if (rc1 != ECUIO_DECODE_OK && out1 != sentinel) abort();
+
+    if (rc1 == ECUIO_DECODE_OK &&
+        (def.kind == ECUIO_VALUE_UINT || def.kind == ECUIO_VALUE_ENUM) &&
+        out1 != (double)reference_raw(def, payload.get())) {
+        abort();
+    }
 
     /* The text decoder: the same six codes, deterministic, the text
      * terminated inside its buffer, and nothing written on failure. */

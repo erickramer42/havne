@@ -19,7 +19,7 @@ and the replay transport needs fixtures from a real bus in one raw format.
 - `frames.csv`: `host_us,timestamp_us,id,flags,data`. `host_us` is microseconds since the recording's start on
   `ecuio_clock_us` (ADR-0033), stamped as dispatch takes the frame; `timestamp_us` is the frame's session time;
   `id` and `flags` are `0x` hex, `data` spaced uppercase hex, ASCII. Every dispatched frame is written.
-- `signals.csv`: `host_us,signal,value,unit`, one row per decoded value, 12 significant digits, UTF-8 with a
+- `signals.csv`: `host_us,signal,value,unit`, one row per decoded value, 12 significant digits (17 from 1e12, ADR-0099), UTF-8 with a
   byte-order mark; a text value is CSV-quoted when it holds a comma or quote (newline bytes show as `.`).
 - `events.log`: header, timed activity lines, summary. `latency.csv` (reply timing snapshots every 10 s, only
   changed rows, cumulative) exists for a requesting session; `markers.csv` once something is marked.
@@ -176,3 +176,4 @@ end, a recording that dies with its session (it would not bracket the teardown),
 is better evidence than a stalled bus), an index file (a second format; measured opens are well within
 budget), SQLite (a core dependency, no longer a folder), indexing every row (memory grows with the file).
 
+**Note (2026-12-30), a large number's text (ADR-0099):** `signals.csv` writes a number of 1e12 or more with 17 significant digits and every other number with 12, so a counter wider than 32 bits reads back as the double the session decoded. The same text is written by the wide CSV, the import and a condition's value, and the reader takes it as it takes any number.
