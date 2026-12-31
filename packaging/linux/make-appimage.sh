@@ -332,7 +332,8 @@ grep -q "type2-runtime/commit/$runtime_commit\b" <<< "$got" \
     || die "the AppImage's runtime isn't type2-runtime $runtime_commit: $got"
 echo "runtime: type2-runtime $runtime_release ($runtime_commit)"
 
-got=$("$out/$name" --appimage-updateinformation 2>&1 | tr -d '\r\0') || true
+# trap: with APPIMAGE_EXTRACT_AND_RUN set, runtime 20251108 starts the app instead of printing this
+got=$(env -u APPIMAGE_EXTRACT_AND_RUN timeout 30 "$out/$name" --appimage-updateinformation 2>&1 | tr -d '\r\0') || true
 if [ -n "$update_info" ]; then
     [ "$got" = "$update_info" ] || die "the AppImage's update information isn't $update_info: '$got'"
     zsync=$out/$name.zsync
