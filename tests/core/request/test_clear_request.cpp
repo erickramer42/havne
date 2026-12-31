@@ -868,7 +868,7 @@ TEST(ClearRequestTest, AModulesOwnClearIsGatedAndReadsAgain)
 
 std::string typed_of(const Bytes& q)
 {
-    char cmd[ELM327_CMD_MAX] = {};
+    char cmd[32] = {};
     (void)elm327_format_request(q.data(), q.size(), 0, cmd, sizeof cmd);
     return cmd;
 }
