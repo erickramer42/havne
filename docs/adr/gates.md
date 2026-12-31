@@ -42,6 +42,8 @@ surviving mutant. The 40-line plan cap is unchanged.
 
 **Note (2026-12-24):** Equivalent mutants no input can kill are listed in `scripts/mut_equivalents.json` (file, exact line, mutated line, reason); `mutation-judge` prints a match as `equivalent (listed)` and passes it only while the line text is unchanged, and fails an entry whose line is gone, so a suppression cannot outlive its code.
 
+**Note (2026-12-31):** A ready PR with neither the `safety` nor the `abi` label also measures, beside the other jobs: `mutation-measure` runs this gate when the diff touches `core/src`, and `core-sanitizers` and `diff-coverage` run when it touches C or C++ of `core/`, `cli/` or `surrogate/`. A surviving mutant or a changed-line share under 90% is a warning there, never a red; a failed test or a sanitizer finding stays red, and `ci-result` waits for `core-sanitizers` but not for `mutation-measure`. Why: CI measures what the local pre-push checks measure, so a push that touches no safety code can later skip those slow local steps. The Decision above stands for a safety PR and a manual run.
+
 ## ADR-0075: A change updates its docs or CI refuses it
 
 **Status:** Accepted.

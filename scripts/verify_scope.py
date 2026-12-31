@@ -493,15 +493,15 @@ def ci_safety(paths):
     return "yes" if any(SAFETY.match(p) for p in paths) else "no"
 
 
-MEASURE_ROOTS = ("core/", "cli/", "app/", "surrogate/")
+MEASURE_ROOTS = ("core/", "cli/", "surrogate/")
 MEASURE_FILES = ("scripts/verify_scope.py", "scripts/diff_cover.py", "scripts/mut_gate.py", "scripts/mut_lines.py")
 
 
 def ci_measure(paths):
     """{mutate, sanitize: yes|no}: whether a change gives the measuring jobs of a
     pull request with no safety or abi label (mutation, sanitizers, diff-coverage)
-    anything to measure: mutate for core/src, sanitize for C or C++ of core, cli,
-    app or surrogate; a build file, a workflow or one of those scripts, and no
+    anything to measure: mutate for core/src, sanitize for C or C++ of core, cli
+    or surrogate (the sanitizer build is core-only, so it measures no app line); a build file, a workflow or one of those scripts, and no
     path at all, answer yes to both"""
     if not paths or any(p in MEASURE_FILES or p.startswith(".github/") or is_build_file(p) for p in paths):
         return {"mutate": "yes", "sanitize": "yes"}

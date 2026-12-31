@@ -8,7 +8,7 @@ name: CI
 # A ready pull request with neither label measures the rest beside the
 # other jobs (verify_scope.py ci's mutate and sanitize): mutation-measure
 # when the diff touches core/src, core-sanitizers and diff-coverage when it
-# touches C or C++ of core, cli, app or surrogate. A surviving mutant or a
+# touches C or C++ of core, cli or surrogate. A surviving mutant or a
 # changed-line share under 90% is a warning there, and ci-result does not
 # wait for mutation-measure; a failed test or a sanitizer finding is a red.
 # build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
