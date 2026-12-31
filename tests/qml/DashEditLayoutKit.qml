@@ -325,6 +325,13 @@ DashEditKit {
         click(page, "exportKeep")
         compare(page.confirmExport, 0)
         verify(find(page, "dashMoreRow").visible)
+        verify(page.layoutFilePart.askBeforeExport())
+        click(page, "dashMore")
+        verify(!page.moreShown)
+        compare(page.confirmExport, 0, "closing the Page menu drops the question")
+        verify(!find(page, "dashExportConfirm").visible)
+        click(page, "dashMore")
+        verify(find(page, "dashMoreRow").visible, "the buttons are back on reopening")
 
         const clear = editing(storedPageOf({}, docOf([cellOf("A")])))
         verify(!clear.layoutFilePart.askBeforeExport(), "nothing to ask")

@@ -242,6 +242,10 @@ DashboardKit {
         mouseClick(find(panel, "needsVehicle_v2"))
         compare(part.chosenVehicle, "v2")
         compare(part.buttonText, "Pick for Spare car")
+        compare(part.toPick.map(r => r.profile), [spare.profile, extras.profile], "Spare car picks neither")
+        page.vehicles = VehicleBook.pick(VehicleBook.setPicks(two, ["obd2", spare.profile]), "")
+        compare(part.chosenVehicle, "v2")
+        compare(part.toPick.map(r => r.profile), [extras.profile], "the chosen vehicle's own pick isn't offered again")
         mouseClick(find(panel, "needsClose"))
         compare(page.panel, "")
     }

@@ -42,11 +42,15 @@ TestCase {
         mouseClick(item)
     }
 
-    function keptExtras() {
-        const r = Bridge.keepSignalText(JSON.stringify({ havne_signals: 1, name: "Extras", source: { name: "t" },
+    function extrasText() {
+        return JSON.stringify({ havne_signals: 1, name: "Extras", source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
                        signals: [{ key: "a", name: "A", read: { service: "22", number: "D100" },
-                                   field: { byte: 0, bits: 8 } }] }), "", "", "")
+                                   field: { byte: 0, bits: 8 } }] })
+    }
+
+    function keptExtras() {
+        const r = Bridge.keepSignalText(extrasText(), "", "", "")
         verify(r.ok, r.words)
         return r.profiles[0]
     }
@@ -136,6 +140,8 @@ TestCase {
         const dash = find(main.contentItem, "dashboardPage")
         const d = DashboardBook.builtIn("desktop")
         d.pages = [{ name: "Test", cells: [{ kind: "digital", w: 2, h: 4, label: "Oil", refs: ["key:oil_temp"],
+                                             unit: "", options: {} },
+                                           { kind: "digital", w: 2, h: 4, label: "A", refs: ["key:a"],
                                              unit: "", options: {} }] }]
         dash.doc = d
         main.gotoPage(main.dashboardPage)
@@ -170,6 +176,12 @@ TestCase {
         verify(Bridge.connected)
         compare(settings.pickedVehicle.picks.indexOf(profile), -1, "and picks nothing")
         press(pick)
+        compare(part.step, "asking")
+        verify(part.importFrom(Harness.writeScratchFile("needs-extras.json", extrasText())), part.note)
+        compare(find(dash, "needsQuestion").text,
+                "Pick A plugin that asks, with its publisher and Extras for Bench and reconnect? This session ends",
+                "an import while the question waits")
+        const extras = part.toPick[1].profile
         press(find(dash, "needsYes"))
         verify(part.step === "leaving" || part.step === "joining",
                "the answer starts the reconnect: " + [part.step, part.note, part.offered, part.refusal,
@@ -178,6 +190,7 @@ TestCase {
         tryVerify(() => Bridge.consent.waiting || part.step === "", 15000, "the connect asks or ends")
         verify(Bridge.consent.waiting, "the connect asks for consent: " + part.note + "; " + Bridge.currentUri)
         verify(settings.pickedVehicle.picks.indexOf(profile) >= 0, "picked for Bench")
+        verify(settings.pickedVehicle.picks.indexOf(extras) >= 0, "and the import the question named")
         verify(main.consentOpen, "the consent screen shows")
         const screen = find(main.contentItem, main.isCompact ? "consentPageView" : "consentDialog")
         mouseClick(find(screen, "consentDecline"))

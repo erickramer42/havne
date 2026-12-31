@@ -20,7 +20,7 @@ Item {
 
     readonly property int storeRev: settings !== null ? settings.picksPart.storeRev : 0
     readonly property var vehicle: VehicleBook.picked(host.vehicles)
-    readonly property var picks: vehicle !== null ? vehicle.picks : []
+    readonly property var picks: forVehicle !== null ? forVehicle.picks : []
     readonly property bool whichFirst: host.vehicles.picked === "" && host.vehicles.list.length > 0
     readonly property var chosen: whichFirst && chosenVehicle !== "" ? VehicleBook.find(host.vehicles, chosenVehicle) : null
     readonly property var forVehicle: chosen !== null ? chosen : vehicle
@@ -30,14 +30,15 @@ Item {
     readonly property var named: {
         void storeRev
         const map = {}
-        const offered = Bridge.offeredVariants(vehicle !== null ? vehicle.id : "", "", picks)
+        const sets = chosen === null ? host.pickedSets : []
+        const offered = Bridge.offeredVariants(forVehicle !== null ? forVehicle.id : "", "", picks)
         const rank = o => picks.indexOf(o.profile) < 0 ? picks.length : picks.indexOf(o.profile)
         const ordered = offered.map((o, i) => ({ o: o, rank: rank(o), i: i }))
                                .sort((a, b) => a.rank - b.rank || a.i - b.i).map(e => e.o)
         for (const o of ordered) {
             const name = offered.some(p => p !== o && p.sha256 === o.sha256)
                          ? qsTr("%1: %2").arg(o.name).arg(o.variant) : o.name
-            const picked = picks.indexOf(o.profile) >= 0 || host.pickedSets.some(s => s.profile === o.profile)
+            const picked = picks.indexOf(o.profile) >= 0 || sets.some(s => s.profile === o.profile)
             for (const row of Bridge.profileSignals("mock://?profile=" + o.profile)) {
                 if (row.ref.startsWith("key:") && map[row.ref] === undefined)
                     map[row.ref] = { profile: o.profile, name: name, picked: picked }
@@ -146,12 +147,16 @@ Item {
         problem = bad === true
     }
 
+    function capture() {
+        picking = toPick.map(r => ({ profile: r.profile, name: r.name }))
+        reading = needs.rows.map(r => r.name)
+    }
+
     function start() {
         if (!offered || !idle || step !== "")
             return
         say("")
-        picking = toPick.map(r => ({ profile: r.profile, name: r.name }))
-        reading = needs.rows.map(r => r.name)
+        capture()
         if (Bridge.connected) {
             step = "asking"
             return
@@ -179,6 +184,7 @@ Item {
                 say(words, true)
             return
         }
+        capture()
         address = addressOf(Bridge.currentUri)
         step = "leaving"
         WriteGuard.disconnect()

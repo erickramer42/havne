@@ -164,6 +164,7 @@ ColumnLayout {
                 topBar.host.moreShown = !topBar.host.moreShown
                 topBar.host.confirmReset = false
                 topBar.host.confirmRemovePage = false
+                topBar.host.confirmExport = 0
             }
         }
         ThemedButton {
