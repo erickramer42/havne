@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import (Emulator, gave_up, header_lines, run,  # noqa: E402
+from cli_kit import (Emulator, gave_up, header_lines, run, run_modes,  # noqa: E402
                      send_interrupt, spawn, the_folder)
 
 PICKS = ["Vehicle Speed", "RPM"]
@@ -58,8 +58,6 @@ def pace(cli):
         raise SystemExit(f"FAIL  {paced} rows at 250 ms in 3 s")
     if free <= 15:
         print(f"note  the free run's {free} rows are too few to show the floor")
-    print(f"ok    {free} rows free, {paced} at 250 ms")
-    return 0
 
 def without_summary(rows):
     return [r for r in rows if r.get("type") not in ("interval", "summary")]
@@ -134,8 +132,6 @@ def armed(cli, fixture):
             return gave_up(f"a set that records nothing: exit {code}, {json.dumps(line)}")
         if refused.exists() and any(refused.iterdir()):
             return gave_up("a refused armed log made a folder")
-    print("ok    an armed log writes a folder per window and names each")
-    return 0
 
 def logging_lines(p):
     """The lines up to the first log line with values in, or None when the
@@ -178,8 +174,6 @@ def interrupt(cli):
         exported = [r for r in erows if r.get("type") == "exported"]
         if code != 0 or not exported or exported[0].get("values", 0) <= 0:
             return gave_up(f"the recording doesn't read back: exit {code}\n{err}")
-    print("ok    an interrupt ends the log whole and it reads back")
-    return 0
 
 def closed_pipe(cli):
     env = dict(os.environ)
@@ -212,8 +206,6 @@ def closed_pipe(cli):
             folder = the_folder(Path(base) / name.split()[0])
             if not whole(folder, "havne-cli: output-failed"):
                 return 1
-    print("ok    a closed output ends log and stream --record quietly, the recording whole")
-    return 0
 
 def focus_refused(cli, dll):
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-focus-") as root:
@@ -227,8 +219,6 @@ def focus_refused(cli, dll):
             return gave_up(f"the error line {json.dumps(rows[2])}")
         if any(Path(root).iterdir()):
             return gave_up("a recording was made")
-    print("ok    a focus the session can't ask is an error line, exit 3")
-    return 0
 
 def session_line(cli, dll, golden_file, update):
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-session-") as root:
@@ -366,8 +356,6 @@ def pick_cases(cli, elm):
     if code != 0 or "asking every signal: the focus leaves nothing" not in err \
             or focus_of(rows) is not None:
         return gave_up(f"a refused pick: exit {code}, {err!r}")
-    print("ok    --pick ranked asks the ranked signals and names them a pick")
-    return 0
 
 def car_plugin(folder, plugin_id, plot):
     folder = Path(folder)
@@ -477,9 +465,6 @@ def pick_only_cases(cli, elm):
                 not header["pick"][0].startswith("pick  7E8:621007:3.0:8"):
             return gave_up(f"a pick-only log with --pick ranked: {focus}, "
                   f"exit {code}, {err!r}, {header!r}")
-    print("ok    a pick-only session says nothing is asked and is asked "
-          "only its picks")
-    return 0
 
 def pick_only(cli):
     emulator = Emulator(cli, seconds=90)
@@ -488,17 +473,12 @@ def pick_only(cli):
     finally:
         emulator.end()
 
-def main(argv):
-    modes = {"pick": (3, pick), "pick-only": (3, pick_only), "armed": (4, armed),
-             "interrupt": (3, interrupt), "closed-pipe": (3, closed_pipe),
-             "focus-refused": (4, focus_refused), "pace": (3, pace)}
-    mode = argv[1] if len(argv) > 1 else ""
-    if mode == "session" and len(argv) >= 5:
-        return session_line(argv[2], argv[3], argv[4], "--update" in argv[5:])
-    if mode in modes and len(argv) >= modes[mode][0]:
-        return modes[mode][1](*argv[2:modes[mode][0]])
-    print("usage: cli_log.py <mode> <havne-cli> ...")
-    return 2
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    cli, fixture, golden_file, *rest = sys.argv[1:]
+    dll = [a for a in rest if a != "--update"]
+    modes = {f.__name__: (lambda f=f: f(cli)) for f in (pace, pick, pick_only, interrupt, closed_pipe)}
+    modes["armed"] = lambda: armed(cli, fixture)
+    if dll:
+        modes["focus_refused"] = lambda: focus_refused(cli, dll[0])
+        modes["session_line"] = lambda: session_line(cli, dll[0], golden_file, "--update" in rest)
+    sys.exit(run_modes(modes, ",".join(modes), 4))

@@ -56,6 +56,32 @@ def check_pack(cli, folder, root, name):
     return packed
 
 
+def check_shared_helper(cli, root, fixture):
+    """Two operations name one helper file with no sha256: both get it."""
+    manifest = json.loads(fixture.read_text("utf-8"))
+    files = manifest.pop("files")
+    manifest["havne_plugin"] = 4
+    first = manifest["operations"][0]
+    del first["steps"][0]["sha256"]
+    second = json.loads(json.dumps(first))
+    second["id"] = "flash-code-again"
+    manifest["operations"].append(second)
+    folder = root / "shared"
+    for name, entry in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if "base64" in entry:
+            path.write_bytes(base64.b64decode(entry["base64"]))
+        else:
+            path.write_text(json.dumps(entry), encoding="utf-8")
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    packed = check_pack(cli, folder, root, "shared")
+    wanted = hashlib.sha256((folder / "code.bin").read_bytes()).hexdigest()
+    got = [op["steps"][0].get("sha256") for op in packed["operations"]]
+    if got != [wanted, wanted]:
+        fail(f"the shared helper's sha256 in each place is {got}, not {wanted}")
+
+
 def main():
     cli = sys.argv[1]
     with tempfile.TemporaryDirectory(prefix="havne-pack-") as tmp:
@@ -94,6 +120,8 @@ def main():
         if entry.get("kind") != "wasm" or \
                 base64.b64decode(entry.get("base64", "")) != wasm:
             fail(f"the module is not packed as its bytes: {entry.get('kind')}")
+
+        check_shared_helper(cli, root, Path(sys.argv[2]))
 
         (talker / "a.json").write_text("{", encoding="utf-8")
         out = root / "refused.json"

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from cli_kit import Fails, header_lines, run  # noqa: E402
+from cli_kit import Fails, header_lines, run, run_modes  # noqa: E402
 
 RPM1 = "7E8:410C:2.0:16"
 RPM2 = "7E9:410C:2.0:16"
@@ -261,18 +261,8 @@ def delta(cli):
         got = deltas([other, one], ["RPM"])
         if got != {RPM1: (0, 50)}:
             fail(f"one RPM each under two keys: {got}")
-    if fail.bad == 0:
-        print("ok    a delta pairs by key, else by a name each has once")
     return 1 if fail.bad else 0
 
-def main(argv):
-    modes = {"recording": recording, "log": log, "file": file,
-             "delta": delta}
-    if len(argv) != 3 or argv[1] not in modes:
-        print("usage: cli_keys.py recording|log|file|delta <havne-cli>",
-              file=sys.stderr)
-        return 2
-    return modes[argv[1]](argv[2])
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    modes = {f.__name__: (lambda f=f: f(sys.argv[1])) for f in (recording, log, file, delta)}
+    sys.exit(run_modes(modes, ",".join(modes), 4))

@@ -1488,7 +1488,6 @@ ecuio_status_t ecuio_plugin_pack(const char* manifest, size_t length,
                                  ecuio_plugin_read_t read, void* user,
                                  char** out, size_t* out_length);
 
-/* Releases a text one of the three calls above gave; NULL is nothing */
 void ecuio_plugin_text_free(char* text);
 
 /* Unregisters the plugin's profiles (each name still registered to its

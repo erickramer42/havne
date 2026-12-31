@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import gave_up, run  # noqa: E402
+from cli_kit import gave_up, run, run_modes  # noqa: E402
 
 IGNORED = {"core"}
 OPTIONS = ["--year", "2019", "--name", "Example car",
@@ -90,13 +90,7 @@ def unwritable(cli, fixture):
         print("ok    an --out that can't be written says why and writes nothing")
         return 0
 
-def main(argv):
-    if len(argv) >= 6 and argv[1] == "convert":
-        return convert(argv[2], argv[3], argv[4], argv[5], "--update" in argv[6:])
-    if len(argv) == 4 and argv[1] == "unwritable":
-        return unwritable(argv[2], argv[3])
-    print(__doc__ or "usage: see the file's header")
-    return 2
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    cli, fixture, *rest = sys.argv[1:]
+    sys.exit(run_modes({"convert": lambda: convert(cli, fixture, rest[0], rest[1], "--update" in rest),
+                        "unwritable": lambda: unwritable(cli, fixture)}, "convert,unwritable"))

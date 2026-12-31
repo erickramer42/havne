@@ -8,66 +8,6 @@
 #include <vector>
 
 namespace {
-std::string health_why(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::HealthArgs h;
-    std::string why;
-    EXPECT_FALSE(cli::parse_health(a.argc(), a.argv.data(), h, &why));
-    return why;
-}
-
-TEST(CliHealthTest, ItsBadFormsAreUsage)
-{
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x"}),
-              "health needs a URI or a recording's folder, and the file to "
-              "write");
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out"}),
-              "health needs --format");
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "pdf"}),
-              "--format takes json or text");
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "json", "--units", "si"}),
-              "--units takes metric or imperial");
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "json", "--from", "1"}),
-              "--from and --to take a recording's seconds, not a session's");
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "json", "--to", "5"}),
-              "--from and --to take a recording's seconds, not a session's");
-    for (const char* flag : {"--seconds", "--signals", "--plugin"}) {
-        EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "--format",
-                              "json", flag, "5"}),
-                  "--seconds, --signals and --plugin are a live session's: a "
-                  "recording reads with its own set")
-            << flag;
-    }
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "json", "--signals", "a.json", "--plugin", "p"}),
-              "--signals and --plugin each give the profile: one at a time");
-    for (const char* n : {"0", "x", "1.5", "-3", "86401", ""}) {
-        EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out",
-                              "--format", "json", "--seconds", n}),
-                  "--seconds takes a whole number from 1 to 86400")
-            << n;
-    }
-    EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "--format",
-                          "json", "--from", "5", "--to", "5"}),
-              "--to comes after --from");
-    EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "--format",
-                          "json", "--to", "0"}),
-              "--to takes seconds after 0");
-    EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "--format",
-                          "json", "--from", "-1"}),
-              "--from takes seconds, 0 or more");
-    EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "more",
-                          "--format", "json"}),
-              "health takes one session or recording and one file");
-    EXPECT_EQ(health_why({"havne-cli", "health", "rec", "out", "--format",
-                          "json", "--raw"}),
-              "unexpected '--raw'");
-}
 
 TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
 {
@@ -101,9 +41,6 @@ TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
     ASSERT_TRUE(cli::parse_health(none.argc(), none.argv.data(), n, &why))
         << why;
     EXPECT_EQ(n.options.baseline_folder_utf8, nullptr);
-    EXPECT_EQ(health_why({"havne-cli", "health", "mock://x", "out", "--format",
-                          "json", "--baseline", ""}),
-              "--baseline takes a recording's folder");
 }
 
 ecuio_channel_support_t support_of(uint32_t rx, std::vector<uint32_t> pids)

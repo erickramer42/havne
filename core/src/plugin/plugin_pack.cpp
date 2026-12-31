@@ -31,7 +31,7 @@ enum class Kind { data, wasm, bin };
 struct Ref {
     std::string path;
     Kind kind = Kind::data;
-    Value* holder = nullptr;
+    std::vector<Value*> holders;
 };
 
 Value* member(Value& object, const char* key)
@@ -51,15 +51,16 @@ void note(std::vector<Ref>& refs, Value& at, const char* key, Kind kind,
     if (file == nullptr || file->type != Type::string) {
         return;
     }
-    for (const Ref& r : refs) {
+    for (Ref& r : refs) {
         if (r.path == file->text) {
+            r.holders.push_back(holder);
             return;
         }
     }
     Ref r;
     r.path = file->text;
     r.kind = kind;
-    r.holder = holder;
+    r.holders.push_back(holder);
     refs.push_back(std::move(r));
 }
 
@@ -155,8 +156,10 @@ std::string packed_text(const char* manifest, size_t length,
             continue;
         }
         const std::string hex = ecuio_sha256::hex_of(bytes, size);
-        if (member(*r.holder, "sha256") == nullptr) {
-            add(*r.holder, "sha256", text_value(hex));
+        for (Value* holder : r.holders) {
+            if (member(*holder, "sha256") == nullptr) {
+                add(*holder, "sha256", text_value(hex));
+            }
         }
         Value entry = empty_of(Type::object);
         add(entry, "kind", text_value(r.kind == Kind::wasm ? "wasm" : "bin"));

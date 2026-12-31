@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -215,6 +216,7 @@ TEST(SimKlineTest, EachStepRefusesWhatItsPredecessorsHaveNotDone)
     const Row rows[] = {
         {"a seed outside the session", idle, kSeed, mode},
         {"an erase outside the session", idle, erase_sector(0), mode},
+        {"a bare erase outside it", idle, {0x31, ECUIO_SIM_KLINE_ERASE}, mode},
         {"a block outside the session", idle, {0x36, 1}, mode},
         {"an exit outside the session", idle, kExit, mode},
         {"a key before its seed", programming, key, sequence},
@@ -238,6 +240,12 @@ TEST(SimKlineTest, EachStepRefusesWhatItsPredecessorsHaveNotDone)
         {"past the region", unlocked, erase_of(end, end + kSector - 1), range},
         {"the bootloader's", unlocked, erase_of(boot, boot + kSector - 1),
          range, true},
+        {"a read of the bootloader's", unlocked, {0x23, 0x07, 0xF0, 0x00, 0x10},
+         range},
+        {"a check over the bootloader's", unlocked,
+         check_of(boot, kCode + kAll - 1, 0), range},
+        {"an upload of the bootloader's", unlocked,
+         cat(cat({0x35}, three(boot)), cat({0x00}, three(16))), range},
         {"last before first", unlocked, erase_of(kCode + kSector, kCode),
          range},
         {"an erase with a tail", unlocked, cat(erase_sector(0), {0x00}),
@@ -462,7 +470,7 @@ TEST(SimKlineTest, AWrongKeyLeavesItLockedAndThreeLockTheSeedsOut)
     Module m;
     ASSERT_EQ(m.ask(kProgramming), kProgrammingOn);
     const Bytes key = m.key();
-    EXPECT_EQ(m.ask(kAlive), kAliveOn);
+    EXPECT_EQ(m.ask(kStatus), kStatusDown);
     EXPECT_EQ(m.ask(key), refused(0x27, ECUIO_SIM_NRC_SEQUENCE))
         << "a key must follow its seed directly";
     const Bytes wrong = {0x27, 0x02, 0, 0, 0, 0};
@@ -477,6 +485,36 @@ TEST(SimKlineTest, AWrongKeyLeavesItLockedAndThreeLockTheSeedsOut)
     EXPECT_EQ(m.k.erases, 0u);
 }
 
+TEST(SimKlineTest, AKeepAliveBetweenSeedAndKeyLeavesTheSeedOut)
+{
+    Module m;
+    ASSERT_EQ(m.ask(kProgramming), kProgrammingOn);
+    const Bytes key = m.key();
+    m.now_us += ECUIO_SIM_S3_US / 2;
+    EXPECT_EQ(m.ask(kAlive), kAliveOn);
+    m.now_us += ECUIO_SIM_S3_US / 2;
+    EXPECT_TRUE(m.ask({0x3E, 0x02}).empty());
+    EXPECT_EQ(m.ask(key), (Bytes{0x67, 0x02}));
+}
+
+TEST(SimKlineTest, AnEraseTakesTheMapsTailAndRefusesAnyOther)
+{
+    ecuio_sim_kline_config c = Module::booted();
+    c.tail[0] = 0x5A;
+    c.tail[1] = 0xA5;
+    c.tail_len = 2;
+    Module m(c);
+    m.unlock();
+    EXPECT_EQ(m.ask(erase_sector(0)), refused(0x31, ECUIO_SIM_NRC_LENGTH));
+    EXPECT_EQ(m.ask(cat(erase_sector(0), {0x5A})),
+              refused(0x31, ECUIO_SIM_NRC_LENGTH));
+    EXPECT_EQ(m.ask(cat(erase_sector(0), {0x5A, 0x00})),
+              refused(0x31, ECUIO_SIM_NRC_SUBFUNCTION));
+    EXPECT_EQ(m.k.erases, 0u);
+    EXPECT_EQ(m.ask(cat(erase_sector(0), {0x5A, 0xA5})), kErased);
+    EXPECT_EQ(m.k.erases, 1u);
+}
+
 TEST(SimKlineTest,
      TheApplicationRebootsIntoTheBootloaderOnTheProgrammingSession)
 {
@@ -484,8 +522,14 @@ TEST(SimKlineTest,
     EXPECT_TRUE(m.k.running);
     EXPECT_EQ(m.ask({0x1A, ECUIO_SIM_KLINE_ID_HARDWARE}).size(),
               2u + ECUIO_SIM_IDENT_BYTES);
-    EXPECT_EQ(m.ask(kSeed), refused(0x27, ECUIO_SIM_NRC_NOT_SUPPORTED));
-    EXPECT_EQ(m.ask(kDefault), refused(0x10, ECUIO_SIM_NRC_NOT_SUPPORTED));
+    EXPECT_EQ(m.ask(kSeed), refused(0x27, ECUIO_SIM_KLINE_NRC_MODE));
+    EXPECT_EQ(m.ask(kDefault), kDefaultOn);
+    EXPECT_EQ(m.ask({0x10, 0x87}), refused(0x10, ECUIO_SIM_NRC_SUBFUNCTION))
+        << "only the session the module states";
+    EXPECT_EQ(m.ask({0x10, 0x89}), refused(0x10, ECUIO_SIM_NRC_SUBFUNCTION));
+    EXPECT_EQ(m.ask({0x10, 0x85, 0x09}), refused(0x10, ECUIO_SIM_NRC_RANGE))
+        << "a rate byte the module has no rate for";
+    EXPECT_TRUE(m.k.running);
     EXPECT_EQ(m.ask(kAlive), kAliveOn);
     EXPECT_EQ(m.ask({0x3E, 0x01}), kAliveOn);
     EXPECT_TRUE(m.ask({0x3E, 0x02}).empty());
@@ -516,16 +560,270 @@ TEST(SimKlineTest, P3maxOfSilenceDropsTheSessionTheKeyAndTheDownload)
     EXPECT_EQ(m.k.security.unlocked, 0);
 }
 
+Bytes upload_of(uint32_t address, uint32_t size, uint8_t format = 0x00)
+{
+    return cat(cat({0x35}, three(address)), cat({format}, three(size)));
+}
+
+const Bytes kDevelopment = {0x10, ECUIO_SIM_KLINE_DEVELOPMENT};
+const Bytes kDevelopmentOn = {0x50, ECUIO_SIM_KLINE_DEVELOPMENT};
+const Bytes kUploadOpened = {0x75, ECUIO_SIM_KLINE_BLOCK};
+const Bytes kNext = {0x36};
+const Bytes kStatusHeld = {0x5A, ECUIO_SIM_KLINE_ID_STATUS,
+                           1 | ECUIO_SIM_KLINE_STATUS_UPLOAD};
+const Bytes kStatusUp = {0x5A, ECUIO_SIM_KLINE_ID_STATUS, 1};
+
+struct Application : Module {
+    explicit Application(const ecuio_sim_kline_config& config = {})
+        : Module(config)
+    {
+    }
+
+    void unlock_development()
+    {
+        ASSERT_EQ(ask(kDevelopment), kDevelopmentOn);
+        ASSERT_EQ(ask(key()), (Bytes{0x67, 0x02}));
+    }
+};
+
+TEST(SimKlineTest, TheApplicationReadsAndUploadsOnlyInItsSessionAndUnlocked)
+{
+    Application m;
+    const Bytes up = upload_of(kCode, 100);
+    for (const Bytes& q : {kRead, up, kNext, kExit}) {
+        EXPECT_EQ(m.ask(q), refused(q[0], ECUIO_SIM_KLINE_NRC_MODE));
+    }
+    ASSERT_EQ(m.ask(kDevelopment), kDevelopmentOn);
+    EXPECT_TRUE(m.k.running);
+    for (const Bytes& q : {kRead, up, kNext, kExit}) {
+        EXPECT_EQ(m.ask(q), refused(q[0], ECUIO_SIM_NRC_DENIED));
+    }
+    ASSERT_EQ(m.ask(m.key()), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(m.ask(kRead), cat({0x63}, m.bytes(kCode, 4)));
+
+    struct Row {
+        const char* name;
+        Bytes request;
+        uint8_t nrc;
+    };
+    const Row rows[] = {
+        {"a format", upload_of(kCode, 16, 0x01), ECUIO_SIM_NRC_RANGE},
+        {"nothing", upload_of(kCode, 0), ECUIO_SIM_NRC_RANGE},
+        {"past the code", upload_of(kCode + kAll - 8, 16), ECUIO_SIM_NRC_RANGE},
+        {"below it", upload_of(kCode - 1, 16), ECUIO_SIM_NRC_RANGE},
+        {"short", {0x35, 0x08, 0, 0, 0, 0, 0x10}, ECUIO_SIM_NRC_LENGTH},
+        {"a next with none open", kNext, ECUIO_SIM_NRC_SEQUENCE},
+        {"an exit with none open", kExit, ECUIO_SIM_NRC_SEQUENCE},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        EXPECT_EQ(m.ask(row.request), refused(row.request[0], row.nrc));
+    }
+    EXPECT_EQ(m.k.uploads, 0u);
+    EXPECT_FALSE(m.k.boot_struck);
+
+    ASSERT_EQ(m.ask(up), kUploadOpened);
+    EXPECT_EQ(m.ask(up), refused(0x35, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask(kRead), refused(0x23, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask({0x36, 0x00}), refused(0x36, ECUIO_SIM_NRC_LENGTH))
+        << "an upload's next carries no data";
+    EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode, 64)));
+    EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode + 64, 36)));
+    EXPECT_EQ(m.ask(kNext), refused(0x36, ECUIO_SIM_NRC_SEQUENCE))
+        << "nothing left";
+    EXPECT_EQ(m.ask(kStatus), kStatusHeld);
+    EXPECT_EQ(m.ask(kExit), kExited);
+    EXPECT_EQ(m.ask(kStatus), kStatusUp);
+    EXPECT_EQ(m.k.uploads, 1u);
+}
+
+TEST(SimKlineTest, AnInterruptedUploadLeavesTheStatusBitUntilAWholeOne)
+{
+    const struct {
+        const char* name;
+        Bytes end;
+        Bytes answer;
+    } ends[] = {
+        {"an early exit", kExit, kExited},
+        {"the default session", kDefault, kDefaultOn},
+        {"a reset", kReset, kResetDone},
+    };
+    for (const auto& end : ends) {
+        SCOPED_TRACE(end.name);
+        Application m;
+        m.unlock_development();
+        ASSERT_EQ(m.ask(upload_of(kCode, 200)), kUploadOpened);
+        ASSERT_EQ(m.ask(kNext).size(), 65u);
+        EXPECT_EQ(m.ask(end.end), end.answer);
+        EXPECT_FALSE(m.k.uploading);
+        EXPECT_EQ(m.ask(kStatus), kStatusHeld);
+        m.unlock_development();
+        ASSERT_EQ(m.ask(upload_of(kCode, 16)), kUploadOpened);
+        ASSERT_EQ(m.ask(kNext).size(), 17u);
+        EXPECT_EQ(m.ask(kStatus), kStatusHeld);
+        ASSERT_EQ(m.ask(kExit), kExited);
+        EXPECT_EQ(m.ask(kStatus), kStatusUp);
+    }
+
+    Application lapsed;
+    lapsed.unlock_development();
+    ASSERT_EQ(lapsed.ask(upload_of(kCode, 200)), kUploadOpened);
+    lapsed.now_us += ECUIO_SIM_S3_US;
+    EXPECT_EQ(lapsed.ask(kNext), refused(0x36, ECUIO_SIM_KLINE_NRC_MODE));
+    EXPECT_EQ(lapsed.ask(kStatus), kStatusHeld);
+    EXPECT_EQ(lapsed.k.security.unlocked, 0);
+}
+
+TEST(SimKlineTest, TheBootloaderUploadsBesideItsDownloadAndCountsTheSidByConfig)
+{
+    ecuio_sim_kline_config c = Module::booted();
+    c.block_counts_sid = true;
+    Module m(c);
+    m.unlock();
+    EXPECT_EQ(m.ask(kDevelopment), refused(0x10, ECUIO_SIM_NRC_SUBFUNCTION));
+    ASSERT_EQ(m.ask(upload_of(kCode, 100)), kUploadOpened);
+    EXPECT_EQ(m.ask(erase_sector(0)), refused(0x31, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask(open_of(kCode, 16)),
+              refused(0x34, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask(kPoll), refused(0x33, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode, 63)));
+    EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode + 63, 37)));
+    EXPECT_EQ(m.ask(kExit), kExited);
+    EXPECT_EQ(m.k.erases, 0u);
+
+    ASSERT_EQ(m.ask(erase_sector(0)), kErased);
+    ASSERT_EQ(m.ask(open_of(kCode, 16)), kOpened);
+    EXPECT_EQ(m.ask(upload_of(kCode + kSector, 16)),
+              refused(0x35, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_EQ(m.ask(block_of(16, 0x42)), kTaken);
+    EXPECT_EQ(m.ask(kExit), kExited);
+}
+
+TEST(SimKlineTest, AnArmRefusesABlockWithNoDataByteAndATailPastItsMost)
+{
+    const struct {
+        const char* name;
+        uint8_t block;
+        bool counts_sid;
+        bool taken;
+    } blocks[] = {
+        {"block 0", 0, false, false},
+        {"block 1", 1, false, true},
+        {"block 0 counting the SID", 0, true, false},
+        {"block 1 counting the SID", 1, true, false},
+        {"block 2 counting the SID", 2, true, true},
+    };
+    for (const auto& row : blocks) {
+        SCOPED_TRACE(row.name);
+        ecuio_sim_kline_config c;
+        c.block = row.block;
+        c.block_counts_sid = row.counts_sid;
+        ecuio_sim_kline k;
+        EXPECT_EQ(ecuio_sim_kline_arm(k, c), row.taken);
+        EXPECT_EQ(k.on, row.taken);
+        if (!row.taken) {
+            continue;
+        }
+        Application m(c);
+        m.unlock_development();
+        ASSERT_EQ(m.ask(upload_of(kCode, 2)), (Bytes{0x75, row.block}));
+        EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode, 1)));
+        EXPECT_EQ(m.ask(kNext), cat({0x76}, m.bytes(kCode + 1, 1)));
+        EXPECT_EQ(m.ask(kExit), kExited);
+        EXPECT_EQ(m.ask(kStatus), kStatusUp);
+    }
+
+    ecuio_sim_kline_config c = Module::booted();
+    c.tail_len = ECUIO_SIM_KLINE_TAIL_MAX + 1;
+    ecuio_sim_kline k;
+    EXPECT_FALSE(ecuio_sim_kline_arm(k, c)) << "a tail past its most";
+    EXPECT_FALSE(k.on);
+    const Bytes tail = {0x5A, 0xA5, 0x3C, 0xC3};
+    std::copy(tail.begin(), tail.end(), c.tail);
+    c.tail_len = ECUIO_SIM_KLINE_TAIL_MAX;
+    Module m(c);
+    m.unlock();
+    EXPECT_EQ(m.ask(cat(erase_sector(0), {0x5A, 0xA5, 0x3C, 0x00})),
+              refused(0x31, ECUIO_SIM_NRC_SUBFUNCTION));
+    EXPECT_EQ(m.ask(cat(erase_sector(0), tail)), kErased);
+}
+
+TEST(SimKlineTest, LocalIdentifiersAnswerFromTheDriveModel)
+{
+    ecuio_mock::DriveCycle car;
+    for (int i = 0; i < 600; ++i) {
+        car.step();
+    }
+    ecuio_sim_kline_config c;
+    c.car = &car;
+    Application m(c);
+    const auto rpm = static_cast<uint32_t>(std::lround(car.rpm));
+    const auto byte = [](float v) {
+        return static_cast<uint8_t>(std::lround(v));
+    };
+    EXPECT_EQ(m.ask({0x21, ECUIO_SIM_KLINE_LID_ENGINE}),
+              (Bytes{0x61, ECUIO_SIM_KLINE_LID_ENGINE,
+                     static_cast<uint8_t>(rpm >> 8), static_cast<uint8_t>(rpm),
+                     byte(car.coolant_c + 40.0f), byte(car.speed_kmh)}));
+    EXPECT_EQ(m.ask({0x21, ECUIO_SIM_KLINE_LID_AIR}),
+              (Bytes{0x61, ECUIO_SIM_KLINE_LID_AIR,
+                     byte(car.throttle_pct * 2.55f), byte(car.load_pct * 2.55f),
+                     byte(car.iat_c + 40.0f), byte(car.battery_v * 10.0f)}));
+    car.rpm = 2000.0f;
+    car.speed_kmh = 300.0f;
+    const Bytes engine = m.ask({0x21, ECUIO_SIM_KLINE_LID_ENGINE});
+    ASSERT_EQ(engine.size(), 6u);
+    EXPECT_EQ((engine[2] << 8) | engine[3], 2000);
+    EXPECT_EQ(engine[5], 255) << "past a byte reads its most";
+
+    EXPECT_EQ(m.ask({0x21, 0x7F}), refused(0x21, ECUIO_SIM_NRC_RANGE));
+    EXPECT_EQ(m.ask({0x21}), refused(0x21, ECUIO_SIM_NRC_LENGTH));
+    ASSERT_EQ(m.ask(kDevelopment), kDevelopmentOn);
+    EXPECT_EQ(m.ask({0x21, ECUIO_SIM_KLINE_LID_ENGINE}).size(), 6u);
+
+    Application parked;
+    EXPECT_EQ(parked.ask({0x21, ECUIO_SIM_KLINE_LID_ENGINE}),
+              (Bytes{0x61, ECUIO_SIM_KLINE_LID_ENGINE, 0, 0,
+                     byte(ecuio_mock::DriveCycle{}.coolant_c + 40.0f), 0}))
+        << "with no drive model the key is on and the engine stopped";
+    Module boot;
+    EXPECT_EQ(boot.ask({0x21, ECUIO_SIM_KLINE_LID_ENGINE}),
+              refused(0x21, ECUIO_SIM_NRC_NOT_SUPPORTED));
+}
+
+TEST(SimKlineTest, TheProgrammingSessionIsRefusedWhileTheModelsEngineRuns)
+{
+    ecuio_mock::DriveCycle car;
+    car.running = true;
+    ecuio_sim_kline_config c;
+    c.car = &car;
+    Application m(c);
+    m.unlock_development();
+    EXPECT_EQ(m.ask(kProgramming), refused(0x10, ECUIO_SIM_NRC_CONDITIONS));
+    EXPECT_TRUE(m.k.running && m.k.developing);
+    EXPECT_EQ(m.k.security.unlocked, 1) << "a refusal keeps the session";
+    car.running = false;
+    EXPECT_EQ(m.ask(kProgramming), kProgrammingOn);
+    EXPECT_FALSE(m.k.running || m.k.developing);
+    EXPECT_EQ(m.k.security.unlocked, 0);
+}
+
 TEST(SimKlineTest, AModuleNotArmedIsOffAndSilentWithEveryFieldAtRest)
 {
     ecuio_sim_kline k;
-    EXPECT_FALSE(k.on || k.programming || k.downloading || k.erasing ||
-                 k.boot_struck);
+    EXPECT_FALSE(k.on || k.programming || k.developing || k.downloading ||
+                 k.erasing || k.boot_struck || k.uploading || k.upload_held);
     EXPECT_TRUE(k.running && k.valid);
     EXPECT_EQ(k.rate + k.open_from + k.cursor + k.left + k.first_sector +
-                  k.last_sector + k.erase_at + k.polls_left + k.heard_us,
+                  k.last_sector + k.erase_at + k.polls_left + k.heard_us +
+                  k.up_cursor + k.up_left,
               0);
-    EXPECT_EQ(k.erases + k.downloads + k.blocks + k.checks + k.resets, 0u);
+    EXPECT_EQ(k.erases + k.downloads + k.blocks + k.checks + k.resets +
+                  k.uploads,
+              0u);
+    EXPECT_EQ(k.config.development, ECUIO_SIM_KLINE_DEVELOPMENT);
+    EXPECT_EQ(k.config.tail_len, 0u);
+    EXPECT_EQ(k.config.car, nullptr);
     for (uint32_t i = 0; i < ECUIO_SIM_FLASH_SECTORS; ++i) {
         EXPECT_EQ(k.sectors[i], ecuio_sim_sector::kept);
         EXPECT_FALSE(k.touched[i]);
