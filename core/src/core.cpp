@@ -16,6 +16,7 @@
 #include "recovery_open.h"
 #include "host_awake.h"
 #include "transports/j2534_clock.h"
+#include "transports/mock_real.h"
 #include "uds_generic.h"
 #include "request/request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
 #include "request/request_setup.h"    /* the unpicked check's interval */
@@ -188,6 +189,17 @@ ecuio_status_t ecuio_session_create(
         ecuio_detail_set("?did= belongs to the uds-generic profile: add "
                          "?profile=uds-generic");
         return ECUIO_ERR_BAD_URI;
+    }
+
+    if (uri.row->backend == ECUIO_BACKEND_MOCK) {
+        bool real = false;
+        const ecuio_status_t asked = ecuio_mock_real_asked(query, chosen, &real);
+        if (asked != ECUIO_OK) {
+            return asked;
+        }
+        if (real) {
+            profile_set = ecuio_mock_real_signal_set();
+        }
     }
 
     /* Set before attach: the requesting transports derive their

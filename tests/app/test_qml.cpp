@@ -114,6 +114,12 @@ public:
                                    QLatin1Char('.') + ext);
     }
 
+    Q_INVOKABLE QUrl layoutFixture(const QString& name) const
+    {
+        return QUrl::fromLocalFile(QString::fromStdString(ECUIO_TEST_FIXTURES + "/layouts/") + name +
+                                   QStringLiteral(".json"));
+    }
+
     QUrl obdbFixture() const
     {
         return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));

@@ -39,6 +39,24 @@ The URI says what the car is; [the key list below](#the-simulated-ecu-havne-cli-
 | `mock://sim?vin=<VIN>` | The 17-character VIN `09 02` gives |
 | `replay://<absolute path>` | A recording's replies, played back as the engine ECU |
 
+## The demo as a real car is
+
+`mock://demo` gives every signal at once, so a dashboard on it never shows what a car does to one. `mock://demo?real=1`
+(the `mock` profile only; `real=0` is the plain demo) keeps the demo's 15 signals and adds what a car has:
+
+| Signal | What the app shows |
+|---|---|
+| Seven Service 01 signals (`Fuel Pressure`, `Timing Advance`, `Fuel Rail Pressure (Gauge)`, `Commanded EGR`, `Commanded Evap Purge`, `Short Term Fuel Trim B1`, `Long Term Fuel Trim B1`) | Not sent by this ECU: the car's PID bitmaps leave them out |
+| `Cam Phase Intake B1` (`id:18001`) | Refused, `7F 22 31` |
+| `Wastegate Duty Cycle` (`id:17001`) and `Charge Air Cooler Outlet Temp` (`id:17002`) | Sent for the first 6 s of a session, then no new data |
+| `Run Time Since Start` | Sent, by Service 01, as the demo's ECU answers it |
+
+A signal of a plugin that isn't picked is a layout's to name: its ids sit in no set of the session, so its gauge reads
+"not in" the profile. [`tests/fixtures/layouts/crowded-phone.json`](../tests/fixtures/layouts/crowded-phone.json) is a
+phone layout for this car: four pages of 10 to 12 gauges, one to six columns wide, every kind, with long names and
+three plugin ids (`id:31001` to `id:31003`). `tst_demo_real.qml` loads it on this car and checks every page, in the page
+and in the drive view, at 360x800, 412x915 and sideways.
+
 ## Files it takes
 
 - A recording, as `replay://<absolute path>` (`?loop=1`, `?from=` and `?to=` shape it): the car answers each
