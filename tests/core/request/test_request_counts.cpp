@@ -26,12 +26,6 @@ struct OneRow {
         ecuio_engine_sent(&e, 0, r, true, now);
         return r;
     }
-    ecuio_reply take(const Bytes& b, int64_t now)
-    {
-        return ecuio_engine_on_frame(&e, 0, b.data(),
-                                     static_cast<uint16_t>(b.size()), now,
-                                     nullptr);
-    }
     const ecuio_engine_counts& counts() const { return e.chans[0].counts; }
 };
 

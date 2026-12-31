@@ -1,0 +1,2 @@
+### Fixed
+- Phone drive view: a page too tall to fit now opens below the Exit chip, on entering the view and on a page change, instead of its first row starting under the chip. A Digits or Cells gauge with a two-line note starts its digits or cells below the note instead of drawing it over them, and a Ring gauge's title and note wrap to two lines inside their cell instead of running past its edge.

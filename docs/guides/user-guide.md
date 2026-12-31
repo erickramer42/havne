@@ -16,6 +16,8 @@ menu button at the top left opens them. Shots are `mock://demo` in US units; pag
 1. Plug the adapter into the car's OBD-II port and turn the ignition on.
 2. **Desktop:** open Home. Under **Adapters** it lists the J2534 adapters and serial ports the computer has.
    Pick yours and press **Connect**. **Phone:** open Dash; with no session it shows the same list.
+   On the phone the top bar's **Connect** on Dash connects the selected row too; with no row to connect it
+   opens **Settings > Connection**, as it does on the desktop.
 3. The status at the top reads "Session active" with the address once the adapter answers. A connect that
    fails says why under the list; **Show activity** has the rest.
 
@@ -335,7 +337,7 @@ screen on; the status line says "Tap for the controls" until you do. Tap the gau
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
 drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the
 gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and the status line
-stays. Left on, the view comes back at the next connect made from Dash. **Settings, Display** has **Hide the
+stays. A page too tall for the screen opens below the **Exit** chip at the top right and scrolls. Left on, the view comes back at the next connect made from Dash. **Settings, Display** has **Hide the
 drive view's bars after** and **Drive view orientation**.
 
 ![The phone's drive view: every bar hidden, the gauges filling the screen in a pull](../images/phone-drive-view.png)

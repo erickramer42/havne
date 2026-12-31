@@ -55,6 +55,8 @@ void removeIfRemovable(const QString& where);
 // judgment at entry, and the removal when the save then refuses or fails
 bool pickedDocumentRemovable(const QUrl& url);
 void dropPickedDocument(const QUrl& url, bool removable);
+bool savePickedDocument(const QUrl& url, const QByteArray& bytes, bool ready,
+                        bool removable, QString* words);
 
 // A written report's counts in words, each noun as its count wants it:
 // "1 ECU, 3 trouble codes, 0 key values"; and the log's line, "Health

@@ -560,6 +560,10 @@ ApplicationWindow {
                         onReconnectAnswered: yes => settingsView.setConnectLast(yes)
                         onConnectListShown: root.listAdapters()
                         onConnectToUri: uri => settingsView.connectFromPart.connectFromList(uri)
+                        Connections {
+                            target: settingsView.connectFromPart
+                            function onRefusedWords(words) { dashboardView.showConnectRefusal(words) }
+                        }
                         onOtherAddressRequested: root.openConnectFromDash()
                         onLogRequested: root.openLog()
                         onAlertRequested: condition => root.openAlertDraft(condition)

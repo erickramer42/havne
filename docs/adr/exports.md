@@ -131,7 +131,7 @@ bootloader ignores 3E 00 and every read reads `not_answering`; a module that ans
 is beyond any read.
 
 **Note (2026-12-23): expected modules.** A plugin manifest's optional `expected` lists 1 to 32 of its `ecus` by
-id, the modules a vehicle of the plugin's kind should have (core 0.10.0; an older core refuses the key; the
+id, the modules a vehicle of the plugin's kind should have (core 0.9.3, or 0.9.4 in a format 4 manifest; an older core refuses the key; the
 getters are `ecuio_plugin_expected_count` and `ecuio_plugin_expected`). Core asks nothing for the list:
 `havne-cli triage --plugin <package>` names each expected module the session doesn't ask or that doesn't answer
 as a `triage_gap` line ("expected at 0x7E9, silent"), and `--text` adds a line for each. The app's own display
@@ -145,6 +145,8 @@ asked) and, when silent or not asked, the words. A module is silent only once no
 settled, and when that wait runs out first, each one still waiting as "expected at 0x7E9, no answer yet". A plugin
 without the conversation tier keeps its list in a part that never talks, never needs consent and never refuses a
 signal set another plugin's part holds.
+
+**Note (2026-12-30): expected modules in format 4.** A format 4 manifest takes the same `expected` key, judged the same way; its least core is 0.9.4 (`kExpectedFormat4`), formats 1 to 3 stay at 0.9.3.
 
 ## ADR-0061: The viewer's chart in panes, two cursors and a span's statistics
 

@@ -144,7 +144,6 @@ Rectangle {
                     }
 
                     Timer {
-                        id: blip
                         objectName: "logoBlip"
                         running: logo.live && logo.swept && !logo.sweeping
                         interval: 3500

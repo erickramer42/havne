@@ -53,7 +53,8 @@ GaugeBase {
     readonly property real markPx: Math.max(12, Math.min(18, height * 0.2))
 
     readonly property real unitGap: 4
-    readonly property real roomBelow: height - title.height - 14
+    readonly property real headH: noteAlone ? Math.max(title.height, note.height) : title.height
+    readonly property real roomBelow: height - headH - 14
     readonly property real besideH: Math.min(roomBelow, (width - unitBox.width - 14) / (count * 0.62))
     readonly property real stackedH: Math.min(roomBelow - unitBox.height - unitGap,
                                               (width - 14) / (count * 0.62))
@@ -79,6 +80,7 @@ GaugeBase {
     }
     Text {
         textFormat: Text.PlainText
+        id: note
         objectName: "gaugeNote"
         Accessible.ignored: true
         anchors { left: gauge.noteAlone ? parent.left : title.right
@@ -99,9 +101,9 @@ GaugeBase {
         objectName: "digits"
         readonly property real digitH: Math.max(8, gauge.tall ? gauge.stackedH : gauge.besideH)
         x: gauge.tall ? (gauge.width - width) / 2 : 0
-        y: gauge.tall ? title.height + (gauge.height - title.height - digitH - gauge.unitGap
-                                        - unitBox.height) / 2
-                      : title.height + 6
+        y: gauge.tall ? gauge.headH + (gauge.height - gauge.headH - digitH - gauge.unitGap
+                                       - unitBox.height) / 2
+                      : gauge.headH + 6
         height: digitH
         spacing: digitH * 0.14
         opacity: gauge.stale ? 0.45 : 1.0

@@ -1,15 +1,12 @@
 # Havne on Linux
 
-Havne runs on Linux as an AppImage, and its core and command-line client
-(`havne-cli`) come as a deb and a tarball for scripts and other programs
-([ADR-0035](adr/releases.md)), for x86_64 and 64-bit ARM (aarch64). The
-x86_64 files run where glibc is 2.35 or later: Ubuntu 22.04 and newer,
-Debian 12 and newer, Fedora 36 and newer, Arch, Kali and their kin. The
-aarch64 files need glibc 2.39 or later (Qt's 64-bit ARM libraries need
-2.38): a Raspberry Pi 3 or later on the 64-bit Raspberry Pi OS 13
-(trixie) or Ubuntu 24.04 and newer. Raspberry Pi OS 12 has glibc 2.36:
-upgrade it, or build from source ([development.md](development.md)).
-32-bit Raspberry Pi OS isn't built for.
+Havne runs on Linux as an AppImage, and its core and command-line client (`havne-cli`) come as a deb
+and a tarball for scripts and other programs ([ADR-0035](adr/releases.md)), for x86_64 and 64-bit
+ARM (aarch64). The x86_64 files run where glibc is 2.35 or later: Ubuntu 22.04 and newer, Debian 12
+and newer, Fedora 36 and newer, Arch, Kali and their kin. The aarch64 files need glibc 2.39 or later
+(Qt's 64-bit ARM libraries need 2.38): a Raspberry Pi 3 or later on the 64-bit Raspberry Pi OS 13
+(trixie) or Ubuntu 24.04 and newer. Raspberry Pi OS 12 has glibc 2.36: upgrade it, or build from
+source ([development.md](development.md)). 32-bit Raspberry Pi OS isn't built for.
 
 ## The app: the AppImage
 
@@ -23,31 +20,25 @@ chmod +x havne-X.Y.Z-x86_64.AppImage
 ./havne-X.Y.Z-x86_64.AppImage
 ```
 
-It carries Qt, its QML modules and the X11 libraries Qt needs, with
-their licenses in `usr/share/doc/havne/` inside it
-(`./havne-X.Y.Z-x86_64.AppImage --appimage-extract` unpacks it to
+It carries Qt, its QML modules and the X11 libraries Qt needs, with their licenses in
+`usr/share/doc/havne/` inside it (`./havne-X.Y.Z-x86_64.AppImage --appimage-extract` unpacks it to
 `squashfs-root/`). It takes the rest from the system:
 
-- **OpenGL and fonts:** `libGL`, `libEGL` and `libGLX` belong to the
-  machine's graphics driver, and fontconfig and freetype to the
-  desktop, so every desktop install has them. A minimal one may not, and
-  the app then stops at once with "error while loading shared libraries:
-  libGLX.so.0" (or `libfreetype.so.6`, or another). Install Mesa and the
-  font libraries: `sudo apt install libgl1 libglx0 libegl1 libopengl0
-  libfontconfig1 libfreetype6 libgpg-error0` on Debian, Ubuntu and Kali,
+- **OpenGL and fonts:** `libGL`, `libEGL` and `libGLX` belong to the machine's graphics driver, and
+  fontconfig and freetype to the desktop, so every desktop install has them. A minimal one may not,
+  and the app then stops at once with "error while loading shared libraries: libGLX.so.0" (or
+  `libfreetype.so.6`, or another). Install Mesa and the font libraries: `sudo apt install libgl1
+  libglx0 libegl1 libopengl0 libfontconfig1 libfreetype6 libgpg-error0` on Debian, Ubuntu and Kali,
   `sudo pacman -S --needed libglvnd mesa fontconfig freetype2` on Arch.
-- **FUSE,** which an AppImage uses to mount itself. Without it, run
-  `./havne-….AppImage --appimage-extract-and-run`, which unpacks it to a
-  temporary folder each time instead.
-- **The display:** the AppImage carries Qt's X11 (xcb) platform plugin,
-  so on a Wayland desktop it runs through XWayland, which GNOME and KDE
-  provide by default.
+- **FUSE,** which an AppImage uses to mount itself. Without it, run `./havne-X.Y.Z-x86_64.AppImage
+  --appimage-extract-and-run`, which unpacks it to a temporary folder each time instead.
+- **The display:** the AppImage carries Qt's X11 (xcb) platform plugin, so on a Wayland desktop it
+  runs through XWayland, which GNOME and KDE provide by default.
 
-**The window's frame under the Light look.** The app draws its pages in
-the look's colors, but under X11 (and the AppImage on Wayland, through
-XWayland) the window manager draws the title bar from the desktop's
-theme, so on a dark theme the frame stays dark over the Light app. For a
-frame that matches, choose a desktop theme on the same side as the look.
+**The window's frame under the Light look.** The app draws its pages in the look's colors, but under
+X11 (and the AppImage on Wayland, through XWayland) the window manager draws the title bar from the
+desktop's theme, so on a dark theme the frame stays dark over the Light app. For a frame that
+matches, choose a desktop theme on the same side as the look.
 
 To check that the download is the one the release built:
 
@@ -55,6 +46,14 @@ To check that the download is the one the release built:
 sha256sum -c --ignore-missing SHA256SUMS.txt
 gh attestation verify havne-X.Y.Z-x86_64.AppImage -R erickramer42/havne
 ```
+
+**Updating with AppImageUpdate.** A release's AppImage carries update information, so
+`appimageupdatetool havne-X.Y.Z-x86_64.AppImage` (or the GUI) fetches the newest release's file, never
+a release candidate. It checks the download against the block checksums in the release's `.zsync`,
+not Havne's signature or provenance: check the new file by hand as above (`SHA256SUMS.txt` from the
+newest release, then `gh attestation verify`), and on a mismatch delete it and download from the
+releases page. That check by hand is the only verified route today; ADR-0093's update check in
+Settings, not built yet, is designed to verify both and never to replace the running file.
 
 ## Core alone: the deb and the tarball
 

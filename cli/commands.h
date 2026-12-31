@@ -327,12 +327,14 @@ struct ModuleClearArgs {
 };
 int run_module_clear_command(const ModuleClearArgs& args);
 
-struct EnhancedCodesArgs {
+struct ModuleArgs {
     const char* uri = nullptr;
     bool has_ecu = false;
     uint32_t ecu = 0;
-    uint8_t mask = 0;
     uint64_t timeout_s = 10;
+};
+struct EnhancedCodesArgs : ModuleArgs {
+    uint8_t mask = 0;
 };
 int run_enhanced_codes(const EnhancedCodesArgs& args);
 int cmd_enhanced_codes(int argc, char** argv);
@@ -344,22 +346,12 @@ struct TriageArgs {
 };
 int run_triage(const TriageArgs& args);
 int cmd_triage(int argc, char** argv);
-struct DidsArgs {
-    const char* uri = nullptr;
-    bool has_ecu = false;
-    uint32_t ecu = 0;
-    uint64_t timeout_s = 10;
+struct DidsArgs : ModuleArgs {
     std::vector<uint16_t> dids;
 };
 int run_dids(const DidsArgs& args);
 int cmd_dids(int argc, char** argv);
-struct MonitorsArgs {
-    const char* uri = nullptr;
-    bool has_ecu = false;
-    uint32_t ecu = 0;
-    uint64_t timeout_s = 30;
-};
-int run_monitors(const MonitorsArgs& args);
+int run_monitors(const ModuleArgs& args);
 int cmd_monitors(int argc, char** argv);
 int run_vin(const char* typed);
 int run_dtc(const char* typed);

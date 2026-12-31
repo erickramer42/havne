@@ -253,7 +253,6 @@ Rectangle {
                     model: card.ecu.monitors.length * 3
                     delegate: Label {
                         textFormat: Text.PlainText
-                        id: monitorCell
                         required property int index
                         readonly property var monitor: card.ecu.monitors[Math.floor(index / 3)]
                         readonly property int column: index % 3

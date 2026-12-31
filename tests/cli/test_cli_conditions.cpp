@@ -28,19 +28,6 @@ std::string why_of(std::vector<std::string> w)
     return why;
 }
 
-struct Loaded {
-    ecuio_condition_set_t* set = nullptr;
-    explicit Loaded(const std::string& json)
-    {
-        EXPECT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-    }
-    ~Loaded() { ecuio_condition_set_free(set); }
-    Loaded(const Loaded&) = delete;
-    Loaded& operator=(const Loaded&) = delete;
-};
-
 } // namespace
 
 TEST(CliConditionTest, ChecksBadFormsAreUsage)

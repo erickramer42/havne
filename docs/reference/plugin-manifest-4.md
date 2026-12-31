@@ -27,6 +27,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `pages`: as in [formats 1 to 3](plugin-manifest.md)
 - `conversation`: [conversation](#conversation)
 - `publisher`: [publisher](plugin-manifest.md#publisher)
+- `expected`: as in [formats 1 to 3](plugin-manifest.md)
 - `operations`: array of [operation](#operation) (1 to 8 items). The operation tier's plans, 1 to 8, each id once. They need "conversation" and "memory"; a manifest names no "tiers", and holds this tier exactly when it holds this key.
 - `memory` (Memory maps): array of [memoryMap](#memorymap) (1 to 4 items). The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.
 

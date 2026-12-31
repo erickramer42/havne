@@ -174,50 +174,6 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     ecuio_queue_close(frames);
 }
 
-std::string fuel_pressure()
-{
-    return R"({"signal":["obd2.pid_0a"],"unit":"kPa","above":1})";
-}
-
-std::vector<ecuio_condition_state_t> marked(ecuio_session_t* s)
-{
-    std::vector<ecuio_condition_state_t> st;
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    do {
-        st = states_of(s);
-        if (st[0].flags == ECUIO_CONDITION_UNAVAILABLE) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    } while (std::chrono::steady_clock::now() < deadline);
-    return st;
-}
-
-struct AfterTakes {
-    AfterTakes(void (*hook)(void*), void* user)
-    {
-        ecuio_session_test_after_dispatch_takes(hook, user);
-    }
-    ~AfterTakes() { ecuio_session_test_after_dispatch_takes(nullptr, nullptr); }
-    AfterTakes(const AfterTakes&) = delete;
-    AfterTakes& operator=(const AfterTakes&) = delete;
-};
-
-struct AttachFuel {
-    ecuio_session_t* s = nullptr;
-    ecuio_status_t status = ECUIO_ERR_INVALID_ARGUMENT;
-    bool done = false;
-    static void run(void* user)
-    {
-        auto* a = static_cast<AttachFuel*>(user);
-        if (!a->done) {
-            a->done = true;
-            a->status = attach(a->s, condition(0, fuel_pressure()));
-        }
-    }
-};
-
 TEST(ConditionSessionTest, AFrameJudgedBeforeTheAttachReturnsShowsInTheStates)
 {
     Session s("mock://x?profile=obd2");

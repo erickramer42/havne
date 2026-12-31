@@ -241,7 +241,6 @@ ColumnLayout {
             }
         }
         ScrollView {
-            id: termsBox
             visible: !root.compact
             Layout.fillWidth: true
             Layout.preferredHeight: root.termsHeight
