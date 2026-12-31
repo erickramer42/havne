@@ -8,6 +8,7 @@
 #include "health_lines.h"
 #include "jsonl.h"
 
+#include "command_args.h"
 #include "commands.h"
 #include "profile_source.h"
 #include "session_lines.h"
@@ -254,9 +255,7 @@ int cmd_health(int argc, char** argv)
     cli::HealthArgs h;
     std::string why;
     if (!cli::parse_health(argc, argv, h, &why)) {
-        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
-        usage(stderr);
-        return kExitUsage;
+        return refused_usage(why.c_str());
     }
     const char* refused = nullptr;
     if (out_refused(h, &refused)) {

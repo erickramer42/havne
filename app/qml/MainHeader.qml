@@ -11,6 +11,8 @@ ToolBar {
     required property Main host
     property alias row: headerRow
     readonly property bool stacked: headerBar.host.dashSide
+    readonly property bool connectsInPlace: headerBar.host.currentPage === headerBar.host.dashboardPage
+                                            && headerBar.host.dashboardItem.headerConnects
     width: parent.width
     height: (stacked ? Math.ceil(headerRow.implicitHeight) : Theme.toolBarHeight) + headerBar.host.insetTop
     visible: !headerBar.host.driving
@@ -298,9 +300,14 @@ ToolBar {
             enabled: !Bridge.connecting && !Bridge.disconnecting
             text: Bridge.connected ? qsTr("Disconnect")
                 : Bridge.disconnecting ? qsTr("Disconnecting…")
+                : headerBar.connectsInPlace ? qsTr("Connect")
                 : qsTr("Connect…")
-            onClicked: Bridge.connected ? WriteGuard.disconnect()
-                                        : headerBar.host.openConnect()
+            onClicked: {
+                if (Bridge.connected)
+                    WriteGuard.disconnect()
+                else if (!(headerBar.connectsInPlace && headerBar.host.dashboardItem.connectFromHeader()))
+                    headerBar.host.openConnect()
+            }
         }
 
         HeaderButton {
