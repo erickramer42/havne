@@ -79,21 +79,21 @@ sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 
 `nightly.yml` (03:17 UTC, on demand; `bench` also on the `perf` label) runs
 `fuzz` (15 minutes per fuzzer), `property` (the property tests at 50 times
-their rounds) and `bench` (`scripts/bench_ab.py` against the commit 24 hours
-before or the PR's base, failing past 5 %).
+their rounds), `walk` (the feature map's walk and flows, the one grab-hook build; docs/testing.md)
+and `bench` (`scripts/bench_ab.py` against the commit 24 hours before or the PR's base, failing past 5 %).
 
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
 `-rc0`, SBOM and checksums checked, nothing published). `pr-text.yml` runs `scripts/pr_text_check.py` on a
-PR when it is opened, edited, reopened or pushed to, in a workflow of its own
+PR when it is opened, edited, reopened, pushed to, labeled or unlabeled, in a workflow of its own
 so an edited title never re-runs `ci.yml`: the title and body come through
-env, and a line shaped like a tool's footer fails it. So does a line that attributes a decision to the owner (`(owner`, "the owner merges", "accepted by the owner"): the text states the decision as fact. `scripts/docs_lint.py message FILE...` applies the same pattern to commit messages; `pr-text.yml` runs it over every commit of the PR. Its `docs-map` job fails a PR that changes a path `scripts/docs_map.json` maps without changing that path's doc, unless the body holds a line `Docs: none (<why>)`; editing the body re-runs it ([ADR-0075](adr/gates.md)). `repro-windows.yml`
-builds the Windows release targets twice, the second copy in another folder
+env, and a line shaped like a tool's footer fails it. So does a line that attributes a decision to the owner (`(owner`, "the owner merges", "accepted by the owner"): the text states the decision as fact. `scripts/docs_lint.py message FILE...` applies the same pattern to commit messages; `pr-text.yml` runs it over every commit of the PR. Its `docs-map` job fails a PR that changes a path `scripts/docs_map.json` maps without changing that path's doc, unless the body holds a line `Docs: none (<why>)`; editing the body re-runs it ([ADR-0075](adr/gates.md)). Its `test-growth` job runs `scripts/test_size.py delta`: past 0.75 net test lines per net product line and 150 net test lines it fails unless the body holds a line `Tests: <what the new cases pin that no existing case does>` (a safety path or label only warns; [testing.md](testing.md#conventions)). `repro-windows.yml`
+builds the Windows release targets twice on two runners at once, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
-(`packaging/windows/repro-compare.ps1`); it runs on a push to `build/**` or
+(`packaging/windows/repro-compare.ps1` over the builds' manifests); it runs on a push to `build/**` or
 `main` that changes `CMakeLists.txt`, `packaging/windows` or the workflow, on
-demand, or called by `release.yml`'s `repro` job, takes about 30 minutes and
-is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` (Mondays 06:23 UTC, on demand) reads the project's line coverage from Codecov's public API, which needs no secret, and opens or updates one issue titled "Line coverage is below the 90% floor" while the number is under 90%; no run goes red on the number, and an unreadable answer fails only that workflow (`scripts/coverage_floor.py`; its threshold logic's self-test runs in `scope` and in the workflow).
+demand, or called by `release.yml`'s `repro` job beside `windows`, takes about 15 minutes
+and is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` (Mondays 06:23 UTC, on demand) reads the project's line coverage from Codecov's public API, which needs no secret, and opens or updates one issue titled "Line coverage is below the 90% floor" while the number is under 90%; no run goes red on the number, and an unreadable answer fails only that workflow (`scripts/coverage_floor.py`; its threshold logic's self-test runs in `scope` and in the workflow).
 
 ## Caches
 

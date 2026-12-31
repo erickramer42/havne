@@ -84,15 +84,6 @@ public:
     const ecuio_frame_t& frame() const { return *frame_; }
 
 private:
-    struct closer {
-        void operator()(FILE* f) const
-        {
-            if (f != nullptr) {
-                (void)std::fclose(f);
-            }
-        }
-    };
-
     int refuse(const char* why)
     {
         ecuio_detail_set("frames.csv line %llu: %s",
@@ -100,7 +91,7 @@ private:
         return -1;
     }
 
-    std::unique_ptr<FILE, closer> f_;
+    ecuio_files::file_ptr f_;
     std::vector<char> buf_;
     std::unique_ptr<ecuio_frame_t> frame_;
     ecuio_frames_csv::row row_;

@@ -114,7 +114,7 @@ Page {
     readonly property bool cursorKeys: root.visible && recording.state === RecordingView.Open
                                        && !Theme.mobile
     readonly property bool editKeys: cursorKeys && !root.boxFocused
-    RecordingKeys { id: recordingKeys; host: root }
+    RecordingKeys { host: root }
     Settings {
         id: viewerSettings
         category: "recordings"
@@ -409,7 +409,7 @@ Page {
 
     RecordingViews { id: recordingViews; host: root }
 
-    RecordingEvents { id: recordingEvents; host: root }
+    RecordingEvents { host: root }
 
     onVisibleChanged: if (visible && !viewing) refreshPart.refresh()
     Component.onCompleted: {
@@ -498,14 +498,14 @@ Page {
                   : qsTr("No recordings yet. Start log, in the top bar while connected, makes one; Settings, Recording keeps every session; Import brings in another logger's file.")
         }
 
-        RecordingBaselineGone { id: recordingBaselineGone; host: root }
+        RecordingBaselineGone { host: root }
 
         RecordingList {
             id: recordingList
             host: root
         }
 
-        RecordingViewerTitle { id: recordingViewerTitle; host: root }
+        RecordingViewerTitle { host: root }
 
         ColumnLayout {
             id: topNote
@@ -631,7 +631,7 @@ Page {
 
         PaneMenu { id: paneMenu; panes: panesPart }
 
-        RecordingSplitter { id: recordingSplitter; host: root }
+        RecordingSplitter { host: root }
         ColumnLayout {
             id: jumpBelow
             visible: chartFrame.visible && Theme.compact
@@ -645,7 +645,7 @@ Page {
             visible: root.chartMaximized && recording.hasFrames && !root.switchInZoomRow
         }
 
-        RecordingSpanLine { id: recordingSpanLine; host: root }
+        RecordingSpanLine { host: root }
 
         ColumnLayout {
             id: zoomHome
@@ -658,7 +658,7 @@ Page {
             }
         }
 
-        RecordingDetailRow { id: recordingDetailRow; host: root }
+        RecordingDetailRow { host: root }
         RecordingFramesView {
             id: viewerFrames
             host: root

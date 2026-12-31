@@ -33,8 +33,8 @@
   {
    "name": "Activity",
    "file": "LogPage.qml",
-   "via": "linkPill",
-   "state": "or pick Activity in the menu, or in the header's More menu, or Show activity beside an error"
+   "via": "rail_*",
+   "state": "pick Activity; on a phone, the link status, or Activity in the menu; or in the header's More menu, or Show activity beside an error"
   },
   {
    "name": "Recordings",
@@ -3562,7 +3562,7 @@
    "file": "SettingsSignals.qml",
    "objectName": "obdbKeep",
    "in": "Signal import panel",
-   "effect": "safe"
+   "effect": "deletes-file"
   },
   {
    "name": "Signal import panel: Discard",

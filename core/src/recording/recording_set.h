@@ -77,15 +77,7 @@ struct header {
 
 namespace detail {
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
+using ecuio_files::file_ptr;
 
 struct signal_file_free {
     void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
@@ -237,7 +229,6 @@ public:
         return set_;
     }
 
-    const ecuio_signal_set_t* set() const { return set_; }
     /* The recording's own signals.json when it gave the set, else NULL */
     const ecuio_signal_file_t* file() const { return file_.get(); }
     /* load found a signals.json it couldn't read or load */

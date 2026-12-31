@@ -17,16 +17,15 @@
 
 namespace cmd {
 
-int run_monitors(const MonitorsArgs& args)
+int run_monitors(const ModuleArgs& args)
 {
     Output out;
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    bool no_module = false;
-    if (!open_started(out, args.uri, &session, &info,
-                      args.has_ecu ? &args.ecu : nullptr, &no_module)) {
-        return ended(out, no_module ? kExitUsage : kExitConnect);
+    const int opened = open_module_session(out, args, &session, &info);
+    if (opened != kExitOk) {
+        return opened;
     }
     uint32_t channel = 0;
     if (args.has_ecu && !module_channel(session, info, args.ecu, channel)) {
@@ -71,16 +70,12 @@ int run_monitors(const MonitorsArgs& args)
 
 int cmd_monitors(int argc, char** argv)
 {
-    MonitorsArgs a;
+    ModuleArgs a;
+    a.timeout_s = 30;
     for (int i = 2; i < argc; ++i) {
         const std::string o = argv[i];
-        if (o == "--ecu" && i + 1 < argc) {
-            a.has_ecu = parse_ecu(argv[++i], a.ecu);
-            if (!a.has_ecu) {
-                return kExitUsage;
-            }
-        } else if (o == "--timeout" && i + 1 < argc) {
-            if (!parse_timeout(argv[++i], a.timeout_s)) {
+        if ((o == "--ecu" || o == "--timeout") && i + 1 < argc) {
+            if (!parse_module_option(o, argv[++i], a)) {
                 return kExitUsage;
             }
         } else if (o.rfind("--", 0) == 0) {

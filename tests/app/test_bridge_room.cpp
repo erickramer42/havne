@@ -105,14 +105,6 @@ struct RoomCase {
         }
         return names;
     }
-    QStringList freeable(const QVariantMap& r) const
-    {
-        QStringList names;
-        for (const QVariant& m : r.value(QStringLiteral("freeable")).toList()) {
-            names << m.toMap().value(QStringLiteral("name")).toString();
-        }
-        return names;
-    }
     QVariantMap waitNoRoom(int count, const QVariantList& pages = {})
     {
         QVariantMap r;

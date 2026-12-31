@@ -60,12 +60,6 @@ TEST(CoreTest, CallbackExecutesOnTransportWorkerThread)
 }
 
 namespace {
-struct Tally {
-    int hits[8] = {};
-};
-} // namespace
-
-namespace {
 struct MockCapture {
     static constexpr size_t kMaxFrames = 20;
     uint8_t payloads[kMaxFrames][ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2]{};

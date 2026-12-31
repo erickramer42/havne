@@ -341,6 +341,57 @@ DriveViewKit {
         verify(find(s.dash, "driveExit").height * Theme.zoom >= 47.5, "Exit drive is 48 dp")
     }
 
+    function crowdPages(s, pages) {
+        const d = JSON.parse(JSON.stringify(s.dash.doc))
+        const cell = d.pages[0].cells[0]
+        const base = d.pages[0]
+        d.pages = []
+        for (let p = 0; p < pages; ++p) {
+            const cells = []
+            for (let i = 0; i < 11; ++i)
+                cells.push(Object.assign(JSON.parse(JSON.stringify(cell)), { w: 3, h: 16 }))
+            d.pages.push(Object.assign(JSON.parse(JSON.stringify(base)), { cells: cells }))
+        }
+        s.dash.doc = d
+        verify(waitForPolish(s.main), "laid out")
+    }
+
+    function test_aPageTooTallForTheFloorOpensBelowTheChip_data() {
+        return [{ tag: "360x800", w: 360, h: 800 }, { tag: "412x915", w: 412, h: 915 }]
+    }
+
+    function test_aPageTooTallForTheFloorOpensBelowTheChip(data) {
+        const s = driven()
+        const kept = s.dash.doc
+        s.main.width = data.w
+        s.main.height = data.h
+        crowdPages(s, 2)
+        try {
+            crowdedPagesOpenBelowTheChip(s)
+        } finally {
+            s.dash.doc = kept
+        }
+    }
+
+    function crowdedPagesOpenBelowTheChip(s) {
+        enterOn(s)
+        const chip = find(s.dash, "driveExitChip")
+        verify(chip.visible, "the chip shows")
+        const below = (page, cell) => {
+            const chipBottom = chip.mapToItem(s.main.contentItem, 0, chip.height).y
+            tryVerify(() => find(s.dash, cell).mapToItem(s.main.contentItem, 0, 0).y >= chipBottom - 0.5,
+                      2000, cell + " starts under the chip")
+            fuzzyCompare(page.contentY, -page.topMargin, 0.5, "the page rests at its margin")
+        }
+        const first = find(s.dash, "dashPage_0")
+        verify(first.contentHeight + first.topMargin > first.height + 1,
+               "the page scrolls: " + first.contentHeight + " in " + first.height)
+        below(first, "dashCell_0_0")
+        s.dash.goTo(1)
+        tryCompare(s.dash, "pageIndex", 1)
+        below(find(s.dash, "dashPage_1"), "dashCell_1_0")
+    }
+
     function test_theScreenSleepsWithoutASession() {
         const s = phoneMain()
         s.main.gotoPage(s.main.dashboardPage)

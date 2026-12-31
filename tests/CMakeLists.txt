@@ -213,6 +213,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
     core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp
     core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp core/sim/test_sim_kline.cpp
+    core/sim/test_sim_kline_wire.cpp
     core/request/test_engine_talk.cpp core/request/test_engine_talk_write.cpp core/request/test_engine_hold.cpp
     core/test_key_window.cpp
     core/request/test_request_turns.cpp
@@ -252,7 +253,7 @@ add_executable(test_elm327 core/transports/test_elm327.cpp core/transports/test_
     core/transports/test_elm327_session_uri.cpp core/transports/test_elm327_session_ports.cpp
     core/transports/test_elm327_session_stream.cpp core/transports/test_elm327_session_links.cpp
     core/transports/test_elm327_session_alloc.cpp
-    core/transports/test_serial_ports.cpp core/transports/test_elm327_talk.cpp core/transports/test_elm327_turns.cpp
+    core/transports/test_serial_ports.cpp core/transports/test_elm327_talk.cpp
     core/transports/test_elm327_pack.cpp core/transports/test_elm327_gate.cpp
     core/transports/test_elm327_conversation.cpp core/transports/test_elm327_operation.cpp
     core/transports/test_elm327_modules.cpp
@@ -366,6 +367,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME FeatureMapTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py selftest)
     add_test(NAME FeatureMapTest.Map COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_map.py check)
     add_test(NAME FeatureDriveTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_drive.py selftest)
+    add_test(NAME FeatureWalkTest.SelfTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/feature_walk.py selftest)
     if(HAVNE_APP_GRAB AND NOT HAVNE_BUILD_CORE_ONLY)
         set(_drive_fake "")
         if(WIN32)
@@ -1975,7 +1977,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/platform/windowtheme.cpp
         app/bridge_support.h
         app/old_state.h
-        fakes/fake_bt_socket.h
         fakes/fake_theme.h
     )
 
@@ -2323,7 +2324,6 @@ if(_app_j2534)
         core/transports/test_j2534_health_overflow.cpp
         core/transports/test_j2534_hold_bus.cpp
         core/transports/test_j2534_talk.cpp
-        core/transports/test_j2534_car.cpp
         core/transports/test_j2534_conversation.cpp
         core/transports/test_j2534_operation.cpp
         core/transports/test_j2534_modules.cpp

@@ -1,15 +1,18 @@
 name: Reproducible Windows build
 
 # Builds the Windows release's executables and DLLs twice from one commit,
-# the second time in another folder with every file dated a day later,
-# and requires every .exe and .dll to match byte for byte (ADR-0035). The
-# release zip and the symbols zip are compared and reported. About 30
-# minutes of runner, so a push runs it only when a file it checks changed,
-# on build/** branches and main. A manual run needs the file on main
-# (GitHub dispatches only workflows the default branch has):
+# side by side on two runners, the second in another folder with every
+# file dated a day later, and requires every .exe and .dll to match byte
+# for byte (ADR-0035). The release zip and the symbols zip are compared
+# and reported. Each build hashes its tree into a manifest, and compare
+# reads the two (packaging/windows/repro-compare.ps1), so no tree moves.
+# About 15 minutes, 30 of runner, so a push runs it only when a file it
+# checks changed, on build/** branches and main. A manual run needs the
+# file on main (GitHub dispatches only workflows the default branch has):
 #   gh workflow run repro-windows.yml --ref <branch>
-# release.yml calls it (`uses: ./.github/workflows/repro-windows.yml`) and
-# publishing needs it.
+# release.yml calls it (`uses: ./.github/workflows/repro-windows.yml`)
+# beside its windows job; publishing needs it, and checks the zip it
+# publishes against this one's zip_sha256 output.
 on:
   push:
     branches: ['build/**', main]
@@ -28,18 +31,27 @@ on:
         description: The release's version (0.9.2-rc1), empty for the one in CMakeLists.txt
         type: string
         default: ''
-      published:
-        description: The artifact holding the windows job's zip, which the first build's must match byte for byte; empty compares nothing
-        type: string
-        default: ''
+    outputs:
+      zip_sha256:
+        description: The first build's release zip's SHA-256, lower case
+        value: ${{ jobs.compare.outputs.zip_sha256 }}
 
 permissions:
   contents: read
 
 jobs:
-  repro:
+  build:
+    name: build (${{ matrix.copy }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { copy: first, root: 'C:\r1\havne-first', later: 0 }
+          - { copy: second, root: 'C:\r2\second', later: 1 }
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    env:
+      ROOT: ${{ matrix.root }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,7 +85,7 @@ jobs:
           "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       # The commit's time dates rcc's embedded files and the zips, as in
-      # release.yml; the second tree's files are a day newer, so a build
+      # release.yml; the second copy's files are a day newer, so a build
       # that read a file time would differ
       - name: Date the build by the commit
         env:
@@ -86,65 +98,85 @@ jobs:
           if ($env:INPUT_VERSION) { $v = $env:INPUT_VERSION }
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      # Two copies of the checkout, in folders of different lengths and names
-      - name: Copy the source twice
+      # A copy of the checkout in this build's folder (the two differ in
+      # length and name), the second's files dated a day later
+      - name: Copy the source
+        env:
+          LATER: ${{ matrix.later }}
         run: |
-          foreach ($pair in @(@('C:\r1\havne-first', 0), @('C:\r2\second', 1))) {
-            robocopy . $pair[0] /MIR /XD .git Qt /NFL /NDL /NJH /NJS /NP | Out-Null
-            if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
-            if ($pair[1]) {
-              $later = (Get-Date).AddDays(1)
-              Get-ChildItem -LiteralPath $pair[0] -Recurse -File | ForEach-Object { $_.LastWriteTime = $later }
-            }
+          robocopy . $env:ROOT /MIR /XD .git Qt /NFL /NDL /NJH /NJS /NP | Out-Null
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          if ($env:LATER -eq '1') {
+            $later = (Get-Date).AddDays(1)
+            Get-ChildItem -LiteralPath $env:ROOT -Recurse -File | ForEach-Object { $_.LastWriteTime = $later }
           }
           $global:LASTEXITCODE = 0
 
       # As release.yml: build-win32 first (the app's configure finds its
       # x86 surrogate), LINK so each PE records only its PDB's file name,
       # then the app, then stage.ps1's checks and zips
-      - name: Build, stage and zip both copies
+      - name: Build, stage and zip
         run: |
           $env:LINK = '/PDBALTPATH:%_PDB%'
-          foreach ($root in 'C:\r1\havne-first', 'C:\r2\second') {
-            Push-Location $root
-            cmake -B build-win32 -A Win32 -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cmake --build build-win32 --config Release --target ecuio-j2534-surrogate
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cmake -B build -DCMAKE_PREFIX_PATH="$env:QT_PREFIX" -DBUILD_TESTING=OFF
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cmake --build build --config Release --target havne ecuio
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            pwsh -NoProfile -File packaging/windows/stage.ps1 -Version $env:VERSION -SmokeSeconds 3
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            Pop-Location
-          }
+          Push-Location $env:ROOT
+          cmake -B build-win32 -A Win32 -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build-win32 --config Release --target ecuio-j2534-surrogate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -B build -DCMAKE_PREFIX_PATH="$env:QT_PREFIX" -DBUILD_TESTING=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --target havne ecuio
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File packaging/windows/stage.ps1 -Version $env:VERSION -SmokeSeconds 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
 
-      - name: Compare
+      - name: Hash the tree
+        env:
+          COPY: ${{ matrix.copy }}
         run: |
-          pwsh -NoProfile -File packaging/windows/repro-compare.ps1 C:\r1\havne-first C:\r2\second
+          New-Item -ItemType Directory -Force -Path manifest | Out-Null
+          pwsh -NoProfile -File packaging/windows/repro-compare.ps1 -Hash $env:ROOT -Out "manifest\repro-$env:COPY.sha256"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # The zip the release publishes is the windows job's: a rebuild of
-      # the tag in another folder must give the same bytes
-      - name: Download the published zip
-        if: inputs.published != ''
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repro-${{ matrix.copy }}
+          path: manifest/repro-${{ matrix.copy }}.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      zip_sha256: ${{ steps.compare.outputs.zip_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          sparse-checkout: packaging/windows/repro-compare.ps1
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download the manifests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ inputs.published }}
-          path: ${{ runner.temp }}\published
+          pattern: repro-*
+          path: ${{ runner.temp }}/manifests
+          merge-multiple: true
 
-      - name: Compare with the published zip
-        if: inputs.published != ''
+      # The release zip's hash, for release.yml's publish, is the first
+      # build's
+      - name: Compare
+        id: compare
+        shell: pwsh
         run: |
-          $name = "havne-$env:VERSION-windows-x64.zip"
-          $built = "C:\r1\havne-first\dist\$name"
-          $published = Join-Path $env:RUNNER_TEMP "published\$name"
-          foreach ($f in $built, $published) {
-            if (-not (Test-Path -LiteralPath $f)) { Write-Host "::error::no $f"; exit 1 }
-          }
-          $a = (Get-FileHash -Algorithm SHA256 -LiteralPath $built).Hash
-          $b = (Get-FileHash -Algorithm SHA256 -LiteralPath $published).Hash
-          Write-Host "rebuilt   $a`npublished $b"
-          if ($a -ne $b) { Write-Host "::error::$name differs from the one the windows job built"; exit 1 }
-          Write-Host "the rebuilt zip is the published one, byte for byte"
+          $dir = Join-Path $env:RUNNER_TEMP 'manifests'
+          pwsh -NoProfile -File packaging/windows/repro-compare.ps1 -ManifestA "$dir/repro-first.sha256" -ManifestB "$dir/repro-second.sha256"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = @(Get-Content -LiteralPath "$dir/repro-first.sha256" | Where-Object { $_ -match '^[0-9A-F]{64} dist\\havne-[^\\]+-windows-x64\.zip$' })
+          if ($zip.Count -ne 1) { Write-Host "::error::the first build's manifest names $($zip.Count) release zips"; exit 1 }
+          "zip_sha256=$($zip[0].Substring(0, 64).ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append

@@ -428,13 +428,7 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
     try {
         std::string file = path;
         to_file(file);
-        native_path native;
-        if (!native.set(file)) {
-            ecuio_detail_set("couldn't open the recording's frames.csv");
-            return ECUIO_ERR_LOAD_FAILED;
-        }
-        const std::unique_ptr<FILE, int (*)(FILE*)> f(native.open(),
-                                                      &std::fclose);
+        const ecuio_files::file_ptr f = open_file(file);
         if (f == nullptr) {
             ecuio_detail_set("couldn't open the recording's frames.csv");
             return ECUIO_ERR_LOAD_FAILED;

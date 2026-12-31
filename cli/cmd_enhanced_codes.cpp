@@ -107,10 +107,9 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    bool no_module = false;
-    if (!open_started(out, args.uri, &session, &info,
-                      args.has_ecu ? &args.ecu : nullptr, &no_module)) {
-        return ended(out, no_module ? kExitUsage : kExitConnect);
+    const int opened = open_module_session(out, args, &session, &info);
+    if (opened != kExitOk) {
+        return opened;
     }
 
     std::vector<uint32_t> channels;
@@ -186,19 +185,14 @@ int cmd_enhanced_codes(int argc, char** argv)
         if (valued && i + 1 < argc) {
             const char* v = argv[++i];
             uint32_t m = 0;
-            if (o == "--ecu") {
-                a.has_ecu = parse_ecu(v, a.ecu);
-                if (!a.has_ecu) {
-                    return kExitUsage;
-                }
-            } else if (o == "--mask") {
+            if (o == "--mask") {
                 // trap: 0 is core's "the default mask", so a typed 00 sends AF
                 if (!parse_hex(v, 0xFF, m) || m == 0) {
                     return refused_value("--mask takes one byte in hex, 01 to FF",
                                          v);
                 }
                 a.mask = static_cast<uint8_t>(m);
-            } else if (!parse_timeout(v, a.timeout_s)) {
+            } else if (!parse_module_option(o, v, a)) {
                 return kExitUsage;
             }
         } else if (valued || o.rfind("--", 0) == 0 || a.uri != nullptr) {

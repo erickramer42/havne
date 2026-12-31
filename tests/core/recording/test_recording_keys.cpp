@@ -161,31 +161,6 @@ struct Exported {
     }
 };
 
-struct Reported {
-    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
-    ecuio_health_report_t report{};
-    std::string detail;
-    std::string text;
-
-    Reported(const Folder& f, const char* recording,
-             const char* baseline = nullptr)
-    {
-        const std::string folder = f.utf8(recording);
-        const std::string base = baseline != nullptr ? f.utf8(baseline) : "";
-        const std::string out = f.utf8("report.txt");
-        std::error_code ec;
-        fs::remove(f.path / "report.txt", ec);
-        ecuio_health_options_t o{};
-        o.format = ECUIO_HEALTH_TEXT;
-        o.folder_utf8 = folder.c_str();
-        o.out_path_utf8 = out.c_str();
-        o.baseline_folder_utf8 = baseline != nullptr ? base.c_str() : nullptr;
-        rc = ecuio_health_export(&o, &report);
-        detail = ecuio_last_error_detail();
-        text = f.read("report.txt");
-    }
-};
-
 struct Loaded {
     ecuio_signal_file_t* file = nullptr;
     std::vector<ecuio_signal_key_t> keys;

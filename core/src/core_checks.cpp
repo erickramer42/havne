@@ -219,29 +219,6 @@ ecuio_status_t ecuio_session_set_checks(ecuio_session_t* session,
     return ECUIO_OK;
 }
 
-ecuio_status_t ecuio_register_checks_callback(ecuio_session_t* session,
-                                              ecuio_checks_callback_t callback,
-                                              void* user_data)
-{
-    if (session == nullptr || callback == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (session->closed.load()) {
-        return ECUIO_ERR_SESSION_CLOSED;
-    }
-    return session->listeners.add(callback, user_data);
-}
-
-ecuio_status_t ecuio_unregister_checks_callback(
-    ecuio_session_t* session, ecuio_checks_callback_t callback, void* user_data)
-{
-    if (session == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    session->listeners.remove(callback, user_data);
-    return ECUIO_OK;
-}
-
 ecuio_status_t ecuio_session_get_check_summary(const ecuio_session_t* session,
                                                ecuio_check_summary_t* out)
 {

@@ -15,6 +15,7 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "error_detail.h"
+#include "file_ptr.h"
 #include "hex.h"
 
 #ifdef _WIN32
@@ -84,6 +85,15 @@ struct native_path {
 #endif
     }
 };
+
+inline ecuio_files::file_ptr open_file(const std::string& utf8)
+{
+    native_path p;
+    if (!p.set(utf8)) {
+        return nullptr;
+    }
+    return ecuio_files::file_ptr(p.open());
+}
 
 /* A byte offset, past 2 GiB too */
 inline bool seek_to(FILE* f, uint64_t offset)

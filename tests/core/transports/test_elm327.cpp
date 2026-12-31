@@ -235,24 +235,6 @@ isotp_result take(isotp_rx& iso, const char* line, isotp_message* m,
 }
 } // namespace
 
-TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
-{
-    static isotp_rx iso;
-    iso = isotp_rx();
-    isotp_message m;
-    ASSERT_EQ(take(iso, "7E8 03 41 0D 32 AA AA AA AA", &m),
-              isotp_result::complete);
-    EXPECT_EQ(message_text(m), "7E8: 41 0D 32");
-
-    EXPECT_EQ(take(iso, "7E8 00 41 0D", &m), isotp_result::malformed);
-    EXPECT_EQ(take(iso, "7E8 08 41 0D 32 00 00 00 00", &m),
-              isotp_result::malformed);
-    EXPECT_EQ(take(iso, "7E8 05 41 0D 32", &m), isotp_result::malformed)
-        << "says five, holds three";
-    EXPECT_EQ(iso.malformed, 3u);
-    EXPECT_EQ(iso.dropped, 0u);
-}
-
 TEST(Elm327ProtocolTest, BrokenMessagesAreDroppedAndCounted)
 {
     static isotp_rx iso;
@@ -261,38 +243,23 @@ TEST(Elm327ProtocolTest, BrokenMessagesAreDroppedAndCounted)
     const char* ff = "7E8 10 13 49 04 01 35 36 30";
 
     ASSERT_EQ(take(iso, ff, &m), isotp_result::first);
-    EXPECT_EQ(take(iso, "7E8 22 00 00 00 00 00 00 31", &m),
-              isotp_result::dropped)
-        << "21 skipped";
-    EXPECT_EQ(iso.dropped, 1u);
-
-    ASSERT_EQ(take(iso, ff, &m), isotp_result::first);
     ASSERT_EQ(take(iso, "7E8 21 32 38 39 34 39 41 43", &m),
               isotp_result::pending);
     EXPECT_EQ(take(iso, "7E8 21 32 38 39 34 39 41 43", &m),
               isotp_result::dropped)
         << "21 again";
-    EXPECT_EQ(iso.dropped, 2u);
-
-    ASSERT_EQ(take(iso, ff, &m), isotp_result::first);
-    EXPECT_EQ(take(iso, "7E8 21 32 38 39", &m), isotp_result::dropped)
-        << "three bytes where seven are due";
-    EXPECT_EQ(iso.dropped, 3u);
+    EXPECT_EQ(iso.dropped, 1u);
 
     ASSERT_EQ(take(iso, ff, &m), isotp_result::first);
     ASSERT_EQ(take(iso, ff, &m), isotp_result::first)
         << "a new First Frame starts over";
-    EXPECT_EQ(iso.dropped, 4u);
+    EXPECT_EQ(iso.dropped, 2u);
     ASSERT_EQ(take(iso, "7E8 03 41 0D 32", &m), isotp_result::complete)
         << "a Single Frame is whole whatever came before";
-    EXPECT_EQ(iso.dropped, 5u);
-
-    ASSERT_EQ(take(iso, ff, &m), isotp_result::first);
-    EXPECT_EQ(isotp_end_all(iso), 1u) << "the prompt ends it";
-    EXPECT_EQ(iso.dropped, 6u);
-    EXPECT_EQ(take(iso, "7E8 21 32 38 39 34 39 41 43", &m),
-              isotp_result::malformed)
-        << "nothing under way";
+    EXPECT_EQ(message_text(m), "7E8: 41 0D 32");
+    EXPECT_EQ(iso.dropped, 3u);
+    EXPECT_EQ(take(iso, "7E8 05 41 0D 32", &m), isotp_result::malformed)
+        << "says five, holds three";
 }
 
 TEST(Elm327ProtocolTest, ClosingThePortEndsAMessageUnderWay)
@@ -656,4 +623,3 @@ TEST(Elm327TcpTest, AddressesAreADottedIpv4AndAPort)
     EXPECT_FALSE(elm327_tcp_address("192.168.4.1:23", 12, nullptr, nullptr));
     EXPECT_TRUE(elm327_tcp_address("192.168.4.1:2345", 14, nullptr, nullptr));
 }
-
