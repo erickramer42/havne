@@ -257,10 +257,6 @@ a sweep at 1024 requests). A vehicle that picked several plugins read exactly on
 **Why:** Raising the constants makes every sweep pay for what is defined. Slicing variants to a budget,
 rotating module slots, and merging by name (names repeat across modules) were refused.
 
-**Note (2026-12-30), the address key of a bit run (ADR-0099):** a def of byte order `ECUIO_BYTE_ORDER_BE_BITS` is
-keyed `<id>:<key>:<byte>.<msb>:b<bits>`, so no little-endian def over other bits shares it; every other key is
-as before.
-
 ## ADR-0079: A screen-grab hook for scripted runs, compiled in only on request
 
 **Status:** Accepted.

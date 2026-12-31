@@ -161,3 +161,96 @@ profiles (`obd2` and `obd2-full`); rate classes in the def ABI (no outside profi
 a ratio (the share would follow the ECU's pace); demand-driven classes (they couple the engine to the UI). Out of
 scope: manufacturer DIDs.
 
+## ADR-0100: Candidates: an unknown DID's meaning, found from a recording, graded by its evidence, a signal only once a person accepts it
+
+**Status:** Proposed; nothing of it is built. Built, it adds a file kind beside ADR-0051's and amends nothing.
+
+**Context:** A gauge needs where a value is, its scale and offset, its unit and its name. ADR-0087's survey
+lists the DIDs that answer and keeps no value; `uds-generic` (ADR-0020) reads them as hex. The databases that
+say what they mean are closed. Meaning can come only from correlation against something known, and a wrong
+scale on a tuning signal misleads its reader, so a guess must never look like a fact.
+
+**Decision:**
+
+- **Offline, from a recording.** Nothing here sends a request. A plan step turns survey files, or a
+  `uds-generic` scan's recording, into an ordinary signal file (one `hex` signal an answering DID, none ranked,
+  the identification range `F180`-`F1FF` and every address a known set defines left out); a parked recording
+  narrows it to the DIDs that move; a drive's recording is solved. Static, counter and noise DIDs are named by
+  address and length, never by value.
+- **References** are the signals of the same recording (Service 01, a known set's, computed ones), typed
+  markers for prompted actions done parked, and another logger's CSV of the same drive imported through
+  ADR-0054 section 5, aligned by engine speed or UTC, its column map confirmed by the person. A reference gives
+  values and a unit. A name comes from the catalog, a prompt or the person, never from a column or a model.
+- **The fit.** Every field shape of a live DID (each byte, 1 to 4 bytes, both orders, both signs, each bit)
+  against every reference: pairs taken only where the reference is steady around the reading, least squares
+  for scale and offset, a refit without the worst tenth, then a snap to the plainest scale and offset within
+  1.5 %; both pairs are kept. A byte belongs to one number field. Byte order is a soft prior a module. A
+  reference that only rises is matched by rate a second. Recognizers cover what has no reference: temperature
+  by a cold soak and its lag, siblings, a target and its actual, gear by ratio clusters, a prompted bit.
+- **Four grades, in words, each with its numbers.** `matches`: R2 at least 0.995 over at least 30 steady pairs
+  and 8 reference values, the scale snaps, the fit holds on the held-out half within 0.01, and the next other
+  reference leaves three times the unexplained part; or a bit that flipped with one prompt at least twice and
+  never otherwise. `likely`: a fit of 0.95 to 0.995, a `matches` test failed for lack of readings, two
+  references the recording cannot tell apart, or a recognizer's finding. `related`: 0.35 to 0.95, or a rank
+  correlation of 0.9 with a poor line; it reads "follows <reference>" and takes no name, unit or scale from
+  it. `unnamed`: live and below that. A catalog signal marked `needs_oracle` is `related` at best without the
+  oracle. The thresholds are constants in one place, pinned by the fixture. No percentage is shown.
+- **The candidates file,** `havne_candidates: 1`, JSON under ADR-0051's parser rules
+  (`ECUIO_CANDIDATES_MAX_BYTES` 4 MiB, at most 4096 candidates): `signals_sha256` of the recording's
+  `signals.json`, the catalog's format and hash, counts of what went in, each module's order prior,
+  `candidates[]` (`id` the address key of ADR-0065, `grade`, `by`, `reference`, `r2`, `pairs`, `held_r2`,
+  `rank_r`, `next`, `fitted`, `snapped`, `notes`, and `signal`, an ADR-0051 signal object) and `left`. It
+  holds no reading, time of day, path or static value. It is never loaded as a signal set.
+- **A person accepts; nothing else does.** No grade makes a candidate a signal. One "Accept all matches" act
+  over a listed set exists, for the grade `matches` alone. `ecuio_candidates_load(bytes, length, &out)` and
+  `ecuio_candidates_accept(candidates, picks, count, known, &text)` (appended; the refusal's words in
+  `ecuio_last_error_detail()`) write a format 3 signal file of the picked candidates: key (the catalog's, else
+  the address), `ecu` with its `session`, `read`, `field`, `scale`, `offset`, `unit`, `group`, no rank, an
+  on/off bit as an enum, and `description` holding the grade, the reference, R2, the count of readings and
+  "accepted by its owner". A pick may change the name, unit, scale, offset, decimals and group. Refused in
+  words: a `related` or `unnamed` pick with no name, a scale on one with none typed, an address `known`
+  defines, a name ADR-0049's formula guard refuses. `source.name` is "Found from a recording". The output is
+  loaded before it is returned and is deterministic.
+- **Front ends.** `havne-cli discover check <candidates>` prints a `candidate` line each and `left` lines;
+  `discover accept <candidates> <out> --take <id>[=<name>]... | --take-matches [--known <file>]`. The app
+  opens a candidates file from a recording's page, lists by grade, draws a candidate against its reference in
+  the viewer's panes (ADR-0061), and puts the accepted set into the vehicle's own variant (ADR-0064), where
+  the same address replaces and an accepted signal is never changed without the person.
+- **A known set** (an OBDb conversion, a plugin) is a reference and an answer key: its addresses are skipped
+  as unknowns, its signals serve as references, and one line reports each known signal whose own fit disagrees
+  with its definition. Whether a signal fitted against a share-alike set's signal carries that license is
+  decided before any sharing feature.
+- **The catalog** (`wanted_list: 1`, `schema/wanted-list.schema.json`) is public and generic: packs (tuning,
+  transmission, health, prompts) of signals with a name, unit, class, range, example encodings, references,
+  recognizers, the conditions that show them and `needs_oracle`. No make, model or module name.
+- **The solver is Python first** (`python -m havne.discover plan | narrow | record | solve`), writing the
+  candidates file; it moves behind `havne-cli discover solve` and the C ABI when it has held on two cars'
+  recordings, and the Python copy is then deleted. Passes for a slow sweep go through the focus (ADR-0065);
+  the engine gains no scheduler. Narrowing comes first; one pass is asked when the sweep of the live DIDs is
+  under 2 s, else timed passes of at most 2 s each.
+- **Safety and privacy,** unchanged from ADR-0087 and ADR-0054: reads only; prompts and the narrowing run
+  parked; nothing is asked of the person while moving; a load pull is described and never asked for on a road.
+  A car's recordings, its candidates and any make-named result stay out of the repository.
+- **What the tests prove, on the simulated car.** `enhanced=1` answers made-up DIDs (scaled, offset and
+  byte-swapped copies of its PIDs, a lagging temperature, knock for each cylinder, a target and its actual,
+  prompted bits, and decoys: a counter, noise, static bytes, a checksum) with a truth file the solver never
+  reads. Every moving truth field is found with its byte, bit, width, order, sign, scale within 1 %, offset,
+  unit and grade; no decoy is named; a reference that never moved reads "too slow"; the same inputs give the
+  same candidates file byte for byte on every platform.
+
+**Why:** A correlation in one recording is evidence, not a fact, and the people who read the result tune
+engines by it, so the grade and its numbers go wherever the signal goes and nothing unaccepted loads. Words
+with their numbers are honest where a percentage would claim a calibration nobody has. A file between the
+solver and the front ends lets the method change without the screens, the CLI or the ABI changing. The
+evidence lives in `description`, which every front end already shows; a structured key waits for a sharing
+ADR. Refused: candidates written straight into a signal file (a guess shown as a signal); automatic
+acceptance of a `matches`; a new provenance key (a format bump for what `description` already shows); a name
+from an oracle's column or a language model; a short list of encodings to snap to (real scales are 1/2^n forms
+with offsets); a classifier before the hand rules have failed on real data; the solver in core first (a build
+for every change to an unsettled method); values of static DIDs in any report (a serial would leak); a
+per-request rate class in the engine (the focus does it); the phone's own sensors as references (later, and
+speed alone, never a position).
+
+**Build order:** the simulated car's made-up DIDs and truth file; the wanted list and a sample recording; the
+Python solver and its candidates file; core's loader, accept and CLI; the recognizers and the oracle; plan,
+narrow and record; the app's Candidates view; the solver in core.
