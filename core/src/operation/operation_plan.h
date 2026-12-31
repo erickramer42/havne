@@ -50,18 +50,18 @@ namespace ecuio_operation {
 
 struct kline_plan {
     uint32_t init = 0;
-    uint8_t init_address = 0;
     uint32_t header = ecuio_kline::kHeaderKeyBytes;
-    uint8_t session = 0;
-    uint8_t rate_byte = 0;
     uint32_t rate = 0;
-    bool has_timing = false;
-    uint8_t timing[5] = {};
-    bool timing_restore = false;
     uint32_t leave = ecuio_kline::kLeaveNone;
-    uint8_t leave_rate_byte = 0;
     uint32_t leave_rate = 0;
     uint32_t block = 0;
+    uint8_t timing[5] = {};
+    uint8_t init_address = 0;
+    uint8_t session = 0;
+    uint8_t rate_byte = 0;
+    uint8_t leave_rate_byte = 0;
+    bool has_timing = false;
+    bool timing_restore = false;
 };
 
 /* A 23's data fits one ISO-TP message with its 63: 4095 less one */
