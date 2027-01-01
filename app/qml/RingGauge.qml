@@ -203,8 +203,6 @@ GaugeBase {
                 color: Theme.textDim
             }
         }
-        TextMetrics { id: titleWhole; text: titleText.text; font: titleText.font }
-        TextMetrics { id: noteWhole; text: noteText.text; font: noteText.font }
         Item {
             width: 1
             height: gauge.wordsDrop
@@ -216,7 +214,7 @@ GaugeBase {
             id: titleText
             objectName: "gaugeTitle"
             text: gauge.label
-            width: Math.min(Math.ceil(titleWhole.advanceWidth), gauge.widthAt(gauge.titleTop, gauge.titlePx))
+            width: Math.min(titleWhole.implicitWidth, gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: gauge.linesAt(gauge.titleTop, gauge.titlePx)
@@ -233,7 +231,7 @@ GaugeBase {
             visible: text !== ""
             text: gauge.shownNote
             readonly property real rowTop: gauge.titleTop + (titleText.visible ? titleText.height : 0)
-            width: Math.min(Math.ceil(noteWhole.advanceWidth), gauge.widthAt(rowTop, gauge.notePx))
+            width: Math.min(noteWhole.implicitWidth, gauge.widthAt(rowTop, gauge.notePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: gauge.linesAt(rowTop, gauge.notePx)
@@ -241,5 +239,22 @@ GaugeBase {
             font.pixelSize: gauge.notePx
             color: Qt.alpha(Theme.textDim, 0.7)
         }
+    }
+
+    Text {
+        id: titleWhole
+        visible: false
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+        text: titleText.text
+        font: titleText.font
+    }
+    Text {
+        id: noteWhole
+        visible: false
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+        text: noteText.text
+        font: noteText.font
     }
 }
