@@ -670,6 +670,18 @@ inline void ecuio_publish_diagnostics(ecuio_session_t* session,
     }
 }
 
+inline void ecuio_publish_heard(ecuio_session_t* session,
+                                const ecuio_request_engine& e,
+                                uint32_t& published)
+{
+    if (e.heard == published) {
+        return;
+    }
+    published = e.heard;
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    session->heard = published;
+}
+
 /* Starts the diagnostics over (ecuio_engine_diagnose_again) when
  * ecuio_session_read_diagnostics has been called since the worker last
  * looked, the closed modules' read through a visit each

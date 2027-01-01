@@ -22,6 +22,11 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
                        bool sent, int64_t now_us, int64_t start_us)
 {
     ecuio_engine_channel& ch = e->chans[c];
+    const bool bus_four =
+        e->clear_reaches_bus && ecuio_engine_clear_four_out(e, c, r);
+    if (bus_four && !sent && ch.outstanding == ECUIO_ENGINE_ONCE) {
+        return; // trap: a legacy 04 is never typed twice: its wait runs out
+    }
     if (r == ECUIO_ENGINE_ONCE && ch.talk.out) {
         ecuio_talk_sent(ch.talk, ch.key, sent, now_us);
     }
@@ -47,6 +52,9 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         for (uint32_t k = 0; r == ECUIO_ENGINE_PACK && k < ch.pack_count;
              ++k) {
             e->asked_us[ch.pack_rows[k]] = now_us;
+        }
+        if (bus_four) {
+            ecuio_engine_bus_four_sent(e, c, now_us);
         }
     }
     if (r == ECUIO_ENGINE_ONCE && ch.keepalive_under_floor) {
@@ -471,6 +479,9 @@ ecuio_reply ecuio_engine_on_frame(ecuio_request_engine* e, uint32_t c,
                                   int64_t now_us, uint8_t* out_nrc)
 {
     ecuio_engine_functional_heard(e, c, data, len, now_us);
+    if (c < 32) {
+        e->heard |= 1u << c;
+    }
     if (!ecuio_engine_module_hears(e->chans[c])) {
         return ecuio_reply::none;
     }

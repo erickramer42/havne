@@ -27,6 +27,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -124,6 +125,7 @@ struct ClearResult {
     uint32_t cleared = 0;           /* ECUs that answered 44 */
     uint32_t not_cleared = 0;       /* every other ECU of the session */
     bool no_engine_speed = false;
+    std::string refusal;
 };
 
 /* What the run writes through and is stopped by */
@@ -227,8 +229,12 @@ run_clear(ecuio_session_t* s, uint32_t channels, uint32_t flags,
         }
     }
     const std::vector<ecuio_status_t> st = ask_clears(s, targets, flags);
+    const std::string why = ecuio_last_error_detail();
     for (size_t k = 0; k < targets.size(); ++k) {
         const uint32_t c = targets[k].channel;
+        if (st[k] == ECUIO_ERR_INVALID_ARGUMENT && one_module(s, c)) {
+            r.refusal = why;
+        }
         const char* refused = clear_refused_word(st[k]);
         state[c] = kAsked;
         if (refused != nullptr) {

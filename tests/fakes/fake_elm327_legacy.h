@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 namespace fake_elm327 {
@@ -67,6 +68,41 @@ inline legacy_line legacy_frame(char p, uint8_t source, const uint8_t* d,
     l.b[l.n] = legacy_check(p, l.b, l.n);
     ++l.n;
     return l;
+}
+
+inline const char* legacy_text(const legacy_line& l, bool headers, bool spaces,
+                               char (&text)[64])
+{
+    size_t n = 0;
+    const size_t from = headers ? 0 : 3;
+    const size_t to = headers ? l.n : l.n - 1;
+    for (size_t i = from; i < to; ++i) {
+        n += static_cast<size_t>(
+            snprintf(text + n, sizeof(text) - n,
+                     spaces && i + 1 < to ? "%02X " : "%02X", l.b[i]));
+    }
+    text[n] = '\0';
+    return text;
+}
+
+template <typename Knobs, typename Read>
+size_t legacy_second(Knobs& k, uint32_t& fours, const uint8_t* req,
+                     size_t len, unsigned char* out, Read&& read)
+{
+    if (k.second == 0 || (k.second_after != 0 &&
+                          (len < 2 || ((req[0] << 8) | req[1]) !=
+                                          int{k.second_after}))) {
+        return 0;
+    }
+    k.second_after = 0;
+    if (len != 1 || req[0] != 0x04) {
+        return read(out);
+    }
+    ++fours;
+    out[0] = k.second_04 == '4' ? 0x44 : 0x7F;
+    out[1] = 0x04;
+    out[2] = 0x22;
+    return k.second_04 == '4' ? 1 : k.second_04 == 'F' ? 3 : 0;
 }
 
 template <typename Out>

@@ -311,6 +311,14 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     if (!type_request(t, c, r, &typed)) {
         return unsent(elm327_io::prompt); /* never: 1 to 7 bytes */
     }
+    // trap: a legacy 04 reaches every module: judged again right before it
+    if (legacy(t) && ecuio_engine_clear_four_out(&e, c, r) &&
+        !ecuio_engine_bus_clear_holds(&e)) {
+        ecuio_engine_bus_clear_unsent(&e);
+        elm327_log_write(t->log, "04 not sent: a module that answered on this "
+                                 "bus isn't a target with its report read");
+        return unsent(elm327_io::prompt);
+    }
     const int64_t sent_us = now_us(t);
     ecuio_engine_sent(&e, c, r, true, sent_us);
     if (legacy(t) && !elm327_legacy_sends(&e, c, r, typed.cmd)) {

@@ -69,17 +69,62 @@ bool asks_on(uint32_t more)
     return wait_for([&] { return fake_requests() >= from + more; }, 5000);
 }
 
-bool cleared_and_read(Session& s, ecuio_channel_diagnostics_t* d, int ms)
+bool ended_on(Session& s, uint32_t c, ecuio_channel_diagnostics_t* d,
+              uint8_t want, bool read, int ms = 15000)
 {
     return wait_for(
         [&] {
-            return ecuio_session_get_channel_diagnostics(s.s, 0, d) ==
+            return ecuio_session_get_channel_diagnostics(s.s, c, d) ==
                        ECUIO_OK &&
-                   d->clear == ECUIO_CLEAR_CLEARED &&
-                   (d->flags & ECUIO_DIAG_COMPLETE) != 0 &&
+                   d->clear == want &&
+                   (!read || (d->flags & ECUIO_DIAG_COMPLETE) != 0) &&
                    (d->flags & ECUIO_DIAG_CLEARING) == 0;
         },
         ms);
+}
+
+bool cleared_and_read(Session& s, ecuio_channel_diagnostics_t* d, int ms)
+{
+    return ended_on(s, 0, d, ECUIO_CLEAR_CLEARED, true, ms);
+}
+
+std::string two_modules(char second_04, uint16_t second_after = 0)
+{
+    fake_ecu::reset_diagnostics();
+    fake_ecu::diagnostics().engine_off = true;
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        a.clear();
+        a.k.bus = '3';
+        a.k.second = 0x11;
+        a.k.second_04 = second_04;
+        a.k.second_after = second_after;
+    });
+    return legacy_uri("iso9141") + "&profile=uds-generic&did=1E1C,7E9:D801";
+}
+
+bool both_read(Session& s, ecuio_channel_diagnostics_t (&d)[2])
+{
+    return s.diagnosed(0, &d[0], 15000) && s.diagnosed(1, &d[1], 15000);
+}
+
+ecuio_status_t clear_both(Session& s, const ecuio_channel_diagnostics_t (&d)[2],
+                          uint32_t behind = 0)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.commands = 0; });
+    const ecuio_clear_target_t t[2] = {{0, d[0].generation, {0, 0}},
+                                       {1, d[1].generation + behind, {0, 0}}};
+    return ecuio_session_clear_diagnostics_set(s.s, t, 2, 0);
+}
+
+std::vector<std::string> typed_since_the_record()
+{
+    std::vector<std::string> out;
+    for (const std::string& c : fake_commands()) {
+        if (c.rfind("AT", 0) != 0) {
+            out.push_back(c);
+        }
+    }
+    return out;
 }
 
 }
@@ -446,4 +491,108 @@ TEST_F(Elm327SessionTest, LegacyUrisRefuseWhatTheBusCantCarry)
         Session s;
         EXPECT_EQ(s.create(uri(r.query)), r.want) << ecuio_last_error_detail();
     }
+}
+
+TEST_F(Elm327SessionTest, LegacyClearOfEveryModuleSendsOne04AfterOne010C)
+{
+    Session s{two_modules('4')};
+    s.start();
+    ecuio_channel_diagnostics_t d[2]{};
+    ASSERT_TRUE(both_read(s, d));
+    ASSERT_EQ(clear_both(s, d), ECUIO_OK) << ecuio_last_error_detail();
+    for (uint32_t c = 0; c < 2; ++c) {
+        ASSERT_TRUE(ended_on(s, c, &d[c], ECUIO_CLEAR_CLEARED, true))
+            << c << " clear " << int{d[c].clear};
+        EXPECT_EQ(d[c].lists[ECUIO_DIAG_STORED].held, 0u) << c << " read again";
+    }
+    const std::vector<std::string> t = typed_since_the_record();
+    const auto four = std::find(t.begin(), t.end(), "04");
+    ASSERT_NE(four, t.end());
+    EXPECT_EQ(std::count(t.begin(), t.end(), "04"), 1) << "one 04 for the bus";
+    EXPECT_EQ(std::count(t.begin(), four, "010C"), 1)
+        << "the engine ask, once, between the request and the 04";
+    EXPECT_EQ(std::count(four, t.end(), "010C"), 0)
+        << "no poll types 01 0C, so the one before the 04 is the ask";
+    EXPECT_EQ(fake_value(&fake_elm327::adapter::second04), 1u);
+    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
+    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    fake_ecu::reset_diagnostics();
+}
+
+TEST_F(Elm327SessionTest, LegacyClearLeavingAModuleOutSendsNothing)
+{
+    Session s{two_modules('4')};
+    s.start();
+    ecuio_channel_diagnostics_t d[2]{};
+    ASSERT_TRUE(both_read(s, d));
+    EXPECT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d[0].generation),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a clear on this bus reaches every module, and 0x7E9 "
+                 "answered but is left out: nothing was sent; clear every "
+                 "module that answered, each report read to the end");
+    EXPECT_EQ(clear_both(s, d, 7), ECUIO_ERR_REPORT_CHANGED)
+        << "the second's report isn't the one saved";
+    ASSERT_TRUE(asks_on(8));
+    EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
+    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
+    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    fake_ecu::reset_diagnostics();
+}
+
+TEST_F(Elm327SessionTest, LegacyClearSettlesEachModuleOnItsOwnAnswer)
+{
+    struct Row {
+        char second_04;
+        uint8_t second;
+        bool read;
+    };
+    const Row rows[] = {{'F', ECUIO_CLEAR_REFUSED, false},
+                        {'s', ECUIO_CLEAR_UNANSWERED, true}};
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.second_04);
+        Session s{two_modules(r.second_04)};
+        s.start();
+        ecuio_channel_diagnostics_t d[2]{};
+        ASSERT_TRUE(both_read(s, d));
+        ASSERT_EQ(clear_both(s, d), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_TRUE(ended_on(s, 0, &d[0], ECUIO_CLEAR_CLEARED, true))
+            << "clear " << int{d[0].clear};
+        ASSERT_TRUE(ended_on(s, 1, &d[1], r.second, r.read))
+            << "clear " << int{d[1].clear};
+        EXPECT_EQ(d[1].clear_nrc, r.read ? 0u : 0x22u);
+        ASSERT_TRUE(asks_on(8));
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 1u)
+            << "no second 04";
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::second04), 1u);
+        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    }
+    fake_ecu::reset_diagnostics();
+}
+
+TEST_F(Elm327SessionTest, LegacyClearEndsUnsentWhenAModuleFirstAnswersTheAsk)
+{
+    const LogDir logs("elm327-legacy-late-module");
+    {
+        Session s{two_modules('4', 0x010C)};
+        s.start();
+        ecuio_channel_diagnostics_t d{};
+        ASSERT_TRUE(s.diagnosed(0, &d, 15000));
+        fake_elm327::with([](fake_elm327::adapter& a) { a.commands = 0; });
+        ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation),
+                  ECUIO_OK)
+            << "0x7E9 hasn't answered yet";
+        ASSERT_TRUE(ended_on(s, 0, &d, ECUIO_CLEAR_REPORT_CHANGED, false))
+            << "clear " << int{d.clear};
+        ASSERT_TRUE(asks_on(8));
+        EXPECT_EQ(fake_count("010C"), 1u) << "0x7E9 first answered it";
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
+        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    }
+    const std::string log = logs.only_log();
+    EXPECT_NE(log.find("04 not sent: a module that answered on this bus "
+                       "isn't a target with its report read"),
+              std::string::npos)
+        << log;
+    fake_ecu::reset_diagnostics();
 }

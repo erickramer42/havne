@@ -211,7 +211,8 @@ void ecuio_engine_diag_step_settled(ecuio_request_engine* e,
     ch.diag_step = false;
     if (!same && ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
         (ch.clear_step == ECUIO_CLEAR_STEP_WAIT ||
-         ch.clear_step == ECUIO_CLEAR_STEP_CLEAR)) {
+         ch.clear_step == ECUIO_CLEAR_STEP_CLEAR ||
+         ch.clear_step == ECUIO_CLEAR_STEP_SHARED)) {
         ch.clear_step = ECUIO_CLEAR_STEP_NONE;
         ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
         ch.diag.clear = ECUIO_CLEAR_REPORT_CHANGED;
@@ -492,13 +493,18 @@ void ecuio_engine_judge_moved(ecuio_request_engine* e)
 void ecuio_engine_judge_end(ecuio_request_engine* e, uint8_t outcome,
                             uint8_t nrc)
 {
+    bool four = false;
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         ecuio_engine_channel& ch = e->chans[c];
         if (ch.clear_step != ECUIO_CLEAR_STEP_WAIT) {
             continue;
         }
         if (outcome == ECUIO_CLEAR_NONE) {
-            ch.clear_step = ECUIO_CLEAR_STEP_CLEAR;
+            const bool obd = !ecuio_engine_clear_uds(ch);
+            ch.clear_step = e->clear_reaches_bus && four && obd
+                                ? ECUIO_CLEAR_STEP_SHARED
+                                : ECUIO_CLEAR_STEP_CLEAR;
+            four = four || obd;
             ++ecuio_engine_clear_generation(ch);
         } else {
             ecuio_engine_clear_ends(ch, outcome, nrc);
@@ -578,7 +584,41 @@ bool ecuio_engine_clear_request(ecuio_request_engine* e,
                                       targets[k].generation) ||
               any;
     }
+    if (any && e->clear_reaches_bus && !ecuio_engine_bus_clear_holds(e)) {
+        ecuio_engine_bus_clear_unsent(e);
+        return false;
+    }
     return any && ecuio_engine_clear_judge(e, flags);
+}
+
+void ecuio_engine_bus_clear_unsent(ecuio_request_engine* e)
+{
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        ecuio_engine_channel& ch = e->chans[c];
+        if (ch.clear_step != ECUIO_CLEAR_STEP_NONE && !ecuio_engine_clear_uds(ch)) {
+            ch.clearing = false;
+            ecuio_engine_clear_ends(ch, ECUIO_CLEAR_REPORT_CHANGED, 0);
+        }
+    }
+}
+
+void ecuio_engine_bus_four_sent(ecuio_request_engine* e, uint32_t c,
+                                int64_t now_us)
+{
+    uint32_t shared = 0;
+    for (uint32_t k = 0; k < e->chan_count && k < 32; ++k) {
+        ecuio_engine_channel& ch = e->chans[k];
+        if (k != c && ch.clear_step == ECUIO_CLEAR_STEP_SHARED) {
+            ecuio_engine_take_clear(ch, k);
+            ch.clear_step = ECUIO_CLEAR_STEP_CLEAR;
+            shared |= 1u << k;
+        }
+    }
+    for (uint32_t k = 0; k < e->chan_count && k < 32; ++k) {
+        if (((shared >> k) & 1u) != 0) {
+            ecuio_engine_sent(e, k, ECUIO_ENGINE_ONCE, true, now_us);
+        }
+    }
 }
 
 bool

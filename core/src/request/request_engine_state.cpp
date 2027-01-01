@@ -96,6 +96,23 @@ bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
            ch.once.bytes[0] == ECUIO_CLEAR_SERVICE;
 }
 
+bool ecuio_engine_bus_clear_holds(const ecuio_request_engine* e)
+{
+    for (uint32_t c = 0; c < e->chan_count && c < 32; ++c) {
+        const ecuio_engine_channel& ch = e->chans[c];
+        const bool reading =
+            (ch.diagnosing && (!ch.diag_step || ch.diag_again)) ||
+            ch.diag_pending > 0;
+        if (((e->heard >> c) & 1u) != 0 &&
+            (ch.clear_step == ECUIO_CLEAR_STEP_NONE ||
+             ch.clear_service != ECUIO_CLEAR_SERVICE ||
+             (ch.diag.flags & ECUIO_DIAG_COMPLETE) == 0 || reading)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch)
 {
     return ecuio_engine_clear_obd(ch) || ch.diag_pending > 0 || ch.diagnosing ||

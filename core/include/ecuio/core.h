@@ -1222,6 +1222,7 @@ ecuio_status_t ecuio_session_read_diagnostics_channel(
  * what became of it (ECUIO_CLEAR_*), and after a clear the report is
  * read again. Returns at once, from any thread. A clear request of one
  * target (ecuio_session_clear_diagnostics_set's rules).
+ * trap: before CAN its 04 clears every module on the bus, as that call says
  * ECUIO_ERR_INVALID_ARGUMENT for a channel at or past the session info's
  * module_count, ECUIO_ERR_SESSION_CLOSED after close. The same as
  * ecuio_session_clear_diagnostics_with and flags 0. */
@@ -1270,6 +1271,7 @@ typedef struct ecuio_clear_target {
  * read after it, one at a time, in the filter kept back from live data;
  * with none free it ends ECUIO_CLEAR_NOT_OPENED, nothing sent. Returns at
  * once, from any thread.
+ * trap: before CAN one 04 clears every module: name each one that answered
  * ECUIO_ERR_NULL_ARGUMENT for a NULL targets; ECUIO_ERR_INVALID_ARGUMENT
  * for count 0 or past ECUIO_MAX_CHANNELS, a channel at or past the
  * session info's module_count or named twice, nonzero reserved, or any
