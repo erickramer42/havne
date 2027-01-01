@@ -110,6 +110,8 @@ lane (it would add the fast lane's ten minutes to every run) and a merge queue (
 
 *Note, 2026-12-21:* `scripts/train.sh` is gone; the train and the board moved to LLMOrc's `agent_tools`. *Note, 2026-12-24:* local builds are sized by memory (low memory stopped lanes); see `docs/development.md` and `docs/ci.md`.
 
+**Note (2027-01-01), main's push leaves four checks to the nightly run and the release:** `tla`, `win-cross`, `linux-appimage` and `linux-packages` leave the push a squash makes to `main` and run in `heavy.yml` instead, called by `nightly.yml` every night on `main`, by `release.yml` on the tagged commit, and by `ci.yml` for the merge queue, a manual run and the PRs that ran them before. **Why:** a push to `main` is about 45 jobs and 320 to 530 runner minutes on an account that runs 20 jobs at once, these four are about a third of it, and the PRs queue behind them; a change to them is judged when it is queued or on its own PR, so a break they would find on the push shows up to a day after its merge, in the nightly run, instead of minutes after it. **Kept:** `ci-result` counts the skipped call as passed and needs no other change; the nightly run saves the caches PRs restore from `main`; a release runs the four on the tagged commit and signs and publishes nothing without them (ADR-0035's note of the same date). Refused: a merge queue run of fewer jobs (it is the last check before `main`) and running the four on every push and the nightly both.
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.

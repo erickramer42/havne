@@ -22,7 +22,12 @@ name: Release
 # by docs alone (scripts/docs_only.py's list), so a fix to the notes needs
 # no second round of CI. The tag may be pushed while that run still
 # runs: the builds run beside it, and nothing is signed or published
-# before it passes.
+# before it passes. That run no longer holds tla, win-cross, linux-appimage
+# and linux-packages (main's push leaves them to nightly.yml); heavy.yml's
+# run of them on the tagged commit takes their place in the gate, beside the
+# builds, and android-sign and publish need it the same way: red, canceled
+# or skipped there on a real tag, and nothing is signed or published. The
+# nightly dry run skips it, as nightly.yml runs the four that night.
 #
 #   git tag v0.3.1 && git push origin v0.3.1
 #
@@ -39,9 +44,10 @@ name: Release
 #
 # Jobs: gate (the tag and the tagged commit's SHA, which every later job
 # checks out) -> ci-passed (waits for CI on that commit, passes on green
-# only), windows, android, linux, linux-core, macos, ios, macos-app and
-# repro (the reproducible Windows build, twice), side by side ->
-# android-sign (after android and ci-passed) -> publish (after them all:
+# only), windows, android, linux, linux-core, macos, ios, macos-app,
+# repro (the reproducible Windows build, twice) and heavy (heavy.yml's four
+# checks), side by side ->
+# android-sign (after android, ci-passed and heavy) -> publish (after them all:
 # repro's zip against windows's, the SBOM, checksums, provenance, the
 # release). Each
 # build job writes a <download>.components.json beside its download for
@@ -483,7 +489,7 @@ jobs:
   # outside the repository: it downloads the unsigned APK, checks and
   # signs it with the SDK's build tools. No Qt install, no Gradle, no cache.
   android-sign:
-    needs: [gate, android, ci-passed]
+    needs: [gate, android, ci-passed, heavy]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -799,8 +805,29 @@ jobs:
       ref: ${{ needs.gate.outputs.pinned }}
       version: ${{ needs.gate.outputs.version }}
 
+  # tla, win-cross, linux-appimage and linux-packages (heavy.yml) on the
+  # tagged commit: main's push does not run them, so the gate's ci-passed
+  # cannot see them. android-sign and publish need this job, so a call
+  # that is red, canceled or skipped keeps them from running. The nightly
+  # dry run passes every input off (nightly.yml runs the four that night),
+  # so the four never run twice in one night; a manual dry run runs them.
+  # A tag's ref is not main's, so a tag run reads the caches and saves none.
+  # It uploads no artifact (artifacts: false): publish downloads every
+  # artifact of this run into dist, and the AppImages, packages and logs
+  # of these checks would land beside the files it releases
+  heavy:
+    needs: gate
+    uses: ./.github/workflows/heavy.yml
+    with:
+      ref: ${{ needs.gate.outputs.pinned }}
+      tla: ${{ github.event_name != 'schedule' }}
+      win_cross: ${{ github.event_name != 'schedule' }}
+      packages: ${{ github.event_name != 'schedule' }}
+      appimage: ${{ github.event_name != 'schedule' }}
+      artifacts: false
+
   publish:
-    needs: [gate, ci-passed, windows, android, android-sign, linux, linux-core, macos, ios, macos-app, repro]
+    needs: [gate, ci-passed, heavy, windows, android, android-sign, linux, linux-core, macos, ios, macos-app, repro]
     runs-on: ubuntu-latest
     defaults:
       run:
