@@ -25,6 +25,7 @@ TestCase {
     Component { id: ringC;     RingGauge { width: 240; height: 220; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: analogC;   AnalogGauge { width: 260; height: 260; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: shiftC;    ShiftLightBar { width: 600; height: 30; from: 0; to: 100 } }
+    Component { id: lineC;     Text { visible: false; text: "Ag" } }
 
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
@@ -130,8 +131,15 @@ TestCase {
                 { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true,
                   label: "RPM", note: "no data" },
                 { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true },
-                { tag: "56x100, wide numbers, long words", w: 56, h: 100, to: 8000, drops: true,
-                  hides: "gaugeNote" }]
+                { tag: "56 wide, wide numbers, long words, a title line and no note line", w: 56, h: 100,
+                  to: 8000, drops: true, tight: true }]
+    }
+    function lineHeight(item) {
+        const t = createTemporaryObject(lineC, testCase)
+        verify(t, "a line loads")
+        t.font.family = item.font.family
+        t.font.pixelSize = item.font.pixelSize
+        return t.implicitHeight
     }
     function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
         const words = { label: data.label ?? "Transmission fluid temperature", note: data.note ?? "not sent by this ECU" }
@@ -139,14 +147,33 @@ TestCase {
         if (data.to !== undefined)
             props.to = data.to
         const g = make(ringC, Object.assign({}, props, words))
+        const title = find(g, "gaugeTitle")
+        const note = find(g, "gaugeNote")
+        const titleLine = lineHeight(title)
+        const noteLine = lineHeight(note)
+        function roomUnderTitle() { return g.height - g.titleTop - titleLine + 0.01 }
+        function noteFits() { return roomUnderTitle() >= noteLine }
+        if (data.tight) {
+            let h = 50
+            for (g.height = h; roomUnderTitle() < 0 && h < 300; g.height = ++h) {
+            }
+            verify(roomUnderTitle() >= 0 && roomUnderTitle() < noteLine,
+                   "at " + g.height + ": " + roomUnderTitle() + " under a title line of " + titleLine
+                   + ", a note line is " + noteLine)
+            props.height = g.height
+        }
         const plain = make(ringC, props)
         const value = find(g, "readout")
         const valueAt = value.mapToItem(g, 0, 0).y
         compare(valueAt, find(plain, "readout").mapToItem(plain, 0, 0).y, "the words don't move the value")
-        const title = find(g, "gaugeTitle")
-        const note = find(g, "gaugeNote")
-        tryVerify(() => title.visible && note.visible === (data.hides !== "gaugeNote"),
-                  1000, "title " + title.visible + ", note " + note.visible + ", hides " + data.hides)
+        tryVerify(() => title.visible && note.visible === noteFits(), 1000,
+                  "title " + title.visible + ", note " + note.visible + ", room " + roomUnderTitle()
+                  + " for a note line of " + noteLine)
+        verify(title.visible, "the title is shown")
+        verify(note.visible === noteFits(), "the note is shown exactly when a line fits: " + roomUnderTitle())
+        if (data.tight)
+            verify(!note.visible, "a title line fits and a note line doesn't")
+        const hides = note.visible ? "" : "gaugeNote"
         const opening = 2 * (g.rr - g.ringWidth / 2)
         for (const item of [title, note]) {
             const at = item.mapToItem(g, 0, 0).x
@@ -158,7 +185,7 @@ TestCase {
             for (const n of numbers) {
                 const r = n.mapToItem(g, 0, 0)
                 for (const item of [title, note]) {
-                    if (item.objectName === data.hides)
+                    if (item.objectName === hides)
                         continue
                     const p = item.mapToItem(g, 0, 0)
                     const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
@@ -180,9 +207,9 @@ TestCase {
         compare(crossed(), "", "after the column's polish")
         verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
         const noteTop = note.mapToItem(g, 0, 0).y
-        verify(data.hides === "gaugeNote" || noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5,
+        verify(hides === "gaugeNote" || noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5,
                "the note is under the title")
-        for (const item of data.h <= 110 ? [value, title, note].filter(i => i.objectName !== data.hides) : [])
+        for (const item of g.height <= 110 ? [value, title, note].filter(i => i.objectName !== hides) : [])
             verify(item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
                    item.objectName + " ends at " + item.mapToItem(g, 0, item.height).y + " in " + g.height)
     }
