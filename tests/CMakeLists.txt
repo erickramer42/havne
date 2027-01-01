@@ -223,6 +223,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_request_quiet_reports.cpp core/request/test_request_counts.cpp
     core/request/test_request_slots.cpp core/request/test_request_modules.cpp core/request/test_pick_modules.cpp
     core/request/test_diag_visit.cpp core/request/test_probe_range.cpp core/request/test_clear_request.cpp
+    core/request/test_legacy_clear_gate.cpp
     core/transports/test_j2534_hold.cpp core/transports/test_j2534_hold_session.cpp core/transports/test_j2534_hold_key.cpp
     core/transports/test_j2534_hold_order.cpp core/transports/test_j2534_hold_absent.cpp core/sim/test_sim_car.cpp
     core/sim/test_sim_timing.cpp core/sim/test_sim_gateway.cpp core/sim/test_sim_gateway_lock.cpp
