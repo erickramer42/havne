@@ -343,7 +343,7 @@ struct regions {
 };
 
 plan read_plan(const Value& op, const conversation& c, const kline_ecu& e,
-               const std::vector<memory_map>& maps, regions& r)
+               regions& r)
 {
     expect(op, Type::object, "an operation");
     const Value& id = required(op, "id", "an operation");
@@ -515,7 +515,7 @@ void loader::read_kline_operations(const Value& root, ecuio_plugin& p)
     p.lowered.assign(p.maps.size(), {});
     for (const Value& op : ops.items) {
         regions r;
-        const plan base = read_plan(op, *p.conversation, *target, p.maps, r);
+        const plan base = read_plan(op, *p.conversation, *target, r);
         for (const plan& known : p.lowered[0]) {
             if (known.id == base.id) {
                 refuse(op, "operation " + q(base.id) + " is given twice");

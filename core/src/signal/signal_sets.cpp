@@ -430,15 +430,16 @@ static int channel_fields(const ecuio_channel_decl_t& d)
     return ECUIO_VALIDATE_OK;
 }
 
-/* The set checks, in order. A code that names one def, channel, entry
- * or program sets *index to it; the others leave it as the caller set
- * it. */
 static bool kline_pair(uint32_t rx, uint32_t tx)
 {
     const uint32_t address = rx & 0xFFu;
     return (rx & ~0xFFu) == ECUIO_KLINE_KEY_TAG && address != 0x00 &&
            address != 0xF1 && tx == ECUIO_KLINE_TX_KEY(address);
 }
+
+/* The set checks, in order. A code that names one def, channel, entry
+ * or program sets *index to it; the others leave it as the caller set
+ * it. */
 
 static int check_set(const ecuio_signal_set_t* set, uint32_t* index,
                      bool kline)
