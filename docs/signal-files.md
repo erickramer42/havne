@@ -96,7 +96,8 @@ At most 32, the base set's counted; all IDs 11-bit or all 29-bit
 | Key | What it holds |
 |---|---|
 | `id` | Required: 1 to 31 of `a`-`z`, `0`-`9`, `_`; what a signal's `ecu` names |
-| `rx` | Required: the reply ID in hex, 11-bit (`7E9`) or 29-bit (`18DAF110`) |
+| `rx` | The reply ID in hex, 11-bit (`7E9`) or 29-bit (`18DAF110`). An ECU states `rx` or `address`, never both |
+| `address` | A K-line module's address, one byte in hex, never `00` or `F1`. Core keys the module `0x40000000` plus the address. It stands beside no `rx`, `tx`, `session` or `session_parts`, and no CAN module is in the file. Such a file loads and registers no profile, since nothing is sent to a K-line module yet |
 | `tx` | The request ID, same width. Optional only where the standard gives it: rx - 8 for `7E8` to `7EF`, swapped `18DAxxF1` for `18DAF1xx` |
 | `name` | What a screen calls the module, 1 to 63 bytes; default the `id` in upper case |
 | `session` | `"default"` or `"extended"`: the session its signals are read in; `programming` is refused |
@@ -265,7 +266,9 @@ ECU, the base set's counted; 16 files read together.
 - **Formula injection:** a name, unit or label starting with `=`, `+`,
   `-`, `@`, a tab or a CR ([ADR-0049](adr/recordings.md)).
 - **Modules:** a missing or wrong-width `tx`, more than 32, mixed 11-bit
-  and 29-bit IDs.
+  and 29-bit IDs; an ECU with neither `rx` nor `address`; an `address` of
+  `00` or `F1`, or beside `rx`, `tx`, `session` or `session_parts`; a K-line
+  module and a CAN one in one file.
 - **Format 3:** two signals at one address, a bad need, `needs` in
   format 1 or 2, merged-set keys outside a merged set.
 
