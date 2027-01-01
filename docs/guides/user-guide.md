@@ -67,7 +67,8 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**). Where the car
    says which bank and sensor an O2 reading belongs to, its row and gauges read "O2 B1S1 Voltage" in place of
    "O2 S1 Voltage", and the search matches either.
-3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
+3. **Window** sets the seconds the chart shows (on a narrow screen the word "Window" and the "s" drop out
+   when the row would not fit). **Chart** gives it the whole page; **List** brings the list back.
 4. **Pause** (or Space on a desktop) stops the chart; dragging it pauses it too. Look back through the last two
    minutes while the values keep updating; a tap reads each trace's value at that moment. **Live** (or Space)
    follows now again.

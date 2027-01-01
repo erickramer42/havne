@@ -148,6 +148,42 @@ PhoneKit {
         inside(find(page, "resetPeaks").visible ? "resetPeaks" : "moreResetPeaks", "in the page menu")
     }
 
+    function test_theLiveWindowRowFitsWhileTheChartFollows_data() {
+        return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 }]
+    }
+
+    function test_theLiveWindowRowFitsWhileTheChartFollows(data) {
+        const main = mainAt(data.w, data.h)
+        main.testMobile = true
+        main.font.pixelSize = 16
+        const page = openLive(main)
+        verify(waitForPolish(main), "laid out")
+        const row = find(page, "chartWindowRow")
+        const pause = find(page, "pauseButton")
+        tryVerify(() => pause.enabled, 20000, "Pause is on once the chart has data")
+        verify(pause.visible, "Pause shows while the chart follows")
+        verify(!row.tight, "the buttons keep their full form while the chart follows")
+        const edge = main.contentItem.width + 0.5
+        const names = page.chartWindows.map(s => "chartWindow_" + s).concat(["maximizeChart", "pauseButton"])
+        for (const n of names) {
+            const b = find(page, n)
+            const at = b.mapToItem(main.contentItem, 0, 0)
+            verify(at.x >= 0 && at.x + b.width <= edge,
+                   n + " spans " + at.x + " to " + (at.x + b.width) + " of " + edge)
+            verify(b.width >= Theme.touchTarget - 0.5 || n.startsWith("chartWindow_"), n + " is a touch target wide")
+        }
+        for (const s of page.chartWindows) {
+            const b = find(page, "chartWindow_" + s)
+            compare(b.contentItem.lineCount, 1, s + " on one line")
+            verify(!b.contentItem.truncated, s + " is whole: " + b.text)
+            compare(b.text.endsWith(" s"), !row.squeezed, s + " reads " + b.text)
+        }
+        compare(find(page, "chartWindowLabel").visible, row.labelRoom, "Window shows where it fits")
+        if (data.w >= 412)
+            verify(!row.squeezed, "412 px keeps the seconds' \"s\"")
+        compare(pastTheEdge(page, main.contentItem, []).length, 0, "nothing past the edge")
+    }
+
     function test_theCodesActionsAreOneRowOfTouchTargets_data() {
         return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 },
                 { tag: "800", w: 800, h: 360 }, { tag: "915", w: 915, h: 412 }]

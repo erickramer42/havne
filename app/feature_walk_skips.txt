@@ -39,8 +39,8 @@ Header: Mark	a recording under way with room in the header (developer mode)
 [phone] Menu drawer: *	the drawer form (a short window); this phone form has the tab bar
 [phone] Activity: *	the phone form opens Activity by the link status or Settings' Activity row, not by the rail or the tab bar the map's way names
 [phone] Frames view: *	inside Activity (see the line above)
-[phone] Drive tools: *	drive mode, from Drive, which is disabled until the walk's link is up and not editing
-[phone] Drive status band: *	drive mode, from Drive, which is disabled until the walk's link is up and not editing
+[phone] Drive tools: *	drive mode, from Drive, which the walk reaches while the dashboard is still editing (the link is up): Drive is off while editing
+[phone] Drive status band: *	drive mode, from Drive, which the walk reaches while the dashboard is still editing (the link is up): Drive is off while editing
 [phone] Dashboard edit bar: Phone layout	the desktop form's switch to the phone layout
 [phone] Recording viewer: Bands	not in the phone form's viewer
 [phone] Recording viewer: Compare*	not in the phone form's viewer

@@ -1736,6 +1736,7 @@
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "maximizeChart",
+   "id": "maximizeChart",
    "in": "Live view",
    "effect": "safe"
   },
@@ -1744,6 +1745,7 @@
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "pauseButton",
+   "id": "pauseButton",
    "in": "Live view",
    "effect": "safe"
   },
@@ -1752,6 +1754,7 @@
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "liveButton",
+   "id": "liveButton",
    "in": "Paused chart",
    "effect": "safe"
   },
