@@ -87,7 +87,8 @@ TEST(SignalExprTest, EachPastCallCompilesToItsArgumentThenItsStep)
 TEST(SignalExprTest, AnOlderFormatRefusesAPastCallNamingFormat4)
 {
     for (const int format : {1, 2, 3}) {
-        for (const std::string name : {"prev", "rate", "smooth", "total"}) {
+        for (const char* each : {"prev", "rate", "smooth", "total"}) {
+            const std::string name = each;
             const std::string expr =
                 "b + " + name + (name == "smooth" ? "(a, 1)" : "(a)");
             const std::string got = past_words(format, expr);
