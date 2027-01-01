@@ -76,6 +76,8 @@ ApplicationWindow {
     palette.disabled.buttonText: Theme.textDim
 
     property bool testMobile: false
+    property bool driveMobile: false
+    Binding { target: Theme; property: "driveMobile"; value: root.driveMobile }
     readonly property bool phoneForm: (Theme.mobile || testMobile)
                                       && Math.min(root.width, root.height) < 600
     readonly property bool isCompact: phoneForm || zoomRoot.width < 720
@@ -552,6 +554,7 @@ ApplicationWindow {
                         pickedSets: settingsView.uriPart.pickedSets
                         profileNames: settingsView.uriPart.profileNames
                         vehicles: settingsView.vehicles
+                        settingsHost: settingsView
                         connectUris: settingsView.connectFromPart.connectUris
                         connectVehicleUri: settingsView.connectFromPart.vehicleUri
                         connectAdapters: settingsView.connectFromPart.connectAdapters

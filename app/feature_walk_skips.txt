@@ -13,10 +13,13 @@ Dashboard undo line: *	shows outside editing after a layout change; the walk pre
 Page tabs: *	more than one dashboard page; the walk adds none
 Dashboard page menu: Move page *	more than one dashboard page
 Dashboard page menu: Reset peaks	shows in the menu only when the bar holds no Reset peaks
-Page presets: *	the presets list: opened by Add page or Replace, which the walk reaches only after the page menu closes again, and no way in the map reaches the list while it is open
+[desktop] Page presets: *	the presets list: the map's way in is the page menu's Add page, which only the phone form's menu has
+Page presets: A plugin's page	a plugin that adds pages
 Replace page question: *	a preset picked over a page: the walk does not pick one
 Remove page question: *	Remove page is disabled with one page
-Reset pages question: *	shows after Reset all pages; the walk's press of it closes the menu first
+Export anyway question: *	a plugin gauge no picked plugin answers; the built-in layout has none
+Needs panel: *	a tap on a plugin gauge the session lacks; mock://demo's built-in gauges all read; tests/qml pins the panel
+Needs question: *	the needs panel's pick with a live session; tests/qml pins it on the fake J2534 DLL
 Dashboard grid: Paste a gauge here	a copied gauge (Copy the gauge in the gauge panel)
 Gauge panel: *	editing, a gauge tapped: the walk taps none; tests/qml pins the panel per gauge kind
 Signal panel: Add all signals	more than one own signal to add
@@ -26,7 +29,6 @@ Recovery steps: *	a recovery under way
 Unlock dialog: *	Unlock on a module card that offers it
 Diagnostics: Connect*	not connected
 Live view: Connect*	not connected
-Live view: Back to live	a paused chart: Space or a drag, which the walk does not do; the Live flow does
 Live signal list: Show or hide the hidden signals	hidden signals in the list
 Signal filter options: A module	more than one module on the link
 [desktop] Activity: Back	the phone form's Back
@@ -40,11 +42,9 @@ Header: Mark	a recording under way with room in the header (developer mode)
 [phone] Menu drawer: *	the drawer form (a short window); this phone form has the tab bar
 [phone] Activity: *	the phone form opens Activity by the link status or Settings' Activity row, not by the rail or the tab bar the map's way names
 [phone] Frames view: *	inside Activity (see the line above)
-[phone] Dashboard bar: Drive	not shown in the drive's phone form, which sets the window's phone form but not Theme.mobile, which the bar's Drive button needs
-[phone] Drive tools: *	drive mode, from Drive (see the line above)
-[phone] Drive status band: *	drive mode, from Drive (see the line above)
+[phone] Drive tools: *	drive mode, from Drive, which the walk reaches while the dashboard is still editing (the link is up): Drive is off while editing
+[phone] Drive status band: *	drive mode, from Drive, which the walk reaches while the dashboard is still editing (the link is up): Drive is off while editing
 [phone] Dashboard edit bar: Phone layout	the desktop form's switch to the phone layout
-[phone] Dashboard page menu: Add page	not in the phone form's page menu
 [phone] Recording viewer: Bands	not in the phone form's viewer
 [phone] Recording viewer: Compare*	not in the phone form's viewer
 [phone] Recording viewer: Conditions*	the desktop form only
@@ -56,8 +56,6 @@ Header: Mark	a recording under way with room in the header (developer mode)
 [phone] Recording About tab: Show the difference	comparing two recordings
 [phone] Recording About tab: Stop comparing	comparing two recordings
 [phone] Recording About tab: Use as baseline	not shown before a recording is open in the pinned viewer
-[phone] Dashboard bar: Reset peaks	laid out past the window's right edge at 412 px, so it cannot be pressed there
-[phone] Dashboard edit bar: Done	laid out past the window's right edge at 412 px, so it cannot be pressed there
 [desktop] Header: More	the header's items overflow (a narrow window)
 [desktop] Header More menu: *	the header's items overflow (a narrow window)
 [desktop] Header: Open the menu	the drawer form (a short window)

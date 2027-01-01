@@ -388,7 +388,8 @@ QtObject {
                                                               : controlHeight
     readonly property real barGap:          8 * Math.max(1, 1 / zoom)
 
-    readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    property bool driveMobile: false
+    readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios" || driveMobile
 
     readonly property int staleMs:          Bridge.valueStaleMs
 

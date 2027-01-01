@@ -174,6 +174,8 @@ qt_add_qml_module(app_ui
         qml/DashCellPanel.qml
         qml/DashAddPanel.qml
         qml/DashSignalPanel.qml
+        qml/DashNeeds.qml
+        qml/DashNeedsPanel.qml
         qml/DashDriveStatus.qml
         qml/DashDriveSheet.qml
         qml/DashTopBar.qml

@@ -310,6 +310,56 @@ DashEditKit {
         verify(bound.layoutFilePart.layoutNote.indexOf("none of the vehicle's picked plugins") < 0, bound.layoutFilePart.layoutNote)
     }
 
+    function test_exportAsksBeforeItWritesWhenAGaugeHasNoPlugin() {
+        const page = editing(storedPageOf({}, docOf([cellOf("A"), Object.assign(cellOf("Loose"), { refs: ["key:loose"] })])))
+        page.moreShown = true
+        verify(find(page, "dashMoreRow").visible)
+        verify(!find(page, "dashExportConfirm").visible)
+        verify(page.layoutFilePart.askBeforeExport(), "a gauge no pick names a plugin for")
+        compare(page.confirmExport, 1)
+        verify(find(page, "dashExportConfirm").visible, "the question shows")
+        verify(!find(page, "dashMoreRow").visible, "in the buttons' place")
+        compare(find(page, "exportQuestion").text,
+                "1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it. Save anyway?")
+        verify(find(page, "exportConfirm").visible, "beside Don't save")
+        click(page, "exportKeep")
+        compare(page.confirmExport, 0)
+        verify(find(page, "dashMoreRow").visible)
+        verify(page.layoutFilePart.askBeforeExport())
+        click(page, "dashMore")
+        verify(!page.moreShown)
+        compare(page.confirmExport, 0, "closing the Page menu drops the question")
+        verify(!find(page, "dashExportConfirm").visible)
+        click(page, "dashMore")
+        verify(find(page, "dashMoreRow").visible, "the buttons are back on reopening")
+
+        const clear = editing(storedPageOf({}, docOf([cellOf("A")])))
+        verify(!clear.layoutFilePart.askBeforeExport(), "nothing to ask")
+        compare(clear.confirmExport, 0)
+    }
+
+    function test_aLoadCountsTheGaugesThePicksDontAnswerWhateverTheFileLists() {
+        const profile = keptPlugin("Counted", "counted", "D100").profiles[0]
+        const own = docOf([cellOf("A"), Object.assign(cellOf("Counted"), { refs: ["key:counted"] }),
+                           Object.assign(cellOf("Loose"), { refs: ["key:loose"] })])
+        const url = Harness.writeScratchFile("layout-empty-files.json", DashboardBook.exportText(own, "desktop", []))
+        verify(url !== "")
+        compare(JSON.parse(Bridge.layoutFileText(url).text).files, [], "the file lists no plugin")
+
+        let page = editing(storedPageOf({}, docOf([cellOf("X")])))
+        verify(page.layoutFilePart.loadLayoutFrom(url), page.layoutFilePart.layoutNote)
+        compare(page.layoutFilePart.layoutNote,
+                "Loaded the layout. 2 gauges read signals none of this vehicle's picked plugins has")
+        page.destroy()
+
+        const vehicles = VehicleBook.setPicks(VehicleBook.add(VehicleBook.empty(), "Test car"), [profile])
+        page = editing(storedPageOf({ vehicles: vehicles }, docOf([cellOf("X")])))
+        verify(page.layoutFilePart.loadLayoutFrom(url), page.layoutFilePart.layoutNote)
+        compare(page.layoutFilePart.layoutNote,
+                "Loaded the layout. 1 gauge reads a signal none of this vehicle's picked plugins has",
+                "the pick answers one of the two")
+    }
+
     function openPresetList(page) {
         if (page.form === "phone") {
             click(page, "dashMore")

@@ -125,6 +125,11 @@ public:
         return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
     }
 
+    Q_INVOKABLE QUrl pluginFixture(const QString& name) const
+    {
+        return QUrl::fromLocalFile(QString::fromStdString(ECUIO_PLUGIN_FIXTURES + "/") + name);
+    }
+
     QString fakeDllPath() const
     {
 #ifdef _WIN32

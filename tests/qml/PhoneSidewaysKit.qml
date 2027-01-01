@@ -188,9 +188,20 @@ PhoneKit {
         verify(!find(page, "listSplitter").visible, "no grip beside the chart")
         compare(pastTheEdge(main.contentItem, main.contentItem, []).length, 0, "nothing past the edge")
 
+        const maximize = find(page, "maximizeChart")
+        const pausing = find(page, "pauseButton")
+        const rail = find(page, "chartWindowRow")
+        verify(pausing.visible, "Pause shows in the rail")
+        compare(pausing.y, maximize.y, "Pause shares Chart's row")
+        fuzzyCompare(pausing.width, maximize.width, 0.5, "at half the rail each")
+        const railHeight = rail.height
+
         tryVerify(() => { page.pause(); return page.paused }, 5000, "paused")
         verify(waitForPolish(main), "paused laid out")
         const live = find(page, "liveButton")
+        compare(live.y, maximize.y, "Live shares Chart's row")
+        fuzzyCompare(live.width, maximize.width, 0.5, "at half the rail each")
+        compare(rail.height, railHeight, "the rail keeps its height across a pause")
         touchable(live, "Live")
         within(live, glass, main, "Live")
         verify(find(page, "liveStatusRow").visible, "the paused line shows")

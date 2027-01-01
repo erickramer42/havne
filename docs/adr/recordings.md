@@ -177,3 +177,8 @@ is better evidence than a stalled bus), an index file (a second format; measured
 budget), SQLite (a core dependency, no longer a folder), indexing every row (memory grows with the file).
 
 **Note (2026-12-30), a large number's text (ADR-0099):** `signals.csv` writes a number of 1e12 or more with 17 significant digits and every other number with 12, so a counter wider than 32 bits reads back as the double the session decoded. The same text is written by the wide CSV, the import and a condition's value, and the reader takes it as it takes any number.
+
+**Note (2026-12-30), section 5, past functions:** a mark of a recording read through its frames also keeps
+each past call's state (ADR-0098): 32 bytes a call a second with frames, in a pool beside the leaves', so a
+second read again gives the open's values. Every reading begins with every function empty at its first frame.
+
