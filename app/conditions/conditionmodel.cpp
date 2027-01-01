@@ -3,6 +3,7 @@
 
 #include "conditionmodel.h"
 #include "bridge/bridgetext.h"
+#include "def_by_id.h"
 
 #include <QStringList>
 #include <QVariantList>
@@ -179,19 +180,6 @@ bool sameState(const ecuio_condition_state_t& a,
            a.why == b.why && a.generation == b.generation;
 }
 
-const ecuio_signal_def_t* defOfId(const ecuio_signal_set_t* set, uint32_t id)
-{
-    if (set == nullptr || set->defs == nullptr) {
-        return nullptr;
-    }
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if (set->defs[i].id == id) {
-            return &set->defs[i];
-        }
-    }
-    return nullptr;
-}
-
 } // namespace
 
 void ConditionModel::setConditions(const ecuio_condition_set_t* set,
@@ -224,7 +212,7 @@ void ConditionModel::setConditions(const ecuio_condition_set_t* set,
             for (uint32_t t = 0;
                  t < info.term_count && t < ECUIO_CONDITION_MAX_TERMS; ++t) {
                 const ecuio_signal_def_t* def =
-                    defOfId(signal_set, b.signal_id[t]);
+                    cli::def_by_id(signal_set, b.signal_id[t]);
                 if (def == nullptr) {
                     continue;
                 }

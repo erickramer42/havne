@@ -12,6 +12,7 @@
 #include "jsonl.h"
 #include "refused_signals.h"
 #include "scan_line.h"
+#include "sleep_watch.h"
 
 #include "common.h"
 
@@ -135,6 +136,7 @@ void poll_recording(Output& out, ecuio_recorder_t* recorder, MarkQueue* marks,
                     bool* failed);
 void close_recording(Output& out, ecuio_recorder_t** recorder, const char* why,
                      bool* failed, bool armed = false);
+void poll_slept(Output& out, cli::SleepWatch& watch);
 void poll_health(Output& out, ecuio_session_t* session, int32_t* last_error,
                  uint32_t* episodes);
 bool session_asks(ecuio_session_t* session);

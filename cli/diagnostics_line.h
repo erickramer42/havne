@@ -17,6 +17,7 @@
 #ifndef HAVNE_CLI_DIAGNOSTICS_LINE_H
 #define HAVNE_CLI_DIAGNOSTICS_LINE_H
 
+#include "def_by_id.h"
 #include "jsonl.h"
 
 #include "ecuio/core.h"
@@ -262,14 +263,11 @@ inline void diagnostics_line(Line& l, const ecuio_channel_diagnostics_t& d)
             l.ch('{');
             l.key("id");
             l.u64(f.def_id);
-            for (uint32_t k = 0; obd2 != nullptr && k < obd2->count; ++k) {
-                if (obd2->defs[k].id == f.def_id) {
-                    l.key("name");
-                    l.string(obd2->defs[k].name, sizeof obd2->defs[k].name);
-                    l.key("unit");
-                    l.string(obd2->defs[k].unit, sizeof obd2->defs[k].unit);
-                    break;
-                }
+            if (const ecuio_signal_def_t* def = def_by_id(obd2, f.def_id)) {
+                l.key("name");
+                l.string(def->name, sizeof def->name);
+                l.key("unit");
+                l.string(def->unit, sizeof def->unit);
             }
             l.key("value");
             l.number(f.value);

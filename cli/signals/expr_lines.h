@@ -9,6 +9,7 @@
 #ifndef HAVNE_CLI_EXPR_LINES_H
 #define HAVNE_CLI_EXPR_LINES_H
 
+#include "def_by_id.h"
 #include "jsonl.h"
 #include "value_options.h"
 #include "signal_file_lines.h" /* kind_word, own_signal */
@@ -161,18 +162,6 @@ inline bool parse_signals_expr(int argc, const char* const* argv, ExprArgs* out,
     return true;
 }
 
-// The set's def with this ID, or nullptr
-inline const ecuio_signal_def_t* expr_def(const ecuio_signal_set_t& set,
-                                          uint16_t id)
-{
-    for (uint32_t i = 0; i < set.count; ++i) {
-        if (set.defs[i].id == id) {
-            return &set.defs[i];
-        }
-    }
-    return nullptr;
-}
-
 // The name the file's expressions read def by; "" for a def with none
 inline std::string expr_ref(const ecuio_signal_file_t* file,
                             const ecuio_signal_def_t& d)
@@ -217,7 +206,7 @@ inline bool resolve_expr_values(const ecuio_signal_file_t* file,
             *why = "--value " + v.ref + ": " + ecuio_last_error_detail();
             return false;
         }
-        const ecuio_signal_def_t* d = expr_def(set, c.program.input_ids[0]);
+        const ecuio_signal_def_t* d = def_by_id(&set, c.program.input_ids[0]);
         if (c.program.input_count != 1 || c.program.step_count != 1 ||
             c.program.steps[0] != ECUIO_COMPUTED_PUSH_INPUT || d == nullptr) {
             *why =
@@ -349,7 +338,7 @@ inline void expr_line(Line& l, const ecuio_signal_file_t* file,
          ok && i < c.program.input_count && i < ECUIO_COMPUTED_MAX_INPUTS;
          ++i) {
         if (const ecuio_signal_def_t* d =
-                expr_def(set, c.program.input_ids[i])) {
+                def_by_id(&set, c.program.input_ids[i])) {
             l.raw(i > 0 ? ",{" : "{");
             expr_def_fields(l, file, *d);
             l.ch('}');
@@ -359,7 +348,7 @@ inline void expr_line(Line& l, const ecuio_signal_file_t* file,
     l.key("leaves");
     l.ch('[');
     for (uint32_t i = 0; ok && i < leaf_count; ++i) {
-        if (const ecuio_signal_def_t* d = expr_def(set, leaves[i])) {
+        if (const ecuio_signal_def_t* d = def_by_id(&set, leaves[i])) {
             l.raw(i > 0 ? ",{" : "{");
             expr_def_fields(l, file, *d);
             l.ch('}');
@@ -410,7 +399,7 @@ inline void value_line(Line& l, const ecuio_signal_file_t* file,
     }
     const bool named = !has && (r.why == ECUIO_EVAL_WHY_MISSING ||
                                 r.why == ECUIO_EVAL_WHY_STALE);
-    const ecuio_signal_def_t* d = named ? expr_def(set, r.leaf) : nullptr;
+    const ecuio_signal_def_t* d = named ? def_by_id(&set, r.leaf) : nullptr;
     const std::string ref = d != nullptr ? expr_ref(file, *d) : std::string();
     l.key("leaf");
     if (ref.empty()) {
