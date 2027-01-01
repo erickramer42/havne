@@ -107,7 +107,7 @@ SettingsKit {
         const back = Bridge.plugins().find(p => p.name === "Trip extras")
         verify(back.mine, "mine travels")
         compare(back.importedFor, v.id, "importedFor follows the vehicle's new id")
-        compare(w2.dash.layoutStore.desktop, layout, "the layout comes back")
+        compare(JSON.parse(w2.dash.layoutStore.desktop), JSON.parse(layout), "the layout comes back")
         Bridge.consent.refresh()
         tryVerify(() => !Bridge.consent.busy, 5000)
         compare(Bridge.consent.records.length, consents, "no consent record is made")
@@ -214,12 +214,15 @@ SettingsKit {
         w2.page.open("signals")
         verify(importFile(w2.page, "trip-other.json", "Trip extras", "D200"))
         const there = Bridge.plugins()[0]
+        if (w2.page.pickedVehicle !== null)
+            w2.page.saveVehicles(VehicleBook.rename(w2.page.vehicles, "Here"))
         const part = w2.page.setupPart
         verify(part.openFrom(url), part.note)
         compare(part.review.plan.plugins[0].here, "mine")
         verify(part.restore())
         compare(Bridge.plugins().map(p => p.sha256), [there.sha256], "the plugin here stays")
-        const v = w2.page.vehicles.list[0]
+        const v = w2.page.vehicles.list.find(x => x.label === "Vehicle 1")
+        verify(v !== undefined, "the file's vehicle is added")
         compare(v.picks.filter(p => p.startsWith("plugin.")), [], "no pick comes to name the plugin already here")
         verify(/Left out.*plugin\.trip-extras/.test(part.note), part.note)
     }

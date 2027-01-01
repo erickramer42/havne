@@ -87,7 +87,7 @@ ColumnLayout {
             say(qsTr("Not read: disconnect first, a setup file isn't restored while a session is connected"), true)
             return false
         }
-        const r = Bridge.readSetupFile(url)
+        const r = JSON.parse(JSON.stringify(Bridge.readSetupFile(url)))
         if (!r.ok) {
             say(qsTr("Not read: %1").arg(r.words), true)
             return false
@@ -167,7 +167,7 @@ ColumnLayout {
             say(qsTr("Not restored: disconnect first"), true)
             return false
         }
-        const landed = Bridge.restoreSetupPlugins(r.plan.ids)
+        const landed = JSON.parse(JSON.stringify(Bridge.restoreSetupPlugins(r.plan.ids)))
         review = null
         if (!landed.ok) {
             say(qsTr("Not restored: %1").arg(landed.words), true)
