@@ -43,6 +43,14 @@ def stale(tree, files=None):
 
 
 def selftest():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return selftest_run()
+    finally:
+        os.environ.update(saved)
+
+
+def selftest_run():
     with tempfile.TemporaryDirectory() as d:
         t = Path(d)
         subprocess.run(["git", "-C", d, "init", "-q"], check=True, stdin=subprocess.DEVNULL)

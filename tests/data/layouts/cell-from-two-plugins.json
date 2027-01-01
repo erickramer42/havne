@@ -1,0 +1,57 @@
+{
+ "format": 2,
+ "form": "desktop",
+ "files": [
+  {
+   "name": "Boost",
+   "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "Oil",
+   "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ ],
+ "pages": [
+  {
+   "name": "Engine",
+   "cells": [
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Boost or oil",
+     "refs": [
+      "key:boost",
+      "key:oil",
+      "id:1001"
+     ],
+     "unit": "kPa",
+     "from": {
+      "key:boost": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key:oil": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    },
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Loose",
+     "refs": [
+      "key:loose"
+     ],
+     "unit": "kPa"
+    },
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "RPM",
+     "refs": [
+      "id:1001"
+     ],
+     "unit": "RPM"
+    }
+   ]
+  }
+ ]
+}

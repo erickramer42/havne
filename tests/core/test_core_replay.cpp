@@ -80,18 +80,112 @@ TEST(CoreTest, MockAnswersTheSessionsDids) {
     ecuio_session_destroy(session);
 }
 
+namespace {
+struct PastProfile {
+    const char* name = "test.past-total";
+    ecuio_signal_file_t* sf = nullptr;
+    std::vector<ecuio_signal_def_t> defs;
+    std::vector<ecuio_computed_t> computed;
+    ecuio_signal_set_t set{};
+    uint16_t turns = 0;
+
+    PastProfile()
+    {
+        static const char kFile[] =
+            R"j({"havne_signals": 2, "name": "Past", "source": {"name": "Havne's tests"},
+ "extends": "obd2", "signals": [{"key": "turns", "name": "Turns",
+ "kind": "computed", "expr": "obd2.rpm / 60"}]})j";
+        EXPECT_EQ(ecuio_signal_file_load(kFile, sizeof kFile - 1, &sf), ECUIO_OK)
+            << ecuio_last_error_detail();
+        if (sf == nullptr) {
+            return;
+        }
+        const ecuio_signal_set_t* s = ecuio_signal_file_set(sf);
+        defs.assign(s->defs, s->defs + s->count);
+        computed.assign(s->computed, s->computed + s->computed_count);
+        for (const ecuio_signal_def_t& d : defs) {
+            if (std::strcmp(d.name, "Turns") == 0) {
+                ecuio_computed_t& c = computed[d.table_first];
+                c.steps[c.step_count++] = ECUIO_COMPUTED_TOTAL;
+                turns = d.id;
+            }
+        }
+        set = *s;
+        set.defs = defs.data();
+        set.computed = computed.data();
+        EXPECT_EQ(ecuio_profile_register(name, &set, nullptr), ECUIO_OK)
+            << ecuio_last_error_detail();
+    }
+    ~PastProfile()
+    {
+        ecuio_profile_unregister(name);
+        ecuio_signal_file_free(sf);
+    }
+    PastProfile(const PastProfile&) = delete;
+    PastProfile& operator=(const PastProfile&) = delete;
+};
+
+struct FirstTurns {
+    uint16_t id = 0;
+    std::atomic<bool> seen{false};
+    double value = 0.0;
+};
+
+void first_turns_cb(const ecuio_value_batch_t* batch, void* user_data)
+{
+    FirstTurns* f = static_cast<FirstTurns*>(user_data);
+    for (uint32_t i = 0; i < batch->count && !f->seen.load(); ++i) {
+        if (batch->values[i].signal_id == f->id) {
+            f->value = batch->values[i].value;
+            f->seen.store(true);
+        }
+    }
+}
+}
+
+TEST(CoreTest, ASessionWithAPastFunctionDecodesWithNoOneListening)
+{
+    PastProfile past;
+    ASSERT_NE(past.turns, 0u);
+    TempRecording rec(paced_rows(12, 50000));
+    const std::string uri =
+        rec.uri((std::string("?profile=") + past.name).c_str());
+    WorkerNews w;
+    FirstTurns first;
+    first.id = past.turns;
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_register_frame_callback(session, worker_news_cb, &w),
+              ECUIO_OK);
+    EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
+    EXPECT_TRUE(wait_for([&] { return w.frames.load() >= 4; }, 5000));
+    EXPECT_EQ(ecuio_register_values_callback(session, first_turns_cb, &first),
+              ECUIO_OK);
+    const bool seen = wait_for([&] { return first.seen.load(); }, 5000);
+    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
+    ecuio_session_destroy(session);
+    ASSERT_TRUE(seen);
+    EXPECT_GE(first.value, 3 * (2000.0 / 60) * 0.05)
+        << "the frames before anyone listened are in the total";
+}
+
 TEST(CoreTest, WorkersAllocateNothingPerFrame)
 {
     {
         SCOPED_TRACE("workers allocate nothing per frame");
         TempRecording rec(paced_rows(3));
         const std::string replay = rec.uri("?speed=max&loop=1&profile=obd2");
+        PastProfile past;
+        const std::string past_replay = rec.uri(
+            (std::string("?speed=max&loop=1&profile=") + past.name).c_str());
         struct Case {
             const char* uri;
             int to;
         };
         for (const Case& c :
-             {Case{"mock://demo", 12}, Case{replay.c_str(), 200}}) {
+             {Case{"mock://demo", 12}, Case{replay.c_str(), 200},
+              Case{past_replay.c_str(), 200}}) {
             SCOPED_TRACE(c.uri);
             WorkerNews w;
             w.to = c.to;

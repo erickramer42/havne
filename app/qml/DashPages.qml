@@ -13,6 +13,11 @@ SwipeView {
     function connectFromHeader() {
         return headerConnects && shownList.connectChosen()
     }
+    // trap: the refresh may finish a connect, which unloads the list: run it from the event loop, never from a frame of the list or its Loader
+    function refreshList() {
+        if (host.connectShown && shownList !== null && shownList.visible)
+            host.connectListShown()
+    }
     function showRefusal(words) {
         if (shownList !== null)
             shownList.errorText = words
@@ -49,7 +54,7 @@ SwipeView {
             onConnectTo: uri => swipe.host.connectToUri(uri)
             onOtherAddress: swipe.host.otherAddressRequested()
             onShowLog: swipe.host.logRequested()
-            onShown: swipe.host.connectListShown()
+            onVisibleChanged: if (visible) Qt.callLater(swipe.refreshList)
         }
     }
 
@@ -270,6 +275,8 @@ SwipeView {
                 onLoaded: {
                     pageView.contentY = 0
                     sideHost.contentY = 0
+                    if (item.objectName === "dashConnectList")
+                        Qt.callLater(swipe.refreshList)
                 }
             }
             Binding {

@@ -114,14 +114,19 @@ dims the page. On a phone the gauges fit the screen's height, and in the drive v
 the controls come and go.
 
 A gauge whose signal the session lacks says "needs" and the name of a plugin in the store that has it (the
-vehicle's picks first), or "needs a plugin" where the store has none. Out of edit mode a tap on it opens what
-the page needs: each plugin the form's gauges need, picked but not read by this session or in the store but
-not picked, and a count of the gauges no plugin in the store answers. **Import...** there imports as Settings
+vehicle's picks first), else the plugin the layout says it came from, or "needs a plugin" where neither names
+one. Out of edit mode a tap on it opens what the page needs: each plugin the form's gauges need, picked but not
+read by this session, in the store but not picked (or "another version" than the layout names), or not in the
+store, and a count of the gauges no plugin answers. Loading a layout whose gauges the picks don't answer opens
+the same list. **Import...** there imports as Settings
 does. **Pick for** picks the listed plugins for the vehicle; with a session connected the button reads **Pick
 and reconnect**, asks first, then reconnects to the same address, where a plugin that talks still asks for
 consent. With no vehicle picked the panel asks which vehicle first. The button isn't offered on a demo or a
 replay, while an operation or the relay runs, or past the vehicle's pick limit, and the panel says why.
-**Export layout** asks "Save anyway?" before it writes a file in which a gauge has no plugin to name.
+A layout keeps, for each gauge, the plugin its signal came from, so an exported file names the plugins it needs
+whichever vehicle is picked. **Export layout** asks "Save anyway?" before it writes a file in which a gauge
+has no plugin to name, and refuses a layout that names more than 32 plugins; an edit, a load or added pages
+that would take the layout past 32 isn't made.
 
 ## Log a drive
 

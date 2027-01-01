@@ -1,0 +1,19 @@
+[
+ {
+  "as": "desktop",
+  "problem": "",
+  "form": "desktop",
+  "pages": 1,
+  "cells": 4,
+  "files": [
+   {
+    "name": "Boost",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  ],
+  "notes": [
+   "from-left-out"
+  ],
+  "unnamed": 3
+ }
+]

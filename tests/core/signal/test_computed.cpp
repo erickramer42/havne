@@ -234,7 +234,8 @@ TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
     const auto listed = [](unsigned s) {
         return (s >= ECUIO_COMPUTED_ADD && s <= ECUIO_COMPUTED_CEIL) ||
                (s >= ECUIO_COMPUTED_LESS && s <= ECUIO_COMPUTED_NOT_EQUAL) ||
-               (s >= ECUIO_COMPUTED_ALL && s <= ECUIO_COMPUTED_IF);
+               (s >= ECUIO_COMPUTED_ALL && s <= ECUIO_COMPUTED_IF) ||
+               (s >= ECUIO_COMPUTED_PREV && s <= ECUIO_COMPUTED_TOTAL);
     };
     int unlisted = 0;
     for (unsigned s = 0x20; s <= 0xFF; ++s) {
@@ -256,7 +257,7 @@ TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
             ecuio_computed_run(program({in(0), in(1), op(s)}), inputs, &out))
             << s << ": the machine refuses it too";
     }
-    EXPECT_EQ(unlisted, 0xE0 - 21) << "21 listed operations";
+    EXPECT_EQ(unlisted, 0xE0 - 25) << "25 listed operations";
     {
         const double inputs[4] = {1, 2, 3, 4};
         double out = 7.0;
@@ -277,4 +278,217 @@ TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
         EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "two left";
         EXPECT_EQ(out, 7.0) << "untouched";
     }
+}
+
+namespace {
+
+struct PastRun {
+    ecuio_computed_t p;
+    ecuio_computed_past state[ECUIO_COMPUTED_MAX_PAST] = {};
+    uint64_t join[ECUIO_COMPUTED_MAX_PAST] = {1000000, 1000000, 1000000,
+                                              1000000};
+
+    double at(uint64_t t_us, double x, uint8_t fed = 0x1, double y = kNone)
+    {
+        const double in[4] = {x, y, kNone, kNone};
+        const ecuio_computed_now now{t_us, fed, join, state};
+        double out = 0.0;
+        return ecuio_computed_run(p, in, &out, &now) ? out : kNone;
+    }
+};
+
+void expect_same(double want, double got, const std::string& what)
+{
+    if (std::isnan(want)) {
+        EXPECT_TRUE(std::isnan(got)) << what << ": " << got;
+    } else {
+        EXPECT_EQ(want, got) << what;
+    }
+}
+
+uint64_t bits(double v)
+{
+    uint64_t b = 0;
+    std::memcpy(&b, &v, sizeof b);
+    return b;
+}
+
+const uint8_t PREV = op(ECUIO_COMPUTED_PREV);
+const uint8_t RATE = op(ECUIO_COMPUTED_RATE);
+const uint8_t SMOOTH = op(ECUIO_COMPUTED_SMOOTH);
+const uint8_t TOTAL = op(ECUIO_COMPUTED_TOTAL);
+
+}
+
+TEST(ComputedTest, EachPastFunctionFollowsItsTableRowByRow)
+{
+    PastRun runs[4] = {{program({in(0), PREV})},
+                       {program({in(0), RATE})},
+                       {program({in(0), kZero, SMOOTH}, {0.5})},
+                       {program({in(0), TOTAL})}};
+    for (PastRun& r : runs) {
+        ASSERT_TRUE(ecuio_computed_check(r.p));
+    }
+    const double inf = std::numeric_limits<double>::infinity();
+    const double y1 = 10.0 + (12.0 - 10.0) * (0.5 / (0.5 + 0.5));
+    const double y2 = 20.0 + (30.0 - 20.0) * (1.0 / (0.5 + 1.0));
+    const double y3 = y2 + (60.0 - y2) * (0.5 / (0.5 + 0.5));
+    const double y4 = y3 + (61.0 - y3) * (0.7 / (0.5 + 0.7));
+    const double s3 = 30.5 + (50.0 + 60.0) / 2.0 * 0.5;
+    const double s4 = s3 + (60.0 + 61.0) / 2.0 * 0.7;
+    struct Row {
+        const char* what;
+        uint64_t t_us;
+        double x;
+        uint8_t fed;
+        double want[4];
+    };
+    const Row rows[] = {
+        {"first sample", 1000000, 10.0, 1, {kNone, kNone, 10.0, 0.0}},
+        {"joined", 1500000, 12.0, 1, {10.0, 4.0, y1, 5.5}},
+        {"no sample, within", 2000000, 12.0, 0, {10.0, 4.0, y1, 5.5}},
+        {"no sample, at the bound", 2500000, 12.0, 0, {10.0, 4.0, y1, 5.5}},
+        {"no sample, past it", 2500001, 12.0, 0, {kNone, kNone, kNone, 5.5}},
+        {"a gap", 4000000, 20.0, 1, {kNone, kNone, 20.0, 5.5}},
+        {"joined at the bound", 5000000, 30.0, 1, {20.0, 10.0, y2, 30.5}},
+        {"dt of 0", 5000000, 99.0, 1, {20.0, 10.0, y2, 30.5}},
+        {"a time going back", 4900000, 50.0, 1, {20.0, 10.0, y2, 30.5}},
+        {"joined to the value replaced", 5500000, 60.0, 1,
+         {50.0, 20.0, y3, s3}},
+        {"fed with no value", 5600000, kNone, 1, {50.0, 20.0, y3, s3}},
+        {"not finite", 6000000, inf, 1, {kNone, kNone, kNone, kNone}},
+        {"not finite, dt of 0", 5500000, inf, 1, {kNone, kNone, kNone, kNone}},
+        {"the state as it was", 6200000, 61.0, 1,
+         {60.0, (61.0 - 60.0) / 0.7, y4, s4}},
+        {"past the bound by 1 us", 7200001, 62.0, 1, {kNone, kNone, 62.0, s4}},
+    };
+    const char* names[4] = {"prev", "rate", "smooth", "total"};
+    for (const Row& row : rows) {
+        for (unsigned f = 0; f < 4; ++f) {
+            expect_same(row.want[f], runs[f].at(row.t_us, row.x, row.fed),
+                        std::string(row.what) + ", " + names[f]);
+        }
+    }
+}
+
+TEST(ComputedTest, APastFunctionSamplesInAnIfBranchNotTaken)
+{
+    PastRun r{program(
+        {in(1), kZero, op(ECUIO_COMPUTED_GREATER), in(0), TOTAL, kZero,
+         op(ECUIO_COMPUTED_IF)},
+        {0.0})};
+    ASSERT_TRUE(ecuio_computed_check(r.p));
+    EXPECT_EQ(r.at(1000000, 10.0, 0x3, -1.0), 0.0);
+    EXPECT_EQ(r.at(2000000, 20.0, 0x3, -1.0), 0.0);
+    EXPECT_EQ(r.at(3000000, 30.0, 0x3, 1.0), 15.0 + 25.0);
+    EXPECT_EQ(r.at(3500000, 30.0, 0x2, 1.0), 40.0)
+        << "only the predicate's input fed: no sample";
+}
+
+TEST(ComputedTest, APastFunctionSamplesTheOneInsideIt)
+{
+    PastRun r{program({in(0), RATE, kZero, SMOOTH}, {0.5})};
+    ASSERT_TRUE(ecuio_computed_check(r.p));
+    EXPECT_TRUE(std::isnan(r.at(1000000, 0.0)));
+    EXPECT_EQ(r.at(2000000, 2.0), 2.0);
+    EXPECT_EQ(r.at(3000000, 6.0), 2.0 + (4.0 - 2.0) * (1.0 / (0.5 + 1.0)));
+    EXPECT_EQ(r.state[0].out, 4.0);
+}
+
+TEST(ComputedTest, PastStepsGiveTheBitsAFusedMultiplyAddWouldChange)
+{
+    PastRun smooth{program({in(0), kZero, SMOOTH}, {0.5})};
+    smooth.at(1000000, 10.0);
+    EXPECT_EQ(bits(smooth.at(1100000, 61.07)), 0x403282FC962FC964u);
+    PastRun total{program({in(0), TOTAL})};
+    total.at(1000000, 10.0);
+    total.at(1123457, 11.0);
+    EXPECT_EQ(bits(total.at(1246914, 12.5)), 0x4005F9B0468448D0u);
+}
+
+TEST(ComputedTest, WithNoPastAPastFunctionGivesItsFirstSample)
+{
+    const double inputs[4] = {7.0, 1.0, 1.0, 1.0};
+    double out = -1.0;
+    EXPECT_FALSE(ecuio_computed_run(program({in(0), PREV}), inputs, &out));
+    EXPECT_FALSE(ecuio_computed_run(program({in(0), RATE}), inputs, &out));
+    ASSERT_TRUE(ecuio_computed_run(program({in(0), kZero, SMOOTH}, {0.5}),
+                                   inputs, &out));
+    EXPECT_EQ(out, 7.0);
+    ASSERT_TRUE(ecuio_computed_run(program({in(0), TOTAL}), inputs, &out));
+    EXPECT_EQ(out, 0.0);
+    const double none[4] = {kNone, 1.0, 1.0, 1.0};
+    EXPECT_FALSE(ecuio_computed_run(program({in(0), TOTAL}), none, &out));
+}
+
+TEST(ComputedTest, TheCheckerHoldsPastStepsToTheirRules)
+{
+    const uint8_t ADD = op(ECUIO_COMPUTED_ADD);
+    struct Case {
+        const char* what;
+        ecuio_computed_t p;
+        bool ok;
+    };
+    const Case cases[] = {
+        {"four past steps",
+         program({in(0), PREV, in(1), RATE, ADD, in(2), TOTAL, ADD, in(3),
+                  kZero, SMOOTH, ADD},
+                 {0.5}),
+         true},
+        {"a fifth",
+         program({in(0), PREV, in(1), RATE, ADD, in(2), TOTAL, ADD, in(3),
+                  kZero, SMOOTH, ADD, in(0), PREV, ADD},
+                 {0.5}),
+         false},
+        {"seconds an input", program({in(0), in(1), SMOOTH}), false},
+        {"seconds worked out", program({in(0), kZero, kOne, ADD, SMOOTH},
+                                       {0.25, 0.25}),
+         false},
+        {"seconds 0.1", program({in(0), kZero, SMOOTH}, {0.1}), true},
+        {"seconds under 0.1", program({in(0), kZero, SMOOTH}, {0.0999}),
+         false},
+        {"seconds 600", program({in(0), kZero, SMOOTH}, {600.0}), true},
+        {"seconds over 600", program({in(0), kZero, SMOOTH}, {600.5}), false},
+        {"prev of a constant", program({kZero, PREV}, {1.0}), false},
+        {"total of constants", program({kZero, kOne, ADD, TOTAL}, {1.0, 2.0}),
+         false},
+        {"smooth of a constant", program({kOne, kZero, SMOOTH}, {0.5, 3.0}),
+         false},
+        {"rate of a truth",
+         program({in(0), kZero, op(ECUIO_COMPUTED_GREATER), RATE}, {0.0}),
+         false},
+        {"rate of a constant and an input",
+         program({kZero, in(2), ADD, RATE}, {1.0}), true},
+    };
+    for (const Case& c : cases) {
+        EXPECT_EQ(ecuio_computed_check(c.p), c.ok) << c.what;
+    }
+}
+
+TEST(ComputedTest, APastFunctionLacksAValueWhenItsArgumentDoes)
+{
+    const ecuio_computed_t programs[] = {
+        program({in(0), PREV}),
+        program({in(0), RATE}),
+        program({in(0), kZero, SMOOTH}, {0.5}),
+        program({in(0), TOTAL}),
+    };
+    for (const ecuio_computed_t& p : programs) {
+        ASSERT_TRUE(ecuio_computed_check(p));
+        EXPECT_TRUE(ecuio_computed_lacks(p, 0x1)) << int{p.steps[p.step_count - 1]};
+        EXPECT_FALSE(ecuio_computed_lacks(p, 0x2)) << int{p.steps[p.step_count - 1]};
+    }
+}
+
+TEST(ComputedTest, APastStepPastTheFourRunsToNoValue)
+{
+    const double inputs[4] = {1.0, 2.0, 3.0, 4.0};
+    ecuio_computed_past state[ECUIO_COMPUTED_MAX_PAST] = {};
+    const uint64_t join[ECUIO_COMPUTED_MAX_PAST] = {1, 1, 1, 1};
+    const ecuio_computed_now now{1, 0xF, join, state};
+    double out = 0.0;
+    ecuio_computed_t p = program({in(0), TOTAL, TOTAL, TOTAL, TOTAL});
+    EXPECT_TRUE(ecuio_computed_run(p, inputs, &out, &now));
+    p.steps[p.step_count++] = TOTAL;
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out, &now));
 }

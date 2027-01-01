@@ -23,6 +23,7 @@
 #include "layout_text.h"
 #include "layout_rules.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -47,6 +48,7 @@ struct Verdict {
     int cells = 0;
     int dropped_pages = 0;
     int dropped_cells = 0;
+    int unnamed = 0;
     std::vector<File> files;
     std::vector<std::string> notes;
     bool has_first = false;
@@ -70,6 +72,61 @@ inline std::string utf8_of(const std::u16string& s)
         }
     }
     return out;
+}
+
+inline bool file_fits(const Json& f, File* out)
+{
+    const Json* name = f.is_object() ? f.get("name") : nullptr;
+    const Json* sha = f.is_object() ? f.get("sha256") : nullptr;
+    bool hex = sha != nullptr && sha->is_string() && sha->str.size() == 64;
+    for (size_t i = 0; hex && i < sha->str.size(); ++i) {
+        const char16_t c = sha->str[i];
+        hex = (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
+    }
+    if (name == nullptr || !name->is_string() || js_trim(name->str).empty() ||
+        code_points(name->str) > static_cast<size_t>(kMaxFileName) || !hex) {
+        return false;
+    }
+    *out = {utf8_of(name->str), utf8_of(sha->str)};
+    return true;
+}
+
+inline bool names_listed_file(const Json& sha, const Json& listed)
+{
+    for (const Json& f : listed.arr) {
+        if (sha.is_string() && f.get("sha256")->str == sha.str) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline int unnamed_cells(const Json& pages, const Json& listed, bool* from_left_out)
+{
+    int unnamed = 0;
+    for (const Json& p : pages.arr) {
+        for (const Json& c : p.get("cells")->arr) {
+            std::vector<std::u16string> keys;
+            for (const Json& r : c.get("refs")->arr) {
+                if (r.str.rfind(u"key:", 0) == 0) {
+                    keys.push_back(r.str);
+                }
+            }
+            const Json* from = c.get("from");
+            *from_left_out = *from_left_out || (from != nullptr && !from->is_object());
+            size_t kept = 0;
+            for (size_t k = 0; from != nullptr && k < from->keys.size(); ++k) {
+                const bool own = std::find(keys.begin(), keys.end(), from->keys[k]) != keys.end();
+                if (own && names_listed_file(from->vals[k], listed)) {
+                    ++kept;
+                } else {
+                    *from_left_out = true;
+                }
+            }
+            unnamed += !keys.empty() && kept == 0 ? 1 : 0;
+        }
+    }
+    return unnamed;
 }
 
 // A file's check: DashboardBook.importProblem's verdicts. as is the form
@@ -220,24 +277,13 @@ inline Verdict check(const std::string& text, const std::string& as)
         return v;
     }
     std::vector<File> files;
-    if (has_listed) {
-        for (const Json& f : listed.arr) {
-            const Json* name = f.is_object() ? f.get("name") : nullptr;
-            const Json* sha = f.is_object() ? f.get("sha256") : nullptr;
-            bool hex = sha != nullptr && sha->is_string() && sha->str.size() == 64;
-            for (size_t i = 0; hex && i < sha->str.size(); ++i) {
-                const char16_t c = sha->str[i];
-                hex = (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f');
-            }
-            if (name == nullptr || !name->is_string() ||
-                js_trim(name->str).empty() ||
-                code_points(name->str) > static_cast<size_t>(kMaxFileName) ||
-                !hex) {
-                v.problem = "damaged";
-                return v;
-            }
-            files.push_back({utf8_of(name->str), utf8_of(sha->str)});
+    for (const Json& f : listed.arr) {
+        File entry;
+        if (!file_fits(f, &entry)) {
+            v.problem = "damaged";
+            return v;
         }
+        files.push_back(entry);
     }
     if (has_declared) {
         v.form = utf8_of(declared.str);
@@ -246,11 +292,16 @@ inline Verdict check(const std::string& text, const std::string& as)
         v.problem = "otherform";
         return v;
     }
+    bool from_left_out = false;
+    v.unnamed = unnamed_cells(*pages, listed, &from_left_out);
     v.read = true;
     v.files = std::move(files);
     v.notes = notes;
     if (!has_declared) {
         v.notes.insert(v.notes.begin(), "no-form");
+    }
+    if (from_left_out) {
+        v.notes.push_back("from-left-out");
     }
     v.pages = static_cast<int>(pages->arr.size());
     for (const Json& p : pages->arr) {
@@ -334,6 +385,8 @@ inline void layout_line(Line& l, const Verdict& v)
         } else {
             l.raw("null");
         }
+        l.key("unnamed");
+        l.u64(static_cast<uint64_t>(v.unnamed));
     }
     l.key("needs_files");
     l.ch('[');
