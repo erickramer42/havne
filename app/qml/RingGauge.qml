@@ -222,7 +222,7 @@ GaugeBase {
             width: Math.min(titleWhole.implicitWidth, gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            visible: text !== "" && gauge.linesInCell(gauge.titleTop, titleWhole.implicitHeight, gauge.noteReserve) >= 1
+            visible: text !== "" && gauge.linesInCell(gauge.titleTop, titleWhole.implicitHeight, 0) >= 1
             maximumLineCount: Math.max(1, Math.min(gauge.linesAt(gauge.titleTop, gauge.titlePx),
                                                    gauge.linesInCell(gauge.titleTop, titleWhole.implicitHeight,
                                                                      gauge.noteReserve)))
