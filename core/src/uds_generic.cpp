@@ -7,6 +7,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signal_sets.h"
 #include "error_detail.h"
+#include "hex.h"
 #include "uri_query.h"
 #include "status_guard.h"
 
@@ -90,18 +91,11 @@ bool parse_hex(view v, size_t max_digits, uint32_t* out)
     }
     uint32_t value = 0;
     for (size_t i = 0; i < v.n; ++i) {
-        const char c = v.s[i];
-        uint32_t d;
-        if (c >= '0' && c <= '9') {
-            d = static_cast<uint32_t>(c - '0');
-        } else if (c >= 'a' && c <= 'f') {
-            d = static_cast<uint32_t>(c - 'a' + 10);
-        } else if (c >= 'A' && c <= 'F') {
-            d = static_cast<uint32_t>(c - 'A' + 10);
-        } else {
+        const int d = ecuio_hex::value(v.s[i]);
+        if (d < 0) {
             return false;
         }
-        value = (value << 4) | d;
+        value = (value << 4) | static_cast<uint32_t>(d);
     }
     *out = value;
     return true;

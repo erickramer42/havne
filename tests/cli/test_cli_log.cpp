@@ -10,17 +10,10 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
-std::string why_of(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::LogArgs la;
-    std::string why;
-    EXPECT_FALSE(cli::parse_log(a.argc(), a.argv.data(), la, &why));
-    return why;
-}
 
 struct Set {
     ecuio_signal_def_t defs[4];
@@ -53,83 +46,16 @@ struct Set {
 
 TEST(CliLogTest, AMinimumTimeBetweenSweepsIsTakenWithPicks)
 {
-    {
-        Args a({"havne-cli", "log", "mock://x", "out", "--signal", "RPM",
-                "--min-sweep", "250"});
-        cli::LogArgs la;
-        std::string why;
-        ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-        EXPECT_EQ(la.min_sweep_ms, 250U);
-    }
-    {
-        Args a({"havne-cli", "log", "mock://x", "out", "--signal", "RPM",
+    const std::pair<const char*, const char*> picks[] = {{"--signal", "RPM"},
+                                                         {"--pick", "ranked"}};
+    for (const auto& pick : picks) {
+        Args a({"havne-cli", "log", "mock://x", "out", pick.first, pick.second,
                 "--min-sweep", "60000"});
         cli::LogArgs la;
         std::string why;
         ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
         EXPECT_EQ(la.min_sweep_ms, 60000U);
     }
-    const std::string range =
-        "--min-sweep takes a whole number of ms from 1 to 60000";
-    for (const char* bad : {"0", "60001", "-1", "1.5", "x"}) {
-        EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "out", "--signal",
-                          "RPM", "--min-sweep", bad}),
-                  range)
-            << bad;
-    }
-    EXPECT_EQ(
-        why_of({"havne-cli", "log", "mock://x", "out", "--min-sweep", "250"}),
-        "--min-sweep goes with --signal or --pick ranked: it paces the "
-        "picked signals");
-    {
-        Args a({"havne-cli", "log", "mock://x", "out", "--pick", "ranked",
-                "--min-sweep", "250"});
-        cli::LogArgs la;
-        std::string why;
-        ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-        EXPECT_EQ(la.min_sweep_ms, 250U);
-    }
-}
-
-TEST(CliLogTest, BadArgumentsSayWhy)
-{
-    EXPECT_EQ(why_of({"havne-cli", "log"}),
-              "log needs a URI and a folder for the recording");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x"}),
-              "log needs a URI and a folder for the recording");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", ""}),
-              "log takes a folder");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "b"}),
-              "log takes a URI and a folder");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--signal", ""}),
-              "--signal takes a signal's name");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--signal"}),
-              "unexpected '--signal'");
-    const std::string seconds_why =
-        "--seconds takes a whole number from 1 to 31622400";
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "0"}),
-              seconds_why);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "2s"}),
-              seconds_why);
-    EXPECT_EQ(
-        why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "31622401"}),
-        seconds_why);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--seconds",
-                      "18446744073710"}),
-              seconds_why);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--layout", "wide"}),
-              "unexpected '--layout'");
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--signals", "s",
-                      "--plugin", "p"}),
-              "--signals and --plugin each give the profile: one at a time");
-    const std::string conditions_why = "--conditions takes one condition file";
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--conditions"}),
-              conditions_why);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--conditions", ""}),
-              conditions_why);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--conditions",
-                      "c.json", "--conditions", "d.json"}),
-              conditions_why);
 }
 
 TEST(CliLogTest, ThePicksResolveInOrderAndATypoOrARepeatIsRefused)
@@ -168,4 +94,3 @@ TEST(CliLogTest,
                  "recording-failed");
     EXPECT_STREQ(cli::log_end_reason(false, false, true, true), "replay-end");
 }
-

@@ -6,6 +6,9 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
+from cli_kit import run_modes  # noqa: E402
+
 SKIP = 77
 REFUSED = {"request": "22 F1 FE", "reply": "7F 22 31", "nrc": "requestOutOfRange"}
 
@@ -177,14 +180,7 @@ def vehicle(cli, dll):
         why.append("an identity line, with the list still out")
     return verdict(why, lines)
 
-def main():
-    modes = {"fake": fake, "fake-bitmap": fake_bitmap, "fake-more": fake_more,
-             "session": session, "vehicle": vehicle, "sim": sim}
-    args = sys.argv[1:]
-    if len(args) in (2, 3) and args[0] in modes and (len(args) == 2) == (args[0] == "sim"):
-        return modes[args[0]](*args[1:])
-    print(__doc__ or "usage: cli_refused.py fake <cli> <dll> | sim <cli>")
-    return 2
-
 if __name__ == "__main__":
-    sys.exit(main())
+    here = (sim,) if len(sys.argv) == 2 else (fake, fake_bitmap, fake_more, session, vehicle)
+    modes = {f.__name__: (lambda f=f: f(*sys.argv[1:])) for f in here}
+    sys.exit(run_modes(modes, ",".join(modes), 5))
