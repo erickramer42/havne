@@ -21,11 +21,16 @@ Rectangle {
     border.color: Theme.hairline
     radius: Theme.radiusCard
 
-    RowLayout {
+    readonly property real textLeast: 16 * Theme.fontGlance
+    readonly property bool stacked: width - 16 - line.columnSpacing - buttons.implicitWidth < textLeast
+
+    GridLayout {
         id: line
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
                   leftMargin: 8; rightMargin: 8 }
-        spacing: 10
+        columns: row.stacked ? 1 : 2
+        columnSpacing: 10
+        rowSpacing: 4
         Label {
             textFormat: Text.PlainText
             objectName: "dashSetupOfferText"
@@ -35,19 +40,24 @@ Rectangle {
             font.pixelSize: Theme.fontGlance
             text: qsTr("Restore a setup file you saved before? Settings, Advanced has it later.")
         }
-        ThemedButton {
-            objectName: "dashSetupOfferNo"
-            compact: true
-            flat: true
-            text: qsTr("Not now")
-            onClicked: row.answered(false)
-        }
-        ThemedButton {
-            objectName: "dashSetupOfferYes"
-            compact: true
-            highlighted: true
-            text: qsTr("Restore a setup file…")
-            onClicked: row.answered(true)
+        RowLayout {
+            id: buttons
+            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            spacing: 10
+            ThemedButton {
+                objectName: "dashSetupOfferNo"
+                compact: true
+                flat: true
+                text: qsTr("Not now")
+                onClicked: row.answered(false)
+            }
+            ThemedButton {
+                objectName: "dashSetupOfferYes"
+                compact: true
+                highlighted: true
+                text: qsTr("Restore a setup file…")
+                onClicked: row.answered(true)
+            }
         }
     }
 }

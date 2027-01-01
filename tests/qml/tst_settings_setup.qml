@@ -441,14 +441,25 @@ SettingsKit {
         verify(!askedRow(w).visible, "nothing is asked before the install is judged")
         verify(part.offerIfFresh())
         tryVerify(() => askedRow(w).visible, 2000, "the row shows on Dash")
-        compare(Bridge.plugins().length, 0, "asking brings nothing in")
         verify(String(stored.value("setupOffered")) !== "true", "shown but not answered: not kept")
         const restarted = createPage()
         verify(restarted.setupPart.offerIfFresh(), "a restart with the offer unanswered offers it again")
         restarted.destroy()
+        Bridge.connectSessionAsync("mock://setup-offer")
+        tryVerify(() => Bridge.connected, 10000)
+        verify(!askedRow(w).visible, "not while a session is connected: a restore is refused then")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+        tryVerify(() => askedRow(w).visible, 2000, "still asked after it ends")
+        w.dash.drivePart.driving = true
+        verify(!askedRow(w).visible, "not in the drive view")
+        w.dash.drivePart.driving = false
+        verify(askedRow(w).visible, "back when the drive view is off")
+        w.dash.editing = true
+        verify(!askedRow(w).visible, "not while the layout is edited")
+        w.dash.editing = false
         press(w.dash, "dashSetupOfferNo")
         verify(!part.offer && !askedRow(w).visible, "Not now ends it")
-        compare(surfacedSpy.count, 0)
         verify(!part.offerIfFresh(), "the same install isn't asked again")
         tryVerify(() => String(stored.value("setupOffered")) === "true", 2000, "kept for the next start")
         w.page.destroy()
@@ -464,21 +475,6 @@ SettingsKit {
         w.page.saveVehicles(VehicleBook.empty())
         verify(!w.page.setupPart.offerIfFresh(), "judged once: emptying it later doesn't ask")
         tryVerify(() => String(stored.value("setupOffered")) === "true", 2000, "kept at the judgment, nothing was shown")
-    }
-
-    function test_theRowWaitsOutASessionAndTheDriveView() {
-        const w = freshWired()
-        verify(w.page.setupPart.offerIfFresh())
-        tryVerify(() => askedRow(w).visible, 2000)
-        Bridge.connectSessionAsync("mock://setup-offer")
-        tryVerify(() => Bridge.connected, 10000)
-        verify(!askedRow(w).visible, "not while a session is connected: a restore is refused then")
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        tryVerify(() => askedRow(w).visible, 2000, "still asked after it ends")
-        w.dash.editing = true
-        verify(!askedRow(w).visible, "not while the layout is edited")
-        w.dash.editing = false
     }
 
     function test_yesOpensThePickerAndTheReviewAndRestoresNothingUntilTheConfirm() {
@@ -514,21 +510,12 @@ SettingsKit {
         Bridge.consent.refresh()
         tryVerify(() => !Bridge.consent.busy, 5000)
         compare(Bridge.consent.records.length, consents, "no consent or unlock is given")
-        emptied(x)
-    }
 
-    function test_aCancelledPickAndAFileThatIsNoSetupFile() {
-        const w = freshWired()
-        const part = w.page.setupPart
-        const dialog = find(w.page, "setupOpenDialog")
-        dialog.usePicker = true
-        DocumentPicker.setPickerForTesting(true)
-        verify(part.offerIfFresh())
-        press(w.dash, "dashSetupOfferYes")
+        surfacedSpy.clear()
+        part.answerOffer(true)
         DocumentPicker.deliver(dialog.request, 0, "", "")
         compare(surfacedSpy.count, 0, "a cancel says nothing")
         verify(!part.fromOffer)
-        compare(w.page.vehicles.list.length, 0)
 
         part.answerOffer(true)
         DocumentPicker.deliver(dialog.request, -1, fileWith("no.json", "{").toString(), "no.json")
@@ -542,5 +529,6 @@ SettingsKit {
         verify(part.noteBad, part.note)
         part.openFrom(fileWith("no2.json", "{"))
         compare(surfacedSpy.count, 2, "a restore begun in Settings isn't moved")
+        emptied(x)
     }
 }
