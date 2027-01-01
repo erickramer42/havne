@@ -114,6 +114,15 @@ std::vector<Ref> named_files(Value& root)
     return refs;
 }
 
+void fill_sha256(const Ref& r, const std::string& hex)
+{
+    for (Value* holder : r.holders) {
+        if (member(*holder, "sha256") == nullptr) {
+            add(*holder, "sha256", text_value(hex));
+        }
+    }
+}
+
 std::string packed_text(const char* manifest, size_t length,
                         ecuio_plugin_read_t read, void* user)
 {
@@ -156,11 +165,7 @@ std::string packed_text(const char* manifest, size_t length,
             continue;
         }
         const std::string hex = ecuio_sha256::hex_of(bytes, size);
-        for (Value* holder : r.holders) {
-            if (member(*holder, "sha256") == nullptr) {
-                add(*holder, "sha256", text_value(hex));
-            }
-        }
+        fill_sha256(r, hex);
         Value entry = empty_of(Type::object);
         add(entry, "kind", text_value(r.kind == Kind::wasm ? "wasm" : "bin"));
         add(entry, "base64",
