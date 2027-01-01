@@ -47,17 +47,25 @@ Item {
         return map
     }
 
+    readonly property var storeCache: ({ key: "", files: [] })
     function storeFiles() {
         const picks = vehicle !== null ? vehicle.picks : []
         const all = []
-        for (const p of Bridge.plugins()) {
+        const records = Bridge.plugins()
+        for (const p of records) {
             for (const profile of (p.ok ? Array.from(p.profiles ?? []) : []))
                 all.push(profile)
         }
         const order = picks.filter(p => all.indexOf(p) >= 0).concat(all.filter(p => picks.indexOf(p) < 0))
-        return Bridge.pickFiles(order).map(f => ({
+        const key = JSON.stringify([storeRev, order, records.map(p => [p.sha256, p.name, p.ok])])
+        if (storeCache.key === key)
+            return storeCache.files
+        const files = Bridge.pickFiles(order).map(f => ({
             name: f.name, sha256: f.sha256, also: Array.from(f.from ?? []), profile: f.profile,
             refs: Bridge.profileSignals("mock://?profile=" + f.profile).map(r => r.ref) }))
+        storeCache.key = key
+        storeCache.files = files
+        return files
     }
     readonly property var stored: {
         void storeRev

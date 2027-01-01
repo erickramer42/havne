@@ -14,6 +14,11 @@ Item {
         layoutNote = words
         layoutNoteBad = bad === true
     }
+    function noteFilesFull(lead) {
+        noteLayout(qsTr("%1: the layout's gauges would name more plugins than a file lists, "
+                        + "which is %2 plugins in %3 bytes at most")
+                   .arg(lead).arg(DashboardBook.maxFiles).arg(DashboardBook.fileKeysBytes), true)
+    }
     function formWord(f) {
         return f === "phone" ? qsTr("phone") : qsTr("desktop")
     }
@@ -135,6 +140,10 @@ Item {
                 const brought = (read.doc.files ?? []).filter(f => !own.some(g => g.sha256 === f.sha256))
                 if (brought.length > 0 && added.pages.length !== part.host.doc.pages.length)
                     added.files = own.concat(brought)
+                if (part.host.sourcedWithin(added) === null) {
+                    noteFilesFull(qsTr("Not added"))
+                    return false
+                }
                 changed = part.host.edit(added,
                                part.host.historyPart.stepOf("", qsTr("added pages from a file"), -1, -1, after + 1))
                 if (!changed) {
@@ -145,6 +154,10 @@ Item {
                 part.host.panel = ""
                 part.host.goTo(after + 1)
             } else {
+                if (part.host.sourcedWithin(read.doc) === null) {
+                    noteFilesFull(qsTr("Not loaded"))
+                    return false
+                }
                 changed = part.host.edit(read.doc, part.host.historyPart.stepOf("", qsTr("load a layout"), -1, -1, 0))
                 if (!changed)
                     words[0] = qsTr("The file holds the layout already shown")

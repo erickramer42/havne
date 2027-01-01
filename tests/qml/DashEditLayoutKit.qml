@@ -383,6 +383,40 @@ DashEditKit {
         compare(JSON.parse(storedText(page)).files, undefined, "dropped once no cell names it")
     }
 
+    function test_aCarriedGaugeIsSourcedAtThatSave() {
+        keptPlugin("Boosty", "boosty", "D100")
+        const sha = Bridge.pickFiles([Bridge.plugins()[0].profiles[0]])[0].sha256
+        const doc = docOf([cellOf("A"), Object.assign(cellOf("Old"), { refs: ["id:65000"] })])
+        doc.files = [{ name: "Stale", sha256: "c".repeat(64) }]
+        const page = storedPageOf({}, doc)
+        compare(page.carryOver([{ baseRef: "id:65000", standingKey: "boosty" }], r => r === "id:65000"), 1)
+        const stored = JSON.parse(storedText(page))
+        compare(stored.files, [{ name: "Boosty", sha256: sha }], "named from the store, the stale entry dropped")
+        compare(stored.pages[0].cells[1].from, { "key:boosty": sha })
+        compare(page.doc.files, stored.files, "the shown form too")
+    }
+
+    function test_addedPagesPastTheFilesBoundAreRefused() {
+        const doc = docOf([cellOf("A")])
+        doc.files = []
+        for (let n = 0; n < DashboardBook.maxFiles; ++n) {
+            const s = n.toString(16).padStart(64, "0")
+            doc.pages[0].cells.push(Object.assign(cellOf("K" + n), { refs: ["key:k" + n], from: { ["key:k" + n]: s } }))
+            doc.files.push({ name: "F" + n, sha256: s })
+        }
+        const page = editing(storedPageOf({}, doc))
+        const before = storedText(page)
+        const more = "e".repeat(64)
+        const url = Harness.writeScratchFile("layout-one-more.json", DashboardBook.exportText(
+            docOf([Object.assign(cellOf("More"), { refs: ["key:more"], from: { "key:more": more } })]),
+            "desktop", [{ name: "More", sha256: more }]))
+        verify(!page.layoutFilePart.loadLayoutFrom(url, true), page.layoutFilePart.layoutNote)
+        compare(page.layoutFilePart.layoutNote, "Not added: the layout's gauges would name more plugins than a file lists, "
+                + "which is 32 plugins in 16384 bytes at most")
+        verify(page.layoutFilePart.layoutNoteBad)
+        compare(storedText(page), before, "nothing is dropped")
+    }
+
     function test_anExportPastTheFilesBoundIsRefusedInWordsThatNameIt() {
         const doc = docOf([])
         doc.pages.push({ name: "More", cells: [] })

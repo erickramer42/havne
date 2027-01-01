@@ -114,14 +114,16 @@ Page {
             if (neededSets[ref] !== undefined)
                 return qsTr("needs %1").arg(neededSets[ref])
         }
+        let listed = undefined
         for (const ref of refs) {
             const n = needs.named[ref]
             if (sessionProfile !== "" && n !== undefined && n.profile !== sessionProfile)
                 return qsTr("needs %1").arg(n.name)
-            const listed = n === undefined && ref.startsWith("key:") ? needs.fromName(from, ref) : undefined
-            if (listed !== undefined)
-                return qsTr("needs %1").arg(listed)
+            if (listed === undefined && n === undefined && ref.startsWith("key:"))
+                listed = needs.fromName(from, ref)
         }
+        if (listed !== undefined)
+            return qsTr("needs %1").arg(listed)
         if (refs.some(ref => ref.startsWith("key:")))
             return qsTr("needs a plugin")
         return qsTr("not in %1").arg(profileName(sessionProfile))
@@ -296,11 +298,19 @@ Page {
             return { doc: d, leftOut: 0 }
         return DashboardBook.withSources(d, keyed ? needs.storeFiles() : [])
     }
+    function sourcedWithin(changed) {
+        const r = sourced(changed)
+        return r.leftOut > 0 && r.leftOut > sourced(doc).leftOut ? null : r.doc
+    }
     function edit(changed, step) {
         const now = DashboardBook.serialize(doc)
         if (DashboardBook.serialize(changed) === now)
             return false
-        const next = sourced(changed).doc
+        const next = sourcedWithin(changed)
+        if (next === null) {
+            layoutFile.noteFilesFull(qsTr("Not changed"))
+            return false
+        }
         const after = DashboardBook.serialize(next)
         if (after === now)
             return false
@@ -323,9 +333,10 @@ Page {
             const r = DashboardBook.carryOver(read.doc, beside, has)
             if (r.count === 0)
                 continue
-            store[key] = DashboardBook.serialize(r.doc)
+            const next = sourced(r.doc).doc
+            store[key] = DashboardBook.serialize(next)
             if (key === formKey)
-                doc = r.doc
+                doc = next
             count += r.count
         }
         return count

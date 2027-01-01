@@ -123,7 +123,8 @@ consent. With no vehicle picked the panel asks which vehicle first. The button i
 replay, while an operation or the relay runs, or past the vehicle's pick limit, and the panel says why.
 A layout keeps, for each gauge, the plugin its signal came from, so an exported file names the plugins it needs
 whichever vehicle is picked. **Export layout** asks "Save anyway?" before it writes a file in which a gauge
-has no plugin to name, and refuses a layout that names more than 32 plugins.
+has no plugin to name, and refuses a layout that names more than 32 plugins; an edit, a load or added pages
+that would take the layout past 32 isn't made.
 
 ## Log a drive
 

@@ -210,6 +210,23 @@ DashboardKit {
                 "a plugin the store has under another SHA-256 than the layout's")
     }
 
+    function test_aGaugeNamesTheStoresPluginBeforeTheLayouts() {
+        const r = keptFile(JSON.stringify({ havne_signals: 1, name: "Stored boost", source: { name: "t" },
+                           ecus: [{ id: "pcm", rx: "7E8" }],
+                           signals: [{ key: "boost", name: "Boost", read: { service: "22", number: "D100" },
+                                       field: { byte: 0, bits: 8 } }] }))
+        verify(r.ok, r.words)
+        const oil = "b".repeat(64)
+        const d = DashboardBook.builtIn("desktop")
+        d.pages = [{ name: "Test", cells: [{ kind: "digital", w: 2, h: 4, label: "T", refs: ["key:oil", "key:boost"],
+                                             unit: "", options: {}, from: { "key:oil": oil } }] }]
+        d.files = [{ name: "Oil", sha256: oil }]
+        const page = pageOf({}, d, true)
+        const t = findChild(page, "dashCell_0_0")
+        connect("mock://demo")
+        tryVerify(() => t.note === "needs Stored boost", 3000, "a later reference the store names wins: " + t.note)
+    }
+
     function test_aDeadGaugeOpensWhatThePageNeedsAndSaysWhyItCantPick() {
         const signalFile = (name, key, number) => JSON.stringify({ havne_signals: 1, name: name, source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
