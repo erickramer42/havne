@@ -24,7 +24,8 @@ rules are in [the field reference](../reference/plugin-manifest.md), and `havne-
 
 A plugin comes as a folder (`manifest.json`, `data/`, `fixtures/`) or packed into one file named
 `<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. `plugins new <folder> --id <id>`
-starts a format 4 folder and `plugins pack <folder> --out <file>` packs one, with the folder's fingerprint.
+starts a format 4 folder (a failed run removes what it made) and `plugins pack <folder> --out <file>` packs one, with the folder's fingerprint.
+Each prints a `written` line with `"variant":null`; its `bytes` is the `--out` file's (`new`: `manifest.json`'s).
 
 ## Build one from example-car
 
@@ -221,11 +222,6 @@ havne-cli plugins drop boost2.havne-plugin.json --variant my2022 --out boost3.ha
 {"type":"written","action":"added","variant":"my2022","version":"1.1.0"...}
 {"type":"written","action":"dropped","variant":"my2022","version":"1.2.0"...}
 ```
-
-`plugins new` and `plugins pack` write the same line with `"action":"created"` or `"packed"` and `"variant":null`:
-they name no one variant. `bytes` is the size of the `--out` file, and for `created` of `manifest.json`, since that
-command has no `--out`. A `plugins new` that fails after it made the folder removes what it made, so the next run
-isn't refused for a half-made folder.
 
 `signals import obdb --plugin` writes an OBDb conversion as a plugin, its variant named for the model year you
 give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../signal-files.md)).
