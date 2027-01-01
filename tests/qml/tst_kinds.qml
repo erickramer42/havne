@@ -127,8 +127,9 @@ TestCase {
     function test_aRingsWordsKeepToTheOpeningAndGrowDown_data() {
         return [{ tag: "56x110", w: 56, h: 110 }, { tag: "65x110", w: 65, h: 110 },
                 { tag: "240x220", w: 240, h: 220 },
-                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, inCell: true,
-                  label: "RPM", note: "no data" }]
+                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true, inCell: true,
+                  label: "RPM", note: "no data" },
+                { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true }]
     }
     function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
         const words = { label: data.label ?? "Transmission fluid temperature", note: data.note ?? "not sent by this ECU" }
@@ -162,7 +163,15 @@ TestCase {
             }
             return ""
         }
-        tryVerify(() => crossed() === "", 1000, "until the column's polish: " + crossed())
+        if (data.drops) {
+            verify(g.numbersRoom < g.titlePx * 2, "no room between the numbers: " + g.numbersRoom)
+            verify(g.wordsDrop > 0, "the title is to drop: " + g.wordsDrop)
+            tryVerify(() => title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5, 1000)
+            verify(title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5,
+                   "under the numbers at " + g.numbersBottom + ": " + title.mapToItem(g, 0, 0).y)
+        }
+        tryVerify(() => crossed() === "", 1000)
+        compare(crossed(), "", "after the column's polish")
         verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
         const noteTop = note.mapToItem(g, 0, 0).y
         verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
