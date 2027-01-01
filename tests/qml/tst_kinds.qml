@@ -126,12 +126,17 @@ TestCase {
 
     function test_aRingsWordsKeepToTheOpeningAndGrowDown_data() {
         return [{ tag: "56x110", w: 56, h: 110 }, { tag: "65x110", w: 65, h: 110 },
-                { tag: "240x220", w: 240, h: 220 }]
+                { tag: "240x220", w: 240, h: 220 },
+                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, inCell: true,
+                  label: "RPM", note: "no data" }]
     }
     function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
-        const words = { label: "Transmission fluid temperature", note: "not sent by this ECU" }
-        const g = make(ringC, Object.assign({ width: data.w, height: data.h }, words))
-        const plain = make(ringC, { width: data.w, height: data.h })
+        const words = { label: data.label ?? "Transmission fluid temperature", note: data.note ?? "not sent by this ECU" }
+        const props = { width: data.w, height: data.h }
+        if (data.to !== undefined)
+            props.to = data.to
+        const g = make(ringC, Object.assign({}, props, words))
+        const plain = make(ringC, props)
         const value = find(g, "readout")
         const valueAt = value.mapToItem(g, 0, 0).y
         compare(valueAt, find(plain, "readout").mapToItem(plain, 0, 0).y, "the words don't move the value")
@@ -143,19 +148,27 @@ TestCase {
             verify(at >= g.cx - opening / 2 - 0.5 && at + item.width <= g.cx + opening / 2 + 0.5,
                    item.objectName + " " + at + " + " + item.width + " in the opening " + opening)
         }
+        const numbers = [find(g, "scaleFrom"), find(g, "scaleTo")]
+        function crossed() {
+            for (const n of numbers) {
+                const r = n.mapToItem(g, 0, 0)
+                for (const item of [title, note]) {
+                    const p = item.mapToItem(g, 0, 0)
+                    const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
+                        || p.x + item.contentWidth <= r.x + 0.5 || p.x >= r.x + n.width - 0.5
+                    if (!apart)
+                        return item.objectName + " crosses " + n.text + " at " + p.y + ", dropped " + g.wordsDrop
+                }
+            }
+            return ""
+        }
+        tryVerify(() => crossed() === "", 1000, "until the column's polish: " + crossed())
         verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
         const noteTop = note.mapToItem(g, 0, 0).y
-        const numbersLeft = find(g, "scaleFrom"), numbersRight = find(g, "scaleTo")
-        for (const n of [numbersLeft, numbersRight]) {
-            const r = n.mapToItem(g, 0, 0)
-            for (const item of [title, note]) {
-                const p = item.mapToItem(g, 0, 0)
-                const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
-                    || p.x + item.contentWidth <= r.x + 0.5 || p.x >= r.x + n.width - 0.5
-                verify(apart, item.objectName + " crosses a scale number")
-            }
-        }
         verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
+        for (const item of data.inCell ? [value, title, note] : [])
+            verify(item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
+                   item.objectName + " ends at " + item.mapToItem(g, 0, item.height).y + " in " + g.height)
     }
 
     function test_aRingsLongWordIsBrokenNotPaintedPastTheCell() {
