@@ -172,6 +172,44 @@ DashboardKit {
         verify(a.note.indexOf("needs") < 0 && a.note.indexOf("not in") < 0, "read here: " + a.note)
     }
 
+    function test_aGaugeTheStoreCantNameIsNamedByItsLayout() {
+        const boost = "a".repeat(64), oil = "b".repeat(64)
+        const cellOf = (label, refs, from) => ({ kind: "digital", w: 2, h: 4, label: label, refs: refs, unit: "",
+                                                 options: {}, from: from })
+        const d = DashboardBook.builtIn("desktop")
+        d.pages = [{ name: "Test", cells: [cellOf("B", ["key:boost"], { "key:boost": boost }),
+                                          cellOf("T", ["key:turbo", "key:oil"], { "key:oil": oil }),
+                                          cellOf("Z", ["key:z"], undefined)] }]
+        d.files = [{ name: "Boost", sha256: boost }, { name: "Oil", sha256: oil }]
+        const page = pageOf({}, d, true)
+        const b = findChild(page, "dashCell_0_0")
+        connect("mock://demo")
+        tryVerify(() => b.note === "needs Boost", 3000, "the cell's from names it: " + b.note)
+        compare(findChild(page, "dashCell_0_1").note, "needs Oil", "the first key: reference that can be named")
+        compare(findChild(page, "dashCell_0_2").note, "needs a plugin")
+        mouseClick(b)
+        compare(page.panel, "needs")
+        const panel = findChild(page, "dashNeedsPanel")
+        compare(findChild(panel, "needsRow_" + boost).text, "Boost: not in the store, import it (1 gauge)")
+        compare(findChild(panel, "needsRow_" + oil).text, "Oil: not in the store, import it (1 gauge)")
+        compare(findChild(panel, "needsAbsent").text, "1 gauge reads a signal no plugin in the store has: import its plugin")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+
+        const r = keptFile(JSON.stringify({ havne_signals: 1, name: "Boost", source: { name: "t" },
+                           ecus: [{ id: "pcm", rx: "7E8" }],
+                           signals: [{ key: "boost", name: "Boost", read: { service: "22", number: "D100" },
+                                       field: { byte: 0, bits: 8 } }] }))
+        verify(r.ok, r.words)
+        const again = pageOf({}, d, true)
+        mouseClick(findChild(again, "dashCell_0_0"))
+        compare(again.panel, "", "with no session a tap edits nothing and opens nothing")
+        again.needsPart.open()
+        compare(findChild(findChild(again, "dashNeedsPanel"), "needsRow_" + r.profile).text,
+                "Boost, another version than the layout names: in the store, not picked (1 gauge)",
+                "a plugin the store has under another SHA-256 than the layout's")
+    }
+
     function test_aDeadGaugeOpensWhatThePageNeedsAndSaysWhyItCantPick() {
         const signalFile = (name, key, number) => JSON.stringify({ havne_signals: 1, name: name, source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],

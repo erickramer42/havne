@@ -47,11 +47,53 @@ Item {
         return map
     }
 
+    function storeFiles() {
+        const picks = vehicle !== null ? vehicle.picks : []
+        const all = []
+        for (const p of Bridge.plugins()) {
+            for (const profile of (p.ok ? Array.from(p.profiles ?? []) : []))
+                all.push(profile)
+        }
+        const order = picks.filter(p => all.indexOf(p) >= 0).concat(all.filter(p => picks.indexOf(p) < 0))
+        return Bridge.pickFiles(order).map(f => ({
+            name: f.name, sha256: f.sha256, also: Array.from(f.from ?? []), profile: f.profile,
+            refs: Bridge.profileSignals("mock://?profile=" + f.profile).map(r => r.ref) }))
+    }
+    readonly property var stored: {
+        void storeRev
+        return storeFiles()
+    }
+    function inStore(sha) {
+        return stored.some(f => f.sha256 === sha || f.also.indexOf(sha) >= 0)
+    }
+    readonly property var fileNames: {
+        const out = {}
+        for (const f of (host.doc && Array.isArray(host.doc.files) ? host.doc.files : [])) {
+            if (DashboardBook.fileFits(f))
+                out[f.sha256] = f.name
+        }
+        return out
+    }
+    function fromName(from, ref) {
+        return DashboardBook.isObject(from) && DashboardBook.isSha(from[ref]) ? fileNames[from[ref]] : undefined
+    }
+
     readonly property var needs: {
         const rows = []
         const at = {}
         let absent = 0
         const connected = Bridge.connected
+        const shaOf = {}
+        for (const f of stored)
+            shaOf[f.profile] = f.sha256
+        const add = (id, row) => {
+            if (at[id] === undefined) {
+                at[id] = rows.length
+                rows.push(Object.assign(row, { gauges: 0, other: false }))
+            }
+            ++rows[at[id]].gauges
+            return rows[at[id]]
+        }
         for (const p of host.pages) {
             for (const c of (Array.isArray(p.cells) ? p.cells : [])) {
                 const refs = host.lookupRefs(c && Array.isArray(c.refs) ? c.refs : [])
@@ -61,17 +103,25 @@ Item {
                 if (connected ? host.signalHub.lookup(refs) !== null
                               : refs.length > keys.length || keys.some(r => named[r] !== undefined && named[r].picked))
                     continue
+                const from = c.from
                 const listed = {}
                 for (const ref of keys) {
                     const n = named[ref]
-                    if (n === undefined || listed[n.profile] || (n.picked && !connected))
+                    const wanted = DashboardBook.isObject(from) && DashboardBook.isSha(from[ref]) ? from[ref] : ""
+                    if (n === undefined) {
+                        const name = fromName(from, ref)
+                        if (name === undefined || listed[wanted] || inStore(wanted))
+                            continue
+                        listed[wanted] = true
+                        add(wanted, { profile: "", sha256: wanted, name: name, picked: false, absent: true })
+                        continue
+                    }
+                    if (listed[n.profile] || (n.picked && !connected))
                         continue
                     listed[n.profile] = true
-                    if (at[n.profile] === undefined) {
-                        at[n.profile] = rows.length
-                        rows.push({ profile: n.profile, name: n.name, picked: n.picked, gauges: 0 })
-                    }
-                    ++rows[at[n.profile]].gauges
+                    const row = add(n.profile, { profile: n.profile, name: n.name, picked: n.picked, absent: false })
+                    if (wanted !== "" && wanted !== shaOf[n.profile] && !inStore(wanted))
+                        row.other = true
                 }
                 if (Object.keys(listed).length === 0)
                     ++absent
@@ -79,7 +129,8 @@ Item {
         }
         return { rows: rows, absent: absent }
     }
-    readonly property var toPick: needs.rows.filter(r => !r.picked)
+    readonly property var present: needs.rows.filter(r => !r.absent)
+    readonly property var toPick: present.filter(r => !r.picked)
 
     function nameList(names) {
         return names.length <= 1 ? names.join("")
@@ -105,7 +156,7 @@ Item {
         return ""
     }
     readonly property bool idle: !Bridge.connecting && !Bridge.disconnecting
-    readonly property bool offered: settings !== null && needs.rows.length > 0 && refusal === ""
+    readonly property bool offered: settings !== null && present.length > 0 && refusal === ""
                                     && (!whichFirst || chosen !== null)
                                     && (Bridge.connected || toPick.length > 0)
 
@@ -120,7 +171,7 @@ Item {
                    : qsTr("This session ends")
         return toPick.length > 0
             ? qsTr("Pick %1 for %2 and reconnect? %3").arg(nameList(toPick.map(r => r.name)), vehicleLabel, ends)
-            : qsTr("Reconnect to read %1? %2").arg(nameList(needs.rows.map(r => r.name)), ends)
+            : qsTr("Reconnect to read %1? %2").arg(nameList(present.map(r => r.name)), ends)
     }
 
     function open() {
@@ -149,7 +200,7 @@ Item {
 
     function capture() {
         picking = toPick.map(r => ({ profile: r.profile, name: r.name }))
-        reading = needs.rows.map(r => r.name)
+        reading = present.map(r => r.name)
     }
 
     function start() {

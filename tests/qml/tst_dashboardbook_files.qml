@@ -74,19 +74,123 @@ DashboardBookKit {
         compare(r.files.length, DashboardBook.maxFiles)
     }
 
-    function test_theFilesALayoutNeeds() {
+    function test_eachKeyOfACellIsNamedByTheFileItCameFrom() {
+        const b = "b".repeat(64), c = "c".repeat(64), gone = "d".repeat(64)
         const doc = { format: DashboardBook.format, pages: [
-            { name: "A", cells: [cell("a", { refs: ["id:1005", "key:boost"] })] },
-            { name: "B", cells: [cell("b", { refs: ["key:oil"] })] }] }
-        const vehicle = [
-            { name: "Boost.json", sha256: sha, refs: ["id:30000", "key:boost"] },
-            { name: "Other.json", sha256: "b".repeat(64), refs: ["key:other", "id:1005"] },
-            { name: "Oil.json", sha256: "c".repeat(64), refs: ["key:oil"] }]
-        compare(DashboardBook.neededFiles(doc, vehicle).map(f => f.name), ["Boost.json", "Oil.json"],
-                "a file is needed by a key: reference in any cell of any page")
-        compare(DashboardBook.neededFiles(doc, vehicle)[0], { name: "Boost.json", sha256: sha },
-                "its name and sha256 only")
-        compare(DashboardBook.neededFiles(doc, []), [])
+            { name: "A", cells: [cell("two", { refs: ["key:boost", "id:1005", "key:oil"] }),
+                                 cell("loose", { refs: ["key:loose"] })] },
+            { name: "B", cells: [cell("oil", { refs: ["key:oil"] }), cell("id", { refs: ["id:1005"] })] }] }
+        const store = [
+            { name: "Boost.json", sha256: sha, also: [], refs: ["id:30000", "key:boost"] },
+            { name: "Other.json", sha256: b, also: [], refs: ["key:other", "key:boost"] },
+            { name: "Oil.json", sha256: c, also: [], refs: ["key:oil"] }]
+        const r = DashboardBook.withSources(doc, store)
+        compare(r.leftOut, 0)
+        compare(r.doc.pages[0].cells[0].from, { "key:boost": sha, "key:oil": c },
+                "one cell, two plugins: each key: reference its own, the first store file with it")
+        compare(r.doc.pages[0].cells[1].from, undefined, "no store file has it")
+        compare(r.doc.pages[1].cells[0].from, { "key:oil": c })
+        compare(r.doc.pages[1].cells[1].from, undefined, "an id: reference takes none")
+        compare(r.doc.files, [{ name: "Boost.json", sha256: sha }, { name: "Oil.json", sha256: c }],
+                "the files the cells name, in the order they first name them")
+        compare(DashboardBook.unnamedKeyCells(r.doc), 1)
+        compare(doc.files, undefined, "the argument is untouched")
+        compare(DashboardBook.withSources(doc, store.slice(1)).doc.pages[0].cells[0].from["key:boost"], b,
+                "the picks come first: the store's order decides")
+        compare(DashboardBook.withSources(r.doc, store.slice(1)).doc.pages[0].cells[0].from["key:boost"], sha,
+                "a `from` the document names is kept")
+
+        const carried = DashboardBook.copy(r.doc)
+        carried.pages[0].cells[1].from = { "key:loose": gone }
+        carried.files.push({ name: "Gone.json", sha256: gone })
+        carried.pages[0].cells[0].from["key:stale"] = sha
+        const kept = DashboardBook.withSources(carried, store).doc
+        compare(kept.pages[0].cells[1].from, { "key:loose": gone }, "a plugin no longer in the store")
+        compare(kept.files.map(f => f.name), ["Boost.json", "Oil.json", "Gone.json"], "its entry carried unchanged")
+        compare(kept.pages[0].cells[0].from, { "key:boost": sha, "key:oil": c }, "a reference the cell lost goes")
+        kept.pages[0].cells.splice(1, 1)
+        compare(DashboardBook.withSources(kept, store).doc.files.map(f => f.name), ["Boost.json", "Oil.json"],
+                "an entry no cell names any more is dropped")
+
+        const wrapped = DashboardBook.withSources(doc, [{ name: "Boost.json", sha256: sha, also: [b], refs: [] }])
+        compare(wrapped.doc.files, undefined, "no key, no entry")
+        const earlier = DashboardBook.copy(doc)
+        earlier.pages[0].cells[1].from = { "key:loose": b }
+        compare(DashboardBook.withSources(earlier, [{ name: "Loose.json", sha256: sha, also: [b], refs: [] }]).doc.files,
+                [{ name: "Loose.json", sha256: b }], "a hash a store file was made from is that file")
+        earlier.pages[0].cells[1].from = { "key:loose": gone }
+        compare(DashboardBook.withSources(earlier, []).doc.pages[0].cells[1].from, undefined,
+                "a hash nothing names is no source")
+    }
+
+    function test_pastTheFilesBoundTheExtraEntriesAreLeftOut() {
+        const doc = { format: DashboardBook.format, pages: [] }
+        const store = []
+        for (let p = 0; p < 2; ++p) {
+            const cells = []
+            for (let i = 0; i < 17; ++i) {
+                const n = p * 17 + i
+                cells.push(cell("C" + n, { refs: ["key:k" + n] }))
+                store.push({ name: "F" + n, sha256: n.toString(16).padStart(64, "0"), also: [], refs: ["key:k" + n] })
+            }
+            doc.pages.push({ name: "P" + p, cells: cells })
+        }
+        const r = DashboardBook.withSources(doc, store)
+        compare(r.doc.files.length, DashboardBook.maxFiles)
+        compare(r.leftOut, 34 - DashboardBook.maxFiles)
+        compare(r.doc.files[31].name, "F31", "kept in the order cells first name them")
+        compare(r.doc.pages[1].cells[15].from, undefined, "the gauge of an entry left out falls back to the store")
+        compare(r.doc.pages[1].cells[14].from, { "key:k31": store[31].sha256 })
+
+        const wide = store.map(f => Object.assign({}, f, { name: "\u0001".repeat(DashboardBook.maxFileName) }))
+        const w = DashboardBook.withSources(doc, wide)
+        verify(w.doc.files.length < DashboardBook.maxFiles, "the bytes bound: " + w.doc.files.length)
+        compare(w.leftOut, 34 - w.doc.files.length)
+        verify(DashboardBook.utf8Bytes(DashboardBook.serialize(w.doc.files)) <= DashboardBook.fileKeysBytes)
+    }
+
+    function test_pastTheStoredTextsBoundBothKeysAreLeftOut() {
+        const doc = { format: DashboardBook.format, pages: [] }
+        for (let p = 0; p < DashboardBook.maxPages; ++p) {
+            const cells = []
+            for (let c = 0; c < DashboardBook.maxCells; ++c)
+                cells.push(cell("C" + c, { label: "x".repeat(DashboardBook.maxLabel),
+                                           refs: ["key:a", "key:b", "id:3", "id:4", "id:5", "id:6", "id:7", "id:8"] }))
+            doc.pages.push({ name: "P" + p, cells: cells })
+        }
+        verify(DashboardBook.documentProblem(doc) === "")
+        const r = DashboardBook.withSources(doc, [{ name: "A", sha256: sha, also: [], refs: ["key:a", "key:b"] }])
+        compare(r.doc, doc, "left out: every gauge falls back to the store")
+        const sourced = DashboardBook.copy(doc)
+        sourced.pages[0].cells[0].from = { "key:a": sha }
+        sourced.files = [{ name: "A", sha256: sha }]
+        compare(DashboardBook.documentProblem(sourced), "", "the two keys don't count against an edit")
+    }
+
+    function test_anOlderReaderKeepsAndWritesBackBothKeys() {
+        const doc = book()
+        doc.files = [{ name: "Boost.json", sha256: sha }]
+        doc.pages[0].cells[0].refs = ["key:boost"]
+        doc.pages[0].cells[0].from = { "key:boost": sha }
+        const read = DashboardBook.parse(DashboardBook.serialize(doc), "desktop")
+        compare(read.problem, "", "v0.9.3's reading rules: parse and cellProblem judge neither key")
+        const edited = DashboardEdit.setCell(read.doc, 0, 0, { label: "Renamed" })
+        compare(edited.pages[0].cells[0].label, "Renamed")
+        compare(edited.pages[0].cells[0].from, { "key:boost": sha }, "the cell's from, written back")
+        compare(edited.files, doc.files, "and the document's files")
+    }
+
+    function test_aFileKeepsTheFromValuesItsFilesName() {
+        const b = "b".repeat(64)
+        const doc = book()
+        doc.pages[0].cells[0].refs = ["key:boost", "key:oil"]
+        doc.pages[0].cells[0].from = { "key:boost": sha, "key:oil": b }
+        const text = DashboardBook.exportText(doc, "desktop", [{ name: "Boost.json", sha256: sha }])
+        const r = DashboardBook.importProblem(text, "desktop", [])
+        compare(r.doc.pages[0].cells[0].from, { "key:boost": sha }, "a value no entry names is left out")
+        compare(r.notes, ["from-left-out"])
+        compare(r.doc.files, [{ name: "Boost.json", sha256: sha }], "the document keeps what its cells name")
+        compare(DashboardBook.unnamedKeyCells(r.doc), 0)
     }
 
     function test_aMissingFileNamedAsAPickIsAChangedPick() {
@@ -134,6 +238,8 @@ DashboardBookKit {
             }
             if (run.missing !== undefined)
                 compare(r.missing.map(f => f.name), run.missing, where + ": missing")
+            if (run.unnamed !== undefined)
+                compare(DashboardBook.unnamedKeyCells(r.doc), run.unnamed, where + ": unnamed")
         }
     }
 

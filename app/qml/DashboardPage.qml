@@ -109,7 +109,7 @@ Page {
         host: root
     }
     readonly property DashNeeds needsPart: needs
-    function missingNote(refs) {
+    function missingNote(refs, from) {
         for (const ref of refs) {
             if (neededSets[ref] !== undefined)
                 return qsTr("needs %1").arg(neededSets[ref])
@@ -118,6 +118,9 @@ Page {
             const n = needs.named[ref]
             if (sessionProfile !== "" && n !== undefined && n.profile !== sessionProfile)
                 return qsTr("needs %1").arg(n.name)
+            const listed = n === undefined && ref.startsWith("key:") ? needs.fromName(from, ref) : undefined
+            if (listed !== undefined)
+                return qsTr("needs %1").arg(listed)
         }
         if (refs.some(ref => ref.startsWith("key:")))
             return qsTr("needs a plugin")
@@ -285,8 +288,19 @@ Page {
         // qmllint enable missing-property
     }
 
-    function edit(next, step) {
+    function sourced(d) {
+        const keyed = DashboardBook.isObject(d) && Array.isArray(d.pages)
+            && d.pages.some(p => DashboardBook.isObject(p) && Array.isArray(p.cells)
+                                 && p.cells.some(c => DashboardBook.keyRefs(c).length > 0 || c.from !== undefined))
+        if (!keyed && (!DashboardBook.isObject(d) || d.files === undefined))
+            return { doc: d, leftOut: 0 }
+        return DashboardBook.withSources(d, keyed ? needs.storeFiles() : [])
+    }
+    function edit(changed, step) {
         const now = DashboardBook.serialize(doc)
+        if (DashboardBook.serialize(changed) === now)
+            return false
+        const next = sourced(changed).doc
         const after = DashboardBook.serialize(next)
         if (after === now)
             return false
