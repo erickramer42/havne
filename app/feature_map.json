@@ -128,6 +128,11 @@
    "state": "the bar's editing buttons"
   },
   {
+   "name": "Paused chart",
+   "in": "Live view",
+   "via": "pauseButton"
+  },
+  {
    "name": "Dashboard page menu",
    "in": "Dashboard edit bar",
    "via": "dashMore"
@@ -1812,15 +1817,26 @@
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "maximizeChart",
+   "id": "maximizeChart",
    "in": "Live view",
    "effect": "safe"
   },
   {
-   "name": "Live view: Back to live",
+   "name": "Live view: Pause",
+   "type": "ThemedButton",
+   "file": "LiveViewPage.qml",
+   "objectName": "pauseButton",
+   "id": "pauseButton",
+   "in": "Live view",
+   "effect": "safe"
+  },
+  {
+   "name": "Paused chart: Back to live",
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "liveButton",
-   "in": "Live view",
+   "id": "liveButton",
+   "in": "Paused chart",
    "effect": "safe"
   },
   {

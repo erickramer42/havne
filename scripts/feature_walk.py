@@ -265,7 +265,8 @@ class Walk:
             # trap: a panel that just opened may still grow, so the scroll into view falls short once
             time.sleep(0.5)
             answer = self.press(entry)
-        if answer.get("error", "").startswith(("covered", "not shown")):
+        if answer.get("error", "").startswith(("covered", "not shown", "outside the window")):
+            # trap: earlier presses (a preset added a page) can leave the control off the current page; fresh state reaches it
             self.app.start()
             self.reach(entry)
             answer = self.press(entry)
