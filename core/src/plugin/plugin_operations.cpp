@@ -36,9 +36,7 @@ uint64_t hex_of(const Value& v, size_t lo, size_t hi, const std::string& what)
     uint64_t value = 0;
     bool ok = t.size() % 2 == 0;
     for (const char c : t) {
-        const int d = (c >= '0' && c <= '9')   ? c - '0'
-                      : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                                               : -1;
+        const int d = ecuio_hex::value(c, true);
         ok = ok && d >= 0;
         value = value * 16 + static_cast<uint64_t>(d < 0 ? 0 : d);
     }
@@ -56,8 +54,8 @@ size_t hex_bytes_of(const Value& v, size_t lo, size_t hi,
     const std::string& t = text_of(v, 2 * lo, 2 * hi, what);
     bool ok = t.size() % 2 == 0;
     for (size_t i = 0; ok && i < t.size(); i += 2) {
-        const int a = upper_hex(t[i]);
-        const int b = upper_hex(t[i + 1]);
+        const int a = ecuio_hex::value(t[i], true);
+        const int b = ecuio_hex::value(t[i + 1], true);
         ok = a >= 0 && b >= 0;
         out[i / 2] = static_cast<uint8_t>(a * 16 + b);
     }

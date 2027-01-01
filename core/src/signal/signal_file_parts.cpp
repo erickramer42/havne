@@ -6,6 +6,7 @@
 // signal's request and field, an enum's labels, a gauge, a group.
 
 #include "ecuio/signals.h"
+#include "hex.h"
 #include "json.h"
 #include "least_core.h"
 #include "signal_file_build.h"
@@ -100,17 +101,11 @@ uint32_t hex_of(const Value& v, size_t digits_lo, size_t digits_hi,
     }
     uint32_t n = 0;
     for (char c : s) {
-        uint32_t d = 0;
-        if (c >= '0' && c <= '9') {
-            d = static_cast<uint32_t>(c - '0');
-        } else if (c >= 'A' && c <= 'F') {
-            d = static_cast<uint32_t>(c - 'A' + 10);
-        } else if (c >= 'a' && c <= 'f') {
-            d = static_cast<uint32_t>(c - 'a' + 10);
-        } else {
+        const int d = ecuio_hex::value(c);
+        if (d < 0) {
             refuse(v, what + " " + q(s) + " isn't hex");
         }
-        n = (n << 4) | d;
+        n = (n << 4) | static_cast<uint32_t>(d);
     }
     return n;
 }

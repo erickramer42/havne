@@ -1,4 +1,5 @@
 #include "request_engine.h"
+#include "text_kind.h"
 
 bool ecuio_engine_request_for_def(const ecuio_signal_def_t* d,
                                   uint8_t out[3], uint8_t* out_len)
@@ -25,7 +26,7 @@ bool ecuio_engine_request_for_def(const ecuio_signal_def_t* d,
 
 bool ecuio_engine_def_long(const ecuio_signal_def_t* d)
 {
-    const bool text = d->kind == ECUIO_VALUE_TEXT || d->kind == ECUIO_VALUE_HEX;
+    const bool text = ecuio_is_text_kind(d->kind);
     if (text && d->byte_length == 0) {
         return true;
     }

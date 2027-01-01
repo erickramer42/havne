@@ -1,3 +1,4 @@
+#include "hex.h"
 #include "memory_map.h"
 #include "plugin_loader.h"
 #include "plugin_operation_read.h"
@@ -520,12 +521,10 @@ const helper_file& loader::helper_at(const Value& file, const std::string& path,
     if (sha != nullptr) {
         want = text_of(*sha, 64, 64, "the kernel's sha256");
         for (size_t i = 0; i < want.size(); ++i) {
-            const char ch = want[i];
-            const bool digit = ch >= '0' && ch <= '9';
-            if (!digit && !(ch >= 'a' && ch <= 'f')) {
+            const int v = ecuio_hex::value(want[i], false);
+            if (v < 0) {
                 refuse(*sha, "the kernel's sha256 takes 64 of 0-9 and a-f");
             }
-            const int v = digit ? ch - '0' : ch - 'a' + 10;
             named[i / 2] = static_cast<uint8_t>(named[i / 2] * 16 + v);
         }
     } else if (packed()) {
