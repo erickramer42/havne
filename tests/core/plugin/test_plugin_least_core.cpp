@@ -285,7 +285,7 @@ TEST(PluginWrapTest, EachRowsInputNeedsItsCore)
             {"signal-file format 4",
              one_file(kPcm, "{\"havne_signals\": 4, \"signals\": [" + oil +
                                 R"(, {"key": "d", "name": "D", )"
-                                R"("kind": "computed", "expr": "rate(oil)"}]})"),
+                                R"j("kind": "computed", "expr": "rate(oil)"}]})j"),
              "0.9.4"},
             {"an ECU's name",
              one_file(R"({"id": "pcm", "rx": "7E8", "name": "Engine"})",
