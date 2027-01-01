@@ -134,6 +134,23 @@ TEST(KwpCeilingTest, NothingWritesErasesOrStartsARoutine)
     for (unsigned sub = 0; sub <= 0xFF; ++sub) {
         ASSERT_FALSE(kwp3(0x11, sub) && sub != 0x01) << std::hex << sub;
     }
+    for (unsigned sid = 0; sid <= 0xFF; ++sid) {
+        const bool want = sid == 0x33 || sid == 0x34 || sid == 0x2E ||
+                          sid == 0x2F || sid == 0x30 || sid == 0x32 ||
+                          sid == 0x38 || sid == 0x3B || sid == 0x3D ||
+                          sid == 0x31 || (sid >= 0xA0 && sid <= 0xBF);
+        ASSERT_EQ(ecuio_kwp_never(static_cast<uint8_t>(sid)), want)
+            << std::hex << sid;
+    }
+}
+
+TEST(KwpCeilingTest, EveryLevelTierTwoPassesIsOnTheKLineList)
+{
+    for (unsigned sub = 0; sub <= 0xFF; ++sub) {
+        if (ecuio_tier2_allowed(0x27, static_cast<uint8_t>(sub))) {
+            EXPECT_TRUE(kwp2(0x27, sub, 0x00)) << std::hex << sub;
+        }
+    }
 }
 
 TEST(KwpCeilingTest, CoreAloneSendsTheLinkTheClearAndNoPluginList)

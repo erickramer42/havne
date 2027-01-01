@@ -261,5 +261,105 @@
     "line": "std::this_thread::yield();",
     "mutant": "(void)0; // std::this_thread::yield();",
     "reason": "the yield only gives the arming thread the processor while a cancel waits for its three stores; without it the loop spins to the same answer"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "for (unsigned sid = 0; sid <= 0xFF; ++sid) {",
+    "anchor": "ecuio_kwp2_ceiling_holds",
+    "mutant": "for (unsigned sid = 0; sid < 0xFF; ++sid) {",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the whole 256x256 list the proof samples, at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "if (stated == b && s != 0x10) {",
+    "anchor": "ecuio_kwp2_ceiling_holds",
+    "mutant": "if (stated != b && s != 0x10) {",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the whole 256x256 list the proof samples, at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "if (on && (!listed || ecuio_kwp_never(s) ||",
+    "anchor": "ecuio_kwp2_ceiling_holds",
+    "mutant": "if (on && (!listed && ecuio_kwp_never(s) ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the whole 256x256 list the proof samples, at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "return false;",
+    "anchor": "cuio_kwp_core_alone",
+    "mutant": "return true;",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the whole 256x256 list the proof samples, at run time (the anchor is the name the gate reads off the wrapped ecuio_kwp_core_alone(s))) { line above)"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "return ecuio_kwp2_count(0x10, 0x00) == 1 &&",
+    "mutant": "return ecuio_kwp2_count(0x10, 0x00) == 1 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_count(0x10, 0x86) == 2 &&",
+    "mutant": "ecuio_kwp2_count(0x10, 0x86) == 2 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_count(0x10, kKwpPlanSession) == 1 &&",
+    "mutant": "ecuio_kwp2_count(0x10, kKwpPlanSession) == 1 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_count(0x27, 0x00) == 126 &&",
+    "mutant": "ecuio_kwp2_count(0x27, 0x00) == 126 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_count(0x3E, 0x00) == 2 &&",
+    "mutant": "ecuio_kwp2_count(0x3E, 0x00) == 2 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_count(0x2C, 0x00) == 256 &&",
+    "mutant": "ecuio_kwp2_count(0x2C, 0x00) == 256 ||",
+    "reason": "ecuio_kwp2_ceiling_holds is a constexpr proof only its static_assert runs: the mutant weakens it, so the build still passes and no run can see it; KwpCeilingTest walks the list again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_ceiling_holds() && ecuio_kwp2_allowed(0x21, 0x01, 0) &&",
+    "mutant": "ecuio_kwp2_ceiling_holds() || ecuio_kwp2_allowed(0x21, 0x01, 0) &&",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "ecuio_kwp2_allowed(0x1A, 0x9B, 0) && ecuio_kwp2_allowed(0x10, 0x86, 0x86) &&",
+    "mutant": "ecuio_kwp2_allowed(0x1A, 0x9B, 0) || ecuio_kwp2_allowed(0x10, 0x86, 0x86) &&",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "!ecuio_kwp2_allowed(0x10, 0x86, 0x00) &&",
+    "mutant": "!ecuio_kwp2_allowed(0x10, 0x86, 0x00) ||",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "!ecuio_kwp2_allowed(0x10, 0x85, 0x85) &&",
+    "mutant": "!ecuio_kwp2_allowed(0x10, 0x85, 0x85) ||",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "!ecuio_kwp2_allowed(0x31, 0x01, 0) && !ecuio_kwp2_allowed(0x14, 0xFF, 0) &&",
+    "mutant": "!ecuio_kwp2_allowed(0x31, 0x01, 0) || !ecuio_kwp2_allowed(0x14, 0xFF, 0) &&",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/kwp2_ceiling.h",
+    "line": "!ecuio_kwp2_allowed(0x19, 0x02, 0) && !ecuio_kwp2_allowed(0x2A, 0x01, 0) &&",
+    "mutant": "!ecuio_kwp2_allowed(0x19, 0x02, 0) || !ecuio_kwp2_allowed(0x2A, 0x01, 0) &&",
+    "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
   }
 ]
