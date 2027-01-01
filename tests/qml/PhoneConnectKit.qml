@@ -12,9 +12,14 @@ PhoneKit {
     function connectListOn(main, uris, bluetooth) {
         const dash = find(main.contentItem, "dashboardPage")
         const settings = find(main.contentItem, "settingsPage")
+        let refreshed = false
+        const onShown = () => refreshed = true
+        dash.connectListShown.connect(onShown)
         dash.form = "phone"
         settings.connectFromPart.recentUris = uris
         tryVerify(() => findChild(dash, "dashConnectList") !== null, 2000, "the list loads")
+        tryVerify(() => refreshed, 2000, "its first refresh, before the devices below")
+        dash.connectListShown.disconnect(onShown)
         const list = findChild(dash, "dashConnectList")
         settings.j2534Devices = []
         settings.serialPorts = []
