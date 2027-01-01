@@ -495,6 +495,30 @@ PhoneKit {
         tryVerify(() => findChild(dash, "dashConnectList") === null, 2000, "the desktop keeps Home")
     }
 
+    function test_aConnectInTheListsFirstRefreshComesAfterTheListLoads() {
+        const main = phoneMain()
+        const dash = find(main.contentItem, "dashboardPage")
+        const loaded = []
+        let said = "not run"
+        const connectInTheRefresh = () => {
+            const panels = dash.pages.map((p, i) => find(find(dash, "dashPage_" + i), "dashPanel"))
+            loaded.push(panels.every(l => !l.active || l.item !== null))
+            if (loaded.length === 1)
+                said = Harness.connectNow("mock://demo")
+        }
+        dash.connectListShown.connect(connectInTheRefresh)
+        try {
+            dash.form = "phone"
+            tryVerify(() => loaded.length > 0, 2000, "the list's first refresh runs")
+            verify(loaded[0], "every list had loaded before the refresh")
+            compare(said, "", "the connect inside the refresh")
+            tryVerify(() => findChild(dash, "dashConnectList") === null, 2000, "the session ends the list")
+            verify(Bridge.connected)
+        } finally {
+            dash.connectListShown.disconnect(connectInTheRefresh)
+        }
+    }
+
     function test_theConnectListFitsAPhone_data() {
         return [{ tag: "320 upright", w: 320, h: 640 }, { tag: "on its side", w: 832, h: 384 }]
     }

@@ -122,11 +122,13 @@ PhoneKit {
     function test_theDashboardBarsFitAPhonesWidth(data) {
         const main = mainAt(data.w, data.h)
         main.testMobile = true
+        driveMobileMain = main
+        main.driveMobile = true
         main.font.pixelSize = 16
         compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const page = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(page))
-        page.form = "phone"
+        compare(page.form, "phone", "the walk's phone form puts the dashboard in its own")
         verify(waitForPolish(main), "laid out")
         const edge = main.contentItem.width + 0.5
         const inside = (name, state) => {
@@ -136,7 +138,10 @@ PhoneKit {
             verify(at.x >= 0 && at.x + b.width <= edge,
                    name + " " + state + " spans " + at.x + " to " + (at.x + b.width) + " of " + edge)
         }
-        inside(find(page, "resetPeaks").visible ? "resetPeaks" : "moreResetPeaks", "in the bar")
+        for (const n of ["dashDrive", "dashEdit"])
+            inside(n, "in the bar")
+        if (find(page, "resetPeaks").visible)
+            inside("resetPeaks", "in the bar")
         page.startEditing()
         verify(waitForPolish(main), "editing laid out")
         for (const n of ["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone"])

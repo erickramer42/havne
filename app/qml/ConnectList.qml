@@ -30,8 +30,10 @@ Rectangle {
     signal shown()
     signal picked(string uri)
     property string tapped: ""
-    onVisibleChanged: if (visible) shown()
-    Component.onCompleted: if (visible) shown()
+    // trap: shown() refreshes, and what that starts (a connect) may unload this list: emitted from its own creation, the Loader would tear it down mid-incubation
+    function announce() { if (visible) shown() }
+    onVisibleChanged: if (visible) Qt.callLater(announce)
+    Component.onCompleted: if (visible) Qt.callLater(announce)
 
     readonly property real touchMin: rowHeight
     readonly property bool busy: Bridge.connecting || Bridge.disconnecting

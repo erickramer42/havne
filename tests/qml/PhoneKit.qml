@@ -16,7 +16,12 @@ TestCase {
         Theme.developerMode = false
     }
 
+    property var driveMobileMain: null
     function cleanup() {
+        if (driveMobileMain !== null)
+            driveMobileMain.driveMobile = false
+        driveMobileMain = null
+        Theme.driveMobile = false
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
         Relay.stop()
