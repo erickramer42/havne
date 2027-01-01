@@ -147,7 +147,7 @@ These numbers are stable IDs that code and docs cite.
 |---|---|
 | [user-guide.md](docs/guides/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
 | [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md), [roadmap.md](docs/roadmap.md) | How the parts fit and why; the decision records; where Havne is going |
-| [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
+| [testing.md](docs/testing.md), [phone-check.md](docs/phone-check.md), [performance.md](docs/performance.md) | Test tiers and gaps; the phone check before a tag; measured costs |
 | [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/guides/plugins.md) | Writing your own signals, conditions and plugins |
 | [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
 | [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md), [simulator.md](docs/simulator.md) | Each transport and platform; the simulated ECU for your own tests |
