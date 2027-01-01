@@ -47,8 +47,13 @@ Item {
         return map
     }
 
-    readonly property var storeCache: ({ key: "", files: [] })
+    // trap: a child, not a property: a save's storeFiles() fills it for a store `stored` never saw
+    QtObject {
+        id: storeMemo
+        readonly property var entry: ({ key: "", files: [] })
+    }
     function storeFiles() {
+        const storeCache = storeMemo.entry
         const picks = vehicle !== null ? vehicle.picks : []
         const all = []
         const records = Bridge.plugins()
