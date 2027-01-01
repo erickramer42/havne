@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -175,7 +176,11 @@ void check_merged(const ecuio_signal_file_t* f,
     const ecuio_signal_set_t* set = ecuio_signal_file_set(f);
     const std::string profile = ecuio_signal_file_profile(f);
     const auto count = static_cast<uint32_t>(parts.size());
-    check(ecuio_signal_file_format(f) == ECUIO_SIGNAL_FILE_FORMAT);
+    uint32_t format = 3;
+    for (const ecuio_signal_file_t* part : parts) {
+        format = std::max(format, ecuio_signal_file_format(part));
+    }
+    check(ecuio_signal_file_format(f) == format);
     check(ecuio_signal_file_part_count(f) == count);
     check(profile.compare(0, 7, "merged.") == 0 && profile.size() == 23);
     check(ecuio_validate_signal_set(set, nullptr) == ECUIO_VALIDATE_OK);

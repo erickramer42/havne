@@ -27,6 +27,7 @@
 namespace ecuio_merge {
 
 constexpr size_t kNone = SIZE_MAX;
+constexpr uint32_t kMergedFormat = 3;
 
 struct merged_scope; /* signal_file_merge_signals.cpp */
 struct note_counts;  /* signal_file_merge_notes.cpp */
@@ -168,6 +169,7 @@ private:
     uint8_t session_of(size_t module) const;
     void check_requests() const;
     std::string write() const;
+    uint32_t written_format() const;
     ecuio_json::Value written_parts() const;
     ecuio_json::Value written_ecus() const;
     ecuio_json::Value written_signal(const item& it) const;

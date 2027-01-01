@@ -290,8 +290,8 @@
       "properties": {
         "havne_signals": {
           "title": "Format",
-          "description": "The signal-file format's version, and the file's first key. This Havne reads formats 1 to 3: a variant is read at the newest of its files' formats whole, and a plugin with a format 2 or 3 file names a core that reads it in requires.core. A variant that holds a format 3 file is a format 3 set, so a format 1 or 2 file's signal named as one of the extended set's is refused there: give every file of the variant format 3.",
-          "enum": [1, 2, 3]
+          "description": "The signal-file format's version, and the file's first key. This Havne reads formats 1 to 4: a variant is read at the newest of its files' formats whole, and a plugin with a format 2, 3 or 4 file names a core that reads it in requires.core (0.9.4 for format 4). A variant that holds a format 3 or 4 file is a set of that format, so a format 1 or 2 file's signal named as one of the extended set's is refused there: give every file of the variant format 3 or 4.",
+          "enum": [1, 2, 3, 4]
         },
         "name": {
           "title": "Name",

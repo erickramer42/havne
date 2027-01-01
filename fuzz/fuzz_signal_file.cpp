@@ -76,6 +76,7 @@ struct chain_ref {
     uint8_t state[kRefDefs];
     double value[kRefDefs];
     bool fed[kRefDefs];
+    bool past[kRefDefs];
     uint64_t now = 0;
 
     void reset(const ecuio_signal_set_t* s)
@@ -117,6 +118,10 @@ struct chain_ref {
         const ecuio_computed_t& c = set->computed[set->defs[i].table_first];
         double in[ECUIO_COMPUTED_MAX_INPUTS] = {};
         bool f = false;
+        past[i] = false;
+        for (uint32_t s = 0; s < c.step_count; ++s) {
+            past[i] = past[i] || ecuio_computed_is_past(c.steps[s]);
+        }
         for (uint32_t k = 0; k < c.input_count; ++k) {
             const uint32_t j = index_of(c.input_ids[k]);
             check(j < set->count);
@@ -125,6 +130,7 @@ struct chain_ref {
                 walk(j);
                 in[k] = value[j];
                 f = f || fed[j];
+                past[i] = past[i] || past[j];
             } else {
                 const uint64_t bound = c.max_age_us[k] != 0
                                            ? c.max_age_us[k]
@@ -692,6 +698,13 @@ void check_frames(const ecuio_signal_file_t* a, const ecuio_signal_set_t* set,
                 continue;
             }
             ref.walk(c);
+            if (ref.past[c]) {
+                if (ref.fed[c] && v < n &&
+                    da.values[v].signal_id == set->defs[c].id) {
+                    ++v;
+                }
+                continue;
+            }
             if (ref.fed[c]) {
                 check_evaluated(a, set, c, given, givens, ref.value[c]);
             }

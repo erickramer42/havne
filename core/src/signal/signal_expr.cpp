@@ -372,7 +372,8 @@ private:
         if (f == nullptr) {
             fail(start, "calls " + name +
                             "(), which isn't a function: min, max, abs, clamp, "
-                            "sqrt, round, floor, ceil, if, all, any or not");
+                            "sqrt, round, floor, ceil, if, all, any, not, "
+                            "prev, rate, smooth or total");
         }
         if (format_ < 2) {
             fail(start,
@@ -473,6 +474,108 @@ private:
                                                          : ECUIO_COMPUTED_IF));
     }
 
+    static uint8_t past_step(const std::string& name)
+    {
+        return static_cast<uint8_t>(name == "prev"     ? ECUIO_COMPUTED_PREV
+                                    : name == "rate"   ? ECUIO_COMPUTED_RATE
+                                    : name == "smooth" ? ECUIO_COMPUTED_SMOOTH
+                                    : name == "total"  ? ECUIO_COMPUTED_TOTAL
+                                                       : 0u);
+    }
+
+    part any_call(size_t start, const std::string& name, unsigned depth)
+    {
+        const uint8_t s = past_step(name);
+        return s != 0 ? past_call(start, name, s, depth)
+                      : call(start, name, depth);
+    }
+
+    bool reads_input_since(uint32_t first) const
+    {
+        for (uint32_t i = first; i < steps_; ++i) {
+            if ((p_.steps[i] & 0xF0u) == ECUIO_COMPUTED_PUSH_INPUT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static std::string takes_words(const std::string& name, bool smooth,
+                                   const char* given)
+    {
+        return "gives " + name + "() " + given + " where it takes " +
+               (smooth ? "2: a value and its seconds" : "1");
+    }
+
+    void seconds(size_t start, unsigned depth)
+    {
+        if (pos_ >= s_.size() || s_[pos_] != ',') {
+            fail(start, takes_words("smooth", true, "1 value"));
+        }
+        ++pos_;
+        skip();
+        const size_t at = pos_;
+        const char c = at < s_.size() ? s_[at] : '\0';
+        const std::string written =
+            "gives smooth() its seconds as other than a written number";
+        if (!((c >= '0' && c <= '9') || c == '.')) {
+            fail(at, written);
+        }
+        const part t = factor(depth + 1);
+        skip();
+        if (pos_ < s_.size() && s_[pos_] != ')' && s_[pos_] != ',') {
+            fail(at, written);
+        }
+        if (t.value < ECUIO_COMPUTED_SMOOTH_MIN_S ||
+            t.value > ECUIO_COMPUTED_SMOOTH_MAX_S) {
+            fail(at, "gives smooth() " + ecuio_json::number_text(t.value) +
+                         " seconds, where 0.1 to 600 should be");
+        }
+    }
+
+    part past_call(size_t start, const std::string& name, uint8_t s,
+                   unsigned depth)
+    {
+        if (format_ < 4) {
+            fail(start, "uses " + name + "(), which needs \"havne_signals\": 4");
+        }
+        if (past_calls_ >= ECUIO_COMPUTED_MAX_PAST) {
+            fail(start, "calls more than 4 of prev, rate, smooth and total");
+        }
+        ++past_calls_;
+        const bool smooth = s == ECUIO_COMPUTED_SMOOTH;
+        ++pos_;
+        skip();
+        if (pos_ < s_.size() && s_[pos_] == ')') {
+            fail(start, takes_words(name, smooth, "no value"));
+        }
+        const uint32_t first = steps_;
+        const part x = comparison(depth + 1);
+        number(x, "gives " + name + "()");
+        if (!reads_input_since(first)) {
+            fail(x.at, "gives " + name +
+                           "() no signal's value: what it follows must read one");
+        }
+        skip();
+        if (smooth) {
+            seconds(start, depth);
+        }
+        if (pos_ < s_.size() && s_[pos_] == ',') {
+            fail(start, takes_words(name, smooth, "more values"));
+        }
+        if (pos_ >= s_.size()) {
+            fail(pos_, "has no ')' to close its " + name + "(");
+        }
+        if (s_[pos_] != ')') {
+            fail(pos_, "has " + q(glyph()) + " where ',' or ')' should be");
+        }
+        ++pos_;
+        step(s);
+        part r;
+        r.at = start;
+        return r;
+    }
+
     part factor(unsigned depth)
     {
         if (depth > 16) {
@@ -554,7 +657,7 @@ private:
             const size_t after = pos_;
             skip();
             if (pos_ < s_.size() && s_[pos_] == '(') {
-                return call(start, name, depth);
+                return any_call(start, name, depth);
             }
             pos_ = after;
             input(start, name);
@@ -574,6 +677,7 @@ private:
     std::vector<size_t> places_; /* where each input is first read */
     size_t pos_ = 0;
     uint32_t steps_ = 0;
+    uint32_t past_calls_ = 0;
 };
 
 } // namespace

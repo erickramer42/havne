@@ -397,10 +397,19 @@ Value merger::written_signal(const item& it) const
     return out;
 }
 
+uint32_t merger::written_format() const
+{
+    uint32_t format = kMergedFormat;
+    for (const part& pt : parts_) {
+        format = std::max(format, pt.file->format);
+    }
+    return format;
+}
+
 std::string merger::write() const
 {
     Value doc = empty_of(Type::object);
-    add(doc, "havne_signals", whole_value(ECUIO_SIGNAL_FILE_FORMAT));
+    add(doc, "havne_signals", whole_value(written_format()));
     const size_t n = parts_.size();
     add(doc, "name",
         text_value(n == 0 ? std::string("obd2's modules alone")

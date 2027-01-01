@@ -375,17 +375,25 @@ struct checking {
         }
     }
 
-    /* Whether the oldest format refuses the text the newest took */
-    bool oldest_format_refuses(const std::string& text) const
+    bool format_refuses(const std::string& text, uint32_t format) const
     {
         try {
             std::vector<std::string> unused;
-            ecuio_sf::compile_expr(text, scope, ECUIO_SIGNAL_FILE_FORMAT_OLDEST,
-                                   &unused, nullptr);
+            ecuio_sf::compile_expr(text, scope, format, &unused, nullptr);
         } catch (const expr_refused&) {
             return true;
         }
         return false;
+    }
+
+    uint32_t least_format(const std::string& text, bool format2) const
+    {
+        if (format_refuses(text, ecuio_sf::kGrammarFormat - 1)) {
+            return ecuio_sf::kGrammarFormat;
+        }
+        return format2 || format_refuses(text, ECUIO_SIGNAL_FILE_FORMAT_OLDEST)
+                   ? 2u
+                   : ECUIO_SIGNAL_FILE_FORMAT_OLDEST;
     }
 };
 
@@ -399,9 +407,7 @@ void check(const ecuio_signal_file& f, const std::string& key,
     c.settle_depths();
     format2 = c.read_by_a_computed_def() || format2;
     c.base_programs_fit();
-    format2 = format2 || c.oldest_format_refuses(text);
-    out.format =
-        format2 ? ecuio_sf::kGrammarFormat : ECUIO_SIGNAL_FILE_FORMAT_OLDEST;
+    out.format = c.least_format(text, format2);
     out.depth = c.depth[c.checked];
     out.program = c.program;
 }
@@ -596,11 +602,38 @@ struct evaluation {
             in[k] = value[j];
         }
         double out = 0.0;
-        return ecuio_computed_run(program, in, &out)
+        return ecuio_computed_run(past_given ? with_past_given(program) : program,
+                                  in, &out)
                    ? out
                    : std::numeric_limits<double>::quiet_NaN();
     }
+
+    static ecuio_computed_t with_past_given(ecuio_computed_t p)
+    {
+        for (uint32_t i = 0; i < p.step_count && i < ECUIO_COMPUTED_MAX_STEPS;
+             ++i) {
+            if (p.steps[i] == ECUIO_COMPUTED_PREV ||
+                p.steps[i] == ECUIO_COMPUTED_RATE) {
+                p.steps[i] = ECUIO_COMPUTED_ABS;
+            }
+        }
+        return p;
+    }
+
+    bool past_given = false;
 };
+
+uint32_t no_value_why(const ecuio_signal_file& f,
+                      const ecuio_computed_t& program,
+                      const ecuio_eval_input_t* inputs, uint32_t count)
+{
+    evaluation given{f, inputs, count,
+                     std::vector<uint8_t>(f.defs.size(), 0),
+                     std::vector<double>(f.defs.size(), 0.0)};
+    given.past_given = true;
+    return std::isnan(given.run(program)) ? ECUIO_EVAL_WHY_NO_NUMBER
+                                          : ECUIO_EVAL_WHY_PAST;
+}
 
 /* The names an expression reads with no file, as written. Every name a
  * key may be reads one number signal: a file may give two keys one signal,
@@ -876,7 +909,7 @@ ecuio_status_t ecuio_signal_file_evaluate(const ecuio_signal_file_t* file,
             filled.leaf = e.leaf;
             filled.bound_us = e.bound_us;
         } else {
-            filled.why = ECUIO_EVAL_WHY_NO_NUMBER;
+            filled.why = no_value_why(*file, *program, inputs, count);
         }
         std::memcpy(out, &filled, sizeof filled);
         return ECUIO_OK;

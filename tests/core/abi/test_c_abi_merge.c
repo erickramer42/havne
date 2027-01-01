@@ -209,7 +209,7 @@ int main(void)
     ecuio_signal_key_t need;
     uint32_t count = 0;
 
-    if (ECUIO_SIGNAL_FILE_FORMAT != 3u ||
+    if (ECUIO_SIGNAL_FILE_FORMAT != 4u ||
         ECUIO_SIGNAL_PART_NONE != 0xFFFFFFFFu || ECUIO_MODULE_BASE != 0x1u ||
         ECUIO_CHANNEL_SESSION_NONE != 0u ||
         ECUIO_CHANNEL_SESSION_DEFAULT != 1u ||

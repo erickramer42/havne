@@ -282,6 +282,11 @@ TEST(PluginWrapTest, EachRowsInputNeedsItsCore)
              one_file(kPcm,
                       "{\"havne_signals\": 3, \"signals\": [" + oil + "]}"),
              "0.9.1"},
+            {"signal-file format 4",
+             one_file(kPcm, "{\"havne_signals\": 4, \"signals\": [" + oil +
+                                R"(, {"key": "d", "name": "D", )"
+                                R"("kind": "computed", "expr": "rate(oil)"}]})"),
+             "0.9.4"},
             {"an ECU's name",
              one_file(R"({"id": "pcm", "rx": "7E8", "name": "Engine"})",
                       data(oil)),
@@ -319,6 +324,9 @@ TEST(PluginWrapTest, EachRowsInputNeedsItsCore)
         format3.replace(format3.find("\"havne_signals\": 1"), 18,
                         "\"havne_signals\": 3");
         EXPECT_EQ(least_of_file(format3), "0.9.1");
+        format3.replace(format3.find("\"havne_signals\": 3"), 18,
+                        "\"havne_signals\": 4");
+        EXPECT_EQ(least_of_file(format3), "0.9.4");
         EXPECT_EQ(least_of_file(file("F", "S", kFourPastTheBase,
                                      sig("oil", "F40D", "e1"), extends)),
                   "0.9.0");

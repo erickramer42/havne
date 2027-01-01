@@ -381,7 +381,7 @@ void over_a_file(ecuio_computed_t p, bool checked, Reader& r)
     const bool has = (out.flags & ECUIO_EVAL_VALUE) != 0;
     if (has ? (!isfinite(out.value) || out.why != ECUIO_EVAL_WHY_NONE)
             : (out.why < ECUIO_EVAL_WHY_MISSING ||
-               out.why > ECUIO_EVAL_WHY_NO_NUMBER)) {
+               out.why > ECUIO_EVAL_WHY_PAST)) {
         abort();
     }
     if (numbers) {

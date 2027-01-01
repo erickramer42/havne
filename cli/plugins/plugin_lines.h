@@ -478,6 +478,7 @@ constexpr uint16_t kGaugeCore[3] = {0, 7, 2};
 
 // The oldest core that reads a format 2 signal file (ADR-0062)
 constexpr uint16_t kFormat2Core[3] = {0, 8, 0};
+constexpr uint16_t kFormat4Core[3] = {0, 9, 4};
 
 // Whether a declared requires.core (ecuio_plugin_requires_core's X, Y, Z)
 // is older than need: an older core passes the manifest's check, then
