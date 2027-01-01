@@ -19,6 +19,10 @@
 #include <cstdio>
 #include <string>
 
+namespace ecuio_files {
+class file_lock;
+}
+
 namespace ecuio_store_file {
 
 enum class store_io : uint8_t {
@@ -54,6 +58,9 @@ bool flush_to_disk(FILE* f);
 bool replace_whole(const std::string& path, const std::string& text, int fail,
                    std::atomic<void (*)()>* before_replace, bool* renamed,
                    std::string* why);
+
+bool lock_store(const std::string& path, const char* store, int wait_ms,
+                ecuio_files::file_lock* lock, std::string* why);
 
 } // namespace ecuio_store_file
 

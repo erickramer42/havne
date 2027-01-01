@@ -237,6 +237,18 @@ void ecuio_queue_put_checks(ecuio_queue_t* q,
     q->wake_readers(lock);
 }
 
+static ecuio_status_t read_args(const ecuio_queue_t* queue, uint32_t kind,
+                                const void* out, uint32_t capacity,
+                                const uint32_t* count, const uint64_t* dropped)
+{
+    if (queue == nullptr || out == nullptr || count == nullptr ||
+        dropped == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    return capacity == 0 || queue->kind != kind ? ECUIO_ERR_INVALID_ARGUMENT
+                                                : ECUIO_OK;
+}
+
 extern "C" {
 
 ecuio_status_t ecuio_queue_open(ecuio_session_t* session, uint32_t kind,
@@ -302,12 +314,10 @@ ecuio_status_t ecuio_queue_read_frames(ecuio_queue_t* queue, ecuio_frame_t* out,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
     ecuio_detail_clear();
-    if (queue == nullptr || out == nullptr || count == nullptr ||
-        dropped == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (capacity == 0 || queue->kind != ECUIO_QUEUE_FRAMES) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad =
+            read_args(queue, ECUIO_QUEUE_FRAMES, out, capacity, count, dropped);
+        bad != ECUIO_OK) {
+        return bad;
     }
     return read_queue(queue, capacity, kFrameChunk, count, dropped, timeout_ms,
                       [queue, out](uint32_t slot, uint32_t at) {
@@ -324,12 +334,10 @@ ecuio_status_t ecuio_queue_read_values(ecuio_queue_t* queue,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
     ecuio_detail_clear();
-    if (queue == nullptr || out == nullptr || count == nullptr ||
-        dropped == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (capacity == 0 || queue->kind != ECUIO_QUEUE_VALUES) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad =
+            read_args(queue, ECUIO_QUEUE_VALUES, out, capacity, count, dropped);
+        bad != ECUIO_OK) {
+        return bad;
     }
     return read_queue(queue, capacity, kValueChunk, count, dropped, timeout_ms,
                       [queue, out](uint32_t slot, uint32_t at) {
@@ -344,12 +352,10 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
                                            uint32_t timeout_ms)
 {
     ecuio_detail_clear();
-    if (queue == nullptr || out == nullptr || count == nullptr ||
-        dropped == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (capacity == 0 || queue->kind != ECUIO_QUEUE_CONDITIONS) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad = read_args(queue, ECUIO_QUEUE_CONDITIONS, out,
+                                             capacity, count, dropped);
+        bad != ECUIO_OK) {
+        return bad;
     }
     return read_queue(queue, capacity, kValueChunk, count, dropped, timeout_ms,
                       [queue, out](uint32_t slot, uint32_t at) {
@@ -362,12 +368,10 @@ ecuio_status_t ecuio_queue_read_checks(ecuio_queue_t* queue,
                                        uint32_t capacity, uint32_t* count,
                                        uint64_t* dropped, uint32_t timeout_ms)
 {
-    if (queue == nullptr || out == nullptr || count == nullptr ||
-        dropped == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (capacity == 0 || queue->kind != ECUIO_QUEUE_CHECKS) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad =
+            read_args(queue, ECUIO_QUEUE_CHECKS, out, capacity, count, dropped);
+        bad != ECUIO_OK) {
+        return bad;
     }
     return read_queue(queue, capacity, kValueChunk, count, dropped, timeout_ms,
                       [queue, out](uint32_t slot, uint32_t at) {

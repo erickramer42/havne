@@ -381,20 +381,13 @@ store_io merged_entries(const std::string& path, const store& s,
     return store_io::ok;
 }
 
-/* The store's lock into *lock; false with *why, the save's refusal */
 bool lock_store(const std::string& path, ecuio_files::file_lock* lock,
                 std::string* why)
 {
     const int seam = store_test_lock_wait_ms.load();
-    std::string words;
-    const ecuio_files::lock_got got = ecuio_files::lock_file(
-        path + ".lock", seam != 0 ? seam : kStoreLockWaitMs, lock, &words);
-    if (got == ecuio_files::lock_got::busy) {
-        *why = "another program is using the security store";
-    } else if (got == ecuio_files::lock_got::failed) {
-        *why = "the security store can't be written: " + words;
-    }
-    return got == ecuio_files::lock_got::locked;
+    return ecuio_store_file::lock_store(path, "the security store",
+                                        seam != 0 ? seam : kStoreLockWaitMs,
+                                        lock, why);
 }
 
 constexpr char kSaltSuffix[] = ".salt";
@@ -501,11 +494,10 @@ store_io store_salt_of(const std::string& path, store_salt* out,
     }
 }
 
-uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt)
+namespace {
+
+uint64_t vehicle_of(ecuio_sha256::hasher& h)
 {
-    ecuio_sha256::hasher h;
-    h.add(salt.bytes, sizeof salt.bytes);
-    h.add(identity.data(), identity.size());
     uint8_t digest[32];
     h.finish(digest);
     uint64_t vehicle = 0;
@@ -515,17 +507,21 @@ uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt)
     return vehicle;
 }
 
+}
+
+uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt)
+{
+    ecuio_sha256::hasher h;
+    h.add(salt.bytes, sizeof salt.bytes);
+    h.add(identity.data(), identity.size());
+    return vehicle_of(h);
+}
+
 uint64_t store_unsalted_vehicle_of(const std::string& identity)
 {
     ecuio_sha256::hasher h;
     h.add(identity.data(), identity.size());
-    uint8_t digest[32];
-    h.finish(digest);
-    uint64_t vehicle = 0;
-    for (int i = 0; i < 8; ++i) {
-        vehicle = (vehicle << 8) | digest[i];
-    }
-    return vehicle;
+    return vehicle_of(h);
 }
 
 store_entry* store_find(store& s, uint64_t vehicle, uint32_t rx, uint8_t level)

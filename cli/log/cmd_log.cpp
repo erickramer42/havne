@@ -488,15 +488,7 @@ void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
     while (!reason) {
         std::this_thread::sleep_for(kPoll);
         const uint64_t now = ecuio_clock_us();
-        if (const uint64_t slept = sleep_watch.poll(ecuio_clock_slept_us())) {
-            char buf[64];
-            cli::Line l(buf, sizeof buf);
-            l.raw("{\"type\":\"slept\"");
-            l.key("us");
-            l.u64(slept);
-            l.ch('}');
-            write_line(out, l);
-        }
+        poll_slept(out, sleep_watch);
         poll_recording(out, recorder, nullptr, &recording_failed);
         if (args.armed) {
             poll_armed(out, recorder, &armed_seen, &folder);
