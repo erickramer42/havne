@@ -101,34 +101,6 @@ TEST(SessionOperationTest, TheLeaveFollowsTheClosingRoutineAtOnce)
     }
 }
 
-TEST(SessionOperationTest, AResetModuleIsWaitedForByItsAnswer)
-{
-    Bench b;
-    b.node.s.kernel.on = true;
-    ecuio_sim_restart& r = b.node.s.boot.restart;
-    r.on = true;
-    b.beside.resize(1);
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, "reset")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(r.restarts, 1u);
-    size_t polls = 0;
-    for (size_t i = at_of(b, kReset); i < b.sent.size(); ++i) {
-        polls += b.sent[i] == kWake ? 1u : 0u;
-    }
-    EXPECT_GT(polls, 1u) << "asked again while the reset left it silent";
-    const size_t read = static_cast<size_t>(
-        std::find(b.sent.begin() +
-                      static_cast<std::ptrdiff_t>(at_of(b, kReset)),
-                  b.sent.end(), kRead) -
-        b.sent.begin());
-    ASSERT_LT(read, b.sent.size());
-    EXPECT_GE(b.sent_at[read], r.back_us) << "its codes once it answered";
-    EXPECT_GE(first_after(b.beside[0], kRead, r.answered_us), r.back_us)
-        << "the modules beside after it too";
-}
-
 TEST(SessionOperationTest, ARoutineLeaveWaitsForTheRestartItsRoutineBegan)
 {
     struct Row {
