@@ -82,9 +82,31 @@ def write_lines(path, lines):
     path.write_bytes(NL.join(lines).encode("utf-8", "surrogateescape"))
 
 
+def address_limit(mem_mb, flags=""):
+    """Bytes of address space one test may use, or None for no limit: off (0),
+    not Linux, or a sanitizer build, whose shadow map needs terabytes."""
+    if mem_mb <= 0 or not sys.platform.startswith("linux") or "-fsanitize" in flags:
+        return None
+    return mem_mb << 20
+
+
+def limit_child(nbytes):
+    """preexec_fn for the test's child: an allocation past the limit fails
+    there (bad_alloc, abort), so a mutant that eats memory kills its test
+    instead of the runner."""
+    if nbytes is None:
+        return None
+    import resource
+
+    def apply():
+        resource.setrlimit(resource.RLIMIT_AS, (nbytes, nbytes))
+    return apply
+
+
 class Tree:
-    def __init__(self, src, build, timeout, jobs):
+    def __init__(self, src, build, timeout, jobs, mem_limit=None):
         self.src, self.b, self.timeout, self.jobs = src, build, timeout, jobs
+        self.mem_limit = mem_limit
         self.tests = {}
 
     def sh(self, cmd):
@@ -115,7 +137,8 @@ class Tree:
             env[k] = v
         try:
             return subprocess.run(t["command"], cwd=t["cwd"], env=env, capture_output=True,
-                                  stdin=subprocess.DEVNULL, timeout=self.timeout).returncode
+                                  stdin=subprocess.DEVNULL, timeout=self.timeout,
+                                  preexec_fn=limit_child(self.mem_limit)).returncode
         except subprocess.TimeoutExpired:
             return "timeout"
 
@@ -170,12 +193,28 @@ def selftest():
     assert timed_out({"a": "timeout", "b": 1, "c": 0}) == ["a"]
     assert expand(["A.x", "B", "Bx"], {"A.x": 0, "B.y": 0, "B.z": 0, "Bxy.q": 0}) == ["A.x", "B.y", "B.z"]
 
-    class Tree:
+    class Stub:
         def run_many(self, names, mutant=None):
             return {n: "timeout" if n.startswith("slow") else 0 for n in names}
 
-    e = judge(Tree(), {}, {"cands": ["slow1", "ok"], "remaining": []}, 1)
+    e = judge(Stub(),{}, {"cands": ["slow1", "ok"], "remaining": []}, 1)
     assert e["cand_kills"] == [] and e["timeouts"] == ["slow1"] and "unique" not in e
+    assert address_limit(0) is None and address_limit(-1) is None
+    assert address_limit(512, "-O2 -fsanitize=address") is None
+    assert limit_child(None) is None
+    if sys.platform.startswith("linux"):
+        assert address_limit(512, "-O2") == 512 << 20
+        hog = [sys.executable, "-c", "s = ''\nwhile True:\n    s += 'x' * 100000000"]
+        tree = Tree(Path("."), Path("."), 60, 1, address_limit(512))
+        tree.tests = {"hog": {"command": hog, "env": [], "cwd": "."},
+                      "idle": {"command": [sys.executable, "-c", "pass"], "env": [], "cwd": "."}}
+        rc = tree.run_many(["hog", "idle"])
+        assert killed(rc["hog"]) and rc["idle"] == 0, rc
+        tree.mem_limit = None
+        tree.tests["hog"]["command"] = [sys.executable, "-c", "bytearray(1 << 30)"]
+        assert tree.run_many(["hog"]) == {"hog": 0}
+        tree.mem_limit = address_limit(512)
+        assert killed(tree.run_many(["hog"])["hog"])
     print("mut_lines selftest: ok")
     return 0
 
@@ -292,7 +331,8 @@ def run(a):
     ms = schema_module(src)
     shard, shards = (int(x) for x in a.shard.split("/"))
     plan = shard_plan(json.load(open(a.plan)), shard, shards)
-    tree = Tree(src, src / ("build-mut-schema" if ms else "build-mut"), a.timeout, a.jobs)
+    tree = Tree(src, src / ("build-mut-schema" if ms else "build-mut"), a.timeout, a.jobs,
+                address_limit(a.mem_mb, os.environ.get("CXXFLAGS", "")))
     configure(tree, ms)
     tree.load_tests()
     for p in plan:
@@ -358,6 +398,8 @@ def main(argv):
     r.add_argument("--out", required=True)
     r.add_argument("--shard", default="0/1")
     r.add_argument("--timeout", type=int, default=120)
+    r.add_argument("--mem-mb", type=int, default=3072,
+                   help="address space per test on Linux, in MiB; 0 for none")
     r.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     r.add_argument("--stop-after", type=int, default=0)
     m = sub.add_parser("merge")
