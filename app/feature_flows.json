@@ -26,7 +26,9 @@
    "steps": [
     {"go": "Live signal list: Plot this signal"},
     {"press": "Live signal list: Plot this signal", "nth": 0, "see": [["Live view: Chart window", "visible"]]},
-    {"press": "Live view: Chart window", "nth": 1, "see": [["Live view: Back to live", "!visible"]]},
+    {"press": "Live view: Chart window", "nth": 1, "see": [["Paused chart: Back to live", "!visible"]]},
+    {"press": "Live view: Pause", "see": [["Paused chart: Back to live", "visible"], ["Live view: Pause", "!visible"]]},
+    {"press": "Paused chart: Back to live", "see": [["Paused chart: Back to live", "!visible"], ["Live view: Pause", "visible"]]},
     {"press": "Live view: Maximize the chart", "see": [["Live signal list: Plot this signal", "!visible"]]},
     {"press": "Live view: Maximize the chart", "see": [["Live signal list: Plot this signal", "visible"]]}
    ]

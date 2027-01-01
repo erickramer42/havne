@@ -589,13 +589,8 @@ long obd2_def(const ecuio_signal_set_t* base, const std::string& key)
         }
     }
     if (pid < 0 && key.size() >= 6 && key.compare(0, 4, "pid_") == 0) {
-        auto hex = [](char c) {
-            return (c >= '0' && c <= '9') ? c - '0'
-                   : (c >= 'a' && c <= 'f') ? c - 'a' + 10
-                                            : -1;
-        };
-        const int hi = hex(key[4]);
-        const int lo = hex(key[5]);
+        const int hi = ecuio_hex::value(key[4], false);
+        const int lo = ecuio_hex::value(key[5], false);
         if (hi < 0 || lo < 0) {
             return -1;
         }

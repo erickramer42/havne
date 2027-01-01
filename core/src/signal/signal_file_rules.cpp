@@ -7,6 +7,7 @@
 // a value's type, keys, text and numbers, each refusal at its place.
 
 #include "bounded_text.h"
+#include "formula_start.h"
 #include "json.h"
 #include "signal_file_build.h"
 
@@ -175,15 +176,9 @@ void copy_text(char* dst, size_t cap, const std::string& s)
     ecuio_copy_text_zeroed(dst, cap, s.data(), s.size());
 }
 
-bool starts_like_formula(const std::string& s)
-{
-    return !s.empty() && (s[0] == '=' || s[0] == '+' || s[0] == '-' ||
-                          s[0] == '@' || s[0] == '\t' || s[0] == '\r');
-}
-
 void no_formula(const Value& v, const std::string& what)
 {
-    if (starts_like_formula(v.text)) {
+    if (ecuio_formula_start(v.text.c_str())) {
         refuse(v, what + " " + q(v.text) +
                       " starts as a spreadsheet formula would (= + - @, a tab "
                       "or a CR), which a recording's CSV can't hold");

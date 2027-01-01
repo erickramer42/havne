@@ -75,6 +75,8 @@ GaugeCard {
     readonly property int decimals: options.decimals !== undefined ? options.decimals
                                     : entry ? entry.decimals : 0
 
+    readonly property bool needsShown: Bridge.connected && entry === null && !card.host.editing
+                                       && (cell && Array.isArray(cell.refs) ? cell.refs : []).some(r => String(r).startsWith("key:"))
     readonly property string note: {
         let words = ""
         if (!Bridge.connected) words = qsTr("no session")
@@ -238,6 +240,8 @@ GaugeCard {
                 (gauge.item as GaugeBase).resetPeaks()
             if (card.editable)
                 card.host.select(card.cellIndex)
+            else if (card.needsShown)
+                card.host.needsPart.open()
         }
         onPressAndHold: (mouse) => {
             if (card.host.drivePart.driving)

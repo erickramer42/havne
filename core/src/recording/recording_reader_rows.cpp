@@ -3,6 +3,7 @@
 // Testing: UNIT: RecordingTest, RecordingFramesTest (test_core)
 
 #include "recording_reader.h"
+#include "text_kind.h"
 
 #include <algorithm>
 #include <new>
@@ -86,7 +87,7 @@ ecuio_status_t ecuio_recording::scan_frames(FILE* f, const index_entry& e,
             }
             const ecuio_signal_def_t& d = frame_set->set.defs[it->second];
             value.clear();
-            if (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX) {
+            if (ecuio_is_text_kind(d.kind)) {
                 value.assign(v.text, v.text_len);
             } else {
                 /* As the open judged it: not finite is no sample, so a def

@@ -127,6 +127,40 @@ LiveViewKit {
         }
     }
 
+    SignalSpy { id: pausedSpy; signalName: "pausedChanged" }
+
+    function test_thePauseButtonIsOnOnlyWhereItCanPause() {
+        const page = pageInGrownWindow()
+        const pause = findChild(page, "pauseButton")
+        verify(pause.visible && !pause.enabled, "Pause is off with no session")
+        connectMock(page)
+        waitForHistory(1500)
+        tryVerify(() => pause.enabled, 5000, "Pause is on once the chart has data")
+        mouseClick(pause)
+        verify(page.paused, "a press pauses")
+        verify(!pause.visible, "and gives its place to Live")
+        mouseClick(findChild(page, "liveButton"))
+        verify(!page.paused, "Live follows again")
+        verify(pause.visible, "Pause is back")
+    }
+
+    function test_spaceOnTheFocusedPauseButtonPressesItOnce() {
+        const page = pageInGrownWindow()
+        connectMock(page)
+        waitForHistory(1500)
+        const pause = findChild(page, "pauseButton")
+        tryVerify(() => pause.enabled, 5000, "Pause is on once the chart has data")
+        pause.forceActiveFocus()
+        verify(pause.activeFocus, "Pause has focus")
+        pausedSpy.target = page
+        pausedSpy.clear()
+        keyClick(Qt.Key_Space)
+        verify(page.paused, "Space pauses")
+        compare(pausedSpy.count, 1, "once: the button took the key, the shortcut did not toggle it back")
+        pausedSpy.target = null
+        page.resume()
+    }
+
     function test_spaceAndTheCursor() {
         if (Theme.mobile)
             skip("Space is a desktop's key")

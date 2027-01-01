@@ -10,6 +10,7 @@
 #include "mock_drive_cycle.h"
 #include "mock_ecu.h"
 #include "mock_pids.h"
+#include "mock_real.h"
 #include "request/request_did_read.h"
 #include "request/request_monitor_read.h"
 #include "request/request_raw.h"
@@ -112,11 +113,13 @@ struct ecuio_mock_transport {
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {ECUIO_MOCK_ECU_TX_ID};
     bool session_off = false;
     uint32_t gated_shut = 0; /* channels refusing their gated DIDs */
+    bool real = false;
 };
 
 namespace {
 
 void answer_dids(ecuio_mock_transport* t, uint64_t timestamp_us);
+void send_real_quiet(ecuio_mock_transport* t, uint64_t timestamp_us);
 
 /* Whether the set reads a Service 01 PID */
 bool reads_pids(const ecuio_signal_set_t* set)
@@ -368,6 +371,9 @@ void mock_worker(ecuio_mock_transport* t)
         t->frame_counter++;
 
         ecuio_session_dispatch_callbacks(t->session, &frame);
+        if (t->real) {
+            send_real_quiet(t, frame.timestamp_us);
+        }
         answer_dids(t, frame.timestamp_us);
         t->car.cleared = t->ecu.cleared;
         ecuio_mock_pid_replies(t->car, t->pids, frame.timestamp_us, &t->reply,
@@ -426,6 +432,9 @@ bool did_gated(const ecuio_signal_def_t& d)
 
 bool shut(const ecuio_mock_transport* t, const ecuio_signal_def_t& d)
 {
+    if (t->real && d.mux_key == ECUIO_MOCK_REAL_REFUSED_KEY) {
+        return true;
+    }
     for (uint32_t c = 0; c < t->channels; ++c) {
         if (t->rx_ids[c] == d.message_id) {
             return ((t->gated_shut >> c) & 1u) != 0 && did_gated(d);
@@ -489,6 +498,48 @@ void answer_dids(ecuio_mock_transport* t, uint64_t timestamp_us)
         frame.data_length = n;
         ecuio_session_dispatch_callbacks(t->session, &frame);
     }
+}
+
+void refuse_real_did(ecuio_mock_transport* t)
+{
+    std::lock_guard<std::mutex> lock(t->session->support_mutex);
+    if (t->session->support.empty()) {
+        return;
+    }
+    ecuio_channel_support_t& s = t->session->support[0];
+    for (uint32_t k = ECUIO_SUPPORT_MAX_DROPPED - 1; k > 0; --k) {
+        s.dropped_list[k] = s.dropped_list[k - 1];
+    }
+    ecuio_dropped_request_t& r = s.dropped_list[0];
+    r = ecuio_dropped_request_t{};
+    r.request[0] = 0x22;
+    r.request[1] = static_cast<uint8_t>(ECUIO_MOCK_REAL_REFUSED_KEY >> 8);
+    r.request[2] = static_cast<uint8_t>(ECUIO_MOCK_REAL_REFUSED_KEY);
+    r.length = 3;
+    r.reason = ECUIO_DROP_NOT_SUPPORTED;
+    r.nrc = 0x31;
+    ++s.requests;
+    ++s.dropped;
+    s.generation += 1;
+}
+
+void send_real_quiet(ecuio_mock_transport* t, uint64_t timestamp_us)
+{
+    if (t->frame_counter > ECUIO_MOCK_REAL_QUIET_AFTER) {
+        return;
+    }
+    const ecuio_mock::DriveCycle& car = t->car.car;
+    const auto byte = [](float v) {
+        return static_cast<uint8_t>(v < 0.0f ? 0.0f : v > 255.0f ? 255.0f : v);
+    };
+    ecuio_frame_t frame{};
+    frame.timestamp_us = timestamp_us;
+    frame.arbitration_id = ECUIO_MOCK_REAL_ARB_ID;
+    frame.flags = ECUIO_FRAME_FLAG_FD;
+    frame.data_length = 2;
+    frame.data[0] = byte(car.load_pct * 2.55f * 0.6f);
+    frame.data[1] = byte(car.iat_c + 40.0f + car.load_pct * 0.2f);
+    ecuio_session_dispatch_callbacks(t->session, &frame);
 }
 
 /* Held for the session's life, or its gated DIDs refused as a car's */
@@ -628,13 +679,33 @@ void advance_to_start_tick(ecuio_mock_transport& t)
 
 } // namespace
 
+static ecuio_status_t make_transport(
+    ecuio_session_t* session, const request_params& params,
+    ecuio_mock_transport** out, std::unique_ptr<ecuio_request_engine>* probe)
+{
+    ecuio_mock_transport* impl = new ecuio_mock_transport();
+    *out = impl;
+    impl->interval_ms = frame_interval_ms();
+    advance_to_start_tick(*impl);
+    impl->diag.reset(new ecuio_request_engine());
+    impl->diagnose = params.diagnose;
+    impl->session_off = params.session == ECUIO_SESSION_DEFAULT;
+    impl->real = session->active_signal_set == ecuio_mock_real_signal_set();
+    if (reads_pids(session->active_signal_set)) {
+        probe->reset(new ecuio_request_engine());
+    }
+    impl->session = session;
+    impl->epoch = host_clock::now();
+    return ECUIO_OK;
+}
+
 extern "C" {
 
 /* profile and did are core's; diagnose is the request key
  * (ecuio_request_param), turning the simulated ECU's diagnostics off.
  * Create refuses every other key, as on j2534://. */
 const char* const ecuio_mock_query_keys[] = {"profile", "did", "diagnose",
-                                             "session", nullptr};
+                                             "session", "real", nullptr};
 
 ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
                                            const char* uri,
@@ -653,20 +724,8 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     }
     ecuio_mock_transport* impl = nullptr;
     std::unique_ptr<ecuio_request_engine> probe; /* attach's alone */
-    const ecuio_status_t made = ecuio_guard([&] {
-        impl = new ecuio_mock_transport();
-        impl->interval_ms = frame_interval_ms();
-        advance_to_start_tick(*impl);
-        impl->diag.reset(new ecuio_request_engine());
-        impl->diagnose = params.diagnose;
-        impl->session_off = params.session == ECUIO_SESSION_DEFAULT;
-        if (reads_pids(session->active_signal_set)) {
-            probe.reset(new ecuio_request_engine());
-        }
-        impl->session = session;  /* for callback dispatch */
-        impl->epoch = host_clock::now();  /* session start */
-        return ECUIO_OK;
-    });
+    const ecuio_status_t made = ecuio_guard(
+        [&] { return make_transport(session, params, &impl, &probe); });
     if (made != ECUIO_OK) {
         delete impl;
         return made;
@@ -697,6 +756,9 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
         const ecuio_status_t walked = walk_pids(impl, probe.get());
         if (walked != ECUIO_OK) {
             return walked;
+        }
+        if (impl->real) {
+            refuse_real_did(impl);
         }
     }
     if (!start_diagnostics(impl, session)) {

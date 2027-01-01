@@ -200,6 +200,17 @@ struct Choice {
     QString error;
 };
 
+// trap: a swipe view keeps its next page visible beside the window; only a vertical scroll brings an item in
+bool pagedOut(const QQuickItem* item)
+{
+    const QQuickWindow* window = item->window();
+    if (window == nullptr) {
+        return false;
+    }
+    const qreal x = item->mapToScene(QPointF(item->width() / 2, 0)).x();
+    return x < 0 || x > window->width();
+}
+
 Choice choose(const QJsonObject& req, bool firstShown = false)
 {
     const QString pattern = req.value(QStringLiteral("object")).toString();
@@ -209,7 +220,7 @@ Choice choose(const QJsonObject& req, bool firstShown = false)
     for (QQuickItem* item : allItems()) {
         if (featuredrive::nameMatches(pattern, item->objectName())) {
             found.append(item);
-            if (item->isVisible()) {
+            if (item->isVisible() && !pagedOut(item)) {
                 shown.append(item);
             }
         }
@@ -732,6 +743,7 @@ void armDrive()
         poll->deleteLater();
         if (phone) {
             window->setProperty("testMobile", true);
+            window->setProperty("driveMobile", true);
         }
         if (size.isValid()) {
             window->resize(size);

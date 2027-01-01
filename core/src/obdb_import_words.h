@@ -8,6 +8,7 @@
 #ifndef ECUIO_OBDB_IMPORT_WORDS_H
 #define ECUIO_OBDB_IMPORT_WORDS_H
 
+#include "hex.h"
 #include "json.h"
 
 #include <algorithm>
@@ -223,17 +224,11 @@ inline bool hex_of(const std::string& s, size_t max, uint32_t* out)
     }
     uint32_t v = 0;
     for (const char c : s) {
-        uint32_t d = 0;
-        if (c >= '0' && c <= '9') {
-            d = static_cast<uint32_t>(c - '0');
-        } else if (c >= 'a' && c <= 'f') {
-            d = static_cast<uint32_t>(c - 'a' + 10);
-        } else if (c >= 'A' && c <= 'F') {
-            d = static_cast<uint32_t>(c - 'A' + 10);
-        } else {
+        const int d = ecuio_hex::value(c);
+        if (d < 0) {
             return false;
         }
-        v = v * 16 + d;
+        v = v * 16 + static_cast<uint32_t>(d);
     }
     *out = v;
     return true;
