@@ -571,7 +571,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
     uint64_t size = sizeof(record_head) + sizeof(frame_body) + length +
                     uint64_t{nevents} * sizeof(event_body);
     for (uint16_t i = 0; i < nvalues; ++i) {
-        size += sizeof(value_head) + (is_text_kind(values[i].kind)
+        size += sizeof(value_head) + (ecuio_is_text_kind(values[i].kind)
                                           ? values[i].text_len
                                           : sizeof(double));
     }
@@ -609,7 +609,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
     at += length;
     for (uint16_t i = 0; i < nvalues; ++i) {
         const ecuio_value_t& v = values[i];
-        const bool text = is_text_kind(v.kind);
+        const bool text = ecuio_is_text_kind(v.kind);
         value_head vh{v.signal_id, v.kind, 0, text ? v.text_len : 0};
         r->copy_in(at, &vh, sizeof vh);
         at += sizeof vh;

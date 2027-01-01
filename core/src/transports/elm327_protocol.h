@@ -12,6 +12,7 @@
 #include "isotp.h"         /* a frame line's messages */
 #include "obd2_reply.h"    /* J1979's record length per PID */
 #include "signal/field_end.h"
+#include "text_kind.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -461,7 +462,7 @@ inline void elm327_long_did_set(elm327_long_dids& s, uint16_t did)
  * text field running to the end of the payload). */
 inline uint32_t elm327_def_end(const ecuio_signal_def_t& d)
 {
-    if (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX) {
+    if (ecuio_is_text_kind(d.kind)) {
         return (d.byte_length == 0) ? 0u
                                     : uint32_t{d.start_byte} + d.byte_length;
     }

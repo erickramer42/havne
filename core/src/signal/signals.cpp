@@ -1,8 +1,10 @@
 // File/layer: core/src/signal/signals.cpp | C++17, Qt-free
 // Testing: UNIT: SignalsTest, SignalTablesTest (test_signals)
 
+#include "formula_start.h"
 #include "hex.h"
 #include "field_end.h"
+#include "text_kind.h"
 
 #include <ecuio/signals.h>
 #include <ecuio/internal.h>
@@ -98,26 +100,11 @@ static bool is_computed(const ecuio_signal_def_t* signal)
     return (signal->flags & ECUIO_DEF_FLAG_COMPUTED) != 0;
 }
 
-/* The kinds ecuio_decode_text decodes: byte fields shown as text. */
-static bool is_text_kind(uint8_t kind)
-{
-    return kind == ECUIO_VALUE_TEXT || kind == ECUIO_VALUE_HEX;
-}
-
 static bool is_known_byte_order(uint8_t byte_order)
 {
     return byte_order == ECUIO_BYTE_ORDER_LE ||
            byte_order == ECUIO_BYTE_ORDER_BE ||
            byte_order == ECUIO_BYTE_ORDER_BE_BITS;
-}
-
-/* A spreadsheet runs a cell starting with one of these as a formula,
- * quoted or not */
-static bool starts_like_formula(const char* text)
-{
-    const char c = text[0];
-    return c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' ||
-           c == '\r';
 }
 
 /* A big-endian field is whole bytes; the extractor can't read less. */
@@ -270,7 +257,7 @@ int ecuio_decode_text(const ecuio_signal_def_t* signal,
     /* Kind and byte order first, as in ecuio_decode_signal; the order
      * means nothing to bytes, but an unknown one is still a def the
      * validator refuses. */
-    if (!is_text_kind(signal->kind) ||
+    if (!ecuio_is_text_kind(signal->kind) ||
         !is_known_byte_order(signal->byte_order) ||
         signal->byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
         return ECUIO_DECODE_ERR_UNSUPPORTED;
@@ -442,7 +429,7 @@ static constexpr uint32_t kDefFlags =
 
 static int field_shape_error(const ecuio_signal_def_t* signal)
 {
-    if (is_text_kind(signal->kind)) {
+    if (ecuio_is_text_kind(signal->kind)) {
         if (signal->bit_length != 0) {
             return ECUIO_VALIDATE_ERR_BIT_LENGTH;
         }
@@ -500,7 +487,7 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
 
     /* The decoders reject every other kind and byte order, so a def of
      * one could register and then never decode. */
-    if (!is_decodable_kind(signal->kind) && !is_text_kind(signal->kind)) {
+    if (!is_decodable_kind(signal->kind) && !ecuio_is_text_kind(signal->kind)) {
         return ECUIO_VALIDATE_ERR_KIND;
     }
     if (!is_known_byte_order(signal->byte_order)) {
@@ -557,8 +544,8 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
     }
     /* A recording writes both into signals.csv, where a spreadsheet runs
      * a cell starting with one of these as a formula (ADR-0049) */
-    if (starts_like_formula(signal->name) ||
-        starts_like_formula(signal->unit)) {
+    if (ecuio_formula_start(signal->name) ||
+        ecuio_formula_start(signal->unit)) {
         return ECUIO_VALIDATE_ERR_FORMULA;
     }
 

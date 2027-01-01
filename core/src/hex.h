@@ -5,6 +5,8 @@
 #ifndef ECUIO_HEX_H
 #define ECUIO_HEX_H
 
+#include <cstddef>
+
 namespace ecuio_hex {
 
 constexpr int value(char c)
@@ -28,6 +30,22 @@ constexpr int value(char c, bool upper)
     }
     const char a = upper ? 'A' : 'a';
     return c >= a && c <= a + 5 ? c - a + 10 : -1;
+}
+
+constexpr int value_in(char c, unsigned base)
+{
+    const int d = value(c);
+    return d < static_cast<int>(base) ? d : -1;
+}
+
+constexpr bool all_lower(const char* s, size_t n)
+{
+    for (size_t i = 0; i < n; ++i) {
+        if (value(s[i], false) < 0) {
+            return false;
+        }
+    }
+    return true;
 }
 
 constexpr char digit(unsigned v, bool upper = true)

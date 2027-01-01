@@ -11,6 +11,7 @@
 #include "signal_file_build.h" /* a file's keys by def */
 #include "signal_keys.h"
 #include "status_guard.h"
+#include "text_kind.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -19,11 +20,6 @@
 #include <vector>
 
 namespace {
-
-bool is_text_kind(uint8_t kind)
-{
-    return kind == ECUIO_VALUE_TEXT || kind == ECUIO_VALUE_HEX;
-}
 
 /* The def's address into out, zeroed past it; false, out "", when the
  * text has no room. A computed def's is "". */
@@ -52,7 +48,7 @@ bool address_of(const ecuio_signal_def_t& d, ecuio_signal_key_t* out)
                               static_cast<unsigned>(d.mux_offset));
         }
     }
-    if (is_text_kind(d.kind)) {
+    if (ecuio_is_text_kind(d.kind)) {
         ecuio_append_text(text, sizeof text, at, ":%u:t%u",
                           static_cast<unsigned>(d.start_byte),
                           static_cast<unsigned>(d.byte_length));

@@ -108,7 +108,7 @@ void attach_defs(const ecuio_signal_set_t* set,
     for (uint32_t i = 0; i < keys.size(); ++i) {
         const ecuio_signal_def_t& d = set->defs[i];
         const size_t ulen = strnlen(d.unit, sizeof d.unit);
-        const bool text = is_text_kind(d.kind);
+        const bool text = ecuio_is_text_kind(d.kind);
         defs.push_back(
             def_entry{d.id, text, keys[i].text, csv_quoted(d.unit, ulen)});
     }
@@ -305,9 +305,9 @@ void header_signals(const ecuio_signal_set_t* set,
         const bool enumeration = d.kind == ECUIO_VALUE_ENUM;
         header += ecuio_recording_lines::keyed_signal_line(
             keys[i].text, csv_quoted(d.name, strnlen(d.name, sizeof d.name)),
-            is_text_kind(d.kind) ? "text"
-            : enumeration        ? "enum"
-                                 : "number",
+            ecuio_is_text_kind(d.kind) ? "text"
+            : enumeration              ? "enum"
+                                       : "number",
             csv_quoted(d.unit, strnlen(d.unit, sizeof d.unit)),
             d.decimal_places, d.plot_rank, d.group);
         header += label_lines(set, d, keys[i].text);

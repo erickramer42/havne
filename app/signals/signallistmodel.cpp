@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 #include <iterator>
 #include <limits>
@@ -226,7 +227,15 @@ bool SignalListModel::isBuiltIn(const ecuio_signal_set_t* set)
     const ecuio_signal_set_t* obd2 = nullptr;
     (void)ecuio_profile_lookup("mock", &mock);
     (void)ecuio_profile_lookup("obd2", &obd2);
-    return set != nullptr && (set == mock || set == obd2);
+    if (set == nullptr || set->defs == nullptr) {
+        return false;
+    }
+    if (set == mock || set == obd2) {
+        return true;
+    }
+    return mock != nullptr && set->count > mock->count &&
+           std::memcmp(set->defs, mock->defs,
+                       mock->count * sizeof *mock->defs) == 0;
 }
 
 SignalListModel::DefFacts

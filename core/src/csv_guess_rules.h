@@ -9,6 +9,7 @@
 #define ECUIO_CSV_GUESS_RULES_H
 
 #include "csv_import.h"
+#include "formula_start.h"
 #include "json.h"
 
 #include <algorithm>
@@ -146,13 +147,6 @@ inline bool named_as_time(const std::string& name)
     const std::string n = lower_ascii(name);
     return n == "time" || n == "timestamp" || n == "t" || n == "elapsed" ||
            n == "time stamp";
-}
-
-/* A name or unit the map would refuse as a formula (parse_signal's) */
-inline bool formula_start(const std::string& t)
-{
-    return !t.empty() && (t[0] == '=' || t[0] == '+' || t[0] == '-' ||
-                          t[0] == '@' || t[0] == '\t' || t[0] == '\r');
 }
 
 /* At most max bytes of s, cut on a character boundary */
