@@ -144,6 +144,19 @@ std::string fingerprint_of(const ecuio_plugin_t* p)
     return ecuio_sha256::hex(f.fingerprint);
 }
 
+using Subs = std::vector<std::vector<uint8_t>>;
+
+Subs sessions_of(const ecuio_plugin_t* p)
+{
+    Subs out;
+    for (const ecuio_plugin_service_t& s : p->conversation->services) {
+        if (s.sid == 0x10) {
+            out.emplace_back(s.subs, s.subs + s.sub_count);
+        }
+    }
+    return out;
+}
+
 struct Case {
     std::string from;
     std::string to;
@@ -211,6 +224,8 @@ TEST(PluginKwp2000Test, ADumpPlanAndSignalsLoadWithTheirKeys)
     EXPECT_EQ(p->conversation->ecus[0].rx, ECUIO_KLINE_KEY(0x10));
     EXPECT_EQ(p->conversation->ecus[0].tx, ECUIO_KLINE_TX_KEY(0x10));
     EXPECT_EQ(p->conversation->levels[0].rx_id, ECUIO_KLINE_KEY(0x10));
+    EXPECT_EQ(sessions_of(p.get()), (Subs{{0x86, 0x85}}))
+        << "the ECU's byte and the plan's 85, never UDS's 03";
 
     const ecuio_signal_set_t* set = ecuio_plugin_variant_set(p.get(), 0);
     ASSERT_NE(set, nullptr);
@@ -337,7 +352,8 @@ TEST(PluginKwp2000Test, TheEcuIsItsAddressAndItsFramingWord)
              "isn't a module's address"},
             {R"("address": "10")", R"("address": "F1")",
              "isn't a module's address"},
-            {R"("address": "10")", R"("address": "0010")", "address"},
+            {R"("address": "10")", R"("address": "0010")",
+             "ecu 'ecm''s address '0010' takes 2 hex digits"},
             {R"("framing": "kwp2000_star")", R"("framing": "kwp1281")",
              "isn't one of \"iso14230\" and \"kwp2000_star\""},
             {R"("framing": "kwp2000_star", )",
@@ -410,6 +426,24 @@ TEST(PluginKwp2000Test, ASessionAndItsRateByteAreOneEachAndStated)
         swap(good, R"("session": "85")", R"("session": "86")"));
     ASSERT_NE(own, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(own->lowered[0][1].kline.session, 0x86) << "the ECU's own byte";
+    EXPECT_EQ(sessions_of(own.get()), (Subs{{0x86}})) << "listed once";
+
+    const Plugin neither = conversation_test::load_packed(swap(
+        swap(good, R"("session": "86", )", ""),
+        R"("session": "85", "rate_byte": "14", "rate": 38400, )", ""));
+    ASSERT_NE(neither, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(sessions_of(neither.get()), Subs{}) << "no 10 entry at all";
+
+    const Pack pack;
+    const Plugin no_plans = conversation_test::load_packed(
+        swap(good,
+             ", \"memory\": [" + pack.map + "], \"operations\": " +
+                 pack.operations,
+             ""));
+    ASSERT_NE(no_plans, nullptr) << ecuio_last_error_detail();
+    EXPECT_TRUE(no_plans->lowered.empty());
+    EXPECT_EQ(sessions_of(no_plans.get()), (Subs{{0x86}}))
+        << "no plan: the ECU's byte alone, never 03";
 }
 
 TEST(PluginKwp2000Test, TimingIsFiveBytesAndALongP3maxRestoresFirst)
@@ -422,7 +456,8 @@ TEST(PluginKwp2000Test, TimingIsFiveBytesAndALongP3maxRestoresFirst)
             {R"("p2min": "00", )", "", "needs 'p2min'"},
             {R"("p3max": "14")", R"("p3max": "FF")", "over core's cap"},
             {R"("p3max": "14")", R"("p3max": "51")", "over core's cap"},
-            {R"("p3max": "14")", R"("p3max": "1400")", "p3max"},
+            {R"("p3max": "14")", R"("p3max": "1400")",
+             "the timing's p3max is 4 bytes; it takes 2 to 2"},
         });
     for (const char* p3max : {"FF", "51"}) {
         const Plugin p = conversation_test::load_packed(swap(
@@ -478,7 +513,8 @@ TEST(PluginKwp2000Test, ShapesAreClosedDataAndCoreBuildsEveryRequest)
              "states no \"upload\" shape"},
             {R"("did": "9B", )", R"("did": "9B", "address_bytes": 3, )",
              "states its \"read\" and \"upload\" shapes"},
-            {R"("did": "9B")", R"("did": "D221")", "did"},
+            {R"("did": "9B")", R"("did": "D221")",
+             "a memory map's did is 4 bytes; it takes 2 to 2"},
             {R"("at": "before")", R"("at": "inside")",
              "isn't one of \"before\" and \"after\""},
             {R"("block": 128)", R"("block": 255)", "block is 1 to 254"},
@@ -515,7 +551,8 @@ TEST(PluginKwp2000Test, EngineCodesAndDefinitionsAreDataNeverARequest)
             {R"("status": "00", )", R"("groups": ["FF00"], "status": "00", )",
              "core builds both requests"},
             {R"("width": 3)", R"("width": 9)", "codes' width"},
-            {R"("dynamic_id": "F0")", R"("dynamic_id": "F0F1")", "dynamic_id"},
+            {R"("dynamic_id": "F0")", R"("dynamic_id": "F0F1")",
+             "ecu 'ecm''s dynamic_id is 4 bytes; it takes 2 to 2"},
         });
 }
 
@@ -560,10 +597,23 @@ TEST(PluginKwp2000Test, AKwp2000PluginRegistersNothingSoNothingIsSent)
               std::string::npos);
     EXPECT_FALSE(p->variants[0].registered);
 
-    const ecuio_signal_file_t* merged = ecuio_plugin_variant_file(p.get(), 0);
-    ASSERT_NE(merged, nullptr);
-    EXPECT_EQ(ecuio_plugin_register_merged(p.get(), merged, "k-merged"),
+    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
+    ASSERT_NE(variant, nullptr);
+    ecuio_merge_options_t options{};
+    options.struct_size = sizeof options;
+    ecuio_signal_file_t* merged = nullptr;
+    EXPECT_EQ(ecuio_signal_file_merge(&variant, 1, &options, &merged),
               ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(merged, nullptr);
+    const std::string unmerged = ecuio_last_error_detail();
+    for (const char* words : {"the merged set doesn't read back: ",
+                              "ecu 'ecm''s rx is outside 1 to 1FFFFFFF"}) {
+        EXPECT_NE(unmerged.find(words), std::string::npos)
+            << "core merges no K-line set, so none reaches "
+               "ecuio_plugin_register_merged: "
+            << unmerged;
+    }
+    ecuio_signal_file_free(merged);
 
     ecuio_validation_t why{};
     EXPECT_EQ(ecuio_profile_register(
