@@ -1,0 +1,2 @@
+### Added
+- A demo that acts like a car: `mock://demo?real=1` keeps the demo's signals and adds seven Service 01 signals its ECU doesn't send, one the ECU refuses (`7F 22 31`) and two that go quiet six seconds in, so a dashboard on it shows the "not sent", "refused" and "no new data" notes that the plain demo never does. `mock://demo` is unchanged.

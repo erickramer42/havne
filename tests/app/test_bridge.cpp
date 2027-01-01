@@ -84,7 +84,7 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
             connectNow(bridge, "mock://demo?interval=10"),
             QStringLiteral(
                 "malformed transport URI: mock:// takes no query "
-                "key 'interval', only profile, did, diagnose and session"));
+                "key 'interval', only profile, did, diagnose, session and real"));
         EXPECT_EQ(
             connectNow(bridge, "mock://demo?profile=bogus"),
             QStringLiteral("unknown profile: no profile is named 'bogus'"));
