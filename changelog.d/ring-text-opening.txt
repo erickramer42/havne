@@ -1,2 +1,2 @@
 ### Fixed
-- A ring gauge's title and note now keep inside the ring's opening instead of crossing the ring, and extra lines grow downward: the value no longer moves up onto the ring, and the note stays clear of the scale's end numbers in a small cell. A dashboard page that is being dragged or flicked is no longer moved when the drive view's exit chip changes height.
+- A ring gauge's title and note now keep inside the ring's opening instead of crossing the ring, and extra lines grow downward: the value no longer moves up onto the ring, and the title and note stay clear of the scale's end numbers in a small cell, whatever the system's font. A dashboard page that is being dragged or flicked is no longer moved when the drive view's exit chip changes height.

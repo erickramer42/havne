@@ -126,10 +126,11 @@ GaugeBase {
     readonly property real titlePx: Math.max(9, rr * 0.13)
     readonly property real notePx: Math.max(9, rr * 0.12)
     readonly property real wordsWidth: opening >= titlePx * 2.5 ? opening : width
-    readonly property real numbersTop: py(startAngle, rr) + ringWidth * 0.75
-    readonly property real numbersGap: Math.max(0, scaleTo.x - (scaleFrom.x + scaleFrom.width) - 4)
+    readonly property real numbersTop: Math.min(scaleFrom.y, scaleTo.y)
+    function gapFromCenterTo(n) { return n.x >= cx ? n.x - cx : n.x + n.width <= cx ? cx - (n.x + n.width) : 0 }
+    readonly property real numbersRoom: 2 * Math.max(0, Math.min(gapFromCenterTo(scaleFrom), gapFromCenterTo(scaleTo)) - 2)
     readonly property real wordsTop: cy + valueRow.height / 2
-    function widthAt(top, px) { return top + px * 1.4 > numbersTop ? Math.min(wordsWidth, numbersGap) : wordsWidth }
+    function widthAt(top, px) { return top + px * 1.4 > numbersTop ? Math.min(wordsWidth, numbersRoom) : wordsWidth }
     function linesAt(top, px) {
         return top + px * 1.4 > numbersTop ? 2 : Math.max(1, Math.min(2, Math.floor((numbersTop - top) / (px * 1.4))))
     }
