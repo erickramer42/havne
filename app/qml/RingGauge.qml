@@ -127,10 +127,15 @@ GaugeBase {
     readonly property real notePx: Math.max(9, rr * 0.12)
     readonly property real wordsWidth: opening >= titlePx * 2.5 ? opening : width
     readonly property real numbersTop: Math.min(scaleFrom.y, scaleTo.y)
+    readonly property real numbersBottom: Math.max(scaleFrom.y + scaleFrom.height, scaleTo.y + scaleTo.height)
     function gapFromCenterTo(n) { return n.x >= cx ? n.x - cx : n.x + n.width <= cx ? cx - (n.x + n.width) : 0 }
     readonly property real numbersRoom: 2 * Math.max(0, Math.min(gapFromCenterTo(scaleFrom), gapFromCenterTo(scaleTo)) - 2)
     readonly property real wordsTop: cy + valueRow.height / 2
-    function widthAt(top, px) { return top + px * 1.4 > numbersTop ? Math.min(wordsWidth, numbersRoom) : wordsWidth }
+    function besideNumbers(top, px) { return top + px * 1.4 > numbersTop && top < numbersBottom }
+    readonly property real wordsDrop: numbersRoom < titlePx * 2 && besideNumbers(wordsTop, titlePx)
+                                      ? numbersBottom - wordsTop : 0
+    readonly property real titleTop: wordsTop + wordsDrop
+    function widthAt(top, px) { return besideNumbers(top, px) ? Math.min(wordsWidth, numbersRoom) : wordsWidth }
     function linesAt(top, px) {
         return top + px * 1.4 > numbersTop ? 2 : Math.max(1, Math.min(2, Math.floor((numbersTop - top) / (px * 1.4))))
     }
@@ -198,6 +203,12 @@ GaugeBase {
                 color: Theme.textDim
             }
         }
+        TextMetrics { id: titleWhole; text: titleText.text; font: titleText.font }
+        TextMetrics { id: noteWhole; text: noteText.text; font: noteText.font }
+        Item {
+            width: 1
+            height: gauge.wordsDrop
+        }
         Text {
             textFormat: Text.PlainText
             Accessible.ignored: true
@@ -205,10 +216,10 @@ GaugeBase {
             id: titleText
             objectName: "gaugeTitle"
             text: gauge.label
-            width: Math.min(implicitWidth, gauge.widthAt(gauge.wordsTop, gauge.titlePx))
+            width: Math.min(Math.ceil(titleWhole.advanceWidth), gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: gauge.linesAt(gauge.wordsTop, gauge.titlePx)
+            maximumLineCount: gauge.linesAt(gauge.titleTop, gauge.titlePx)
             elide: Text.ElideRight
             font.pixelSize: gauge.titlePx
             color: gauge.titleColor
@@ -217,11 +228,12 @@ GaugeBase {
             textFormat: Text.PlainText
             Accessible.ignored: true
             anchors.horizontalCenter: parent.horizontalCenter
+            id: noteText
             objectName: "gaugeNote"
             visible: text !== ""
             text: gauge.shownNote
-            readonly property real rowTop: gauge.wordsTop + (titleText.visible ? titleText.height : 0)
-            width: Math.min(implicitWidth, gauge.widthAt(rowTop, gauge.notePx))
+            readonly property real rowTop: gauge.titleTop + (titleText.visible ? titleText.height : 0)
+            width: Math.min(Math.ceil(noteWhole.advanceWidth), gauge.widthAt(rowTop, gauge.notePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: gauge.linesAt(rowTop, gauge.notePx)

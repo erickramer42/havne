@@ -166,6 +166,26 @@ TestCase {
                    item.objectName + " paints " + item.contentWidth + " in " + g.width)
     }
 
+    function test_aRingWithNoRoomBetweenItsNumbersPutsItsTitleUnderThem() {
+        const g = make(ringC, { width: 48, height: 140, to: 8000, label: "RPM" })
+        const title = find(g, "gaugeTitle")
+        const left = find(g, "scaleFrom"), right = find(g, "scaleTo")
+        verify(g.numbersRoom < g.titlePx * 2, "no room between " + left.text + " and " + right.text)
+        const under = Math.max(left.y + left.height, right.y + right.height)
+        tryVerify(() => title.mapToItem(g, 0, 0).y >= under - 0.5, 1000,
+                  "under the numbers at " + under + ": " + title.mapToItem(g, 0, 0).y + ", dropped " + g.wordsDrop)
+        const top = title.mapToItem(g, 0, 0).y
+        verify(!title.truncated, "whole in " + title.width)
+        verify(top + title.height <= g.height + 0.5, "in the cell: " + (top + title.height))
+    }
+
+    function test_aRingsTitleCutToItsLinesSettles() {
+        const g = make(ringC, { width: 146, height: 104, label: "Fuel rail pressure, gauge side" })
+        const title = find(g, "gaugeTitle")
+        verify(title.truncated, "cut in " + title.width)
+        compare(title.width, g.widthAt(g.titleTop, g.titlePx), "the room, not what is left after the cut")
+    }
+
     function test_aStaleValueSaysSo_data() {
         return [{ tag: "digits", c: readoutC, narrow: 125 },
                 { tag: "number", c: digitalC, narrow: 120 },
