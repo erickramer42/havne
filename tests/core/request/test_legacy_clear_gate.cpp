@@ -217,7 +217,7 @@ TEST(LegacyClearGateTest, EveryTargetEndsTogetherBeforeTheFourIsOut)
             }
             return Clears::answer(q);
         };
-        ASSERT_TRUE(m->request({0, 1})) << "a fresh clear of both";
+        EXPECT_TRUE(m->request({0, 1})) << "a fresh clear of both";
         m->until(m->now + 2000 * kMs);
         EXPECT_EQ(m->clear_of(0), ECUIO_CLEAR_CLEARED);
         EXPECT_EQ(m->clear_of(1), ECUIO_CLEAR_CLEARED);
