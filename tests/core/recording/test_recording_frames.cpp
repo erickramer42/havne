@@ -525,6 +525,85 @@ TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
     EXPECT_EQ(c[1].lowest, 50.0);
 }
 
+TEST(RecordingFramesTest, ASecondReadAgainTakesItsPastFunctionsFromItsMark)
+{
+    const std::string file = R"({
+  "havne_signals": 2,
+  "name": "Frames test",
+  "source": { "name": "Written for the test" },
+  "ecus": [ { "id": "pcm", "rx": "7E8" } ],
+  "signals": [
+    { "key": "a", "name": "Input A", "ecu": "pcm",
+      "read": { "service": "22", "number": "1111" },
+      "field": { "byte": 0, "bits": 8 } },
+    { "key": "b", "name": "Input B", "ecu": "pcm",
+      "read": { "service": "22", "number": "2222" },
+      "field": { "byte": 0, "bits": 8 } },
+    { "key": "d", "name": "Total A", "kind": "computed", "expr": "a - b" },
+    { "key": "f", "name": "Total A and B", "kind": "computed",
+      "expr": "d + b" }
+  ]
+})";
+    ecuio_signal_file_t* sf = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(file.data(), file.size(), &sf), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_signal_set_t* loaded = ecuio_signal_file_set(sf);
+    std::vector<ecuio_signal_def_t> defs(loaded->defs,
+                                         loaded->defs + loaded->count);
+    std::vector<ecuio_computed_t> computed(
+        loaded->computed, loaded->computed + loaded->computed_count);
+    for (const ecuio_signal_def_t& def : defs) {
+        if (std::strcmp(def.name, "Total A") == 0) {
+            ecuio_computed_t& c = computed[def.table_first];
+            const uint16_t a = defs[0].id;
+            std::memset(&c, 0, sizeof c);
+            c.input_ids[0] = a;
+            c.input_count = 1;
+            c.steps[0] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
+            c.steps[1] = ECUIO_COMPUTED_TOTAL;
+            c.step_count = 2;
+        }
+    }
+    ASSERT_STREQ(defs[0].name, "Input A");
+    ecuio_signal_set_t set = *loaded;
+    set.defs = defs.data();
+    set.computed = computed.data();
+    ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), 0);
+    Folder f;
+    std::string csv = kFramesHeader;
+    for (uint64_t s = 0; s < 5; ++s) {
+        const uint64_t t = s * 1000000;
+        csv += row(t + 100000, 0x7E8,
+                   {0x62, 0x11, 0x11, static_cast<uint8_t>(50 + s)},
+                   ECUIO_FRAME_FLAG_REASSEMBLED);
+        csv += row(t + 600000, 0x7E8,
+                   {0x62, 0x22, 0x22, static_cast<uint8_t>(10 + s)},
+                   ECUIO_FRAME_FLAG_REASSEMBLED);
+    }
+    f.write("frames.csv", csv);
+    Opened r(f.utf8(), &set);
+    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+    const uint32_t d = r.find("Total A");
+    const uint32_t chained = r.find("Total A and B");
+    ASSERT_NE(d, UINT32_MAX);
+    ASSERT_NE(chained, UINT32_MAX);
+    EXPECT_EQ(r.signal(d).samples, 5u) << "a's frames alone feed it";
+    EXPECT_EQ(r.signal(d).highest, 50.5 * 4 + 6.0);
+    ecuio_recording_test_set_cache_limit(r.r, 0);
+    for (uint64_t s = 1; s < 5; ++s) {
+        const uint64_t t = s * 1000000;
+        const double sum = 50.5 * static_cast<double>(s) +
+                           static_cast<double>(s * (s - 1) / 2);
+        const auto c = r.columns(d, t, t + 1000000, 10);
+        EXPECT_EQ(c[1].samples, 1u) << "second " << s;
+        EXPECT_EQ(c[1].lowest, sum) << "second " << s;
+        const auto e = r.columns(chained, t, t + 1000000, 10);
+        EXPECT_EQ(e[6].lowest, sum + 10.0 + static_cast<double>(s))
+            << "b's frame takes no sample of a, second " << s;
+    }
+    ecuio_signal_file_free(sf);
+}
+
 TEST(RecordingFramesTest, ARecordingBegunAfterTheSingleRepliesSplitsAShortRecord)
 {
     Folder f;

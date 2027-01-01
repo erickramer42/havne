@@ -260,6 +260,7 @@ frame_mark ecuio_recording::mark(const frame_scan& s, uint64_t rescan)
                 l.value, l.time_us,
                 l.decode == 0 ? UINT64_MAX : d.decodes - l.decode});
         }
+        past_pool.insert(past_pool.end(), d.past.begin(), d.past.end());
     }
     return m;
 }
@@ -279,6 +280,9 @@ void ecuio_recording::restore(frame_scan& s, const frame_mark& m) const
                                    v.age == UINT64_MAX ? 0
                                                        : kDecodeBase - v.age};
         }
+        const size_t at = m.latest / inputs.size() * d.past.size();
+        std::copy_n(past_pool.begin() + static_cast<std::ptrdiff_t>(at),
+                    d.past.size(), d.past.begin());
     }
 }
 
@@ -307,8 +311,6 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
     }
     end_offset = lines.offset();
     frame_scan scan(&frame_set->set);
-    /* The number defs the computed signals read: a chain's computed
-     * inputs keep no state, so a mark saves its leaves alone (ADR-0062) */
     for (const ecuio_frame_decoder::computed_plan& c : scan.decoder.computed) {
         for (uint32_t k = 0; k < c.program->input_count; ++k) {
             if (c.plan_of[k] == ecuio_frame_decoder::computed_plan::kLeaf &&

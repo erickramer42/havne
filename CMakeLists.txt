@@ -143,6 +143,11 @@ if(MSVC)
     endif()
 endif()
 
+# trap: arm64 GCC and Clang fuse a * b + c by default, so a past step (ADR-0098) would give other bits than x86-64
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 # Compiler warnings for every first-party target: core, the surrogate,
 # the app, the tests and the fake DLLs. HAVNE_WARNINGS_AS_ERRORS makes a
 # GCC or Clang warning fail the build (-Werror on these targets only, so

@@ -132,6 +132,28 @@ constexpr uint8_t kFed = 0x1;
 constexpr uint8_t kNeeded = 0x2;
 constexpr uint8_t kHas = 0x4;
 
+uint8_t fed_inputs(const ecuio_frame_decoder& d,
+                   const ecuio_frame_decoder::computed_plan& c,
+                   const uint8_t* state)
+{
+    using plan = ecuio_frame_decoder::computed_plan;
+    uint8_t fed = 0;
+    for (uint32_t k = 0; k < c.program->input_count; ++k) {
+        const bool one = c.plan_of[k] == plan::kLeaf
+                             ? d.latest[c.inputs[k]].decode == d.decodes
+                             : (state[c.plan_of[k]] & kFed) != 0;
+        fed = static_cast<uint8_t>(fed | (uint8_t{one} << k));
+    }
+    return fed;
+}
+
+ecuio_computed_now now_of(ecuio_frame_decoder& d,
+                          const ecuio_frame_decoder::computed_plan& c,
+                          uint8_t fed, uint64_t time_us)
+{
+    return {time_us, fed, c.join_us, d.past.data() + c.past_first};
+}
+
 /* A set with a chain (ADR-0062), in three passes over the plans by depth.
  * Fed: a number input decoded this frame, or a computed input fed.
  * Needed, from the deepest down: fed, or read by a needed plan. Worked
@@ -144,14 +166,8 @@ void compute_chains(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
     using plan = ecuio_frame_decoder::computed_plan;
     uint8_t* state = d.chain_state.data();
     for (const uint32_t p : d.by_depth) {
-        const plan& c = d.computed[p];
-        bool fed = false;
-        for (uint32_t k = 0; k < c.program->input_count && !fed; ++k) {
-            fed = c.plan_of[k] == plan::kLeaf
-                      ? d.latest[c.inputs[k]].decode == d.decodes
-                      : (state[c.plan_of[k]] & kFed) != 0;
-        }
-        state[p] = fed ? (kFed | kNeeded) : 0;
+        state[p] = fed_inputs(d, d.computed[p], state) != 0 ? (kFed | kNeeded)
+                                                              : 0;
     }
     for (size_t i = d.by_depth.size(); i-- > 0;) {
         const plan& c = d.computed[d.by_depth[i]];
@@ -179,7 +195,9 @@ void compute_chains(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
                         ? d.chain_value[q]
                         : std::numeric_limits<double>::quiet_NaN();
         }
-        if (ecuio_computed_run(*c.program, in, &d.chain_value[p])) {
+        const ecuio_computed_now now =
+            now_of(d, c, fed_inputs(d, c, state), frame->timestamp_us);
+        if (ecuio_computed_run(*c.program, in, &d.chain_value[p], &now)) {
             state[p] |= kHas;
         }
     }
@@ -209,11 +227,11 @@ void compute_values(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
     }
     for (const ecuio_frame_decoder::computed_plan& c : d.computed) {
         const uint32_t inputs = c.program->input_count;
-        bool fed = false;
+        uint8_t fed = 0;
         double in[ECUIO_COMPUTED_MAX_INPUTS] = {};
         for (uint32_t k = 0; k < inputs; ++k) {
             const ecuio_frame_decoder::latest_value& l = d.latest[c.inputs[k]];
-            fed = fed || l.decode == d.decodes;
+            fed = static_cast<uint8_t>(fed | (uint8_t{l.decode == d.decodes} << k));
             const bool fresh =
                 l.decode != 0 && l.time_us <= frame->timestamp_us &&
                 ecuio_computed_fresh(frame->timestamp_us - l.time_us,
@@ -221,7 +239,8 @@ void compute_values(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
             in[k] = fresh ? l.value : std::numeric_limits<double>::quiet_NaN();
         }
         ecuio_value_t v{};
-        if (!fed || !ecuio_computed_run(*c.program, in, &v.value)) {
+        const ecuio_computed_now now = now_of(d, c, fed, frame->timestamp_us);
+        if (fed == 0 || !ecuio_computed_run(*c.program, in, &v.value, &now)) {
             continue;
         }
         const ecuio_signal_def_t& def = d.set->defs[c.def];
@@ -297,6 +316,46 @@ void plan_computed(ecuio_frame_decoder& d, const ecuio_signal_set_t* set)
                      });
     d.chain_state.assign(d.computed.size(), 0);
     d.chain_value.assign(d.computed.size(), 0.0);
+}
+
+void plan_past(ecuio_frame_decoder& d)
+{
+    using plan = ecuio_frame_decoder::computed_plan;
+    std::vector<uint32_t> by_depth(d.computed.size());
+    for (uint32_t p = 0; p < by_depth.size(); ++p) {
+        by_depth[p] = p;
+    }
+    std::stable_sort(by_depth.begin(), by_depth.end(),
+                     [&](uint32_t a, uint32_t b) {
+                         return d.computed[a].depth - 1u <
+                                d.computed[b].depth - 1u;
+                     });
+    uint32_t calls = 0;
+    for (const uint32_t p : by_depth) {
+        plan& c = d.computed[p];
+        uint64_t under[ECUIO_COMPUTED_MAX_INPUTS] = {};
+        c.leaf_bound_us = UINT64_MAX;
+        for (uint32_t k = 0; k < c.program->input_count; ++k) {
+            under[k] = c.plan_of[k] == plan::kLeaf
+                           ? c.max_age_us[k]
+                           : d.computed[c.plan_of[k]].leaf_bound_us;
+            c.leaf_bound_us = std::min(c.leaf_bound_us, under[k]);
+        }
+        uint16_t reads[ECUIO_COMPUTED_MAX_PAST] = {};
+        c.past_calls = std::min(ecuio_computed_past_reads(*c.program, reads),
+                                ECUIO_COMPUTED_MAX_PAST);
+        c.past_first = calls;
+        calls += c.past_calls;
+        for (uint32_t j = 0; j < c.past_calls; ++j) {
+            c.join_us[j] = UINT64_MAX;
+            for (uint32_t k = 0; k < c.program->input_count; ++k) {
+                if (((reads[j] >> k) & 1u) != 0) {
+                    c.join_us[j] = std::min(c.join_us[j], under[k]);
+                }
+            }
+        }
+    }
+    d.past.assign(calls, ecuio_computed_past{});
 }
 
 } // namespace
@@ -401,6 +460,7 @@ void ecuio_frame_decoder::prepare(const ecuio_signal_set_t* s, bool absent)
         record_frame.reset(new ecuio_frame_t{});
     }
     plan_computed(*this, s);
+    plan_past(*this);
     set = s;
 }
 
