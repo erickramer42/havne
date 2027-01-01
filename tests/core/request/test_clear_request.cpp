@@ -878,6 +878,20 @@ bool sends(const Clears& m, uint32_t c, int32_t r, const std::string& cmd)
     return elm327_legacy_sends(&m.e, c, r, cmd.c_str());
 }
 
+ecuio_engine_channel& at_the_clears_four(Clears& m)
+{
+    ecuio_engine_channel& ch = m.e.chans[0];
+    ch.once = ecuio_request{};
+    ch.once.len = 1;
+    ch.once.bytes[0] = 0x04;
+    ch.clearing = true;
+    ch.clear_step = ECUIO_CLEAR_STEP_CLEAR;
+    ch.clear_service = ECUIO_CLEAR_SERVICE;
+    ch.judge_step = ECUIO_CLEAR_STEP_NONE;
+    ch.talk.out = false;
+    return ch;
+}
+
 TEST(LegacyClearGateTest, OnlyTheClearsOwnFourPassesALegacyBus)
 {
     auto m = std::make_unique<Clears>();
@@ -954,6 +968,14 @@ TEST(LegacyClearGateTest, TheJudgmentsStepsDoNotPassAFour)
     m->until(m->now + 3000 * kMs);
     EXPECT_GE(judged, 2u) << "01 0C and 01 0D as the clear's one-shot";
     EXPECT_FALSE(passed);
+    ecuio_engine_channel& ch = at_the_clears_four(*m);
+    ASSERT_TRUE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r")) << "past the judgment";
+    for (const uint8_t step :
+         {ECUIO_CLEAR_STEP_SPEED, ECUIO_CLEAR_STEP_VEHICLE}) {
+        ch.judge_step = step;
+        EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r"))
+            << "a {04} one-shot while judging at step " << int{step};
+    }
 }
 
 TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
@@ -986,5 +1008,10 @@ TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
     m->until(m->now + 2000 * kMs);
     EXPECT_TRUE(out) << "the talk went out";
     EXPECT_FALSE(passed) << "a plain 04 is never typed on a legacy bus";
+    ecuio_engine_channel& ch = at_the_clears_four(*m);
+    ASSERT_TRUE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r")) << "the clear's own";
+    ch.talk.out = true;
+    EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r"))
+        << "a talk's {04} one-shot in a clear's CLEAR step";
 }
 } // namespace

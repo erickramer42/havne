@@ -1,4 +1,5 @@
 #include "transports/elm327_legacy.h"
+#include "talk_support.h"
 #include "test_elm327_support.h"
 
 #include <algorithm>
@@ -347,14 +348,17 @@ TEST_F(Elm327SessionTest, LegacyPlainFourAndAModulesClearAreNeverTyped)
     q.length = 1;
     q.payload[0] = 0x04;
     uint32_t id = 0;
-    const ecuio_status_t st = ecuio_session_request(s.s, &q, &id);
-    if (st == ECUIO_OK) {
-        ecuio_raw_answer_t a{};
-        ASSERT_EQ(ecuio_session_get_raw_answer(s.s, id, &a), ECUIO_OK);
-        EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED));
-    } else {
-        EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << ecuio_last_error_detail();
-    }
+    ASSERT_EQ(ecuio_session_request(s.s, &q, &id), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_raw_answer_t a{};
+    ASSERT_TRUE(wait_for(
+        [&] {
+            return ecuio_session_get_raw_answer(s.s, id, &a) == ECUIO_OK &&
+                   a.state != static_cast<uint32_t>(ECUIO_RAW_WAITING);
+        },
+        3000));
+    EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED))
+        << "the raw ceiling refuses a 04";
     ecuio_module_codes_t r{};
     (void)ecuio_session_get_module_codes(s.s, 0, &r);
     const ecuio_module_clear_t own = {0, r.generation, ECUIO_MODULE_CLEAR_ALL,
@@ -371,6 +375,34 @@ TEST_F(Elm327SessionTest, LegacyPlainFourAndAModulesClearAreNeverTyped)
         << "04 leaves only through the Clear codes path";
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
     EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    fake_ecu::reset_diagnostics();
+}
+
+TEST_F(Elm327SessionTest, LegacyClosingFourTheEngineTookStopsAtTheWorker)
+{
+    const LogDir logs("elm327-legacy-gate");
+    fake_ecu::reset_diagnostics();
+    set_knobs([](fake_elm327::knobs& k) { k.bus = '3'; });
+    {
+        Session s{uri("?protocol=iso9141&probe=0&identify=0&diagnose=0")};
+        s.start();
+        ASSERT_TRUE(engine_speed(s));
+        const uint8_t four[1] = {0x04};
+        ASSERT_EQ(ecuio_session_test_talk_waiting(s.s, 0, four, 1, 1,
+                                                  talk_test::kClosing, 0, 0),
+                  ECUIO_OK);
+        talk_test::Ended e;
+        ASSERT_TRUE(
+            wait_for([&] { return talk_test::talk_result(s.s, &e); }, 10000));
+        EXPECT_EQ(e.offer, talk_test::kTaken)
+            << "the engine takes a plan's closing 04";
+        EXPECT_EQ(e.end, talk_test::kUnanswered) << "its wait runs out";
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
+        EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
+        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    }
+    const std::string log = logs.only_log();
+    EXPECT_NE(log.find("04 is not a read"), std::string::npos) << log;
     fake_ecu::reset_diagnostics();
 }
 
