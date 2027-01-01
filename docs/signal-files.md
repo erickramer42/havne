@@ -152,20 +152,15 @@ number.
 
 Worked out in core from other signals; no `read` or `field`:
 ```json
-{
-  "key": "boost", "name": "Boost", "kind": "computed",
-  "expr": "obd2.map - obd2.baro",
-  "max_age": { "obd2.baro": 30 },
-  "unit": "kPa", "decimals": 0, "group": "air", "plot": 1
-}
+{ "key": "boost", "name": "Boost", "kind": "computed", "expr": "obd2.map - obd2.baro",
+  "max_age": { "obd2.baro": 30 }, "unit": "kPa", "decimals": 0, "group": "air", "plot": 1 }
 ```
 
 - **`expr`:** `+ - * /` with the usual precedence, parentheses, decimal
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
   At most 4 inputs and 16 constants. Format 1: 16 operations, no calls.
   Formats 2 to 4: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
-  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062). Format
-  4 adds `prev`, `rate`, `smooth` and `total` (Format 4, below). An
+  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062); format 4's below. An
   input is a number, an enumeration, or in formats 2 to 4 a computed signal
   (8 deep, no circle). Division by zero or a non-finite result gives no value.
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
@@ -195,16 +190,11 @@ those, so `kph` doesn't pass for `km/h`.
 
 ### Gauges
 
-`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }`
-on a number or computed signal: `min` below `max` required;
-`warn_low` (at or below it warns) and `warn_high` (at or above it
-warns, above `warn_low`) optional and within the range. All are in the
-signal's `unit`, after `scale` and `offset`. A range sharing nothing
-with what the field can read is refused; a computed signal's isn't
-judged. `signals check`, `plugins check`, `stream` and Python's
-`SignalFile.gauge(key)` report it; the app's dials don't read it.
-`gauge` needs Havne 0.7.2 or later (name it in a plugin's
-`requires.core`).
+`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }` on a number or computed signal: `min` below
+`max` required; `warn_low` (at or below it warns) and `warn_high` (at or above it warns, above `warn_low`) optional
+and within the range. All are in the signal's `unit`, after `scale` and `offset`. A range sharing nothing with what
+the field can read is refused; a computed signal's isn't judged. `signals check`, `plugins check`, `stream` and
+Python's `SignalFile.gauge(key)` report it; the app's dials don't read it. `gauge` needs Havne 0.7.2 or later.
 
 ## Format 3
 
@@ -227,41 +217,12 @@ too. The app's form fills `needs` and raises the file to 3 on Save.
 
 ## Format 4
 
-`"havne_signals": 4` adds the functions with a past
-([ADR-0098](adr/signals.md)); Havne 0.9.4 or later reads it. It keeps
-format 3's meaning, so raising a format 1 or 2 file to 4 also stops its
-signals replacing `obd2`'s by name. An older Havne refuses the file by its
-format; a file of format 1 to 3 that calls one is refused naming format 4.
-
-```json
-{ "havne_signals": 4, "name": "Mine", "source": { "name": "mine" },
-  "extends": "obd2", "signals": [
-  { "key": "accel", "name": "Acceleration", "kind": "computed",
-    "unit": "km/h/s", "expr": "smooth(rate(obd2.speed), 0.5)" },
-  { "key": "air_used", "name": "Air used", "kind": "computed",
-    "unit": "g", "expr": "total(obd2.maf)" } ] }
-```
-
-- `prev(x)`: the sample before the newest.
-- `rate(x)`: change per second between the two newest samples.
-- `smooth(x, seconds)`: a first-order low-pass with that time constant;
-  `seconds` is a written number from 0.1 to 600.
-- `total(x)`: `x` summed over seconds since the session's start, by
-  trapezoids (divide a per-hour quantity by 3600 in `x`).
-
-`x` is a number that reads at least one signal; one call may sit inside
-another, at most 4 an expression. A call takes a sample when the frame
-fed a signal under `x` and `x` has a value. Two samples are joined when
-the later comes no more than `x`'s age bound after the earlier (the
-smallest `max_age` among the signals under it, else 3 s): past that,
-`prev` and `rate` have no value until the next joined pair, `smooth`
-restarts and `total` adds nothing and keeps its sum. A reconnect, a sleep
-and a stall are all such gaps. Every function starts empty with the
-session, and a recording begun mid-session is read with each empty at its
-first frame (`signals.csv` keeps what the session showed). `signals expr
---value` and `ecuio_signal_file_evaluate` keep nothing, so they answer as
-at a first sample: `smooth` the value, `total` 0, `prev` and `rate` no
-value with why `past`.
+`"havne_signals": 4` ([ADR-0098](adr/signals.md), Havne 0.9.4) keeps format 3's meaning (a raised format 1 or 2
+file stops replacing `obd2`'s signals by name) and adds, at most 4 an expression over a number that reads a signal:
+`prev(x)` (the sample before the newest), `rate(x)` (per second), `smooth(x, seconds)` (a time constant, a written
+number from 0.1 to 600: `smooth(rate(obd2.speed), 0.5)`) and `total(x)` (over seconds since the session's start).
+Samples more than `x`'s age bound apart are not joined; each starts empty with the session or a recording's first
+frame. `signals expr --value` keeps nothing: `smooth` gives the value, `total` 0, `prev` and `rate` why `past`.
 
 ### A set made of several files
 
@@ -306,10 +267,7 @@ ECU, the base set's counted; 16 files read together.
 - **Modules:** a missing or wrong-width `tx`, more than 32, mixed 11-bit
   and 29-bit IDs.
 - **Format 3:** two signals at one address, a bad need, `needs` in
-  format 1 or 2, merged-set keys outside a merged set.
-- **Format 4:** `prev`, `rate`, `smooth` or `total` in format 1 to 3, a
-  fifth call, a call over constants alone or a comparison, `smooth`'s
-  seconds not a written number from 0.1 to 600.
+  format 1 or 2, merged-set keys outside a merged set; format 4's calls in 1 to 3.
 
 ## Importing an OBDb signal set
 
