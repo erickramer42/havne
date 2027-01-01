@@ -127,7 +127,7 @@ TestCase {
     function test_aRingsWordsKeepToTheOpeningAndGrowDown_data() {
         return [{ tag: "56x110", w: 56, h: 110 }, { tag: "65x110", w: 65, h: 110 },
                 { tag: "240x220", w: 240, h: 220 },
-                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true, inCell: true,
+                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true,
                   label: "RPM", note: "no data" },
                 { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true }]
     }
@@ -175,7 +175,7 @@ TestCase {
         verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
         const noteTop = note.mapToItem(g, 0, 0).y
         verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
-        for (const item of data.inCell ? [value, title, note] : [])
+        for (const item of data.h === 110 ? [value, title, note] : [])
             verify(item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
                    item.objectName + " ends at " + item.mapToItem(g, 0, item.height).y + " in " + g.height)
     }

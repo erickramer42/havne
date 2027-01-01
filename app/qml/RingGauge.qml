@@ -140,6 +140,10 @@ GaugeBase {
         return top + px * 1.4 > numbersTop ? 2 : Math.max(1, Math.min(2, Math.floor((numbersTop - top) / (px * 1.4))))
     }
 
+    function linesInCell(top, px, reserved) {
+        return Math.max(1, Math.floor((height - top - reserved) / (px * 1.4)))
+    }
+
     Text {
         id: scaleFrom
         objectName: "scaleFrom"
@@ -217,7 +221,9 @@ GaugeBase {
             width: Math.min(titleWhole.implicitWidth, gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: gauge.linesAt(gauge.titleTop, gauge.titlePx)
+            maximumLineCount: Math.min(gauge.linesAt(gauge.titleTop, gauge.titlePx),
+                                       gauge.linesInCell(gauge.titleTop, gauge.titlePx,
+                                                         gauge.shownNote !== "" ? gauge.notePx * 1.4 : 0))
             elide: Text.ElideRight
             font.pixelSize: gauge.titlePx
             color: gauge.titleColor
@@ -234,7 +240,7 @@ GaugeBase {
             width: Math.min(noteWhole.implicitWidth, gauge.widthAt(rowTop, gauge.notePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: gauge.linesAt(rowTop, gauge.notePx)
+            maximumLineCount: Math.min(gauge.linesAt(rowTop, gauge.notePx), gauge.linesInCell(rowTop, gauge.notePx, 0))
             elide: Text.ElideRight
             font.pixelSize: gauge.notePx
             color: Qt.alpha(Theme.textDim, 0.7)
