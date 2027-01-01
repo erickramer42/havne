@@ -554,6 +554,7 @@ ApplicationWindow {
                         pickedSets: settingsView.uriPart.pickedSets
                         profileNames: settingsView.uriPart.profileNames
                         vehicles: settingsView.vehicles
+                        settingsHost: settingsView
                         connectUris: settingsView.connectFromPart.connectUris
                         connectVehicleUri: settingsView.connectFromPart.vehicleUri
                         connectAdapters: settingsView.connectFromPart.connectAdapters

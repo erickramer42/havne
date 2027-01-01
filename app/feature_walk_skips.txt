@@ -17,6 +17,9 @@ Dashboard page menu: Reset peaks	shows in the menu only when the bar holds no Re
 Page presets: A plugin's page	a plugin that adds pages
 Replace page question: *	a preset picked over a page: the walk does not pick one
 Remove page question: *	Remove page is disabled with one page
+Export anyway question: *	a plugin gauge no picked plugin answers; the built-in layout has none
+Needs panel: *	a tap on a plugin gauge the session lacks; mock://demo's built-in gauges all read; tests/qml pins the panel
+Needs question: *	the needs panel's pick with a live session; tests/qml pins it on the fake J2534 DLL
 Dashboard grid: Paste a gauge here	a copied gauge (Copy the gauge in the gauge panel)
 Gauge panel: *	editing, a gauge tapped: the walk taps none; tests/qml pins the panel per gauge kind
 Signal panel: Add all signals	more than one own signal to add

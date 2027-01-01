@@ -148,6 +148,12 @@
    "via": "moreReset"
   },
   {
+   "name": "Export anyway question",
+   "in": "Dashboard page menu",
+   "via": "moreExport",
+   "state": "when a plugin gauge has no plugin to name"
+  },
+  {
    "name": "Page presets",
    "in": "Dashboard page menu",
    "via": "moreAddPage",
@@ -202,6 +208,17 @@
    "in": "Dashboard",
    "via": "addKind_*",
    "state": "or Change signal in the gauge panel"
+  },
+  {
+   "name": "Needs panel",
+   "in": "Dashboard",
+   "state": "a tap on a plugin gauge whose signal the session lacks"
+  },
+  {
+   "name": "Needs question",
+   "in": "Needs panel",
+   "via": "needsPick",
+   "state": "with a session connected"
   },
   {
    "name": "Drive tools",
@@ -1111,6 +1128,54 @@
    "effect": "safe"
   },
   {
+   "name": "Needs panel: Close",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsClose",
+   "in": "Needs panel",
+   "effect": "safe"
+  },
+  {
+   "name": "Needs panel: The vehicle they're for",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsVehicle_*",
+   "in": "Needs panel",
+   "effect": "safe"
+  },
+  {
+   "name": "Needs panel: Pick, or pick and reconnect",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsPick",
+   "in": "Needs panel",
+   "effect": "safe"
+  },
+  {
+   "name": "Needs panel: Import...",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsImport",
+   "in": "Needs panel",
+   "effect": "leaves-app"
+  },
+  {
+   "name": "Needs question: Pick and reconnect",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsYes",
+   "in": "Needs question",
+   "effect": "connects"
+  },
+  {
+   "name": "Needs question: Don't",
+   "type": "ThemedButton",
+   "file": "DashNeedsPanel.qml",
+   "objectName": "needsNo",
+   "in": "Needs question",
+   "effect": "safe"
+  },
+  {
    "name": "Dashboard grid: Add a gauge here",
    "type": "ThemedButton",
    "file": "DashPages.qml",
@@ -1421,6 +1486,22 @@
    "file": "DashTopBar.qml",
    "objectName": "replaceKeep",
    "in": "Replace page question",
+   "effect": "safe"
+  },
+  {
+   "name": "Export anyway question: Save anyway",
+   "type": "ThemedButton",
+   "file": "DashTopBar.qml",
+   "objectName": "exportConfirm",
+   "in": "Export anyway question",
+   "effect": "leaves-app"
+  },
+  {
+   "name": "Export anyway question: Don't save",
+   "type": "ThemedButton",
+   "file": "DashTopBar.qml",
+   "objectName": "exportKeep",
+   "in": "Export anyway question",
    "effect": "safe"
   },
   {
