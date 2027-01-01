@@ -126,6 +126,7 @@ add_library(ecuio-core STATIC
     src/plugin/plugin_publisher.cpp
     src/plugin/plugin_merge.cpp
     src/plugin/plugin_pages.cpp
+    src/plugin/plugin_pack.cpp
     src/plugin/plugin_wrap.cpp
     src/security_store.cpp
     src/store_file.cpp

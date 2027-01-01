@@ -231,6 +231,8 @@ struct PluginMakeArgs {
 int run_plugins_wrap(const PluginMakeArgs& args);
 int run_plugins_put(const PluginMakeArgs& args);
 int run_plugins_drop(const PluginMakeArgs& args);
+int run_plugins_pack(const PluginMakeArgs& args);
+int run_plugins_new(const PluginMakeArgs& args);
 bool parse_plugin_make(const std::string& word, int first, int argc,
                        char** argv, PluginMakeArgs* args, std::string* why);
 int cmd_plugins(int argc, char** argv);

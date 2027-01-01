@@ -32,6 +32,8 @@ ecuio_condition_set_t* recording_conditions(const char* uri);
 
 ecuio_status_t load_package(const char* path, ecuio_plugin_t** out,
                             std::string* why);
+ecuio_status_t pack_package(const char* path, char** text, size_t* length,
+                            std::string* why);
 ecuio_plugin_info_t plugin_info(const ecuio_plugin_t* p);
 std::string variant_of(const ecuio_plugin_t* p, uint32_t index);
 

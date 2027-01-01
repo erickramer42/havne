@@ -3062,6 +3062,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation_step_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
     'ecuio_plugin_operation_step_option': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
+    'ecuio_plugin_pack': (c_int, [c_char_p, c_size_t, ecuio_plugin_read_t, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
     'ecuio_plugin_protocol': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32), POINTER(c_uint32)]),  # plugin.h

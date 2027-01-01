@@ -610,7 +610,7 @@ inline void match_line(Line& l, const ecuio_plugin_t* p,
 }
 
 // What a command that writes a packed plugin did
-enum class Written { wrapped, added, replaced, dropped };
+enum class Written { wrapped, added, replaced, dropped, packed, created };
 
 inline const char* written_word(Written w)
 {
@@ -621,6 +621,10 @@ inline const char* written_word(Written w)
         return "added";
     case Written::replaced:
         return "replaced";
+    case Written::packed:
+        return "packed";
+    case Written::created:
+        return "created";
     default:
         return "dropped";
     }
@@ -644,7 +648,7 @@ inline void written_line(Line& l, Written action, const char* variant,
     l.key("action");
     l.string(written_word(action), SIZE_MAX);
     l.key("variant");
-    l.string(variant, std::strlen(variant));
+    l.string_or_null(variant);
     l.key("version");
     l.string(version, std::strlen(version));
     l.key("lineage");
