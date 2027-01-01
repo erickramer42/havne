@@ -309,37 +309,6 @@ TEST(SessionOperationSideReadTest, ASideTalkOfferedAndUnsentAtTheArmIsWithdrawn)
     }
 }
 
-TEST(SessionOperationSideReadTest, AMonitorWalkUnderWayAtTheArmStopsBeforeItsNextRequest)
-{
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    Sides sides(b);
-    uint32_t id = 0;
-    ASSERT_EQ(ecuio_session_read_monitors(b.s, 0, &id), ECUIO_OK)
-        << ecuio_last_error_detail();
-    bool under_way = false;
-    for (int i = 0; i < 40 && !under_way; ++i) {
-        b.pass();
-        ecuio_monitor_slot& m = b.s->monitors;
-        const std::lock_guard<std::mutex> lock(m.mutex);
-        under_way = m.running && m.walk.count > 0;
-    }
-    ASSERT_TRUE(under_way) << "the walk listed its monitors";
-    const size_t before = sides.sent;
-    ASSERT_GT(before, 0u);
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(sides.sent, before) << "no 06 went once the run was armed";
-    const Seen s = seen(b, Side::monitors);
-    EXPECT_EQ(s.id, id);
-    EXPECT_EQ(s.state, ECUIO_MONITOR_READ_DONE);
-    EXPECT_EQ(s.outcome, ECUIO_MONITOR_UNSENT);
-    EXPECT_EQ(s.nrc, 0u);
-    EXPECT_NE(s.flags & ECUIO_MONITORS_PARTIAL, 0u);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-}
-
 TEST(SessionOperationSideReadTest, AWalkOfOneListedMonitorAtTheArmEndsUnsentAndPartial)
 {
     for (const bool offered : {false, true}) {

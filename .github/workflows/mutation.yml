@@ -67,6 +67,7 @@ jobs:
 
       - name: Mutate this shard's lines and run the cases that cite their files
         if: steps.plan.outputs.lines != '0'
+        timeout-minutes: 35
         env:
           SHARD: ${{ matrix.shard }}
           ECUIO_OPTIONAL_PACKAGES: pytest,jsonschema

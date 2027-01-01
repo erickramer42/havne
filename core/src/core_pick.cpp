@@ -8,6 +8,7 @@
 #include "request/request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
 #include "request/request_setup.h"    /* the unpicked check's interval */
 #include "signal/computed.h"        /* a computed pick's leaves, for a focus */
+#include "signal/def_by_id.h"
 #include "condition_eval.h"
 #include "core_checks.h"
 #include "condition_file.h" /* the set's bytes and keys, for a recording */
@@ -382,12 +383,8 @@ void mark_not_received(const ecuio_session_t* session,
         return;
     }
     const auto received = [&](uint16_t id) {
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if (set->defs[i].id == id) {
-                return gone[i] == 0;
-            }
-        }
-        return true;
+        const ecuio_signal_def_t* d = ecuio_def_by_id(set, id);
+        return d == nullptr || gone[static_cast<size_t>(d - set->defs)] == 0;
     };
     for (uint32_t i = 0; i < n && i < reads.size(); ++i) {
         const ecuio_session::condition_read& r = reads[i];

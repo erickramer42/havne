@@ -536,15 +536,7 @@ int run_stream(const StreamArgs& args)
             reason = "scanned";
         }
 
-        if (const uint64_t slept = sleep_watch.poll(ecuio_clock_slept_us())) {
-            char buf[64];
-            cli::Line l(buf, sizeof buf);
-            l.raw("{\"type\":\"slept\"");
-            l.key("us");
-            l.u64(slept);
-            l.ch('}');
-            write_line(out, l);
-        }
+        poll_slept(out, sleep_watch);
 
         poll_identity(out, session, channels, identity_generations,
                       vehicle_vin);

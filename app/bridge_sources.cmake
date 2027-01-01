@@ -20,6 +20,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_recordings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_room.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_sessioninfo.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_setup.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_store.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_support.cpp
     ${CMAKE_CURRENT_LIST_DIR}/bridge/bridge_together.cpp

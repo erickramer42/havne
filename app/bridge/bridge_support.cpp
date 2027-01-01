@@ -4,6 +4,7 @@
 #include "sessionbridge.h"
 #include "countwords.h"
 #include "bridgetext.h"
+#include "def_by_id.h"
 #include "default_pick.h" /* cli/: the default pick, as havne-cli's --pick ranked */
 #include "scan_line.h"       /* cli/: when a module's session earns a line */
 #include "ecuio/signal_sets.h"
@@ -401,14 +402,9 @@ QString pickText(const ecuio_signal_set_t* set,
         if (static_cast<size_t>(names.size()) == kNamed) {
             break;
         }
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if (set->defs[i].id == id) {
-                names << QString::fromUtf8(
-                    set->defs[i].name,
-                    static_cast<qsizetype>(
-                        strnlen(set->defs[i].name, sizeof set->defs[i].name)));
-                break;
-            }
+        if (const ecuio_signal_def_t* d = cli::def_by_id(set, id)) {
+            names << QString::fromUtf8(d->name, static_cast<qsizetype>(strnlen(
+                                                    d->name, sizeof d->name)));
         }
     }
     QString list = names.join(QStringLiteral(", "));

@@ -611,6 +611,8 @@ ApplicationWindow {
                         id: settingsView
                         objectName: "settingsPage"
                         carryGauges: (beside, has) => dashboardView.carryOver(beside, has)
+                        setupLayouts: () => dashboardView.layoutFilePart.storedLayouts()
+                        restoreLayouts: docs => dashboardView.layoutFilePart.restoreLayouts(docs)
                         onLogRequested: root.openLog()
                         onLeaveRequested: root.leaveSettings()
                         onReviewRequested: sha => root.reviewConsent(sha)
