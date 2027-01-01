@@ -398,10 +398,11 @@ DashEditKit {
 
     function test_addedPagesPastTheFilesBoundAreRefused() {
         const doc = docOf([cellOf("A")])
+        doc.pages.push({ name: "More", cells: [] })
         doc.files = []
         for (let n = 0; n < DashboardBook.maxFiles; ++n) {
             const s = n.toString(16).padStart(64, "0")
-            doc.pages[0].cells.push(Object.assign(cellOf("K" + n), { refs: ["key:k" + n], from: { ["key:k" + n]: s } }))
+            doc.pages[n % 2].cells.push(Object.assign(cellOf("K" + n), { refs: ["key:k" + n], from: { ["key:k" + n]: s } }))
             doc.files.push({ name: "F" + n, sha256: s })
         }
         const page = editing(storedPageOf({}, doc))
