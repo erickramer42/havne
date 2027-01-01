@@ -11,10 +11,11 @@ name: CI
 # touches C or C++ of core, cli or surrogate. A surviving mutant or a
 # changed-line share under 90% is a warning there, and ci-result does not
 # wait for mutation-measure; a failed test or a sanitizer finding is a red.
-# build-vs, win-coverage, win-cross, the AppImage's x86_64 leg, the Linux packages,
+# build-vs, win-coverage, win-cross, the Linux packages,
 # the macOS app, the iOS build and the iOS simulator smoke never run on a PR:
 # main's push, the merge queue and a manual deep run cover them. The AppImage's
-# aarch64 leg runs on a PR whose diff touches core/, and macos-build's qml
+# aarch64 leg runs on a PR whose diff touches core/, its x86_64 leg on one
+# that touches the app's C++, and macos-build's qml
 # shard on one that touches app/qml or tests/qml. A diff to this file or
 # scripts/configure_tree.sh takes a manual deep=true coverage=true run
 # before the merge, which scope's summary names. A draft runs the light jobs
@@ -184,6 +185,7 @@ jobs:
       build: ${{ steps.scope.outputs.build }}
       safety: ${{ steps.scope.outputs.safety }}
       core_changed: ${{ steps.scope.outputs.core_changed }}
+      app_cpp: ${{ steps.scope.outputs.app_cpp }}
       measure_mut: ${{ steps.scope.outputs.measure_mut }}
       measure_san: ${{ steps.scope.outputs.measure_san }}
       qml: ${{ steps.scope.outputs.qml }}
@@ -213,6 +215,7 @@ jobs:
           build=yes
           safety=no
           core_changed=yes
+          app_cpp=yes
           measure_mut=no
           measure_san=no
           qml=no
@@ -241,6 +244,7 @@ jobs:
             fi
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
             if [ -n "$(git diff --name-only --no-renames "${range[@]}" -- core/)" ]; then core_changed=yes; else core_changed=no; fi
+            if git diff --name-only --no-renames "${range[@]}" -- app/ | grep -qE '\.(cpp|h)$'; then app_cpp=yes; else app_cpp=no; fi
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
@@ -248,7 +252,8 @@ jobs:
               echo "$own"
             fi
             if [ "$EVENT" != push ] && [ "$docs_only" = false ]; then
-              judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) || judged='core=yes'
+              judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) \
+                || judged=$'core=yes\nqml=yes\ndeep='"$(git diff --name-only --no-renames "${range[@]}" -- .github/workflows/ci.yml scripts/configure_tree.sh | paste -sd, -)"
               echo "$judged"
               core=$(sed -n 's/^core=//p' <<< "$judged")
               tidy=$(sed -n 's/^tidy=//p' <<< "$judged")
@@ -277,6 +282,7 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "safety=$safety" >> "$GITHUB_OUTPUT"
           echo "core_changed=$core_changed" >> "$GITHUB_OUTPUT"
+          echo "app_cpp=$app_cpp" >> "$GITHUB_OUTPUT"
           echo "measure_mut=$measure_mut" >> "$GITHUB_OUTPUT"
           echo "measure_san=$measure_san" >> "$GITHUB_OUTPUT"
           echo "qml=$qml" >> "$GITHUB_OUTPUT"
@@ -1835,9 +1841,7 @@ jobs:
     # (-I k,,2); the first runs the probes and the load test, the second
     # the Python package's vcan0 cases. On a pull request or a topic branch's
     # run one runner does all of it, the Qt tests whole and vcan0 up
-    # throughout, since a second runner's setup costs more than it saves.
-    # Release, as linux-appimage builds the app: GCC's -Werror then sees
-    # what only -O3 and NDEBUG show (#578) on every PR that builds the app
+    # throughout, since a second runner's setup costs more than it saves
     strategy:
       fail-fast: false
       matrix:
@@ -1947,7 +1951,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libopengl0 \
             systemtap-sdt-dev bpftrace ninja-build mold
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
+          cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_LINKER_TYPE=MOLD
           cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio cli_write_fixture
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
@@ -2035,14 +2039,17 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || needs.scope.outputs.core_changed == 'yes') }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || needs.scope.outputs.core_changed == 'yes' || needs.scope.outputs.app_cpp == 'yes') }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
-      # A pull request runs the aarch64 leg alone (GCC 13 there); main's
-      # pushes, the merge queue and deep runs add x86_64
+      # A pull request runs the aarch64 leg (24.04's GCC 13) when its diff
+      # touches core/, and the x86_64 leg (22.04's GCC 11) when it touches
+      # the app's C++: only that older GCC's Release -Werror caught #578's
+      # memcmp (#583), the aarch64 leg and linux-build stayed green. main's
+      # pushes, the merge queue and deep runs take both
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]' || '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && (needs.scope.outputs.app_cpp != 'yes' && '[{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]' || needs.scope.outputs.core_changed != 'yes' && '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"}]') || '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
