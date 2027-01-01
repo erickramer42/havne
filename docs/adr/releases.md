@@ -218,6 +218,8 @@ about 6 minutes, on macOS: the rc's run ends about 3 minutes after CI's (about 5
 CI and then the rc took 90), and the final tag's, with CI long green, about 22 instead of 43 (the aarch64
 AppImage, 18 to 20 minutes, is then the longest build).
 
+**Note (2027-01-01), the release runs the four checks `main`'s push no longer does:** `ci-passed` reads `main`'s push run, which no longer holds `tla`, `win-cross`, `linux-appimage` and `linux-packages` (they run in `heavy.yml`, nightly and before a release; ADR-0076's note of the same date). `release.yml` calls `heavy.yml` on the gate's pinned commit beside the builds, and `android-sign` and `publish` need it as they need `ci-passed`: a run that is red, canceled or skipped on a real tag signs and publishes nothing. The nightly dry run passes the inputs off, since `nightly.yml` runs the four that night and the two start at 03:17; a manual dry run and a rebuild of a tag run them. A tag at a docs-only commit still runs them, on that commit. A release keeps every check it had; it waits for one more run, about as long as the longest build.
+
 ## ADR-0093: Updates, a check the person turns on, provenance verified before any offer, and no installer while the builds are unsigned
 
 **Status:** Accepted as a design; nothing of it is built. Built, it changes DISCLAIMER.md's sentence that Havne sends nothing over the network except to the adapter, and adds `SHA256SUMS.txt.sig` to ADR-0035's release files. Amended by its 2026-12-31 note: Havne replaces its own files on the person's word, and the builds are signed.

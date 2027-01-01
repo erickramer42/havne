@@ -520,7 +520,7 @@ def ci_qml(paths):
     return "yes" if any(p.startswith(QML_PATHS) for p in paths) else "no"
 
 
-DEEP_FILES = (".github/workflows/ci.yml", "scripts/configure_tree.sh")
+DEEP_FILES = (".github/workflows/ci.yml", ".github/workflows/heavy.yml", "scripts/configure_tree.sh")
 
 
 def ci_deep(paths):

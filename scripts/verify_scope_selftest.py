@@ -98,6 +98,8 @@ def selftest():
         ([".github/workflows/ci.yml"], "no", ".github/workflows/ci.yml"),
         (["scripts/configure_tree.sh", ".github/workflows/ci.yml"], "no",
          ".github/workflows/ci.yml,scripts/configure_tree.sh"),
+        ([".github/workflows/heavy.yml", ".github/workflows/ci.yml"], "no",
+         ".github/workflows/ci.yml,.github/workflows/heavy.yml"),
         ([".github/workflows/nightly.yml", "scripts/verify.sh"], "no", "no"),
         ([], "no", "no"),
     ]:

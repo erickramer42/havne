@@ -141,8 +141,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
 - **`gate`: the version.** The tag must be `vX.Y.Z` or `vX.Y.Z-rcN`, its `X.Y.Z` must equal the
   CMake project version, and `docs/releases/vX.Y.Z.md` must exist, or the run fails before anything
   builds. An `-rcN` tag publishes as a pre-release with the same notes.
-- **`ci-passed`: CI.** ci.yml never runs on tags: the job waits for the tagged commit's `push` run while the
-  builds run beside it, and `android-sign` and `publish` need it ([The release job's CI gate](#the-release-jobs-ci-gate)).
+- **`ci-passed`: CI.** ci.yml never runs on tags: the job waits for the tagged commit's `push` run while the builds run beside it, and `android-sign` and `publish` need it ([The release job's CI gate](#the-release-jobs-ci-gate)).
+- **`heavy`: the four checks a push to `main` leaves out.** `heavy.yml` runs `tla`, `win-cross`, `linux-appimage` and `linux-packages` on the gate's pinned commit beside the builds, and `android-sign` and `publish` need it too: a tag whose run is red, canceled or skipped signs and publishes nothing. The nightly dry run skips it, since `nightly.yml` runs the four that night; a manual dry run or a rebuild of a tag runs them ([ci.md](ci.md)).
 - **`windows`: build.** Qt 6.12.0 as `win-build` installs it, then `build-win32` (the surrogate
   only) and `build` (the app only), both with `BUILD_TESTING=OFF`, in the usual order so the app's
   build copies the x86 surrogate beside `havne.exe`. Dated by the commit (`SOURCE_DATE_EPOCH`); `repro`
@@ -235,14 +235,14 @@ green: arm nothing during a freeze, and unarm what was armed.
 `ci-passed` (`scripts/ci_result.py release-wait`) fails when the run ends red or canceled (a failure `apple-rerun.yml`
 reruns is waited on), when no run has started in 5 minutes, or at 100 minutes, and then skips `android-sign` and
 `publish`. Once CI is green, `gh run rerun <run id> --failed` reruns the three, keeping the builds (a day) and the
-tag's ref, so the provenance's signer (`publish` in `release.yml` at the tag). It passes a commit in one of two ways:
+tag's ref, so the provenance's signer (`publish` in `release.yml` at the tag); the same rerun retries a failed `heavy` job. `heavy` is a second gate of the same kind: `android-sign` and `publish` wait for it too. `ci-passed` passes a commit in one of two ways:
 
 1. Its own `push` run of ci.yml completed with `success` and ran the tests (its `core-and-tests` job
    passed). A run that completed with `failure` counts only when its `ci-result` job succeeded and
    every other job that didn't pass or skip is a `macos-` or `ios-` job canceled before any runner
    took it (no runner, no steps); each is named in a `::warning::` and its build did not run
    (`scripts/ci_result.py release-gate`). Any other failure, an Apple job that ran, or a canceled
-   job of another platform refuses the tag.
+   job of another platform refuses the tag. That run skips the four `heavy.yml` checks; the release's own `heavy` job is their gate.
 2. Its tree differs by docs alone from the newest first-parent ancestor whose `push` run did both.
    The gate looks at the last 50 first-parent commits and the last 100 green push runs on `main`,
    takes the newest commit of the first that has a tested run, and asks that commit's own

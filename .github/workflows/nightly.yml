@@ -4,7 +4,9 @@ name: nightly
 # the property tests at 50 times their rounds, the feature map's walk and
 # main flows on the app built with the test-only grab hook, and bench_ab's timing bench
 # of the commit against the commit 24 hours before (a perf-labeled PR: against
-# its base), failing past a 5 % regression. docs/ci.md and docs/testing.md.
+# its base), failing past a 5 % regression; and heavy.yml's four checks (tla,
+# win-cross, linux-appimage, linux-packages), which main's push does not run.
+# docs/ci.md and docs/testing.md.
 
 on:
   schedule:
@@ -182,3 +184,11 @@ jobs:
         run: |
           echo "Baseline: $BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/bench_ab.py -n 5 --fail-over 5 ../base/build-bench build-bench timing 10 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The four checks main's push leaves out (heavy.yml), on main's tip. The
+  # run saves the caches pull requests restore from main (the AppImage's
+  # aarch64 Qt kit and linuxdeploy). release.yml's dry run skips them on its
+  # schedule, so one night runs them once
+  heavy:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/heavy.yml
