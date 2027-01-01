@@ -811,7 +811,9 @@ jobs:
   # that is red, canceled or skipped keeps them from running. The nightly
   # dry run passes every input off (nightly.yml runs the four that night),
   # so the four never run twice in one night; a manual dry run runs them.
-  # A tag's ref is not main's, so a tag run reads the caches and saves none.
+  # It reads the caches and saves none: a tag's ref is not main's, and a
+  # manual rebuild of a tag dispatched from main passes a pinned commit,
+  # which heavy.yml's save steps refuse.
   # It uploads no artifact (artifacts: false): publish downloads every
   # artifact of this run into dist, and the AppImages, packages and logs
   # of these checks would land beside the files it releases
@@ -819,7 +821,7 @@ jobs:
     needs: gate
     uses: ./.github/workflows/heavy.yml
     with:
-      ref: ${{ needs.gate.outputs.pinned }}
+      pinned: ${{ needs.gate.outputs.pinned }}
       tla: ${{ github.event_name != 'schedule' }}
       win_cross: ${{ github.event_name != 'schedule' }}
       packages: ${{ github.event_name != 'schedule' }}

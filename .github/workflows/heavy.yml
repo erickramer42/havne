@@ -20,8 +20,8 @@ name: Heavy checks
 on:
   workflow_call:
     inputs:
-      ref:
-        description: The commit or tag to check, empty for the caller's
+      pinned:
+        description: The gate's verified commit, empty for the caller's own
         type: string
         default: ''
       tla:
@@ -76,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.pinned }}
           sparse-checkout: |
             scripts/tla_check.sh
             verification/tla
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.pinned }}
       - id: py32
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -141,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.pinned }}
 
       # The kit from the Actions cache, as macos-build's (see the notes
       # there): x86_64 restores linux-build's copy, and the aarch64 leg
@@ -167,7 +167,7 @@ jobs:
           modules: 'qtconnectivity'
 
       - name: Save Qt 6.12.0 to the cache (main only)
-        if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.arch == 'aarch64'
+        if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && inputs.pinned == '' && matrix.arch == 'aarch64'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
@@ -230,7 +230,7 @@ jobs:
           sha256sum dist/*.AppImage
 
       - name: Save linuxdeploy to the cache (main only)
-        if: steps.linuxdeploy-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.linuxdeploy-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && inputs.pinned == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/havne-linuxdeploy
@@ -268,7 +268,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.pinned }}
 
       # Without recommends: diffoscope's full form recommends a long list
       # of comparison tools (ghc alone is 79 MB), which a slow archive
