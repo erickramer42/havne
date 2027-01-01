@@ -232,7 +232,7 @@ transport); core coalescing per window (puts a timer and a repaint policy in cor
 or test); numeric values only (every front end keeps a text loop); a separate text callback (a second list and
 contract for one kind of value); values on the frame's queued call (a dropped frame still takes its values); a
 live comparison mode in the app (a test seam in the product). Values can outlive frames dropped at the cap, so
-a recording's files can differ in the bridge's drop count only.
+a recording's files can differ in the bridge's drop count only. **Note (2026-12-30):** a session decodes every frame while its set has a past step (ADR-0098), as for a recorder or a condition set, so a `total` never depends on who listens; the decoder keeps 32 bytes a call, empty at the session's start.
 
 ## ADR-0048: Semantic versioning from v0.4.0, with 1.0.0 the finished reader
 

@@ -32,6 +32,73 @@ TEST(CoreTest, NoRoomToCheckAChainIsOutOfMemory)
               ECUIO_ERR_UNKNOWN_PROFILE);
 }
 
+TEST(CoreTest, ANeededPlanNoFrameFedTakesNoSample)
+{
+    ChainSet chain;
+    ecuio_computed_t& rate = chain.computed[1];
+    rate = ecuio_computed_t{};
+    rate.input_ids[0] = 11;
+    rate.input_count = 1;
+    rate.steps[0] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
+    rate.steps[1] = ECUIO_COMPUTED_RATE;
+    rate.step_count = 2;
+    ASSERT_EQ(ecuio_profile_register("test-chain-past", &chain.set, nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    {
+        ChainRun run("test-chain-past");
+        run.send(1, 10, 1.00);
+        run.send(2, 4, 1.01);
+        const std::vector<uint16_t> first = run.send(3, 5, 1.02);
+        EXPECT_EQ(std::count(first.begin(), first.end(), uint16_t{13}), 0)
+            << "a first sample has no rate";
+        run.send(1, 20, 1.11);
+        EXPECT_DOUBLE_EQ(run.value(12), 100.0) << "(16 - 6) / 0.1 s";
+        const std::vector<uint16_t> held = run.send(3, 5, 1.21);
+        ASSERT_EQ(std::count(held.begin(), held.end(), uint16_t{13}), 1);
+        EXPECT_DOUBLE_EQ(run.value(13), 105.0)
+            << "12 is needed but not fed: it holds, no sample of 11";
+        run.send(1, 30, 1.31);
+        EXPECT_DOUBLE_EQ(run.value(12), 50.0)
+            << "(26 - 16) / 0.2 s: the sample before is 1.11 s's";
+    }
+    EXPECT_EQ(ecuio_profile_unregister("test-chain-past"), ECUIO_OK);
+}
+
+TEST(CoreTest, ASecondInputsFrameHoldsAPastOutput)
+{
+    static ComputedSet flat;
+    ecuio_computed_t& c = flat.computed[0];
+    c.steps[0] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
+    c.steps[1] = ECUIO_COMPUTED_PREV;
+    c.steps[2] = ECUIO_COMPUTED_PUSH_INPUT | 1u;
+    c.steps[3] = ECUIO_COMPUTED_ADD;
+    c.step_count = 4;
+    ecuio_validation_t v{};
+    ASSERT_EQ(ecuio_profile_register("test-flat-past", &flat.set, &v),
+              ECUIO_OK)
+        << v.code << " at " << v.index;
+    {
+        ChainRun run("test-flat-past");
+        run.send(1, 10, 1.0);
+        run.send(1, 20, 1.1);
+        std::vector<uint16_t> ids = run.send(2, 5, 1.2);
+        ASSERT_EQ(std::count(ids.begin(), ids.end(), uint16_t{4}), 1);
+        EXPECT_DOUBLE_EQ(run.value(4), 15.0)
+            << "#3's frame takes no sample of #1: prev stays 10";
+        run.send(1, 30, 1.3);
+        EXPECT_DOUBLE_EQ(run.value(4), 25.0);
+        ids = run.send(2, 6, 4.3);
+        ASSERT_EQ(std::count(ids.begin(), ids.end(), uint16_t{4}), 1)
+            << "held at its bound, 3 s after its sample";
+        EXPECT_DOUBLE_EQ(run.value(4), 26.0);
+        ids = run.send(2, 7, 4.31);
+        EXPECT_EQ(std::count(ids.begin(), ids.end(), uint16_t{4}), 0)
+            << "past its bound, no value";
+    }
+    EXPECT_EQ(ecuio_profile_unregister("test-flat-past"), ECUIO_OK);
+}
+
 TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
 {
     ecuio_session_t* session = nullptr;

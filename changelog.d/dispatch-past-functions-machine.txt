@@ -1,0 +1,5 @@
+### Added
+- Core's computed-signal machine has four steps with a past (ADR-0098): `ECUIO_COMPUTED_PREV` (0x40), `_RATE` (0x41), `_SMOOTH` (0x42, a time constant of `ECUIO_COMPUTED_SMOOTH_MIN_S` to `_MAX_S` seconds) and `_TOTAL` (0x43), at most `ECUIO_COMPUTED_MAX_PAST` (4) a program. Each call keeps 32 bytes in the session's decoder, sampled only by the frames that feed it, so a replay and a read of the recording give the session's bits. A caller's set may use them now; signal files gain them with format 4.
+
+### Changed
+- A session whose set has a past step decodes every frame, as with a condition set, so a total never depends on who listens. GCC and Clang builds compile with `-ffp-contract=off`, so arm64 gives x86-64's bits.

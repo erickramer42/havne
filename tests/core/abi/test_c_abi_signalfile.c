@@ -44,7 +44,12 @@ int c_abi_signalfile(void)
             strcmp(ecuio_signal_file_expr(NULL, &byte_def), "") != 0 ||
             strcmp(ecuio_signal_file_description(NULL, &byte_def), "") != 0 ||
             ECUIO_DEF_FLAG_DESCRIBED != 2 ||
-            ECUIO_SIGNAL_DESCRIPTION_MAX != 240) {
+            ECUIO_SIGNAL_DESCRIPTION_MAX != 240 ||
+            ECUIO_COMPUTED_PREV != 0x40u || ECUIO_COMPUTED_RATE != 0x41u ||
+            ECUIO_COMPUTED_SMOOTH != 0x42u || ECUIO_COMPUTED_TOTAL != 0x43u ||
+            ECUIO_COMPUTED_MAX_PAST != 4u ||
+            ECUIO_COMPUTED_SMOOTH_MIN_S != 0.1 ||
+            ECUIO_COMPUTED_SMOOTH_MAX_S != 600.0) {
             return 1;
         }
     }

@@ -166,7 +166,7 @@ Worked out in core from other signals; no `read` or `field`:
   Formats 2 and 3: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
   `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062). An
   input is a number, an enumeration, or in formats 2 and 3 a computed signal
-  (8 deep, no circle). Division by zero or a non-finite result gives no value.
+  (8 deep, no circle). Division by zero or a non-finite result gives no value. `prev`, `rate`, `smooth` and `total` wait for format 4 (ADR-0098).
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
   `pid_14_7` (later ones), and `load` 04, `coolant` 05, `map` 0B, `rpm`
   0C, `speed` 0D, `iat` 0F, `maf` 10, `throttle` 11, `fuel_level` 2F,
