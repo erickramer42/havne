@@ -149,4 +149,28 @@ TestCase {
         verify(waitForPolish(main), "laid out")
         return main
     }
+
+    // trap: the list's first refresh runs from Qt.callLater and lists this machine's adapters: wait for it before setting the devices
+    function dashConnectListOn(main, recents, bluetooth) {
+        const dash = find(main.contentItem, "dashboardPage")
+        const settings = find(main.contentItem, "settingsPage")
+        let refreshed = false
+        const onShown = () => refreshed = true
+        dash.connectListShown.connect(onShown)
+        try {
+            dash.form = "phone"
+            settings.connectFromPart.recentUris = recents
+            main.gotoPage(main.dashboardPage)
+            tryVerify(() => findChild(dash, "dashConnectList") !== null, 3000, "the list loads")
+            tryVerify(() => refreshed, 2000, "its first refresh, before the devices below")
+        } finally {
+            dash.connectListShown.disconnect(onShown)
+        }
+        settings.j2534Devices = []
+        settings.serialPorts = []
+        settings.canInterfaces = []
+        settings.bluetoothAdapters = bluetooth || []
+        verify(waitForPolish(main), "laid out")
+        return findChild(dash, "dashConnectList")
+    }
 }

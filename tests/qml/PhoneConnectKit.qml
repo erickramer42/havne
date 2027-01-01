@@ -9,25 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneConnect"
 
-    function connectListOn(main, uris, bluetooth) {
-        const dash = find(main.contentItem, "dashboardPage")
-        const settings = find(main.contentItem, "settingsPage")
-        let refreshed = false
-        const onShown = () => refreshed = true
-        dash.connectListShown.connect(onShown)
-        dash.form = "phone"
-        settings.connectFromPart.recentUris = uris
-        tryVerify(() => findChild(dash, "dashConnectList") !== null, 2000, "the list loads")
-        tryVerify(() => refreshed, 2000, "its first refresh, before the devices below")
-        dash.connectListShown.disconnect(onShown)
-        const list = findChild(dash, "dashConnectList")
-        settings.j2534Devices = []
-        settings.serialPorts = []
-        settings.canInterfaces = []
-        settings.bluetoothAdapters = bluetooth || []
-        verify(waitForPolish(main), "laid out")
-        return list
-    }
 
     function test_theListsSayTheSetAConnectReads() {
         const main = phoneMain()
@@ -37,7 +18,7 @@ PhoneKit {
             settings.vehicles = VehicleBook.setPicks(VehicleBook.add(VehicleBook.empty(), "Desk car"),
                                                      ["plugin.example-sim.my2019"])
             const address = "elm327://bt:00:11:22:33:44:55"
-            const list = connectListOn(main, [], [
+            const list = dashConnectListOn(main, [], [
                 { name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" }])
             tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "the adapter and the demo")
             const word = "Desk car"
@@ -79,7 +60,7 @@ PhoneKit {
 
     function test_aFreshPhoneListsItsPairedAdapters() {
         const main = phoneMain()
-        const list = connectListOn(main, [], [
+        const list = dashConnectListOn(main, [], [
             { name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" },
             { name: "", address: "AA:BB:CC:DD:EE:FF", kind: "ble" }])
         tryVerify(() => findChild(list, "connectRow_1") !== null, 2000, "two rows")
@@ -103,7 +84,7 @@ PhoneKit {
 
     function test_withoutThePermissionTheListAsksAndWithoutScanningOffersRefresh() {
         const main = phoneMain()
-        const list = connectListOn(main, ["elm327://COM1"])
+        const list = dashConnectListOn(main, ["elm327://COM1"])
         compare(list.bluetoothAsks, 0, "nothing asked at the list's first show")
         list.bluetoothAvailable = true
         list.bluetoothPermission = "undetermined"
@@ -148,7 +129,7 @@ PhoneKit {
     function test_theDemoRowIsNeverTheDefaultAndASoleAdapterIs() {
         const main = phoneMain()
         Theme.developerMode = false
-        const list = connectListOn(main, [])
+        const list = dashConnectListOn(main, [])
         tryVerify(() => findChild(list, "connectRow_0") !== null, 2000, "the demo row")
         compare(find(find(list, "connectRow_0"), "connectRowKind").text, "Demo data")
         compare(list.chosen, "", "nothing chosen with only the demo")
@@ -176,7 +157,7 @@ PhoneKit {
 
     function test_otherPairedDevicesSitUnderAFold() {
         const main = phoneMain()
-        const list = connectListOn(main, [], [
+        const list = dashConnectListOn(main, [], [
             { name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" },
             { name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true },
             { name: "Heart strap", address: "FF:FF:FF:FF:FF:FF", kind: "ble", other: true }])
@@ -202,7 +183,7 @@ PhoneKit {
 
     function test_withNoRecentOnlyLikelyAdaptersShowAndTheRestFold() {
         const main = phoneMain()
-        const list = connectListOn(main, [], [
+        const list = dashConnectListOn(main, [], [
             { name: "Kitchen speaker", address: "AA:BB:CC:DD:EE:FF", kind: "bt", likely: false },
             { name: "Adapter", address: "00:11:22:33:44:55", kind: "bt", likely: true },
             { name: "Far BLE", address: "00:00:00:00:00:00", kind: "ble", likely: true, rssi: -90 },
@@ -235,7 +216,7 @@ PhoneKit {
 
     function test_aRecentFoldsTheRestIntoOtherDevices() {
         const main = phoneMain()
-        const list = connectListOn(main, ["elm327://bt:00:11:22:33:44:55"], [
+        const list = dashConnectListOn(main, ["elm327://bt:00:11:22:33:44:55"], [
             { name: "Adapter", address: "00:11:22:33:44:55", kind: "bt", likely: true },
             { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt", likely: true }])
         const fold = find(list, "connectOtherDevices")
@@ -247,7 +228,7 @@ PhoneKit {
 
     function test_aRecentAddressOfAListedDeviceTakesItsName() {
         const main = phoneMain()
-        const list = connectListOn(main, ["elm327://COM9?profile=raw"])
+        const list = dashConnectListOn(main, ["elm327://COM9?profile=raw"])
         list.adapters = [{ uri: "elm327://COM9", title: "Bench adapter", kind: "ELM327 adapter" }]
         verify(waitForPolish(main), "laid out")
         const row = find(list, "connectRow_0")
@@ -259,8 +240,8 @@ PhoneKit {
 
     function test_twoRecentsOnOneAdapterReadDifferentOnAPhone() {
         const main = phoneMain()
-        const list = connectListOn(main, ["elm327://COM9", "elm327://COM9?profile=raw",
-                                          "elm327://COM9?profile=uds-generic&did=F190:text"])
+        const list = dashConnectListOn(main, ["elm327://COM9", "elm327://COM9?profile=raw",
+                                              "elm327://COM9?profile=uds-generic&did=F190:text"])
         find(main.contentItem, "settingsPage").serialPorts = [{ name: "COM9", device: "" }]
         tryVerify(() => findChild(list, "connectRow_2") !== null
                         && find(findChild(list, "connectRow_0"), "connectRowKind").text === "Default",
@@ -279,8 +260,8 @@ PhoneKit {
     function test_dashsConnectListConnectsTheChosenAddress() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, ["mock://newest", "elm327://bt:00:11:22:33:44:55",
-                                          "mock://older"])
+        const list = dashConnectListOn(main, ["mock://newest", "elm327://bt:00:11:22:33:44:55",
+                                              "mock://older"])
         const first = find(list, "connectRow_0")
         const second = find(list, "connectRow_1")
         verify(first.checked, "the newest is chosen")
@@ -321,7 +302,7 @@ PhoneKit {
     function test_theConnectListWaitsWhileASessionStartsOrEndsAndOtherAddressOpensSettings() {
         const main = phoneMain()
         const dash = find(main.contentItem, "dashboardPage")
-        const list = connectListOn(main, ["mock://demo"])
+        const list = dashConnectListOn(main, ["mock://demo"])
         const go = find(list, "connectGo")
         verify(go.enabled, "ready")
         go.clicked()
@@ -349,7 +330,7 @@ PhoneKit {
 
     function test_aRelayStopsTheListsConnect() {
         const main = phoneMain()
-        const list = connectListOn(main, ["mock://demo"])
+        const list = dashConnectListOn(main, ["mock://demo"])
         const go = find(list, "connectGo")
         verify(go.enabled)
         const note = find(list, "connectRelayNote")
@@ -377,7 +358,7 @@ PhoneKit {
     function test_theChosenRowIsThePickedVehiclesAddress() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, ["elm327://COM1", "elm327://COM2"])
+        const list = dashConnectListOn(main, ["elm327://COM1", "elm327://COM2"])
         verify(rowIs(list, 0, "elm327://COM1"), "no vehicle: the newest")
 
         settings.vehicles = vehicleWith("Daily driver", "elm327://COM2")
@@ -398,7 +379,7 @@ PhoneKit {
     function test_aTappedRowOutranksTheVehiclesAddressUntilANewListComes() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, ["elm327://COM1", "elm327://COM2", "elm327://COM3"])
+        const list = dashConnectListOn(main, ["elm327://COM1", "elm327://COM2", "elm327://COM3"])
         settings.vehicles = vehicleWith("Daily driver", "elm327://COM2")
         tryVerify(() => rowIs(list, 1, "elm327://COM2"), 2000, "its address")
         mouseClick(find(list, "connectRow_0"))
@@ -457,7 +438,7 @@ PhoneKit {
         log.view = "frames"
         try {
             const refused = "mock://demo?profile=no-such-profile"
-            const list = connectListOn(main, [refused, "mock://demo"])
+            const list = dashConnectListOn(main, [refused, "mock://demo"])
             const show = find(list, "connectShowLog")
             const error = find(list, "connectError")
             verify(!show.visible && !error.visible, "no failure, no Show log, nothing to say")
@@ -489,7 +470,7 @@ PhoneKit {
 
     function test_theConnectListGoesInEditModeAndOnTheDesktopForm() {
         const main = phoneMain()
-        const list = connectListOn(main, ["mock://demo"])
+        const list = dashConnectListOn(main, ["mock://demo"])
         const dash = find(main.contentItem, "dashboardPage")
         verify(list.visible)
         dash.startEditing()
@@ -536,7 +517,7 @@ PhoneKit {
         const uris = []
         for (let i = 0; i < 5; ++i)
             uris.push("mock://a-long-name-for-an-adapter-that-cannot-fit-in-its-row-" + i)
-        const list = connectListOn(main, uris)
+        const list = dashConnectListOn(main, uris)
         tryVerify(() => list.width > 0 && find(list, "connectRow_4").width > 0, 2000)
         waitForRendering(main.contentItem)
         const out = pastTheEdge(list, main.contentItem, [])
