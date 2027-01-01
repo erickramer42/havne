@@ -24,7 +24,7 @@ A draft runs only the light jobs (`scope`, `cited-tests`, `workflow-check`, `cla
 - `build-vs`, `win-coverage`, `ios-simulator-smoke`, `win-cross`,
   `linux-packages`, `macos-app` and `ios-build` never run on a PR: main's push (`win-cross` and `linux-packages`: the merge queue, nightly and release runs of `heavy.yml`),
   the merge queue and a manual `deep` run cover them (`bridge-tsan`: main's push alone). A label added after the push starts and cancels no run (`labeled` is not a trigger); the next push reads it.
-- **A PR that changes `.github/workflows/ci.yml` or `scripts/configure_tree.sh` takes a manual `gh workflow run ci.yml --ref <branch> -f deep=true -f coverage=true`, green, before the merge**: its own run skips the jobs such a change breaks most (#479, #508, #515). `scope`'s summary names the run and the files (`verify_scope.py ci`'s `deep`).
+- **A PR that changes `.github/workflows/ci.yml`, `.github/workflows/heavy.yml` or `scripts/configure_tree.sh` takes a manual `gh workflow run ci.yml --ref <branch> -f deep=true -f coverage=true`, green, before the merge**: its own run skips the jobs such a change breaks most (#479, #508, #515). `scope`'s summary names the run and the files (`verify_scope.py ci`'s `deep`).
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the AppImage's x86_64 leg, the sanitizers and fuzz, `-f all=true` runs the jobs the diff would skip (the opt-in jobs named next stay off), `-f ios_smoke=true` adds the iOS simulator smoke, `-f vs_build=true` `build-vs`, `-f coverage=true` `win-coverage`.
 `-f macos_repeat='<ctest regex>'` (with `macos_repeat_count`) has `macos-build` rerun matching tests until one fails.
