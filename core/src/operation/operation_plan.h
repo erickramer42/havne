@@ -246,6 +246,7 @@ struct plan {
     uint32_t unlock_pause_ms = 0;
     uint32_t step_pause_ms = 0;
     uint32_t retry_ms = 0;
+    kline_plan kline;
     bool has_flash = false;
     bool closing_ignored = false;
     bool close_ignition_off = false;
@@ -256,7 +257,6 @@ struct plan {
     bool by_file = false;
     std::vector<closing_step> closing;
     std::vector<uint32_t> each_rx;
-    kline_plan kline;
 };
 
 inline bool unpicked(const plan& p)
