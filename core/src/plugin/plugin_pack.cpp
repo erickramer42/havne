@@ -130,7 +130,7 @@ std::string packed_text(const char* manifest, size_t length,
     const ecuio_status_t st =
         ecuio_plugin_load(manifest, length, read, user, &folder);
     if (st != ECUIO_OK) {
-        throw st;
+        throw ecuio_status_t{st};
     }
     ecuio_plugin_fingerprint_t before{};
     before.struct_size = sizeof before;
