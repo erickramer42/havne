@@ -5,7 +5,9 @@ Clang build.
 
   check <build dir>     every core/, cli/ and surrogate/ entry of the build
                         dir's compile_commands.json compiled with
-                        -fsyntax-only -Werror=unused-lambda-capture; exit 1
+                        -fsyntax-only -Werror=unused-lambda-capture on top
+                        of its own flags (in CI, with
+                        HAVNE_WARNINGS_AS_ERRORS, -Wall -Wextra -Werror); exit 1
                         on a diagnostic, and when the database is missing or
                         holds no such entry
   check <build dir> --changed [<base>]
@@ -178,7 +180,7 @@ def check(build, workers=None):
     bad = [r for r in results if r[1] != 0]
     for name, _, out in bad:
         print(out[-4000:])
-        print(f"::error file={name}::Clang refuses this file under -Werror=unused-lambda-capture")
+        print(f"::error file={name}::Clang refuses this file: the tree's -Wall -Wextra -Werror, plus -Werror=unused-lambda-capture")
     print(f"clang syntax: {len(results)} files, {len(bad)} refused")
     return 1 if bad else 0
 
@@ -208,7 +210,7 @@ def check_changed(build, base=None, root="."):
     bad = [r for r in results if r[1] != 0]
     for name, _, out in bad:
         print(out[-4000:])
-        print(f"::error file={name}::Clang refuses this file under -Werror=unused-lambda-capture")
+        print(f"::error file={name}::Clang refuses this file: the tree's -Wall -Wextra -Werror, plus -Werror=unused-lambda-capture")
     print(f"clang syntax: {len(results)} changed files, {len(bad)} refused")
     return 1 if bad else 0
 

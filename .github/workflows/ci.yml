@@ -11,9 +11,13 @@ name: CI
 # touches C or C++ of core, cli or surrogate. A surviving mutant or a
 # changed-line share under 90% is a warning there, and ci-result does not
 # wait for mutation-measure; a failed test or a sanitizer finding is a red.
-# build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
-# app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
-# the merge queue and a manual deep run cover them. A draft runs the light jobs
+# build-vs, win-coverage, win-cross, the AppImage's x86_64 leg, the Linux packages,
+# the macOS app, the iOS build and the iOS simulator smoke never run on a PR:
+# main's push, the merge queue and a manual deep run cover them. The AppImage's
+# aarch64 leg runs on a PR whose diff touches core/, and macos-build's qml
+# shard on one that touches app/qml or tests/qml. A diff to this file or
+# scripts/configure_tree.sh takes a manual deep=true coverage=true run
+# before the merge, which scope's summary names. A draft runs the light jobs
 # (scope, cited-tests, workflow-check, clang-syntax) and skips ci-fast; its ci-result job runs
 # under the name `ci-result (draft)` and judges nothing, so no `ci-result`
 # (not even a skipped one) stands on a draft's head SHA; marking it ready runs
@@ -182,6 +186,7 @@ jobs:
       core_changed: ${{ steps.scope.outputs.core_changed }}
       measure_mut: ${{ steps.scope.outputs.measure_mut }}
       measure_san: ${{ steps.scope.outputs.measure_san }}
+      qml: ${{ steps.scope.outputs.qml }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -210,6 +215,8 @@ jobs:
           core_changed=yes
           measure_mut=no
           measure_san=no
+          qml=no
+          deep=no
           own=$'own_fuzz=no\nown_load=no\nown_mac=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
@@ -253,6 +260,10 @@ jobs:
               [ "$build" = no ] || build=yes
               mutate=$(sed -n 's/^mutate=//p' <<< "$judged")
               sanitize=$(sed -n 's/^sanitize=//p' <<< "$judged")
+              qml=$(sed -n 's/^qml=//p' <<< "$judged")
+              [ "$qml" = yes ] || qml=no
+              deep=$(sed -n 's/^deep=//p' <<< "$judged")
+              [ -n "$deep" ] || deep=no
               if [ "$EVENT" = pull_request ] && [ "$FULL_LABEL" != true ] && [ "$safety" = no ]; then
                 [ "$mutate" = no ] && measure_mut=no || measure_mut=yes
                 [ "$sanitize" = no ] && measure_san=no || measure_san=yes
@@ -268,7 +279,13 @@ jobs:
           echo "core_changed=$core_changed" >> "$GITHUB_OUTPUT"
           echo "measure_mut=$measure_mut" >> "$GITHUB_OUTPUT"
           echo "measure_san=$measure_san" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety, measuring mutation: $measure_mut, sanitizers: $measure_san" >> "$GITHUB_STEP_SUMMARY"
+          echo "qml=$qml" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety, measuring mutation: $measure_mut, sanitizers: $measure_san, macos-build's QML shard: $qml" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = pull_request ] && [ "$deep" != no ]; then
+            ask="gh workflow run ci.yml --ref $GITHUB_HEAD_REF -f deep=true -f coverage=true"
+            echo "::notice::this diff changes ${deep//,/ and }: run '$ask' and see it green before the merge (docs/ci.md)"
+            { echo "### A manual deep run before the merge"; echo "This diff changes ${deep//,/ and }, which a pull request's jobs do not cover whole: run \`$ask\` and see it green before the merge (docs/ci.md, What runs when)."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash
@@ -1617,10 +1634,13 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
+  # A pull request whose diff touches app/qml or tests/qml and that runs no
+  # whole macos-build (a safety or abi label with own_mac) runs one qml
+  # shard: test_qml alone, built and run whole (-R ^QmlTest\.)
   macos-build:
-    name: macos-build (${{ matrix.shard }}/2)
+    name: macos-build (${{ matrix.shard }}${{ matrix.shard != 'qml' && '/2' || '' }})
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || (github.event_name == 'pull_request' && needs.scope.outputs.qml == 'yes') || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -1629,7 +1649,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && !(needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) && '["qml"]' || '[1,2]') }}
     # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
@@ -1727,9 +1747,11 @@ jobs:
 
       - name: Build full app
         id: build
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
-          cmake --build build
+          if [ "$SHARD" = qml ]; then cmake --build build --target test_qml; else cmake --build build; fi
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -1771,7 +1793,7 @@ jobs:
           ECUIO_PYTEST_REQUIRED: '1'
         run: |
           scripts/ctest_retry.sh selftest
-          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error ${{ matrix.shard == 'qml' && '-R ^QmlTest\.' || format('-I {0},,2', matrix.shard) }}
       - name: Repeat the cases the pull request adds or changes, shuffled
         if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
         shell: bash
@@ -1813,7 +1835,9 @@ jobs:
     # (-I k,,2); the first runs the probes and the load test, the second
     # the Python package's vcan0 cases. On a pull request or a topic branch's
     # run one runner does all of it, the Qt tests whole and vcan0 up
-    # throughout, since a second runner's setup costs more than it saves
+    # throughout, since a second runner's setup costs more than it saves.
+    # Release, as linux-appimage builds the app: GCC's -Werror then sees
+    # what only -O3 and NDEBUG show (#578) on every PR that builds the app
     strategy:
       fail-fast: false
       matrix:
@@ -1923,7 +1947,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libopengl0 \
             systemtap-sdt-dev bpftrace ninja-build mold
-          cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_LINKER_TYPE=MOLD
           cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio cli_write_fixture
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
