@@ -222,6 +222,11 @@ havne-cli plugins drop boost2.havne-plugin.json --variant my2022 --out boost3.ha
 {"type":"written","action":"dropped","variant":"my2022","version":"1.2.0"...}
 ```
 
+`plugins new` and `plugins pack` write the same line with `"action":"created"` or `"packed"` and `"variant":null`:
+they name no one variant. `bytes` is the size of the `--out` file, and for `created` of `manifest.json`, since that
+command has no `--out`. A `plugins new` that fails after it made the folder removes what it made, so the next run
+isn't refused for a half-made folder.
+
 `signals import obdb --plugin` writes an OBDb conversion as a plugin, its variant named for the model year you
 give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../signal-files.md)).
 
@@ -245,9 +250,8 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../s
 ## Share one
 
 - **Pack it.** A plugin shared as one file is a packed one: the manifest with each data file inlined under
-  `files`, no fixtures, named `<id>.havne-plugin.json`. `plugins wrap`, `put` and `drop` write one. `put` and
-  `drop` refuse a folder, and no command packs a folder you wrote: inline each data file under `files` by
-  hand, or send the folder as it is to someone running `havne-cli`.
+  `files`, no fixtures, named `<id>.havne-plugin.json`. `plugins wrap`, `put` and `drop` write one, and `plugins pack <folder> --out <file>`
+  packs a folder you wrote. `put` and `drop` refuse a folder.
 - **Say where it comes from.** `source` carries the name, license and an optional URL into every recording made
   with the plugin. `plugins check` names each variant's license and says when it is share-alike, which a user
   deciding what to publish from a recording needs to know.

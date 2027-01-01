@@ -1,5 +1,93 @@
 #include "test_c_abi_parts.h"
 
+static const char kPackData[] =
+    "{\"havne_signals\":1,\"signals\":[{\"key\":\"oil\",\"name\":\"Oil\","
+    "\"ecu\":\"pcm\",\"read\":{\"service\":\"22\",\"number\":\"F40D\"},"
+    "\"field\":{\"byte\":0}}]}";
+
+static const char kPackManifest[] =
+    "{\"havne_plugin\":1,\"id\":\"c-pack\",\"name\":\"C pack\","
+    "\"version\":\"1.0.0\",\"requires\":{\"core\":\"0.1.0\"},"
+    "\"source\":{\"name\":\"Havne's tests\"},\"tiers\":[\"data\"],"
+    "\"ecus\":[{\"id\":\"pcm\",\"rx\":\"7E8\"}],"
+    "\"variants\":[{\"id\":\"base\",\"files\":[\"a.json\"]}]}";
+
+static int pack_read(void* user, const char* path, const char** bytes,
+                     size_t* length)
+{
+    const char* text = (const char*)user;
+    if (text == NULL || strcmp(path, "a.json") != 0) {
+        return 1;
+    }
+    *bytes = text;
+    *length = strlen(text);
+    return 0;
+}
+
+static int c_abi_plugin_pack(void)
+{
+    char* out = NULL;
+    size_t length = 7;
+    ecuio_plugin_t* folder = NULL;
+    ecuio_plugin_t* packed = NULL;
+    ecuio_plugin_fingerprint_t before;
+    ecuio_plugin_fingerprint_t after;
+    const size_t manifest_length = sizeof kPackManifest - 1;
+    int ok;
+
+    out = (char*)1;
+    ok = ecuio_plugin_pack(kPackManifest, manifest_length, pack_read,
+                           (void*)kPackData, NULL, &length) ==
+             ECUIO_ERR_NULL_ARGUMENT &&
+         length == 0u &&
+         ecuio_plugin_pack(kPackManifest, manifest_length, NULL,
+                           (void*)kPackData, &out, &length) ==
+             ECUIO_ERR_NULL_ARGUMENT &&
+         out == NULL &&
+         ecuio_plugin_pack(NULL, 5u, pack_read, (void*)kPackData, &out,
+                           &length) == ECUIO_ERR_NULL_ARGUMENT &&
+         out == NULL &&
+         ecuio_plugin_pack(kPackManifest, manifest_length, pack_read, NULL,
+                           &out, &length) == ECUIO_ERR_INVALID_ARGUMENT &&
+         out == NULL && length == 0u &&
+         ecuio_plugin_pack(kPackManifest, manifest_length, pack_read,
+                           (void*)"{", &out, &length) ==
+             ECUIO_ERR_INVALID_ARGUMENT &&
+         out == NULL && length == 0u;
+    if (!ok) {
+        return 1;
+    }
+    if (ecuio_plugin_pack(kPackManifest, manifest_length, pack_read,
+                          (void*)kPackData, &out, NULL) != ECUIO_OK ||
+        out == NULL) {
+        return 1;
+    }
+    ecuio_plugin_text_free(out);
+    out = NULL;
+    if (ecuio_plugin_pack(kPackManifest, manifest_length, pack_read,
+                          (void*)kPackData, &out, &length) != ECUIO_OK ||
+        out == NULL || strlen(out) != length ||
+        strstr(out, "\"files\"") == NULL ||
+        ecuio_plugin_load(kPackManifest, manifest_length, pack_read,
+                          (void*)kPackData, &folder) != ECUIO_OK) {
+        ecuio_plugin_text_free(out);
+        return 1;
+    }
+    memset(&before, 0, sizeof before);
+    memset(&after, 0, sizeof after);
+    before.struct_size = (uint32_t)sizeof before;
+    after.struct_size = (uint32_t)sizeof after;
+    ok = ecuio_plugin_load(out, length, NULL, NULL, &packed) == ECUIO_OK &&
+         ecuio_plugin_fingerprint(folder, &before) == ECUIO_OK &&
+         ecuio_plugin_fingerprint(packed, &after) == ECUIO_OK &&
+         memcmp(before.fingerprint, after.fingerprint,
+                sizeof before.fingerprint) == 0;
+    ecuio_plugin_free(packed);
+    ecuio_plugin_free(folder);
+    ecuio_plugin_text_free(out);
+    return ok ? 0 : 1;
+}
+
 int c_abi_plugin(void)
 {
     {
@@ -357,5 +445,5 @@ int c_abi_plugin(void)
             return 1;
         }
     }
-    return 0;
+    return c_abi_plugin_pack();
 }

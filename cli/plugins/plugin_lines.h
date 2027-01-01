@@ -648,7 +648,7 @@ inline void written_line(Line& l, Written action, const char* variant,
     l.key("action");
     l.string(written_word(action), SIZE_MAX);
     l.key("variant");
-    l.string(variant, std::strlen(variant));
+    l.string_or_null(variant);
     l.key("version");
     l.string(version, std::strlen(version));
     l.key("lineage");

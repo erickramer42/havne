@@ -1484,11 +1484,13 @@ ecuio_status_t ecuio_plugin_drop_variant(const char* packed, size_t length,
                                          const char* variant, char** out,
                                          size_t* out_length);
 
+/* trap: releases a text one of the four calls here gave; NULL is nothing */
+void ecuio_plugin_text_free(char* text);
+
+/* trap: free *out with ecuio_plugin_text_free; it fills sha256, drops fixtures */
 ecuio_status_t ecuio_plugin_pack(const char* manifest, size_t length,
                                  ecuio_plugin_read_t read, void* user,
                                  char** out, size_t* out_length);
-
-void ecuio_plugin_text_free(char* text);
 
 /* Unregisters the plugin's profiles (each name still registered to its
  * variant's set) and frees it. ECUIO_ERR_IN_USE, with nothing changed,

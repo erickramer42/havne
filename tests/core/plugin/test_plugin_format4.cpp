@@ -9,6 +9,7 @@
 #include <ecuio/plugin.h>
 
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -551,4 +552,169 @@ TEST(PluginFormat4Test, TheCommittedFormat1To3PackagesLoadAsBefore)
     }
     EXPECT_EQ(ecuio_plugin_protocol(nullptr, nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
+}
+
+namespace {
+struct Asked {
+    Folder* folder = nullptr;
+    size_t calls = 0;
+    size_t fail_at = 0;
+
+    static int read(void* user, const char* path, const char** bytes,
+                    size_t* length)
+    {
+        auto* self = static_cast<Asked*>(user);
+        ++self->calls;
+        if (self->calls == self->fail_at) {
+            return 1;
+        }
+        return Folder::read(self->folder, path, bytes, length);
+    }
+};
+
+ecuio_status_t pack_folder(Folder& f, std::string* text,
+                           ecuio_plugin_read_t read = &Folder::read,
+                           void* user = nullptr)
+{
+    const std::string manifest = f.files["manifest.json"];
+    char* out = reinterpret_cast<char*>(1);
+    size_t length = 77;
+    const ecuio_status_t s = ecuio_plugin_pack(
+        manifest.data(), manifest.size(), read, user != nullptr ? user : &f,
+        &out, &length);
+    if (s == ECUIO_OK) {
+        EXPECT_NE(out, nullptr);
+        if (out != nullptr) {
+            EXPECT_EQ(std::strlen(out), length);
+            text->assign(out, length);
+        }
+    } else {
+        EXPECT_EQ(out, nullptr) << "out is NULL on a failure";
+        EXPECT_EQ(length, 0u);
+    }
+    ecuio_plugin_text_free(out);
+    return s;
+}
+
+Folder format4_folder(const Pack& pack)
+{
+    Folder f;
+    f.files["manifest.json"] = pack.json(false);
+    f.files["a.json"] = conversation_test::kData;
+    f.files["key.wasm"] = std::string(pack.key.begin(), pack.key.end());
+    f.files["helper.bin"] = std::string(pack.helper.begin(), pack.helper.end());
+    return f;
+}
+}
+
+TEST(PluginPackTest, AFolderWithNoHashesPacksWithThemAndItsOwnFingerprint)
+{
+    Pack left_out;
+    left_out.fill = true;
+    Folder folder = format4_folder(left_out);
+    std::string text;
+    ASSERT_EQ(pack_folder(folder, &text), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const Pack written;
+    EXPECT_NE(text.find(sha_of(written.key)), std::string::npos);
+    EXPECT_NE(text.find(sha_of(written.helper)), std::string::npos);
+    EXPECT_NE(text.find("\"files\""), std::string::npos);
+    const Plugin packed = conversation_test::load_packed(text);
+    ASSERT_NE(packed, nullptr) << ecuio_last_error_detail();
+    const Plugin loaded = conversation_test::load_folder(folder);
+    ASSERT_NE(loaded, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(fingerprint_of(packed.get()), fingerprint_of(loaded.get()));
+
+    Folder again = format4_folder(written);
+    std::string same;
+    ASSERT_EQ(pack_folder(again, &same), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(same, text) << "hashes written or left out, one packed file";
+}
+
+TEST(PluginPackTest, AFormat2FolderPacksAsItIsAndRefusesWhatItLacks)
+{
+    conversation_test::Made made;
+    Folder folder = conversation_test::folder_of(made);
+    std::string text;
+    ASSERT_EQ(pack_folder(folder, &text), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const Plugin packed = conversation_test::load_packed(text);
+    ASSERT_NE(packed, nullptr) << ecuio_last_error_detail();
+    const Plugin loaded = conversation_test::load_folder(folder);
+    ASSERT_NE(loaded, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(fingerprint_of(packed.get()), fingerprint_of(loaded.get()));
+
+    conversation_test::Made bare;
+    bare.group.code = R"({"file": "guest.wasm"})";
+    Folder lacking = conversation_test::folder_of(bare);
+    EXPECT_EQ(pack_folder(lacking, &text), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("needs \"sha256\""),
+              std::string::npos)
+        << "an earlier format names the hash it lacks, and pack adds none";
+}
+
+TEST(PluginPackTest, AFileThatCannotBeReadOrParsedIsRefused)
+{
+    Pack left_out;
+    left_out.fill = true;
+    std::string text;
+
+    Folder whole = format4_folder(left_out);
+    Asked counted;
+    counted.folder = &whole;
+    ecuio_plugin_t* p = nullptr;
+    const std::string& manifest = whole.files["manifest.json"];
+    ASSERT_EQ(ecuio_plugin_load(manifest.data(), manifest.size(), &Asked::read,
+                                &counted, &p),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_plugin_free(p);
+    const size_t load_calls = counted.calls;
+    ASSERT_GT(load_calls, 0u);
+
+    Asked failing;
+    failing.folder = &whole;
+    failing.fail_at = load_calls + 1;
+    EXPECT_EQ(pack_folder(whole, &text, &Asked::read, &failing),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("couldn't be read"),
+              std::string::npos)
+        << "a file that read once for the load and not for the pack";
+
+    Folder bad = format4_folder(left_out);
+    bad.files["a.json"] = "{";
+    EXPECT_EQ(pack_folder(bad, &text), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+
+    Folder missing = format4_folder(left_out);
+    missing.files.erase("helper.bin");
+    EXPECT_EQ(pack_folder(missing, &text), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()), "");
+}
+
+TEST(PluginPackTest, ANullArgumentIsRefusedAndOutIsCleared)
+{
+    Pack left_out;
+    left_out.fill = true;
+    Folder folder = format4_folder(left_out);
+    const std::string manifest = folder.files["manifest.json"];
+    char* out = reinterpret_cast<char*>(1);
+    size_t length = 77;
+    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), &Folder::read,
+                                &folder, nullptr, &length),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(length, 0u);
+    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), nullptr,
+                                &folder, &out, &length),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(out, nullptr);
+    out = reinterpret_cast<char*>(1);
+    EXPECT_EQ(ecuio_plugin_pack(nullptr, 5, &Folder::read, &folder, &out,
+                                &length),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(out, nullptr);
+    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), &Folder::read,
+                                &folder, &out, nullptr),
+              ECUIO_OK);
+    ecuio_plugin_text_free(out);
 }

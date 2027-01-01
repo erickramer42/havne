@@ -25,6 +25,9 @@ def check_new(cli, root):
     written = of_type(rows, "written")
     if code != 0 or len(written) != 1 or written[0]["action"] != "created":
         fail(f"plugins new: exit {code} {rows} {err!r}")
+    if written[0].get("variant", 0) is not None or \
+            written[0].get("bytes") != (folder / "manifest.json").stat().st_size:
+        fail(f"plugins new's written line: {written[0]}")
     for name in ("manifest.json", "data/base.json", "fixtures/values.json"):
         if not (folder / name).is_file():
             fail(f"plugins new wrote no {name}")
@@ -50,6 +53,9 @@ def check_pack(cli, folder, root, name):
     written = of_type(rows, "written")
     if code != 0 or len(written) != 1 or written[0]["action"] != "packed":
         fail(f"plugins pack {name}: exit {code} {rows} {err!r}")
+    if written[0].get("variant", 0) is not None or \
+            written[0].get("bytes") != out.stat().st_size:
+        fail(f"plugins pack {name}'s written line: {written[0]}")
     packed = json.loads(out.read_text("utf-8"))
     if "fixtures" in packed or "files" not in packed:
         fail(f"{name}: the packed file keeps fixtures or has no files")

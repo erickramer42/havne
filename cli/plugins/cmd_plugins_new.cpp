@@ -115,6 +115,12 @@ bool make_folder(const std::string& path, std::string* why)
     return true;
 }
 
+void remove_made(const std::string& root)
+{
+    std::error_code ec;
+    std::filesystem::remove_all(std::filesystem::u8path(root), ec);
+}
+
 }
 
 int run_plugins_new(const PluginMakeArgs& args)
@@ -143,12 +149,14 @@ int run_plugins_new(const PluginMakeArgs& args)
                      "the data file") ||
         !write_whole((root + "/fixtures/values.json").c_str(), kNewFixture,
                      &why, "the fixture file")) {
+        remove_made(root);
         write_error(out, ECUIO_ERR_LOAD_FAILED, why.c_str());
         return ended(out, kExitFailed);
     }
     ecuio_plugin_t* p = nullptr;
     const ecuio_status_t st = load_package(args.package, &p, &why);
     if (st != ECUIO_OK) {
+        remove_made(root);
         write_error(out, st, why.c_str());
         return ended(out, kExitConnect);
     }
@@ -161,7 +169,7 @@ int run_plugins_new(const PluginMakeArgs& args)
     char lineage[ECUIO_PLUGIN_LINEAGE_LEN + 1] = {};
     ecuio_plugin_lineage(p, lineage, sizeof lineage);
     BigLine b(cli::written_line_bytes(""));
-    cli::written_line(b.line, cli::Written::created, "base", info.version,
+    cli::written_line(b.line, cli::Written::created, nullptr, info.version,
                       lineage, manifest.size(), "");
     write_line(out, b.line);
     ecuio_plugin_free(p);
