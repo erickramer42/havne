@@ -125,9 +125,10 @@ static_assert(ECUIO_MODULE_MAX_REQUESTS == 1024 &&
 static_assert(ECUIO_COMPUTED_MAX_INPUTS == 4 &&
                   ECUIO_COMPUTED_MAX_CONSTANTS == 16 &&
                   ECUIO_COMPUTED_MAX_STEPS == 33 &&
-                  ECUIO_COMPUTED_MAX_DEPTH == 8 &&
-                  ECUIO_COMPUTED_MAX_PAST == 4,
+                  ECUIO_COMPUTED_MAX_DEPTH == 8,
               "a computed bound moved: add a row for it beside kFormat2");
+static_assert(ECUIO_COMPUTED_MAX_PAST == 4,
+              "ECUIO_COMPUTED_MAX_PAST moved: add a row beside kFormat2");
 static_assert(ECUIO_PLUGIN_PACKAGE_MAX == 16777216 &&
                   ECUIO_PLUGIN_MAX_FILES == 64 &&
                   ECUIO_PLUGIN_MAX_VARIANTS == 32 &&

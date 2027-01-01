@@ -48,9 +48,11 @@ struct ecuio_computed_shape {
 /* An operation's shape; false for a push or a step value not listed */
 inline bool ecuio_computed_shape_of(uint8_t step, ecuio_computed_shape* out)
 {
-    if (step >= ECUIO_COMPUTED_ADD && step <= ECUIO_COMPUTED_MAX) {
+    if ((step >= ECUIO_COMPUTED_ADD && step <= ECUIO_COMPUTED_MAX) ||
+        step == ECUIO_COMPUTED_SMOOTH) {
         *out = {2, 0x0u, false};
-    } else if (step >= ECUIO_COMPUTED_ABS && step <= ECUIO_COMPUTED_CEIL) {
+    } else if ((step >= ECUIO_COMPUTED_ABS && step <= ECUIO_COMPUTED_CEIL) ||
+               (step >= ECUIO_COMPUTED_PREV && step <= ECUIO_COMPUTED_TOTAL)) {
         *out = {1, 0x0u, false};
     } else if (step >= ECUIO_COMPUTED_LESS &&
                step <= ECUIO_COMPUTED_NOT_EQUAL) {
@@ -61,10 +63,6 @@ inline bool ecuio_computed_shape_of(uint8_t step, ecuio_computed_shape* out)
         *out = {1, 0x1u, true};
     } else if (step == ECUIO_COMPUTED_IF) {
         *out = {3, 0x1u, false};
-    } else if (step == ECUIO_COMPUTED_SMOOTH) {
-        *out = {2, 0x0u, false};
-    } else if (step >= ECUIO_COMPUTED_PREV && step <= ECUIO_COMPUTED_TOTAL) {
-        *out = {1, 0x0u, false};
     } else {
         return false;
     }
