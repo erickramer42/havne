@@ -409,7 +409,9 @@ TEST(SimKlineWireTest, TheRateSwitchesOnlyAfterTheAnswerAtTheOldRate)
 
 TEST(SimKlineWireTest, P3maxOfSilenceSendsTheModuleToSleepAtItsInitRate)
 {
-    Line l({true});
+    ecuio_sim_kline_config module;
+    module.boot = true;
+    Line l(module);
     l.wake();
     ASSERT_EQ(l.ask({0x10, 0x85, 0x05}), reply_of({0x50, 0x85}));
     l.rate(115200);
