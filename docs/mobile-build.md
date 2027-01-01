@@ -124,6 +124,22 @@ python packaging/icons/make_icons.py --qt C:/Qt/6.12.0/msvc2022_64
 
 Change the script, not its output, and commit both.
 
+## Real-use phone check before a tag
+
+`mock://demo` connecting on the release candidate's APK proves the build runs, not that the app holds up on the owner's phone with the owner's own dashboards. Before each tag, on the rc's APK (a person at the phone, the `phone` skill for adb), check a real layout over a real recording, then an upgrade. It sits beside the tiers in [testing.md](testing.md). Nothing from this check is committed: the owner's layout, plugins, recording and screenshots stay in the evidence folder the `phone` skill names, and a screenshot is read there, with its VIN, Bluetooth address and calibration IDs still in it.
+
+**Inputs** (the owner's, kept private). The layout is the phone form's **Export layout** file, its plugins installed under **Settings, Signals**; the recording is one made on a real drive (its Recordings row, or an import of its candump or CSV on a release APK, which can't be read through `run-as`). `tests/fixtures/layouts/crowded-phone.json` over `mock://demo?real=1` ([simulator.md](simulator.md)) is the invented stand-in that `tst_demo_real.qml` checks on every build; this check is the same look at the real thing, so run it only where the owner's files are.
+
+1. **Back up, then install.** The `phone` skill's `install` backs up the app's files first; a release APK has another key than a development build, so the first install is an uninstall, only on the owner's word. Note **Record sessions** and the drive view's `phoneDrive` setting as found, and put them back.
+2. **Load the layout.** Copy the layout file to the phone's Downloads, **Dashboard**, edit mode, **Load layout**. Its note names the plugins the phone lacks; import them, and load again until none are missing.
+3. **Replay the recording.** Recordings, the recording's **Replay**, not at `speed=max`, so a signal that goes quiet shows it. Let the session run about 10 s before each shot, and shoot again once it ends.
+4. **Every page and the drive view.** For each Dashboard page, a screenshot upright (the `phone` skill's `ui shot <file>`), scrolled to the bottom when the page is taller than the screen, and one with the drive view on (bars hidden, gauges in a pull); then the same sideways. Also each other page once (Home, Live, Recordings, Diagnostics, Settings).
+5. **Read each screenshot,** by a person or a model given the image and this list, naming the page: a gauge under the Exit chip or scroll bar, one over another or over a note; a name, unit or digit cut off or running out of its cell; a gauge that is dead without a note saying why ("not sent by this ECU", "refused", "not in", "no new data"); a value of `-` or `0` that the recording has a number for; a page that is empty, or one with every gauge dead. Each finding is written down with its shot's name. An overlap, a cut word or a dead gauge with no note blocks the tag; anything else goes in the notes' known issues or waits for the next release.
+6. **Upgrade.** From the previous release's published APK (same key as the rc's): install it, load the layout, import the plugins, make one dashboard edit (rename a page), record one session; then install the rc over it (`adb install -r`, no uninstall). Every dashboard page, its edit, the plugins and their picks, the vehicle and the recording are still there, and the layout still reads as in step 4. A phone that asks to uninstall has another key than the release's: stop and say so.
+7. **Put it back.** Compare **Record sessions**, `phoneDrive` and the install's backup with what step 1 noted; force-stop the app after any `ui dump`.
+
+The release notes' "What's verified" says whether this ran on the rc's APK, on which Android version, and what it found; never that it ran when it did not.
+
 ## Havne on iOS and macOS
 
 Both Apple apps are unvalidated (no person has run the macOS app on a Mac,
