@@ -1,0 +1,5 @@
+### Added
+- The simulated K-line module gets its second envelope and a sign-in: the `kwp2000_star` frame (`B8`, a data-only length byte, an XOR check, 8E1) beside ISO 14230's, a module that listens with no init in its stated header form, and timing set by `83 03` with a request sooner than the module's P3min not heard. Its application answers `22` common identifiers, `23` in a stated address, size and segment shape (in the default session where stated), `12`, `13`, `17`, `18` and `14` for its stored codes, `2C` definitions by local and common identifier and their clear, a rate byte with any session, and a sign-in pair in a neutral layout checked with a throwaway key, each of its refusals, and a lockout. It is still not reachable from an address.
+
+### Fixed
+- The simulated K-line wire no longer counts the key bytes an abandoned 5-baud init never sent, so a fast init right after one waits only the idle a module asks.
