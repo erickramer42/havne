@@ -153,6 +153,14 @@ def msvc_env_checks(bash, tmp):
 
 
 def main():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return main_run()
+    finally:
+        os.environ.update(saved)
+
+
+def main_run():
     bash = find_bash()
     if not bash:
         print("turn scripts selftest: no bash, skipped")
