@@ -175,6 +175,48 @@ Item {
         return false
     }
 
+    function storedLayouts() {
+        part.host.commitTyping()
+        const out = {}
+        for (const key of ["phone", "desktop"]) {
+            const text = part.host.layoutStore[key]
+            const problem = DashboardBook.parse(text, key).problem
+            if (text !== "" && (problem === "" || problem === "dropped"))
+                out[key] = JSON.parse(text)
+        }
+        return out
+    }
+    function restoreLayouts(docs) {
+        let done = 0
+        for (const key of ["phone", "desktop"]) {
+            if (docs[key] === undefined)
+                continue
+            const read = DashboardBook.parse(JSON.stringify(docs[key]), key)
+            if (read.problem !== "" && read.problem !== "dropped")
+                continue
+            if (key === part.host.formKey) {
+                part.host.commitTyping()
+                part.host.cancelHold()
+                if (part.host.sourcedWithin(read.doc) === null)
+                    continue
+                if (part.host.edit(read.doc, part.host.historyPart.stepOf("", qsTr("restore a setup file"), -1, -1, 0))) {
+                    part.host.selected = -1
+                    part.host.panel = ""
+                    part.host.goTo(0)
+                }
+            } else {
+                const stored = part.host.layoutStore[key]
+                const texts = DashboardBook.saveTexts(DashboardBook.parse(stored, key).problem, stored,
+                                                      part.host.sourced(read.doc).doc)
+                if (texts.unread !== "")
+                    part.host.layoutStore[key + "Unread"] = texts.unread
+                part.host.layoutStore[key] = texts.text
+            }
+            ++done
+        }
+        return done
+    }
+
     function resetForm() {
         if (part.host.layoutStore[part.host.formKey] !== "")
             part.host.historyPart.record(part.host.historyPart.shownText(), "", part.host.historyPart.stepOf("", qsTr("reset the layout"), -1, -1, 0))

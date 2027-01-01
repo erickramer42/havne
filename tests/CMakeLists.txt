@@ -1263,6 +1263,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_one_store_update.cpp
         app/test_one_store_index.cpp
         app/test_one_store_wrap.cpp
+        app/test_bridge_setup.cpp
         app/test_bridge_variantshape.cpp
         app/test_bridge_pluginpages.cpp
         app/test_bridge_gate.cpp

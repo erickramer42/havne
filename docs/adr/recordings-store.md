@@ -34,7 +34,8 @@ buttons, lists, save paths and rule sets trapped users. Kept: the signal-file fo
   file, which ADR-0027 section 3 keeps out of stored data); the store records `importedFor` and lists the
   plugin first for that vehicle. The CLI takes `--wmi` and `--years`.
 - **Q4, whose plugin.** `plugins/store.json` (never a manifest key, which would travel) holds by id `mine`,
-  `importedFor`, `wrappedFrom` (each file's SHA-256 to its variant). Only the user's own plugins take a new
+  `importedFor`, `wrappedFrom` (each file's SHA-256 to its variant); amended 2027-01-01 by ADR-0105 build 4:
+  the three travel in the person's own setup file alone, and a restore gives them to a plugin it brought in. Only the user's own plugins take a new
   or changed variant; "Copy to my plugin" copies another's variant into one. A package can be marked Mine;
   a newer version updates in place keeping the store's facts and a pick of a variant the new version lacks
   (shown missing); the same `lineage` at the same or lower version with other bytes is refused naming both
@@ -52,7 +53,9 @@ buttons, lists, save paths and rule sets trapped users. Kept: the signal-file fo
   each step safe to stop after; an unreadable old book stays.
 - **Q7:** "Save as a signal file..." writes the variant's file (`ecuio_plugin_variant_file`). "Export
   plugin..." writes the store's packed copy byte for byte, each variant keeping its own `source`; the store's
-  facts and anything derived from a VIN never travel, and a note says a CC BY-SA variant makes it share-alike.
+  facts and anything derived from a VIN never travel, and a note says a CC BY-SA variant makes it share-alike
+  (amended 2027-01-01 by ADR-0105 build 4: the store's facts travel in the setup file alone, VIN keys only
+  with its tick; Save setup... shows the same note first).
   The form edits the vehicle's own variant through `put_variant`.
 - **Q9, the CLI** has no store and reads only given paths: `plugins wrap`, `put`, `drop` and `signals import
   obdb --plugin --out` write new files; `plugins check` adds each variant's license and share-alike line.

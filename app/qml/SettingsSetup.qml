@@ -1,0 +1,359 @@
+
+import QtCore
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+pragma ComponentBehavior: Bound
+
+ColumnLayout {
+    id: root
+    objectName: "settingsSetup"
+    required property SettingsPage host
+    Layout.fillWidth: true
+    spacing: Theme.spacing
+
+    property string note: ""
+    property bool noteBad: false
+    property string shareNote: ""
+    property var review: null
+    property var replaceForms: ({})
+    readonly property int staying: SetupFile.stays(host.vehicles)
+    readonly property bool sessionOn: Bridge.connected || Bridge.connecting
+
+    function say(words, bad) {
+        note = words
+        noteBad = bad === true
+    }
+    function formWord(f) {
+        return f === "phone" ? qsTr("phone") : qsTr("desktop")
+    }
+    function count(n, one, many) {
+        return n === 1 ? one : many.arg(n)
+    }
+    function layouts() {
+        return host.setupLayouts !== null ? host.setupLayouts() : ({})
+    }
+    function storedForms() {
+        const out = {}
+        for (const f of Object.keys(layouts()))
+            out[f] = true
+        return out
+    }
+
+    function askSave() {
+        say("")
+        if (host.bookLater) {
+            say(qsTr("Not saved: the vehicle list was written by a newer version of Havne"), true)
+            return false
+        }
+        const words = []
+        for (const p of Bridge.plugins()) {
+            const r = p.ok ? Bridge.pluginExportNote(p.sha256) : null
+            if (r !== null && r.ok && r.note !== "")
+                words.push(qsTr("%1: %2").arg(p.name).arg(r.note))
+        }
+        shareNote = words.join("\n")
+        if (shareNote === "")
+            saveDialog.open()
+        return shareNote === ""
+    }
+    function saveTo(url) {
+        shareNote = ""
+        const identifies = identifiesBox.checked
+        const forms = layouts()
+        const r = Bridge.saveSetupFile(SetupFile.head(host.vehicles, forms, identifies), url)
+        if (!r.ok) {
+            say(qsTr("Not saved: %1").arg(r.words), true)
+            return false
+        }
+        const words = [qsTr("Saved the setup: %1, %2 and %3")
+                       .arg(count(Object.keys(forms).length, qsTr("1 layout"), qsTr("%1 layouts")))
+                       .arg(count(host.vehicles.list.length, qsTr("1 vehicle"), qsTr("%1 vehicles")))
+                       .arg(count(r.plugins, qsTr("1 plugin"), qsTr("%1 plugins")))]
+        words.push(identifies ? qsTr("It holds the VIN keys and the adapter addresses")
+                              : qsTr("It holds no VIN key and no adapter address"))
+        if (staying > 0)
+            words.push(count(staying, qsTr("1 signal file that couldn't be converted stays on this device: Signals lists it with its own Save"),
+                             qsTr("%1 signal files that couldn't be converted stay on this device: Signals lists each with its own Save")))
+        say(words.join(". ") + ".")
+        return true
+    }
+
+    function openFrom(url) {
+        review = null
+        if (sessionOn) {
+            Bridge.dropPicked(url)
+            say(qsTr("Not read: disconnect first, a setup file isn't restored while a session is connected"), true)
+            return false
+        }
+        const r = Bridge.readSetupFile(url)
+        if (!r.ok) {
+            say(qsTr("Not read: %1").arg(r.words), true)
+            return false
+        }
+        const p = SetupFile.plan(r, host.vehicles, storedForms())
+        if (p.later || host.bookLater) {
+            Bridge.dropSetup()
+            say(qsTr("Not read: a vehicle list was written by a newer version of Havne"), true)
+            return false
+        }
+        replaceForms = ({})
+        say("")
+        review = { file: r, plan: p }
+        return true
+    }
+    function cancel() {
+        Bridge.dropSetup()
+        review = null
+    }
+    function setReplace(form, on) {
+        const next = Object.assign({}, replaceForms)
+        next[form] = on
+        replaceForms = next
+    }
+
+    function pluginLine(p) {
+        if (p.ok !== true)
+            return { words: qsTr("A plugin that doesn't load here: skipped (%1)").arg(p.words), warn: true }
+        const what = qsTr("%1 %2").arg(p.name).arg(p.version)
+        if (p.here === "same")
+            return { words: qsTr("%1: here already").arg(what), warn: false }
+        if (p.here === "other")
+            return { words: qsTr("%1: added in the place of %2 here").arg(what).arg(p.hereVersion), warn: true }
+        if (p.here === "mine")
+            return { words: qsTr("%1: your own %2 is here, which gives way only to a later version of itself; else this one is skipped")
+                            .arg(what).arg(p.hereVersion), warn: true }
+        return { words: qsTr("%1: added").arg(what), warn: false }
+    }
+    function vehicleLine(v, salt) {
+        if (v.skipped)
+            return { words: qsTr("Vehicle %1: skipped, a vehicle here has that label").arg(v.label), warn: true }
+        if (!v.keyDropped)
+            return { words: qsTr("Vehicle %1: added").arg(v.label), warn: false }
+        return { words: salt === "same"
+                        ? qsTr("Vehicle %1: added, without its VIN key, which a vehicle here holds").arg(v.label)
+                        : qsTr("Vehicle %1: added, without its VIN key, which this install's keys can't match: it learns the car again at its next connect").arg(v.label),
+                 warn: true }
+    }
+    function reviewLines(r) {
+        if (r === null)
+            return []
+        const p = r.plan
+        const lines = p.plugins.map(x => pluginLine(x)).concat(p.vehicles.map(v => vehicleLine(v, p.salt)))
+        for (const l of p.layouts) {
+            if (l.problem !== "" && l.problem !== "dropped")
+                lines.push({ words: qsTr("The %1 layout: skipped, this version can't read it").arg(formWord(l.form)), warn: true })
+            else if (!l.stored)
+                lines.push({ words: qsTr("The %1 layout: added").arg(formWord(l.form)), warn: false })
+        }
+        if (r.file.identifies !== true)
+            lines.push({ words: qsTr("The file holds no VIN key and no adapter address"), warn: false })
+        if (p.talkers > 0)
+            lines.push({ words: qsTr("Which plugin talks is asked again on the vehicle's card"), warn: false })
+        if (p.baselines > 0)
+            lines.push({ words: qsTr("Baselines aren't restored: pick them again under Recordings"), warn: false })
+        if (p.unmigrated > 0)
+            lines.push({ words: qsTr("Records of signal files that weren't moved aren't restored"), warn: false })
+        lines.push({ words: qsTr("No consent or unlock comes with it: a plugin whose code talks asks again at its connect"), warn: false })
+        return lines
+    }
+
+    function restore() {
+        const r = review
+        if (r === null)
+            return false
+        if (sessionOn) {
+            say(qsTr("Not restored: disconnect first"), true)
+            return false
+        }
+        const landed = Bridge.restoreSetupPlugins(r.plan.ids)
+        review = null
+        if (!landed.ok) {
+            say(qsTr("Not restored: %1").arg(landed.words), true)
+            return false
+        }
+        const applied = SetupFile.apply(r.file, host.vehicles, r.plan, landed.plugins)
+        host.saveVehicles(applied.doc)
+        ++host.picksPart.storeRev
+        const docs = SetupFile.layoutsToRestore(r.file, r.plan, replaceForms)
+        const forms = host.restoreLayouts !== null ? host.restoreLayouts(docs) : 0
+        const added = r.plan.vehicles.filter(v => !v.skipped).length
+        const kept = landed.plugins.filter(x => x.ok).length
+        const words = [qsTr("Restored %1, %2 and %3")
+                       .arg(count(kept, qsTr("1 plugin"), qsTr("%1 plugins")))
+                       .arg(count(added, qsTr("1 vehicle"), qsTr("%1 vehicles")))
+                       .arg(count(forms, qsTr("1 layout"), qsTr("%1 layouts")))]
+        const refused = landed.plugins.filter(x => !x.ok)
+        if (refused.length > 0)
+            words.push(qsTr("Not restored: %1").arg(refused.map(x => x.words).join("; ")))
+        if (applied.dropped.length > 0)
+            words.push(qsTr("Left out, as no plugin here answers them: %1")
+                       .arg(applied.dropped.map(d => qsTr("%1's %2").arg(d.label).arg(d.profile)).join(", ")))
+        say(words.join(". ") + ".", refused.length > 0 || applied.dropped.length > 0)
+        return true
+    }
+
+    Label {
+        textFormat: Text.PlainText
+        text: qsTr("Setup file")
+        font.weight: Font.DemiBold
+        color: Theme.text
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "setupHint"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: qsTr("One file with the dashboards, the vehicles and the plugins, kept where you choose, so a reinstall or another device gets them back. It holds no VIN, recording, log, consent or unlock.")
+        color: Theme.textDim
+    }
+    ThemedCheckBox {
+        id: identifiesBox
+        objectName: "setupIdentifies"
+        text: qsTr("Include what identifies my car and adapter")
+        Layout.fillWidth: true
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "setupStays"
+        visible: root.staying > 0
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: root.count(root.staying, qsTr("1 signal file that couldn't be converted isn't in the file: it stays on this device, and Signals lists it with its own Save"),
+                         qsTr("%1 signal files that couldn't be converted aren't in the file: they stay on this device, and Signals lists each with its own Save"))
+        color: Theme.textDim
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "setupShareNote"
+        visible: root.shareNote !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: root.shareNote
+        color: Theme.warning
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: Theme.spacing
+        ThemedButton {
+            objectName: "setupSave"
+            visible: root.shareNote === ""
+            enabled: root.review === null
+            text: qsTr("Save setup…")
+            onClicked: root.askSave()
+        }
+        ThemedButton {
+            objectName: "setupSaveAnyway"
+            visible: root.shareNote !== ""
+            text: qsTr("Save setup…")
+            onClicked: saveDialog.open()
+        }
+        ThemedButton {
+            objectName: "setupSaveCancel"
+            visible: root.shareNote !== ""
+            flat: true
+            text: qsTr("Cancel")
+            onClicked: root.shareNote = ""
+        }
+        ThemedButton {
+            objectName: "setupRestore"
+            visible: root.review === null
+            enabled: !root.sessionOn
+            text: qsTr("Restore setup…")
+            onClicked: openDialog.open()
+        }
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "setupDisconnect"
+        visible: root.sessionOn && root.review === null
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: qsTr("Restore waits for the session to end")
+        color: Theme.textDim
+    }
+
+    ColumnLayout {
+        objectName: "setupReview"
+        visible: root.review !== null
+        Layout.fillWidth: true
+        spacing: 2
+        Label {
+            textFormat: Text.PlainText
+            text: qsTr("What the file would restore")
+            font.weight: Font.DemiBold
+            color: Theme.text
+        }
+        Repeater {
+            model: root.reviewLines(root.review)
+            Label {
+                required property var modelData
+                required property int index
+                textFormat: Text.PlainText
+                objectName: "setupLine_" + index
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: modelData.words
+                color: modelData.warn ? Theme.warning : Theme.textDim
+            }
+        }
+        Repeater {
+            model: root.review === null ? [] : root.review.plan.layouts.filter(l => l.stored && (l.problem === "" || l.problem === "dropped"))
+            ThemedCheckBox {
+                required property var modelData
+                objectName: "setupReplace_" + modelData.form
+                Layout.fillWidth: true
+                text: qsTr("Replace the %1 layout here with the file's").arg(root.formWord(modelData.form))
+                checked: root.replaceForms[modelData.form] === true
+                onToggled: root.setReplace(modelData.form, checked)
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.spacing
+            ThemedButton {
+                objectName: "setupConfirm"
+                enabled: !root.sessionOn
+                text: qsTr("Restore")
+                onClicked: root.restore()
+            }
+            ThemedButton {
+                objectName: "setupCancel"
+                flat: true
+                text: qsTr("Cancel")
+                onClicked: root.cancel()
+            }
+        }
+    }
+
+    Label {
+        textFormat: Text.PlainText
+        objectName: "setupNote"
+        visible: root.note !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: root.note
+        color: root.noteBad ? Theme.warning : Theme.textDim
+    }
+
+    DocumentSaveDialog {
+        id: saveDialog
+        objectName: "setupSaveDialog"
+        defaultSuffix: "json"
+        nameFilters: [qsTr("Setup files (*.json)")]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        currentFile: currentFolder.toString().replace(/\/$/, "") + "/" + SetupFile.fileName
+        onAccepted: root.saveTo(saveDialog.selectedFile)
+        onRejected: root.shareNote = ""
+        onFailed: words => root.say(words, true)
+    }
+    DocumentOpenDialog {
+        id: openDialog
+        objectName: "setupOpenDialog"
+        nameFilters: [qsTr("Setup files (*.json)")]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        onAccepted: root.openFrom(openDialog.selectedFile)
+        onFailed: words => root.say(words, true)
+    }
+}
