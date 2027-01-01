@@ -6,6 +6,9 @@
 #include <ecuio/signal_sets.h>
 #include "bounded_text.h"
 #include "computed.h"
+#include "error_detail.h"
+#include "transports/mock_real.h"
+#include "uri_query.h"
 #include <string.h>
 
 #include <memory>
@@ -141,6 +144,102 @@ static const ecuio_signal_set_t kMockSet = [] {
 const ecuio_signal_set_t* ecuio_mock_signal_set(void)
 {
     return &kMockSet;
+}
+
+namespace {
+
+struct RealSet {
+    ecuio_signal_def_t defs[40] = {};
+    ecuio_signal_set_t set = {};
+    RealSet();
+};
+
+bool obd2_named(const char* name, ecuio_signal_def_t* out)
+{
+    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+    for (uint32_t i = 0; i < obd2->count; ++i) {
+        if (strcmp(obd2->defs[i].name, name) == 0) {
+            *out = obd2->defs[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+RealSet::RealSet()
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < kMockSet.count; ++i) {
+        defs[n++] = kMockDefs[i];
+    }
+    ecuio_signal_def_t d = mk(ECUIO_MOCK_REAL_DUTY_ID, "Wastegate Duty Cycle",
+                              ECUIO_VALUE_UINT, 0, 0, 8, 0.4, 0.0, "%", 1,
+                              ECUIO_SIGNAL_GROUP_AIR);
+    d.message_id = ECUIO_MOCK_REAL_ARB_ID;
+    defs[n++] = d;
+    d = mk(ECUIO_MOCK_REAL_CHARGE_ID, "Charge Air Cooler Outlet Temp",
+           ECUIO_VALUE_UINT, 1, 0, 8, 1.0, -40.0, "\xC2\xB0" "C", 0,
+           ECUIO_SIGNAL_GROUP_AIR);
+    d.message_id = ECUIO_MOCK_REAL_ARB_ID;
+    defs[n++] = d;
+    for (const char* name :
+         {"Fuel Pressure", "Timing Advance", "Fuel Rail Pressure (Gauge)",
+          "Commanded EGR", "Commanded Evap Purge", "Short Term Fuel Trim B1",
+          "Long Term Fuel Trim B1"}) {
+        if (obd2_named(name, &defs[n])) {
+            ++n;
+        }
+    }
+    if (obd2_named("Run Time Since Start", &defs[n])) {
+        ++n;
+    }
+    d = mk(ECUIO_MOCK_REAL_REFUSED_ID, "Cam Phase Intake B1", ECUIO_VALUE_UINT,
+           3, 0, 16, 0.1, 0.0, "\xC2\xB0", 1, ECUIO_SIGNAL_GROUP_ENGINE);
+    d.message_id = ECUIO_OBD2_ECU_ARB_ID;
+    d.byte_order = ECUIO_BYTE_ORDER_BE;
+    d.mux_length = 3;
+    d.mux_key = ECUIO_MOCK_REAL_REFUSED_KEY;
+    defs[n++] = d;
+
+    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    set.count = n;
+    set.defs = defs;
+    set.computed_count = kMockSet.computed_count;
+    set.computed = kMockSet.computed;
+}
+
+}
+
+const ecuio_signal_set_t* ecuio_mock_real_signal_set(void)
+{
+    static const RealSet real;
+    return &real.set;
+}
+
+ecuio_status_t ecuio_mock_real_asked(const ecuio_uri_query& query,
+                                     const char* profile, bool* real)
+{
+    *real = false;
+    for (size_t i = 0; i < query.count; ++i) {
+        const ecuio_uri::param& p = query.params[i];
+        if (!p.is("real")) {
+            continue;
+        }
+        const bool on = p.val_len == 1 && p.val[0] == '1';
+        if (!on && !(p.val_len == 1 && p.val[0] == '0')) {
+            ecuio_detail_set("?real= takes 0 or 1, not '%.*s'",
+                             static_cast<int>(p.val_len), p.val);
+            return ECUIO_ERR_BAD_URI;
+        }
+        *real = on;
+    }
+    if (*real && strcmp(profile, "mock") != 0) {
+        ecuio_detail_set("?real=1 is the mock profile's set: it takes no "
+                         "?profile=%s",
+                         profile);
+        return ECUIO_ERR_BAD_URI;
+    }
+    return ECUIO_OK;
 }
 
 static bool label_like_formula(const char* text)

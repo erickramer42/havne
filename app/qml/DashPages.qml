@@ -33,6 +33,10 @@ SwipeView {
         DashSignalPanel { host: swipe.host }
     }
     Component {
+        id: needsPanel
+        DashNeedsPanel { host: swipe.host }
+    }
+    Component {
         id: connectPanel
         ConnectList {
             objectName: "dashConnectList"
@@ -99,6 +103,8 @@ SwipeView {
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
             function restBelowTheChip() {
+                if (dragging || flicking)
+                    return
                 if (contentY <= 0 && contentY !== -topMargin)
                     contentY = -topMargin
             }
@@ -259,6 +265,7 @@ SwipeView {
                 sourceComponent: swipe.host.panel === "cell" ? cellPanel
                                : swipe.host.panel === "add" ? addPanel
                                : swipe.host.panel === "signal" ? signalPanel
+                               : swipe.host.panel === "needs" ? needsPanel
                                : swipe.host.connectShown ? connectPanel : null
                 onLoaded: {
                     pageView.contentY = 0

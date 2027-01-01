@@ -124,12 +124,88 @@ TestCase {
         }
     }
 
+    function test_aRingsWordsKeepToTheOpeningAndGrowDown_data() {
+        return [{ tag: "56x110", w: 56, h: 110 }, { tag: "65x110", w: 65, h: 110 },
+                { tag: "240x220", w: 240, h: 220 },
+                { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true, inCell: true,
+                  label: "RPM", note: "no data" },
+                { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true }]
+    }
+    function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
+        const words = { label: data.label ?? "Transmission fluid temperature", note: data.note ?? "not sent by this ECU" }
+        const props = { width: data.w, height: data.h }
+        if (data.to !== undefined)
+            props.to = data.to
+        const g = make(ringC, Object.assign({}, props, words))
+        const plain = make(ringC, props)
+        const value = find(g, "readout")
+        const valueAt = value.mapToItem(g, 0, 0).y
+        compare(valueAt, find(plain, "readout").mapToItem(plain, 0, 0).y, "the words don't move the value")
+        const title = find(g, "gaugeTitle")
+        const note = find(g, "gaugeNote")
+        const opening = 2 * (g.rr - g.ringWidth / 2)
+        for (const item of [title, note]) {
+            const at = item.mapToItem(g, 0, 0).x
+            verify(at >= g.cx - opening / 2 - 0.5 && at + item.width <= g.cx + opening / 2 + 0.5,
+                   item.objectName + " " + at + " + " + item.width + " in the opening " + opening)
+        }
+        const numbers = [find(g, "scaleFrom"), find(g, "scaleTo")]
+        function crossed() {
+            for (const n of numbers) {
+                const r = n.mapToItem(g, 0, 0)
+                for (const item of [title, note]) {
+                    const p = item.mapToItem(g, 0, 0)
+                    const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
+                        || p.x + item.contentWidth <= r.x + 0.5 || p.x >= r.x + n.width - 0.5
+                    if (!apart)
+                        return item.objectName + " crosses " + n.text + " at " + p.y + ", dropped " + g.wordsDrop
+                }
+            }
+            return ""
+        }
+        if (data.drops) {
+            verify(g.numbersRoom < g.titlePx * 2, "no room between the numbers: " + g.numbersRoom)
+            verify(g.wordsDrop > 0, "the title is to drop: " + g.wordsDrop)
+            tryVerify(() => title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5, 1000)
+            verify(title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5,
+                   "under the numbers at " + g.numbersBottom + ": " + title.mapToItem(g, 0, 0).y)
+        }
+        tryVerify(() => crossed() === "", 1000)
+        compare(crossed(), "", "after the column's polish")
+        verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
+        const noteTop = note.mapToItem(g, 0, 0).y
+        verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
+        for (const item of data.inCell ? [value, title, note] : [])
+            verify(item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
+                   item.objectName + " ends at " + item.mapToItem(g, 0, item.height).y + " in " + g.height)
+    }
+
     function test_aRingsLongWordIsBrokenNotPaintedPastTheCell() {
         const g = make(ringC, { width: 56, height: 110, label: "Temperaturesensorreading",
                                 note: "Unavailableeverywhere" })
         for (const item of [find(g, "gaugeTitle"), find(g, "gaugeNote")])
             verify(item.contentWidth <= g.width + 0.5,
                    item.objectName + " paints " + item.contentWidth + " in " + g.width)
+    }
+
+    function test_aRingWithNoRoomBetweenItsNumbersPutsItsTitleUnderThem() {
+        const g = make(ringC, { width: 48, height: 140, to: 8000, label: "RPM" })
+        const title = find(g, "gaugeTitle")
+        const left = find(g, "scaleFrom"), right = find(g, "scaleTo")
+        verify(g.numbersRoom < g.titlePx * 2, "no room between " + left.text + " and " + right.text)
+        const under = Math.max(left.y + left.height, right.y + right.height)
+        tryVerify(() => title.mapToItem(g, 0, 0).y >= under - 0.5, 1000,
+                  "under the numbers at " + under + ": " + title.mapToItem(g, 0, 0).y + ", dropped " + g.wordsDrop)
+        const top = title.mapToItem(g, 0, 0).y
+        verify(!title.truncated, "whole in " + title.width)
+        verify(top + title.height <= g.height + 0.5, "in the cell: " + (top + title.height))
+    }
+
+    function test_aRingsTitleCutToItsLinesSettles() {
+        const g = make(ringC, { width: 146, height: 104, label: "Fuel rail pressure, gauge side" })
+        const title = find(g, "gaugeTitle")
+        verify(title.truncated, "cut in " + title.width)
+        compare(title.width, g.widthAt(g.titleTop, g.titlePx), "the room, not what is left after the cut")
     }
 
     function test_aStaleValueSaysSo_data() {
