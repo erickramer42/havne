@@ -204,8 +204,8 @@ OpenCppCoverage. CI's `win-coverage` runs it on `main` as four legs uploading
 to Codecov ([testing.md](testing.md#coverage)), which waits for all four
 (`after_n_builds: 4` in `.github/codecov.yml`): a leg that fails before its
 upload leaves no coverage status until the run is repeated, and a leg rerun
-alone counts as a fifth upload. Script cases run one at a time per tool, in
-`COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side.
+alone counts as a fifth upload. Script cases, and a CLI script's own modes (`HAVNE_CASES_AT_ONCE=1`), run one at a time per tool, in
+`COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side, dealt to the legs by `scripts/coverage_costs.txt` (seconds under the tool).
 
 **The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's script tests run under the Python the configure found (`-DPython3_EXECUTABLE=<venv python>`); a 32-bit Python 3.11+ with pytest given to `build-win32` adds the cross-arch package test.
 A missing pytest or jsonschema fails them, never skips: in a venv, `pip install -r .github/jsonschema-requirements.txt pytest`. A test's environment lists optional packages in `ECUIO_OPTIONAL_PACKAGES` (`jsonschema,pytest`); none does today.

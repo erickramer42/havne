@@ -12,6 +12,7 @@
 #include "ecuio/plugin.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
+#include "hex.h"
 #include "json.h"
 #include "plugin/plugin_rules.h"
 #include "sha256.h"
@@ -119,10 +120,7 @@ ecuio_signal_file::part read_part(const Value& v, size_t index)
         const std::string text =
             text_of(*print, 64, 64, what + "'s fingerprint");
         for (size_t i = 0; i < 64; ++i) {
-            const char c = text[i];
-            const int d = c >= '0' && c <= '9'   ? c - '0'
-                          : c >= 'a' && c <= 'f' ? c - 'a' + 10
-                                                 : -1;
+            const int d = ecuio_hex::value(text[i], false);
             if (d < 0) {
                 refuse(*print, what + "'s fingerprint takes 64 of 0-9 and a-f");
             }

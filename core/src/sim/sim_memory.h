@@ -16,6 +16,7 @@
 #ifndef ECUIO_SIM_MEMORY_H
 #define ECUIO_SIM_MEMORY_H
 
+#include "hex.h"
 #include "sim_security.h"
 
 #include <cstdint>
@@ -501,15 +502,11 @@ inline bool number(const char* s, size_t n, uint32_t base, uint32_t max,
 {
     uint32_t v = 0;
     for (size_t i = 0; i < n; ++i) {
-        const char c = s[i];
-        const uint32_t d = c >= '0' && c <= '9'                 ? c - '0'
-                           : base == 16 && c >= 'a' && c <= 'f' ? c - 'a' + 10u
-                           : base == 16 && c >= 'A' && c <= 'F' ? c - 'A' + 10u
-                                                                : 99u;
-        if (d >= base || v > max) {
+        const int d = ecuio_hex::value_in(s[i], base);
+        if (d < 0 || v > max) {
             return false;
         }
-        v = v * base + d;
+        v = v * base + static_cast<uint32_t>(d);
     }
     *out = v;
     return n > 0 && v <= max;

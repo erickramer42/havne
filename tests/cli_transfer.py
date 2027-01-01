@@ -100,8 +100,6 @@ def roundtrip(cli):
                             "--from", "0.1", "--to", "0.105"]), "exported")
         if cut["frames"] != 4 or len(pcapng(part)[2]) != 4:
             raise SystemExit(f"FAIL  the range wrote {cut}")
-    print("ok    imported, read through obd2, exported and read back")
-    return 0
 
 def refusals(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -134,8 +132,6 @@ def refusals(cli):
                   "exported")
         if raw["scrubbed"] or raw["frames"] != 8:
             raise SystemExit(f"FAIL  the raw export said {raw}")
-    print("ok    a log of two buses and a check that finds the VIN refused")
-    return 0
 
 def tshark(cli):
     exe = shutil.which("tshark")
@@ -173,8 +169,6 @@ def tshark(cli):
                 [r[0] for r in rows] != ["0x00", "0x01", "0x03", "0x02", "0x02"] \
                 or rows[0][3] != "410c1af8" or rows[4][1:] != ["20", "3", want]:
             raise SystemExit(f"FAIL  tshark's ISO-TP read {rows} {iso.stderr}")
-    print("ok    tshark reads the export, its ISO-TP reassembled")
-    return 0
 
 def candump(cli):
     vcan = os.environ.get("ECUIO_VCAN_IF", "vcan0")
@@ -226,9 +220,6 @@ def candump(cli):
                 raise SystemExit(f"FAIL  {name}: the direct session read "
                                  f"{min(values)} to {max(values)}, the "
                                  f"import {low} to {high}")
-    print(f"ok    candump -L on {vcan}: {imported['frames']} frames imported, "
-          f"{len(seen)} signals equal to the direct session's")
-    return 0
 
 def csv_rows(path):
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -311,9 +302,6 @@ def csv_export(cli, recording):
                 typo_line["missing"] != 1 or typo_line["signals"] != 2 or \
                 any(r[2] != "" for r in trows):
             raise SystemExit(f"FAIL  the typo's column: {thead}, {typo_line}")
-    print(f"ok    {len(want)} values of {len(names)} signals exported as CSV "
-          "long and read back")
-    return 0
 
 def wide_rows(path):
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -385,9 +373,6 @@ def folder_export(cli, findings, values):
         same("the mock's replay", replayed(cli, mock), (mframes, mn))
         same("the mock's info", run(cli, ["info", mock]),
              run(cli, ["info", mcopy]))
-    print(f"ok    copies of three recordings ({n}, {mn} frames and values "
-          "alone) read and replay as their sources")
-    return 0
 
 if __name__ == "__main__":
     spec, cli, rest = sys.argv[1], sys.argv[2], sys.argv[3:]

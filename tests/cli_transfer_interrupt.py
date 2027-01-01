@@ -41,8 +41,6 @@ def twice(cli, args, where):
             lines[-1] != {"type": "end", "reason": "interrupted"}:
         return (f"exit {p.returncode}, lines {lines}, "
                 f"{err.decode('utf-8', 'replace')}")
-    print(f"ok    {case_name(args)}: a second interrupt ended it "
-          f"{time.monotonic() - sent:.2f} s after it")
     return None
 
 def interrupt_twice(cli, recording):
@@ -67,9 +65,6 @@ def interrupt_twice(cli, recording):
                 failed += 1
     if failed:
         return 1
-    print("ok    a second interrupt ends an export, an import and a "
-          "recording's health report at once")
-    return 0
 
 TAIL_MS = 1500
 
@@ -99,8 +94,6 @@ def late(cli, args, where, result, made):
                 f"{err.decode('utf-8', 'replace')}")
     if made is not None and (not os.path.exists(made) or partial_left(made)):
         return f"{os.path.basename(made)} isn't whole in place"
-    print(f"ok    {case_name(args)}: two interrupts after core's call "
-          f"changed nothing")
     return None
 
 def canceled_late(cli, recording, root):
@@ -144,8 +137,6 @@ def canceled_late(cli, recording, root):
                 f"the second interrupt ended it")
     if os.path.exists(out_csv) or partial_left(out_csv):
         return f"something was left beside {os.path.basename(out_csv)}"
-    print("ok    export --signal: a second interrupt after the canceled "
-          "column check changed nothing")
     return None
 
 def interrupt_late(cli, recording):
@@ -181,9 +172,6 @@ def interrupt_late(cli, recording):
             failed += 1
     if failed:
         return 1
-    print("ok    interrupts after core's call leave an export, its sizing, "
-          "an import and a recording's health report as they ended")
-    return 0
 
 def interrupted(cli, args, where):
     p = spawn([cli] + args, HAVNE_CLI_EXPORT_HOLD_MS=str(HOLD_MS))
@@ -204,7 +192,6 @@ def interrupted(cli, args, where):
                          "health_failed", "error")
            for l in lines):
         return f"an interrupted run says more than its end: {lines}"
-    print(f"ok    {case_name(args)}: interrupted, ended {took:.2f} s after it")
     return None
 
 def case_name(args):
@@ -263,9 +250,6 @@ def interrupt(cli, recording):
                 failed += 1
     if failed:
         return 1
-    print("ok    an interrupt stops an export, its sizing, an import and a "
-          "recording's health report, leaving nothing")
-    return 0
 
 if __name__ == "__main__":
     spec, cli, recording = sys.argv[1], sys.argv[2], sys.argv[3]
