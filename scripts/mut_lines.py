@@ -82,31 +82,42 @@ def write_lines(path, lines):
     path.write_bytes(NL.join(lines).encode("utf-8", "surrogateescape"))
 
 
-def address_limit(mem_mb, flags=""):
-    """Bytes of address space one test may use, or None for no limit: off (0),
-    not Linux, or a sanitizer build, whose shadow map needs terabytes."""
-    if mem_mb <= 0 or not sys.platform.startswith("linux") or "-fsanitize" in flags:
+def address_limit(mem_mb):
+    """Bytes of address space one test may use, or None for no limit: off (0)
+    or not Linux. This script's build never takes a sanitizer (configure sets
+    the flags), so there is no shadow map to leave room for."""
+    if mem_mb <= 0 or not sys.platform.startswith("linux"):
         return None
     return mem_mb << 20
 
 
-def limit_child(nbytes):
-    """preexec_fn for the test's child: an allocation past the limit fails
-    there (bad_alloc, abort), so a mutant that eats memory kills its test
-    instead of the runner."""
-    if nbytes is None:
-        return None
-    import resource
+LAUNCHER = (
+    "import os, resource, sys\n"
+    "n = int(sys.argv[1])\n"
+    "hard = resource.getrlimit(resource.RLIMIT_AS)[1]\n"
+    "if hard != resource.RLIM_INFINITY:\n"
+    "    n = min(n, hard)\n"
+    "resource.setrlimit(resource.RLIMIT_AS, (n, n))\n"
+    "os.execvp(sys.argv[2], sys.argv[2:])\n"
+)
 
-    def apply():
-        resource.setrlimit(resource.RLIMIT_AS, (nbytes, nbytes))
-    return apply
+
+def limited(cmd, nbytes):
+    """The test's command behind a launcher that sets the address-space limit
+    and execs it: an allocation past the limit fails there (bad_alloc, abort),
+    so a mutant that eats memory kills its test instead of the runner. The
+    limit is set in a fresh process, not by preexec_fn between fork and exec
+    in a worker thread, and is clamped to the hard limit the runner inherited."""
+    if nbytes is None or not cmd:
+        return list(cmd)
+    return [sys.executable, "-I", "-c", LAUNCHER, str(nbytes)] + list(cmd)
 
 
 class Tree:
     def __init__(self, src, build, timeout, jobs, mem_limit=None):
         self.src, self.b, self.timeout, self.jobs = src, build, timeout, jobs
         self.mem_limit = mem_limit
+        self.nolimit = set()
         self.tests = {}
 
     def sh(self, cmd):
@@ -135,12 +146,30 @@ class Tree:
         for kv in t["env"]:
             k, _, v = kv.partition("=")
             env[k] = v
+        limit = None if name in self.nolimit else self.mem_limit
         try:
-            return subprocess.run(t["command"], cwd=t["cwd"], env=env, capture_output=True,
-                                  stdin=subprocess.DEVNULL, timeout=self.timeout,
-                                  preexec_fn=limit_child(self.mem_limit)).returncode
+            return subprocess.run(limited(t["command"], limit), cwd=t["cwd"], env=env, capture_output=True,
+                                  stdin=subprocess.DEVNULL, timeout=self.timeout).returncode
         except subprocess.TimeoutExpired:
             return "timeout"
+
+    def baseline(self, names):
+        """Run the cases once with no mutant active. One that fails only under
+        the address-space limit (Python cases, a big fixture) runs without it
+        from here on, so a failure the limit causes is never counted as a
+        mutant's kill. Returns those cases."""
+        if self.mem_limit is None:
+            return []
+        first = self.run_many(sorted(names))
+        bad = [n for n, r in first.items() if killed(r)]
+        self.mem_limit, keep = None, self.mem_limit
+        try:
+            again = self.run_many(bad)
+        finally:
+            self.mem_limit = keep
+        freed = sorted(n for n in bad if again.get(n) == 0)
+        self.nolimit.update(freed)
+        return freed
 
     def run_many(self, names, mutant=None):
         par = [n for n in names if n in self.tests and not SERIAL.search(n)]
@@ -200,10 +229,22 @@ def selftest():
     e = judge(Stub(),{}, {"cands": ["slow1", "ok"], "remaining": []}, 1)
     assert e["cand_kills"] == [] and e["timeouts"] == ["slow1"] and "unique" not in e
     assert address_limit(0) is None and address_limit(-1) is None
-    assert address_limit(512, "-O2 -fsanitize=address") is None
-    assert limit_child(None) is None
+    assert limited(["a", "b"], None) == ["a", "b"]
+    assert limited(["a", "b"], 5)[-3:] == ["5", "a", "b"]
+
+    class Lim(Tree):
+        def run_test(self, name, mutant):
+            if self.mem_limit and name in ("big", "fixed") and name not in self.nolimit:
+                return 1
+            return 0 if name != "broken" else 2
+
+    lt = Lim(Path("."), Path("."), 60, 1, 512 << 20)
+    lt.tests = {n: {} for n in ("big", "fixed", "ok", "broken")}
+    assert lt.baseline(["big", "fixed", "ok", "broken", "missing"]) == ["big", "fixed"]
+    assert lt.nolimit == {"big", "fixed"} and lt.mem_limit == 512 << 20
+    assert Lim(Path("."), Path("."), 60, 1).baseline(["big"]) == []
     if sys.platform.startswith("linux"):
-        assert address_limit(512, "-O2") == 512 << 20
+        assert address_limit(512) == 512 << 20
         hog = [sys.executable, "-c", "s = ''\nwhile True:\n    s += 'x' * 100000000"]
         tree = Tree(Path("."), Path("."), 60, 1, address_limit(512))
         tree.tests = {"hog": {"command": hog, "env": [], "cwd": "."},
@@ -215,6 +256,13 @@ def selftest():
         assert tree.run_many(["hog"]) == {"hog": 0}
         tree.mem_limit = address_limit(512)
         assert killed(tree.run_many(["hog"])["hog"])
+        assert tree.baseline(["hog", "idle"]) == ["hog"] and tree.run_many(["hog"]) == {"hog": 0}
+        tree.mem_limit = 1 << 20
+        assert killed(tree.run_many(["idle"])["idle"])
+        assert tree.baseline(["idle"]) == ["idle"] and tree.run_many(["idle"]) == {"idle": 0}
+        under = "import resource, subprocess, sys\nresource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))\n" \
+                "sys.exit(subprocess.call(sys.argv[1:]))"
+        assert subprocess.call([sys.executable, "-c", under] + limited([sys.executable, "-c", "pass"], 3 << 30)) == 0
     print("mut_lines selftest: ok")
     return 0
 
@@ -332,11 +380,15 @@ def run(a):
     shard, shards = (int(x) for x in a.shard.split("/"))
     plan = shard_plan(json.load(open(a.plan)), shard, shards)
     tree = Tree(src, src / ("build-mut-schema" if ms else "build-mut"), a.timeout, a.jobs,
-                address_limit(a.mem_mb, os.environ.get("CXXFLAGS", "")))
+                address_limit(a.mem_mb))
     configure(tree, ms)
     tree.load_tests()
     for p in plan:
         p["cands"], p["remaining"] = expand(p["cands"], tree.tests), expand(p["remaining"], tree.tests)
+    freed = tree.baseline({c for p in plan for c in p["cands"] + p["remaining"]})
+    if freed:
+        print(f"[{shard}] fail under the address-space limit with no mutant, run without it: {', '.join(freed)}",
+              flush=True)
     outp = Path(a.out)
     res = json.loads(outp.read_text()) if outp.exists() else {}
     save(outp, res)
