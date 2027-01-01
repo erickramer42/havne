@@ -540,10 +540,14 @@ TEST(SimKlineTest,
     EXPECT_EQ(m.k.rate, uint8_t{5});
     EXPECT_EQ(m.ask({0x1A, 0x00}), refused(0x1A, ECUIO_SIM_NRC_SUBFUNCTION));
     EXPECT_EQ(m.ask({0x10, 0x86}), refused(0x10, ECUIO_SIM_NRC_SUBFUNCTION));
-    EXPECT_EQ(m.ask({0x10, 0x81, 0x05}), refused(0x10, ECUIO_SIM_NRC_LENGTH));
+    EXPECT_EQ(m.ask({0x10, 0x81, 0x09}), refused(0x10, ECUIO_SIM_NRC_RANGE));
     EXPECT_TRUE(m.k.programming);
     ASSERT_EQ(m.ask(kDefault), kDefaultOn);
     EXPECT_EQ(m.k.rate, uint8_t{0});
+    ASSERT_EQ(m.ask({0x10, 0x81, 0x02}), kDefaultOn)
+        << "the way down with a rate byte";
+    EXPECT_EQ(m.k.rate, uint8_t{2});
+    EXPECT_FALSE(m.k.running || m.k.programming || m.k.developing);
 }
 
 TEST(SimKlineTest, P3maxOfSilenceDropsTheSessionTheKeyAndTheDownload)

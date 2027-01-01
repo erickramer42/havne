@@ -1,5 +1,4 @@
 
-import csv
 import json
 import subprocess
 import sys
@@ -8,7 +7,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import gave_up, the_folder  # noqa: E402
+from cli_kit import gave_up, run_modes, the_folder  # noqa: E402
 import recording_compare  # noqa: E402
 
 IGNORED = {"core", "folder"}
@@ -76,8 +75,6 @@ def marks(cli):
         events = (the_folder(root) / "events.log").read_bytes().decode("utf-8")
         if f"  note  {end}" not in events:
             return gave_up(f"events.log has no note of the end line {end}")
-    print("ok    each line typed is a marker")
-    return 0
 
 def hang(cli, dll, command="stream"):
     import os
@@ -126,7 +123,7 @@ def hang(cli, dll, command="stream"):
             p.wait()
             ended()
             print(f"skip  no console to send Ctrl+Break through: {e}")
-            return SKIP
+            return 77
         try:
             p.wait(timeout=20)
         except subprocess.TimeoutExpired:
@@ -155,24 +152,12 @@ def hang(cli, dll, command="stream"):
                                f"{logged} rows:\n{events[-600:]}")
             print("ok    a log whose close hangs still counts its values")
             return 0
-    print("ok    an interrupted close that hangs still ends the recording whole")
-    return 0
-
-SKIP = 77
-
-def main():
-    command, cli = sys.argv[1], sys.argv[2]
-    if command == "hang":
-        return hang(cli, sys.argv[3])
-    if command == "hang-log":
-        return hang(cli, sys.argv[3], "log")
-    if command == "replay":
-        return replay(cli, sys.argv[3], sys.argv[4], sys.argv[5],
-                      "--update" in sys.argv[6:])
-    if command == "marks":
-        return marks(cli)
-    print(f"cli_record: no command {command!r}", file=sys.stderr)
-    return 2
 
 if __name__ == "__main__":
-    sys.exit(main())
+    cli, fixture, lines, folder, *rest = sys.argv[1:]
+    dll = [a for a in rest if a != "--update"]
+    modes = {"replay": lambda: replay(cli, fixture, lines, folder, "--update" in rest), "marks": lambda: marks(cli)}
+    if dll:
+        modes["hang"] = lambda: hang(cli, dll[0])
+        modes["hang-log"] = lambda: hang(cli, dll[0], "log")
+    sys.exit(run_modes(modes, ",".join(modes), 4))

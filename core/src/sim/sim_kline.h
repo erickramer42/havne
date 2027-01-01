@@ -1,8 +1,10 @@
 #ifndef ECUIO_SIM_KLINE_H
 #define ECUIO_SIM_KLINE_H
 
+#include "sim_kline_codes.h"
 #include "sim_kline_flash.h"
 #include "sim_kline_read.h"
+#include "sim_kline_signin.h"
 #include "sim_kline_state.h"
 
 #include <cstdint>
@@ -10,6 +12,55 @@
 inline void ecuio_sim_kline_power_cycle(ecuio_sim_kline& k)
 {
     ecuio_sim_kline_detail::restart(k);
+}
+
+namespace ecuio_sim_kline_detail {
+
+inline uint32_t application(ecuio_sim_kline& k, int64_t now_us,
+                            const uint8_t* req, uint32_t len, uint8_t* out)
+{
+    switch (req[0]) {
+    case 0x10:
+        return application_session(k, req, len, out);
+    case 0x11:
+        return reset(k, req, len, out);
+    case 0x12:
+        return freeze_frame(k, req, len, out);
+    case 0x13:
+        return codes_only(k, req, len, out);
+    case 0x14:
+        return clear(k, req, len, out);
+    case 0x17:
+        return code_status(k, req, len, out);
+    case 0x18:
+        return codes_by_status(k, req, len, out);
+    case 0x1A:
+        return identify(k, req, len, out);
+    case 0x21:
+        return local(k, req, len, out);
+    case 0x22:
+        return common(k, req, len, out);
+    case 0x23:
+        return read(k, req, len, out);
+    case 0x27:
+        return security(k, now_us, req, len, out);
+    case 0x2C:
+        return define(k, req, len, out);
+    case 0x31:
+        return signin(k, now_us, req, len, out);
+    case 0x35:
+        return upload_open(k, req, len, out);
+    case 0x36:
+        return upload_block(k, len, out);
+    case 0x37:
+        return upload_finish(k, len, out);
+    case 0x83:
+        return timing(k, req, len, out);
+    default:
+        return refuse(req[0], ECUIO_SIM_NRC_NOT_SUPPORTED, out);
+    }
+}
+
 }
 
 inline uint32_t ecuio_sim_kline_answer(ecuio_sim_kline& k, int64_t now_us,
@@ -29,6 +80,7 @@ inline uint32_t ecuio_sim_kline_answer(ecuio_sim_kline& k, int64_t now_us,
     if (sid != 0x27 && sid != 0x3E) {
         ecuio_sim_security_between(k.security);
     }
+    detail::signin_between(k, sid);
     if (sid == 0x3E) {
         if (len > 2) {
             return detail::refuse(sid, ECUIO_SIM_NRC_LENGTH, out);
@@ -76,6 +128,8 @@ inline uint32_t ecuio_sim_kline_answer(ecuio_sim_kline& k, int64_t now_us,
     case 0x37:
         return k.uploading ? detail::upload_finish(k, len, out)
                            : detail::finish(k, len, out);
+    case 0x83:
+        return detail::timing(k, req, len, out);
     default:
         return detail::refuse(sid, ECUIO_SIM_NRC_NOT_SUPPORTED, out);
     }

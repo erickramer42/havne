@@ -36,7 +36,7 @@ TEST(CoreTest, CreateFailuresNameTheirCause)
         EXPECT_STREQ(
             ecuio_last_error_detail(),
             "mock:// takes no query key 'interval', only profile, did, "
-            "diagnose and session");
+            "diagnose, session and real");
         EXPECT_EQ(
             ecuio_session_create("mock://x?profile=mock&&profile=raw", &s),
             ECUIO_ERR_BAD_URI);

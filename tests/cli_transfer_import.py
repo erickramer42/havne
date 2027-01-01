@@ -64,10 +64,6 @@ def csv_import(cli, fixtures):
         if sorted(os.listdir(there)) != ["events.log", "signals.csv"]:
             raise SystemExit(f"FAIL  the folder there changed: {error}")
         slower_than_its_intervals(cli, there, d)
-    print(f"ok    {len(LOGGERS)} loggers' CSVs imported and viewed; a missing "
-          "map, a refused map and a folder already there refused; an "
-          "interval logger-a is slower than said so")
-    return 0
 
 def slower_than_its_intervals(cli, rec, d):
     sized = one(run(cli, ["export", rec, "--format", "csv", "--estimate"]),
@@ -279,12 +275,6 @@ def csv_guess(cli, fixtures):
             raise SystemExit(f"FAIL  no header printed {out!r} {err}")
         if os.path.exists(os.path.join(d, "none")):
             raise SystemExit("FAIL  a refused guess left a folder")
-    print(f"ok    {len(GUESSED) + 2} loggers' maps guessed, printed as "
-          "committed and imported, logger-c's wide export with its sparse "
-          "counter, logger-d's rows with no time left out and counted; "
-          "a whole-number time read as ms, a fractional one refused; "
-          "a file with no header refused")
-    return 0
 
 if __name__ == "__main__":
     spec, cli, fixtures = sys.argv[1], sys.argv[2], sys.argv[3]

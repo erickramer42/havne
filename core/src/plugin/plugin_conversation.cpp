@@ -515,10 +515,8 @@ void loader::read_code(const Value& code, conversation& c)
     std::string want;
     if (sha != nullptr) {
         want = text_of(*sha, 64, 64, "the code's sha256");
-        for (const char ch : want) {
-            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
-                refuse(*sha, "the code's sha256 takes 64 of 0-9 and a-f");
-            }
+        if (!ecuio_hex::all_lower(want.data(), want.size())) {
+            refuse(*sha, "the code's sha256 takes 64 of 0-9 and a-f");
         }
     }
     const std::string name = "file " + q(path);

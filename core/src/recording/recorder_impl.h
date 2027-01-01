@@ -20,6 +20,7 @@
 #include "recording_lines.h" /* csv_quoted */
 #include "session_focus.h"
 #include "signal/signal_labels.h"
+#include "text_kind.h"
 
 #include "ecuio/signals.h"
 
@@ -193,11 +194,6 @@ struct item {
 
 /* The words a window's end line gives when its conditions cleared */
 constexpr const char* kWindowEnded = "the window ended";
-
-inline bool is_text_kind(uint8_t kind)
-{
-    return kind == ECUIO_VALUE_TEXT || kind == ECUIO_VALUE_HEX;
-}
 
 /* recording_lines.h's, which the CSV import writes with too */
 using ecuio_recording_lines::csv_quoted;

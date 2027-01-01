@@ -532,7 +532,7 @@ def main():
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)
     modes["car"] = lambda: car(cli, package)
-    return run_modes(modes, spec)
+    return run_modes(modes, spec, 4)
 
 
 if __name__ == "__main__":

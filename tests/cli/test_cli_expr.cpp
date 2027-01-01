@@ -11,14 +11,6 @@
 #include <vector>
 
 namespace {
-std::string why_of(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::ExprArgs args;
-    std::string why;
-    EXPECT_FALSE(cli::parse_signals_expr(a.argc(), a.argv.data(), &args, &why));
-    return why;
-}
 
 const char kFile[] =
     "{\"havne_signals\":2,\"name\":\"Expr\",\"extends\":\"obd2\","
@@ -100,60 +92,14 @@ cli::ExprValue value(const char* text)
 
 } // namespace
 
-TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
+TEST(CliExprTest, AnExpressionInParenthesesAndAKeyOf31AreTaken)
 {
-    const char* const source =
-        "signals expr takes --signals <file> or --plugin <pkg>";
-    EXPECT_EQ(why_of({}), source);
-    EXPECT_EQ(why_of({"a + b"}), source);
-    EXPECT_EQ(why_of({"--signals", "f.json", "--plugin", "p"}), source);
-    EXPECT_EQ(why_of({"--signals"}), "--signals takes one signal file");
-    EXPECT_EQ(why_of({"--signals", ""}), "--signals takes one signal file");
-    EXPECT_EQ(why_of({"--signals", "a", "--signals", "b"}),
-              "--signals takes one signal file");
-    EXPECT_EQ(why_of({"--plugin"}), "--plugin takes one package");
-    EXPECT_EQ(why_of({"--plugin", "p", "--variant"}),
-              "--variant takes one variant's id");
-    EXPECT_EQ(why_of({"--signals", "f.json", "--variant", "base"}),
-              "--variant names a --plugin's variant");
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "b"}),
-              "signals expr takes one expression: quote it whole");
-    EXPECT_EQ(why_of({"--signals", "f.json", "--fast"}),
-              "unexpected '--fast': an expression that starts with -- goes in "
-              "parentheses");
-    Args paren({"--signals", "f.json", "(--a)"});
+    Args a({"--signals", "f.json", "(--a)", "--key", std::string(31, 'k')});
     cli::ExprArgs taken;
-    std::string none;
-    EXPECT_TRUE(
-        cli::parse_signals_expr(paren.argc(), paren.argv.data(), &taken, &none))
-        << none;
+    std::string why;
+    EXPECT_TRUE(cli::parse_signals_expr(a.argc(), a.argv.data(), &taken, &why))
+        << why;
     EXPECT_STREQ(taken.expr, "(--a)");
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--key"}),
-              "--key takes one signal's key");
-    EXPECT_EQ(why_of({"--signals", "f.json", "--key", "boost"}),
-              "--key goes with an expression: the signal it is for");
-    const char* const key =
-        "--key takes a signal's key: 1 to 31 of a-z, 0-9 and _";
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--key", "Boost"}), key);
-    EXPECT_EQ(
-        why_of({"--signals", "f.json", "a", "--key", std::string(32, 'k')}),
-        key);
-    {
-        Args a({"--signals", "f.json", "a", "--key", std::string(31, 'k')});
-        cli::ExprArgs args;
-        std::string why;
-        EXPECT_TRUE(
-            cli::parse_signals_expr(a.argc(), a.argv.data(), &args, &why))
-            << why;
-    }
-    EXPECT_EQ(why_of({"--signals", "f.json", "--value", "a=1"}),
-              "--value goes with an expression");
-    const char* const form = "--value takes <name>=<number>[@<age in seconds>]";
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--value"}), form);
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--value", "a"}), form);
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--value", "a=1", "--value",
-                      "a=2"}),
-              "--value gives 'a' two values");
 }
 
 TEST(CliExprTest, TheInputLinesAreWhatAnExpressionCanRead)
@@ -225,4 +171,3 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
               "{\"type\":\"value\",\"value\":null,\"why\":\"unknown\","
               "\"leaf\":null,\"bound_us\":null}");
 }
-

@@ -37,6 +37,7 @@ still fail at the hardware.
 | `profile` | yes | yes | yes | yes | yes | yes |
 | `did` | yes | yes | yes | yes | yes | yes |
 | `diagnose` | yes | no | yes | yes | requesting only | yes |
+| `real` | yes | no | no | no | no | no |
 | `speed`, `loop`, `from`, `to`, `faults`, `seed` | no | yes | no | no | no | no |
 | `baud` | no | no | yes | yes | yes | yes |
 | `serial` | no | no | yes | yes | no | no |
@@ -55,13 +56,14 @@ file's or plugin's that declares ECUs); a listening session refuses those keys. 
 ### mock://
 
 ```
-mock://<label>[?profile=<name>][&did=<entries>][&diagnose=0|1]
+mock://<label>[?profile=<name>][&did=<entries>][&diagnose=0|1][&real=0|1]
 ```
 
 A simulated vehicle that needs no hardware; the label is free text. The default profile `mock` is a drive
 cycle with a diagnostic report; its signals include `Ambient Air Temp` (`id:15001`, the cold start's outside
 air) and `Knock Retard` (`id:16001`, degrees of spark pulled now and then on full boost). `diagnose=0`
-turns off the simulated trouble codes, readiness and freeze frame (default on). Under `profile=obd2`,
+turns off the simulated trouble codes, readiness and freeze frame (default on). `real=1` is the demo as a
+car is, with the `mock` profile only ([simulator.md](simulator.md#the-demo-as-a-real-car-is)). Under `profile=obd2`,
 or a file or plugin that extends it, the car answers the OBD-II PIDs its drive cycle gives; the rest of
 `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a signal file or plugin,
 `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, up to a session's 32; those ECUs answer no
