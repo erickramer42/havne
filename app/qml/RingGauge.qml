@@ -140,9 +140,10 @@ GaugeBase {
         return top + px * 1.4 > numbersTop ? 2 : Math.max(1, Math.min(2, Math.floor((numbersTop - top) / (px * 1.4))))
     }
 
-    function linesInCell(top, px, reserved) {
-        return Math.max(1, Math.floor((height - top - reserved) / (px * 1.4)))
+    function linesInCell(top, lineH, reserved) {
+        return Math.max(0, Math.floor((height - top - reserved + 0.01) / lineH))
     }
+    readonly property real noteReserve: shownNote !== "" ? noteWhole.implicitHeight : 0
 
     Text {
         id: scaleFrom
@@ -221,9 +222,10 @@ GaugeBase {
             width: Math.min(titleWhole.implicitWidth, gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: Math.min(gauge.linesAt(gauge.titleTop, gauge.titlePx),
-                                       gauge.linesInCell(gauge.titleTop, gauge.titlePx,
-                                                         gauge.shownNote !== "" ? gauge.notePx * 1.4 : 0))
+            visible: text !== "" && gauge.linesInCell(gauge.titleTop, titleWhole.implicitHeight, gauge.noteReserve) >= 1
+            maximumLineCount: Math.max(1, Math.min(gauge.linesAt(gauge.titleTop, gauge.titlePx),
+                                                   gauge.linesInCell(gauge.titleTop, titleWhole.implicitHeight,
+                                                                     gauge.noteReserve)))
             elide: Text.ElideRight
             font.pixelSize: gauge.titlePx
             color: gauge.titleColor
@@ -234,13 +236,14 @@ GaugeBase {
             anchors.horizontalCenter: parent.horizontalCenter
             id: noteText
             objectName: "gaugeNote"
-            visible: text !== ""
+            visible: text !== "" && gauge.linesInCell(rowTop, noteWhole.implicitHeight, 0) >= 1
             text: gauge.shownNote
             readonly property real rowTop: gauge.titleTop + (titleText.visible ? titleText.height : 0)
             width: Math.min(noteWhole.implicitWidth, gauge.widthAt(rowTop, gauge.notePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: Math.min(gauge.linesAt(rowTop, gauge.notePx), gauge.linesInCell(rowTop, gauge.notePx, 0))
+            maximumLineCount: Math.max(1, Math.min(gauge.linesAt(rowTop, gauge.notePx),
+                                                   gauge.linesInCell(rowTop, noteWhole.implicitHeight, 0)))
             elide: Text.ElideRight
             font.pixelSize: gauge.notePx
             color: Qt.alpha(Theme.textDim, 0.7)

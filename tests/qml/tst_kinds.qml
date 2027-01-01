@@ -129,7 +129,8 @@ TestCase {
                 { tag: "240x220", w: 240, h: 220 },
                 { tag: "56x110, wide numbers", w: 56, h: 110, to: 8000, drops: true,
                   label: "RPM", note: "no data" },
-                { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true }]
+                { tag: "56x110, wide numbers, long words", w: 56, h: 110, to: 8000, drops: true },
+                { tag: "56x100, wide numbers, long words", w: 56, h: 100, to: 8000, drops: true }]
     }
     function test_aRingsWordsKeepToTheOpeningAndGrowDown(data) {
         const words = { label: data.label ?? "Transmission fluid temperature", note: data.note ?? "not sent by this ECU" }
@@ -154,6 +155,8 @@ TestCase {
             for (const n of numbers) {
                 const r = n.mapToItem(g, 0, 0)
                 for (const item of [title, note]) {
+                    if (!item.visible)
+                        continue
                     const p = item.mapToItem(g, 0, 0)
                     const apart = p.y + item.height <= r.y + 0.5 || p.y >= r.y + n.height - 0.5
                         || p.x + item.contentWidth <= r.x + 0.5 || p.x >= r.x + n.width - 0.5
@@ -166,17 +169,17 @@ TestCase {
         if (data.drops) {
             verify(g.numbersRoom < g.titlePx * 2, "no room between the numbers: " + g.numbersRoom)
             verify(g.wordsDrop > 0, "the title is to drop: " + g.wordsDrop)
-            tryVerify(() => title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5, 1000)
-            verify(title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5,
+            tryVerify(() => !title.visible || title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5, 1000)
+            verify(!title.visible || title.mapToItem(g, 0, 0).y >= g.numbersBottom - 0.5,
                    "under the numbers at " + g.numbersBottom + ": " + title.mapToItem(g, 0, 0).y)
         }
         tryVerify(() => crossed() === "", 1000)
         compare(crossed(), "", "after the column's polish")
-        verify(title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
+        verify(!title.visible || title.mapToItem(g, 0, 0).y >= valueAt + value.height - 0.5, "the title is under the value")
         const noteTop = note.mapToItem(g, 0, 0).y
-        verify(noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
-        for (const item of data.h === 110 ? [value, title, note] : [])
-            verify(item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
+        verify(!note.visible || !title.visible || noteTop >= title.mapToItem(g, 0, 0).y + title.height - 0.5, "the note is under the title")
+        for (const item of data.h <= 110 ? [value, title, note] : [])
+            verify(!item.visible || item.mapToItem(g, 0, item.height).y <= g.height + 0.5,
                    item.objectName + " ends at " + item.mapToItem(g, 0, item.height).y + " in " + g.height)
     }
 
