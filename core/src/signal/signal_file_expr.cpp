@@ -610,13 +610,20 @@ struct evaluation {
 
     static ecuio_computed_t with_past_given(ecuio_computed_t p)
     {
-        for (uint32_t i = 0; i < p.step_count && i < ECUIO_COMPUTED_MAX_STEPS;
-             ++i) {
-            if (p.steps[i] == ECUIO_COMPUTED_PREV ||
-                p.steps[i] == ECUIO_COMPUTED_RATE) {
-                p.steps[i] = ECUIO_COMPUTED_ABS;
+        const uint32_t steps = p.step_count < ECUIO_COMPUTED_MAX_STEPS
+                                   ? p.step_count
+                                   : ECUIO_COMPUTED_MAX_STEPS;
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < steps; ++i) {
+            const uint8_t s = p.steps[i];
+            if (s != ECUIO_COMPUTED_PREV && s != ECUIO_COMPUTED_RATE) {
+                p.steps[kept++] = s;
             }
         }
+        for (uint32_t i = kept; i < steps; ++i) {
+            p.steps[i] = 0;
+        }
+        p.step_count = static_cast<uint8_t>(kept);
         return p;
     }
 

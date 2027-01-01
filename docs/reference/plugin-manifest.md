@@ -107,7 +107,7 @@ A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's ma
 
 **Plugin data file.** A plugin's data file: a signal file whose signals name the manifest's ECUs by id and which declares none of its own. Its name and source are optional, the manifest's being the plugin's.
 
-- `havne_signals` (Format): one of `1`, `2`, `3`, required. The signal-file format's version, and the file's first key. This Havne reads formats 1 to 3: a variant is read at the newest of its files' formats whole, and a plugin with a format 2 or 3 file names a core that reads it in requires.core. A variant that holds a format 3 file is a format 3 set, so a format 1 or 2 file's signal named as one of the extended set's is refused there: give every file of the variant format 3.
+- `havne_signals` (Format): one of `1`, `2`, `3`, `4`, required. The signal-file format's version, and the file's first key. This Havne reads formats 1 to 4: a variant is read at the newest of its files' formats whole, and a plugin with a format 2, 3 or 4 file names a core that reads it in requires.core (0.9.4 for format 4). A variant that holds a format 3 or 4 file is a set of that format, so a format 1 or 2 file's signal named as one of the extended set's is refused there: give every file of the variant format 3 or 4.
 - `name`: [signal file's plainText](../signal-files.md). The data file's own name, 1 to 63 bytes, for its reader: a variant's signal file takes the plugin's.
 - `source`: [signal file's source](../signal-files.md)
 - `extends`: [signal file's extends](../signal-files.md). A built-in set the variant adds to, only in a variant's first file: "obd2" in format 1.

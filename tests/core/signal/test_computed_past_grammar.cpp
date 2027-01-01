@@ -200,6 +200,10 @@ TEST(SignalExprTest, AnEvaluationKeepsNothingSoEachCallIsAtItsFirstSample)
     EXPECT_EQ(evaluated("rate(a) + 1 / (a - a)", 7.5).why,
               ECUIO_EVAL_WHY_NO_NUMBER);
     EXPECT_EQ(evaluated("1 / (a - a)", 7.5).why, ECUIO_EVAL_WHY_NO_NUMBER);
+    EXPECT_EQ(evaluated("sqrt(0 - prev(a))", -4.0).why, ECUIO_EVAL_WHY_PAST);
+    for (const char* expr : {"sqrt(prev(a))", "1 / (prev(a) + 4)"}) {
+        EXPECT_EQ(evaluated(expr, -4.0).why, ECUIO_EVAL_WHY_NO_NUMBER) << expr;
+    }
     EXPECT_EQ(
         evaluated("prev(a)", std::numeric_limits<double>::quiet_NaN()).why,
         ECUIO_EVAL_WHY_MISSING);

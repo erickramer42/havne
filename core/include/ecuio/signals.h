@@ -832,7 +832,7 @@ typedef struct ecuio_expr_check {
                                  to there: the grammar is ASCII); 0 when
                                  the expression compiles */
     uint32_t format;
-    uint32_t depth;           /* its chain's levels: 1 reading no computed
+    uint32_t depth;         /* its chain's levels: 1 reading no computed
                                  signal, to ECUIO_COMPUTED_MAX_DEPTH; 0
                                  refused */
     uint32_t reserved[5];     /* zero */
