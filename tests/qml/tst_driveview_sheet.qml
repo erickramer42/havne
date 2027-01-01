@@ -390,6 +390,23 @@ DriveViewKit {
         s.dash.goTo(1)
         tryCompare(s.dash, "pageIndex", 1)
         below(find(s.dash, "dashPage_1"), "dashCell_1_0")
+        s.dash.goTo(0)
+        tryCompare(s.dash, "pageIndex", 0)
+        pageHeldByAFingerStays(s, first)
+    }
+
+    function pageHeldByAFingerStays(s, page) {
+        const x = page.width / 2
+        const from = page.height - 20
+        mousePress(page, x, from)
+        for (let y = from; y > from - 24; y -= 2)
+            mouseMove(page, x, y)
+        tryVerify(() => page.dragging, 1000, "the finger drags the page")
+        const at = page.contentY
+        verify(at > -page.topMargin + 0.5, "the page is under the finger: " + at)
+        page.restBelowTheChip()
+        compare(page.contentY, at, "a dragged page isn't moved under the finger")
+        mouseRelease(page, x, from - 24)
     }
 
     function test_theScreenSleepsWithoutASession() {

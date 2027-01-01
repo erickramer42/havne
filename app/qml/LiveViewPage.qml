@@ -844,14 +844,47 @@ Page {
         readonly property real touchMin: Theme.touchTarget
         readonly property bool tight: root.paused && Theme.compact && !root.sideways
         readonly property bool rail: root.sideways
+        readonly property bool smallButtons: tight || (Theme.compact && !rail)
+        // trap: the fullest form is sized from the texts' widths, not the buttons' own, or the choice of form feeds back into it
+        function asks(button, least, most) {
+            const wide = smallButtons ? Math.max(40, button.implicitContentWidth + 12)
+                                      : Math.max(120, button.implicitContentWidth + 16)
+            return Math.min(most, Math.max(least, wide))
+        }
+        readonly property real buttonsWidth: {
+            let w = 0
+            for (let i = 0; i < measure.count; ++i)
+                w += Math.min(120, Math.max(44, Math.ceil(measure.itemAt(i).implicitWidth + 2 * (Theme.dense ? 4 : 8))))
+            return w + asks(maximizeChart, 52, 72)
+                     + Math.max(asks(pauseButton, Math.max(48, Theme.touchTarget), 96),
+                                asks(liveButton, Math.max(48, Theme.touchTarget), 96))
+        }
+        readonly property real fullWidth: buttonsWidth + 6 * (root.chartWindows.length + 2)
+        readonly property bool squeezed: !tight && !rail && width < fullWidth
+        readonly property bool labelRoom: !tight && !rail && root.width >= 360
+                                          && width >= fullWidth + windowLabel.implicitWidth
         parent: rail ? sideRailSlot : windowSlot
         width: parent ? parent.width : 0
         columns: rail ? 2 : 99
-        columnSpacing: rail ? 4 : tight ? 4 : 6
+        columnSpacing: rail ? 4 : tight || squeezed ? 4 : 6
         rowSpacing: 4
+        Repeater {
+            id: measure
+            model: root.chartWindows
+            // trap: a Text like the button's contentItem, not a Label, or the measure has another font than the text
+            Text {
+                required property int modelData
+                textFormat: Text.PlainText
+                visible: false
+                font.pixelSize: Theme.fontBody
+                text: qsTr("%1 s").arg(modelData)
+            }
+        }
         Label {
+            id: windowLabel
+            objectName: "chartWindowLabel"
             textFormat: Text.PlainText
-            visible: !windowRow.tight && !windowRow.rail && root.width >= 360
+            visible: windowRow.labelRoom
             text: qsTr("Window")
             color: Theme.textDim
         }
@@ -860,11 +893,13 @@ Page {
             ThemedButton {
                 required property int modelData
                 Layout.fillWidth: true
-                Layout.minimumWidth: windowRow.rail ? Theme.touchTarget : 44
+                // trap: never below the text's own width, or a wider font wraps it ("120 s" on two lines)
+                Layout.minimumWidth: Math.max(windowRow.rail ? Theme.touchTarget : 44,
+                                              Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                 Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 120
                 horizontalPadding: Theme.dense ? 4 : 8
                 objectName: "chartWindow_" + modelData
-                text: windowRow.tight ? String(modelData) : qsTr("%1 s").arg(modelData)
+                text: windowRow.tight || windowRow.squeezed ? String(modelData) : qsTr("%1 s").arg(modelData)
                 checkable: true
                 checked: root.chartWindowS === modelData
                 Accessible.name: qsTr("Show the last %1 seconds").arg(modelData)
@@ -873,10 +908,10 @@ Page {
         }
         Item { Layout.fillWidth: true; visible: !windowRow.tight && !windowRow.rail }
         ThemedButton {
+            id: maximizeChart
             objectName: "maximizeChart"
             text: root.chartMaximized ? qsTr("List") : qsTr("Chart")
-            compact: windowRow.tight
-            Layout.columnSpan: windowRow.rail && !root.paused ? 2 : 1
+            compact: windowRow.smallButtons
             Layout.fillWidth: windowRow.rail
             Layout.minimumWidth: windowRow.tight || windowRow.rail ? 48 : 52
             Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 72
@@ -885,10 +920,24 @@ Page {
             onClicked: root.toggleMaximized()
         }
         ThemedButton {
+            id: pauseButton
+            objectName: "pauseButton"
+            visible: !root.paused
+            enabled: Bridge.connected && chart.drawn !== null
+            compact: windowRow.smallButtons
+            text: qsTr("Pause")
+            Layout.fillWidth: windowRow.rail
+            Layout.minimumWidth: Math.max(48, Theme.touchTarget)
+            Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 96
+            Accessible.name: Theme.mobile ? qsTr("Pause the chart") : qsTr("Pause the chart (Space)")
+            onClicked: root.pause()
+        }
+        ThemedButton {
+            id: liveButton
             objectName: "liveButton"
             visible: root.paused
             highlighted: true
-            compact: windowRow.tight
+            compact: windowRow.smallButtons
             text: qsTr("Live")
             Layout.fillWidth: windowRow.rail
             Layout.minimumWidth: Math.max(48, Theme.touchTarget)

@@ -2,6 +2,10 @@
 #include "case_rows.h"
 #include "core_test_support.h"
 
+#include <algorithm>
+#include <set>
+#include <string>
+
 using namespace core_test;
 
 TEST(CoreTest, TheMockDisclaimsNothingUnderAProfileWithNoPids)
@@ -426,4 +430,108 @@ TEST(CoreTest, APackedReplyDecodesEachRecord)
         EXPECT_EQ(unsplit(session), 0u);
         ecuio_session_destroy(session);
     }
+}
+
+namespace {
+
+const std::vector<std::string> kRealUnsent = {
+    "Fuel Pressure",           "Timing Advance",
+    "Fuel Rail Pressure (Gauge)", "Commanded EGR",
+    "Commanded Evap Purge",    "Short Term Fuel Trim B1",
+    "Long Term Fuel Trim B1"};
+
+uint16_t real_id_named(const ecuio_signal_set_t* set, const std::string& name)
+{
+    for (uint32_t i = 0; i < set->count; ++i) {
+        if (name == set->defs[i].name) {
+            return set->defs[i].id;
+        }
+    }
+    ADD_FAILURE() << name << " is not in the set";
+    return 0;
+}
+
+}
+
+TEST(CoreTest, TheRealDemoIsASetOfItsOwnThatPassesTheValidator)
+{
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://demo?real=1", &session), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
+    ASSERT_NE(set, nullptr);
+    EXPECT_NE(set, ecuio_mock_signal_set());
+    ecuio_validation_t why{};
+    EXPECT_EQ(ecuio_validate_signal_set(set, &why), ECUIO_OK)
+        << "code " << why.code << " at def " << why.index;
+    std::set<uint16_t> ids;
+    std::set<std::string> names;
+    for (uint32_t i = 0; i < set->count; ++i) {
+        EXPECT_TRUE(ids.insert(set->defs[i].id).second) << set->defs[i].name;
+        EXPECT_TRUE(names.insert(set->defs[i].name).second) << set->defs[i].name;
+    }
+    const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
+    for (uint32_t i = 0; i < mock->count; ++i) {
+        EXPECT_EQ(ids.count(mock->defs[i].id), 1u)
+            << mock->defs[i].name << " stays in the demo as a car has it";
+    }
+    EXPECT_GE(set->count, mock->count + 10);
+    ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, ThePlainDemoKeepsTheMocksSetAndRealZeroIsThePlainDemo)
+{
+    for (const char* uri : {"mock://demo", "mock://demo?real=0"}) {
+        SCOPED_TRACE(uri);
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+        EXPECT_EQ(ecuio_session_signal_set(session), ecuio_mock_signal_set());
+        EXPECT_TRUE(unsupported_ids(session).empty());
+        ecuio_session_destroy(session);
+    }
+}
+
+TEST(CoreTest, TheRealDemoListsWhatItsEcuLacksAndRefuses)
+{
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://demo?real=1", &session), ECUIO_OK);
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
+
+    std::vector<uint16_t> unsent;
+    for (const std::string& name : kRealUnsent) {
+        unsent.push_back(real_id_named(set, name));
+    }
+    std::vector<uint16_t> listed = unsupported_ids(session);
+    std::sort(listed.begin(), listed.end());
+    std::sort(unsent.begin(), unsent.end());
+    EXPECT_EQ(listed, unsent) << "the PIDs the ECU's bitmaps leave out";
+    EXPECT_EQ(std::count(listed.begin(), listed.end(),
+                         real_id_named(set, "Run Time Since Start")),
+              0)
+        << "and not the one it answers";
+
+    ecuio_channel_support_t support{};
+    ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &support), ECUIO_OK);
+    EXPECT_GT(support.requests, support.dropped)
+        << "something is left to ask, so the link isn't judged empty";
+    ecuio_refused_signal_t refused[8] = {};
+    uint32_t n = 0;
+    ASSERT_EQ(ecuio_refused_signals(set, &support, 1, refused, 8, &n), ECUIO_OK);
+    ASSERT_EQ(n, 1u);
+    EXPECT_EQ(refused[0].id, real_id_named(set, "Cam Phase Intake B1"));
+    EXPECT_EQ(refused[0].request[0], 0x22);
+    EXPECT_EQ(refused[0].nrc, 0x31);
+    ecuio_session_destroy(session);
+}
+
+TEST(CoreTest, TheRealDemoRefusesAWrongValueAndAnotherProfile)
+{
+    ecuio_session_t* session = nullptr;
+    EXPECT_EQ(ecuio_session_create("mock://demo?real=2", &session),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(ecuio_session_create("mock://demo?real=1&profile=obd2", &session),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "?real=1 is the mock profile's set: it takes no ?profile=obd2");
+    EXPECT_EQ(session, nullptr);
 }

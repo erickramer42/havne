@@ -30,6 +30,16 @@ Item {
         const slug = v ? v.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : ""
         return "dashboard-" + (slug !== "" ? slug + "-" : "") + part.host.form + ".json"
     }
+    function unboundWords(n) {
+        return n === 1 ? qsTr("1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it")
+                       : qsTr("%1 gauges read signals none of the vehicle's picked plugins has, so the file can't name a plugin for them").arg(n)
+    }
+    function askBeforeExport() {
+        part.host.commitTyping()
+        const n = DashboardBook.unboundKeyCells(part.host.doc, vehicleFiles())
+        part.host.confirmExport = n
+        return n > 0
+    }
     function exportLayoutTo(url) {
         part.host.commitTyping()
         const files = vehicleFiles()
@@ -57,14 +67,13 @@ Item {
                    + (unloaded.length === 0 ? ""
                       : qsTr(". The vehicle's picks %1 aren't in the store, so a gauge reading them isn't listed as needing them")
                             .arg(unloaded.join(", ")))
-                   + (unbound === 0 ? ""
-                      : (unbound === 1 ? qsTr(". 1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it")
-                                       : qsTr(". %1 gauges read signals none of the vehicle's picked plugins has, so the file can't name a plugin for them").arg(unbound)))
+                   + (unbound === 0 ? "" : ". " + unboundWords(unbound))
                    + ".")
         return true
     }
     function loadLayoutFrom(url, adding) {
-        if (part.host.confirmReset || part.host.confirmRemovePage || part.host.confirmReplaceKey !== "") {
+        if (part.host.confirmReset || part.host.confirmRemovePage || part.host.confirmReplaceKey !== ""
+                || part.host.confirmExport > 0) {
             noteLayout(qsTr("Answer the question first"), true)
             return false
         }
@@ -109,6 +118,11 @@ Item {
                 words.push(qsTr("it needs plugins this vehicle doesn't pick: %1. Import or pick them under "
                                 + "Signals; until then those gauges read not in profile")
                            .arg(absent.map(f => f.name).join(", ")))
+            const unanswered = DashboardBook.unboundKeyCells(read.doc, files)
+            if (unanswered > 0)
+                words.push(unanswered === 1
+                           ? qsTr("1 gauge reads a signal none of this vehicle's picked plugins has")
+                           : qsTr("%1 gauges read signals none of this vehicle's picked plugins has").arg(unanswered))
             let changed
             if (adding === true) {
                 part.host.presetList = ""

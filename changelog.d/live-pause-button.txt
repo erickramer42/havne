@@ -1,0 +1,2 @@
+### Added
+- Live: a Pause button beside the chart windows pauses the chart, where only Space or a drag did before; Live takes its place while paused. The button is off until the chart has data to keep. Space still pauses unless a text field has focus or the focused button would take it as a press. On a narrow screen the Window label and the "s" of the window buttons drop out when the row would not fit with Pause.

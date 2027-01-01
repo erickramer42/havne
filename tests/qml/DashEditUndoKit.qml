@@ -292,7 +292,7 @@ DashEditKit {
         const note = find(oilCell, "gaugeNote")
         tryVerify(() => oilCell.width > 0, 3000, "laid out")
         verify(note.visible, "says why")
-        verify(note.text.indexOf("not in mock") >= 0, "names the session's profile: " + note.text)
+        compare(note.text, "Engine oil pressure: needs a plugin", "a key: reference no store plugin has")
         const right = note.mapToItem(oilCell, note.width, 0).x
         verify(right <= oilCell.width + 0.5, "inside its cell: " + right + " of " + oilCell.width)
         verify(note.contentWidth <= note.width + 0.5, "whole: " + note.contentWidth + " in " + note.width)

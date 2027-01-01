@@ -122,7 +122,27 @@ GaugeBase {
         color: Qt.alpha(Theme.gaugeTick, 0.92)
     }
 
+    readonly property real opening: 2 * Math.max(0, rr - ringWidth / 2)
+    readonly property real titlePx: Math.max(9, rr * 0.13)
+    readonly property real notePx: Math.max(9, rr * 0.12)
+    readonly property real wordsWidth: opening >= titlePx * 2.5 ? opening : width
+    readonly property real numbersTop: Math.min(scaleFrom.y, scaleTo.y)
+    readonly property real numbersBottom: Math.max(scaleFrom.y + scaleFrom.height, scaleTo.y + scaleTo.height)
+    function gapFromCenterTo(n) { return n.x >= cx ? n.x - cx : n.x + n.width <= cx ? cx - (n.x + n.width) : 0 }
+    readonly property real numbersRoom: 2 * Math.max(0, Math.min(gapFromCenterTo(scaleFrom), gapFromCenterTo(scaleTo)) - 2)
+    readonly property real wordsTop: cy + valueRow.height / 2
+    function besideNumbers(top, px) { return top + px * 1.4 > numbersTop && top < numbersBottom }
+    readonly property real wordsDrop: numbersRoom < titlePx * 2 && besideNumbers(wordsTop, titlePx)
+                                      ? numbersBottom - wordsTop : 0
+    readonly property real titleTop: wordsTop + wordsDrop
+    function widthAt(top, px) { return besideNumbers(top, px) ? Math.min(wordsWidth, numbersRoom) : wordsWidth }
+    function linesAt(top, px) {
+        return top + px * 1.4 > numbersTop ? 2 : Math.max(1, Math.min(2, Math.floor((numbersTop - top) / (px * 1.4))))
+    }
+
     Text {
+        id: scaleFrom
+        objectName: "scaleFrom"
         textFormat: Text.PlainText
         Accessible.ignored: true
         text: gauge.formatScale(gauge.from)
@@ -133,6 +153,8 @@ GaugeBase {
         color: Theme.textDim
     }
     Text {
+        id: scaleTo
+        objectName: "scaleTo"
         textFormat: Text.PlainText
         Accessible.ignored: true
         text: gauge.formatScale(gauge.to)
@@ -145,10 +167,11 @@ GaugeBase {
 
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: gauge.cy - height / 2
+        y: gauge.cy - valueRow.height / 2
         opacity: gauge.stale ? 0.45 : 1.0
 
         Row {
+            id: valueRow
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: gauge.rr * 0.03
             Text {
@@ -180,34 +203,58 @@ GaugeBase {
                 color: Theme.textDim
             }
         }
+        Item {
+            width: 1
+            height: gauge.wordsDrop
+        }
         Text {
             textFormat: Text.PlainText
             Accessible.ignored: true
             anchors.horizontalCenter: parent.horizontalCenter
+            id: titleText
             objectName: "gaugeTitle"
             text: gauge.label
-            width: Math.min(implicitWidth, gauge.width)
+            width: Math.min(titleWhole.implicitWidth, gauge.widthAt(gauge.titleTop, gauge.titlePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: 2
+            maximumLineCount: gauge.linesAt(gauge.titleTop, gauge.titlePx)
             elide: Text.ElideRight
-            font.pixelSize: Math.max(9, gauge.rr * 0.13)
+            font.pixelSize: gauge.titlePx
             color: gauge.titleColor
         }
         Text {
             textFormat: Text.PlainText
             Accessible.ignored: true
             anchors.horizontalCenter: parent.horizontalCenter
+            id: noteText
             objectName: "gaugeNote"
             visible: text !== ""
             text: gauge.shownNote
-            width: Math.min(implicitWidth, gauge.width)
+            readonly property real rowTop: gauge.titleTop + (titleText.visible ? titleText.height : 0)
+            width: Math.min(noteWhole.implicitWidth, gauge.widthAt(rowTop, gauge.notePx))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            maximumLineCount: 2
+            maximumLineCount: gauge.linesAt(rowTop, gauge.notePx)
             elide: Text.ElideRight
-            font.pixelSize: Math.max(9, gauge.rr * 0.12)
+            font.pixelSize: gauge.notePx
             color: Qt.alpha(Theme.textDim, 0.7)
         }
+    }
+
+    Text {
+        id: titleWhole
+        visible: false
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+        text: titleText.text
+        font: titleText.font
+    }
+    Text {
+        id: noteWhole
+        visible: false
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+        text: noteText.text
+        font: noteText.font
     }
 }

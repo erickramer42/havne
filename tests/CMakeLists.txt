@@ -213,7 +213,8 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
     core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp core/test_kwp_ceiling.cpp
     core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp core/sim/test_sim_kline.cpp
-    core/sim/test_sim_kline_wire.cpp
+    core/sim/test_sim_kline_wire.cpp core/sim/test_sim_kline_star.cpp
+    core/sim/test_sim_kline_services.cpp core/sim/test_sim_kline_signin.cpp
     core/request/test_engine_talk.cpp core/request/test_engine_talk_write.cpp core/request/test_engine_hold.cpp
     core/test_key_window.cpp
     core/request/test_request_turns.cpp
@@ -842,11 +843,13 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py
                     check $<TARGET_FILE:havne-cli>
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
-            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
-                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)
-        set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
-            PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+        foreach(_schema_part 1 2)
+            add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgreePart${_schema_part}
+                COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
+                        ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli> ${_schema_part}/2)
+            set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgreePart${_schema_part}
+                PROPERTIES TIMEOUT 300 PROCESSORS 4 SKIP_RETURN_CODE 77)
+        endforeach()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             app_py_add_test(NAME CliPluginRunTest.EveryPluginsFixturesPass cli_plugin_check.py ${_cli}
                 ${CMAKE_SOURCE_DIR}/plugins ${_cli_plugins}/repeat PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE
