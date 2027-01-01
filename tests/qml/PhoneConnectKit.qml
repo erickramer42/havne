@@ -32,6 +32,21 @@ PhoneKit {
                     "the demo reads no plugin")
             compare(find(main.contentItem, "homePage").profileWords[address], word, "Home's list too")
 
+            const dash = find(main.contentItem, "dashboardPage")
+            const pages = find(dash, "dashPages")
+            const bottom = onGlass(pages, main).y + pages.height
+            dash.setupOffer = true
+            const offer = find(dash, "dashSetupOffer")
+            tryVerify(() => offer.visible, 2000, "the setup offer shows over the connect list's Dash")
+            verify(waitForPolish(main), "laid out")
+            compare(onGlass(pages, main).y + pages.height, bottom - offer.height - 8, "the pages make room")
+            verify(onGlass(offer, main).y >= onGlass(pages, main).y + pages.height, "the offer is below the connect controls")
+            verify(onGlass(offer, main).y + offer.height <= main.contentItem.height + 0.5, "and on the glass")
+            dash.setupOffer = false
+            tryVerify(() => !offer.visible, 2000)
+            verify(waitForPolish(main), "laid out")
+            compare(onGlass(pages, main).y + pages.height, bottom, "the room is given back")
+
             tryCompare(list, "chosen", address, 2000, "the sole adapter")
             find(list, "connectGo").clicked()
             compare(find(settings, "uriField").text, address + "?profile=" + settings.picksPart.together.profile,

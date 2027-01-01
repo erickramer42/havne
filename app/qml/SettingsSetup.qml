@@ -36,16 +36,21 @@ ColumnLayout {
         const stored = layouts()
         return Object.keys(stored.docs).length === 0 && stored.unread.length === 0
     }
+    function markOffered() {
+        offerStore.setupOffered = true
+        offerStore.sync()
+    }
     function offerIfFresh() {
         if (offerStore.setupOffered)
             return false
-        offerStore.setupOffered = true
-        offerStore.sync()
         offer = fresh()
+        if (!offer)
+            markOffered()
         return offer
     }
     function answerOffer(yes) {
         offer = false
+        markOffered()
         if (!yes || sessionOn)
             return
         fromOffer = true

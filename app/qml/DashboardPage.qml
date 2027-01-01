@@ -581,6 +581,7 @@ Page {
     signal reconnectAnswered(bool yes)
     property bool setupOffer: false
     signal setupOfferAnswered(bool yes)
+    readonly property real setupOfferRoom: connectShown && setupOfferRow.visible ? setupOfferRow.height + 8 : 0
     readonly property bool headerConnects: swipe.headerConnects
     function connectFromHeader() { return swipe.connectFromHeader() }
     function showConnectRefusal(words) { swipe.showRefusal(words) }
@@ -794,7 +795,8 @@ Page {
         z: 2
         x: swipe.x + (swipe.width - width) / 2
         anchors.bottom: swipe.bottom
-        anchors.bottomMargin: undoOverlay.visible ? undoOverlay.height + 8 : 0
+        anchors.bottomMargin: root.setupOfferRoom > 0 ? -root.setupOfferRoom
+                                                      : undoOverlay.visible ? undoOverlay.height + 8 : 0
         width: Math.max(0, swipe.width - 2 * root.margin)
         wanted: root.setupOffer
         onAnswered: yes => root.setupOfferAnswered(yes)

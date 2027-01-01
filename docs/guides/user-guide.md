@@ -354,8 +354,8 @@ my car and adapter** is ticked. **Restore
 setup...** reads such a file, lists what it would add, skip and replace, and applies on **Restore**: a
 vehicle whose label is taken is skipped, a stored layout stays unless its **Replace** is ticked, and a plugin
 whose code talks asks for its consent again at its connect. It waits while a session is connected. A
-fresh install, with no vehicle, plugin or stored layout, offers **Restore a setup file...** once on Dash
-while no session is connected; the file you pick is shown in the same review under Settings, Advanced.
+fresh install, with no vehicle, plugin or stored layout, offers **Restore a setup file...** on Dash
+while no session is connected, at each start until **Not now** or **Restore a setup file...** is pressed; the file you pick is shown in the same review under Settings, Advanced.
 
 On a phone, the top bar's **More** menu holds **Disconnect** and **Activity**, Codes keeps its buttons in
 one row, and Settings' side list scrolls when its pages don't fit.

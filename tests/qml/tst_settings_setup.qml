@@ -442,6 +442,10 @@ SettingsKit {
         verify(part.offerIfFresh())
         tryVerify(() => askedRow(w).visible, 2000, "the row shows on Dash")
         compare(Bridge.plugins().length, 0, "asking brings nothing in")
+        verify(String(stored.value("setupOffered")) !== "true", "shown but not answered: not kept")
+        const restarted = createPage()
+        verify(restarted.setupPart.offerIfFresh(), "a restart with the offer unanswered offers it again")
+        restarted.destroy()
         press(w.dash, "dashSetupOfferNo")
         verify(!part.offer && !askedRow(w).visible, "Not now ends it")
         compare(surfacedSpy.count, 0)
@@ -459,6 +463,7 @@ SettingsKit {
         verify(!askedRow(w).visible)
         w.page.saveVehicles(VehicleBook.empty())
         verify(!w.page.setupPart.offerIfFresh(), "judged once: emptying it later doesn't ask")
+        tryVerify(() => String(stored.value("setupOffered")) === "true", 2000, "kept at the judgment, nothing was shown")
     }
 
     function test_theRowWaitsOutASessionAndTheDriveView() {

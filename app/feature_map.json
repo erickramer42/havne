@@ -183,7 +183,7 @@
   {
    "name": "Setup offer",
    "in": "Dashboard",
-   "state": "a fresh install, disconnected, once: the offer to restore a setup file"
+   "state": "a fresh install, disconnected, until answered: the offer to restore a setup file"
   },
   {
    "name": "Page tabs",
