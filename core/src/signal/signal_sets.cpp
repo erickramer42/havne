@@ -440,7 +440,6 @@ static bool kline_pair(uint32_t rx, uint32_t tx)
 /* The set checks, in order. A code that names one def, channel, entry
  * or program sets *index to it; the others leave it as the caller set
  * it. */
-
 static int check_set(const ecuio_signal_set_t* set, uint32_t* index,
                      bool kline)
 {

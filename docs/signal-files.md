@@ -146,8 +146,7 @@ extending nothing can have no signal that reads a reply. `name`,
 `"hex"` shows pairs) take `bytes`, not `bits`, and no scale, unit or
 gauge. **Enumerations** (`"kind": "enum"`) take `"values": { "0":
 "Park", "3": "Drive" }`, decimal raw value to label, at most 256
-entries, labels at most 27 bytes; an unlabeled value shows as its
-number.
+entries, labels at most 27 bytes; an unlabeled value shows as its number.
 
 ### Computed signals
 
@@ -202,9 +201,8 @@ warns, above `warn_low`) optional and within the range. All are in the
 signal's `unit`, after `scale` and `offset`. A range sharing nothing
 with what the field can read is refused; a computed signal's isn't
 judged. `signals check`, `plugins check`, `stream` and Python's
-`SignalFile.gauge(key)` report it; the app's dials don't read it.
-`gauge` needs Havne 0.7.2 or later (name it in a plugin's
-`requires.core`).
+`SignalFile.gauge(key)` report it; the app's dials don't read it. `gauge`
+needs Havne 0.7.2 or later (name it in a plugin's `requires.core`).
 
 ## Format 3
 
@@ -266,9 +264,8 @@ ECU, the base set's counted; 16 files read together.
 - **Formula injection:** a name, unit or label starting with `=`, `+`,
   `-`, `@`, a tab or a CR ([ADR-0049](adr/recordings.md)).
 - **Modules:** a missing or wrong-width `tx`, more than 32, mixed 11-bit
-  and 29-bit IDs; an ECU with neither `rx` nor `address`; an `address` of
-  `00` or `F1`, or beside `rx`, `tx`, `session` or `session_parts`; a K-line
-  module and a CAN one in one file.
+  and 29-bit IDs; neither `rx` nor `address`; an `address` of `00` or `F1`
+  or beside `rx`, `tx`, `session` or `session_parts`; K-line and CAN ECUs.
 - **Format 3:** two signals at one address, a bad need, `needs` in
   format 1 or 2, merged-set keys outside a merged set.
 
