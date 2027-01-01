@@ -1,0 +1,2 @@
+### Fixed
+- On the phone's Dash, the Connect list lists the adapters once it has loaded, not while it loads: a connect that starts during that first listing no longer closes the list before it has finished loading.
