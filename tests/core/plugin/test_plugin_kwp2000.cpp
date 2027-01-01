@@ -224,8 +224,8 @@ TEST(PluginKwp2000Test, ADumpPlanAndSignalsLoadWithTheirKeys)
     EXPECT_EQ(p->conversation->ecus[0].rx, ECUIO_KLINE_KEY(0x10));
     EXPECT_EQ(p->conversation->ecus[0].tx, ECUIO_KLINE_TX_KEY(0x10));
     EXPECT_EQ(p->conversation->levels[0].rx_id, ECUIO_KLINE_KEY(0x10));
-    EXPECT_EQ(sessions_of(p.get()), (Subs{{0x86, 0x85}}))
-        << "the ECU's byte and the plan's 85, never UDS's 03";
+    EXPECT_EQ(sessions_of(p.get()), (Subs{{0x86}}))
+        << "the ECU's byte alone: never the plan's 85 or UDS's 03";
 
     const ecuio_signal_set_t* set = ecuio_plugin_variant_set(p.get(), 0);
     ASSERT_NE(set, nullptr);
@@ -428,11 +428,12 @@ TEST(PluginKwp2000Test, ASessionAndItsRateByteAreOneEachAndStated)
     EXPECT_EQ(own->lowered[0][1].kline.session, 0x86) << "the ECU's own byte";
     EXPECT_EQ(sessions_of(own.get()), (Subs{{0x86}})) << "listed once";
 
-    const Plugin neither = conversation_test::load_packed(swap(
-        swap(good, R"("session": "86", )", ""),
-        R"("session": "85", "rate_byte": "14", "rate": 38400, )", ""));
-    ASSERT_NE(neither, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(sessions_of(neither.get()), Subs{}) << "no 10 entry at all";
+    const Plugin no_byte =
+        conversation_test::load_packed(swap(good, R"("session": "86", )", ""));
+    ASSERT_NE(no_byte, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(no_byte->lowered[0][1].kline.session, 0x85);
+    EXPECT_EQ(sessions_of(no_byte.get()), Subs{})
+        << "no 10 entry at all, the plan's 85 included";
 
     const Pack pack;
     const Plugin no_plans = conversation_test::load_packed(
@@ -444,6 +445,36 @@ TEST(PluginKwp2000Test, ASessionAndItsRateByteAreOneEachAndStated)
     EXPECT_TRUE(no_plans->lowered.empty());
     EXPECT_EQ(sessions_of(no_plans.get()), (Subs{{0x86}}))
         << "no plan: the ECU's byte alone, never 03";
+}
+
+TEST(PluginKwp2000Test, AConversationStatesNoServiceCoreListsEachOnce)
+{
+    const std::string good = Pack().json();
+    const char* const from = R"("conversation": {)";
+    const char* const none =
+        "unknown key 'services' in a format 4 conversation";
+    std::vector<Case> cases;
+    for (const char* stated :
+         {R"({"sid": "10", "sub": ["03"]})", R"({"sid": "10", "sub": ["85"]})",
+          R"({"sid": "10", "sub": ["86"]})", R"({"sid": "19", "sub": ["02"]})",
+          R"({"sid": "31", "sub": ["01"]})", R"({"sid": "14"})",
+          R"({"sid": "21"}, {"sid": "1A"}, {"sid": "27", "sub": ["01"]})"}) {
+        cases.push_back(
+            {from, std::string(from) + R"("services": [)" + stated + "], ",
+             none});
+    }
+    expect_refusals(good, cases);
+
+    const Plugin p = conversation_test::load_packed(good);
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    const auto& services = p->conversation->services;
+    ASSERT_EQ(services.size(), 2u) << "one entry a sid";
+    EXPECT_EQ(services[0].sid, 0x27);
+    EXPECT_EQ(std::vector<uint8_t>(services[0].subs,
+                                   services[0].subs + services[0].sub_count),
+              (std::vector<uint8_t>{0x01, 0x02}))
+        << "the level's pair, core's own";
+    EXPECT_EQ(services[1].sid, 0x10);
 }
 
 TEST(PluginKwp2000Test, TimingIsFiveBytesAndALongP3maxRestoresFirst)

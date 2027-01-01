@@ -17,7 +17,6 @@
 
 #include "base64.h"
 #include "guest_abi.h"
-#include "kwp2_ceiling.h"
 #include "request/request_talk.h" /* the door's window bounds */
 #include "sha256.h"
 #include "tier2_ceiling.h"
@@ -378,25 +377,13 @@ void loader::declare_session4(ecuio_plugin& p)
         return;
     }
     if (p.protocol == ECUIO_PLUGIN_PROTOCOL_KWP2000) {
-        ecuio_plugin_service_t session{};
-        session.sid = 0x10;
         for (const kline_ecu& e : p.kline_ecus) {
             if (e.id == p.conversation->ecus[0].id && e.session != 0) {
+                ecuio_plugin_service_t session{};
+                session.sid = 0x10;
                 session.subs[session.sub_count++] = e.session;
+                p.conversation->services.push_back(session);
             }
-        }
-        bool programming = false;
-        for (const auto& plans : p.lowered) {
-            for (const ecuio_operation::plan& plan : plans) {
-                programming =
-                    programming || plan.kline.session == kKwpPlanSession;
-            }
-        }
-        if (programming) {
-            session.subs[session.sub_count++] = kKwpPlanSession;
-        }
-        if (session.sub_count > 0) {
-            p.conversation->services.push_back(session);
         }
         return;
     }

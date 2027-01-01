@@ -171,7 +171,7 @@
         "method": { "enum": ["read", "upload"] },
         "init": { "type": "string", "pattern": "^(fast|none|5baud:[0-9A-F]{2})$" },
         "header": { "enum": ["length_byte", "no_length_byte"] },
-        "session": { "description": "85, or the ECU's own session byte; absent is the default session.", "$ref": "#/$defs/hexByte" },
+        "session": { "description": "85, or the ECU's own session byte; absent is the default session. 85 is the plan's steps' programming session, as a UDS dump's 10 02 is, never one of the conversation's services.", "$ref": "#/$defs/hexByte" },
         "rate_byte": { "$ref": "#/$defs/hexByte" },
         "rate": { "$ref": "#/$defs/rate" },
         "timing": { "$ref": "#/$defs/klineTiming" },
@@ -266,7 +266,7 @@
     },
     "conversation": {
       "title": "Conversation",
-      "description": "The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03, where a plan runs in the extended session or where the plugin has no \"operations\" at all. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.",
+      "description": "The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03, where a plan runs in the extended session or where the plugin has no \"operations\" at all (a kwp2000 plugin's: 10 with its target's stated session byte, where it states one, never 03 or a plan's 85). The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.",
       "type": "object",
       "required": ["code", "security"],
       "properties": {

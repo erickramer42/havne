@@ -103,6 +103,20 @@ constexpr bool ecuio_kwp2_ceiling_holds()
            ecuio_kwp2_count(0x21, 0x00) == 256;
 }
 
+constexpr bool ecuio_kwp2_holds_tier2_levels()
+{
+    for (unsigned sub = 0; sub <= 0xFF; ++sub) {
+        const auto b = static_cast<uint8_t>(sub);
+        if (ecuio_tier2_allowed(0x27, b) && !ecuio_kwp2_allowed(0x27, b, 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static_assert(ecuio_kwp2_holds_tier2_levels(),
+              "kwp2: every 27 a level passes by tier 2's is on kwp2's list");
+
 static_assert(
     ecuio_kwp2_ceiling_holds() && ecuio_kwp2_allowed(0x21, 0x01, 0) &&
         ecuio_kwp2_allowed(0x1A, 0x9B, 0) && ecuio_kwp2_allowed(0x10, 0x86, 0x86) &&

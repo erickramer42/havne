@@ -116,7 +116,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `method`: one of `"read"`, `"upload"`, required
 - `init`: string (pattern `^(fast|none|5baud:[0-9A-F]{2})$`), required
 - `header`: one of `"length_byte"`, `"no_length_byte"`
-- `session`: [hexByte](#hexbyte). 85, or the ECU's own session byte; absent is the default session.
+- `session`: [hexByte](#hexbyte). 85, or the ECU's own session byte; absent is the default session. 85 is the plan's steps' programming session, as a UDS dump's 10 02 is, never one of the conversation's services.
 - `rate_byte`: [hexByte](#hexbyte)
 - `rate`: [rate](#rate)
 - `timing`: [klineTiming](#klinetiming)
@@ -201,7 +201,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 
 ## conversation
 
-**Conversation.** The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03, where a plan runs in the extended session or where the plugin has no "operations" at all. The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.
+**Conversation.** The key module of the plugin (guest ABI 2): one function, key(level, seed_length), that turns a seed into a key. It asks for nothing and causes no request, so no service is declared; the conversation's services Havne shows before a session are two core derives: security access (27) and 10 03, where a plan runs in the extended session or where the plugin has no "operations" at all (a kwp2000 plugin's: 10 with its target's stated session byte, where it states one, never 03 or a plan's 85). The module runs in core's sandbox: no import, one memory of up to 16 pages, no start function, a budget of metered units a call.
 
 - `code`: [code](#code), required
 - `budget`: integer (1 to 1000000). The most instructions one call into the module may run, 1 to 1000000 (the default).
