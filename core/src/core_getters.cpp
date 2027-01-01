@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "bounded_text.h"
 #include "clear_busy.h"
 #include "module_pair.h"
 #include "part_written.h"
@@ -477,11 +478,10 @@ ecuio_status_t refuse_part_of_bus(const ecuio_session_t* session,
     size_t n = 0;
     uint32_t out = 0;
     for (uint32_t c = 0; c < session->module_rx.size() && c < 32; ++c) {
-        if (((left >> c) & 1u) != 0 && n < sizeof ids) {
-            n += static_cast<size_t>(
-                std::snprintf(ids + n, sizeof ids - n, "%s0x%X",
+        if (((left >> c) & 1u) != 0) {
+            ecuio_append_text(ids, sizeof ids, n, "%s0x%X",
                               out++ == 0 ? "" : ", ",
-                              static_cast<unsigned>(session->module_rx[c])));
+                              static_cast<unsigned>(session->module_rx[c]));
         }
     }
     ecuio_detail_set("a clear on this bus reaches every module, and %s "
