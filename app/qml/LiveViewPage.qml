@@ -854,7 +854,7 @@ Page {
         readonly property real buttonsWidth: {
             let w = 0
             for (let i = 0; i < measure.count; ++i)
-                w += Math.min(120, Math.max(44, measure.itemAt(i).implicitWidth + 2 * (Theme.dense ? 4 : 8)))
+                w += Math.min(120, Math.max(44, Math.ceil(measure.itemAt(i).implicitWidth + 2 * (Theme.dense ? 4 : 8))))
             return w + asks(maximizeChart, 52, 72)
                      + Math.max(asks(pauseButton, Math.max(48, Theme.touchTarget), 96),
                                 asks(liveButton, Math.max(48, Theme.touchTarget), 96))
@@ -871,10 +871,12 @@ Page {
         Repeater {
             id: measure
             model: root.chartWindows
-            Label {
+            // trap: a Text like the button's contentItem, not a Label, or the measure has another font than the text
+            Text {
                 required property int modelData
                 textFormat: Text.PlainText
                 visible: false
+                font.pixelSize: Theme.fontBody
                 text: qsTr("%1 s").arg(modelData)
             }
         }
@@ -891,7 +893,9 @@ Page {
             ThemedButton {
                 required property int modelData
                 Layout.fillWidth: true
-                Layout.minimumWidth: windowRow.rail ? Theme.touchTarget : 44
+                // trap: never below the text's own width, or a wider font wraps it ("120 s" on two lines)
+                Layout.minimumWidth: Math.max(windowRow.rail ? Theme.touchTarget : 44,
+                                              Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                 Layout.maximumWidth: windowRow.rail ? Number.POSITIVE_INFINITY : 120
                 horizontalPadding: Theme.dense ? 4 : 8
                 objectName: "chartWindow_" + modelData

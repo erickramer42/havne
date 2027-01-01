@@ -149,7 +149,9 @@ PhoneKit {
     }
 
     function test_theLiveWindowRowFitsWhileTheChartFollows_data() {
-        return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 }]
+        return [{ tag: "360", w: 360, h: 800 }, { tag: "412", w: 412, h: 915 },
+                { tag: "360 DejaVu Sans", w: 360, h: 800, family: "DejaVu Sans" },
+                { tag: "412 DejaVu Sans", w: 412, h: 915, family: "DejaVu Sans" }]
     }
 
     function test_theLiveWindowRowFitsWhileTheChartFollows(data) {
@@ -157,6 +159,10 @@ PhoneKit {
         main.testMobile = true
         main.font.pixelSize = 16
         const page = openLive(main)
+        if (data.family) {
+            for (const s of page.chartWindows)
+                find(page, "chartWindow_" + s).contentItem.font.family = data.family
+        }
         verify(waitForPolish(main), "laid out")
         const row = find(page, "chartWindowRow")
         const pause = find(page, "pauseButton")
