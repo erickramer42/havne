@@ -511,6 +511,25 @@ def ci_measure(paths):
     }
 
 
+QML_PATHS = ("app/qml/", "tests/qml/")
+
+
+def ci_qml(paths):
+    """yes|no: whether a change touches the QML or its tests, which macos-build's
+    QML shard runs on a pull request"""
+    return "yes" if any(p.startswith(QML_PATHS) for p in paths) else "no"
+
+
+DEEP_FILES = (".github/workflows/ci.yml", "scripts/configure_tree.sh")
+
+
+def ci_deep(paths):
+    """the changed files that ask for a manual deep run before the merge, comma
+    separated, or no"""
+    hit = [p for p in DEEP_FILES if p in paths]
+    return ",".join(hit) if hit else "no"
+
+
 OWN_TABLE = [
     ("load", r"tests/bench_bridge|app/bridge"),
     ("fuzz", r"fuzz/|core/include/"),
@@ -601,7 +620,8 @@ def main(argv):
         core, why = ci_core(paths)
         measure = ci_measure(paths)
         sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n"
-                         f"safety={ci_safety(paths)}\nmutate={measure['mutate']}\nsanitize={measure['sanitize']}\n")
+                         f"safety={ci_safety(paths)}\nmutate={measure['mutate']}\nsanitize={measure['sanitize']}\n"
+                         f"qml={ci_qml(paths)}\ndeep={ci_deep(paths)}\n")
         return 0
     if command == "own" and len(argv) == 2:
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
