@@ -248,6 +248,8 @@ def selftest_changed():
             return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
                                   capture_output=True, text=True).stdout.strip()
         git("init", "-q")
+        if os.path.realpath(git("rev-parse", "--show-toplevel")) != os.path.realpath(d):
+            return fails + ["the selftest's git commands must act on the scratch repository"]
         src = Path(d, "core", "src")
         src.mkdir(parents=True)
         (src / "old.cpp").write_text("int f(int n) { return [n]() { return 1; }(); }\n", encoding="utf-8")
@@ -275,6 +277,14 @@ def selftest_changed():
 
 
 def selftest():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return selftest_run()
+    finally:
+        os.environ.update(saved)
+
+
+def selftest_run():
     fails = selftest_changed()
     with tempfile.TemporaryDirectory() as d:
         entry = {"directory": d, "file": "core/src/a.cpp",
