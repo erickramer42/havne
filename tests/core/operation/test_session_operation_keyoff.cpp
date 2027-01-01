@@ -221,6 +221,7 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
             EXPECT_GE(at[2] - at[1], 500 * kMs)
                 << "an unanswered poll is asked again after the close's wait";
             EXPECT_GE(at[3] - at[2], 500 * kMs);
+            EXPECT_LT(at[3] - at[2], 1000 * kMs);
             continue;
         }
         b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);

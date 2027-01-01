@@ -686,6 +686,10 @@ TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
         o->cmods[m].after_read = m < 9;
         o->cmods[m].before_silent = m >= 9 && m < 12;
     }
+    const auto whole = [](const std::string& word) {
+        return word == "modules" ||
+               (word.size() == 8 && word.compare(0, 7, "18DA000") == 0);
+    };
     bool crossed = false;
     bool in_group = false;
     for (size_t cap = 50; cap <= 120; ++cap) {
@@ -697,6 +701,9 @@ TEST(SessionOperationTest, AnUncountedTailNeverSitsUnderAnotherGroupsHead)
         EXPECT_EQ(w.find("; read +"), std::string::npos);
         EXPECT_EQ(w.find("; silent +"), std::string::npos);
         EXPECT_EQ(w.find(", +"), std::string::npos);
+        EXPECT_TRUE(whole(w.substr(w.find_last_of(' ') + 1)))
+            << "an address is never cut";
+        EXPECT_LT(w.size(), cap);
     }
     s->module_rx.resize(9);
     for (size_t cap = 50; cap <= 120; ++cap) {
@@ -723,7 +730,7 @@ TEST(SessionOperationTest, ACapThatNamesAndCountsNoModuleGivesNoWords)
         o->cmods[m].before_silent = m == 2;
     }
     const size_t lead = std::strlen("codes the run caused: none");
-    for (size_t cap = lead + 1; cap < lead + 8; ++cap) {
+    for (size_t cap = 1; cap < lead + 8; ++cap) {
         std::string buf(cap, 'x');
         codes_coverage(s.get(), *o, buf.data(), cap);
         SCOPED_TRACE(cap);
