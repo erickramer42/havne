@@ -250,22 +250,36 @@ SettingsKit {
         const w = wired()
         const theirs = DashboardBook.builtIn("desktop")
         theirs.pages[0].name = "Theirs"
-        const url = fileWith("late.json", { havne_setup: 1, dashboards: { desktop: theirs },
-                                            vehicles: { format: 2, list: [{ id: "v1", label: "Late car" }] } })
-        const part = w.page.setupPart
-        verify(part.openFrom(url), part.note)
-        verify(!part.review.plan.vehicles[0].skipped && !part.review.plan.layouts[0].stored)
-        w.page.saveVehicles(book([{ id: "v1", label: "Late car" }]))
         const mine = DashboardBook.builtIn("desktop")
         mine.pages[0].name = "Mine"
-        w.dash.layoutStore.desktop = DashboardBook.serialize(mine)
-        verify(!part.restore(), "a plan made against another book isn't applied")
-        verify(part.review !== null && find(w.page, "setupReview").visible, "the review shows again")
-        verify(part.review.plan.vehicles[0].skipped, "the label taken meanwhile is skipped")
-        verify(find(w.page, "setupReplace_desktop").visible, "the layout stored meanwhile asks for Replace")
-        verify(part.restore(), part.note)
-        compare(w.page.vehicles.list.map(v => v.label), ["Late car"])
-        compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Mine", "the layout stored meanwhile stays")
+        const url = fileWith("late.json", { havne_setup: 1, identifies: true, dashboards: { desktop: theirs },
+                                            vehicles: { format: 2, salt: "s1",
+                                                        list: [{ id: "v1", label: "Late car", vinKey: "k1" }] } })
+        const part = w.page.setupPart
+        const changes = [
+            ["a vehicle added", () => w.page.saveVehicles(book([{ id: "v1", label: "Late car" }])),
+             p => p.vehicles[0].skipped,
+             () => compare(w.page.vehicles.list.map(v => v.label), ["Late car"])],
+            ["a salt made", () => w.page.saveVehicles(book([], { salt: "s9" })),
+             p => p.salt === "other" && p.vehicles[0].keyDropped,
+             () => compare([w.page.vehicles.salt, w.page.vehicles.list[0].vinKey], ["s9", ""])],
+            ["a layout stored", () => { w.dash.layoutStore.desktop = DashboardBook.serialize(mine) },
+             p => p.layouts[0].stored && find(w.page, "setupReplace_desktop").visible,
+             () => compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Mine", "the layout stored meanwhile stays")]
+        ]
+        for (const c of changes) {
+            w.page.saveVehicles(book([]))
+            w.dash.layoutStore.desktop = ""
+            verify(part.openFrom(url), part.note)
+            const at = part.review.plan
+            verify(!at.vehicles[0].skipped && at.salt === "taken" && !at.layouts[0].stored, c[0] + ": the plan at the read")
+            c[1]()
+            verify(!part.restore(), c[0] + ": a plan made against another book isn't applied")
+            verify(part.review !== null && find(w.page, "setupReview").visible, c[0] + ": the review shows again")
+            verify(c[2](part.review.plan), c[0] + ": the review shows the plan as it is now")
+            verify(part.restore(), part.note)
+            c[3]()
+        }
     }
 
     function test_theSaltRule() {
@@ -317,14 +331,27 @@ SettingsKit {
             verify(text.indexOf(key) >= 0, key + " is in the ticked file")
         verify(!vinShaped.test(text), "still no VIN-shaped text")
         find(w.page, "setupIdentifies").checked = false
-
         const part = w.page.setupPart
+        verify(!part.noteBad, part.note)
+
+        const away = w.dash.formKey === "phone" ? "desktop" : "phone"
+        w.dash.layoutStore[away] = "{"
+        const unreadFile = JSON.parse(Harness.readScratchFile(savedFrom(w, "unread-layout.json")))
+        compare(unreadFile.dashboards[away], undefined)
+        verify(part.noteBad && part.note.indexOf(qsTr("This version can't read the %1 layout stored here, so it isn't in the file")
+                                                 .arg(part.formWord(away))) >= 0, part.note)
+        w.dash.layoutStore[away] = ""
+
         part.shareNote = "A: share-alike"
         verify(find(w.page, "setupSaveAnyway").visible && !find(w.page, "setupSave").visible)
         press(w.page, "setupSaveCancel")
         compare(part.shareNote, "")
 
-        verify(part.openFrom(fileWith("empty.json", { havne_setup: 1 })))
+        verify(part.openFrom(fileWith("bad-vehicles.json", { havne_setup: 1, vehicles: { list: [
+            { id: "v1", label: "A" }, { id: "v1", label: "B" }, { id: "v2", label: " " }] } })), part.note)
+        compare(part.review.plan.unread, 2, "a repeated id and a bad entry are counted")
+        verify(part.reviewLines(part.review).some(l => l.warn && l.words.startsWith("2 vehicles in the file can't be read")),
+               "the review names them")
         verify(!find(w.page, "setupRestore").visible, "one review at a time")
         press(w.page, "setupCancel")
         compare(part.review, null)
@@ -349,5 +376,20 @@ SettingsKit {
         verify(part.restore())
         compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Theirs", "Replace takes the file's")
         compare(w.dash.pages[0].name, "Theirs", "the shown form shows it")
+
+        const full = DashboardBook.builtIn("desktop")
+        full.pages = [{ name: "A", cells: [] }, { name: "B", cells: [] }]
+        full.files = []
+        for (let n = 0; n <= DashboardBook.maxFiles; ++n) {
+            const s = n.toString(16).padStart(64, "0")
+            full.pages[n % 2].cells.push({ kind: "digital", w: 2, h: 4, label: "K" + n, refs: ["key:k" + n],
+                                           unit: "", options: { from: 0, to: 1 }, from: { ["key:k" + n]: s } })
+            full.files.push({ name: "F" + n, sha256: s })
+        }
+        verify(part.openFrom(fileWith("full.json", { havne_setup: 1, dashboards: { desktop: full } })), part.note)
+        part.setReplace("desktop", true)
+        verify(part.restore(), part.note)
+        verify(part.noteBad && /Not restored: the desktop layout, its gauges would name more plugins/.test(part.note), part.note)
+        compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Theirs", "the layout past the bound isn't put in")
     }
 }

@@ -177,17 +177,21 @@ Item {
 
     function storedLayouts() {
         part.host.commitTyping()
-        const out = {}
+        const out = { docs: {}, unread: [] }
         for (const key of ["phone", "desktop"]) {
             const text = part.host.layoutStore[key]
+            if (text === "")
+                continue
             const problem = DashboardBook.parse(text, key).problem
-            if (text !== "" && (problem === "" || problem === "dropped"))
-                out[key] = JSON.parse(text)
+            if (problem === "" || problem === "dropped")
+                out.docs[key] = JSON.parse(text)
+            else
+                out.unread.push(key)
         }
         return out
     }
     function restoreLayouts(docs) {
-        let done = 0
+        const out = { done: 0, full: [] }
         for (const key of ["phone", "desktop"]) {
             if (docs[key] === undefined)
                 continue
@@ -197,8 +201,10 @@ Item {
             if (key === part.host.formKey) {
                 part.host.commitTyping()
                 part.host.cancelHold()
-                if (part.host.sourcedWithin(read.doc) === null)
+                if (part.host.sourcedWithin(read.doc) === null) {
+                    out.full.push(key)
                     continue
+                }
                 if (part.host.edit(read.doc, part.host.historyPart.stepOf("", qsTr("restore a setup file"), -1, -1, 0))) {
                     part.host.selected = -1
                     part.host.panel = ""
@@ -212,9 +218,9 @@ Item {
                     part.host.layoutStore[key + "Unread"] = texts.unread
                 part.host.layoutStore[key] = texts.text
             }
-            ++done
+            ++out.done
         }
-        return done
+        return out
     }
 
     function resetForm() {

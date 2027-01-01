@@ -70,13 +70,14 @@ QtObject {
                 keys.push(key)
             vehicles.push({ from: v.id, id: id, label: v.label, skipped: false, keyDropped: keyDropped })
         }
+        const listed = file.vehicles !== undefined && Array.isArray(file.vehicles.list) ? file.vehicles.list.length : 0
         const added = from.list.filter(v => ids[v.id] !== undefined)
         const layouts = forms.filter(f => file.dashboards !== undefined && file.dashboards[f] !== undefined)
             .map(f => ({ form: f, stored: stored[f] === true,
                          problem: DashboardBook.parse(JSON.stringify(file.dashboards[f]), f).problem }))
         return {
             later: VehicleBook.isLater(from),
-            vehicles: vehicles, ids: ids, salt: salt, layouts: layouts,
+            vehicles: vehicles, unread: Math.max(0, listed - from.list.length), ids: ids, salt: salt, layouts: layouts,
             plugins: Array.isArray(file.plugins) ? file.plugins : [],
             talkers: added.filter(v => v.talker !== undefined).length,
             baselines: added.filter(v => v.baseline !== "").length,

@@ -32,11 +32,15 @@ ColumnLayout {
         return n === 1 ? one : many.arg(n)
     }
     function layouts() {
-        return host.setupLayouts !== null ? host.setupLayouts() : ({})
+        return host.setupLayouts !== null ? host.setupLayouts() : { docs: {}, unread: [] }
+    }
+    function formsWords(forms) {
+        return forms.length === 1 ? qsTr("the %1 layout").arg(formWord(forms[0]))
+                                  : qsTr("the %1 and %2 layouts").arg(formWord(forms[0])).arg(formWord(forms[1]))
     }
     function storedForms() {
         const out = {}
-        for (const f of Object.keys(layouts()))
+        for (const f of Object.keys(layouts().docs))
             out[f] = true
         return out
     }
@@ -61,7 +65,8 @@ ColumnLayout {
     function saveTo(url) {
         shareNote = ""
         const identifies = identifiesBox.checked
-        const forms = layouts()
+        const stored = layouts()
+        const forms = stored.docs
         const r = Bridge.saveSetupFile(SetupFile.head(host.vehicles, forms, identifies), url)
         if (!r.ok) {
             say(qsTr("Not saved: %1").arg(r.words), true)
@@ -76,10 +81,12 @@ ColumnLayout {
         if (r.unloaded > 0)
             words.push(count(r.unloaded, qsTr("1 plugin here that doesn't load isn't in the file"),
                              qsTr("%1 plugins here that don't load aren't in the file")))
+        if (stored.unread.length > 0)
+            words.push(qsTr("This version can't read %1 stored here, so it isn't in the file").arg(formsWords(stored.unread)))
         if (staying > 0)
             words.push(count(staying, qsTr("1 signal file that couldn't be converted stays on this device: Signals lists it with its own Save"),
                              qsTr("%1 signal files that couldn't be converted stay on this device: Signals lists each with its own Save")))
-        say(words.join(". ") + ".")
+        say(words.join(". ") + ".", r.unloaded > 0 || stored.unread.length > 0)
         return true
     }
 
@@ -143,6 +150,10 @@ ColumnLayout {
             return []
         const p = r.plan
         const lines = p.plugins.map(x => pluginLine(x)).concat(p.vehicles.map(v => vehicleLine(v, p.salt)))
+        if (p.unread > 0)
+            lines.push({ words: count(p.unread, qsTr("1 vehicle in the file can't be read, a bad entry or a repeated id: skipped"),
+                                      qsTr("%1 vehicles in the file can't be read, bad entries or repeated ids: skipped")),
+                         warn: true })
         for (const l of p.layouts) {
             if (l.problem !== "" && l.problem !== "dropped")
                 lines.push({ words: qsTr("The %1 layout: skipped, this version can't read it").arg(formWord(l.form)), warn: true })
@@ -193,7 +204,8 @@ ColumnLayout {
         host.saveVehicles(applied.doc)
         ++host.picksPart.storeRev
         const docs = SetupFile.layoutsToRestore(r.file, r.plan, replaceForms)
-        const forms = host.restoreLayouts !== null ? host.restoreLayouts(docs) : 0
+        const put = host.restoreLayouts !== null ? host.restoreLayouts(docs) : { done: 0, full: [] }
+        const forms = put.done
         const added = r.plan.vehicles.filter(v => !v.skipped).length
         const kept = landed.plugins.filter(x => x.ok).length
         const words = [qsTr("Restored %1, %2 and %3")
@@ -206,7 +218,10 @@ ColumnLayout {
         if (applied.dropped.length > 0)
             words.push(qsTr("Left out, as no plugin here answers them: %1")
                        .arg(applied.dropped.map(d => qsTr("%1's %2").arg(d.label).arg(d.profile)).join(", ")))
-        say(words.join(". ") + ".", refused.length > 0 || applied.dropped.length > 0)
+        if (put.full.length > 0)
+            words.push(qsTr("Not restored: %1, its gauges would name more plugins than a layout lists, which is %2 plugins in %3 bytes at most")
+                       .arg(formsWords(put.full)).arg(DashboardBook.maxFiles).arg(DashboardBook.fileKeysBytes))
+        say(words.join(". ") + ".", refused.length > 0 || applied.dropped.length > 0 || put.full.length > 0)
         return true
     }
 
