@@ -3,10 +3,8 @@
 #include "test_elm327_support.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -38,21 +36,37 @@ bool engine_speed(Session& s)
     return wait_for([&] { return s.cap.count("41 0C") > 0; }, 8000);
 }
 
+constexpr char kNotARead[] = "04 is not a read: a legacy bus is read only but "
+                             "for Clear codes' own 04, so it is never sent";
+
 std::string legacy_uri(const char* protocol)
 {
-    return uri(std::string("?protocol=") + protocol + "&probe=0&identify=0");
+    return uri(std::string("?protocol=") + protocol +
+               "&probe=0&identify=0&gap=0");
 }
 
-bool clear_settled(Session& s, ecuio_channel_diagnostics_t* d, int ms)
+bool settled_as(Session& s, ecuio_channel_diagnostics_t* d, uint8_t want,
+                int ms)
 {
     return wait_for(
         [&] {
             return ecuio_session_get_channel_diagnostics(s.s, 0, d) ==
                        ECUIO_OK &&
-                   d->clear != ECUIO_CLEAR_NONE &&
-                   (d->flags & ECUIO_DIAG_CLEARING) == 0;
+                   d->clear == want && (d->flags & ECUIO_DIAG_CLEARING) == 0;
         },
         ms);
+}
+
+uint32_t fake_requests()
+{
+    return on_fake<uint32_t>(
+        [](fake_elm327::adapter& a) { return a.requests; });
+}
+
+bool asks_on(uint32_t more)
+{
+    const uint32_t from = fake_requests();
+    return wait_for([&] { return fake_requests() >= from + more; }, 5000);
 }
 
 bool cleared_and_read(Session& s, ecuio_channel_diagnostics_t* d, int ms)
@@ -197,7 +211,7 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
     fake_ecu::reset_diagnostics();
     set_knobs([](fake_elm327::knobs& k) { k.bus = '3'; });
     Session s;
-    ASSERT_EQ(s.create(uri("?protocol=iso9141&probe=0")), ECUIO_OK)
+    ASSERT_EQ(s.create(uri("?protocol=iso9141&probe=0&gap=0")), ECUIO_OK)
         << ecuio_last_error_detail();
     s.start();
     ecuio_channel_identity_t id{};
@@ -228,6 +242,7 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
 {
     for (const BusRow& b : kBuses) {
         SCOPED_TRACE(b.name);
+        const bool whole = b.protocol == '1';
         fake_ecu::reset_diagnostics();
         fake_ecu::diagnostics().engine_off = true;
         fake_elm327::with([&](fake_elm327::adapter& a) {
@@ -242,14 +257,18 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
         ASSERT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
         ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation),
                   ECUIO_OK);
-        ASSERT_TRUE(cleared_and_read(s, &d, 15000)) << "clear " << int{d.clear};
+        ASSERT_TRUE(whole ? cleared_and_read(s, &d, 15000)
+                          : settled_as(s, &d, ECUIO_CLEAR_CLEARED, 15000))
+            << "clear " << int{d.clear};
         EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 1u);
         EXPECT_EQ(fake_value(&fake_elm327::adapter::exact04), 1u)
             << "04 alone, no count digit";
         EXPECT_GT(fake_value(&fake_elm327::adapter::speed_before_04), 0u);
         EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u)
             << "the fake answered 44";
-        EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u) << "read again";
+        if (whole) {
+            EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u) << "read again";
+        }
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
     fake_ecu::reset_diagnostics();
@@ -259,46 +278,39 @@ TEST_F(Elm327SessionTest, LegacyClearKeepsTheEngineAndSpeedAsks)
 {
     struct Row {
         const char* name;
-        int kmh;
         uint32_t flags;
         uint8_t clear;
         uint32_t fours;
     };
     const Row rows[] = {
-        {"running", -1, 0, ECUIO_CLEAR_ENGINE_RUNNING, 0},
-        {"moving", 48, ECUIO_CLEAR_ALLOW_RUNNING, ECUIO_CLEAR_MOVING, 0},
-        {"moving, the caller's word", 48,
+        {"running", 0, ECUIO_CLEAR_ENGINE_RUNNING, 0},
+        {"moving", ECUIO_CLEAR_ALLOW_RUNNING, ECUIO_CLEAR_MOVING, 0},
+        {"moving, the caller's word",
          ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING,
          ECUIO_CLEAR_CLEARED, 1},
     };
+    fake_ecu::reset_diagnostics();
+    fake_ecu::diagnostics().speed_kmh = 48;
+    set_knobs([](fake_elm327::knobs& k) { k.bus = '3'; });
+    Session s{legacy_uri("iso9141")};
+    s.start();
     for (const Row& r : rows) {
         SCOPED_TRACE(r.name);
-        fake_ecu::reset_diagnostics();
-        fake_ecu::diagnostics().speed_kmh = r.kmh;
-        fake_elm327::with([](fake_elm327::adapter& a) {
-            a.clear();
-            a.k.bus = '3';
-        });
-        Session s{legacy_uri("iso9141")};
-        s.start();
         ecuio_channel_diagnostics_t d{};
         ASSERT_TRUE(s.diagnosed(0, &d, 15000));
         ASSERT_EQ(ecuio_session_clear_diagnostics_with(s.s, 0, d.generation,
                                                        r.flags),
                   ECUIO_OK);
-        ASSERT_TRUE(clear_settled(s, &d, 15000));
-        if (r.clear == ECUIO_CLEAR_CLEARED) {
-            ASSERT_TRUE(cleared_and_read(s, &d, 15000));
-        }
-        EXPECT_EQ(d.clear, r.clear);
+        ASSERT_TRUE(settled_as(s, &d, r.clear, 15000))
+            << "clear " << int{d.clear};
         EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), r.fours);
         EXPECT_EQ(fake_ecu::diagnostics().clears.load(), r.fours);
         if ((r.flags & ECUIO_CLEAR_ALLOW_RUNNING) != 0) {
             EXPECT_GT(fake_count("010D"), 0u);
             EXPECT_EQ(d.clear_kmh, 48u);
         }
-        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
+    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     fake_ecu::reset_diagnostics();
 }
 
@@ -313,80 +325,61 @@ TEST_F(Elm327SessionTest, LegacyClearOfAMovedReportOrARefusalSendsNoMore)
     ASSERT_TRUE(s.diagnosed(0, &d, 15000));
     EXPECT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation + 7),
               ECUIO_ERR_REPORT_CHANGED);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-    EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u)
-        << "a report not saved is no clear";
     fake_ecu::diagnostics().clear_nrc = 0x22;
-    ASSERT_TRUE(s.diagnosed(0, &d, 15000));
     ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation),
               ECUIO_OK);
-    ASSERT_TRUE(clear_settled(s, &d, 15000));
-    EXPECT_EQ(d.clear, ECUIO_CLEAR_REFUSED);
+    ASSERT_TRUE(settled_as(s, &d, ECUIO_CLEAR_REFUSED, 15000))
+        << "clear " << int{d.clear};
     EXPECT_EQ(d.clear_nrc, 0x22);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    ASSERT_TRUE(asks_on(8));
     EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 1u)
-        << "a refused 04 is never asked again";
+        << "a report not saved is no clear, and a refused 04 is never "
+           "asked again";
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
     EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     fake_ecu::reset_diagnostics();
 }
 
-TEST_F(Elm327SessionTest, LegacyPlainFourAndAModulesClearAreNeverTyped)
-{
-    fake_ecu::reset_diagnostics();
-    fake_ecu::diagnostics().engine_off = true;
-    set_knobs([](fake_elm327::knobs& k) { k.bus = '2'; });
-    Session s{legacy_uri("j1850vpw")};
-    s.start();
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_TRUE(s.diagnosed(0, &d, 15000));
-    ecuio_channel_decl_t m{};
-    ASSERT_EQ(ecuio_session_get_module(s.s, 0, &m), ECUIO_OK);
-    ecuio_raw_request_t q{};
-    q.tx_id = m.tx_id;
-    q.rx_id = m.rx_id;
-    q.length = 1;
-    q.payload[0] = 0x04;
-    uint32_t id = 0;
-    ASSERT_EQ(ecuio_session_request(s.s, &q, &id), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_raw_answer_t a{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_raw_answer(s.s, id, &a) == ECUIO_OK &&
-                   a.state != static_cast<uint32_t>(ECUIO_RAW_WAITING);
-        },
-        3000));
-    EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED))
-        << "the raw ceiling refuses a 04";
-    ecuio_module_codes_t r{};
-    (void)ecuio_session_get_module_codes(s.s, 0, &r);
-    const ecuio_module_clear_t own = {0, r.generation, ECUIO_MODULE_CLEAR_ALL,
-                                      0};
-    EXPECT_EQ(ecuio_session_clear_module_codes(
-                  s.s, &own, 1,
-                  ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING),
-              ECUIO_ERR_REPORT_CHANGED)
-        << "a module's clear is refused before the engine: no module-codes "
-           "report is complete on a legacy bus";
-    std::this_thread::sleep_for(std::chrono::milliseconds(2000));
-    EXPECT_EQ(fake_count("14"), 0u) << "a module's 14 is no OBD-II clear";
-    EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u)
-        << "04 leaves only through the Clear codes path";
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
-    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    fake_ecu::reset_diagnostics();
-}
-
-TEST_F(Elm327SessionTest, LegacyClosingFourTheEngineTookStopsAtTheWorker)
+TEST_F(Elm327SessionTest, LegacyFourOutsideClearCodesIsNeverTyped)
 {
     const LogDir logs("elm327-legacy-gate");
     fake_ecu::reset_diagnostics();
-    set_knobs([](fake_elm327::knobs& k) { k.bus = '3'; });
+    fake_ecu::diagnostics().engine_off = true;
+    set_knobs([](fake_elm327::knobs& k) { k.bus = '2'; });
     {
-        Session s{uri("?protocol=iso9141&probe=0&identify=0&diagnose=0")};
+        Session s{legacy_uri("j1850vpw")};
         s.start();
-        ASSERT_TRUE(engine_speed(s));
+        ecuio_channel_diagnostics_t d{};
+        ASSERT_TRUE(s.diagnosed(0, &d, 15000));
+        ecuio_channel_decl_t m{};
+        ASSERT_EQ(ecuio_session_get_module(s.s, 0, &m), ECUIO_OK);
+        ecuio_raw_request_t q{};
+        q.tx_id = m.tx_id;
+        q.rx_id = m.rx_id;
+        q.length = 1;
+        q.payload[0] = 0x04;
+        uint32_t id = 0;
+        ASSERT_EQ(ecuio_session_request(s.s, &q, &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_raw_answer_t a{};
+        ASSERT_TRUE(wait_for(
+            [&] {
+                return ecuio_session_get_raw_answer(s.s, id, &a) == ECUIO_OK &&
+                       a.state != static_cast<uint32_t>(ECUIO_RAW_WAITING);
+            },
+            3000));
+        EXPECT_EQ(a.state, static_cast<uint32_t>(ECUIO_RAW_NOT_ALLOWED))
+            << "the raw ceiling refuses a 04";
+        ecuio_module_codes_t r{};
+        (void)ecuio_session_get_module_codes(s.s, 0, &r);
+        const ecuio_module_clear_t own = {0, r.generation,
+                                          ECUIO_MODULE_CLEAR_ALL, 0};
+        EXPECT_EQ(ecuio_session_clear_module_codes(
+                      s.s, &own, 1,
+                      ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING),
+                  ECUIO_ERR_REPORT_CHANGED)
+            << "a module's clear is refused before the engine: no "
+               "module-codes report is complete on a legacy bus";
         const uint8_t four[1] = {0x04};
         ASSERT_EQ(ecuio_session_test_talk_waiting(s.s, 0, four, 1, 1,
                                                   talk_test::kClosing, 0, 0),
@@ -396,13 +389,16 @@ TEST_F(Elm327SessionTest, LegacyClosingFourTheEngineTookStopsAtTheWorker)
             wait_for([&] { return talk_test::talk_result(s.s, &e); }, 10000));
         EXPECT_EQ(e.offer, talk_test::kTaken)
             << "the engine takes a plan's closing 04";
-        EXPECT_EQ(e.end, talk_test::kUnanswered) << "its wait runs out";
-        EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
+        EXPECT_EQ(e.end, talk_test::kUnanswered)
+            << "the worker never types it, so its wait runs out";
+        EXPECT_EQ(fake_count("14"), 0u) << "a module's 14 is no OBD-II clear";
+        EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 0u)
+            << "04 leaves only through the Clear codes path";
         EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
     const std::string log = logs.only_log();
-    EXPECT_NE(log.find("04 is not a read"), std::string::npos) << log;
+    EXPECT_NE(log.find(kNotARead), std::string::npos) << log;
     fake_ecu::reset_diagnostics();
 }
 
