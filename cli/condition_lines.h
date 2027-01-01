@@ -10,6 +10,7 @@
 #ifndef HAVNE_CLI_CONDITION_LINES_H
 #define HAVNE_CLI_CONDITION_LINES_H
 
+#include "def_by_id.h"
 #include "info_lines.h"
 #include "jsonl.h"
 #include "value_options.h"
@@ -214,18 +215,6 @@ inline void condition_set_line(Line& l, const char* name, uint32_t conditions,
         l.raw("null");
     }
     l.ch('}');
-}
-
-// The def with an id in a set, or nullptr
-inline const ecuio_signal_def_t* def_by_id(const ecuio_signal_set_t* set,
-                                           uint32_t id)
-{
-    for (uint32_t i = 0; set != nullptr && i < set->count; ++i) {
-        if (set->defs[i].id == id) {
-            return &set->defs[i];
-        }
-    }
-    return nullptr;
 }
 
 // One term: {kind: signal, signal [references], unit (null when the file
