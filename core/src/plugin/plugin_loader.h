@@ -193,6 +193,7 @@ const std::string& path_of(const Value& v, std::string_view what);
  * (plugin_publisher.cpp) */
 const std::string& plain_of(const Value& v, size_t lo, size_t hi,
                             const std::string& what, bool lines);
+size_t unplain_length(const char* p, size_t n, bool lines);
 
 class loader
 {

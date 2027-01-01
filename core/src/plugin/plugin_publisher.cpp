@@ -18,21 +18,29 @@
 
 namespace ecuio_plugin_loader {
 
+size_t unplain_length(const char* p, size_t n, bool lines)
+{
+    const auto c = static_cast<unsigned char>(p[0]);
+    if ((c < 0x20 && !(lines && (c == '\n' || c == '\t'))) || c == 0x7F) {
+        return 1;
+    }
+    return ecuio_json::invisible_length(p, n);
+}
+
 const std::string& plain_of(const Value& v, size_t lo, size_t hi,
                             const std::string& what, bool lines)
 {
     const std::string& text = text_of(v, lo, hi, what);
     for (size_t i = 0; i < text.size(); ++i) {
-        const auto c = static_cast<unsigned char>(text[i]);
-        if ((c < 0x20 && !(lines && (c == '\n' || c == '\t'))) || c == 0x7F) {
+        if (unplain_length(text.data() + i, text.size() - i, lines) == 0) {
+            continue;
+        }
+        if (static_cast<unsigned char>(text[i]) < 0x80) {
             refuse(v, what + " holds a control character" +
                           (lines ? ": only line feeds and tabs" : ""));
         }
-        if (ecuio_json::invisible_length(text.data() + i, text.size() - i) >
-            0) {
-            refuse(v, what + " holds a character that shows as nothing or "
-                             "moves the text around it");
-        }
+        refuse(v, what + " holds a character that shows as nothing or "
+                         "moves the text around it");
     }
     return text;
 }
