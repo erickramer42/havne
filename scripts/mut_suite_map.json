@@ -532,7 +532,13 @@
   "HealthTest",
   "HealthCancelTest"
  ],
+ "core/src/formula_start.h": [
+  "TextHelpersTest",
+  "CsvExportTest",
+  "CsvGuessTest"
+ ],
  "core/src/hex.h": [
+  "TextHelpersTest",
   "Elm327ConversationTest",
   "Elm327OperationTest",
   "Elm327SessionTest",
@@ -1970,6 +1976,18 @@
  ],
  "core/src/sim/sim_kline.h": [
   "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_flash.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_read.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_state.h": [
+  "SimKlineTest"
+ ],
+ "core/src/sim/sim_kline_wire.h": [
+  "SimKlineWireTest"
  ],
  "core/src/sim/sim_memory.h": [
   "SimMemoryTest",

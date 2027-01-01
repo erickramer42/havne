@@ -22,6 +22,7 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "text_kind.h"
 
 #include <algorithm>
 #include <cstring>
@@ -61,7 +62,7 @@ public:
             for (uint32_t i = 0; i < set->count; ++i) {
                 const ecuio_signal_def_t& d = set->defs[i];
                 if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) == 0 &&
-                    (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX)) {
+                    ecuio_is_text_kind(d.kind)) {
                     text_.push_back(&d);
                 }
             }

@@ -1,162 +1,76 @@
-
 import hashlib
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-from cli_kit import gave_up, of_type  # noqa: E402
+from cli_kit import Fails, of_type, run, the_folder  # noqa: E402
 
-def run(args):
-    r = subprocess.run(args, capture_output=True, timeout=60)
-    lines = [json.loads(l) for l in r.stdout.decode().splitlines() if l.strip()]
-    return r, lines
 
-def values(lines):
-    return [l["values"] for l in of_type(lines, "values")]
+def main(cli, fixture, signals):
+    fail = Fails()
+    span = fixture + "?speed=max&from=100&to=102"
 
-def profile(lines):
-    session = of_type(lines, "session")
-    return session[0].get("profile") if session else None
+    def stream(uri, *args):
+        code, rows, err = run(cli, ["stream", uri, "--values", *args], timeout=60)
+        profiles = [s.get("profile") for s in of_type(rows, "session")] or [None]
+        return code, profiles[0], [r["values"] for r in of_type(rows, "values")], err, rows
 
-def main():
-    cli, fixture, signals = sys.argv[1], sys.argv[2], sys.argv[3]
-    ok = True
-    root = tempfile.mkdtemp(prefix="havne-cli-replay-signals-")
-    try:
-        r, made = run([cli, "stream", fixture + "?speed=max&from=100&to=102",
-                       "--signals", signals, "--values", "--record", root])
-        folders = os.listdir(root)
-        if r.returncode != 0 or len(folders) != 1:
-            return gave_up(f"the recording: exit {r.returncode}, "
-                  f"{len(folders)} folders, {r.stderr.decode(errors='replace')}")
-        folder = os.path.join(root, folders[0]).replace("\\", "/")
-        recorded = profile(made)
-        want = values(made)
-        if not want:
-            return gave_up("the recording run gave no values lines")
+    def check(what, uri, want, *args, said=""):
+        code, profile, values, err, rows = stream(uri, *args)
+        got = (code, profile, values)
+        if any(w is not any and w != g for w, g in zip(want, got)) or said not in err + json.dumps(rows):
+            fail(f"{what}: exit {code}, profile {profile}, {len(values)} values lines, {err!r}")
+        return err
 
-        r, lines = run([cli, "stream", f"replay://{folder}?speed=max",
-                        "--values"])
-        if r.returncode != 0 or profile(lines) != recorded:
-            print(f"FAIL  no profile=: exit {r.returncode}, profile "
-                  f"{profile(lines)}, want {recorded}: "
-                  f"{r.stderr.decode(errors='replace')}")
-            ok = False
-        elif values(lines) != want:
-            print(f"FAIL  no profile=: {len(values(lines))} values lines "
-                  f"unlike the recording run's {len(want)}")
-            ok = False
+    with tempfile.TemporaryDirectory(prefix="havne-cli-replay-signals-", ignore_cleanup_errors=True) as root:
+        code, recorded, want, err, _ = stream(span, "--signals", signals, "--record", root)
+        if code != 0 or not want:
+            return fail(f"the recording run: exit {code}, {len(want)} values lines, {err}") or 1
+        folder = the_folder(root)
+        uri = f"replay://{folder.as_posix()}"
+        copy = (folder / "signals.json").read_bytes()
+        sha = hashlib.sha256(copy).hexdigest()
 
-        with open(os.path.join(folder, "signals.json"), "rb") as f:
-            own = "rec." + hashlib.sha256(f.read()).hexdigest()[:16]
-        r, lines = run([cli, "stream",
-                        f"replay://{folder}?speed=max&profile={own}",
-                        "--values"])
-        if r.returncode != 0 or profile(lines) != own or values(lines) != want:
-            print(f"FAIL  profile={own}: exit {r.returncode}, profile "
-                  f"{profile(lines)}, {len(values(lines))} values lines")
-            ok = False
+        check("no profile=", uri + "?speed=max", (0, recorded, want))
+        check("its own name", f"{uri}?speed=max&profile=rec.{sha[:16]}", (0, "rec." + sha[:16], want))
+        if check("profile=obd2", uri + "?speed=max&profile=obd2", (0, "obd2", any), "--count", "5"):
+            fail("profile=obd2 says something on standard error")
+        shutil.copy(folder / "frames.csv", folder / "other.csv")
+        check("another .csv", uri + "/other.csv?speed=max", (0, "raw", any), "--count", "5")
+        for query in ("?", "?speed=max&&loop=0"):
+            check(query, uri + query, (3, any, any))
 
-        r, lines = run([cli, "stream",
-                        f"replay://{folder}?speed=max&profile=obd2",
-                        "--values", "--count", "5"])
-        if r.returncode != 0 or profile(lines) != "obd2" or r.stderr:
-            print(f"FAIL  profile=obd2: exit {r.returncode}, profile "
-                  f"{profile(lines)}, stderr {r.stderr!r}")
-            ok = False
-
-        shutil.copy(os.path.join(folder, "frames.csv"), os.path.join(folder, "other.csv"))
-        r, lines = run([cli, "stream", f"replay://{folder}/other.csv?speed=max",
-                        "--values", "--count", "5"])
-        if r.returncode != 0 or profile(lines) != "raw":
-            print(f"FAIL  other.csv: exit {r.returncode}, profile {profile(lines)}")
-            ok = False
-
-        for query in ["?", "?speed=max&&loop=0"]:
-            r, lines = run([cli, "stream", f"replay://{folder}{query}", "--values"])
-            if r.returncode != 3:
-                print(f"FAIL  {query!r}: exit {r.returncode}, profile {profile(lines)}")
-                ok = False
-
-        big = folder + "-big"
+        big = Path(str(folder) + "-big")
         shutil.copytree(folder, big)
-        with open(os.path.join(big, "signals.json"), "rb") as f:
-            body = f.read().rstrip()
+        body = copy.rstrip()
         padded = body[:-1] + b" " * (1024 * 1024 + 64 - len(body)) + b"}"
-        with open(os.path.join(big, "signals.json"), "wb") as f:
-            f.write(padded)
-        with open(os.path.join(big, "events.log"), "rb") as f:
-            events = f.read()
-        was = hashlib.sha256(open(os.path.join(folder, "signals.json"),
-                                  "rb").read()).hexdigest().encode()
-        if not body.endswith(b"}") or was not in events:
-            print("FAIL  the recording's copy or its hash line isn't as expected")
-            ok = False
-        with open(os.path.join(big, "events.log"), "wb") as f:
-            f.write(events.replace(was, hashlib.sha256(padded).hexdigest().encode()))
-        r, lines = run([cli, "stream", f"replay://{big}?speed=max", "--values"])
-        if r.returncode != 0 or profile(lines) != recorded or values(lines) != want:
-            print(f"FAIL  a copy of {len(padded)} bytes: exit {r.returncode}, "
-                  f"profile {profile(lines)}, {len(values(lines))} values lines: "
-                  f"{r.stderr.decode(errors='replace')}")
-            ok = False
-        r, lines = run([cli, "view", big, "--frames"])
-        viewed = of_type(lines, "opened")
-        if (r.returncode != 0 or not viewed
-                or viewed[0].get("frames") != "signals.json"):
-            print(f"FAIL  view --frames over the large copy: exit {r.returncode}, "
-                  f"{viewed[:1]}: {r.stderr.decode(errors='replace')}")
-            ok = False
-        r, lines = run([cli, "stream", fixture + "?speed=max&from=100&to=102",
-                        "--signals", os.path.join(big, "signals.json"),
-                        "--values"])
-        if r.returncode != 3 or values(lines):
-            print(f"FAIL  the large copy as --signals: exit {r.returncode}, "
-                  f"{len(values(lines))} values lines; a written file is "
-                  "held to its megabyte")
-            ok = False
+        events = (big / "events.log").read_bytes()
+        if not body.endswith(b"}") or sha.encode() not in events:
+            fail("the recording's copy or its hash line isn't as expected")
+        (big / "signals.json").write_bytes(padded)
+        (big / "events.log").write_bytes(events.replace(sha.encode(), hashlib.sha256(padded).hexdigest().encode()))
+        check("a copy past a megabyte", f"replay://{big.as_posix()}?speed=max", (0, recorded, want))
+        code, rows, err = run(cli, ["view", big, "--frames"], timeout=60)
+        if code != 0 or [r.get("frames") for r in of_type(rows, "opened")] != ["signals.json"]:
+            fail(f"view --frames over the large copy: exit {code}, {err!r}")
+        check("a written file past a megabyte", span, (3, any, []), "--signals", big / "signals.json")
 
-        many = os.path.join(root, "many.json")
-        with open(many, "w", encoding="utf-8") as f:
-            json.dump({
-                "havne_signals": 1, "name": "Many", "source": {"name": "t"},
-                "ecus": [{"id": "a", "rx": "7E8"}, {"id": "b", "rx": "7E9"}],
-                "signals": [{"key": f"s{i}", "name": f"S{i}",
-                             "ecu": "ab"[i // 1024],
-                             "read": {"service": "22",
-                                      "number": f"{0x1000 + i % 1024:04X}"},
-                             "field": {"byte": 0}} for i in range(1025)]}, f)
-        r, lines = run([cli, "stream", fixture + "?speed=max&from=100&to=102",
-                        "--signals", many, "--values"])
-        said = r.stdout.decode(errors="replace") + r.stderr.decode(errors="replace")
-        if r.returncode != 3 or "lists 1025, more than 1024" not in said:
-            print(f"FAIL  1025 signals as --signals: exit {r.returncode}, "
-                  f"{said[:300]!r}")
-            ok = False
+        many = Path(root, "many.json")
+        many.write_text(json.dumps({
+            "havne_signals": 1, "name": "Many", "source": {"name": "t"},
+            "ecus": [{"id": "a", "rx": "7E8"}, {"id": "b", "rx": "7E9"}],
+            "signals": [{"key": f"s{i}", "name": f"S{i}", "ecu": "ab"[i // 1024],
+                         "read": {"service": "22", "number": f"{0x1000 + i % 1024:04X}"},
+                         "field": {"byte": 0}} for i in range(1025)]}), "utf-8")
+        check("1025 signals", span, (3, any, any), "--signals", many, said="lists 1025, more than 1024")
 
-        with open(os.path.join(folder, "signals.json"), "ab") as f:
-            f.write(b" ")
-        r, lines = run([cli, "stream", f"replay://{folder}?speed=max",
-                        "--values"])
-        err = r.stderr.decode(errors="replace")
-        if (r.returncode != 0 or profile(lines) != "raw" or values(lines)
-                or "doesn't match its hash" not in err):
-            print(f"FAIL  a changed copy: exit {r.returncode}, profile "
-                  f"{profile(lines)}, {len(values(lines))} values lines, "
-                  f"stderr {err!r}")
-            ok = False
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
-    if ok:
-        print(f"ok    {len(want)} values lines replayed through the copy "
-              f"({recorded}), its own name, unused under obd2 and for another "
-              ".csv, a bad query refused, a copy past a megabyte read, "
-              "refused once changed")
-    return 0 if ok else 1
+        (folder / "signals.json").write_bytes(copy + b" ")
+        check("a changed copy", uri + "?speed=max", (0, "raw", []), said="doesn't match its hash")
+    return 1 if fail.bad else 0
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(*sys.argv[1:4]))

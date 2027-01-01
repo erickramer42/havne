@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-USAGE = ("usage: ci_result.py <run id> [--skip <job name>] [--only <job>,<job>...]"
+USAGE = ("usage: ci_result.py <run id> [--skip <job name>] [--only <job>,<job>...] [--ignore <job>,<job>...]"
          " | rerun <run id> <attempt> | release-gate <run id>"
          " | release-wait <commit SHA> [--minutes N] | selftest")
 APPLE_PREFIXES = ("macos-", "ios-")
@@ -77,8 +77,9 @@ def base_name(name):
     return re.split(r" \(| / ", name, maxsplit=1)[0]
 
 
-def picked(jobs, skip, only):
-    return [j for j in jobs if j["name"] != skip and (only is None or base_name(j["name"]) in only)]
+def picked(jobs, skip, only, ignore=()):
+    return [j for j in jobs if j["name"] != skip and base_name(j["name"]) not in ignore
+            and (only is None or base_name(j["name"]) in only)]
 
 
 def rerunnable(job):
@@ -311,6 +312,11 @@ def selftest():
           [j["name"] for j in picked(named, "ci-result", {"win-build", "ios-build"})]
           == ["win-build (1/2)", "ios-build / build"])
     check("no --only takes every job but the skipped one", len(picked(named, "ci-result", None)) == 3)
+    measured = named + [job("mutation-measure / mutation-gate (1/4)", None), job("mutation-measure / mutation-judge", "failure")]
+    check("--ignore drops a called workflow's jobs, finished or not",
+          [j["name"] for j in picked(measured, "ci-result", None, {"mutation-measure"})]
+          == ["win-build (1/2)", "ios-build / build", "linux-build"])
+    check("a job not ignored still counts", len(picked(measured, "ci-result", None)) == 5)
     gate = [job("ci-result", "success"), job("linux-build", "success")]
     apple = job("macos-app / build", "canceled", "", ())
     check("a gate run with every job passed has no refusal", gate_verdict(gate) == ([], []))
@@ -401,8 +407,9 @@ def main(argv):
         return 2
     skip = argv[argv.index("--skip") + 1] if "--skip" in argv else None
     only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
+    ignore = set(argv[argv.index("--ignore") + 1].split(",")) if "--ignore" in argv else set()
     try:
-        jobs = picked(jobs_of(argv[1]), skip, only)
+        jobs = picked(jobs_of(argv[1]), skip, only, ignore)
     except (GhError, OSError, ValueError) as e:
         print(f"ci_result: can't read run {argv[1]}'s jobs: {e}", file=sys.stderr)
         return 2

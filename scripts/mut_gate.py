@@ -4,9 +4,10 @@
   plan <base> <head> <plan.json> [--cap N]   the range's changed core lines,
                                              each with the ctest names that
                                              cite its file
-  judge <plan.json> <out.json>               exit 1 on a surviving mutant, or
+  judge <plan.json> <out.json> [--warn-only] exit 1 on a surviving mutant, or
                                              when the plan has lines and
-                                             none was judged
+                                             none was judged; --warn-only
+                                             makes each a warning, exit 0
   selftest
 """
 import argparse
@@ -262,25 +263,26 @@ def judge_cmd(a):
     survived, listed = sort_survivors(survived, entries, root)
     stale = stale_entries(entries, root)
     vague = ambiguous_entries(entries, root)
+    level = "warning" if a.warn_only else "error"
     for q in vague:
-        print(f"::error file={q['file']}::ambiguous equivalent entry: its line occurs more than once; "
+        print(f"::{level} file={q['file']}::ambiguous equivalent entry: its line occurs more than once; "
               f"add an \"anchor\" (enclosing function name): {q['line'].strip()}")
     for p, e, q in listed:
         print(f"equivalent (listed): {q['reason']} ({p['file']}:{p['line']}: {e['mutant']})")
     for q in stale:
-        print(f"::error file={q['file']}::stale equivalent entry: remove it ({q['line'].strip()})")
+        print(f"::{level} file={q['file']}::stale equivalent entry: remove it ({q['line'].strip()})")
     for p in unjudged:
         print(f"::warning file={p['file']},line={p['line']}::not judged inside the gate's time cap")
     for p, e in survived:
         why = survival_reason(p, e)
-        print(f"::error file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
+        print(f"::{level} file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
         print(f"SURVIVED {p['file']}:{p['line']}: {e['mutant']}")
     print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, "
           f"{len(unjudged)} unjudged, {len(survived)} survived, {len(listed)} listed equivalent")
     if plan and len(unjudged) == len(plan):
-        print(f"::error::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
-        return 1
-    return 1 if survived or stale or vague else 0
+        print(f"::{level}::none of the {len(plan)} planned lines was judged: the shards' verdicts are missing")
+        return 0 if a.warn_only else 1
+    return 1 if (survived or stale or vague) and not a.warn_only else 0
 
 
 def selftest():
@@ -330,7 +332,7 @@ def selftest():
 
         ef = os.path.join(d, "eq.json")
 
-        def judged(plan_, res_, entries=(), root=d):
+        def judged(plan_, res_, entries=(), root=d, warn_only=False):
             json.dump(list(entries), open(ef, "w"))
             json.dump(plan_, open(pf, "w"))
             if res_ is not None:
@@ -338,14 +340,18 @@ def selftest():
             elif os.path.exists(of):
                 os.remove(of)
             with contextlib.redirect_stdout(io.StringIO()):
-                return judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=root))
+                return judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=root, warn_only=warn_only))
         assert judged(plan, None) == 1, "a plan with no verdicts fails"
         assert judged(plan, {}) == 1, "a plan none of whose lines was judged fails"
+        assert judged(plan, {}, warn_only=True) == 0, "warn-only: a plan none of whose lines was judged warns"
+        lives = {"f:2": {"mutant": "m", "cand_kills": []}}
+        assert judged(plan, lives, warn_only=True) == 0, "warn-only: a surviving mutant warns"
+        assert judged(plan, lives) == 1, "a surviving mutant fails"
         assert judged(plan, {"f:1": res["f:1"]}) == 0, "a line past the caps alone warns"
         assert judged([], None) == 0, "an empty plan passes"
         os.remove(pf)
         try:
-            judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=d))
+            judge_cmd(argparse.Namespace(plan=pf, out=of, equivalents=ef, root=d, warn_only=False))
         except FileNotFoundError:
             pass
         else:
@@ -366,6 +372,7 @@ def selftest():
         ]
         for name, ents, pl, rs, want in cases:
             assert judged(pl, rs, ents) == want, name
+            assert judged(pl, rs, ents, warn_only=True) == 0, name + " (warn-only never fails)"
         (Path(d) / "f").write_text("int g() {\n    if (i <= n)\n}\nint h() {\n    if (i <= n)\n}\n")
         twin = {"file": "f", "line": "if (i <= n)", "mutant": "if (i < n)", "reason": "bounded"}
         at = lambda n: [{"file": "f", "line": n, "cands": ["T"], "remaining": []}]
@@ -398,6 +405,7 @@ def main(argv):
     j.add_argument("out")
     j.add_argument("--equivalents", default=str(EQUIVALENTS))
     j.add_argument("--root", default=".")
+    j.add_argument("--warn-only", action="store_true")
     sub.add_parser("selftest")
     a = ap.parse_args(argv[1:])
     if a.cmd == "selftest":

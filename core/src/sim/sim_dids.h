@@ -16,6 +16,7 @@
 #define ECUIO_SIM_DIDS_H
 
 #include "ecuio/signals.h"
+#include "text_kind.h"
 
 #include <cmath>
 #include <cstddef>
@@ -43,7 +44,7 @@ inline uint32_t ecuio_sim_name_len(const ecuio_signal_def_t& d)
 
 inline bool ecuio_sim_text_def(const ecuio_signal_def_t& d)
 {
-    return d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX;
+    return ecuio_is_text_kind(d.kind);
 }
 
 /* Where d's field ends in the reply: the byte after its last */
