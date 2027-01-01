@@ -1,3 +1,4 @@
+#include "hex.h"
 #include "json_build.h"
 #include "kwp2_ceiling.h"
 #include "kwp3_ceiling.h"
@@ -221,10 +222,12 @@ void read_init(const Value& op, const kline_ecu& e, plan& out)
     } else if (t == "none") {
         out.kline.init = ecuio_kline::kInitNone;
     } else if (t.size() == 8 && t.compare(0, 6, "5baud:") == 0 &&
-               upper_hex(t[6]) >= 0 && upper_hex(t[7]) >= 0) {
+               ecuio_hex::value(t[6], true) >= 0 &&
+               ecuio_hex::value(t[7], true) >= 0) {
         out.kline.init = ecuio_kline::kInit5Baud;
         out.kline.init_address =
-            static_cast<uint8_t>(upper_hex(t[6]) * 16 + upper_hex(t[7]));
+            static_cast<uint8_t>(ecuio_hex::value(t[6], true) * 16 +
+                                 ecuio_hex::value(t[7], true));
         if (out.kline.init_address != e.address) {
             refuse(init, what + "'s 5baud address isn't the ECU's: the init "
                                 "goes to the plan's module alone");
