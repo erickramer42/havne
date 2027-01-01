@@ -242,7 +242,6 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
 {
     for (const BusRow& b : kBuses) {
         SCOPED_TRACE(b.name);
-        const bool whole = b.protocol == '1';
         fake_ecu::reset_diagnostics();
         fake_ecu::diagnostics().engine_off = true;
         fake_elm327::with([&](fake_elm327::adapter& a) {
@@ -257,18 +256,14 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
         ASSERT_EQ(fake_value(&fake_elm327::adapter::service04), 0u);
         ASSERT_EQ(ecuio_session_clear_diagnostics(s.s, 0, d.generation),
                   ECUIO_OK);
-        ASSERT_TRUE(whole ? cleared_and_read(s, &d, 15000)
-                          : settled_as(s, &d, ECUIO_CLEAR_CLEARED, 15000))
-            << "clear " << int{d.clear};
+        ASSERT_TRUE(cleared_and_read(s, &d, 15000)) << "clear " << int{d.clear};
         EXPECT_EQ(fake_value(&fake_elm327::adapter::service04), 1u);
         EXPECT_EQ(fake_value(&fake_elm327::adapter::exact04), 1u)
             << "04 alone, no count digit";
         EXPECT_GT(fake_value(&fake_elm327::adapter::speed_before_04), 0u);
         EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u)
             << "the fake answered 44";
-        if (whole) {
-            EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u) << "read again";
-        }
+        EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u) << "read again";
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
     fake_ecu::reset_diagnostics();
