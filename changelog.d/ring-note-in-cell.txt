@@ -1,0 +1,2 @@
+### Fixed
+- A small ring gauge's title and note no longer run past the bottom of its cell over whatever is below: their lines are cut to what is left in the cell, the title's first line kept, then the note's first line, then the title's second. A word with no whole line left is not shown, the note before the title.

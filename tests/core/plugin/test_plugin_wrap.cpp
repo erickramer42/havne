@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "json.h"
+#include "plugin/plugin_loader.h"
 #include "sha256.h"
 #include "signal/signal_file_build.h"
 #include "plugin_wrap_support.h"
@@ -373,6 +374,75 @@ TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
     EXPECT_TRUE(has(into, "variant 'v''s files don't make one signal file"))
         << into;
     EXPECT_FALSE(has(into, advice)) << into;
+}
+
+TEST(PluginWrapTest, AWrapAndAPutWriteTheFilesNamesWithASpaceForAHiddenCharacter)
+{
+    const std::string hidden = file(
+        "Chai\x7F"
+        "ed\\nextras\xE2\x80\xAE",
+        "By hand",
+        R"({"id": "pcm", "rx": "7E8", "name": "E\u202eC\nU)"
+        "\x7F\"}",
+        sig("oil", "F40D", "pcm"));
+    ecuio_signal_file_t* alone = nullptr;
+    ASSERT_EQ(ecuio_signal_file_load(hidden.data(), hidden.size(), &alone),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_signal_file_free(alone);
+    const std::string name = "Chai ed extras ";
+    const auto ecu_name = [](const std::string& text) {
+        return parsed(text).find("ecus")->items.at(0).find("name")->text;
+    };
+    const auto data_name = [](const std::string& text, const char* path) {
+        return parsed(text).find("files")->find(path)->find("name")->text;
+    };
+
+    const std::string wrapped = ok(wrap(hidden));
+    Plugin w = load(wrapped);
+    ASSERT_TRUE(w);
+    EXPECT_EQ(info_of(w.get()).name, name);
+    EXPECT_EQ(data_name(wrapped, "data/base.json"), name);
+    EXPECT_EQ(ecu_name(wrapped), "E C U ");
+    EXPECT_EQ(info_of(w.get()).id, std::string("chai-ed-extras"));
+
+    const std::string into = ok(put(ok(wrap(file_a())), "v", hidden));
+    ASSERT_TRUE(load(into));
+    EXPECT_EQ(data_name(into, "data/v.json"), name);
+    EXPECT_EQ(ecu_name(into), "E C U ") << "the plugin's pcm takes its name";
+    EXPECT_EQ(ecus_of(into), Strings({"pcm@7E8"}));
+
+    const std::string one = ok(put(
+        into, "w",
+        file("\xE2\x80\xAE"
+             "7",
+             "S", kPcm, sig("egt", "F40E", "pcm"))));
+    EXPECT_EQ(data_name(one, "data/w.json"), " 7");
+    ecuio_plugin_wrap_options_t o = options();
+    o.id = "long";
+    const std::string at_bound = ok(
+        wrap(file(std::string(57, 'a') + "\xE2\x80\xAE...", "S", kPcm,
+                  sig("oil", "F40D", "pcm")),
+             &o));
+    EXPECT_EQ(data_name(at_bound, "data/base.json"),
+              std::string(57, 'a') + " ...");
+
+    const std::string hand = packed(
+        kPcm, R"({"id": "base", "files": ["a.json"]})",
+        "\"a.json\": " + data(sig("oil", "F40D", "pcm"), "\"name\": \"A\x7F\""));
+    ecuio_plugin_t* p = nullptr;
+    EXPECT_EQ(ecuio_plugin_load(hand.data(), hand.size(), nullptr, nullptr, &p),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_TRUE(has(ecuio_last_error_detail(), "holds a control character"));
+
+    using ecuio_plugin_loader::unplain_length;
+    EXPECT_EQ(unplain_length("\n", 1, true), 0u);
+    EXPECT_EQ(unplain_length("\t", 1, true), 0u);
+    EXPECT_EQ(unplain_length("\r", 1, true), 1u);
+    EXPECT_EQ(unplain_length("\n", 1, false), 1u);
+    EXPECT_EQ(unplain_length("\x7F", 1, true), 1u);
+    EXPECT_EQ(unplain_length("\xE2\x80\xAE", 3, true), 3u);
+    EXPECT_EQ(unplain_length("a", 1, false), 0u);
 }
 
 TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)

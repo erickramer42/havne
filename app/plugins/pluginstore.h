@@ -150,6 +150,10 @@ public:
     // the app runs
     QVariantMap markMine(const QString& sha);
 
+    static QVariantMap named(const QByteArray& bytes);
+    QJsonObject factsOf(const QString& sha);
+    QVariantMap takeFacts(const QString& sha, const QJsonObject& given);
+
     // Its profiles unregistered and the plugin freed, then its copy and
     // its index entry deleted: { ok, words }, refused while a session
     // decodes with it

@@ -433,6 +433,54 @@ struct ChainSet {
     }
 };
 
+inline const SeenValue* value_of(const SeenBatch& b, uint16_t id)
+{
+    for (const SeenValue& v : b.values) {
+        if (v.id == id) {
+            return &v;
+        }
+    }
+    return nullptr;
+}
+
+struct ChainRun {
+    ecuio_session_t* session = nullptr;
+    ValuesCapture cap;
+
+    explicit ChainRun(const char* name)
+    {
+        const std::string uri = std::string("mock://t?profile=") + name;
+        EXPECT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK);
+        EXPECT_EQ(
+            ecuio_register_values_callback(session, values_capture_cb, &cap),
+            ECUIO_OK);
+    }
+    ~ChainRun() { ecuio_session_destroy(session); }
+    ChainRun(const ChainRun&) = delete;
+    ChainRun& operator=(const ChainRun&) = delete;
+
+    std::vector<uint16_t> send(uint32_t n, uint8_t byte, double seconds)
+    {
+        const ecuio_frame_t f =
+            value_frame(0x122u + n, {byte},
+                        static_cast<uint64_t>(std::llround(seconds * 1e6)));
+        const size_t before = cap.batches.size();
+        ecuio_session_dispatch_callbacks(session, &f);
+        std::vector<uint16_t> ids;
+        if (cap.batches.size() > before) {
+            for (const SeenValue& v : cap.batches.back().values) {
+                ids.push_back(v.id);
+            }
+        }
+        return ids;
+    }
+    double value(uint16_t id) const
+    {
+        const SeenValue* v = value_of(cap.batches.back(), id);
+        return v != nullptr ? v->value : -1.0;
+    }
+};
+
 inline std::vector<uint16_t> unsupported_ids(const ecuio_session_t* session)
 {
     uint32_t count = 0;

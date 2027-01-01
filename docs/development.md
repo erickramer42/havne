@@ -222,9 +222,9 @@ havne-cli stream elm327://COM5 --seconds 60               # an adapter: as the a
 havne-cli sim mock://sim --elm327 tcp:35000               # a simulated car as a WiFi adapter
 ```
 
-`havne-cli layout check <file>` exits 0 when the layout file reads, 1 refused,
-2 usage, 3 unreadable ([ADR-0057](adr/app.md)). A phone-only adapter is
-relayed by the app ([ADR-0047](adr/app-streams.md)): `adb forward tcp:35000
+`havne-cli layout check <file>` exits 0 when the layout file reads, 1 refused, 2 usage, 3 unreadable
+([ADR-0057](adr/app.md)); `unnamed` counts the `key:` gauges no cell's `from` names a plugin for (ADR-0105).
+A phone-only adapter is relayed by the app ([ADR-0047](adr/app-streams.md)): `adb forward tcp:35000
 tcp:35000`, then stream `elm327://127.0.0.1:35000`. Output is JSON lines,
 schema 1; a `slept` line marks a gap the machine's sleep made (ADR-0033), and
 a non-replay `stream`'s `start` line anchors `t_us` to UTC (`t0_utc_us`, the bound

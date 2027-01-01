@@ -196,6 +196,14 @@ void judge_taken(ecuio_session_t* session, ecuio_condition_eval* conditions,
     }
 }
 
+bool must_decode(const ecuio_session_t* session, bool want_values,
+                 const ecuio_recorder_t* recorder,
+                 const ecuio_condition_eval* conditions)
+{
+    return want_values || recorder != nullptr || conditions != nullptr ||
+           !session->decoder.past.empty();
+}
+
 } // namespace
 
 void ecuio_session_dispatch_callbacks(
@@ -246,7 +254,7 @@ void ecuio_session_dispatch_callbacks(
     const bool want_values =
         (values_taken && values.size() > 0) || session->value_queues > 0;
     ecuio_recorder_t* recorder = ecuio_record_pin(*link);
-    if (!want_values && recorder == nullptr && conditions == nullptr) {
+    if (!must_decode(session, want_values, recorder, conditions)) {
         if (check != nullptr) {
             ecuio_check_frame(session, *check, nullptr, *frame);
             ecuio_check_deliver(session, *check);

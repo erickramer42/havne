@@ -1,7 +1,7 @@
 # Signal files decisions
 
-Finding a signal, a user's own signal files and computed signals. Decoding, layout, units and Service 01 coverage
-are in [signals.md](signals.md).
+Finding a signal and a user's own signal files. Decoding, layout, units, Service 01 coverage and computed
+signals are in [signals.md](signals.md).
 
 ## ADR-0050: Finding a signal among many: a group per def, one filter
 
@@ -97,65 +97,8 @@ false), CSV (enums, computed signals and ECUs do not fit a row), DBC (broadcast,
 JSON library, an extension pointer in reserved room (not portable across pointer sizes), one fixed age bound
 (blanks boost between baro reads or combines a stale MAP), a mixed width refused only at connect.
 
-## ADR-0062: Computed signals in format 2: functions, conditionals and chains
-
-**Status:** Accepted. Amends ADR-0051 sections 2 and 5 (format 2, a computed input, a value that cannot be
-worked out).
-
-**Context:** A linear sum covers boost but not a guarded division, a larger-of or a quantity built in steps, and
-every addition must give the same bits on every platform and in any recording.
-
-**Decision:**
-- Format 2 (`"havne_signals": 2`) adds `min`, `max` (two or more), `abs`, `sqrt` (no value below zero), `round`
-  (half away from zero), `floor`, `ceil`, `clamp(a, low, high)` (two constants with low above high refused),
-  comparisons `< <= > >= == !=` (looser than `+ -`, no chaining, `==` exact, -0 equals +0), `all`, `any`, `not`
-  over truths, `if(p, a, b)` and a computed signal's key. Everything new is a call (a name followed by `(`) or a
-  comparison, so no word is reserved. `min` and `max` are `b < a ? b : a`, never `fmin` and `fmax`. Only
-  functions exact under IEEE 754 are in; `pow`, `exp`, `log`, trigonometry, functions with a past and a
-  stand-in for a missing input are out.
-- Two types, checked at load: numbers and truths. A comparison takes numbers and gives a truth; `all`, `any`,
-  `not` take truths; `if` takes a truth first; the whole expression is a number. A truth never silently becomes
-  a number (`if(p, 1, 0)` does).
-- No value: an input is its newest value within its age bound at the frame's time, else it has none, and the
-  program runs on every frame feeding it. A step with no value in gives none out, as does a non-finite number
-  step; an infinite input is a value. `if` ignores the branch not taken and has none when `p` or the picked
-  branch has none; `all` is false when any part is false, else none if one is missing; `any` is true when any
-  part is true, else none if one is missing. A format 1 program leaves the signal without a value for any missing
-  input. There is no jump: every step runs once and `if` picks between worked-out values.
-- Chains: a computed signal may read another. It is worked out from the leaves (signals a reply carries) each
-  time a frame feeds it, at the frame's time, nothing stored and no age compounding; fed signals with a value
-  join the batch once in set order. A circle is refused naming it; depth is at most `ECUIO_COMPUTED_MAX_DEPTH`
-  (8), so every walk is a fixed number of passes. An expression reads at most 4 signals, a computed input
-  counting as one. A `max_age` naming a computed input is refused (`ECUIO_VALIDATE_ERR_COMPUTED_INPUT`): a
-  leaf's bound is stated where the leaf is read, and a computed value's time is the frame that fed it. Two inputs
-  asked more than twice their bound apart never meet and the signal reads "waiting for data".
-- The program keeps `ecuio_computed_t` at 208 bytes (4 inputs, 16 constants, 33 steps); step values are
-  appended and the list is append-only (`MIN` 0x24, `MAX` 0x25, `ABS` to `CEIL` 0x26 to 0x2A, comparisons 0x30 to
-  0x35, `ALL` 0x38, `ANY` 0x39, `NOT` 0x3A, `IF` 0x3B). `ecuio_computed_check`, run on every program of every
-  set, tracks each slot's type and refuses a wrong type, too few values, a truth left at the end or an unlisted
-  step; the machine bounds-checks every pop. New validator codes `ECUIO_VALIDATE_ERR_COMPUTED_CHAIN` (-23, at
-  the first program that cannot settle) and `_OUT_OF_MEMORY` (-24).
-- The decoder's plan is built at prepare for a set with a computed def; an unchained set decodes in one pass. A
-  chained set lists plans by depth and each frame makes three passes allocating nothing: fed (shallow to deep),
-  needed (deep to shallow), worked out (shallow to deep, needed plans only). The reader's marks save leaf values
-  only.
-- The unsupported and absent lists hold a computed signal when its program lacks a value with the inputs the
-  session does not get, judged by a walk of its steps (`ecuio_computed_lacks`, `core/src/signal/computed.h`): `if` lacks
-  one when `p` does or both branches do; `all` and `any` when both parts do; any other step when a part does;
-  a format 1 program when any input is gone. The focus keeps every leaf under a picked signal asked.
-- Formats: this core reads 1 to `ECUIO_SIGNAL_FILE_FORMAT` (`_OLDEST` 1). A format 1 file is held to format 1 and
-  refused with words naming the fix, and compiles identically under format 2; an older Havne refuses format 2
-  by name. Write 1 unless a format 2 feature is used (the OBDb import writes 1). A plugin variant's files may mix
-  formats, each compiled at its own, the variant's format the newest. Limits: an expression is at most 256
-  characters, 4 signals, 16 distinct constants, 33 steps, 16 levels of nesting, a chain 8 deep.
-- `ecuio_signal_file_format(file)` and `ecuio_signal_file_expr(file, def)` read a file back; `havne-cli`'s
-  `signal_file` line gains `format`, a computed `signal_def` gains `expr`, and Python has matching accessors.
-
-**Why:** A chain gets past 4 inputs without a wider struct, and working it from the leaves each frame keeps the
-decoder stateless and ages from adding up. Refused: C-style conditionals and `&&`/`||` (a second form for what a
-call says); numbers as truths (`(a > b) + 1` would load); jumps; `min`/`max` skipping a missing part; a stored,
-aged computed signal; a wider program (a layout break); the grammar in format 1 (older Havne would read `max`
-as a missing signal). A comparison has no hysteresis, so a level that must not flap belongs in a condition term.
+**Note (2026-12-30), format 4:** ADR-0098 adds format 4 (`prev`, `rate`, `smooth`, `total`) on format 3's
+meaning; its machine steps (0x40 to 0x43) are in core from 0.9.4, and the file format follows in the same release.
 
 ## ADR-0100: Candidates: an unknown DID's meaning, found from a recording, graded by its evidence, a signal only once a person accepts it
 

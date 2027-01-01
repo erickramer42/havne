@@ -923,6 +923,19 @@ void close_recording(Output& out, ecuio_recorder_t** recorder, const char* why,
     write_line(out, l);
 }
 
+void poll_slept(Output& out, cli::SleepWatch& watch)
+{
+    if (const uint64_t slept = watch.poll(ecuio_clock_slept_us())) {
+        char buf[64];
+        cli::Line l(buf, sizeof buf);
+        l.raw("{\"type\":\"slept\"");
+        l.key("us");
+        l.u64(slept);
+        l.ch('}');
+        write_line(out, l);
+    }
+}
+
 // A health line on each change of the session's error state (the code or
 // its episode count); the state read is left in last_error and episodes
 void poll_health(Output& out, ecuio_session_t* session, int32_t* last_error,

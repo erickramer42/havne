@@ -108,6 +108,7 @@ void ecuio_recording::finish()
         marks.shrink_to_fit();
         lengths.shrink_to_fit();
         latest_pool.shrink_to_fit();
+        past_pool.shrink_to_fit();
     }
     for (signal_entry& s : signals) {
         if (!s.known_kind) {
@@ -382,7 +383,8 @@ uint64_t ecuio_recording_test_table_bytes(const ecuio_recording_t* r)
     uint64_t n = r->index.capacity() * sizeof(index_entry) +
                  r->marks.capacity() * sizeof(frame_mark) +
                  r->lengths.capacity() * 256 +
-                 r->latest_pool.capacity() * sizeof(saved_latest);
+                 r->latest_pool.capacity() * sizeof(saved_latest) +
+                 r->past_pool.capacity() * sizeof(ecuio_computed_past);
     for (const signal_entry& s : r->signals) {
         n += s.numbers.capacity() * sizeof(number_second) +
              s.texts.capacity() * sizeof(text_second);

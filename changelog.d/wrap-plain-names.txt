@@ -1,0 +1,2 @@
+### Fixed
+- Importing a signal file as a plugin, or putting one into a plugin as a variant, no longer fails when the file's name or an ECU's name holds a control character (a line feed, 0x7F) or a character that shows as nothing or moves the text around it (U+202E). The signal file loads with such a name but a plugin's names refuse them, so the import now writes a space for each. A plugin package written by hand with such a name is still refused.
