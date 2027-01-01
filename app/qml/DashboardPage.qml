@@ -103,11 +103,24 @@ Page {
         }
         return needed
     }
+    property SettingsPage settingsHost: null
+    DashNeeds {
+        id: needs
+        host: root
+    }
+    readonly property DashNeeds needsPart: needs
     function missingNote(refs) {
         for (const ref of refs) {
             if (neededSets[ref] !== undefined)
                 return qsTr("needs %1").arg(neededSets[ref])
         }
+        for (const ref of refs) {
+            const n = needs.named[ref]
+            if (sessionProfile !== "" && n !== undefined && n.profile !== sessionProfile)
+                return qsTr("needs %1").arg(n.name)
+        }
+        if (refs.some(ref => ref.startsWith("key:")))
+            return qsTr("needs a plugin")
         return qsTr("not in %1").arg(profileName(sessionProfile))
     }
 
@@ -154,6 +167,7 @@ Page {
     property bool moreShown: false
     signal pageNameWanted()
     property bool confirmReset: false
+    property int confirmExport: 0
     property bool confirmRemovePage: false
     property string presetList: ""
     property string confirmReplaceKey: ""
@@ -218,6 +232,8 @@ Page {
     onSelectedCellChanged: if (selectedCell === null && panel === "cell") panel = ""
 
     function startEditing() {
+        if (panel === "needs")
+            panel = ""
         editing = true
     }
     function setPhoneEdit(on) {
@@ -232,6 +248,7 @@ Page {
         panel = ""
         addKind = ""
         confirmReset = false
+        confirmExport = 0
         confirmRemovePage = false
         presetList = ""
         confirmReplaceKey = ""
@@ -249,6 +266,7 @@ Page {
         panel = ""
         moreShown = false
         confirmReset = false
+        confirmExport = 0
         confirmRemovePage = false
         presetList = ""
         confirmReplaceKey = ""
