@@ -181,6 +181,11 @@
    "state": "connected after an earlier link: the offer to reconnect"
   },
   {
+   "name": "Setup offer",
+   "in": "Dashboard",
+   "state": "a fresh install, disconnected, once: the offer to restore a setup file"
+  },
+  {
    "name": "Page tabs",
    "in": "Dashboard",
    "state": "more than one page: the strip of page tabs"
@@ -1225,6 +1230,22 @@
    "id": "pick",
    "in": "Page presets",
    "effect": "safe"
+  },
+  {
+   "name": "Setup offer: Not now",
+   "type": "ThemedButton",
+   "file": "DashSetupOffer.qml",
+   "objectName": "dashSetupOfferNo",
+   "in": "Setup offer",
+   "effect": "safe"
+  },
+  {
+   "name": "Setup offer: Restore a setup file…",
+   "type": "ThemedButton",
+   "file": "DashSetupOffer.qml",
+   "objectName": "dashSetupOfferYes",
+   "in": "Setup offer",
+   "effect": "leaves-app"
   },
   {
    "name": "Signal panel: Back",

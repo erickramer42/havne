@@ -579,6 +579,8 @@ Page {
     readonly property bool connectShown: form === "phone" && !Bridge.connected && !editing
     property bool reconnectOffer: false
     signal reconnectAnswered(bool yes)
+    property bool setupOffer: false
+    signal setupOfferAnswered(bool yes)
     readonly property bool headerConnects: swipe.headerConnects
     function connectFromHeader() { return swipe.connectFromHeader() }
     function showConnectRefusal(words) { swipe.showRefusal(words) }
@@ -784,6 +786,18 @@ Page {
                 onClicked: root.reconnectAnswered(true)
             }
         }
+    }
+
+    DashSetupOffer {
+        id: setupOfferRow
+        host: root
+        z: 2
+        x: swipe.x + (swipe.width - width) / 2
+        anchors.bottom: swipe.bottom
+        anchors.bottomMargin: undoOverlay.visible ? undoOverlay.height + 8 : 0
+        width: Math.max(0, swipe.width - 2 * root.margin)
+        wanted: root.setupOffer
+        onAnswered: yes => root.setupOfferAnswered(yes)
     }
 
     PageIndicator {

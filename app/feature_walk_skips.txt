@@ -8,6 +8,7 @@ Held band: *	a held recovery (a flash cut short)
 Write question: *	a module write past its first erase, then Disconnect or Quit
 Home journals: *	a journal of an interrupted flash
 Reconnect offer: *	connected after an earlier link, in a run with a remembered adapter
+Setup offer: *	a fresh install that is not connected, at its first start: the walk runs connected
 Dashboard problem line: *	a log or layout file problem
 Dashboard undo line: *	shows outside editing after a layout change; the walk presses Done before any change
 Page tabs: *	more than one dashboard page; the walk adds none

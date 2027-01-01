@@ -392,4 +392,150 @@ SettingsKit {
         verify(part.noteBad && /Not restored: the desktop layout, its gauges would name more plugins/.test(part.note), part.note)
         compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Theirs", "the layout past the bound isn't put in")
     }
+
+    SignalSpy { id: surfacedSpy; signalName: "surfaced" }
+
+    function freshWired() {
+        clearDashboards()
+        const w = wired()
+        w.dash.setupOffer = Qt.binding(() => w.page.setupPart.offer)
+        w.dash.setupOfferAnswered.connect(yes => w.page.setupPart.answerOffer(yes))
+        surfacedSpy.target = w.page.setupPart
+        surfacedSpy.clear()
+        return w
+    }
+    function askedRow(w) {
+        return find(w.dash, "dashSetupOffer")
+    }
+
+    function test_whatCountsAsFresh() {
+        const w = freshWired()
+        const part = w.page.setupPart
+        verify(part.fresh(), "no vehicle, plugin or layout")
+        w.page.saveVehicles(VehicleBook.add(VehicleBook.empty(), "Mine"))
+        verify(!part.fresh(), "a vehicle")
+        w.page.saveVehicles(VehicleBook.empty())
+        verify(part.fresh())
+        verify(importExample(w.page))
+        verify(!part.fresh(), "a plugin")
+        w.page.saveVehicles(VehicleBook.empty())
+        verify(!part.fresh(), "a plugin alone, the import having made a vehicle")
+        for (const p of Bridge.plugins())
+            Bridge.removePlugin(p.sha256)
+        verify(part.fresh())
+        w.dash.layoutStore.desktop = DashboardBook.serialize(DashboardBook.builtIn("desktop"))
+        verify(!part.fresh(), "a stored layout")
+        w.dash.layoutStore.desktop = ""
+        w.dash.layoutStore.phone = "{"
+        verify(!part.fresh(), "a stored layout this version can't read")
+        w.dash.layoutStore.phone = ""
+        verify(part.fresh())
+        w.page.vehicles = VehicleBook.parse(JSON.stringify({ format: 3, salt: "s", picked: "", list: [] }))
+        verify(w.page.bookLater)
+        verify(!part.fresh(), "a vehicle list from a newer version")
+    }
+
+    function test_theOfferShowsOnceAndEitherAnswerEndsIt() {
+        const w = freshWired()
+        const part = w.page.setupPart
+        verify(!askedRow(w).visible, "nothing is asked before the install is judged")
+        verify(part.offerIfFresh())
+        tryVerify(() => askedRow(w).visible, 2000, "the row shows on Dash")
+        compare(Bridge.plugins().length, 0, "asking brings nothing in")
+        press(w.dash, "dashSetupOfferNo")
+        verify(!part.offer && !askedRow(w).visible, "Not now ends it")
+        compare(surfacedSpy.count, 0)
+        verify(!part.offerIfFresh(), "the same install isn't asked again")
+        tryVerify(() => String(stored.value("setupOffered")) === "true", 2000, "kept for the next start")
+        w.page.destroy()
+        const again = createPage()
+        verify(!again.setupPart.offerIfFresh(), "nor at the next start")
+    }
+
+    function test_anInstallThatHoldsSomethingIsNotAskedAndNotAskedLater() {
+        const w = freshWired()
+        w.page.saveVehicles(VehicleBook.add(VehicleBook.empty(), "Mine"))
+        verify(!w.page.setupPart.offerIfFresh())
+        verify(!askedRow(w).visible)
+        w.page.saveVehicles(VehicleBook.empty())
+        verify(!w.page.setupPart.offerIfFresh(), "judged once: emptying it later doesn't ask")
+    }
+
+    function test_theRowWaitsOutASessionAndTheDriveView() {
+        const w = freshWired()
+        verify(w.page.setupPart.offerIfFresh())
+        tryVerify(() => askedRow(w).visible, 2000)
+        Bridge.connectSessionAsync("mock://setup-offer")
+        tryVerify(() => Bridge.connected, 10000)
+        verify(!askedRow(w).visible, "not while a session is connected: a restore is refused then")
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+        tryVerify(() => askedRow(w).visible, 2000, "still asked after it ends")
+        w.dash.editing = true
+        verify(!askedRow(w).visible, "not while the layout is edited")
+        w.dash.editing = false
+    }
+
+    function test_yesOpensThePickerAndTheReviewAndRestoresNothingUntilTheConfirm() {
+        const w = freshWired()
+        press(w.page, "vehicleNew")
+        w.page.open("signals")
+        verify(importExample(w.page))
+        const url = savedFrom(w, "offer.json")
+        emptied(w)
+        const x = freshWired()
+        const part = x.page.setupPart
+        const dialog = find(x.page, "setupOpenDialog")
+        dialog.usePicker = true
+        DocumentPicker.setPickerForTesting(true)
+        verify(part.offerIfFresh())
+        tryVerify(() => askedRow(x).visible, 2000)
+        Bridge.consent.refresh()
+        tryVerify(() => !Bridge.consent.busy, 5000)
+        const consents = Bridge.consent.records.length
+        press(x.dash, "dashSetupOfferYes")
+        verify(!part.offer && !askedRow(x).visible, "answered")
+        verify(dialog.request > 0, "the system's picker is open")
+        compare(surfacedSpy.count, 0, "nothing shown before a file is picked")
+        DocumentPicker.deliver(dialog.request, -1, url.toString(), "offer.json")
+        compare(surfacedSpy.count, 1, "Settings, Advanced is brought up for the review")
+        verify(find(x.page, "setupReview").visible)
+        compare(Bridge.plugins().length, 0, "nothing comes in before the confirm")
+        compare(x.page.vehicles.list.length, 0)
+        press(x.page, "setupConfirm")
+        verify(!part.noteBad, part.note)
+        compare(Bridge.plugins().length, 1, "the confirm restores it")
+        compare(x.page.vehicles.list.length, 1)
+        Bridge.consent.refresh()
+        tryVerify(() => !Bridge.consent.busy, 5000)
+        compare(Bridge.consent.records.length, consents, "no consent or unlock is given")
+        emptied(x)
+    }
+
+    function test_aCancelledPickAndAFileThatIsNoSetupFile() {
+        const w = freshWired()
+        const part = w.page.setupPart
+        const dialog = find(w.page, "setupOpenDialog")
+        dialog.usePicker = true
+        DocumentPicker.setPickerForTesting(true)
+        verify(part.offerIfFresh())
+        press(w.dash, "dashSetupOfferYes")
+        DocumentPicker.deliver(dialog.request, 0, "", "")
+        compare(surfacedSpy.count, 0, "a cancel says nothing")
+        verify(!part.fromOffer)
+        compare(w.page.vehicles.list.length, 0)
+
+        part.answerOffer(true)
+        DocumentPicker.deliver(dialog.request, -1, fileWith("no.json", "{").toString(), "no.json")
+        compare(surfacedSpy.count, 1, "a refusal is shown where its note is")
+        verify(part.noteBad && /isn't a setup file/.test(part.note), part.note)
+        compare(part.review, null)
+
+        part.answerOffer(true)
+        DocumentPicker.deliver(dialog.request, -1, "", "")
+        compare(surfacedSpy.count, 2, "a picker that fails is shown too")
+        verify(part.noteBad, part.note)
+        part.openFrom(fileWith("no2.json", "{"))
+        compare(surfacedSpy.count, 2, "a restore begun in Settings isn't moved")
+    }
 }
