@@ -3,7 +3,7 @@
 
 #include "formula_start.h"
 #include "hex.h"
-#include "field_end.h"
+#include "../field_end.h"
 #include "text_kind.h"
 
 #include <ecuio/signals.h>

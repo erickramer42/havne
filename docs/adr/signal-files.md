@@ -185,7 +185,7 @@ a value is one double, a worker allocates nothing and a patch release adds appen
   the validator refuses (`ECUIO_DECODE_ERR_BAD_PARAMS`). A text kind or a `FLOAT` in a run is refused
   (`ECUIO_VALIDATE_ERR_BYTE_ORDER`). The address key of a run is `<id>:<key>:<byte>.<msb>:b<bits>`; every other
   key is unchanged, so no little-endian def over other bits shares one.
-- Where a numeric field ends is one sum (`ecuio_numeric_field_end`, `core/src/signal/field_end.h`): the decode
+- Where a numeric field ends is one sum (`ecuio_numeric_field_end`, `core/src/field_end.h`): the decode
   bounds, the simulated ECU's reply size, ELM327's response-count digit, the request engine's test for a long
   reply. A run's `bit_offset` is its top bit, so `bit_offset + bit_length` is wrong for it. The J1979
   judgments (`ecuio_obd2_field_unused`, `ecuio_service01_bit_unsupported`) never take a run for J1979's own

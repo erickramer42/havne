@@ -11,7 +11,7 @@
 #include "hex.h"
 #include "isotp.h"         /* a frame line's messages */
 #include "obd2_reply.h"    /* J1979's record length per PID */
-#include "signal/field_end.h"
+#include "field_end.h"
 #include "text_kind.h"
 
 #include <stddef.h>

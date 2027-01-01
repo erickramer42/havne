@@ -16,7 +16,7 @@
 #define ECUIO_SIM_DIDS_H
 
 #include "ecuio/signals.h"
-#include "signal/field_end.h"
+#include "field_end.h"
 #include "text_kind.h"
 
 #include <cmath>

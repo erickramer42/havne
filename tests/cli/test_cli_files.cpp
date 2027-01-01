@@ -96,6 +96,13 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
     EXPECT_EQ(text([&](cli::Line& l) { cli::unit_line(l, set.defs[0]); }),
               "{\"type\":\"unit\",\"id\":30000,\"name\":\"Temp\","
               "\"unit\":\"kph\",\"converts\":false}");
+    ecuio_signal_def_t run = set.defs[0];
+    run.byte_order = ECUIO_BYTE_ORDER_BE_BITS;
+    run.bit_offset = 3;
+    run.bit_length = 40;
+    EXPECT_EQ(text([&](cli::Line& l) { cli::number_field(l, run); }),
+              "\"bits\":40,\"msb\":3,\"order\":\"be\"")
+        << "a big-endian bit run prints its msb, a wide field its width";
     uint32_t n = 0;
     EXPECT_EQ(cli::def_labels(set, set.defs[0], &n), nullptr);
     EXPECT_EQ(n, 0u) << "a number has no labels";
