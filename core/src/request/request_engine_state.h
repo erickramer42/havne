@@ -624,6 +624,8 @@ bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
 
 bool ecuio_engine_bus_clear_holds(const ecuio_request_engine* e);
 
+bool ecuio_engine_bus_four_unsent(const ecuio_request_engine* e);
+
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch);
 
 bool ecuio_engine_obd_in_session(const ecuio_engine_channel& ch);

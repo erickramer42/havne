@@ -216,6 +216,9 @@ void ecuio_engine_diag_step_settled(ecuio_request_engine* e,
         ch.clear_step = ECUIO_CLEAR_STEP_NONE;
         ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
         ch.diag.clear = ECUIO_CLEAR_REPORT_CHANGED;
+        if (e->clear_reaches_bus) {
+            ecuio_engine_bus_clear_unsent(e);
+        }
         ecuio_engine_judge_drop(e);
     }
     if (ch.diag_again) {
@@ -596,7 +599,8 @@ void ecuio_engine_bus_clear_unsent(ecuio_request_engine* e)
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         ecuio_engine_channel& ch = e->chans[c];
         if (ch.clear_step != ECUIO_CLEAR_STEP_NONE && !ecuio_engine_clear_uds(ch)) {
-            ch.clearing = false;
+            // trap: a judgment's ask still out must settle as the judgment's
+            ch.clearing = ch.clearing && ch.outstanding == ECUIO_ENGINE_ONCE;
             ecuio_engine_clear_ends(ch, ECUIO_CLEAR_REPORT_CHANGED, 0);
         }
     }

@@ -64,8 +64,12 @@ inline void ecuio_engine_visit_not_opened(ecuio_request_engine* e, uint32_t c)
 inline void ecuio_engine_clear_not_opened(ecuio_request_engine* e, uint32_t c)
 {
     ecuio_engine_channel& ch = e->chans[c];
+    const bool whole = e->clear_reaches_bus && ecuio_engine_bus_four_unsent(e);
     ch.judge_step = ECUIO_CLEAR_STEP_NONE;
     ecuio_engine_clear_ends(ch, ECUIO_CLEAR_NOT_OPENED, 0);
+    if (whole) {
+        ecuio_engine_bus_clear_unsent(e);
+    }
 }
 
 /* A visit to module c found no filter: its read ends NOT_OPENED, its

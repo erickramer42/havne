@@ -113,6 +113,17 @@ bool ecuio_engine_bus_clear_holds(const ecuio_request_engine* e)
     return true;
 }
 
+bool ecuio_engine_bus_four_unsent(const ecuio_request_engine* e)
+{
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        if (e->chans[c].outstanding == ECUIO_ENGINE_ONCE &&
+            ecuio_engine_clear_four_out(e, c, ECUIO_ENGINE_ONCE)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch)
 {
     return ecuio_engine_clear_obd(ch) || ch.diag_pending > 0 || ch.diagnosing ||

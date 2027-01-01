@@ -158,4 +158,96 @@ TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
     EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r"))
         << "a talk's {04} one-shot in a clear's CLEAR step";
 }
+
+void clear_behind_a_read(Clears& m)
+{
+    ASSERT_NO_FATAL_FAILURE(m.make(2));
+    m.e.clear_reaches_bus = true;
+    m.e.rpm_module = 1;
+    ecuio_engine_channel& ch = m.e.chans[0];
+    ecuio_engine_take_diag_at(&m.e, 0, 0);
+    ch.diag_step = true;
+    ecuio_engine_sent(&m.e, 0, ECUIO_ENGINE_ONCE, true, m.now);
+    m.reply[0].assign(ch.once.bytes, ch.once.bytes + ch.once.len);
+    m.reply[0][0] = static_cast<uint8_t>(m.reply[0][0] + 0x40);
+    m.reply[0].resize(6, 0x00);
+    ASSERT_TRUE(m.request({0, 1}));
+}
+
+template <class At> void step_until(Clears& m, At at)
+{
+    for (int i = 0; i < 90 && !at(); ++i) {
+        m.step();
+    }
+    ASSERT_TRUE(at());
+    ASSERT_EQ(m.e.chans[0].outstanding, ECUIO_ENGINE_ONCE) << "its item out";
+}
+
+void ended_unsent(Clears& m, uint8_t first)
+{
+    EXPECT_EQ(m.clear_of(0), first);
+    EXPECT_EQ(m.clear_of(1), ECUIO_CLEAR_REPORT_CHANGED);
+    m.until(m.now + 1000 * kMs);
+    for (uint32_t c = 0; c < 2; ++c) {
+        EXPECT_EQ(m.e.chans[c].diag.flags & ECUIO_DIAG_CLEARING, 0u) << c;
+    }
+    EXPECT_FALSE(ecuio_engine_clear_running(&m.e));
+    EXPECT_TRUE(m.senders(kClear).empty()) << "no 04 typed";
+}
+
+TEST(LegacyClearGateTest, EveryTargetEndsTogetherBeforeTheFourIsOut)
+{
+    {
+        SCOPED_TRACE("module 0's report changes between the judgment and "
+                     "the 04");
+        auto m = std::make_unique<Clears>();
+        ASSERT_NO_FATAL_FAILURE(clear_behind_a_read(*m));
+        ASSERT_NO_FATAL_FAILURE(step_until(*m, [&] {
+            return m->e.chans[1].clear_step == ECUIO_CLEAR_STEP_SHARED;
+        }));
+        ASSERT_EQ(m->e.chans[0].clear_step, ECUIO_CLEAR_STEP_CLEAR);
+        m->reply_at[0] = m->now;
+        m->step();
+        ASSERT_NO_FATAL_FAILURE(ended_unsent(*m, ECUIO_CLEAR_REPORT_CHANGED));
+        Clears& k = *m;
+        k.respond = [&k](uint32_t c, const Bytes& q) {
+            if (c == 0 && q == kClear) {
+                k.reply[1] = {0x44};
+                k.reply_at[1] = k.now + 4 * kMs;
+            }
+            return Clears::answer(q);
+        };
+        ASSERT_TRUE(m->request({0, 1})) << "a fresh clear of both";
+        m->until(m->now + 2000 * kMs);
+        EXPECT_EQ(m->clear_of(0), ECUIO_CLEAR_CLEARED);
+        EXPECT_EQ(m->clear_of(1), ECUIO_CLEAR_CLEARED);
+        EXPECT_EQ(m->senders(kClear), std::vector<uint32_t>{0}) << "one 04";
+    }
+    {
+        SCOPED_TRACE("module 0's report changes while the judgment's 01 0C "
+                     "is out");
+        auto m = std::make_unique<Clears>();
+        ASSERT_NO_FATAL_FAILURE(clear_behind_a_read(*m));
+        ASSERT_NO_FATAL_FAILURE(step_until(*m, [&] {
+            return m->e.chans[1].judge_step == ECUIO_CLEAR_STEP_SPEED &&
+                   m->e.chans[1].outstanding == ECUIO_ENGINE_ONCE;
+        }));
+        m->reply_at[0] = m->now;
+        m->step();
+        EXPECT_TRUE(m->e.chans[1].clearing)
+            << "the 01 0C out settles as the judgment's";
+        ASSERT_NO_FATAL_FAILURE(ended_unsent(*m, ECUIO_CLEAR_REPORT_CHANGED));
+        EXPECT_EQ(m->e.chans[1].judge_step, ECUIO_CLEAR_STEP_NONE);
+    }
+    {
+        SCOPED_TRACE("module 0 can't be opened for its 04");
+        auto m = std::make_unique<Clears>();
+        ASSERT_NO_FATAL_FAILURE(clear_behind_a_read(*m));
+        ASSERT_NO_FATAL_FAILURE(step_until(*m, [&] {
+            return m->e.chans[1].clear_step == ECUIO_CLEAR_STEP_SHARED;
+        }));
+        ecuio_engine_clear_not_opened(&m->e, 0);
+        ASSERT_NO_FATAL_FAILURE(ended_unsent(*m, ECUIO_CLEAR_NOT_OPENED));
+    }
+}
 }
