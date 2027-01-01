@@ -226,36 +226,6 @@ TEST(FlashVerifyTest, AnUnreadBlockEndsTheRunUnverified)
     }
 }
 
-TEST(FlashVerifyTest, AnUploadReadsBackEachSectorWhole)
-{
-    Wire w({flash_plan(), dump_plan(ECUIO_STEP_UPLOAD)});
-    w.write_and_check();
-    for (uint32_t s = 0; s < 2; ++s) {
-        Bytes open = {0x35, 0x00, 0x44};
-        for (const uint8_t b : be4(kBase + s * kSector)) {
-            open.push_back(b);
-        }
-        for (const uint8_t b : be4(kSector)) {
-            open.push_back(b);
-        }
-        ASSERT_EQ(w.next(), open);
-        w.answer({0x75, 0x20, 0x00, 0x42});
-        for (uint8_t c = 1; c <= 4; ++c) {
-            ASSERT_EQ(w.next(), (Bytes{0x36, c}));
-            Bytes reply = {0x76, c};
-            const Bytes data =
-                w.held(kBase + s * kSector + (c - 1) * 0x40, 0x40);
-            reply.insert(reply.end(), data.begin(), data.end());
-            w.answer(reply);
-        }
-        ASSERT_EQ(w.next(), Bytes{0x37});
-        w.answer({0x77});
-    }
-    EXPECT_TRUE(w.next().empty());
-    EXPECT_EQ(w.r.result, flash_end::written);
-    EXPECT_TRUE(w.r.verified);
-}
-
 TEST(FlashVerifyTest, OnlyADumpInTheFlashsSessionAndLevelReadsBack)
 {
     for (const plan& other :

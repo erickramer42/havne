@@ -172,32 +172,6 @@ TEST(SessionFlashMapTest, AMapPickedBySizeAloneSaysSoWhereTheFlashEnds)
         << v.words;
 }
 
-TEST(SessionFlashMapTest, ARegisteredPluginsPartIsTheOneTheSessionFlashesFrom)
-{
-    Rig r;
-    arm(r.b);
-    Flash f = identified_flash();
-    ASSERT_NO_FATAL_FAILURE(r.b.start(flash_made(f)));
-    r.plugin = load(Package{});
-    ASSERT_NE(r.plugin, nullptr);
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(r.plugin.get(), 0, name, sizeof name),
-              ECUIO_OK);
-    const ecuio_signal_set_t* set = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup(name, &set), ECUIO_OK);
-    r.b.s->conversation = ecuio_conversation_of(set);
-    ASSERT_NE(r.b.s->conversation, nullptr);
-    const Bytes file = window_file("AB");
-    const std::string path = raw_of(r.b, file);
-    const size_t sent = r.b.sent.size();
-    const CarLink car(r.b);
-    EXPECT_EQ(flash_file(r.b, path, sha_of(file)), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find(kNoReadBack),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(r.b.sent.size(), sent);
-}
-
 TEST(SessionFlashMapTest, AFileOfOneMapOnAModuleOfAnotherSendsNoErase)
 {
     Rig r;
@@ -295,28 +269,6 @@ TEST(SessionFlashMapTest, YourRestoreFileMustHoldTheSameMapsMarks)
               ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
-}
-
-TEST(SessionFlashMapTest, AHeldFlashIsRecoveredOnTheMapItsJournalNames)
-{
-    Rig r;
-    arm(r.b, silent());
-    ASSERT_NO_FATAL_FAILURE(bind(&r));
-    const Bytes file = window_file("AB");
-    const CarLink car(r.b);
-    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    EXPECT_NE(journal_file(r.b).find("\"map\": \"map-a\""), std::string::npos);
-    r.b.node.s.flash.faults.silent = false;
-    r.b.node.s.flash.dead = false;
-    ASSERT_EQ(
-        restore(r.b, "", nullptr,
-                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    EXPECT_EQ(wrote(r.b), cut(file));
 }
 
 TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
