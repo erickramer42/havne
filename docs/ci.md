@@ -99,7 +99,7 @@ and is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` 
 Every job that uses Qt uses 6.12.0, and each kit comes from the Actions cache
 under a key of the workflow's own naming what decides the install's bytes (the
 version, the arch, any module, `--autodesktop`, aqtinstall's version or, for
-the Windows kit, its commit): one copy of each, saved by `main`'s pushes only
+the Windows kit, its commit): one copy of each, saved by runs on `main` only
 and read by every other ref and by `release.yml`'s tags, so the repository
 stays under the cache's 10 GB. A miss installs from the mirrors. The iOS kit
 always does: at 3.5 GiB its entry evicted the compiler caches. The jobs
