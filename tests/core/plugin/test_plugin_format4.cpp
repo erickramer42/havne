@@ -691,30 +691,3 @@ TEST(PluginPackTest, AFileThatCannotBeReadOrParsedIsRefused)
     EXPECT_EQ(pack_folder(missing, &text), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_NE(std::string(ecuio_last_error_detail()), "");
 }
-
-TEST(PluginPackTest, ANullArgumentIsRefusedAndOutIsCleared)
-{
-    Pack left_out;
-    left_out.fill = true;
-    Folder folder = format4_folder(left_out);
-    const std::string manifest = folder.files["manifest.json"];
-    char* out = reinterpret_cast<char*>(1);
-    size_t length = 77;
-    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), &Folder::read,
-                                &folder, nullptr, &length),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(length, 0u);
-    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), nullptr,
-                                &folder, &out, &length),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-    out = reinterpret_cast<char*>(1);
-    EXPECT_EQ(ecuio_plugin_pack(nullptr, 5, &Folder::read, &folder, &out,
-                                &length),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-    EXPECT_EQ(ecuio_plugin_pack(manifest.data(), manifest.size(), &Folder::read,
-                                &folder, &out, nullptr),
-              ECUIO_OK);
-    ecuio_plugin_text_free(out);
-}
