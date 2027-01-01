@@ -294,12 +294,14 @@ QVariantMap SessionBridge::saveSetupFile(const QString& head, const QUrl& url)
         words = QStringLiteral("There is no setup to save");
     }
     QJsonArray plugins;
+    int unloaded = 0;
     for (const QVariant& v : m_pluginStore.all()) {
         const QVariantMap e = v.toMap();
         if (!words.isEmpty()) {
             break;
         }
         if (!e.value(QStringLiteral("ok")).toBool()) {
+            ++unloaded;
             continue;
         }
         const QString sha = e.value(kSha).toString();
@@ -346,7 +348,8 @@ QVariantMap SessionBridge::saveSetupFile(const QString& head, const QUrl& url)
                             : QStringLiteral("Setup not saved: %1").arg(words));
     return {{QStringLiteral("ok"), written},
             {QStringLiteral("words"), written ? QString() : words},
-            {QStringLiteral("plugins"), static_cast<int>(plugins.size())}};
+            {QStringLiteral("plugins"), static_cast<int>(plugins.size())},
+            {QStringLiteral("unloaded"), unloaded}};
 }
 
 QVariantMap SessionBridge::readSetupFile(const QUrl& url)

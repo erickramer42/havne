@@ -347,8 +347,9 @@ the theme) and Advanced, whose **developer mode** adds a frame-rate badge, the R
 test, Export's raw frames and the adapter relay.
 
 **Settings, Advanced, Save setup...** writes one file, `havne-setup.json`, wherever you choose: the
-dashboards, the vehicles and every plugin, with no VIN, recording, log, consent or unlock. VIN keys and
-adapter addresses go in only when **Include what identifies my car and adapter** is ticked. **Restore
+dashboards, the vehicles and every plugin that loads (its note names any that don't), with no VIN,
+recording, log, consent or unlock. VIN keys and adapter addresses go in only when **Include what identifies
+my car and adapter** is ticked. **Restore
 setup...** reads such a file, lists what it would add, skip and replace, and applies on **Restore**: a
 vehicle whose label is taken is skipped, a stored layout stays unless its **Replace** is ticked, and a plugin
 whose code talks asks for its consent again at its connect. It waits while a session is connected.

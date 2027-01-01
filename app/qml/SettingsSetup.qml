@@ -73,6 +73,9 @@ ColumnLayout {
                        .arg(count(r.plugins, qsTr("1 plugin"), qsTr("%1 plugins")))]
         words.push(identifies ? qsTr("It holds the VIN keys and the adapter addresses")
                               : qsTr("It holds no VIN key and no adapter address"))
+        if (r.unloaded > 0)
+            words.push(count(r.unloaded, qsTr("1 plugin here that doesn't load isn't in the file"),
+                             qsTr("%1 plugins here that don't load aren't in the file")))
         if (staying > 0)
             words.push(count(staying, qsTr("1 signal file that couldn't be converted stays on this device: Signals lists it with its own Save"),
                              qsTr("%1 signal files that couldn't be converted stay on this device: Signals lists each with its own Save")))
@@ -83,7 +86,6 @@ ColumnLayout {
     function openFrom(url) {
         review = null
         if (sessionOn) {
-            Bridge.dropPicked(url)
             say(qsTr("Not read: disconnect first, a setup file isn't restored while a session is connected"), true)
             return false
         }
@@ -167,13 +169,27 @@ ColumnLayout {
             say(qsTr("Not restored: disconnect first"), true)
             return false
         }
+        const fresh = SetupFile.plan(r.file, host.vehicles, storedForms())
+        const shape = p => JSON.stringify({ vehicles: p.vehicles, salt: p.salt, layouts: p.layouts })
+        if (shape(fresh) !== shape(r.plan)) {
+            replaceForms = ({})
+            review = { file: r.file, plan: fresh }
+            say(qsTr("Not restored yet: the vehicles or layouts here changed since the file was read. Check the review again"), true)
+            return false
+        }
         const landed = JSON.parse(JSON.stringify(Bridge.restoreSetupPlugins(r.plan.ids)))
-        review = null
         if (!landed.ok) {
             say(qsTr("Not restored: %1").arg(landed.words), true)
             return false
         }
-        const applied = SetupFile.apply(r.file, host.vehicles, r.plan, landed.plugins)
+        review = null
+        let gone = []
+        for (const x of landed.plugins) {
+            if (x.ok === true && Array.isArray(x.replacedProfiles))
+                gone = gone.concat(x.replacedProfiles)
+        }
+        const book = gone.length > 0 ? VehicleBook.dropVinMatches(host.vehicles, gone) : host.vehicles
+        const applied = SetupFile.apply(r.file, book, r.plan, landed.plugins)
         host.saveVehicles(applied.doc)
         ++host.picksPart.storeRev
         const docs = SetupFile.layoutsToRestore(r.file, r.plan, replaceForms)

@@ -227,6 +227,47 @@ SettingsKit {
         verify(/Left out.*plugin\.trip-extras/.test(part.note), part.note)
     }
 
+    function test_aReplacedVersionsVinMatchesGo() {
+        const w = wired()
+        verify(importExample(w.page, "1.1.0"))
+        const url = savedFrom(w, "newer-setup.json")
+        emptied(w)
+        const w2 = wired()
+        press(w2.page, "vehicleNew")
+        w2.page.open("signals")
+        verify(importExample(w2.page))
+        w2.page.saveVehicles(VehicleBook.change(w2.page.vehicles, v => {
+            v.vinMatches = ["plugin.example-sim.base"]
+        }))
+        const part = w2.page.setupPart
+        verify(part.openFrom(url), part.note)
+        compare(part.review.plan.plugins[0].here, "other")
+        verify(part.restore(), part.note)
+        compare(w2.page.vehicles.list[0].vinMatches, [], "a match learned on the version that went is dropped")
+    }
+
+    function test_aChangeBeforeRestoreShowsTheReviewAgain() {
+        const w = wired()
+        const theirs = DashboardBook.builtIn("desktop")
+        theirs.pages[0].name = "Theirs"
+        const url = fileWith("late.json", { havne_setup: 1, dashboards: { desktop: theirs },
+                                            vehicles: { format: 2, list: [{ id: "v1", label: "Late car" }] } })
+        const part = w.page.setupPart
+        verify(part.openFrom(url), part.note)
+        verify(!part.review.plan.vehicles[0].skipped && !part.review.plan.layouts[0].stored)
+        w.page.saveVehicles(book([{ id: "v1", label: "Late car" }]))
+        const mine = DashboardBook.builtIn("desktop")
+        mine.pages[0].name = "Mine"
+        w.dash.layoutStore.desktop = DashboardBook.serialize(mine)
+        verify(!part.restore(), "a plan made against another book isn't applied")
+        verify(part.review !== null && find(w.page, "setupReview").visible, "the review shows again")
+        verify(part.review.plan.vehicles[0].skipped, "the label taken meanwhile is skipped")
+        verify(find(w.page, "setupReplace_desktop").visible, "the layout stored meanwhile asks for Replace")
+        verify(part.restore(), part.note)
+        compare(w.page.vehicles.list.map(v => v.label), ["Late car"])
+        compare(JSON.parse(w.dash.layoutStore.desktop).pages[0].name, "Mine", "the layout stored meanwhile stays")
+    }
+
     function test_theSaltRule() {
         const vehicles = salt => book([{ id: "v1", label: "New", vinKey: "k1" },
                                        { id: "v2", label: "Other", vinKey: "k2", vinMatches: ["obd2"] }], { salt: salt })
