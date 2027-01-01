@@ -26,6 +26,17 @@ std::string with_expected(const std::string& expected)
     return packed(head, kData);
 }
 
+std::string format4_with_expected(const std::string& expected)
+{
+    std::string text = with_expected(expected);
+    const std::string one = "\"havne_plugin\": 1";
+    const std::string tiers = "\"tiers\": [\"data\"]";
+    text.replace(text.find(one), one.size(), "\"havne_plugin\": 4");
+    text.replace(text.find(tiers), tiers.size(),
+                 "\"protocol\": \"uds\", \"target\": \"pcm\"");
+    return text;
+}
+
 }
 
 TEST(PluginExpectedTest, TheListComesBackInTheManifestsOrderWithEachOnesIds)
@@ -56,6 +67,45 @@ TEST(PluginExpectedTest, TheListComesBackInTheManifestsOrderWithEachOnesIds)
     EXPECT_EQ(ecuio_plugin_expected(nullptr, 0, &e), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_expected_count(p.get(), nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(PluginExpectedTest, AFormat4ManifestTakesTheKeyAndNeedsCore094)
+{
+    ecuio_status_t s = ECUIO_OK;
+    const Plugin p =
+        load_packed(format4_with_expected(R"(["tcm", "body"])"), &s);
+    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_least::text(ecuio_least::of_plugin(p.get())), "0.9.4");
+    uint32_t count = 0;
+    ASSERT_EQ(ecuio_plugin_expected_count(p.get(), &count), ECUIO_OK);
+    ASSERT_EQ(count, 2u);
+    ecuio_plugin_expected_t e{};
+    e.struct_size = sizeof e;
+    ASSERT_EQ(ecuio_plugin_expected(p.get(), 1, &e), ECUIO_OK);
+    EXPECT_STREQ(e.id, "body");
+    EXPECT_EQ(e.rx_id, 0x520u);
+    EXPECT_EQ(e.tx_id, 0x500u);
+
+    const Plugin without = load_packed(format4_with_expected(""));
+    ASSERT_NE(without, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_least::text(ecuio_least::of_plugin(without.get())),
+              "0.9.3");
+    ASSERT_EQ(ecuio_plugin_expected_count(without.get(), &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u);
+}
+
+TEST(PluginExpectedTest, AFormat4ManifestRefusesEachBadListInTheSameWords)
+{
+    const std::vector<std::pair<std::string, const char*>> rows = {
+        {R"("pcm")", "\"expected\""},
+        {"[]", "\"expected\" lists 1 to 32"},
+        {R"(["pcm", "pcm"])", "\"expected\" lists 'pcm' twice"},
+        {R"(["abs"])", "the expected ecu 'abs' isn't one \"ecus\" lists"},
+    };
+    for (const auto& r : rows) {
+        const std::string why = packed_refusal(format4_with_expected(r.first));
+        EXPECT_NE(why.find(r.second), std::string::npos) << r.first << ": " << why;
+    }
 }
 
 TEST(PluginExpectedTest, TheKeyNeedsCore093AndAManifestWithoutItAsksNoMore)

@@ -5,16 +5,11 @@
 #include "export_engine.h"
 #include "ecuio/recording.h"
 
+#include "formula_start.h"
 #include "json.h" /* quoted */
 
-#include <cstring>
 
 namespace ecuio_export_detail {
-
-bool recording_export::formula_start(const std::string& s)
-{
-    return !s.empty() && std::strchr("=+-@\t\r", s[0]) != nullptr;
-}
 
 bool recording_export::values(const std::string& folder, bool write)
 {
@@ -92,13 +87,13 @@ bool recording_export::check_formula(const rows::signal_row& row, bool number) c
 {
     const std::string& name = header_.shown(row.name);
     const char* what = nullptr;
-    if (formula_start(name)) {
+    if (ecuio_formula_start(name.c_str())) {
         what = "name";
-    } else if (formula_start(row.name)) {
+    } else if (ecuio_formula_start(row.name.c_str())) {
         what = "key";
-    } else if (formula_start(row.unit)) {
+    } else if (ecuio_formula_start(row.unit.c_str())) {
         what = "unit";
-    } else if (!number && formula_start(row.value)) {
+    } else if (!number && ecuio_formula_start(row.value.c_str())) {
         what = "text value";
     }
     if (what == nullptr) {

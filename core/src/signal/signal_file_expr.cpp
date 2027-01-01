@@ -15,6 +15,7 @@
 #include "error_detail.h"
 #include "signal_expr.h"
 #include "signal_file_build.h"
+#include "text_kind.h"
 
 #include <algorithm>
 #include <cmath>
@@ -209,8 +210,7 @@ struct checking {
             if (is_computed(d)) {
                 s.kind = expr_kind::computed;
                 s.program = &f.computed[d.table_first];
-            } else if (d.kind == ECUIO_VALUE_TEXT ||
-                       d.kind == ECUIO_VALUE_HEX) {
+            } else if (ecuio_is_text_kind(d.kind)) {
                 s.kind = expr_kind::text;
             }
             if (!key.empty() && k.first == key) {
@@ -494,7 +494,7 @@ std::string program_fault(const ecuio_signal_file& f,
                 deep = at;
                 deepest = j;
             }
-        } else if (d.kind == ECUIO_VALUE_TEXT || d.kind == ECUIO_VALUE_HEX) {
+        } else if (ecuio_is_text_kind(d.kind)) {
             return "the program reads " + q(d.name) + ", which is text";
         }
     }

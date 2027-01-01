@@ -616,7 +616,6 @@ Pane {
                 }
 
                 SettingsAdapter {
-                    id: settingsAdapter
                     host: page
                 }
 
@@ -659,7 +658,6 @@ Pane {
                 }
 
                 SettingsOwnSignals {
-                    id: settingsOwnSignals
                     host: page
                 }
             }
@@ -718,7 +716,6 @@ Pane {
                 onBackRequested: page.back()
 
                 SettingsRecording {
-                    id: settingsRecording
                     host: page
                 }
             }
@@ -746,7 +743,6 @@ Pane {
                 onBackRequested: page.back()
 
                 SettingsAdvanced {
-                    id: settingsAdvanced
                     host: page
                 }
 

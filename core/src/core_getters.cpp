@@ -425,6 +425,24 @@ ecuio_status_t ecuio_session_clear_diagnostics_with(ecuio_session_t* session,
 
 namespace {
 
+ecuio_status_t clear_request_status(const ecuio_session_t* session,
+                                    const void* targets, uint32_t count,
+                                    uint32_t flags)
+{
+    if (session == nullptr || targets == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
+            0 ||
+        count == 0 || count > ECUIO_MAX_CHANNELS) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    return ECUIO_OK;
+}
+
 /* A clear request's targets as the call's rules take them: each channel
  * in the table, once, its reserved room zero */
 bool clear_targets_valid(const ecuio_session_t* session,
@@ -450,16 +468,10 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
                                     const ecuio_clear_target_t* targets,
                                     uint32_t count, uint32_t flags)
 {
-    if (session == nullptr || targets == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (session->closed.load()) {
-        return ECUIO_ERR_SESSION_CLOSED;
-    }
-    if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
-            0 ||
-        count == 0 || count > ECUIO_MAX_CHANNELS) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad =
+            clear_request_status(session, targets, count, flags);
+        bad != ECUIO_OK) {
+        return bad;
     }
     std::lock_guard<std::mutex> clear(session->clear_mutex);
     if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
@@ -554,16 +566,10 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
                                  const ecuio_module_clear_t* targets,
                                  uint32_t count, uint32_t flags)
 {
-    if (session == nullptr || targets == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (session->closed.load()) {
-        return ECUIO_ERR_SESSION_CLOSED;
-    }
-    if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
-            0 ||
-        count == 0 || count > ECUIO_MAX_CHANNELS) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (const ecuio_status_t bad =
+            clear_request_status(session, targets, count, flags);
+        bad != ECUIO_OK) {
+        return bad;
     }
     if (!session->codes.askable) {
         ecuio_detail_set("this session sends no requests: it can't clear a "

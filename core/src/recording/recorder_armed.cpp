@@ -73,7 +73,7 @@ void ecuio_recorder::each_event(uint32_t type, const uint8_t* body, size_t size,
             value_head vh;
             std::memcpy(&vh, body + at, sizeof vh);
             at += sizeof vh +
-                  (is_text_kind(vh.kind) ? vh.text_len : sizeof(double));
+                  (ecuio_is_text_kind(vh.kind) ? vh.text_len : sizeof(double));
         }
         count = fb.events;
     } else if (type == kRecordConditions) {

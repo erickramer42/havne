@@ -67,15 +67,7 @@ constexpr uint32_t kCancelRows = 1024;
 constexpr uint64_t kSilenceUs = 1000000;
 constexpr uint64_t kSilenceTimes = 3;
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            (void)std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
+using ecuio_files::file_ptr;
 
 /* Sets the error detail from a printf-style format; false, so a refusal
  * reads "return fail(...)" */
@@ -552,11 +544,6 @@ private:
         rs.finish(ends);
         return check_ends(ends) && check_joined(any, nullptr, false);
     }
-
-    /* A spreadsheet runs a cell starting with one of these as a formula
-     * (ADR-0049). A number is exempt: one parse_number takes
-     * whole, such as -12.5, is read as a number. */
-    static bool formula_start(const std::string& s);
 
     /* signals.csv in host_us order, each value a scrubbed export keeps:
      * counted (write false: the values, the signals, the times written)

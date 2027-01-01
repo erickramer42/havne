@@ -315,6 +315,16 @@ TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
         const uint32_t fit = a.read_st_ms[a.reads - 1];
         EXPECT_GE(fit, 225u) << "half again the 150 ms answer";
         EXPECT_LT(fit, 0xFFu * 4u) << "fitted to the answers";
+        uint32_t others = 0;
+        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
+            if (a.request_sid[i] != 0x23) {
+                ++others;
+                EXPECT_EQ(a.request_st_ms[i], 0x19u * 4u)
+                    << "request " << i << " (service " << std::hex
+                    << int{a.request_sid[i]} << ")";
+            }
+        }
+        EXPECT_GT(others, 3u) << "the run's steps were checked";
     });
 }
 
@@ -346,28 +356,6 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsListenedForThenAskedAgain)
         EXPECT_GE(again_ms, 2500) << "asked again once its wait ran out";
         EXPECT_LT(again_ms, 2900) << "the listening ends with the wait";
         EXPECT_EQ(a.read_st_ms[3], 0xFFu * 4u) << "asked again waiting most";
-    });
-}
-
-TEST_F(Elm327OperationTest, OnlyAMemoryReadWaitsPastTheAdaptersHundredMs)
-{
-    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = session_operation::ended(s.get());
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    fake_elm327::with([](fake_elm327::adapter& a) {
-        uint32_t others = 0;
-        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
-            if (a.request_sid[i] != 0x23) {
-                ++others;
-                EXPECT_EQ(a.request_st_ms[i], 0x19u * 4u)
-                    << "request " << i << " (service " << std::hex
-                    << int{a.request_sid[i]} << ")";
-            }
-        }
-        EXPECT_GT(others, 3u) << "the run's steps were checked";
     });
 }
 

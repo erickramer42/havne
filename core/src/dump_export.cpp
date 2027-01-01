@@ -180,8 +180,7 @@ ecuio_status_t read_back(const std::string& path, const uint8_t want[32],
                          const writing& w, std::string* why)
 {
     std::string words;
-    const std::unique_ptr<FILE, int (*)(FILE*)> f(
-        files::open_file(path, false, &words), std::fclose);
+    const files::file_ptr f(files::open_file(path, false, &words));
     if (f == nullptr) {
         return refused(why,
                        std::string(w.what) + " can't be read back: " + words);

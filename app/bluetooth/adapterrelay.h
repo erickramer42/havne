@@ -54,7 +54,6 @@ class AdapterRelay : public QObject
     Q_PROPERTY(QString adapterUri READ adapterUri NOTIFY runningChanged)
     // The port it listens on, 0 while stopped
     Q_PROPERTY(int port READ port NOTIFY runningChanged)
-    Q_PROPERTY(bool computerConnected READ computerConnected NOTIFY statusChanged)
     // Where it stands, in a sentence
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     // Bytes from the adapter to the computer, and the other way

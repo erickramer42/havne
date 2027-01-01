@@ -30,24 +30,8 @@ namespace {
 
 constexpr uint64_t kProgressBytes = 4u << 20;
 
-struct file_closer {
-    void operator()(FILE* f) const
-    {
-        if (f != nullptr) {
-            std::fclose(f);
-        }
-    }
-};
-using file_ptr = std::unique_ptr<FILE, file_closer>;
-
-file_ptr open_file(const std::string& utf8)
-{
-    csv::native_path p;
-    if (!p.set(utf8)) {
-        return nullptr;
-    }
-    return file_ptr(p.open());
-}
+using csv::open_file;
+using ecuio_files::file_ptr;
 
 /* One line of events.log, its ending dropped; a line past the buffer is
  * skipped whole, and a torn last one left out. False at the end. */

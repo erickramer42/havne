@@ -1,7 +1,9 @@
 import concurrent.futures as cf
 import glob
+import itertools
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -13,8 +15,13 @@ from schema_fixtures_format4 import FORMAT4  # noqa: E402
 
 
 def main():
-    if len(sys.argv) not in (2, 3):
-        print("usage: schema_fixtures_run.py <source dir> [<havne-cli>]")
+    args = sys.argv[1:]
+    part, parts = 0, 1
+    if args and re.fullmatch(r"\d+/\d+", args[-1]):
+        part, parts = (int(n) for n in args.pop().split("/"))
+        part -= 1
+    if len(args) not in (1, 2) or not 0 <= part < parts:
+        print("usage: schema_fixtures_run.py <source dir> [<havne-cli>] [<part>/<parts>]")
         return 2
     try:
         import jsonschema
@@ -29,7 +36,7 @@ def main():
         print("SKIP  " + why)
         return SKIP
 
-    root = sys.argv[1]
+    root = args[0]
     fixtures = os.path.join(root, "tests", "fixtures")
     schemas = {}
     for name in ("signal-file", "plugin-manifest", "plugin-manifest-4", "plugin-fixtures",
@@ -55,6 +62,8 @@ def main():
 
     def validate(kind, path, doc=None):
         nonlocal checked
+        if part:
+            return
         checked += 1
         errors = list(validators[kind].iter_errors(load(path) if doc is None else doc))
         rel = os.path.relpath(path, root).replace("\\", "/")
@@ -94,16 +103,20 @@ def main():
 
     cli = None
     scratch = tempfile.mkdtemp(prefix="havne-schema-")
-    if len(sys.argv) == 3:
-        cli = Cli(sys.argv[2], scratch)
+    if len(args) == 2:
+        cli = Cli(args[1], scratch)
     pool = cf.ThreadPoolExecutor(max_workers=4)
     pending = []
     try:
         listed = {os.path.normpath(p) for p in
                   glob.glob(os.path.join(fixtures, "schema", "*.json"))}
         for p in sorted(listed - refused):
-            failures.append(f"{os.path.relpath(p, root)} has no entry in REFUSED")
+            if not part:
+                failures.append(f"{os.path.relpath(p, root)} has no entry in REFUSED")
+        units = itertools.count()
         for rel, (kind, keyword, words) in sorted(REFUSED.items()):
+            if next(units) % parts != part:
+                continue
             path = os.path.join(fixtures, rel)
             checked += 1
             found = keywords(validators[kind].iter_errors(load(path)))
@@ -126,6 +139,8 @@ def main():
             doc["files"] = {p: PACKED["files"]["a.json"]}
             cases.append((f"the path {p[:24]!r}", PACKED, None, doc, accepted))
         for what, base, path, value, accepted in cases:
+            if next(units) % parts != part:
+                continue
             doc = value if path is None else changed(base, path, value)
             kind = ("signal-file" if base is SIGNAL_FILE else
                     "condition-file" if base is CONDITION_FILE else

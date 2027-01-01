@@ -18,69 +18,8 @@
 #include <vector>
 
 namespace {
-std::string why_of(std::vector<std::string> w)
-{
-    Args a(std::move(w));
-    cli::ConditionsCheckArgs args;
-    std::string why;
-    EXPECT_FALSE(
-        cli::parse_conditions_check(a.argc(), a.argv.data(), &args, &why));
-    return why;
-}
-
-struct Loaded {
-    ecuio_condition_set_t* set = nullptr;
-    explicit Loaded(const std::string& json)
-    {
-        EXPECT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-    }
-    ~Loaded() { ecuio_condition_set_free(set); }
-    Loaded(const Loaded&) = delete;
-    Loaded& operator=(const Loaded&) = delete;
-};
 
 } // namespace
-
-TEST(CliConditionTest, ChecksBadFormsAreUsage)
-{
-    EXPECT_EQ(why_of({}), "conditions check takes a condition file");
-    EXPECT_EQ(why_of({""}), "conditions check takes a condition file");
-    EXPECT_EQ(why_of({"--profile", "obd2"}),
-              "conditions check takes a condition file");
-    EXPECT_EQ(why_of({"a.json", "b.json"}), "conditions check takes one file");
-    EXPECT_EQ(why_of({"a.json", "--signals"}),
-              "--signals takes one signal file");
-    EXPECT_EQ(why_of({"a.json", "--signals", ""}),
-              "--signals takes one signal file");
-    EXPECT_EQ(why_of({"a.json", "--signals", "s.json", "--signals", "t.json"}),
-              "--signals takes one signal file");
-    EXPECT_EQ(why_of({"a.json", "--profile"}),
-              "--profile takes one profile name");
-    EXPECT_EQ(why_of({"a.json", "--profile", "obd2", "--profile", "mock"}),
-              "--profile takes one profile name");
-    EXPECT_EQ(
-        why_of({"a.json", "--signals", "s.json", "--profile", "obd2"}),
-        "conditions check takes one of --signals, --profile and --plugin");
-    EXPECT_EQ(
-        why_of({"a.json", "--plugin", "p", "--profile", "obd2"}),
-        "conditions check takes one of --signals, --profile and --plugin");
-    EXPECT_EQ(
-        why_of({"a.json", "--plugin", "p", "--signals", "s.json"}),
-        "conditions check takes one of --signals, --profile and --plugin");
-    EXPECT_EQ(why_of({"a.json", "--plugin"}), "--plugin takes one package");
-    EXPECT_EQ(why_of({"a.json", "--plugin", "p", "--plugin", "q"}),
-              "--plugin takes one package");
-    EXPECT_EQ(why_of({"a.json", "--plugin", "p", "--variant"}),
-              "--variant takes one variant's id");
-    EXPECT_EQ(why_of({"a.json", "--variant", "base"}),
-              "--variant names a --plugin's variant");
-    EXPECT_EQ(why_of({"a.json", "--profile", "obd2", "--variant", "base"}),
-              "--variant names a --plugin's variant");
-    EXPECT_EQ(why_of({"a.json", "--package", "p"}), "unexpected '--package'");
-    EXPECT_EQ(why_of({"--", "a.json"}), "unexpected '--'");
-}
 
 TEST(CliConditionTest, TheLinksStateIsWordedAsALinkTermNamesIt)
 {

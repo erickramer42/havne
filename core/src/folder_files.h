@@ -11,6 +11,8 @@
 #ifndef ECUIO_FOLDER_FILES_H
 #define ECUIO_FOLDER_FILES_H
 
+#include "file_ptr.h"
+
 #include <atomic>
 #include <cerrno>
 #include <chrono>

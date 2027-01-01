@@ -436,7 +436,6 @@ Page {
     }
 
     RowLayout {
-        id: wideRow
         objectName: "liveSideways"
         visible: root.sideways
         anchors.fill: parent
@@ -945,7 +944,6 @@ Page {
     }
 
     Item {
-        id: splitter
         objectName: "listSplitter"
         visible: listSlot.visible && signalList.count > 0
         x: column.x + listSlot.x

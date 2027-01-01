@@ -3,13 +3,6 @@
 #include "test_obd2_support.h"
 
 namespace {
-struct Split {
-    ecuio_obd2_reply reply;
-    std::vector<std::pair<unsigned, std::vector<uint8_t>>> records;
-};
-} // namespace
-
-namespace {
 void a_pack_out(ecuio_request_engine* e, int64_t* at)
 {
     ASSERT_NO_FATAL_FAILURE(packing_engine(e));

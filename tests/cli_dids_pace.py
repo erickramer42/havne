@@ -1,23 +1,12 @@
-import json
 import os
 import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from cli_kit import Emulator, run_text  # noqa: E402
+from cli_kit import Emulator, gave_up as fail, rows_of as rows, run_modes, run_text  # noqa: E402
 
-SKIP = 77
 QUIET = "identify=0&diagnose=0"
 DIDS = ["F187", "F188", "F189", "F18A", "F18C", "F190"]
-
-
-def rows(text):
-    return [json.loads(l) for l in text.splitlines() if l.strip()]
-
-
-def fail(what):
-    print("FAIL  " + what)
-    return 1
 
 
 def many(cli, dll):
@@ -32,8 +21,6 @@ def many(cli, dll):
         want = ["0x" + d for d in DIDS[:n]]
         if l["outcome"] != "answered" or echoed != want or l["not_echoed"]:
             return fail("%d DIDs: %r" % (n, l))
-    print("ok    dids reads 2 to 6 DIDs in one request, hold=0 packframes=2 gap=0")
-    return 0
 
 
 def interval_p50(cli, dll, gap, seconds):
@@ -57,8 +44,6 @@ def slow(cli, dll):
     if not 1400000 <= paced <= 6000000 or free >= 375000:
         return fail("a read every 1.5 s has a median interval of %d us, "
                     "gap=0 %d us" % (paced, free))
-    print("ok    a read period over 1 s paces a 22 F190 read; gap=0 does not")
-    return 0
 
 
 def elm(cli):
@@ -74,8 +59,6 @@ def elm(cli):
         return fail("the ELM327 sim: exit %d %r %r" % (code, out, err))
     if hold[0] == 0 or "no query key 'hold'" not in hold[2]:
         return fail("elm327:// took hold=: exit %d %r" % (hold[0], hold[2]))
-    print("ok    elm327:// takes gap=0 and packframes=2 and refuses hold=")
-    return 0
 
 
 def named(cli, dll):
@@ -97,8 +80,6 @@ def named(cli, dll):
     if code != 2 or "--ecu 0x5 can't be addressed on this URI: " not in err or \
             "no module answers" in err:
         return fail("an unaddressable --ecu: exit %d %r" % (code, err))
-    print("ok    --ecu names a module the URI does not, one open at a time")
-    return 0
 
 
 def fifth(cli):
@@ -116,18 +97,10 @@ def fifth(cli):
                 any(s != "0x7ED" for s in said):
             return fail("%s --ecu 7ED of six modules: exit %d %r %r %r"
                         % (args[0], code, rx, said, err))
-    print("ok    --ecu finds and labels a module past the info's first four")
-    return 0
-
-
-def main():
-    case, cli = sys.argv[1], sys.argv[2]
-    if case == "elm":
-        return elm(cli)
-    if case == "fifth":
-        return fifth(cli)
-    return {"many": many, "slow": slow, "named": named}[case](cli, sys.argv[3])
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    modes = {f.__name__: (lambda f=f: f(sys.argv[1])) for f in (elm, fifth)}
+    if len(sys.argv) > 2:
+        modes.update({f.__name__: (lambda f=f: f(*sys.argv[1:3])) for f in (many, slow, named)})
+    sys.exit(run_modes(modes, ",".join(modes), 3))

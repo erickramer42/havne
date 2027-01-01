@@ -44,6 +44,14 @@ QString requestText(const ReadOnce::Request& r)
     return hexPairs(bytes, 2);
 }
 
+QString undecodedWords(int rc, int dataBytes)
+{
+    return rc == ECUIO_DECODE_ERR_PAST_PAYLOAD
+               ? QStringLiteral("The field runs past the reply's %1 data bytes")
+                     .arg(dataBytes)
+               : QStringLiteral("Core couldn't decode it (code %1)").arg(rc);
+}
+
 QString hexId(uint32_t id)
 {
     return QString::number(id, 16).toUpper();
@@ -324,14 +332,8 @@ QVariantMap ReadOnce::evaluate(const Request& r, const uint8_t* data,
         char text[ECUIO_DECODE_TEXT_MAX] = {};
         const int rc = ecuio_decode_text(&d, data, length, text, sizeof(text));
         if (rc != ECUIO_DECODE_OK) {
-            out.insert(
-                QStringLiteral("words"),
-                rc == ECUIO_DECODE_ERR_PAST_PAYLOAD
-                    ? QStringLiteral(
-                          "The field runs past the reply's %1 data bytes")
-                          .arg(length - d.mux_length)
-                    : QStringLiteral("Core couldn't decode it (code %1)")
-                          .arg(rc));
+            out.insert(QStringLiteral("words"),
+                       undecodedWords(rc, length - d.mux_length));
             return out;
         }
         out.insert(QStringLiteral("ok"), true);
@@ -342,13 +344,8 @@ QVariantMap ReadOnce::evaluate(const Request& r, const uint8_t* data,
     double v = 0.0;
     const int rc = ecuio_decode_signal(&d, data, length, &v);
     if (rc != ECUIO_DECODE_OK) {
-        out.insert(
-            QStringLiteral("words"),
-            rc == ECUIO_DECODE_ERR_PAST_PAYLOAD
-                ? QStringLiteral(
-                      "The field runs past the reply's %1 data bytes")
-                      .arg(length - d.mux_length)
-                : QStringLiteral("Core couldn't decode it (code %1)").arg(rc));
+        out.insert(QStringLiteral("words"),
+                   undecodedWords(rc, length - d.mux_length));
         return out;
     }
     out.insert(QStringLiteral("ok"), true);

@@ -8,6 +8,7 @@
 #include "computed.h"    /* computed signals' programs */
 #include "obd2_reply.h"  /* a packed Service 01 reply's records */
 #include "pid_support.h" /* ecuio_service01_keyed */
+#include "text_kind.h"
 
 #include <algorithm>
 #include <cstring>
@@ -17,7 +18,7 @@ namespace {
 
 bool is_text(const ecuio_signal_def_t& def)
 {
-    return def.kind == ECUIO_VALUE_TEXT || def.kind == ECUIO_VALUE_HEX;
+    return ecuio_is_text_kind(def.kind);
 }
 
 /* Which defs decode_frame decodes: every one, only those keyed by a

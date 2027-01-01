@@ -15,6 +15,7 @@ TAG_IN_RUN = re.compile(r"\$\{\{[^}]*(?:github\.ref_name|inputs\.tag|env\.TAG|gi
 FAST, FULL = "ci-fast", "ci-result"
 NEEDS_SCOPE_EXEMPT = {"scope", FAST, FULL}
 ONLY = re.compile(r"--only (\S+)")
+IGNORE = re.compile(r"--ignore (\S+)")
 
 
 def load(path):
@@ -78,9 +79,14 @@ def check_workflow(path, doc, lines, *, ci=False, release=False):
 def verdict_jobs(path, jobs):
     out = [f"{path}: no {name} job" for name in (FAST, FULL) if name not in jobs]
     if FULL in jobs:
-        missing = sorted(set(jobs) - {FULL} - set(needs_of(jobs[FULL])))
+        runs = [s.get("run") or "" for s in jobs[FULL].get("steps") or []]
+        ignored = {n for m in map(IGNORE.search, runs) if m for n in m.group(1).split(",")}
+        missing = sorted(set(jobs) - {FULL} - set(needs_of(jobs[FULL])) - ignored)
         if missing:
             out.append(f"{path}: {FULL} does not need {', '.join(missing)}")
+        unknown = sorted(ignored - set(jobs))
+        if unknown:
+            out.append(f"{path}: {FULL} ignores {', '.join(unknown)}, which is no job")
     if FAST in jobs:
         runs = [s.get("run") or "" for s in jobs[FAST].get("steps") or []]
         only = [set(m.group(1).split(",")) for m in map(ONLY.search, runs) if m]
@@ -131,6 +137,18 @@ def selftest():
             + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
             [],
+        ),
+        (
+            good + result + full.replace("steps: []", "steps:\n      - run: ci_result.py 1 --ignore other")
+            + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
+            {"ci": True},
+            [],
+        ),
+        (
+            good + result + full.replace("steps: []", "steps:\n      - run: ci_result.py 1 --ignore other,gone")
+            + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
+            {"ci": True},
+            ["t.yml: ci-result ignores gone, which is no job"],
         ),
         (
             good + result.replace("--only scope", "--only scope,other") + full,

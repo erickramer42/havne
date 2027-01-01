@@ -21,10 +21,6 @@ ecuio_status_t refuse(const std::string& words)
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-struct file_closer {
-    void operator()(FILE* f) const { std::fclose(f); }
-};
-
 }
 
 constexpr const char* kNoReadBack =
@@ -49,8 +45,7 @@ bool read_back_held(const plan& p, const std::vector<plan>& ops)
 ecuio_status_t image_read(const char* path, std::vector<uint8_t>* out)
 {
     std::string why;
-    const std::unique_ptr<FILE, file_closer> f(
-        ecuio_files::open_file(path, false, &why));
+    const ecuio_files::file_ptr f(ecuio_files::open_file(path, false, &why));
     if (f == nullptr) {
         return refuse("the image can't be read: " + why);
     }
