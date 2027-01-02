@@ -20,7 +20,7 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `protocol`: one of `"uds"`, `"kwp2000"`, required. The one diagnostic protocol the plugin speaks, required. "uds" is ISO 14229-1's. "kwp2000" is a module on a K-line (ADR-0078, ADR-0077's 2026-12-30 note): it loads "dump" plans and signals only, its ECUs are klineEcu, its plans klineOperation, its maps klineMap; a "flash" or "kernel_read" is refused ("this Havne runs no kwp2000 flash"), and its variants register nothing, since this Havne sends nothing to a kwp2000 module yet. A second protocol is a second plugin.
 - `target`: string (pattern `^[a-z0-9_]{1,31}$`), required. The one of "ecus" that every plan, security level and memory map is for, by id, with an "rx" address (a kwp2000 plugin's: an "address"). The other ecus serve signals and a plan's closing clears alone.
 - `match`: as in [formats 1 to 3](plugin-manifest.md)
-- `ecus`: any, required
+- `ecus`: as in [formats 1 to 3](plugin-manifest.md) or array of [klineEcu](#klineecu) (1 to 32 items), required
 - `variants`: as in [formats 1 to 3](plugin-manifest.md), required
 - `fixtures`: as in [formats 1 to 3](plugin-manifest.md)
 - `files`: object. A packed plugin's files, at most 80, each by the path the manifest names it by: a data file, a binary file (an object with "kind": the key module "wasm", a helper "bin"), or a page. A folder's manifest takes none. A package carries no image: a flash's bytes are a file the person picks when it runs.
@@ -28,8 +28,8 @@ A Havne plugin's manifest of format 4 (ADR-0077): one module family and one prot
 - `conversation`: [conversation](#conversation)
 - `publisher`: [publisher](plugin-manifest.md#publisher)
 - `expected`: as in [formats 1 to 3](plugin-manifest.md)
-- `operations`: array of any (1 to 8 items). The operation tier's plans, 1 to 8, each id once. They need "conversation" and "memory"; a manifest names no "tiers", and holds this tier exactly when it holds this key.
-- `memory` (Memory maps): array of any (1 to 4 items). The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.
+- `operations`: array of [operation](#operation) or [klineOperation](#klineoperation) (1 to 8 items). The operation tier's plans, 1 to 8, each id once. They need "conversation" and "memory"; a manifest names no "tiers", and holds this tier exactly when it holds this key.
+- `memory` (Memory maps): array of [memoryMap](#memorymap) or [klineMap](#klinemap) (1 to 4 items). The family's memory maps (ADR-0072), 1 to 4, one for each hardware layout, each id once. A module's identifier picks the one a plan runs against; a plan names regions, never a map.
 
 - `notes`: free text for people, never read by Havne.
 - A key starting `x-` is kept for tools and ignored by Havne.
