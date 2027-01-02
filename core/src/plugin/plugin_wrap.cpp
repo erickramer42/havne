@@ -15,6 +15,7 @@
 #include "json.h"
 #include "json_build.h"
 #include "least_core.h"
+#include "plugin_loader.h"
 #include "plugin_rules.h"
 #include "sha256.h"
 #include "signal/signal_file_build.h"
@@ -123,6 +124,34 @@ void check_signal_file(const char* file, size_t length)
     if (!declared.empty()) {
         throw refusal{declared};
     }
+}
+
+void make_plain(std::string& text)
+{
+    std::string t;
+    for (size_t i = 0; i < text.size();) {
+        const size_t n = ecuio_plugin_loader::unplain_length(
+            text.data() + i, text.size() - i, false);
+        t += n > 0 ? ' ' : text[i];
+        i += n > 0 ? n : 1;
+    }
+    text = std::move(t);
+}
+
+Value parsed_with_plain_names(const char* file, size_t length)
+{
+    Value in = parsed(file, length, ECUIO_SIGNAL_FILE_MAX_BYTES);
+    if (Value* name = at(in, "name")) {
+        make_plain(name->text);
+    }
+    if (Value* ecus_v = at(in, "ecus")) {
+        for (Value& e : ecus_v->items) {
+            if (Value* name = at(e, "name")) {
+                make_plain(name->text);
+            }
+        }
+    }
+    return in;
 }
 
 /* prefix goes before the loader's words: which input they place */
@@ -271,7 +300,7 @@ std::string wrapped(const char* file, size_t length,
     }
 
     check_signal_file(file, length);
-    Value in = parsed(file, length, ECUIO_SIGNAL_FILE_MAX_BYTES);
+    Value in = parsed_with_plain_names(file, length);
     const std::string name = in.find("name")->text;
     const std::string id =
         id_given != nullptr ? id_given : slug_of(name, ECUIO_PLUGIN_ID_MAX);
@@ -651,7 +680,7 @@ std::string put(const char* packed, size_t length, const char* variant_given,
     check_signal_file(file, file_length);
     package p;
     p.doc = parsed(packed, length, ECUIO_PLUGIN_PACKAGE_MAX);
-    Value in = parsed(file, file_length, ECUIO_SIGNAL_FILE_MAX_BYTES);
+    Value in = parsed_with_plain_names(file, file_length);
     const std::string variant =
         variant_given != nullptr
             ? variant_given

@@ -405,6 +405,7 @@ ECUIO_FRAME_FLAG_ERROR = 16
 ECUIO_FRAME_FLAG_EXTENDED = 1
 ECUIO_FRAME_FLAG_FD = 4
 ECUIO_FRAME_FLAG_FD_ESI = 0x200
+ECUIO_FRAME_FLAG_KLINE = 0x800
 ECUIO_FRAME_FLAG_OVERFLOW = 128
 ECUIO_FRAME_FLAG_REASSEMBLED = 0x100
 ECUIO_FRAME_FLAG_REMOTE = 2
@@ -439,6 +440,8 @@ ECUIO_J2534_VENDOR_NAME_LEN = 64
 ECUIO_JOURNAL_DONE = 2
 ECUIO_JOURNAL_READY = 3
 ECUIO_JOURNAL_UNFINISHED = 1
+ECUIO_KLINE_KEY_TAG = 0x40000000
+ECUIO_KLINE_KEY_TX_BIT = 0x100
 ECUIO_MAX_CHANNELS = 32
 ECUIO_MEMORY_BOOT = 1
 ECUIO_MEMORY_ERASE_BARE = 1
@@ -3063,6 +3066,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation_step_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
     'ecuio_plugin_operation_step_option': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
+    'ecuio_plugin_pack': (c_int, [c_char_p, c_size_t, ecuio_plugin_read_t, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
     'ecuio_plugin_protocol': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32), POINTER(c_uint32)]),  # plugin.h

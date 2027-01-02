@@ -374,6 +374,11 @@ public:
     // The note Export plugin shows before its save dialog: the store's
     // exportNote, { ok, words, note, shareAlike }
     Q_INVOKABLE QVariantMap pluginExportNote(const QString& sha);
+    Q_INVOKABLE QVariantMap saveSetupFile(const QString& head, const QUrl& url);
+    Q_INVOKABLE QVariantMap readSetupFile(const QUrl& url);
+    Q_INVOKABLE QVariantMap restoreSetupPlugins(const QVariantMap& vehicleIds);
+    Q_INVOKABLE void dropSetup() { m_setupPending.clear(); }
+    static constexpr qint64 setupFileMaxBytes = 64LL * 1024 * 1024;
     // A variant's signal-file text, which the form edits: { ok, words,
     // text }
     Q_INVOKABLE QVariantMap pluginVariantText(const QString& sha,

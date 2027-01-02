@@ -801,15 +801,27 @@ bool parse_plugin_make(const std::string& word, int first, int argc,
         const bool has_value = i + 1 < argc && *argv[i + 1] != '\0';
         if (a == "--out" && has_value && args->out == nullptr) {
             args->out = argv[++i];
-        } else if (a == "--variant" && has_value && args->variant == nullptr) {
+        } else if (a == "--variant" && has_value && args->variant == nullptr &&
+                   word != "pack" && word != "new") {
             args->variant = argv[++i];
-        } else if (a == "--id" && has_value && word == "wrap" &&
+        } else if (a == "--id" && has_value && (word == "wrap" || word == "new") &&
                    args->id == nullptr) {
             args->id = argv[++i];
         } else {
             *why = "unexpected '" + a + "'";
             return false;
         }
+    }
+    if (word == "new") {
+        if (args->out != nullptr) {
+            *why = "plugins new takes no --out: the folder is its first word";
+            return false;
+        }
+        if (args->id == nullptr) {
+            *why = "plugins new needs --id <id>";
+            return false;
+        }
+        return true;
     }
     if (args->out == nullptr) {
         *why = "plugins " + word + " needs --out <pkg>";
@@ -865,9 +877,11 @@ int plugins_make(const std::string& word, int argc, char** argv)
                            &why)) {
         return refused_usage(why.c_str());
     }
-    return word == "wrap"  ? run_plugins_wrap(make)
-           : word == "put" ? run_plugins_put(make)
-                           : run_plugins_drop(make);
+    return word == "wrap"   ? run_plugins_wrap(make)
+           : word == "put"  ? run_plugins_put(make)
+           : word == "pack" ? run_plugins_pack(make)
+           : word == "new"  ? run_plugins_new(make)
+                            : run_plugins_drop(make);
 }
 
 } // namespace
@@ -899,11 +913,13 @@ int cmd_plugins(int argc, char** argv)
     const bool two =
         package && argc > 4 && std::string(argv[4]).rfind("--", 0) != 0;
     if ((word == "wrap" && package) || (word == "put" && two) ||
-        (word == "drop" && package)) {
+        (word == "drop" && package) || (word == "pack" && package) ||
+        (word == "new" && package)) {
         return plugins_make(word, argc, argv);
     }
     return refused_usage("plugins takes list <pkg>..., check <pkg> "
-                         "[--on <vcan>], match <pkg> --vin <VIN>, wrap "
+                         "[--on <vcan>], match <pkg> --vin <VIN>, new "
+                         "<folder> --id <id>, pack <folder> --out <pkg>, wrap "
                          "<signal-file> --out <pkg>, put <pkg> <signal-file> "
                          "--out <pkg>, drop <pkg> --variant <id> --out <pkg>, "
                          "terms <pkg>, consent <pkg> --give <fingerprint>, "

@@ -16,7 +16,12 @@ TestCase {
         Theme.developerMode = false
     }
 
+    property var driveMobileMain: null
     function cleanup() {
+        if (driveMobileMain !== null)
+            driveMobileMain.driveMobile = false
+        driveMobileMain = null
+        Theme.driveMobile = false
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
         Relay.stop()
@@ -143,5 +148,29 @@ TestCase {
         main.font.pixelSize = 16
         verify(waitForPolish(main), "laid out")
         return main
+    }
+
+    // trap: the list's first refresh runs from Qt.callLater and lists this machine's adapters: wait for it before setting the devices
+    function dashConnectListOn(main, recents, bluetooth) {
+        const dash = find(main.contentItem, "dashboardPage")
+        const settings = find(main.contentItem, "settingsPage")
+        let refreshed = false
+        const onShown = () => refreshed = true
+        dash.connectListShown.connect(onShown)
+        try {
+            dash.form = "phone"
+            settings.connectFromPart.recentUris = recents
+            main.gotoPage(main.dashboardPage)
+            tryVerify(() => findChild(dash, "dashConnectList") !== null, 3000, "the list loads")
+            tryVerify(() => refreshed, 2000, "its first refresh, before the devices below")
+        } finally {
+            dash.connectListShown.disconnect(onShown)
+        }
+        settings.j2534Devices = []
+        settings.serialPorts = []
+        settings.canInterfaces = []
+        settings.bluetoothAdapters = bluetooth || []
+        verify(waitForPolish(main), "laid out")
+        return findChild(dash, "dashConnectList")
     }
 }

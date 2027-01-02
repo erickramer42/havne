@@ -38,7 +38,7 @@ void read_ident(const Value& list, const conversation& c,
 void read_kernel(const Value& v, ecuio_operation::kernel& k, bool format4);
 void read_plan_timing(const Value& op, ecuio_operation::plan& out);
 void read_maps4(const Value& root,
-                std::vector<ecuio_operation::memory_map>& out);
+                std::vector<ecuio_operation::memory_map>& out, bool kline);
 
 std::vector<conversation_ecu> manifest_ecus(const Value& root);
 void read_maps(const Value& root,

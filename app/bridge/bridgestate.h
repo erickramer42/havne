@@ -331,6 +331,12 @@ struct BridgeState
     int m_obdbPendingYear = 0;  // the model year it was converted for
     QByteArray m_importPending; // readImport's file, until kept or dropped
     QString m_importKind;       // what it is: "signals" or "obdb"
+    struct SetupPlugin {
+        QString sha;
+        QByteArray bytes;
+        QVariantMap facts;
+    };
+    std::vector<SetupPlugin> m_setupPending;
     PluginStore m_pluginStore;
     // Recordings' own signal files by their hash, each registered under
     // its rec.<16 hex> profile until the bridge closes, as the store keeps

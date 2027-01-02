@@ -20,6 +20,7 @@ Pane {
     readonly property SettingsOwnForm ownFormPart: settingsOwnForm
     readonly property SettingsVinLookup vinLookupPart: settingsVinLookup
     readonly property SettingsProfile profilePart: settingsProfile
+    readonly property SettingsSetup setupPart: settingsSetup
 
     readonly property int deviceRowHeight: 56
     readonly property int deviceRowsShown: 4   // the list scrolls past this
@@ -168,6 +169,8 @@ Pane {
 
     property var vehicles: VehicleBook.empty()
     property var carryGauges: null
+    property var setupLayouts: null
+    property var restoreLayouts: null
     readonly property var pickedVehicle: VehicleBook.picked(vehicles)
     readonly property bool bookLater: VehicleBook.isLater(vehicles)
     property string confirming: ""
@@ -743,6 +746,11 @@ Pane {
                 onBackRequested: page.back()
 
                 SettingsAdvanced {
+                    host: page
+                }
+
+                SettingsSetup {
+                    id: settingsSetup
                     host: page
                 }
 

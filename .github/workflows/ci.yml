@@ -11,16 +11,24 @@ name: CI
 # touches C or C++ of core, cli or surrogate. A surviving mutant or a
 # changed-line share under 90% is a warning there, and ci-result does not
 # wait for mutation-measure; a failed test or a sanitizer finding is a red.
-# build-vs, win-coverage, win-cross, the AppImage, the Linux packages, the macOS
-# app, the iOS build and the iOS simulator smoke never run on a PR: main's push,
-# the merge queue and a manual deep run cover them. A draft runs the light jobs
+# build-vs, win-coverage, win-cross, the Linux packages,
+# the macOS app, the iOS build and the iOS simulator smoke never run on a PR:
+# main's push (win-cross and the packages: nightly.yml and release.yml, through
+# heavy.yml), the merge queue and a manual deep run cover them. The AppImage's
+# aarch64 leg runs on a PR whose diff touches core/, its x86_64 leg on one
+# that touches the app's C++, and macos-build's qml
+# shard on one that touches app/qml or tests/qml. A diff to this file,
+# heavy.yml or scripts/configure_tree.sh takes a manual deep=true coverage=true run
+# before the merge, which scope's summary names. A draft runs the light jobs
 # (scope, cited-tests, workflow-check, clang-syntax) and skips ci-fast; its ci-result job runs
 # under the name `ci-result (draft)` and judges nothing, so no `ci-result`
 # (not even a skipped one) stands on a draft's head SHA; marking it ready runs
 # the rest.
-# The push its squash makes to main runs every job, and that run is
-# the one the release job's CI gate reads. A merge-queue group runs the
-# same set as that push, judged against the queue's base.
+# The push its squash makes to main runs every job but the four heavy.yml
+# calls (tla, win-cross, linux-appimage, linux-packages: nightly.yml runs
+# them every night and release.yml before a release), and that run is the
+# one the release job's CI gate reads for core-and-tests. A merge-queue group
+# runs every job, those four included, judged against the queue's base.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs the scope job, which checks the docs' links,
 # and cited-tests; every other job is skipped and the run ends green.
@@ -180,8 +188,10 @@ jobs:
       build: ${{ steps.scope.outputs.build }}
       safety: ${{ steps.scope.outputs.safety }}
       core_changed: ${{ steps.scope.outputs.core_changed }}
+      app_cpp: ${{ steps.scope.outputs.app_cpp }}
       measure_mut: ${{ steps.scope.outputs.measure_mut }}
       measure_san: ${{ steps.scope.outputs.measure_san }}
+      qml: ${{ steps.scope.outputs.qml }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,8 +218,11 @@ jobs:
           build=yes
           safety=no
           core_changed=yes
+          app_cpp=yes
           measure_mut=no
           measure_san=no
+          qml=no
+          deep=no
           own=$'own_fuzz=no\nown_load=no\nown_mac=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
@@ -234,6 +247,7 @@ jobs:
             fi
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
             if [ -n "$(git diff --name-only --no-renames "${range[@]}" -- core/)" ]; then core_changed=yes; else core_changed=no; fi
+            if git diff --name-only --no-renames "${range[@]}" -- app/ | grep -qE '\.(cpp|h)$'; then app_cpp=yes; else app_cpp=no; fi
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
@@ -241,7 +255,8 @@ jobs:
               echo "$own"
             fi
             if [ "$EVENT" != push ] && [ "$docs_only" = false ]; then
-              judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) || judged='core=yes'
+              judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) \
+                || judged=$'core=yes\nqml=yes\ndeep='"$(git diff --name-only --no-renames "${range[@]}" -- .github/workflows/ci.yml .github/workflows/heavy.yml scripts/configure_tree.sh | paste -sd, -)"
               echo "$judged"
               core=$(sed -n 's/^core=//p' <<< "$judged")
               tidy=$(sed -n 's/^tidy=//p' <<< "$judged")
@@ -253,6 +268,10 @@ jobs:
               [ "$build" = no ] || build=yes
               mutate=$(sed -n 's/^mutate=//p' <<< "$judged")
               sanitize=$(sed -n 's/^sanitize=//p' <<< "$judged")
+              qml=$(sed -n 's/^qml=//p' <<< "$judged")
+              [ "$qml" = yes ] || qml=no
+              deep=$(sed -n 's/^deep=//p' <<< "$judged")
+              [ -n "$deep" ] || deep=no
               if [ "$EVENT" = pull_request ] && [ "$FULL_LABEL" != true ] && [ "$safety" = no ]; then
                 [ "$mutate" = no ] && measure_mut=no || measure_mut=yes
                 [ "$sanitize" = no ] && measure_san=no || measure_san=yes
@@ -266,9 +285,16 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "safety=$safety" >> "$GITHUB_OUTPUT"
           echo "core_changed=$core_changed" >> "$GITHUB_OUTPUT"
+          echo "app_cpp=$app_cpp" >> "$GITHUB_OUTPUT"
           echo "measure_mut=$measure_mut" >> "$GITHUB_OUTPUT"
           echo "measure_san=$measure_san" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety, measuring mutation: $measure_mut, sanitizers: $measure_san" >> "$GITHUB_STEP_SUMMARY"
+          echo "qml=$qml" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build, safety code: $safety, measuring mutation: $measure_mut, sanitizers: $measure_san, macos-build's QML shard: $qml" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = pull_request ] && [ "$deep" != no ]; then
+            ask="gh workflow run ci.yml --ref $GITHUB_HEAD_REF -f deep=true -f coverage=true"
+            echo "::notice::this diff changes ${deep//,/ and }: run '$ask' and see it green before the merge (docs/ci.md)"
+            { echo "### A manual deep run before the merge"; echo "This diff changes ${deep//,/ and }, which a pull request's jobs do not cover whole: run \`$ask\` and see it green before the merge (docs/ci.md, What runs when)."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash
@@ -1387,45 +1413,6 @@ jobs:
           HAVNE_TEST_SOURCE_DIR: ${{ github.workspace }}
         run: build/tests/bench_bridge.exe --load | tee -a "$GITHUB_STEP_SUMMARY"
 
-  win-cross:
-    needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && github.event_name != 'pull_request' }}
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: py32
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-          architecture: x86
-          update-environment: false
-      - name: Install pytest for the x86 Python
-        env:
-          PY32: ${{ steps.py32.outputs.python-path }}
-        run: |
-          & $env:PY32 -m venv "$env:RUNNER_TEMP\py32"
-          & "$env:RUNNER_TEMP\py32\Scripts\python.exe" -m pip install --require-hashes -r .github/pytest-requirements.txt
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Configure the x86 and x64 trees
-        run: |
-          cmake -B build-win32 -A Win32 -DHAVNE_BUILD_CORE_ONLY=ON -DPython3_EXECUTABLE="$env:RUNNER_TEMP\py32\Scripts\python.exe"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake -B build -A x64 -DHAVNE_BUILD_CORE_ONLY=ON
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Build and run the cross-arch suites
-        shell: bash
-        env:
-          ECUIO_PYTEST_REQUIRED: '1'
-          HAVNE_LOGS: ${{ runner.temp }}/havne-logs
-        run: scripts/verify.sh --cross-only | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: success() || failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: win-cross-logs
-          path: ${{ runner.temp }}/havne-logs/verify/*.log
-          retention-days: 7
-
   # The Visual Studio generator is what release.yml builds with, but win-build
   # and win-coverage use Ninja (a compiler cache needs it). This job keeps the
   # generator, the multi-config layout and /Zi in CI: core, the shared
@@ -1617,10 +1604,13 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
+  # A pull request whose diff touches app/qml or tests/qml and that runs no
+  # whole macos-build (a safety or abi label with own_mac) runs one qml
+  # shard: test_qml alone, built and run whole (-R ^QmlTest\.)
   macos-build:
-    name: macos-build (${{ matrix.shard }}/2)
+    name: macos-build (${{ matrix.shard }}${{ matrix.shard != 'qml' && '/2' || '' }})
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || (github.event_name == 'pull_request' && needs.scope.outputs.qml == 'yes') || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -1629,7 +1619,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && !(needs.scope.outputs.own_mac == 'yes' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) && '["qml"]' || '[1,2]') }}
     # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
@@ -1727,9 +1717,11 @@ jobs:
 
       - name: Build full app
         id: build
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
-          cmake --build build
+          if [ "$SHARD" = qml ]; then cmake --build build --target test_qml; else cmake --build build; fi
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -1771,7 +1763,7 @@ jobs:
           ECUIO_PYTEST_REQUIRED: '1'
         run: |
           scripts/ctest_retry.sh selftest
-          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error ${{ matrix.shard == 'qml' && '-R ^QmlTest\.' || format('-I {0},,2', matrix.shard) }}
       - name: Repeat the cases the pull request adds or changes, shuffled
         if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
         shell: bash
@@ -2004,205 +1996,6 @@ jobs:
         env:
           HAVNE_TEST_SOURCE_DIR: ${{ github.workspace }}
         run: build/tests/bench_bridge --load | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # The Linux AppImage (packaging/linux/make-appimage.sh), on the oldest
-  # Ubuntu it supports: an AppImage runs where glibc is at least its
-  # build machine's. One per architecture: x86_64, and aarch64 on
-  # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
-  linux-appimage:
-    needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || needs.scope.outputs.core_changed == 'yes') }}
-    name: linux-appimage (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      # A pull request runs the aarch64 leg alone (GCC 13 there); main's
-      # pushes, the merge queue and deep runs add x86_64
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]' || '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"},{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]') }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The kit from the Actions cache, as macos-build's (see the notes
-      # there): x86_64 restores linux-build's copy, and the aarch64 leg
-      # saves its own on main's pushes
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/Qt
-          key: qt-${{ matrix.qt_host }}-6.12.0-${{ matrix.qt_arch }}-qtconnectivity-aqt-3.3
-
-      - name: Install Qt 6.12.0 desktop (${{ matrix.qt_arch }})
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          cache: false
-          set-env: false
-          no-qt-binaries: ${{ steps.qt-cache.outputs.cache-hit == 'true' }}
-          dir: ${{ runner.temp }}
-          version: '6.12.0'
-          host: ${{ matrix.qt_host }}
-          target: 'desktop'
-          arch: ${{ matrix.qt_arch }}
-          modules: 'qtconnectivity'
-
-      - name: Save Qt 6.12.0 to the cache (main only)
-        if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.arch == 'aarch64'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/Qt
-          key: ${{ steps.qt-cache.outputs.cache-primary-key }}
-
-      # What install-qt-action exports after an install, on a hit and a
-      # miss alike; the kit's folder is the arch less its linux_
-      - name: Point the build at the kit
-        env:
-          QT_ARCH: ${{ matrix.qt_arch }}
-        run: |
-          kit="$RUNNER_TEMP/Qt/6.12.0/${QT_ARCH#linux_}"
-          test -x "$kit/bin/qmake" || { echo "::error::no Qt at $kit"; exit 1; }
-          {
-            echo "QT_ROOT_DIR=$kit"
-            echo "QT_PLUGIN_PATH=$kit/plugins"
-            echo "QML2_IMPORT_PATH=$kit/qml"
-            echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$kit/lib"
-            echo "PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$kit/lib/pkgconfig"
-          } >> "$GITHUB_ENV"
-          echo "$kit/bin" >> "$GITHUB_PATH"
-
-      # rcc's embedded files and the squashfs take the commit's time, not
-      # the checkout's, so two builds of one commit match (ADR-0035)
-      - name: Date the build by the commit
-        run: |
-          t=$(git log -1 --format=%ct)
-          echo "SOURCE_DATE_EPOCH=$t" >> "$GITHUB_ENV"
-          echo "QT_RCC_SOURCE_DATE_OVERRIDE=$t" >> "$GITHUB_ENV"
-
-      # The xcb platform plugin's libraries, which linuxdeploy bundles
-      - name: Build the Release app
-        run: |
-          sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libopengl0 \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
-            libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 \
-            systemtap-sdt-dev
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-          cmake --build build
-
-      # linuxdeploy and its Qt plugin, which make-appimage.sh downloads
-      # from GitHub's releases (curl with retries, then the API through
-      # gh, since the asset URLs' host can answer 504 for long stretches)
-      # and checks by SHA-256 either way. Keyed on the script, which pins
-      # them; one copy an arch, saved on main's pushes only.
-      - name: Restore linuxdeploy from the cache
-        id: linuxdeploy-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/havne-linuxdeploy
-          key: linuxdeploy-${{ runner.arch }}-${{ hashFiles('packaging/linux/make-appimage.sh') }}
-
-      - name: Pack and check the AppImage
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GLIBC_MAX: ${{ matrix.glibc }}
-        run: |
-          VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          QMAKE="$QT_ROOT_DIR/bin/qmake" bash packaging/linux/make-appimage.sh "$VERSION-ci" build dist
-          sha256sum dist/*.AppImage
-
-      - name: Save linuxdeploy to the cache (main only)
-        if: steps.linuxdeploy-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/havne-linuxdeploy
-          key: ${{ steps.linuxdeploy-cache.outputs.cache-primary-key }}
-
-      - name: Upload the AppImage
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: havne-linux-${{ matrix.arch }}
-          path: dist/*.AppImage
-          if-no-files-found: error
-          retention-days: 14
-
-  # The core packages (ADR-0035): a deb, its -dbgsym and two tarballs,
-  # on the release's runners. Built twice by reprotest, the second
-  # time in another folder, locale, time zone, umask, CPU count and so on;
-  # every byte must match. user_group is left out: it needs other
-  # accounts on the runner. Then installed and used as a user would.
-  # One per architecture, as linux-appimage.
-  linux-packages:
-    needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
-    name: linux-packages (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: x86_64, debarch: amd64, runner: ubuntu-22.04 }
-          - { arch: aarch64, debarch: arm64, runner: ubuntu-22.04-arm }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Without recommends: diffoscope's full form recommends a long list
-      # of comparison tools (ghc alone is 79 MB), which a slow archive
-      # mirror took past the job's timeout. reprotest's own recommends
-      # are named instead (its variations' tools), with diffoscope-minimal,
-      # which compares the packages if a build differs
-      - name: Install the tools
-        timeout-minutes: 8
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build dpkg-dev \
-            systemtap-sdt-dev reprotest disorderfs faketime locales-all \
-            diffoscope-minimal gdb pkg-config
-
-      - name: Build twice under reprotest
-        run: |
-          VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          echo "VERSION=$VERSION-ci" >> "$GITHUB_ENV"
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) reprotest --min-cpus="$(nproc)" \
-            --variations=-user_group \
-            "bash packaging/linux/make-core-packages.sh $VERSION-ci build-packages dist" 'dist/*'
-
-      - name: Build, install and use
-        env:
-          GLIBC_MAX: '2.35'
-        run: |
-          bash packaging/linux/make-core-packages.sh "$VERSION" build-packages dist
-          bash tests/package_check.sh dist "$VERSION"
-
-      - id: py
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-          update-environment: false
-
-      # packaging/sbom.py over these packages' component lists, and its
-      # self-test's document, each validated as the release's is
-      - name: The SBOM
-        env:
-          PY: ${{ steps.py.outputs.python-path }}
-        run: |
-          "$PY" -m venv "$RUNNER_TEMP/spdx"
-          "$RUNNER_TEMP/spdx/bin/pip" install --require-hashes -r .github/spdx-requirements.txt
-          python3 packaging/sbom.py selftest --out "$RUNNER_TEMP/selftest.spdx.json"
-          python3 packaging/sbom.py build --version "$VERSION" --tag "v$VERSION" --out "$RUNNER_TEMP/core.spdx.json" \
-            "dist/havne-core_${VERSION}_${{ matrix.debarch }}.deb" "dist/havne-core-$VERSION-linux-${{ matrix.arch }}.tar.gz"
-          for f in selftest core; do "$RUNNER_TEMP/spdx/bin/pyspdxtools" -i "$RUNNER_TEMP/$f.spdx.json"; done
-
-      - name: Upload the packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: havne-core-linux-${{ matrix.arch }}
-          path: dist/havne-core*
-          if-no-files-found: error
-          retention-days: 14
 
   # Cross builds (Android, iOS) are build-only: BUILD_TESTING=OFF, because
   # gtest_discover_tests runs each test binary at build time, which can't
@@ -2556,26 +2349,26 @@ jobs:
           path: smoke/
           if-no-files-found: ignore
 
-  tla:
-    name: tla (${{ matrix.shard }}/4)
+  # tla, win-cross, linux-appimage and linux-packages (heavy.yml), which
+  # main's push leaves to nightly.yml and release.yml. The merge queue, a
+  # manual run and a pull request that runs them keep them: tla on a deep
+  # run, a safety diff or the queue; win-cross on a manual run or the queue
+  # whose diff reaches core; the AppImage on the queue, a deep run, or a
+  # pull request (its aarch64 leg when the diff touches core/, its x86_64
+  # leg on the app's C++: only GCC 11's Release -Werror caught #578's
+  # memcmp (#583), the aarch64 leg and linux-build stayed green); the
+  # packages on the queue or a deep run. A push skips the whole job, which
+  # ci-result reads as passed
+  heavy:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.core != 'no' && (github.event_name == 'push' || github.event_name == 'merge_group' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.safety == 'yes'))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            scripts/tla_check.sh
-            verification/tla
-          sparse-checkout-cone-mode: false
-
-      - name: Check the flash recovery model and its mutants with TLC
-        run: bash scripts/tla_check.sh --shard=${{ matrix.shard }}/4
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'push' }}
+    uses: ./.github/workflows/heavy.yml
+    with:
+      tla: ${{ !!(needs.scope.outputs.core != 'no' && (github.event_name == 'merge_group' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.safety == 'yes')))) }}
+      win_cross: ${{ needs.scope.outputs.core != 'no' && github.event_name != 'pull_request' }}
+      packages: ${{ !!(github.event_name == 'merge_group' || inputs.deep) }}
+      appimage: ${{ !!(github.event_name == 'merge_group' || inputs.deep || needs.scope.outputs.core_changed == 'yes' || needs.scope.outputs.app_cpp == 'yes') }}
+      appimage_legs: ${{ github.event_name == 'pull_request' && (needs.scope.outputs.app_cpp != 'yes' && '[{"arch":"aarch64","runner":"ubuntu-24.04-arm","glibc":"2.39","qt_host":"linux_arm64","qt_arch":"linux_gcc_arm64"}]' || needs.scope.outputs.core_changed != 'yes' && '[{"arch":"x86_64","runner":"ubuntu-22.04","glibc":"2.35","qt_host":"linux","qt_arch":"linux_gcc_64"}]') || '' }}
 
   # A safety pull request's changed core lines, mutated one at a time
   # (scripts/mut_gate.py, ADR-0073; the jobs are mutation.yml's): the cases
@@ -2666,7 +2459,6 @@ jobs:
           scripts/ci_sccache.sh prune fuzz-corpus-1-
           "fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}"
 
-
   win-build-prune:
     needs: win-build
     if: ${{ (success() || failure()) && needs.win-build.result != 'skipped' && github.event_name != 'pull_request' }}
@@ -2708,7 +2500,6 @@ jobs:
           }
           exit 0
 
-
   macos-build-prune:
     needs: macos-build
     if: ${{ (success() || failure()) && needs.macos-build.result != 'skipped' }}
@@ -2735,7 +2526,6 @@ jobs:
           scripts/ci_sccache.sh prune "sccache-macos-build-3-$SCCACHE_REF-"
           "sccache-macos-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
-
   linux-build-prune:
     needs: linux-build
     if: ${{ (success() || failure()) && needs.linux-build.result != 'skipped' }}
@@ -2761,7 +2551,6 @@ jobs:
         run: >-
           scripts/ci_sccache.sh prune "sccache-linux-build-3-$SCCACHE_REF-"
           "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
-
 
   # The fast lane's verdict: the docs and repository
   # checks, Linux's build of core with every core case, the app's Linux
@@ -2790,9 +2579,9 @@ jobs:
   # every job it ran passed
   ci-result:
     needs: [scope, cited-tests, workflow-check, clang-syntax, core-and-tests, abi, core-sanitizers, fuzz, clang-tidy,
-            win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
-            linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, ios-simulator-smoke, tla, mutation,
+            win-build, win-load, build-vs, win-coverage, macos-build,
+            linux-build, android-build, ios-build,
+            macos-app, ios-simulator-smoke, heavy, mutation,
             core-tsan, bridge-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
             ci-fast]
     # A draft's run must leave no `ci-result` on the head SHA, not even a

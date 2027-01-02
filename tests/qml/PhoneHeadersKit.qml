@@ -215,17 +215,7 @@ PhoneKit {
 
     function dashListMain(recents) {
         const main = mainAt(384, 832)
-        const dash = find(main.contentItem, "dashboardPage")
-        dash.form = "phone"
-        const settings = find(main.contentItem, "settingsPage")
-        settings.connectFromPart.recentUris = recents
-        main.gotoPage(main.dashboardPage)
-        tryVerify(() => findChild(dash, "dashConnectList") !== null, 3000, "the list loads")
-        settings.j2534Devices = []
-        settings.serialPorts = []
-        settings.canInterfaces = []
-        settings.bluetoothAdapters = []
-        verify(waitForPolish(main), "laid out")
+        dashConnectListOn(main, recents)
         return main
     }
 

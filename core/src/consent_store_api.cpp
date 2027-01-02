@@ -265,6 +265,17 @@ ecuio_status_t ecuio_consent_store_get(const ecuio_consent_store_t* store,
 
 namespace {
 
+ecuio_status_t save_as(consent_owner& o, ecuio_consent::store& next)
+{
+    std::string why;
+    const store_io io = ecuio_consent::store_save(o.path, &next, &why);
+    if (io != store_io::ok && next.on_disk == o.store.on_disk) {
+        return refused(io, why);
+    }
+    o.store = std::move(next);
+    return io == store_io::ok ? ECUIO_OK : refused(io, why);
+}
+
 /* Under the owner's mutex, refreshed; a fingerprint given keeps its first */
 ecuio_status_t add_record(consent_owner& o, record r)
 {
@@ -289,13 +300,7 @@ ecuio_status_t add_record(consent_owner& o, record r)
     } else {
         next.records.push_back(std::move(r));
     }
-    std::string why;
-    const store_io io = ecuio_consent::store_save(o.path, &next, &why);
-    if (io != store_io::ok && next.on_disk == o.store.on_disk) {
-        return refused(io, why);
-    }
-    o.store = std::move(next);
-    return io == store_io::ok ? ECUIO_OK : refused(io, why);
+    return save_as(o, next);
 }
 
 bool utc_ok(uint64_t utc)
@@ -454,13 +459,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
             ecuio_detail_set("the consent store holds no such consent");
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
-        std::string why;
-        const store_io io = ecuio_consent::store_save(o.path, &next, &why);
-        if (io != store_io::ok && next.on_disk == o.store.on_disk) {
-            return refused(io, why);
-        }
-        o.store = std::move(next);
-        return io == store_io::ok ? ECUIO_OK : refused(io, why);
+        return save_as(o, next);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

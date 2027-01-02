@@ -14,6 +14,11 @@ Item {
         layoutNote = words
         layoutNoteBad = bad === true
     }
+    function noteFilesFull(lead) {
+        noteLayout(qsTr("%1: the layout's gauges would name more plugins than a file lists, "
+                        + "which is %2 plugins in %3 bytes at most")
+                   .arg(lead).arg(DashboardBook.maxFiles).arg(DashboardBook.fileKeysBytes), true)
+    }
     function formWord(f) {
         return f === "phone" ? qsTr("phone") : qsTr("desktop")
     }
@@ -31,23 +36,29 @@ Item {
         return "dashboard-" + (slug !== "" ? slug + "-" : "") + part.host.form + ".json"
     }
     function unboundWords(n) {
-        return n === 1 ? qsTr("1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it")
-                       : qsTr("%1 gauges read signals none of the vehicle's picked plugins has, so the file can't name a plugin for them").arg(n)
+        return n === 1 ? qsTr("1 gauge reads a signal no plugin in the store or the layout names, so the file can't name a plugin for it")
+                       : qsTr("%1 gauges read signals no plugin in the store or the layout names, so the file can't name a plugin for them").arg(n)
     }
     function askBeforeExport() {
         part.host.commitTyping()
-        const n = DashboardBook.unboundKeyCells(part.host.doc, vehicleFiles())
+        const n = DashboardBook.unnamedKeyCells(part.host.sourced(part.host.doc).doc)
         part.host.confirmExport = n
         return n > 0
     }
     function exportLayoutTo(url) {
         part.host.commitTyping()
-        const files = vehicleFiles()
-        const needed = DashboardBook.neededFiles(part.host.doc, files)
-        const v = VehicleBook.picked(part.host.vehicles)
-        const unloaded = (v ? v.picks : []).filter(p => p !== "obd2" && !files.some(f => f.profile === p))
-        const unbound = DashboardBook.unboundKeyCells(part.host.doc, files)
-        const text = DashboardBook.exportText(part.host.doc, part.host.form, needed)
+        const sourced = part.host.sourced(part.host.doc)
+        if (sourced.leftOut > 0) {
+            Bridge.dropPicked(url)
+            noteLayout(qsTr("Not saved: the layout's gauges name more plugins than a file lists, "
+                            + "which is %1 plugins in %2 bytes at most")
+                       .arg(DashboardBook.maxFiles)
+                       .arg(DashboardBook.fileKeysBytes), true)
+            return false
+        }
+        const needed = Array.isArray(sourced.doc.files) ? sourced.doc.files : []
+        const unbound = DashboardBook.unnamedKeyCells(sourced.doc)
+        const text = DashboardBook.exportText(sourced.doc, part.host.form, needed)
         if (text === "") {
             Bridge.dropPicked(url)
             noteLayout(qsTr("Not saved: this layout can't be written as a file"), true)
@@ -64,9 +75,6 @@ Item {
                    + (needed.length === 0 ? ""
                       : (needed.length === 1 ? qsTr(". It needs the plugin %1") : qsTr(". It needs the plugins %1"))
                             .arg(needed.map(f => f.name).join(", ")))
-                   + (unloaded.length === 0 ? ""
-                      : qsTr(". The vehicle's picks %1 aren't in the store, so a gauge reading them isn't listed as needing them")
-                            .arg(unloaded.join(", ")))
                    + (unbound === 0 ? "" : ". " + unboundWords(unbound))
                    + ".")
         return true
@@ -127,7 +135,16 @@ Item {
             if (adding === true) {
                 part.host.presetList = ""
                 const after = part.host.pageIndex
-                changed = part.host.edit(DashboardBook.insertPages(part.host.doc, after, read.doc.pages),
+                const added = DashboardBook.insertPages(part.host.doc, after, read.doc.pages)
+                const own = Array.isArray(added.files) ? added.files : []
+                const brought = (read.doc.files ?? []).filter(f => !own.some(g => g.sha256 === f.sha256))
+                if (brought.length > 0 && added.pages.length !== part.host.doc.pages.length)
+                    added.files = own.concat(brought)
+                if (part.host.sourcedWithin(added) === null) {
+                    noteFilesFull(qsTr("Not added"))
+                    return false
+                }
+                changed = part.host.edit(added,
                                part.host.historyPart.stepOf("", qsTr("added pages from a file"), -1, -1, after + 1))
                 if (!changed) {
                     noteLayout(qsTr("Not added: a form holds %1 pages at most").arg(DashboardBook.maxPages), true)
@@ -137,6 +154,10 @@ Item {
                 part.host.panel = ""
                 part.host.goTo(after + 1)
             } else {
+                if (part.host.sourcedWithin(read.doc) === null) {
+                    noteFilesFull(qsTr("Not loaded"))
+                    return false
+                }
                 changed = part.host.edit(read.doc, part.host.historyPart.stepOf("", qsTr("load a layout"), -1, -1, 0))
                 if (!changed)
                     words[0] = qsTr("The file holds the layout already shown")
@@ -147,9 +168,59 @@ Item {
                 }
             }
             noteLayout(words.join(". "))
+            if (changed && unanswered > 0)
+                part.host.needsPart.open()
             return changed
         }
         return false
+    }
+
+    function storedLayouts() {
+        part.host.commitTyping()
+        const out = { docs: {}, unread: [] }
+        for (const key of ["phone", "desktop"]) {
+            const text = part.host.layoutStore[key]
+            if (text === "")
+                continue
+            const problem = DashboardBook.parse(text, key).problem
+            if (problem === "" || problem === "dropped")
+                out.docs[key] = JSON.parse(text)
+            else
+                out.unread.push(key)
+        }
+        return out
+    }
+    function restoreLayouts(docs) {
+        const out = { done: 0, full: [] }
+        for (const key of ["phone", "desktop"]) {
+            if (docs[key] === undefined)
+                continue
+            const read = DashboardBook.parse(JSON.stringify(docs[key]), key)
+            if (read.problem !== "" && read.problem !== "dropped")
+                continue
+            if (key === part.host.formKey) {
+                part.host.commitTyping()
+                part.host.cancelHold()
+                if (part.host.sourcedWithin(read.doc) === null) {
+                    out.full.push(key)
+                    continue
+                }
+                if (part.host.edit(read.doc, part.host.historyPart.stepOf("", qsTr("restore a setup file"), -1, -1, 0))) {
+                    part.host.selected = -1
+                    part.host.panel = ""
+                    part.host.goTo(0)
+                }
+            } else {
+                const stored = part.host.layoutStore[key]
+                const texts = DashboardBook.saveTexts(DashboardBook.parse(stored, key).problem, stored,
+                                                      part.host.sourced(read.doc).doc)
+                if (texts.unread !== "")
+                    part.host.layoutStore[key + "Unread"] = texts.unread
+                part.host.layoutStore[key] = texts.text
+            }
+            ++out.done
+        }
+        return out
     }
 
     function resetForm() {

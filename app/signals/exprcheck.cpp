@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/app/test_bridge_signalfiles.cpp)
 
 #include "exprcheck.h"
+#include "def_by_id.h"
 
 #include <algorithm>
 #include <cmath>
@@ -113,13 +114,7 @@ QVariantMap ExprEditor::readNames(const QString& expr) const
 
 const ecuio_signal_def_t* ExprEditor::defOf(uint16_t id) const
 {
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(file());
-    for (uint32_t i = 0; set != nullptr && i < set->count; ++i) {
-        if (set->defs[i].id == id) {
-            return &set->defs[i];
-        }
-    }
-    return nullptr;
+    return cli::def_by_id(ecuio_signal_file_set(file()), id);
 }
 
 QString ExprEditor::refOf(const ecuio_signal_def_t& def, QString* why) const

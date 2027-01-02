@@ -14,6 +14,7 @@
 #include <ecuio/signals.h>
 
 #include "least_core.h" /* core/src: the loaders' least core */
+#include "plugin/plugin_loader.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -114,6 +115,19 @@ bool refused_for_the_file(const answer& a, const ecuio_signal_file_t* alone,
         return true;
     }
     return false;
+}
+
+std::string plain(const std::string& name)
+{
+    std::string out;
+    for (size_t i = 0; i < name.size();) {
+        const size_t n = ecuio_plugin_loader::unplain_length(
+            name.data() + i, name.size() - i, false);
+        out += n > 0 ? ' ' : name[i];
+        i += n > 0 ? n : 1;
+    }
+    check(!out.empty() && out.size() <= name.size());
+    return out;
 }
 
 /* The same call again gives the same answer */
@@ -418,7 +432,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const plugin_view v = view_of(made.text);
     check(v.variants.size() == 1);
     check(v.variants[0].id == ((switches & kVariant) != 0 ? "v2" : "base"));
-    check(v.name == ecuio_signal_file_name(alone));
+    check(v.name == plain(ecuio_signal_file_name(alone)));
     check(v.version == "1.0.0" && v.lineage.size() == ECUIO_PLUGIN_LINEAGE_LEN);
     check((switches & kId) == 0 || v.id == "fuzz-id");
     check_requires(v, nullptr);

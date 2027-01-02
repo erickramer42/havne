@@ -23,8 +23,9 @@ rules are in [the field reference](../reference/plugin-manifest.md), and `havne-
   `"session": "extended"` needs the consent too on a car, since Havne then enters that session on the module.
 
 A plugin comes as a folder (`manifest.json`, `data/`, `fixtures/`) or packed into one file named
-`<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. You write the folder; Havne
-packs it.
+`<id>.havne-plugin.json`, with each data file inlined under `files` and no fixtures. `plugins new <folder> --id <id>`
+starts a format 4 folder (a failed run removes what it made) and `plugins pack <folder> --out <file>` packs one, with the folder's fingerprint.
+Each prints a `written` line with `"variant":null`; its `bytes` is the `--out` file's (`new`: `manifest.json`'s).
 
 ## Build one from example-car
 
@@ -245,9 +246,8 @@ give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../s
 ## Share one
 
 - **Pack it.** A plugin shared as one file is a packed one: the manifest with each data file inlined under
-  `files`, no fixtures, named `<id>.havne-plugin.json`. `plugins wrap`, `put` and `drop` write one. `put` and
-  `drop` refuse a folder, and no command packs a folder you wrote: inline each data file under `files` by
-  hand, or send the folder as it is to someone running `havne-cli`.
+  `files`, no fixtures, named `<id>.havne-plugin.json`. `plugins wrap`, `put` and `drop` write one, and `plugins pack <folder> --out <file>`
+  packs a folder you wrote. `put` and `drop` refuse a folder.
 - **Say where it comes from.** `source` carries the name, license and an optional URL into every recording made
   with the plugin. `plugins check` names each variant's license and says when it is share-alike, which a user
   deciding what to publish from a recording needs to know.

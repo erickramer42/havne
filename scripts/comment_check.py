@@ -249,6 +249,14 @@ def cmd_count(ref):
 
 
 def selftest():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return selftest_run()
+    finally:
+        os.environ.update(saved)
+
+
+def selftest_run():
     cases = [
         ("a.cpp", 'int a; // why\nconst char* u = "http://x";\n/* one\n two */\nint b;\n',
          [(1, "why"), (3, "one"), (4, "two")]),

@@ -257,20 +257,13 @@ store_io merged_records(const std::string& path, const store& s,
     return store_io::ok;
 }
 
-/* The store's lock into *lock; false with *why */
 bool lock_store(const std::string& path, ecuio_files::file_lock* lock,
                 std::string* why)
 {
     const int seam = store_test_lock_wait_ms.load();
-    std::string words;
-    const ecuio_files::lock_got got = ecuio_files::lock_file(
-        path + ".lock", seam != 0 ? seam : kStoreLockWaitMs, lock, &words);
-    if (got == ecuio_files::lock_got::busy) {
-        *why = "another program is using the consent store";
-    } else if (got == ecuio_files::lock_got::failed) {
-        *why = "the consent store can't be written: " + words;
-    }
-    return got == ecuio_files::lock_got::locked;
+    return ecuio_store_file::lock_store(path, "the consent store",
+                                        seam != 0 ? seam : kStoreLockWaitMs,
+                                        lock, why);
 }
 
 store_io read_into(std::string& bytes, store* out, std::string* words)

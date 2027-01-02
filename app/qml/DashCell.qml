@@ -80,7 +80,8 @@ GaugeCard {
     readonly property string note: {
         let words = ""
         if (!Bridge.connected) words = qsTr("no session")
-        else if (entry === null) words = card.host.missingNote(card.host.lookupRefs(cell && cell.refs ? cell.refs : []))
+        else if (entry === null) words = card.host.missingNote(card.host.lookupRefs(cell && cell.refs ? cell.refs : []),
+                                                                  cell ? cell.from : undefined)
         else if (entry.hidden) words = qsTr("not sent by this ECU")
         else if (entry.refusedCode !== "") words = qsTr("refused (%1)").arg(entry.refusedCode)
         else if (entry.unasked) words = qsTr("not asked")

@@ -1431,6 +1431,7 @@ _Static_assert(offsetof(ecuio_plugin_wrap_options_t, id) == 40,
  * than the struct, nonzero flags or reserved words, an id or variant
  * the manifest's rules refuse, years with no wmi or out of order, and
  * a code that isn't 3 or 6 of a VIN's letters and digits. */
+/* trap: the file's "name" and each ECU's "name" are written with one space for each control character or character that shows as nothing or moves the text (what plain_of refuses), so the plugin's name, its id's slug and its ECUs' names can differ from ecuio_signal_file_name's */
 ecuio_status_t ecuio_plugin_wrap(const char* file, size_t length,
                                  const ecuio_plugin_wrap_options_t* options,
                                  char** out, size_t* out_length);
@@ -1468,6 +1469,7 @@ ecuio_status_t ecuio_plugin_wrap(const char* file, size_t length,
  * refuses (an ECU past what one session reads, two ID widths, more
  * variants than a plugin holds) ends "; the file can be a plugin of
  * its own" when ecuio_plugin_wrap takes the file. */
+/* trap: the data file's "name" and each added ECU's "name" are written as ecuio_plugin_wrap writes them, one space for each character plain_of refuses, so they (and a NULL variant's slug) can differ from ecuio_signal_file_name's */
 ecuio_status_t ecuio_plugin_put_variant(const char* packed, size_t length,
                                         const char* variant, const char* file,
                                         size_t file_length, char** out,
@@ -1484,8 +1486,13 @@ ecuio_status_t ecuio_plugin_drop_variant(const char* packed, size_t length,
                                          const char* variant, char** out,
                                          size_t* out_length);
 
-/* Releases a text one of the three calls above gave; NULL is nothing */
+/* trap: releases a text one of the four calls here gave; NULL is nothing */
 void ecuio_plugin_text_free(char* text);
+
+/* trap: free *out with ecuio_plugin_text_free; it fills sha256, drops fixtures */
+ecuio_status_t ecuio_plugin_pack(const char* manifest, size_t length,
+                                 ecuio_plugin_read_t read, void* user,
+                                 char** out, size_t* out_length);
 
 /* Unregisters the plugin's profiles (each name still registered to its
  * variant's set) and frees it. ECUIO_ERR_IN_USE, with nothing changed,

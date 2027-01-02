@@ -16,8 +16,10 @@ GaugeCard {
 
     function rowWords(r) {
         const gauges = r.gauges === 1 ? qsTr("1 gauge") : qsTr("%1 gauges").arg(r.gauges)
-        return r.picked ? qsTr("%1: picked, not read by this session (%2)").arg(r.name, gauges)
-                        : qsTr("%1: in the store, not picked (%2)").arg(r.name, gauges)
+        const name = r.other ? qsTr("%1, another version than the layout names").arg(r.name) : r.name
+        return r.absent ? qsTr("%1: not in the store, import it (%2)").arg(name, gauges)
+             : r.picked ? qsTr("%1: picked, not read by this session (%2)").arg(name, gauges)
+                        : qsTr("%1: in the store, not picked (%2)").arg(name, gauges)
     }
 
     ColumnLayout {
@@ -46,7 +48,7 @@ GaugeCard {
             Label {
                 required property var modelData
                 textFormat: Text.PlainText
-                objectName: "needsRow_" + modelData.profile
+                objectName: "needsRow_" + (modelData.absent ? modelData.sha256 : modelData.profile)
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Theme.text
@@ -75,7 +77,7 @@ GaugeCard {
         }
         ColumnLayout {
             objectName: "needsWhich"
-            visible: needsCard.part.whichFirst && needsCard.part.needs.rows.length > 0
+            visible: needsCard.part.whichFirst && needsCard.part.present.length > 0
                      && needsCard.part.step === ""
             Layout.fillWidth: true
             spacing: 8
@@ -106,7 +108,7 @@ GaugeCard {
         Label {
             textFormat: Text.PlainText
             objectName: "needsRefusal"
-            visible: needsCard.part.refusal !== "" && needsCard.part.needs.rows.length > 0
+            visible: needsCard.part.refusal !== "" && needsCard.part.present.length > 0
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Theme.warning

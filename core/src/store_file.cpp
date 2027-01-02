@@ -133,4 +133,18 @@ bool replace_whole(const std::string& path, const std::string& text, int fail,
     }
 }
 
+bool lock_store(const std::string& path, const char* store, int wait_ms,
+                ecuio_files::file_lock* lock, std::string* why)
+{
+    std::string words;
+    const ecuio_files::lock_got got =
+        ecuio_files::lock_file(path + ".lock", wait_ms, lock, &words);
+    if (got == ecuio_files::lock_got::busy) {
+        *why = std::string("another program is using ") + store;
+    } else if (got == ecuio_files::lock_got::failed) {
+        *why = std::string(store) + " can't be written: " + words;
+    }
+    return got == ecuio_files::lock_got::locked;
+}
+
 } // namespace ecuio_store_file

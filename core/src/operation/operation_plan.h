@@ -22,7 +22,47 @@
 #include <string>
 #include <vector>
 
+namespace ecuio_kline {
+constexpr uint32_t kFramingIso14230 = 1;
+constexpr uint32_t kFramingStar = 2;
+constexpr uint32_t kInitFast = 1;
+constexpr uint32_t kInit5Baud = 2;
+constexpr uint32_t kInitNone = 3;
+constexpr uint32_t kHeaderKeyBytes = 0;
+constexpr uint32_t kHeaderLength = 1;
+constexpr uint32_t kHeaderNoLength = 2;
+constexpr uint32_t kLeaveNone = 0;
+constexpr uint32_t kLeaveReset = 1;
+constexpr uint32_t kLeaveDefault = 2;
+constexpr uint8_t kSegmentNone = 0;
+constexpr uint8_t kSegmentBefore = 1;
+constexpr uint8_t kSegmentAfter = 2;
+constexpr uint32_t kRoomWithLength = 254;
+constexpr uint32_t kRoomWithoutLength = 62;
+constexpr uint32_t kRateMin = 1200;
+constexpr uint32_t kRateMax = 250000;
+constexpr uint32_t kP3maxStepMs = 250;
+constexpr uint32_t kP3maxCapMs = 20000;
+static_assert(kP3maxCapMs >= 5000, "the cap is never below the standard's 5 s");
+}
+
 namespace ecuio_operation {
+
+struct kline_plan {
+    uint32_t init = 0;
+    uint32_t header = ecuio_kline::kHeaderKeyBytes;
+    uint32_t rate = 0;
+    uint32_t leave = ecuio_kline::kLeaveNone;
+    uint32_t leave_rate = 0;
+    uint32_t block = 0;
+    uint8_t timing[5] = {};
+    uint8_t init_address = 0;
+    uint8_t session = 0;
+    uint8_t rate_byte = 0;
+    uint8_t leave_rate_byte = 0;
+    bool has_timing = false;
+    bool timing_restore = false;
+};
 
 /* A 23's data fits one ISO-TP message with its 63: 4095 less one */
 constexpr uint32_t kChunkMax = 4094;
@@ -152,6 +192,8 @@ struct memory_range {
     uint64_t bytes = 0;
     uint64_t erase_unit = 0;
     std::string name;
+    uint8_t segment = 0;
+    uint8_t segment_at = ecuio_kline::kSegmentNone;
 };
 
 struct file_mark {
@@ -172,6 +214,10 @@ struct memory_map {
     uint64_t window_address = 0;
     uint64_t window_bytes = 0;
     std::vector<file_mark> marks;
+    uint8_t read_address_bytes = 0;
+    uint8_t read_size_bytes = 0;
+    uint8_t upload_address_bytes = 0;
+    uint8_t upload_size_bytes = 0;
 };
 
 struct closing_step {
@@ -200,6 +246,7 @@ struct plan {
     uint32_t unlock_pause_ms = 0;
     uint32_t step_pause_ms = 0;
     uint32_t retry_ms = 0;
+    kline_plan kline;
     bool has_flash = false;
     bool closing_ignored = false;
     bool close_ignition_off = false;

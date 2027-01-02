@@ -32,4 +32,16 @@ TEST(Base64Test, OnlyTheOneTextOfSomeBytesDecodes)
     EXPECT_FALSE(ecuio_base64_size("Zm9", 3, &n));
     EXPECT_TRUE(ecuio_base64_size("Zm9v", 4, &n));
     EXPECT_EQ(n, 3u);
+
+    const char* const vectors[] = {"",         "Zg==",     "Zm8=",   "Zm9v",
+                                   "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"};
+    const char plain[] = "foobar";
+    for (size_t len = 0; len < sizeof vectors / sizeof *vectors; ++len) {
+        EXPECT_EQ(ecuio_base64_encode(
+                      reinterpret_cast<const uint8_t*>(plain), len),
+                  vectors[len])
+            << len;
+    }
+    const uint8_t high[] = {0xFB, 0xFF, 0xBF, 0x00};
+    EXPECT_EQ(ecuio_base64_encode(high, 4), "+/+/AA==");
 }

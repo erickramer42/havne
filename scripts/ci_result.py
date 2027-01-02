@@ -328,6 +328,17 @@ def selftest():
           len(gate_verdict(gate + [job("ios-build", "canceled")])[0]) == 1)
     check("a gate run refuses a non-Apple job canceled before a runner",
           gate_verdict(gate + [job("linux-appimage", "canceled", "", ())])[0] == ["linux-appimage: canceled"])
+    skipped_heavy = [job("heavy", "skipped", "", ()), job("heavy / tla (1/4)", "skipped", "", ()),
+                     job("heavy / linux-appimage (x86_64)", "skipped", "", ())]
+    check("a push run's skipped heavy.yml call and jobs pass", all(verdict(j) == "ok" for j in skipped_heavy))
+    check("a gate run passes a push run that skipped heavy.yml's call", gate_verdict(gate + skipped_heavy) == ([], []))
+    check("a gate run refuses a heavy.yml job that failed, by its called name",
+          gate_verdict(gate + [job("heavy / win-cross", "failure")])[0] == ["heavy / win-cross: failure"])
+    check("a gate run refuses a heavy.yml job canceled before a runner",
+          gate_verdict(gate + [job("heavy / tla (2/4)", "canceled", "", ())])[0] == ["heavy / tla (2/4): canceled"])
+    check("--only and --ignore take a heavy.yml job by the caller's name",
+          base_name("heavy / tla (1/4)") == "heavy"
+          and [j["name"] for j in picked(skipped_heavy, None, None, {"heavy"})] == [])
     check("a gate run refuses when ci-result failed",
           gate_verdict([job("ci-result", "failure"), apple])[0] == ["ci-result: failure"])
     check("a gate run refuses when ci-result is missing", gate_verdict([apple])[0] == ["ci-result: missing"])

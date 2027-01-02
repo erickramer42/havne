@@ -111,6 +111,9 @@ TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
                 EXPECT_EQ(v.first_w, static_cast<int>(first->get("w")->num)) << where;
                 EXPECT_EQ(v.first_h, static_cast<int>(first->get("h")->num)) << where;
             }
+            if (const Json* unnamed = run.get("unnamed")) {
+                EXPECT_EQ(v.unnamed, static_cast<int>(unnamed->num)) << where;
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 #!/bin/sh
 set -u
+for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 hook=$(cd "$(dirname "$0")" && pwd)/pre-push
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT

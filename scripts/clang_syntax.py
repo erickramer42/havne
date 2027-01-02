@@ -5,11 +5,15 @@ Clang build.
 
   check <build dir>     every core/, cli/ and surrogate/ entry of the build
                         dir's compile_commands.json compiled with
-                        -fsyntax-only -Werror=unused-lambda-capture; exit 1
+                        -fsyntax-only -Werror=unused-lambda-capture on top
+                        of its own flags (in CI, with
+                        HAVNE_WARNINGS_AS_ERRORS, -Wall -Wextra -Werror); exit 1
                         on a diagnostic, and when the database is missing or
                         holds no such entry
   check <build dir> --changed [<base>]
                         the same for the core, cli and surrogate sources
+                        (with the local tree's flags: -Werror only when it
+                        was configured with HAVNE_WARNINGS_AS_ERRORS)
                         changed since <base> (default: the merge base with
                         origin/main), working tree included; a header is not
                         compiled. For a push on a developer machine: it names
@@ -168,6 +172,23 @@ def compile_one(entry):
     return entry["file"], r.returncode, r.stdout + r.stderr
 
 
+def refusal(entry):
+    """the ::error line for a refused entry, naming -Werror only when the
+    entry's own flags carry it (a tree configured with HAVNE_WARNINGS_AS_ERRORS,
+    as CI's is)"""
+    argv = argv_of(entry)
+    flags = "the tree's -Werror, plus " if ("-Werror" in argv or "/WX" in argv or "-WX" in argv) else ""
+    return f"::error file={entry['file']}::Clang refuses this file under {flags}-Werror=unused-lambda-capture"
+
+
+def report(todo, results):
+    bad = [(e, r) for e, r in zip(todo, results) if r[1] != 0]
+    for e, (_, _, out) in bad:
+        print(out[-4000:])
+        print(refusal(e))
+    return len(bad)
+
+
 def check(build, workers=None):
     todo = entries(build)
     if not todo:
@@ -175,11 +196,8 @@ def check(build, workers=None):
         return 1
     with ThreadPoolExecutor(workers or os.cpu_count() or 2) as pool:
         results = list(pool.map(compile_one, todo))
-    bad = [r for r in results if r[1] != 0]
-    for name, _, out in bad:
-        print(out[-4000:])
-        print(f"::error file={name}::Clang refuses this file under -Werror=unused-lambda-capture")
-    print(f"clang syntax: {len(results)} files, {len(bad)} refused")
+    bad = report(todo, results)
+    print(f"clang syntax: {len(results)} files, {bad} refused")
     return 1 if bad else 0
 
 
@@ -205,11 +223,8 @@ def check_changed(build, base=None, root="."):
         return skip("the database holds MSVC commands and no clang-cl is installed")
     with ThreadPoolExecutor(os.cpu_count() or 2) as pool:
         results = list(pool.map(compile_one, mine))
-    bad = [r for r in results if r[1] != 0]
-    for name, _, out in bad:
-        print(out[-4000:])
-        print(f"::error file={name}::Clang refuses this file under -Werror=unused-lambda-capture")
-    print(f"clang syntax: {len(results)} changed files, {len(bad)} refused")
+    bad = report(mine, results)
+    print(f"clang syntax: {len(results)} changed files, {bad} refused")
     return 1 if bad else 0
 
 
@@ -222,6 +237,9 @@ def selftest_changed():
         fails.append(f"as_clang cl: {got}")
     if as_clang(["cl.exe", "a.cpp"], lambda n: None) is not None:
         fails.append("as_clang without clang-cl must say so")
+    for argv, named in ((["g++", "-Werror", "a.cpp"], True), (["cl", "/WX", "a.cpp"], True), (["g++", "a.cpp"], False)):
+        if ("the tree's -Werror" in refusal({"file": "a.cpp", "arguments": argv})) != named:
+            fails.append(f"refusal must name the tree's -Werror only when {argv} carries it")
     clang = find_tool("clang++")
     if not (clang and shutil.which("git")):
         return fails
@@ -230,6 +248,8 @@ def selftest_changed():
             return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
                                   capture_output=True, text=True).stdout.strip()
         git("init", "-q")
+        if os.path.realpath(git("rev-parse", "--show-toplevel")) != os.path.realpath(d):
+            return fails + ["the selftest's git commands must act on the scratch repository"]
         src = Path(d, "core", "src")
         src.mkdir(parents=True)
         (src / "old.cpp").write_text("int f(int n) { return [n]() { return 1; }(); }\n", encoding="utf-8")
@@ -257,6 +277,14 @@ def selftest_changed():
 
 
 def selftest():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return selftest_run()
+    finally:
+        os.environ.update(saved)
+
+
+def selftest_run():
     fails = selftest_changed()
     with tempfile.TemporaryDirectory() as d:
         entry = {"directory": d, "file": "core/src/a.cpp",

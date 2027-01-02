@@ -96,7 +96,8 @@ At most 32, the base set's counted; all IDs 11-bit or all 29-bit
 | Key | What it holds |
 |---|---|
 | `id` | Required: 1 to 31 of `a`-`z`, `0`-`9`, `_`; what a signal's `ecu` names |
-| `rx` | Required: the reply ID in hex, 11-bit (`7E9`) or 29-bit (`18DAF110`) |
+| `rx` | The reply ID in hex, 11-bit (`7E9`) or 29-bit (`18DAF110`). An ECU states `rx` or `address`, never both |
+| `address` | A K-line module's address, one byte in hex, never `00` or `F1`. Core keys the module `0x40000000` plus the address. It stands beside no `rx`, `tx`, `session` or `session_parts`, and no CAN module is in the file. Such a file loads and registers no profile, since nothing is sent to a K-line module yet |
 | `tx` | The request ID, same width. Optional only where the standard gives it: rx - 8 for `7E8` to `7EF`, swapped `18DAxxF1` for `18DAF1xx` |
 | `name` | What a screen calls the module, 1 to 63 bytes; default the `id` in upper case |
 | `session` | `"default"` or `"extended"`: the session its signals are read in; `programming` is refused |
@@ -145,8 +146,7 @@ extending nothing can have no signal that reads a reply. `name`,
 `"hex"` shows pairs) take `bytes`, not `bits`, and no scale, unit or
 gauge. **Enumerations** (`"kind": "enum"`) take `"values": { "0":
 "Park", "3": "Drive" }`, decimal raw value to label, at most 256
-entries, labels at most 27 bytes; an unlabeled value shows as its
-number.
+entries, labels at most 27 bytes; an unlabeled value shows as its number.
 
 ### Computed signals
 
@@ -160,9 +160,8 @@ Worked out in core from other signals; no `read` or `field`:
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
   At most 4 inputs and 16 constants. Format 1: 16 operations, no calls.
   Formats 2 to 4: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
-  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062); format 4's below. An
-  input is a number, an enumeration, or in formats 2 to 4 a computed signal
-  (8 deep, no circle). Division by zero or a non-finite result gives no value.
+  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062); format 4's below. An input is a number, an
+  enumeration, or in formats 2 to 4 a computed signal (8 deep, no circle). Division by zero or a non-finite result gives no value.
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
   `pid_14_7` (later ones), and `load` 04, `coolant` 05, `map` 0B, `rpm`
   0C, `speed` 0D, `iat` 0F, `maf` 10, `throttle` 11, `fuel_level` 2F,
@@ -190,11 +189,11 @@ those, so `kph` doesn't pass for `km/h`.
 
 ### Gauges
 
-`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }` on a number or computed signal: `min` below
-`max` required; `warn_low` (at or below it warns) and `warn_high` (at or above it warns, above `warn_low`) optional
-and within the range. All are in the signal's `unit`, after `scale` and `offset`. A range sharing nothing with what
-the field can read is refused; a computed signal's isn't judged. `signals check`, `plugins check`, `stream` and
-Python's `SignalFile.gauge(key)` report it; the app's dials don't read it. `gauge` needs Havne 0.7.2 or later.
+`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }` on a number or computed signal: `min` below `max`
+required; `warn_low` (at or below it warns) and `warn_high` (at or above it warns, above `warn_low`) optional and within
+the range. All are in the signal's `unit`, after `scale` and `offset`. A range sharing nothing with what the field can read
+is refused; a computed signal's isn't judged. `signals check`, `plugins check`, `stream` and Python's `SignalFile.gauge(key)`
+report it; the app's dials don't read it. `gauge` needs Havne 0.7.2 or later (name it in a plugin's `requires.core`).
 
 ## Format 3
 
@@ -265,7 +264,8 @@ ECU, the base set's counted; 16 files read together.
 - **Formula injection:** a name, unit or label starting with `=`, `+`,
   `-`, `@`, a tab or a CR ([ADR-0049](adr/recordings.md)).
 - **Modules:** a missing or wrong-width `tx`, more than 32, mixed 11-bit
-  and 29-bit IDs.
+  and 29-bit IDs; neither `rx` nor `address`; an `address` of `00` or `F1`
+  or beside `rx`, `tx`, `session` or `session_parts`; K-line and CAN ECUs.
 - **Format 3:** two signals at one address, a bad need, `needs` in
   format 1 or 2, merged-set keys outside a merged set; format 4's calls in 1 to 3.
 
