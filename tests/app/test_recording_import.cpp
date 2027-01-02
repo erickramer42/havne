@@ -2,12 +2,82 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 
+#include <QHash>
+
 #include "ecuio/internal.h"
+#include "logger_log_shape.h"
 
 namespace {
+
+struct Value {
+    qint64 us;
+    QString text;
+    QString unit;
+};
+
+QHash<QString, QList<Value>> valuesOf(const QString& folder)
+{
+    QHash<QString, QList<Value>> out;
+    QFile f(folder + QStringLiteral("/signals.csv"));
+    if (!f.open(QIODevice::ReadOnly)) {
+        return out;
+    }
+    QByteArray all = f.readAll();
+    if (all.startsWith("\xEF\xBB\xBF")) {
+        all.remove(0, 3);
+    }
+    const QList<QByteArray> lines = all.split('\n');
+    for (qsizetype i = 1; i < lines.size(); ++i) {
+        const QList<QByteArray> c = lines[i].trimmed().split(',');
+        if (c.size() == 4) {
+            out[QString::fromUtf8(c[1])].append(
+                {c[0].toLongLong(), QString::fromUtf8(c[2]),
+                 QString::fromUtf8(c[3])});
+        }
+    }
+    return out;
+}
+
+QString firstDifference(const loggerlog::Log& log,
+                        const QHash<QString, QList<Value>>& got, qint64 offsetUs)
+{
+    for (int s = 0; s < log.names.size(); ++s) {
+        const QList<Value> have = got.value(log.names[s]);
+        qsizetype at = 0;
+        for (int r = 0; r < log.cells.size(); ++r) {
+            const QString& cell = log.cells[r][s];
+            if (cell.isEmpty()) {
+                continue;
+            }
+            const QString where =
+                log.names[s] + QStringLiteral(" row %1: ").arg(r);
+            if (at >= have.size()) {
+                return where + QStringLiteral("lost");
+            }
+            const Value& v = have[at++];
+            if (v.us != offsetUs + log.ms[r] * 1000) {
+                return where + QStringLiteral("moved to %1 us").arg(v.us);
+            }
+            const bool same = log.text[s]
+                                  ? v.text == cell
+                                  : std::abs(v.text.toDouble() -
+                                             cell.toDouble()) < 1e-9;
+            if (!same || v.unit != log.units[s]) {
+                return where + QStringLiteral("%1 %2 for %3")
+                                   .arg(v.text, v.unit, cell);
+            }
+        }
+        if (at != have.size()) {
+            return log.names[s] + QStringLiteral(": %1 values more")
+                                      .arg(have.size() - at);
+        }
+    }
+    return {};
+}
 
 const QByteArray kTwoBuses = "\n"
                              "(1700000000.000000) can0 7E0#0201050000000000\n"
@@ -437,4 +507,119 @@ TEST(BridgeTest, ImportStoppedOrCanceledLeavesNoRecording)
         EXPECT_EQ(entries(root).size(), 1);
         EXPECT_EQ(ends, was + 1);
     }
+}
+
+TEST(BridgeTest, ImportTakesMinutesOfALoggersLogWholeAndAStopLeavesNothing)
+{
+    const loggerlog::Log log = loggerlog::make();
+    ASSERT_GE(log.names.size(), 35);
+    ASSERT_LE(log.names.size(), 40);
+    QTemporaryDir dir;
+    const QUrl file = fileUrl(write(dir, "bench.csv", log.csv));
+    const QString root = dir.filePath(QStringLiteral("recordings"));
+    RecordingImport im([root] { return root; });
+
+    EXPECT_EQ(im.guessKind(file), RecordingImport::Csv);
+    const QVariantMap g = guessed(im, file);
+    ASSERT_TRUE(ok({g}))
+        << g.value(QStringLiteral("words")).toString().toStdString();
+    EXPECT_EQ(g.value(QStringLiteral("headerRow")).toInt(), 3)
+        << "the banner is skipped";
+    EXPECT_TRUE(g.value(QStringLiteral("preamble")).toBool());
+    EXPECT_EQ(g.value(QStringLiteral("timeColumn")).toString(),
+              QStringLiteral("Time (ms)"));
+    EXPECT_EQ(g.value(QStringLiteral("timeUnit")).toString(),
+              QStringLiteral("ms"));
+    EXPECT_TRUE(g.value(QStringLiteral("unitKnown")).toBool());
+    QHash<QString, QVariantMap> guessedColumns;
+    for (const QVariant& c : g.value(QStringLiteral("columns")).toList()) {
+        guessedColumns.insert(
+            c.toMap().value(QStringLiteral("column")).toString(), c.toMap());
+    }
+    for (int s = 0; s < log.names.size(); ++s) {
+        const QVariantMap c = guessedColumns.value(log.headers[s]);
+        const std::string at = log.headers[s].toStdString();
+        EXPECT_TRUE(c.value(QStringLiteral("used")).toBool()) << at;
+        EXPECT_EQ(c.value(QStringLiteral("name")).toString(), log.names[s])
+            << at;
+        EXPECT_EQ(c.value(QStringLiteral("unit")).toString(), log.units[s])
+            << at;
+        EXPECT_EQ(c.value(QStringLiteral("kind")).toString(),
+                  log.text[s] ? QStringLiteral("text")
+                              : QStringLiteral("number"))
+            << at;
+    }
+
+    const QString mapText = g.value(QStringLiteral("mapText")).toString();
+    const auto startMapped = [&](RecordingImport& importer) {
+        Imported out;
+        bool done = false;
+        QObject context;
+        QObject::connect(&importer, &RecordingImport::finished, &context,
+                         [&](const QVariantMap& r) {
+                             out.result = r;
+                             done = true;
+                         });
+        out.started = importer.startWithMap(file, mapText);
+        EXPECT_TRUE(out.started);
+        EXPECT_TRUE(waitUntil([&] { return done; })) << "the import ends";
+        return out;
+    };
+    const Imported whole = startMapped(im);
+    ASSERT_TRUE(ok(whole)) << words(whole).toStdString();
+    EXPECT_EQ(whole.result.value(QStringLiteral("values")).toDouble(),
+              static_cast<double>(log.values));
+    EXPECT_EQ(whole.result.value(QStringLiteral("rowsNoTime")).toDouble(), 0.0);
+    EXPECT_EQ(whole.result.value(QStringLiteral("durationUs")).toDouble(),
+              static_cast<double>(log.ms.last() * 1000));
+    ASSERT_EQ(entries(root).size(), 1);
+    const QString folder = whole.result.value(QStringLiteral("folder")).toString();
+    EXPECT_EQ(entries(folder), (QStringList{QStringLiteral("events.log"),
+                                            QStringLiteral("signals.csv")}));
+
+    const QHash<QString, QList<Value>> got = valuesOf(folder);
+    EXPECT_EQ(got.size(), log.names.size());
+    ASSERT_FALSE(got.isEmpty());
+    const qint64 offset = got.value(log.names[0]).first().us - log.ms[0] * 1000;
+    EXPECT_EQ(firstDifference(log, got, offset).toStdString(), "")
+        << "no value lost, moved or changed";
+
+    const QString stoppedRoot = dir.filePath(QStringLiteral("stopped"));
+    RecordingImport stopped([stoppedRoot] { return stoppedRoot; });
+    QVariantMap result;
+    int ends = 0;
+    QObject::connect(&stopped, &RecordingImport::finished,
+                     [&](const QVariantMap& r) {
+                         result = r;
+                         ++ends;
+                     });
+    const auto expectNothing = [&](const char* when) {
+        EXPECT_TRUE(result.value(QStringLiteral("canceled")).toBool()) << when;
+        EXPECT_FALSE(stopped.busy()) << when;
+        EXPECT_TRUE(entries(stoppedRoot).isEmpty())
+            << when << ": " << entries(stoppedRoot).join(QLatin1Char(' ')).toStdString();
+    };
+    stopped.setHoldForTesting(60000);
+    ASSERT_TRUE(stopped.startWithMap(file, mapText));
+    stopped.cancel();
+    ASSERT_TRUE(waitUntil([&] { return ends == 1; }, 60000));
+    expectNothing("held before core's call");
+    stopped.setHoldForTesting(0);
+    {
+        ImportHold hold;
+        ASSERT_TRUE(stopped.startWithMap(file, mapText));
+        ASSERT_TRUE(waitUntil([&] { return hold.reached(); }, 60000));
+        const QStringList seen = entries(stoppedRoot);
+        ASSERT_EQ(seen.size(), 1) << seen.join(QLatin1Char(' ')).toStdString();
+        EXPECT_TRUE(seen[0].contains(QStringLiteral(".partial-")));
+        stopped.cancel();
+        hold.release();
+        ASSERT_TRUE(waitUntil([&] { return ends == 2; }, 60000));
+        expectNothing("between the passes");
+    }
+    const Imported again = startMapped(stopped);
+    ASSERT_TRUE(ok(again)) << words(again).toStdString();
+    EXPECT_EQ(entries(stoppedRoot).size(), 1) << "the next import is whole";
+    EXPECT_EQ(again.result.value(QStringLiteral("values")).toDouble(),
+              static_cast<double>(log.values));
 }
