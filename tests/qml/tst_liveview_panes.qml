@@ -86,7 +86,8 @@ LiveViewKit {
         const s = plottedRow(page)
         page.panesPart.openPaneMenu(s.index, page.chart)
         page.panesPart.choosePane("new")
-        tryVerify(() => page.paneBoxes.length > 1, 5000, "two panes, so a seam")
+        tryVerify(() => page.paneBoxes.length > 1 && page.paneBoxes.some(b => b.key === "own:1"), 5000,
+                  "two panes, so a seam")
         const count = page.paneBoxes.length
         const seam = findChild(page, "paneSeam_0")
         verify(seam, "the seam is there")

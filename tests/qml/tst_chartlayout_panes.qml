@@ -287,10 +287,16 @@ ChartLayoutKit {
         near(added.panes[0].h / added.panes[1].h, 3, 1e-9, "kept when a pane is added")
         near(added.panes[2].h, (added.panes[0].h + added.panes[1].h + added.panes[2].h) / 3, 1e-9,
              "the new pane takes an average share")
+        const uneven = { "unit rpm": 2.4, "unit %": 0.3, speed: 0.3 }
+        const joined = paned([ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 120), ramp(3, "bar", 0, 10)], 900, { heights: uneven })
+        near(joined.panes[2].h, joined.panes[0].h, 1e-9, "a new pane is as tall as the others when they were set alike")
+        const set = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), third], 900,
+                          { heights: { "unit rpm": 3, "unit %": 1 } })
+        near(set.panes[2].h / set.panes[0].h, 2 / 3, 1e-9, "and the mean of those present when they were not")
         const moved = paned([ramp(1, "%", 0, 100), ramp(0, "rpm", 800, 6000)], 900, { heights: keyed })
         near(moved.panes[0].h / moved.panes[1].h, 1 / 3, 1e-9, "a size goes with its pane, not its place")
         const both = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 900,
-                           { shares: { 2: [1, 3] }, heights: { "unit rpm": 3 } })
+                           { shares: { 2: [1, 3] }, heights: { "unit rpm": 3, "unit %": 1 } })
         near(both.panes[0].h / both.panes[1].h, 3, 1e-9, "weights win over old shares")
         const odd = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 900,
                           { heights: { "unit rpm": "x", "unit %": -2, other: 5 } })

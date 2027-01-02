@@ -139,9 +139,13 @@ QtObject {
         if (!po)
             return null
         const h = po.heights
-        if (h && Object.keys(h).length > 0)
-            return groups.map(g => clampWeight(Object.prototype.hasOwnProperty.call(h, g.key) ? h[g.key] : 1))
-        return po.shares ? po.shares[groups.length] : null
+        if (!h || Object.keys(h).length === 0)
+            return po.shares ? po.shares[groups.length] : null
+        const own = groups.map(g => Object.prototype.hasOwnProperty.call(h, g.key) && isFinite(h[g.key]) && h[g.key] > 0
+                                    ? clampWeight(h[g.key]) : 0)
+        const kept = own.filter(w => w > 0)
+        const mean = kept.length > 0 ? kept.reduce((a, b) => a + b, 0) / kept.length : 1
+        return own.map(w => w > 0 ? w : mean)
     }
     function clampWeight(w) {
         return isFinite(w) && w > 0 ? Math.min(ChartViews.viewsMaxWeight, Math.max(ChartViews.viewsMinWeight, w)) : 1
