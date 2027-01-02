@@ -21,22 +21,6 @@ constexpr uint32_t kOtherMarkAt = 0x20;
 inline const char kHardware[] = "4841564E4553494D2D48572D30303031";
 inline const char kOtherHardware[] = "4841564E4553494D2D48572D30303032";
 
-inline conversation_test::bytes key_module()
-{
-    using namespace wasm_builder;
-    module m;
-    m.memory_max = 1;
-    m.funcs.push_back(plain_func("ecuio_abi", {I32_CONST, 2}));
-    m.funcs.push_back(plain_func("ecuio_buffer", {I32_CONST, 0x80, 0x08}));
-    func key;
-    key.params = {I32, I32};
-    key.results = {I32};
-    key.body = {I32_CONST, 4};
-    key.exported = "key";
-    m.funcs.push_back(key);
-    return m.build();
-}
-
 struct Map {
     std::string id = "map-a";
     std::string hardware = kHardware;
@@ -73,7 +57,7 @@ struct Package {
 
     std::string json() const
     {
-        const conversation_test::bytes key = key_module();
+        const conversation_test::bytes key = conversation_test::key_module();
         std::string memory;
         for (const Map& m : maps) {
             memory += (memory.empty() ? "" : ", ") + m.json();
