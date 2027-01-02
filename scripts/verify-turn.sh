@@ -9,6 +9,8 @@ verify. It takes verify.sh's flags.
   verify-turn.sh [--suite ..|-R ..] [--no-cross] [--no-devices]
       build half (build lock), then the test half (test lock)
   verify-turn.sh --changed ..    the same with verify.sh's scoped plan
+  verify-turn.sh --target <name>.. [-R ..|--suite ..] [--build-only]
+      verify.sh's touched-only build: only the named targets, no win32 or cross-arch
   verify-turn.sh --whole [args]  verify.sh unsplit, build slot then test lock
   verify-turn.sh --cross-only    build half, then the cross-arch half locked
   verify-turn.sh --tests-only .. the test lock alone, after stale_check.py
@@ -60,12 +62,23 @@ fi
 
 mode=""
 scoped=0
+has_target=0
 for a in "$@"; do
     case "$a" in
         --whole|--build-only|--tests-only|--run|--cross-only) [ -n "$mode" ] || mode=$a ;;
         --suite|-R|--no-cross|--no-devices|--dry-run|--changed) scoped=1 ;;
+        --target) scoped=1; has_target=1 ;;
     esac
 done
+if [ "$has_target" = 1 ]; then
+    for a in "$@"; do
+        case "$a" in --changed|--cross-only|--tests-only)
+            echo "--target builds the named targets alone: it takes no --changed, --cross-only or --tests-only" >&2
+            exit 2 ;;
+        esac
+    done
+fi
+case "$mode" in ""|--build-only) [ "$has_target" = 0 ] || mode=--target ;; esac
 
 turn() { ${NOERR[@]+"${NOERR[@]}"} python "$TOOLS" turn --project havne --result "$RESULT" "$@"; }
 
@@ -84,6 +97,33 @@ case "$mode" in
         for a in "$@"; do [ "$a" = --cross-only ] || args+=("$a"); done
         turn --build-only -- ${args[@]+"${args[@]}"} --cross-only || rc=$?
         [ "$rc" != 0 ] || turn --run -- bash scripts/verify.sh ${args[@]+"${args[@]}"} --cross-only || rc=$? ;;
+    --target)
+        # trap: the queue's build half drops --target and skips a diff outside its build paths, so the build runs alone in the build lock
+        args=()
+        bargs=()
+        only=0
+        skip=0
+        nocross=0
+        for a in "$@"; do
+            if [ "$skip" = 1 ]; then skip=0; bargs+=("$a")
+            elif [ "$a" = --target ]; then skip=1; bargs+=("$a")
+            elif [ "$a" = --build-only ]; then only=1
+            else
+                args+=("$a")
+                [ "$a" != --no-cross ] || nocross=1
+                case "$a" in --no-devices|--dry-run) bargs+=("$a") ;; esac
+            fi
+        done
+        if [ "$only" = 1 ]; then
+            turn --build-lock -- bash scripts/verify.sh "$@" || rc=$?
+        else
+            turn --build-lock -- bash scripts/verify.sh "${bargs[@]}" --build-only || rc=$?
+            if [ "$rc" = 0 ]; then
+                echo "verify-turn: --target built only the named targets: a test whose binary isn't among them runs as last built"
+                [ "$nocross" = 1 ] || args+=(--no-cross)
+                turn --tests-only -- ${args[@]+"${args[@]}"} || rc=$?
+            fi
+        fi ;;
     --tests-only)
         if [ "${VERIFY_TURN_STALE_OK:-}" != 1 ]; then
             python "$HERE/stale_check.py" "$PWD" || exit 3

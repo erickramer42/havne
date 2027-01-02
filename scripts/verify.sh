@@ -83,8 +83,19 @@ changed=0
 base=""
 dry=0
 cross_only=0
+targets=""
+have_target=0
 while [ $# -gt 0 ]; do
     case "$1" in
+        --target)
+            have_target=1
+            case "${2:-}" in
+                "") usage_error "--target needs a target name" ;;
+                -*|*[!A-Za-z0-9_.+-]*) usage_error "--target: '$2' is not a CMake target name" ;;
+            esac
+            targets="${targets:+$targets }$2"
+            shift
+            ;;
         --tests-only) tests_only=1 ;;
         --build-only) build_only=1 ;;
         --no-cross) cross=0 ;;
@@ -115,6 +126,9 @@ fi
 if [ "$cross_only" = 1 ] && { [ "$tests_only" = 1 ] || [ "$build_only" = 1 ] || [ "$cross" = 0 ] \
         || [ -n "$regex" ] || [ "$have_suite" = 1 ] || [ "$changed" = 1 ]; }; then
     usage_error "--cross-only runs win32, build and cross-arch: it takes only --no-devices and --dry-run"
+fi
+if [ "$have_target" = 1 ] && { [ "$changed" = 1 ] || [ "$cross_only" = 1 ] || [ "$tests_only" = 1 ]; }; then
+    usage_error "--target builds the named targets alone: it takes no --changed, --cross-only or --tests-only"
 fi
 
 windows=0
@@ -219,6 +233,7 @@ if [ "$changed" = 1 ]; then
             ;;
     esac
 fi
+[ "$have_target" = 1 ] && { do_win32=0; do_cross=0; add_scope "--target $targets (win32 and cross-arch skipped)"; }
 [ "$tests_only" = 1 ] && { do_win32=0; do_build=0; add_scope "--tests-only"; }
 [ "$build_only" = 1 ] && { do_tests=0; do_cross=0; add_scope "--build-only"; }
 [ "$cross" = 0 ] && { do_cross=0; add_scope "--no-cross"; }
@@ -243,6 +258,7 @@ elif [ -n "$regex" ]; then
     add_skipped "the suite outside $regex"
 fi
 [ "$have_win32" = 1 ] && [ "$do_cross" = 0 ] && add_skipped cross-arch
+[ "$have_target" = 1 ] && add_skipped "every target but $targets"
 [ "$do_build" = 1 ] && [ "$do_app" = 0 ] && add_skipped "the app build and QmlTest"
 [ "$windows" = 1 ] && [ "$devices" = 0 ] && [ "$cross_only" = 0 ] && add_skipped "the J2534 device check"
 
@@ -265,6 +281,8 @@ if [ "$changed" = 1 ]; then
 elif [ -n "$scope" ]; then
     note scope "$scope"
 fi
+[ "$have_target" = 1 ] && [ "$do_tests" = 1 ] && note warn \
+    "builds only $targets: a test whose binary isn't among them runs as last built"
 if [ "$plan" = areas ]; then
     [ "$have_win32" = 1 ] && [ "$plan_cross" != yes ] && note skip \
         "win32 and cross-arch: no surrogate/, core/src/transports/j2534*, core/include/ecuio/j2534* or tests/*j2534* path changed"
@@ -278,7 +296,7 @@ if [ "$dry" = 1 ]; then
     [ "$have_win32" = 1 ] && run_or_skip win32 "$do_win32"
     [ "$changed" = 1 ] && [ "$tests_only" = 0 ] && [ "$plan" != none ] && [ "$plan" != qml ] \
         && note clang "run: clang_syntax.py check build --changed (skips where clang is not found)"
-    run_or_skip build "$do_build" "$([ "$do_app" = 0 ] && echo "verify_no_app (no app)")"
+    run_or_skip build "$do_build" "$([ "$do_app" = 0 ] && echo "verify_no_app (no app)")$([ "$have_target" = 1 ] && echo "--target $targets")"
     run_or_skip ctest "$((do_main * do_tests))" "${regex:-the whole suite}"
     [ "$have_win32" = 1 ] && run_or_skip cross-arch "$do_cross"
     { [ -n "$scope" ] || [ "$changed" = 1 ]; } && tidy_line
@@ -445,6 +463,8 @@ if [ "$do_build" = 1 ]; then
     fi
     build_args=()
     [ "$do_app" = 1 ] || build_args=(--target verify_no_app)
+    # shellcheck disable=SC2206
+    [ "$have_target" = 0 ] || build_args=(--target $targets)
     run build build_tree build x64 ${build_args[@]+"${build_args[@]}"}
     [ "$rc" = 0 ] || build_failed build
     line build ok "$dur" "$(warnings build) warnings$(cached build)"
