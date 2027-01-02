@@ -13,17 +13,115 @@ from collections import namedtuple
 
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
-from .errors import Error
+from .errors import Error, RunEnded
 from .lookup import dtc_format_uds
 
-OperationState = namedtuple("OperationState", "generation operation phase end reading step "
-                            "nrc bytes_done bytes_total differ_offset name words volts_mv "
-                            "volts_min_mv checks waiting_ms rpm kmh sectors sectors_done verified")
-OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing\", "
-                          "\"written\"; end \"none\" while it runs), name the saved copy's, "
-                          "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits, "
-                          "verified True when a write was read back whole "
-                          "(ECUIO_OPERATION_CHECK_READ_BACK)")
+_CHECK_NAMES = sorted((getattr(e, n), n[len("ECUIO_OPERATION_CHECK_"):].lower())
+                      for n in dir(e) if n.startswith("ECUIO_OPERATION_CHECK_") and
+                      isinstance(getattr(e, n), int))
+
+
+class OperationState(namedtuple("OperationState", "generation operation phase end reading "
+                                "step nrc bytes_done bytes_total differ_offset name words "
+                                "volts_mv volts_min_mv checks waiting_ms rpm kmh sectors "
+                                "sectors_done verified")):
+    """A run as it stands: phase and end in words ("writing", "written";
+    end "none" while it runs), name the saved copy's, words why it ended,
+    checks the ECUIO_OPERATION_CHECK_* bits, verified True when a write was
+    read back whole (ECUIO_OPERATION_CHECK_READ_BACK)"""
+
+    __slots__ = ()
+
+    def check_names(self):
+        """The checks set, in words: havne-cli's ("no_battery_support" for
+        ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT), lowest bit first; a bit
+        the package doesn't know (a newer core's) as its hex"""
+        known = 0
+        out = []
+        for bit, name in _CHECK_NAMES:
+            known |= bit
+            if self.checks & bit:
+                out.append(name)
+        rest = self.checks & ~known & 0xFFFFFFFF
+        return out + [hex(1 << i) for i in range(32) if rest & (1 << i)]
+
+
+class OperationWarning(UserWarning):
+    """A check of an ended run that havne-cli warns on (its kDumpWarnings,
+    the erase and write phases aside): check the check's word, the text
+    havne-cli's words. Operation.result() warns each; wait() warns none"""
+
+    def __init__(self, check, words):
+        super().__init__(words)
+        self.check = check
+
+
+def _volts(mv):
+    return f"{mv // 1000}.{(mv % 1000) // 100}"
+
+
+def _warning_words(bit, s, write):
+    read = bool(s.checks & e.ECUIO_OPERATION_CHECK_VOLTS)
+    if bit == e.ECUIO_OPERATION_CHECK_VOLTS_LOW:
+        return (f"the battery is at {_volts(s.volts_mv)} V: keep a charger on" if read
+                else "the battery is low: keep a charger on")
+    if bit == e.ECUIO_OPERATION_CHECK_VOLTS_HIGH:
+        return (f"the supply is at {_volts(s.volts_mv)} V: check the charger" if read
+                else "the supply is high: check the charger")
+    if bit == e.ECUIO_OPERATION_CHECK_VOLTS_SAG:
+        return (f"the battery is at {_volts(s.volts_min_mv)} V: the car may not start" if read
+                else "the battery sagged: the car may not start")
+    if bit == e.ECUIO_OPERATION_CHECK_DFI_CLAIMED:
+        return ("the image is sent packed as the plugin states; Havne can't check it" if write
+                else "the helper is sent in the data format the plugin states; Havne cannot "
+                "check its contents")
+    if bit == e.ECUIO_OPERATION_CHECK_MOVING:
+        return (f"the vehicle is moving ({s.kmh} km/h)" +
+                ("" if write else ": a dump belongs on a parked vehicle"))
+    return _WARNING_WORDS[bit]
+
+
+_WARNING_WORDS = {
+    e.ECUIO_OPERATION_CHECK_IDENT_UNREAD:
+        "an identifier went unanswered after the module's session was left",
+    e.ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE:
+        "this computer may sleep during the run: keep it awake",
+    e.ECUIO_OPERATION_CHECK_ON_BATTERY: "this computer is on battery: keep it on mains power",
+    e.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION:
+        "the copy was made by another version of the plugin: check that its plan still fits",
+    e.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED:
+        "Havne couldn't check that this image belongs to this module",
+    e.ECUIO_OPERATION_CHECK_IDENT_MATCHED: "the module's identification matches the image's",
+    e.ECUIO_OPERATION_CHECK_OWN_RESTORE: "you hold your own restore: every sector is written",
+    e.ECUIO_OPERATION_CHECK_CODES_CAUSED: "the run set new trouble codes: the end names them",
+    e.ECUIO_OPERATION_CHECK_CODES_LEFT:
+        "a trouble code the run set is still stored: clear it, or turn the ignition off and "
+        "on and read the codes again",
+    e.ECUIO_OPERATION_CHECK_CODES_UNREAD: "a module's codes couldn't be read after the run",
+    e.ECUIO_OPERATION_CHECK_NOT_RESTARTED:
+        "the module didn't restart after its closing routine: turn the ignition off and on, "
+        "then read the codes",
+    e.ECUIO_OPERATION_CHECK_NOT_PARKED:
+        "the vehicle was not said to be parked: park it, ignition on, engine off by the key",
+    e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT:
+        "no battery support was confirmed: connect a charger in its power-supply mode",
+    e.ECUIO_OPERATION_CHECK_READ_BACK: "every byte written was read back and equals the image",
+    e.ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED:
+        "engine-off not confirmed: no engine module answered",
+}
+# trap: havne-cli's kDumpWarnings order, its phase bits (erased, wrote, past_floor) left out
+_WARNED = (e.ECUIO_OPERATION_CHECK_VOLTS_LOW, e.ECUIO_OPERATION_CHECK_VOLTS_HIGH,
+           e.ECUIO_OPERATION_CHECK_VOLTS_SAG, e.ECUIO_OPERATION_CHECK_IDENT_UNREAD,
+           e.ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE, e.ECUIO_OPERATION_CHECK_ON_BATTERY,
+           e.ECUIO_OPERATION_CHECK_DFI_CLAIMED, e.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION,
+           e.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, e.ECUIO_OPERATION_CHECK_IDENT_MATCHED,
+           e.ECUIO_OPERATION_CHECK_OWN_RESTORE, e.ECUIO_OPERATION_CHECK_CODES_CAUSED,
+           e.ECUIO_OPERATION_CHECK_CODES_LEFT, e.ECUIO_OPERATION_CHECK_CODES_UNREAD,
+           e.ECUIO_OPERATION_CHECK_NOT_RESTARTED, e.ECUIO_OPERATION_CHECK_NOT_PARKED,
+           e.ECUIO_OPERATION_CHECK_MOVING, e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT,
+           e.ECUIO_OPERATION_CHECK_READ_BACK, e.ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED)
+_NAME_OF = dict(_CHECK_NAMES)
+_GOOD_ENDS = ("saved", "written", "recovered")
 
 OperationCode = namedtuple("OperationCode",
                            "rx_id code outcome module_cleared status clear_unknown "
@@ -304,10 +402,11 @@ def _sha256_of(path):
 
 class Operation:
     """A run of a plan in a session: state() as it stands, wait() for its
-    end, cancel() to ask it to stop"""
+    end, result() for its end judged, cancel() to ask it to stop"""
 
-    def __init__(self, session):
+    def __init__(self, session, write=False):
         self._session = session
+        self._write = write
 
     def state(self):
         s = e.ecuio_operation_state_t()
@@ -387,6 +486,23 @@ class Operation:
                            f"stop waited for its end ({s.end}, {s.sectors_done} of "
                            f"{s.sectors} sectors)") from kept
 
+    def result(self, timeout_s=None, poll_s=0.05):
+        """The state once the run has ended saved, written or recovered;
+        any other end raises RunEnded with the end, core's words and
+        whether recover() is next. It waits as wait() does, each Ctrl+C,
+        terminate signal and timeout taken and held alike, and asks
+        nothing of the run: it has ended before either is judged. Each
+        check havne-cli warns on is first an OperationWarning"""
+        s = self.wait(timeout_s, poll_s)
+        for bit in _WARNED:
+            if s.checks & bit:
+                warnings.warn(OperationWarning(_NAME_OF[bit],
+                                               _warning_words(bit, s, self._write)),
+                              stacklevel=2)
+        if s.end in _GOOD_ENDS:
+            return s
+        raise RunEnded(s)
+
     def cancel(self):
         """Asks the run to stop; past a flash's first erase an Error (IN_USE),
         and the write runs to its end"""
@@ -404,12 +520,25 @@ class _Run:
     """Session's part for a plugin's plans: dump, flash, restore and recover.
     The person's word for each confirmation is a keyword; nothing asks."""
 
+    _journal = None
+
     def journal_folder(self, folder):
         """Before start: the folder whose unfinished flash journals the start
         reads into recoveries() (the folder the runs are given); none holds
-        its module"""
-        check(lib.ecuio_session_journal_folder(self._handle(), utf8(os.fspath(folder))),
+        its module. Session(journal_folder=) names it at the session's
+        making; dump, flash, restore and recover given no folder use it"""
+        folder = os.fspath(folder)
+        check(lib.ecuio_session_journal_folder(self._handle(), utf8(folder)),
               "ecuio_session_journal_folder")
+        self._journal = folder
+
+    def _folder(self, folder):
+        if folder is not None:
+            return os.fspath(folder)
+        if self._journal is None:
+            raise ValueError("a run needs its folder: name it, or make the session with "
+                             "journal_folder=")
+        return self._journal
 
     def _plan_of(self, plan):
         if isinstance(plan, int):
@@ -453,9 +582,10 @@ class _Run:
         q.candidate = 0 if candidate is None else candidate
         return q
 
-    def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
+    def dump(self, plan, folder=None, *, parked=False, battery_support=False, may_unlock=False,
              may_clear=False, clear_caused=False):
-        """Starts a dump plan into folder; returns its Operation. A flash plan
+        """Starts a dump plan into folder (none: the session's journal
+        folder); returns its Operation. A flash plan
         raises ValueError before anything is asked of the module. The run
         clears each module where, by its codes read before and after, it set
         a code: every stored code and freeze frame there goes and its
@@ -463,14 +593,15 @@ class _Run:
         code is sent no clear.
         clear_caused changes nothing for a dump; flash, restore and recover
         clear alike unless given clear_caused=False"""
+        folder = self._folder(folder)
         q = self._request(self._dump_plan(plan),
                           _flags(parked, battery_support, may_unlock, may_clear, clear_caused))
         check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),
-                                                utf8(os.fspath(folder))),
+                                                utf8(folder)),
               "ecuio_session_operation_start")
         return Operation(self)
 
-    def flash(self, plan, folder, *, file=None, sha256=None, own_restore=None,
+    def flash(self, plan, folder=None, *, file=None, sha256=None, own_restore=None,
               own_sha256=None, parked=False, battery_support=False, may_unlock=False,
               may_clear=False, clear_caused=True, same_car=False):
         """Starts a flash plan, every sector written; over the module's
@@ -488,7 +619,8 @@ class _Run:
         journal begun with its VIN unread began on (a Recovery flagged
         ECUIO_RECOVERY_SAME_CAR, on any plan): the flash goes by the
         journal's ids; without it, only where the module answers every id
-        the plan lists"""
+        the plan lists. folder none: the session's journal folder"""
+        folder = self._folder(folder)
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  (e.ECUIO_OPERATION_SAME_CAR if same_car else 0))
         if own_restore:
@@ -512,7 +644,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
-        return Operation(self)
+        return Operation(self, write=True)
 
     def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
               candidate=None):
@@ -522,7 +654,7 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
             "ecuio_session_operation_flash_file")
-        return Operation(self)
+        return Operation(self, write=True)
 
     def _restore(self, plan, folder, image, raw, flags, sha256=None, candidate=None):
         if raw and sha256 is not None:
@@ -535,20 +667,24 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
             "ecuio_session_operation_restore")
-        return Operation(self)
+        return Operation(self, write=True)
 
-    def restore(self, plan, folder, image, *, raw=False, sha256=None, parked=False,
+    def restore(self, plan, folder=None, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=True):
         """Starts a restore of image (a copy's name in folder; with raw=True a
         file's path, which a car's bus takes only with sha256=, its SHA-256);
         every sector is written, then the codes cleared as flash() clears
-        them"""
+        them. folder none: the session's journal folder"""
+        folder = self._folder(folder)
+        if image is None:
+            raise ValueError("a restore names its image: a copy's name, or with raw=True "
+                             "a file's path")
         return self._restore(plan, folder, image, raw,
                              _flags(parked, battery_support, may_unlock, may_clear,
                                     clear_caused), sha256)
 
-    def recover(self, plan, folder, image=None, *, raw=False, sha256=None, parked=False,
+    def recover(self, plan, folder=None, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=True, same_car=False, candidate=None):
         """Starts the recovery of a module whose flash didn't finish: with no
@@ -568,7 +704,8 @@ class _Run:
         recovery with no candidate, like a flash over a journal of an
         unread VIN, raises Error with status TOO_SOON: start it again once
         identification is in. The codes are cleared as flash() clears
-        them"""
+        them. folder none: the session's journal folder"""
+        folder = self._folder(folder)
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER |
                  (e.ECUIO_OPERATION_SAME_CAR if same_car else 0) |
@@ -580,7 +717,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")
-        return Operation(self)
+        return Operation(self, write=True)
 
     def recovery_candidates(self, channel):
         """The module's journals the car's VIN can't place, each a Candidate;
@@ -602,7 +739,12 @@ class _Run:
                          r.sectors_written, text(r.words), text(r.image))))
 
     def recoveries(self):
-        """Each module's Recovery, in the modules' order"""
+        """Each module's Recovery, in the modules' order. Until a journal
+        folder is set (journal_folder(), or Session(journal_folder=)) no
+        journal has been read, so none is known: a ValueError, not "none" """
+        if self._journal is None:
+            raise ValueError("no journal folder is set, so no recovery is known: make the "
+                             "session with journal_folder=, or call journal_folder() first")
         out = []
         for channel, (rx, _) in enumerate(self.modules):
             r = e.ecuio_module_recovery_t()

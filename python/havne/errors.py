@@ -21,10 +21,20 @@ def status_name(status):
     return _NAMES.get(status, str(status))
 
 
+_REASON_OF = {_ecuio.ECUIO_ERR_CONSENT_REQUIRED: "no_consent"}
+
+
 class Error(Exception):
     """A call core refused. status is core's ecuio_status_t, name its
     name, words core's text for it (ecuio_status_string) and detail what
-    ecuio_last_error_detail said, "" when it said nothing."""
+    ecuio_last_error_detail said, "" when it said nothing. reason names
+    the refusal, one of REASONS, where core's status alone says which:
+    "no_consent" for CONSENT_REQUIRED. Core refuses parked, unlock and
+    clear as INVALID_ARGUMENT and run_under_way and part_written as
+    IN_USE, each shared with other refusals, so those read None: the
+    detail's words are for the person, never matched here."""
+
+    REASONS = ("parked", "unlock", "clear", "run_under_way", "part_written", "no_consent")
 
     def __init__(self, status, words, detail="", call=""):
         self.status = status
@@ -32,6 +42,7 @@ class Error(Exception):
         self.words = words
         self.detail = detail
         self.call = call
+        self.reason = _REASON_OF.get(status)
         text = f"{call}: {words} ({self.name})" if call else f"{words} ({self.name})"
         super().__init__(f"{text}: {detail}" if detail else text)
 
@@ -67,6 +78,26 @@ class TooSoon(Error):
     def __init__(self, status, words, detail="", call="", wait_ms=0):
         super().__init__(status, words, detail, call)
         self.wait_ms = wait_ms
+
+
+_HOLDING_ENDS = ("recovery_needed", "check_failed")
+
+
+class RunEnded(Exception):
+    """A run that ended short of saved, written or recovered
+    (Operation.result): state its last OperationState, end its end's word,
+    words core's for it, and recover_next True where the module may be
+    part-written (recovery_needed, check_failed), so recover() is what
+    comes next; the run itself has ended either way."""
+
+    def __init__(self, state):
+        self.state = state
+        self.end = state.end
+        self.words = state.words
+        self.recover_next = state.end in _HOLDING_ENDS
+        said = f"the run ended {self.end}"
+        said += f": {self.words}" if self.words else ""
+        super().__init__(said + ("; recover() is next" if self.recover_next else ""))
 
 
 class LibraryNotFound(ImportError):

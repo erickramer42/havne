@@ -201,9 +201,11 @@ class Session(_Talk, _Run, _Focus, _Checks, _Raw):
     socketcan:// (Linux), j2534:// (Windows). signals: a SignalFile whose
     profile decodes it; plugin and variant: a Plugin's variant to decode
     with. Open streams before start(); a recorder at any time, one at a
-    time; set_focus() at any time."""
+    time; set_focus() at any time. journal_folder: named at once as by
+    journal_folder(), the folder dump, flash, restore and recover use when
+    given none."""
 
-    def __init__(self, uri, signals=None, plugin=None, variant=None):
+    def __init__(self, uri, signals=None, plugin=None, variant=None, journal_folder=None):
         if signals is not None and plugin is not None:
             raise ValueError("a session decodes through one set: signals or plugin")
         self.signal_file = signals
@@ -232,6 +234,12 @@ class Session(_Talk, _Run, _Focus, _Checks, _Raw):
         self._mark = object()
         self._names = self._read_names()
         self._keys = None
+        if journal_folder is not None:
+            try:
+                self.journal_folder(journal_folder)
+            except BaseException:
+                self.close()
+                raise
 
     def _decoding_file(self):
         """The signal file whose set the session decodes with: its own
