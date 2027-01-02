@@ -45,7 +45,7 @@ TestCase {
         return Object.assign({ key: key, name: "Alert " + key, enabled: true, level: level,
                                banner: true, live: true, state: "off", stale: false,
                                unavailable: false, fired: 0, value: 100, unit: "°C",
-                               decimals: 0, staleSinceMs: -1 }, more || {})
+                               decimals: 0, staleSinceMs: -1, idsFull: false }, more || {})
     }
     function made(rows, props) {
         const m = createTemporaryObject(rowsC, testCase)
@@ -94,6 +94,11 @@ TestCase {
         off(t, 0)
         fire(t, 0)
         compare(keys(t.band), "d,w1,w2", "a warning fired again is the newest")
+        verify(!find(t.band, "alertBandIdsFull").visible, "a table with room says nothing")
+        t.model.setProperty(1, "idsFull", true)
+        settle(t.band)
+        compare(find(t.band, "alertBandIdsFull").text, "ID table full: IDs past it aren't judged")
+        verify(find(t.band, "alertBandIdsFull").visible, "a full table is said under the alert")
     }
 
     function test_aBriefFiringStaysThreeSeconds() {

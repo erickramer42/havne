@@ -11,6 +11,7 @@
 
 #include "bridgetext.h"
 #include "default_pick.h"
+#include "ecuio/plugin.h"
 #include "signals/signalmodules.h"
 
 namespace {
@@ -277,3 +278,79 @@ QVariantMap roomAnswer(QVariantMap out, const std::vector<Holders>& held,
 }
 
 } // namespace
+
+QStringList BridgeFormats::silentModuleLines(
+    const std::vector<ecuio_session_expected_t>& expected,
+    const ecuio_channel_support_t* reports, uint32_t count,
+    const QStringList& names)
+{
+    QStringList lines;
+    for (const ecuio_session_expected_t& e : expected) {
+        if (e.words[0] != '\0') {
+            lines << QStringLiteral("%1: %2").arg(QString::fromUtf8(e.id),
+                                                  QString::fromUtf8(e.words));
+        }
+    }
+    if (!expected.empty()) {
+        return lines;
+    }
+    constexpr uint32_t skipped = ECUIO_SUPPORT_CLOSED | ECUIO_SUPPORT_NO_ROOM;
+    for (uint32_t c = 0; c < count; ++c) {
+        const ecuio_channel_support_t& s = reports[c];
+        if ((s.flags & ECUIO_SUPPORT_PROBED) == 0 || (s.flags & skipped) != 0 ||
+            s.ranges != 0) {
+            continue;
+        }
+        bool answeredNegatively = false;
+        const uint32_t listed =
+            std::min<uint32_t>(s.dropped, ECUIO_SUPPORT_MAX_DROPPED);
+        for (uint32_t i = 0; i < listed && !answeredNegatively; ++i) {
+            answeredNegatively = s.dropped_list[i].nrc != 0;
+        }
+        if (answeredNegatively) {
+            continue;
+        }
+        const QString name = names.value(static_cast<qsizetype>(c));
+        lines << (name.isEmpty() ? QStringLiteral("ECU 0x%1").arg(
+                                       QString::number(s.rx_id, 16).toUpper())
+                                 : name) +
+                     QStringLiteral(": no answer to the supported-PID query");
+    }
+    return lines;
+}
+
+void SessionBridge::pollSilentModules()
+{
+    if (!m_connected.load(std::memory_order_acquire) || m_session == nullptr) {
+        return;
+    }
+    std::vector<ecuio_session_expected_t> expected;
+    uint32_t count = 0;
+    if (ecuio_session_expected_count(m_session, &count) == ECUIO_OK) {
+        for (uint32_t i = 0; i < count; ++i) {
+            ecuio_session_expected_t e{};
+            e.struct_size = sizeof e;
+            if (ecuio_session_get_expected(m_session, i, &e) == ECUIO_OK) {
+                expected.push_back(e);
+            }
+        }
+    }
+    QStringList names;
+    if (expected.empty()) {
+        const ecuio_signal_set_t* set = ecuio_session_signal_set(m_session);
+        const ecuio_signal_file_t* file = fileOfSet(set);
+        for (uint32_t c = 0; c < m_channelCount; ++c) {
+            QString name = signal_modules::nameOf(set, file, c);
+            names << (name == QString::number(m_supportReports[c].rx_id, 16)
+                                  .toUpper()
+                          ? QString()
+                          : name);
+        }
+    }
+    const QStringList lines = silentModuleLines(expected, m_supportReports,
+                                                m_channelCount, names);
+    if (lines != m_silentModules) {
+        m_silentModules = lines;
+        emit silentModulesChanged();
+    }
+}

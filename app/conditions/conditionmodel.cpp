@@ -49,7 +49,8 @@ QHash<int, QByteArray> ConditionModel::roleNames() const
             {UnitRole, "unit"},
             {DecimalsRole, "decimals"},
             {DefIdsRole, "defIds"},
-            {StaleSinceMsRole, "staleSinceMs"}};
+            {StaleSinceMsRole, "staleSinceMs"},
+            {IdsFullRole, "idsFull"}};
 }
 
 QString ConditionModel::whyText(uint32_t why)
@@ -162,6 +163,8 @@ QVariant ConditionModel::data(const QModelIndex& index, int role) const
         return r.live && (st.flags & ECUIO_CONDITION_STALE) != 0
                    ? r.staleSinceMs
                    : qint64{-1};
+    case IdsFullRole:
+        return r.live && (st.flags & ECUIO_CONDITION_IDS_FULL) != 0;
     default:
         return {};
     }
@@ -255,7 +258,7 @@ void ConditionModel::applyStates(const ecuio_condition_state_t* states,
         const QModelIndex at = index(static_cast<int>(i));
         emit dataChanged(at, at,
                          {LiveRole, StateRole, StaleRole, UnavailableRole,
-                          WhyRole, FiredRole, ValueRole});
+                          WhyRole, FiredRole, ValueRole, IdsFullRole});
         if (m_setGeneration != generation) {
             return;
         }

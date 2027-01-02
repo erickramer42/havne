@@ -203,8 +203,12 @@ QVariantList SignalListModel::hiddenSignals() const
     QVariantList rows;
     for (const Entry& e : m_entries) {
         if (e.hidden) {
-            rows.append(QVariantMap{{QStringLiteral("name"), QString::fromUtf8(e.name)},
-                                    {QStringLiteral("why"), QString::fromLatin1(whyWords(e.why))}});
+            QVariantMap row{{QStringLiteral("name"), QString::fromUtf8(e.name)},
+                            {QStringLiteral("why"), QString::fromLatin1(whyWords(e.why))}};
+            if (m_moduleCount > 1 && !e.moduleName.isEmpty()) {
+                row.insert(QStringLiteral("module"), e.moduleName);
+            }
+            rows.append(row);
         }
     }
     return rows;
@@ -356,6 +360,7 @@ void SignalListModel::placeRows(const ecuio_signal_set_t* set,
 {
     const std::vector<signal_modules::Row> rows =
         signal_modules::of(set, file, keys);
+    m_moduleCount = static_cast<int>(set->channel_count);
     for (size_t i = 0; i < m_entries.size() && i < rows.size(); ++i) {
         m_entries[i].module = rows[i].module;
         m_entries[i].moduleName = rows[i].moduleName;

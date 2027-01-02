@@ -231,6 +231,7 @@ struct BridgeState
     };
     SessionWritten m_sessionWritten[ECUIO_MAX_CHANNELS] = {};
     QString m_refusedUnnamed;
+    QStringList m_silentModules;
     // The signals core reports their ECU doesn't support, read into
     // m_unsupportedRead (sized at connect) when a report changes
     std::vector<uint16_t> m_unsupportedRead;

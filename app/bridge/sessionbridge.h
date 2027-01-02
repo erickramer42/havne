@@ -193,6 +193,8 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     Q_PROPERTY(QString clearMovingSpeed READ clearMovingSpeed NOTIFY clearMovingChanged)
     Q_PROPERTY(
         QString refusedUnnamed READ refusedUnnamed NOTIFY refusedUnnamedChanged)
+    Q_PROPERTY(
+        QStringList silentModules READ silentModules NOTIFY silentModulesChanged)
     // The conditions (ADR-0063): the set the app keeps
     // (ConditionStore) or, on a replay, the recording's own copy, one row
     // per condition, judged while a session runs
@@ -707,6 +709,7 @@ public:
     QStringList clearMoving() const;
     QString clearMovingSpeed() const;
     QString refusedUnnamed() const { return m_refusedUnnamed; }
+    QStringList silentModules() const { return m_silentModules; }
     // Before every connect, on the GUI thread: readies the link an app-fed
     // stream stands behind (ADR-0028; main() hands it the Bluetooth
     // singleton's prepare) and returns why it can't, "" when it can or
@@ -779,6 +782,7 @@ signals:
     void triageTextReady(const QString& text);
     void clearMovingChanged();
     void refusedUnnamedChanged();
+    void silentModulesChanged();
     void readingOnceChanged();
     void readOnceResult(const QVariantMap& result);
 

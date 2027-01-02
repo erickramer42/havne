@@ -187,3 +187,158 @@ TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
 }
 
 #endif
+
+TEST(BridgeTest, AModuleThatNeverAnswersIsNamedAndAModuleStillWaitingIsNot)
+{
+    const auto expect = [](const char* id, uint8_t state, const char* words) {
+        ecuio_session_expected_t e{};
+        e.struct_size = sizeof e;
+        e.state = state;
+        std::strcpy(e.id, id);
+        std::strcpy(e.words, words);
+        return e;
+    };
+    const auto report = [](uint32_t rx, uint32_t flags, uint32_t ranges) {
+        ecuio_channel_support_t s{};
+        s.rx_id = rx;
+        s.flags = flags;
+        s.ranges = ranges;
+        return s;
+    };
+    {
+        const std::vector<ecuio_session_expected_t> listed{
+            expect("pcm", ECUIO_EXPECTED_ANSWERED, ""),
+            expect("tcm", ECUIO_EXPECTED_SILENT, "expected at 0x7E9, silent"),
+            expect("abs", ECUIO_EXPECTED_WAITING, ""),
+            expect("body", ECUIO_EXPECTED_NOT_ASKED,
+                   "expected at 0x520, not asked")};
+        const ecuio_channel_support_t probed[] = {
+            report(0x7E8, ECUIO_SUPPORT_PROBED, 0)};
+        EXPECT_EQ(SessionBridge::silentModuleLines(listed, probed, 1, {}),
+                  (QStringList{QStringLiteral("tcm: expected at 0x7E9, silent"),
+                               QStringLiteral("body: expected at 0x520, not asked")}))
+            << "core's words for each; none for the answered or the waiting, "
+               "and the list stands in for the support query";
+    }
+    {
+        ecuio_channel_support_t reports[] = {
+            report(0x7E8, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE, 1),
+            report(0x7E9, ECUIO_SUPPORT_PROBED, 0),
+            report(0x7EA, 0, 0),
+            report(0x7EB, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_CLOSED, 0),
+            report(0x7EC, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_NO_ROOM, 0),
+            report(0x7ED, ECUIO_SUPPORT_PROBED, 0),
+            report(0x7EE, ECUIO_SUPPORT_PROBED, 0)};
+        reports[6].dropped = 1;
+        reports[6].dropped_list[0].reason = ECUIO_DROP_SERVICE;
+        reports[6].dropped_list[0].nrc = 0x11;
+        EXPECT_EQ(
+            SessionBridge::silentModuleLines(
+                {}, reports, 7,
+                {QStringLiteral("Engine"), QStringLiteral("Trans")}),
+            (QStringList{
+                QStringLiteral("Trans: no answer to the supported-PID query"),
+                QStringLiteral("ECU 0x7ED: no answer to the supported-PID "
+                               "query")}))
+            << "only a module whose first walk ended with no bitmap answered, "
+               "not one that refused service 01 (7F 01 11)";
+    }
+}
+
+#ifdef _WIN32
+namespace {
+const char kSilentPlugin[] =
+    R"({"havne_plugin":4,"id":"silent-car","name":"Silent car","version":"1.0.0",)"
+    R"("requires":{"core":"0.1.0"},"source":{"name":"t"},)"
+    R"("protocol":"uds","target":"pcm",)"
+    R"("ecus":[{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9"}],)"
+    R"("expected":["pcm","tcm"],)"
+    R"("variants":[{"id":"base","files":["a.json"]}],"files":{"a.json":)"
+    R"({"havne_signals":1,"signals":[)"
+    R"({"key":"p","name":"P","ecu":"pcm","read":{"service":"22","number":"1000"},"field":{"byte":0}},)"
+    R"({"key":"t","name":"T","ecu":"tcm","read":{"service":"22","number":"1001"},"field":{"byte":0}}]}}})";
+}
+
+TEST(BridgeTest, AnExpectedModuleTheEcuNeverAnswersIsSaidSilentAndNeverWhileWaiting)
+{
+    SettingsDirScope dir;
+    FakeHooks hooks;
+    EnvScope dids{"ECUIO_FAKE_MODULE_DIDS", "7E8:1000=11;7E9:1001=12"};
+    FakeEnvArm absent{"ECUIO_FAKE_ABSENT_ECU", "7E9"};
+    SessionBridge bridge;
+    QTemporaryDir from;
+    QStringList seen;
+    QObject::connect(&bridge, &SessionBridge::silentModulesChanged, [&] {
+        seen << bridge.silentModules().join(QLatin1Char('|'));
+    });
+    const QVariantMap r = bridge.readImport(writeScratch(
+        from.path(), "silent.havne-plugin.json", QByteArray(kSilentPlugin)));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << r.value(QStringLiteral("words")).toString().toStdString();
+    const QString err = connectNow(
+        bridge, QStringLiteral("j2534://%1?profile=plugin.silent-car.base")
+                    .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)));
+    ASSERT_TRUE(err.isEmpty()) << err.toStdString();
+    EXPECT_TRUE(bridge.silentModules().isEmpty())
+        << "nothing said before the ECU has had its turn";
+    ASSERT_TRUE(spinUntil([&] { return !bridge.silentModules().isEmpty(); },
+                          15000))
+        << seen.join(QLatin1Char('\n')).toStdString();
+    EXPECT_EQ(bridge.silentModules(),
+              QStringList{QStringLiteral("tcm: expected at 0x7E9, silent")});
+    for (const QString& s : seen) {
+        EXPECT_TRUE(s.isEmpty() || s == QStringLiteral("tcm: expected at 0x7E9, silent"))
+            << s.toStdString() << ": the module that answers is never named";
+    }
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    EXPECT_TRUE(bridge.silentModules().isEmpty())
+        << "no module is silent once the session is gone";
+    EXPECT_EQ(seen.last(), QString())
+        << "and the change is announced";
+    removeEveryPlugin(bridge);
+}
+
+TEST(BridgeTest, AModuleWithNoSupportedPidAnswerIsNamedWhenNothingIsExpected)
+{
+    SettingsDirScope dir;
+    FakeHooks hooks;
+    EnvScope dids{"ECUIO_FAKE_MODULE_DIDS", "7E8:1000=11;7E9:1001=12"};
+    FakeEnvArm absent{"ECUIO_FAKE_ABSENT_ECU", "7E9"};
+    SessionBridge bridge;
+    QTemporaryDir from;
+    QStringList seen;
+    QObject::connect(&bridge, &SessionBridge::silentModulesChanged, [&] {
+        seen << bridge.silentModules().join(QLatin1Char('|'));
+    });
+    QByteArray noExpected(kSilentPlugin);
+    noExpected.replace(R"("expected":["pcm","tcm"],)", "");
+    noExpected.replace(R"("service":"22","number":"1000")",
+                       R"("service":"01","number":"0C")");
+    noExpected.replace(R"("service":"22","number":"1001")",
+                       R"("service":"01","number":"0D")");
+    ASSERT_FALSE(noExpected.contains("expected"));
+    ASSERT_FALSE(noExpected.contains(R"("service":"22")"));
+    const QVariantMap r = bridge.readImport(
+        writeScratch(from.path(), "silent.havne-plugin.json", noExpected));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << r.value(QStringLiteral("words")).toString().toStdString();
+    const QString err = connectNow(
+        bridge, QStringLiteral("j2534://%1?profile=plugin.silent-car.base")
+                    .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)));
+    ASSERT_TRUE(err.isEmpty()) << err.toStdString();
+    EXPECT_TRUE(bridge.silentModules().isEmpty())
+        << "nothing said before the support query has been walked";
+    ASSERT_TRUE(spinUntil([&] { return !bridge.silentModules().isEmpty(); },
+                          15000))
+        << seen.join(QLatin1Char('\n')).toStdString();
+    const QString said =
+        QStringLiteral("TCM: no answer to the supported-PID query");
+    EXPECT_EQ(bridge.silentModules(), QStringList{said});
+    for (const QString& s : seen) {
+        EXPECT_TRUE(s.isEmpty() || s == said)
+            << s.toStdString() << ": the module that answers is never named";
+    }
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    removeEveryPlugin(bridge);
+}
+#endif

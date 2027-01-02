@@ -50,7 +50,8 @@ public:
         DefIdsRole,  // for each term, the def id it binds, -1 for none
         // While stale: when the input it went stale on last took a value,
         // in the wall clock's ms since the epoch; -1 otherwise or with none
-        StaleSinceMsRole
+        StaleSinceMsRole,
+        IdsFullRole
     };
     Q_ENUM(Role)
 

@@ -202,9 +202,11 @@ ColumnLayout {
             return ""
         if (s.unavailable)
             return qsTr("not available: %1").arg(s.why)
-        if (s.stale)
-            return qsTr("stale")
-        return s.state === "on" ? qsTr("ON") : ""
+        const state = s.stale ? qsTr("stale") : s.state === "on" ? qsTr("ON") : ""
+        if (!s.idsFull)
+            return state
+        const full = qsTr("ID table full: IDs past it aren't judged")
+        return state !== "" ? state + ", " + full : full
     }
 
     property var stateOf: ({})
@@ -214,6 +216,7 @@ ColumnLayout {
         required property string state
         required property bool stale
         required property bool unavailable
+        required property bool idsFull
         required property string why
     }
     Instantiator {
@@ -418,7 +421,8 @@ ColumnLayout {
             readonly property var condition: root.conditions[index] ?? ({})
             readonly property var live: root.stateOf[condition.key] ?? null
             readonly property string stateText: root.stateWords(condition, live)
-            readonly property bool on: stateText === qsTr("ON")
+            readonly property bool on: condition.enabled !== false && live !== null && live.live
+                                       && !live.unavailable && !live.stale && live.state === "on"
             objectName: "alertRow_" + index
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(Theme.touchTarget, rowContent.implicitHeight + 16)
