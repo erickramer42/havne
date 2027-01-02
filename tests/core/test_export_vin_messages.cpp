@@ -136,9 +136,9 @@ std::vector<Mem> broadcast_in_pieces()
         {2300, 0x3C0, 0, piece({3}, "0000")},
         {2400, 0x3C0, 0, piece({4}, "1")},
         {2500, 0x3C0, 0, piece({5}, "ABCD")},
-        {3000, 0x3D0, 0, piece({0}, "CALz123")},
-        {3100, 0x3D0, 0, piece({1}, "45679", 2)},
-        {4000, 0x7E8, kWhole, text_bytes({0x49, 0x04, 0x01}, "CALz12345679")},
+        {3000, 0x3D0, 0, piece({0}, "CALz-19")},
+        {3100, 0x3D0, 0, piece({1}, "34_5.6", 1)},
+        {4000, 0x7E8, kWhole, text_bytes({0x49, 0x04, 0x01}, "CALz-1934_5.6")},
         {4100, 0x3B0, 0, piece({0, 1}, "ZZZFAK")},
         {4200, 0x3A0, 0, piece({0, 0, 0}, "ZZZFA")},
         {4300, 0x3B0, 0, piece({0, 2}, "E11M00")},
@@ -152,6 +152,11 @@ std::vector<Mem> broadcast_in_pieces()
         {5000, 0x3F0, 0, piece({}, "ZZZFAKE1")},
         {5100, 0x3F0, 0, piece({}, "1M000000")},
         {5200, 0x3F0, 0, piece({}, "1ZZZZZZZ")},
+        {6000, 0x3C8, 0, piece({0x10, 0x14}, "aZZZFA")},
+        {6100, 0x3C8, 0, piece({0x21}, "KE11M00")},
+        {6200, 0x3C8, 0, piece({0x22}, "00001bb")},
+        {6300, 0x3C8, 0, piece({0x23}, "QRS12XZ")},
+        {6400, 0x7E8, kWhole, text_bytes({0x49, 0x04, 0x01}, "bbQRS12XZ")},
     };
 }
 
@@ -159,7 +164,8 @@ TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
 {
     const std::vector<Mem> m = broadcast_in_pieces();
     const std::vector<uint8_t> keep = {0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0,
-                                       0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0};
+                                       0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0,
+                                       0, 0, 0, 0, 0};
     std::vector<Mem> kept;
     for (size_t i = 0; i < m.size(); ++i) {
         if (keep[i] != 0) {
@@ -170,8 +176,8 @@ TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
     recording(f, rows_of(m));
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[kVinClass], 14u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 3u);
+    EXPECT_EQ(e.report.left_out[kVinClass], 17u);
+    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
     EXPECT_EQ(e.report.frames, kept.size());
     ASSERT_EQ(e.pcap.packets.size(), kept.size());
     for (size_t i = 0; i < kept.size(); ++i) {
@@ -180,7 +186,7 @@ TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
 
     FolderExported copy(f);
     ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
-    EXPECT_EQ(copy.report.left_out[kVinClass], 14u);
+    EXPECT_EQ(copy.report.left_out[kVinClass], 17u);
     EXPECT_EQ(copy.files["frames.csv"],
               "host_us,timestamp_us,id,flags,data\n" + rows_of(kept));
 
@@ -189,8 +195,8 @@ TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
     Scrubbed r(s);
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
     EXPECT_EQ(r.keep, keep);
-    EXPECT_EQ(r.report.left_out[kVinClass], 14u);
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 3u);
+    EXPECT_EQ(r.report.left_out[kVinClass], 17u);
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
 }
 
 TEST(ScrubFramesTest, AJoinOfPiecesEndsAtTheLengthAndOpenLimits)

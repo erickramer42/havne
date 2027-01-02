@@ -4,8 +4,7 @@ How a recording is viewed (the viewer's panes) and a copy's calibration tables a
 
 ## ADR-0054: Exports and imports: scrubbed by construction, PCAP out, candump and CSV in
 
-**Status:** Accepted. Built: pcapng, CSV and folder exports, frames in memory, the health report, candump and
-CSV imports.
+**Status:** Accepted. Built: pcapng, CSV and folder exports, frames in memory, the health report, candump and CSV imports.
 
 **Context:** A recording is the most useful thing to share and the most personal: VIN, calibration IDs,
 serials, a Bluetooth address or path in the URI, the vehicle's label in the folder name. A user exporting a
@@ -26,18 +25,19 @@ file should not need to know what to look for.
   capture cuts a security access's seed and key and a module's memory as it records them (ADR-0066). An
   imported log was never captured, so a scrubbed pcapng, ASC or folder export of one writes its `27`/`67`,
   `23`/`63` and `36`/`76` frames as the log holds them, sets `ECUIO_EXPORT_REPORT_ACCESS_UNCUT` (0x1) in the
-  report's `flags`, and `havne-cli` and the app say so in plain words. Frames in memory are the exception
-  (Section 2).
+  report's `flags`, and `havne-cli` and the app say so in plain words. Frames in memory are the exception (Section 2).
 - **Then checked, before the rename.** Core collects the recording's identity values and searches the written
   bytes (text and hex, both cases, spaced or not; values under 6 bytes are skipped) and for any VIN-shaped
   token (17 of the VIN alphabet with a letter and a digit, not all hex, alone between non-alphanumerics, or a
   window inside a longer run whose ninth character is the check digit or whose maker code is listed). A match
   fails the export naming the class, never the value, and leaves no file. A recording whose `signals.json` is
   present but will not load refuses a scrubbed export.
-  Plain frames one ID sends a piece at a time (no ISO-TP header; note 2027-01-01) are joined: a frame whose
-  letters and digits, after at most 2 other bytes, fill it (4 or more) starts a join; each next one there whose
-  run starts within 2 bytes adds it, ending the join if shorter or stopping short. At the plan's end a join of 2
-  or more frames the check matches is left out whole, counted under the class it matched, never failed.
+  Plain frames one ID sends a piece at a time (no ISO-TP header; note 2027-01-01) are joined: text from a letter or
+  digit on, over `-` `.` `_`, filling a frame after at most 2 bytes (4 or more) starts a join; a next one there with
+  text within 2 bytes adds it, ending it at another length, short or no text, 4096 bytes or a 1024th open ID. A join
+  of 2+ frames the check matches is left out whole under its class (a window-rule join's, if in both), never failed.
+  Known limit: not joined are a first piece under 4 characters or past 2 header bytes, pieces another frame splits or
+  several IDs share, and a piece starting with or holding other punctuation.
 - **Masked, not failed:** a VIN-shaped token that is not one of the recording's own identity values is masked
   as `*` in text a user wrote (CSV, events.log, signals.csv, markers.csv, signals.json, conditions.json;
   counted in `ECUIO_EXPORT_LEFT_OUT_VIN_MASKED`) and its whole message is left out in frames. The recording's

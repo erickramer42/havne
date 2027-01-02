@@ -287,16 +287,6 @@ bool recording_export::vin_joined_end()
 {
     std::sort(dropped_.begin(), dropped_.end());
     std::vector<std::pair<seg, uint32_t>> out;
-    for (const joined& j : piece_joins_) {
-        const uint32_t found =
-            scrub::check_bytes(values_, j.data.data(), j.data.size());
-        if (found == 0) {
-            continue;
-        }
-        for (const seg& s : j.frames) {
-            out.emplace_back(s, found - 1);
-        }
-    }
     for (const joined& j : vin_joined_) {
         bool kept = false;
         for (const seg& s : j.frames) {
@@ -316,7 +306,18 @@ bool recording_export::vin_joined_end()
             out.emplace_back(s, kVinShaped);
         }
     }
-    std::sort(out.begin(), out.end(),
+    for (const joined& j : piece_joins_) {
+        const uint32_t found =
+            scrub::check_bytes(values_, j.data.data(), j.data.size());
+        if (found == 0) {
+            continue;
+        }
+        for (const seg& s : j.frames) {
+            out.emplace_back(s, found - 1);
+        }
+    }
+    // trap: stable, window joins first, to count a frame as scrub_frames does
+    std::stable_sort(out.begin(), out.end(),
               [](const std::pair<seg, uint32_t>& a,
                  const std::pair<seg, uint32_t>& b) {
                   return a.first.index < b.first.index;

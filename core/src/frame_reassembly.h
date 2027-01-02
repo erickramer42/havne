@@ -570,11 +570,17 @@ inline bool ascii_alnum(uint8_t c)
            (c >= 'a' && c <= 'z');
 }
 
+// trap: starts at ascii_alnum; a Consecutive Frame's header is 0x21-0x2F
+inline bool piece_char(uint8_t c)
+{
+    return ascii_alnum(c) || c == '-' || c == '.' || c == '_';
+}
+
 struct lead_run {
     explicit lead_run(const ecuio_frame_t& f)
         : last(f.data + f.data_length),
           from(std::find_if(f.data, last, ascii_alnum)),
-          to(std::find_if_not(from, last, ascii_alnum)),
+          to(std::find_if_not(from, last, piece_char)),
           header(static_cast<size_t>(from - f.data)), fills(to == last)
     {}
 
