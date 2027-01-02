@@ -91,9 +91,15 @@ def turn_checks(bash, tmp):
     out.append(("--target builds the target, then tests without it",
                 (len(got), got[0][got[0].index("--build-lock"):], got[1][-3:], read_result(repo).get("scoped")),
                 (2, ["--build-lock", "--", "bash", "scripts/verify.sh", "--target", "alpha", "--build-only"],
-                 ["--", "-R", "x"], "1")))
-    rc, _, _ = run(bash, repo, env, turn, "--target", "alpha", "--changed")
-    out.append(("--target with --changed runs nothing", (rc, len(calls(log)) - before), (2, 2)))
+                 ["-R", "x", "--no-cross"], "1")))
+    before = len(calls(log))
+    run(bash, repo, env, turn, "--target", "alpha")
+    got = calls(log)[before:]
+    out.append(("--target without -R tests with --no-cross", (len(got), got[1][-2:]), (2, ["--", "--no-cross"])))
+    before = len(calls(log))
+    for refused in ("--changed", "--cross-only", "--tests-only"):
+        rc, _, _ = run(bash, repo, env, turn, "--target", "alpha", refused)
+        out.append((f"--target with {refused} runs nothing", (rc, len(calls(log)) - before), (2, 0)))
     rc, _, _ = run(bash, repo, dict(env, VERIFY_TURN_STALE_OK="1"), turn, "--tests-only", "--suite", "a")
     got = calls(log)[-1]
     out.append(("--tests-only is a turn mode", (rc, "--tests-only" in got, got[-3:]), (0, True, ["--", "--suite", "a"])))

@@ -70,6 +70,14 @@ for a in "$@"; do
         --target) scoped=1; has_target=1 ;;
     esac
 done
+if [ "$has_target" = 1 ]; then
+    for a in "$@"; do
+        case "$a" in --changed|--cross-only|--tests-only)
+            echo "--target builds the named targets alone: it takes no --changed, --cross-only or --tests-only" >&2
+            exit 2 ;;
+        esac
+    done
+fi
 case "$mode" in ""|--build-only) [ "$has_target" = 0 ] || mode=--target ;; esac
 
 turn() { ${NOERR[@]+"${NOERR[@]}"} python "$TOOLS" turn --project havne --result "$RESULT" "$@"; }
@@ -95,15 +103,14 @@ case "$mode" in
         bargs=()
         only=0
         skip=0
+        nocross=0
         for a in "$@"; do
             if [ "$skip" = 1 ]; then skip=0; bargs+=("$a")
             elif [ "$a" = --target ]; then skip=1; bargs+=("$a")
             elif [ "$a" = --build-only ]; then only=1
-            elif [ "$a" = --changed ]; then
-                echo "--target builds the named targets alone: it takes no --changed, --cross-only or --tests-only" >&2
-                exit 2
             else
                 args+=("$a")
+                [ "$a" != --no-cross ] || nocross=1
                 case "$a" in --no-devices|--dry-run) bargs+=("$a") ;; esac
             fi
         done
@@ -113,6 +120,7 @@ case "$mode" in
             turn --build-lock -- bash scripts/verify.sh "${bargs[@]}" --build-only || rc=$?
             if [ "$rc" = 0 ]; then
                 echo "verify-turn: --target built only the named targets: a test whose binary isn't among them runs as last built"
+                [ "$nocross" = 1 ] || args+=(--no-cross)
                 turn --tests-only -- ${args[@]+"${args[@]}"} || rc=$?
             fi
         fi ;;
