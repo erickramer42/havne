@@ -62,8 +62,8 @@ levels (1 reading no computed signal), inputs the names it reads, in its
 order, and leaves the names of the numbers under it through any computed
 signal: what evaluate takes a value for"""
 
-Operation = collections.namedtuple("Operation", "id title kind class_ rx images")
-Operation.__doc__ = """One of a plugin's plans: the id a run names it by, its title, kind
+Plan = collections.namedtuple("Plan", "id title kind class_ rx images")
+Plan.__doc__ = """One of a plugin's plans: the id a run names it by, its title, kind
 ("dump", "kernel_read" or "flash"), class_ ("read" or "write"), the ECU's reply
 ID and images, the bytes its steps move, added"""
 _OPERATION_KINDS = {e.ECUIO_OPERATION_KIND_DUMP: "dump", e.ECUIO_OPERATION_KIND_KERNEL_READ:
@@ -620,7 +620,7 @@ class Plugin:
         return out
 
     def operations(self):
-        """The plugin's plans, in its order, as Operation tuples: the id a run
+        """The plugin's plans, in its order, as Plan tuples: the id a run
         names a plan by (dump(), flash()) shows here; [] for a plugin with none"""
         n = ctypes.c_uint32()
         check(lib.ecuio_plugin_operation_count(self._handle, ctypes.byref(n)),
@@ -631,7 +631,7 @@ class Plugin:
             op.struct_size = ctypes.sizeof(op)
             check(lib.ecuio_plugin_operation(self._handle, i, ctypes.byref(op)),
                   "ecuio_plugin_operation")
-            out.append(Operation(text(op.id), text(op.title),
+            out.append(Plan(text(op.id), text(op.title),
                                  _OPERATION_KINDS.get(op.kind, str(op.kind)),
                                  _OPERATION_CLASSES.get(op.op_class, str(op.op_class)),
                                  op.rx_id, op.image_bytes))

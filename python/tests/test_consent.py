@@ -188,15 +188,16 @@ def test_a_session_applies_a_consent_only_with_a_record(tmp_path, emulator):
                 s.apply_consent(store)
             assert none.value.name == "CONSENT_REQUIRED"
             s.start()
-            time.sleep(1.0)
+            with pytest.raises(TimeoutError, match="state 'none'"):
+                s.wait_talking("pcm", timeout_s=1.0)
             assert s.conversation("pcm").state == "none", "no record: no code talks"
         store.give(p, p.terms)
         with havne.Session(emulator.uri(), plugin=p) as s:
             s.apply_consent(store)
             assert not s.wants_consent
             s.start()
-            until("the module's conversation talks",
-                  lambda: s.conversation("pcm").state == "talking")
+            talking = s.wait_talking("pcm")
+            assert talking.state == "talking" and talking.rx_id == p.conversation_ecus()["pcm"]
     with havne.Session("mock://py") as plain:
         assert not plain.wants_consent
         with havne.ConsentStore(tmp_path / "other.json") as store, \
@@ -290,7 +291,7 @@ def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator
     right, _ = unlock_plugins(tmp_path)
     with session_with_consent(emulator, right, tmp_path, "right") as s:
         s.start()
-        until("talking", lambda: s.conversation("pcm").state == "talking")
+        s.wait_talking("pcm")
         shown = s.conversation("pcm")
         assert shown.kept and shown.unlock in ("none", "waiting") and shown.failed == 0
         assert word(s, "pcm", 1) >= 0
@@ -304,7 +305,7 @@ def test_the_wrong_key_is_a_failed_attempt_and_the_delay_refuses_the_next(tmp_pa
     _, wrong = unlock_plugins(tmp_path)
     with session_with_consent(emulator, wrong, tmp_path, "wrong") as s:
         s.start()
-        until("talking", lambda: s.conversation("pcm").state == "talking")
+        s.wait_talking("pcm")
         word(s, "pcm", 1)
         failed = until("failed", lambda: unlock_is(s, "failed"))
         assert failed.failed == 1
@@ -316,7 +317,7 @@ def test_a_stale_generation_changes_nothing(tmp_path, emulator):
     right, _ = unlock_plugins(tmp_path)
     with session_with_consent(emulator, right, tmp_path, "stale") as s:
         s.start()
-        until("talking", lambda: s.conversation("pcm").state == "talking")
+        s.wait_talking("pcm")
         with pytest.raises(havne.Error) as changed:
             s.unlock("pcm", 1, generation=s.conversation("pcm").generation + 1000)
         assert changed.value.name == "REPORT_CHANGED"
@@ -335,8 +336,7 @@ def scripted(s, monkeypatch, *states):
 
     monkeypatch.setattr(s, "_report", report)
 
-def test_wait_talking_returns_on_talk_and_raises_on_refusal_end_or_time(monkeypatch):
-    c = havne.c
+def test_wait_talking_scripted_for_the_states_the_fake_cannot_make(monkeypatch):    c = havne.c
     with havne.Session("mock://py") as s:
         scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_NONE, 0),
                  (c.ECUIO_CONVERSATION_UNBEGUN, 0), (c.ECUIO_CONVERSATION_TALKING, 0))

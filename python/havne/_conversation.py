@@ -128,7 +128,10 @@ class _Talk:
     def conversation(self, ecu=0):
         """The conversation of a channel (its number, or the plugin's ECU id) as it
         stands: state "none" where no plugin's code talks"""
-        r = self._report(self._channel_of(ecu))
+        return self._as_conversation(self._report(self._channel_of(ecu)))
+
+    @staticmethod
+    def _as_conversation(r):
         return Conversation(r.generation, r.rx_id, _STATES.get(r.state, str(r.state)),
                             _UNLOCKS.get(r.unlock, str(r.unlock)), r.level, r.nrc, r.failed,
                             r.delay_left_ms, r.requests,
@@ -139,25 +142,26 @@ class _Talk:
         """The conversation of a channel (its number, or the plugin's ECU id) once
         the plugin's code talks on it. Sends nothing, and answers no consent or
         unlock: a state "none" (no consent applied) or "unbegun" is waited on.
-        An Error (REQUEST_FAILED, detail core's words) where the begin declined
-        or a fault ended it; (SESSION_CLOSED) where the session closed;
-        TimeoutError after timeout_s seconds."""
+        An Error (REQUEST_FAILED, its detail worded here from the report) where
+        the plugin's begin declined (signals only) or a fault ended the
+        conversation; (SESSION_CLOSED) where the session closed; TimeoutError
+        after timeout_s seconds."""
         channel = self._channel_of(ecu)
         deadline = time.monotonic() + timeout_s
         while True:
             r = self._report(channel)
             state = _STATES.get(r.state)
             if state == "talking":
-                return self.conversation(channel)
+                return self._as_conversation(r)
             if state in ("declined", "faulted", "ended"):
                 status = e.ECUIO_ERR_SESSION_CLOSED if state == "ended" \
                     else e.ECUIO_ERR_REQUEST_FAILED
-                detail = {"declined": "the module declined the conversation: data only",
+                detail = {"declined": "the plugin's code declined to begin: signals only",
                           "faulted": "a fault ended the conversation: " +
                                      _FAULTS.get(r.fault, str(r.fault)),
                           "ended": "the conversation ended with the session"}[state]
                 raise Error(status, text(lib.ecuio_status_string(status)), detail,
-                            "ecuio_session_get_channel_conversation")
+                            "wait_talking")
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"the conversation on {ecu!r} did not talk in "
                                    f"{timeout_s} s (state {state!r})")

@@ -36,7 +36,7 @@ from .health import HealthReport, health_report
 from .lookup import (DtcTitle, VinInfo, decode_vin, dtc_format_uds, dtc_status_class,
                      dtc_status_state, dtc_title, dtc_title_uds, module_code_emissions_lists)
 from .sim import Reply, Sim
-from .signals import (Evaluation, ExprCheck, Gauge, Plugin, Publisher, PutVariant, SignalFile,
+from .signals import (Evaluation, ExprCheck, Gauge, Plan, Plugin, Publisher, PutVariant, SignalFile,
                       Source, expr_names)
 from ._merge import Module, Note, Part
 from .conditions import (Alert, Binding, Checks, Condition, ConditionEvent, ConditionSet,
@@ -60,7 +60,7 @@ __all__ = [
     "ExprCheck", "Evaluation", "Publisher", "expr_names", "Part", "Module", "Note",
     "ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
     "consent_fill", "consent_title", "consent_path",
-    "Conversation", "Operation", "OperationCode", "OperationState", "Recovery",
+    "Conversation", "Plan", "Operation", "OperationCode", "OperationState", "Recovery",
     "ConditionSet", "Condition", "Term", "Alert", "Record", "Checks", "Binding", "Resolved",
     "ConditionEvent", "ConditionState", "Finding",
 ]

@@ -1,2 +1,2 @@
 ### Added
-- Python: `Plugin.operations()` lists a plugin's plans (id, title, kind, class, rx, images), and `Session.wait_talking(ecu, timeout_s)` returns once the plugin's conversation on that module talks, raising with core's words when it ends or is refused.
+- Python: `Plugin.operations()` lists a plugin's plans as `Plan` tuples (id, title, kind, class, rx, images), and `Session.wait_talking(ecu, timeout_s)` returns once the plugin's conversation on that module talks, raising when the plugin's begin declined, a fault ended it or the session closed.
