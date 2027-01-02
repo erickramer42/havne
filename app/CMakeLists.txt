@@ -34,6 +34,7 @@ qt_add_library(app_bridge OBJECT
     signals/obdbimport.h
     plugins/pluginstore.cpp
     plugins/pluginstore_pages.cpp
+    plugins/pluginstore_check.cpp
     plugins/pluginstore_import.cpp
     plugins/pluginstore_picks.cpp
     plugins/pluginstore_setup.cpp
@@ -222,6 +223,7 @@ qt_add_qml_module(app_ui
         qml/SettingsProfile.qml
         qml/SettingsRecording.qml
         qml/SettingsSignals.qml
+        qml/SettingsPluginCheck.qml
         qml/SettingsTogether.qml
         qml/TogetherPartRow.qml
         qml/SettingsConsents.qml

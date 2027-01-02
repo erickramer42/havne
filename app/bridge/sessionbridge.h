@@ -376,6 +376,7 @@ public:
     // The note Export plugin shows before its save dialog: the store's
     // exportNote, { ok, words, note, shareAlike }
     Q_INVOKABLE QVariantMap pluginExportNote(const QString& sha);
+    Q_INVOKABLE QVariantMap checkPlugin(const QString& sha);
     Q_INVOKABLE QVariantMap saveSetupFile(const QString& head, const QUrl& url);
     Q_INVOKABLE QVariantMap readSetupFile(const QUrl& url);
     Q_INVOKABLE QVariantMap restoreSetupPlugins(const QVariantMap& vehicleIds);

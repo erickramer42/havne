@@ -250,9 +250,16 @@ trim), and a vehicle **picks** the variants it reads. Vehicles and picks change 
    where Default does ("obd2 + Daily driver extras"). The vehicle's set runs its picked plugin that talks to modules
    (below), so its unlock, copy and flash show on Diagnostics; with two such plugins, the vehicle's card asks which.
 
-**More** on a row has **Save as a signal file...**, **Export plugin...**, **Copy to my plugin** (to change
-someone else's variant), **Replace...**, **Mine** and **Remove**. **Look up a VIN** on the Vehicle page
+**More** on a row has **Save as a signal file...**, **Export plugin...**, **Check**, **Copy to my plugin** (to
+change someone else's variant), **Replace...**, **Mine** and **Remove**. **Look up a VIN** on the Vehicle page
 decodes a VIN's model year and make on the device and marks the variants it matches; the VIN isn't saved.
+
+**Check** says what `havne-cli plugins check` says of the plugin's kept copy, in the same words: each Dashboard page
+that fails and why, what its `requires` core is too old for, the signals of its own with no gauge range, each
+variant's license (with the share-alike line when it is one), its conversation and plans by name, or "Nothing to
+fix". It reads the kept copy alone: no session is needed or started, nothing is sent and no consent is asked or
+changed, so it works while connected. Value fixtures run from a plugin's folder with `havne-cli plugins check`: a
+packed plugin carries none, so Check doesn't run them.
 
 **Add a signal**, under **Your own signals**, writes one signal at a time into the vehicle's own plugin;
 **Edit** changes a saved one, and a new name keeps every gauge bound to it. **A computed signal** (type

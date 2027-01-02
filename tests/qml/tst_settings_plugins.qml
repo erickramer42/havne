@@ -177,6 +177,12 @@ SettingsKit {
         row = rowOf(page, "plugin.example-sim.base")
         verify(find(row, "rowSave").enabled, "Save reads the copy alone")
         verify(find(row, "rowExport").enabled)
+        verify(find(row, "rowCheck").enabled, "Check reads the copy alone")
+        find(row, "rowCheck").clicked()
+        verify(find(row, "pluginCheck").visible)
+        compare(find(row, "checkNoGauge").count, 9, "the example's signals with no gauge, of both variants")
+        verify(!find(row, "checkNothing").visible)
+        verify(Bridge.connected, "the session was left as it was")
         verify(!find(row, "rowCopy").enabled)
         verify(!find(row, "rowRemove").enabled)
         Bridge.disconnectSession()
@@ -203,6 +209,18 @@ SettingsKit {
         find(row, "exportCancel").clicked()
         verify(!find(row, "rowExportNote").visible)
 
+        verify(!find(row, "pluginCheck").visible, "Check says nothing until pressed")
+        find(row, "rowCheck").clicked()
+        compare(find(row, "checkVariants").count, 1)
+        compare(find(row, "checkVariants").itemAt(0).text,
+                "Variant 'my2021' is under CC-BY-SA-4.0: variant 'my2021' holds data under CC-BY-SA-4.0, a "
+                + "share-alike license: whoever passes the plugin on keeps that license and the variant's "
+                + "source with it")
+        page.rowActionsPart.openRow = ""
+        verify(!find(row, "pluginCheck").visible, "the report goes with More")
+        page.rowActionsPart.openRow = profile
+        verify(!find(row, "pluginCheck").visible, "and comes back only when Check is pressed")
+
         const url = Harness.writeScratchFile("out.havne-plugin.json", "")
         page.rowActionsPart.saving = page.rowActionsPart.pluginSave(sha)
         compare(page.rowActionsPart.saving.file, "daily-driver-obdb.havne-plugin.json")
@@ -223,6 +241,49 @@ SettingsKit {
         compare(Harness.readScratchFile(copy), Harness.readScratchFile(packed))
         verify(page.rowActionsPart.exportWaits("0123"), "a plugin the store lacks opens no dialog")
         compare(find(page, "signalProblem").text, "The store has no such plugin")
+    }
+
+    function test_checkListsEachPageThatFailsWhatItsCoreIsTooOldForAndSaysNothingToFixOfACleanPlugin() {
+        const page = createPage()
+        press(page, "vehicleNew")
+        page.open("signals")
+        verify(page.importPart.importFile(Harness.pluginFixture("pages-bad.json")))
+        verify(page.importPart.importFile(Harness.pluginFixture("packed.json")))
+
+        page.rowActionsPart.openRow = "plugin.pages-bad.base"
+        let row = rowOf(page, "plugin.pages-bad.base")
+        find(row, "rowCheck").clicked()
+        verify(find(row, "pluginCheck").visible)
+        verify(!find(row, "checkNothing").visible)
+        const pages = find(row, "checkPages")
+        compare(pages.count, 3)
+        compare(pages.itemAt(0).text, "pages/unknown.json (phone, Exhaust): a cell reads key:egt, which no variant "
+                                      + "of the plugin has")
+        compare(pages.itemAt(1).text, "pages/wide.json (phone, Engine): 1 cell doesn't read: a field of the wrong "
+                                      + "kind or past its bound")
+        compare(pages.itemAt(2).text, "pages/twice.json (phone, Engine): another phone page is named \"Engine\": "
+                                      + "the list of pages would show two the same")
+        const core = find(row, "checkRequires")
+        compare(core.count, 1)
+        verify(core.itemAt(0).text.startsWith("requires core 0.1.0, and 0.9.0 is needed: the manifest has \"pages\""))
+        compare(find(row, "checkNoGauge").count, 1)
+        verify(find(row, "checkNoGauge").itemAt(0).text.startsWith("Oil Temp (base): no gauge block: "))
+        compare(find(row, "checkFixtures").text, "Value fixtures run from a plugin's folder with havne-cli plugins "
+                                                  + "check: a packed plugin carries none")
+        verify(!find(row, "checkConversation").visible)
+        compare(find(row, "checkPlans").count, 0)
+
+        page.rowActionsPart.openRow = "plugin.packed.base"
+        row = rowOf(page, "plugin.packed.base")
+        verify(!find(row, "pluginCheck").visible)
+        find(row, "rowCheck").clicked()
+        verify(find(row, "checkNothing").visible)
+        compare(find(row, "checkNothing").text, "Nothing to fix")
+        compare(find(row, "checkPages").count, 0)
+        compare(find(row, "checkRequires").count, 0)
+        compare(find(row, "checkNoGauge").count, 0)
+        compare(find(row, "checkVariants").itemAt(0).text, "Variant 'base' is under MIT")
+        verify(find(row, "checkFixtures").visible)
     }
 
     function test_theFilesThatDidntMoveAreListedAndRemoved() {

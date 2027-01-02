@@ -1,0 +1,2 @@
+### Added
+- **Check** on a plugin's row (Settings, Signals, More) says what `havne-cli plugins check` says of the plugin's kept copy, in the CLI's own words: each Dashboard page that fails and why, what its `requires` core is too old for, the signals of its own with no gauge range, each variant's license and share-alike line, and its conversation and plans by name, or "Nothing to fix". It reads the kept copy alone: no session, nothing sent, no consent asked or changed. Value fixtures still run from a plugin's folder with `havne-cli`, as a packed plugin carries none.
