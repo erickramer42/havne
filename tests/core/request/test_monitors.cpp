@@ -188,6 +188,20 @@ TEST(MonitorWalkTest, PassIsInsideTheLimitsReadSignedOnlyWhereTheTableSaysSo)
     EXPECT_FALSE(ecuio_monitors::take_older_tests(0x05, other.data(),
                                                   other.size(), *report));
     EXPECT_EQ(report->count, 0);
+    report->count = ECUIO_MONITOR_TESTS_MAX - 1;
+    const Bytes two = {0x46, 0x05, 0x00, 0x01, 0x00, 0x01, 0x00,
+                       0x02, 0x02, 0x00, 0x01, 0x00, 0x02};
+    ASSERT_TRUE(ecuio_monitors::take_older_tests(0x05, two.data(), two.size(),
+                                                 *report));
+    EXPECT_EQ(report->count, ECUIO_MONITOR_TESTS_MAX);
+    EXPECT_NE(report->flags & ECUIO_MONITORS_TRUNCATED, 0u);
+
+    ecuio_monitors::walk w;
+    const Bytes elsewhere = {0x46, 0x20, 0x00, 0x80, 0x00, 0x00, 0x00};
+    EXPECT_FALSE(ecuio_monitors::take_older_bitmap(w, elsewhere.data(),
+                                                   elsewhere.size(), *report));
+    EXPECT_EQ(w.count, 0u);
+    EXPECT_TRUE(w.listing);
 }
 
 TEST(MonitorWalkTest, ATestWithItsValueAndLimitsAllZeroHasNotCompleted)
@@ -328,6 +342,13 @@ TEST(MonitorReadTest, OnlyTheMonitorsOwnTalkIsSettledOrKept)
     m.out.store(true);
     m.report.state = ECUIO_MONITOR_READ_WAITING;
     t.kind = ecuio_talk_kind::monitors;
+    m.older = true;
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame, 2);
+    EXPECT_FALSE(m.kept) << "an older line too short for any join";
+    ecuio_monitor_read_frame(s.get(), &e, 0, frame, 3);
+    EXPECT_TRUE(m.kept) << "a join's head alone";
+    m.kept = false;
+    m.older = false;
     ecuio_monitor_read_frame(s.get(), &e, 0, frame, sizeof frame);
     EXPECT_TRUE(m.kept);
     ecuio_monitor_settle(m, &e);

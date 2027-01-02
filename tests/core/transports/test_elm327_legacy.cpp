@@ -319,8 +319,18 @@ TEST(Elm327LegacyTest, OlderMonitorLinesJoinBySourceAndTestIdAndDropWrongLengths
                    }))
         << "a bitmap with or without its filler; 5 and 8 bytes refused; each "
            "test ID and source its own, a short line dropped and counted";
-    const uint8_t bare[] = {0x46};
-    EXPECT_FALSE(elm327_legacy_joins(bare, sizeof bare));
+    const uint8_t bare[] = {0x46, 0x01};
+    EXPECT_FALSE(elm327_legacy_joins(bare, 1));
+    EXPECT_TRUE(elm327_legacy_joins(bare, 2)) << "dropped by its join";
+    for (uint8_t k = 0; k < 13; ++k) {
+        take(0x10, {0x46, 0x03, k, 0x00, 0x01, 0x00, 0x02});
+    }
+    std::vector<size_t> sizes;
+    elm327_join_flush(j, [&](uint8_t, const uint8_t* m, size_t n) {
+        sizes.push_back(n);
+        EXPECT_EQ(m[2], 1) << "the thirteenth line is past the room";
+    });
+    EXPECT_EQ(sizes, std::vector<size_t>{3u + 12u * 5u});
 }
 
 TEST_F(Elm327SessionTest, LegacyMonitorsReadTheOlderLayoutOnEveryBus)
