@@ -26,4 +26,4 @@
 {"data": "41 0F 5E", "flags": 0, "host_us": 100907303, "id": "0x7E8", "t_us": 100921774, "type": "frame"}
 {"data": "41 11 22", "flags": 0, "host_us": 100922878, "id": "0x7E8", "t_us": 100950988, "type": "frame"}
 {"data": "41 2F 87", "flags": 0, "host_us": 100978901, "id": "0x7E8", "t_us": 100995981, "type": "frame"}
-{"reason": "read", "rows": 27, "torn_rows": 0, "type": "end"}
+{"kline_rows": 0, "reason": "read", "rows": 27, "torn_rows": 0, "type": "end"}

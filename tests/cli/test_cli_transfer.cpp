@@ -1,5 +1,6 @@
 
 #include "test_cli_support.h"
+#include "transfer/frames_lines.h"
 #include "transfer/transfer_lines.h"
 
 #include <gtest/gtest.h>
@@ -58,6 +59,32 @@ TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
     ASSERT_TRUE(cli::parse_export(e.argc(), e.argv.data(), tall, &why)) << why;
     EXPECT_EQ(tall.options.layout, ECUIO_CSV_LONG);
     EXPECT_EQ(tall.options.row_ms, 0u);
+}
+
+TEST(CliTransferTest, FramesDropsAndCountsAKLineRowAndExportNamesItsClass)
+{
+    ecuio_frame_t f{};
+    f.arbitration_id = 0x7E8;
+    EXPECT_TRUE(cli::frame_row_shown(f));
+    f.arbitration_id = ECUIO_KLINE_KEY(0x10);
+    f.flags = ECUIO_FRAME_FLAG_KLINE;
+    EXPECT_FALSE(cli::frame_row_shown(f));
+    f.flags = 0;
+    EXPECT_FALSE(cli::frame_row_shown(f)) << "the tag alone says K-line";
+    f.arbitration_id = 0x10;
+    f.flags = ECUIO_FRAME_FLAG_KLINE;
+    EXPECT_FALSE(cli::frame_row_shown(f)) << "the flag alone says K-line";
+
+    ecuio_frames_read_t s{};
+    s.rows = 5;
+    char buf[256];
+    cli::Line l(buf, sizeof buf);
+    cli::frames_end_line(l, "read", s, 2);
+    EXPECT_EQ(std::string(l.data(), l.size()),
+              "{\"type\":\"end\",\"reason\":\"read\",\"rows\":5,"
+              "\"torn_rows\":0,\"kline_rows\":2}");
+    EXPECT_STREQ(cli::left_out_word(ECUIO_EXPORT_LEFT_OUT_KLINE), "kline");
+    EXPECT_EQ(ECUIO_EXPORT_LEFT_OUT_COUNT, 8u);
 }
 
 } // namespace

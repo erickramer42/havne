@@ -144,6 +144,16 @@ TEST(FramesReadTest, ABadRowIsRefusedWithItsByteAndWhy)
          row(40), "id isn't 0x-prefixed hex", 2},
         {std::string(kHeader) + row(10), row(20, 0x7E8, long_data.c_str()),
          row(30), "the row is longer than a frame's", 1},
+        {std::string(kHeader) + row(10),
+         row(20, 0x10, "61 01", ECUIO_FRAME_FLAG_KLINE), row(30),
+         "the K-line flag and the id's tag disagree", 1},
+        {std::string(kHeader) + row(10),
+         row(20, ECUIO_KLINE_KEY(0x10), "61 01"), row(30),
+         "the K-line flag and the id's tag disagree", 1},
+        {std::string(kHeader) + row(10),
+         row(20, ECUIO_KLINE_KEY(0x10) | 0x400u, "61 01",
+             ECUIO_FRAME_FLAG_KLINE),
+         row(30), "the K-line flag and the id's tag disagree", 1},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.why);
@@ -156,6 +166,14 @@ TEST(FramesReadTest, ABadRowIsRefusedWithItsByteAndWhy)
         EXPECT_EQ(r.summary.rows, c.rows);
         EXPECT_EQ(r.detail.find(dir.utf8()), std::string::npos);
     }
+    Folder agreed;
+    agreed.write(std::string(kHeader) +
+                 row(10, ECUIO_KLINE_TX_KEY(0x10), "21 01",
+                     ECUIO_FRAME_FLAG_KLINE));
+    const Read k(agreed.utf8(), 0, 0);
+    ASSERT_EQ(k.rc, ECUIO_OK) << k.detail;
+    ASSERT_EQ(k.rows.size(), 1u);
+    EXPECT_EQ(k.rows[0].id, ECUIO_KLINE_TX_KEY(0x10)) << "never masked";
 }
 
 TEST(FramesReadTest, ATornLastRowIsLeftOutAndCounted)

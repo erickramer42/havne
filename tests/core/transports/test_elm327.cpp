@@ -275,6 +275,44 @@ TEST(Elm327ProtocolTest, ClosingThePortEndsAMessageUnderWay)
               isotp_result::malformed);
 }
 
+TEST(Elm327ProtocolTest, TheRawPathsWireLogKeepsNoKeyMemoryOrSignInByte)
+{
+    const auto t = std::make_unique<ecuio_elm327::transport>();
+    const auto sent = [&](const char* cmd) {
+        char bare[ecuio_elm327::ELM327_CMD_MAX];
+        ecuio_elm327::bare_command(cmd, bare);
+        ecuio_elm327::cut_command(t.get(), bare);
+        return std::string(ecuio_elm327::said(t.get(), bare));
+    };
+    EXPECT_EQ(sent("STPX D:3103AABBCCDD\r"), "STPX D:3103 (4 bytes cut)")
+        << "a sign-in's answer: text carries no sender's mark";
+    EXPECT_TRUE(t->cutting) << "its reply lines are cut";
+    EXPECT_FALSE(t->cut_memory);
+    EXPECT_EQ(sent("stpx d:27 02 AA BB\r"), "stpx d:2702 (2 bytes cut)");
+    EXPECT_TRUE(t->cutting);
+    EXPECT_EQ(sent("STPX D:36\r"), "STPX D:36") << "an upload's ask is whole";
+    EXPECT_TRUE(t->cut_memory) << "its 76 is memory";
+    EXPECT_EQ(sent("STPX D:3601AABB\r"), "STPX D:36 (3 bytes cut)")
+        << "no block counter on K-line";
+    EXPECT_EQ(sent("STPX D:2301020304\r"), "STPX D:2301020304");
+    EXPECT_TRUE(t->cut_memory);
+    EXPECT_EQ(sent("STPX D:2101\r"), "STPX D:2101");
+    EXPECT_FALSE(t->cutting);
+    EXPECT_FALSE(t->cut_memory);
+
+    EXPECT_EQ(sent("STPX L:5\r"), "STPX L:5");
+    EXPECT_FALSE(t->cutting);
+    EXPECT_EQ(sent("3103AABBCC\r"), "3103 (3 bytes cut)")
+        << "the data line after DATA>";
+    EXPECT_TRUE(t->cutting);
+    EXPECT_EQ(sent("STPX L:2\r"), "STPX L:2");
+    EXPECT_EQ(sent("3601\r"), "36 (1 bytes cut)");
+    EXPECT_TRUE(t->cut_memory);
+    EXPECT_EQ(sent("3103AABBCC\r"), "3103AABBCC")
+        << "one data line alone; a CAN command is as before";
+    EXPECT_FALSE(t->cutting);
+}
+
 TEST(Elm327ProtocolTest, FirstFramesAndPciTypesAreChecked)
 {
     static isotp_rx iso;
