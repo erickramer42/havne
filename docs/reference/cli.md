@@ -71,9 +71,10 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          anomalies_dropped counts those with no line. The check
          judges 512 IDs; past them a frame of a new ID is counted,
          not judged, and the end line's check_ids_full says so
-         (true), with one line on stderr. With --conditions the
-         end line's conditions_ids_full counts the conditions
-         with a check term that read that full table.
+         (true), with one line on stderr. With --conditions or a
+         recording's own conditions the end line's
+         conditions_ids_full counts the conditions with a check
+         term that read that full table.
          --plugin loads a plugin (a folder or a packed file) and
          registers its variants as plugin.<id>.<variant>; the URI's
          profile= names the one to read (a plugin with one variant

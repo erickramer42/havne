@@ -76,9 +76,10 @@ void usage_stream(FILE* to)
         "         anomalies_dropped counts those with no line. The check\n"
         "         judges 512 IDs; past them a frame of a new ID is counted,\n"
         "         not judged, and the end line's check_ids_full says so\n"
-        "         (true), with one line on stderr. With --conditions the\n"
-        "         end line's conditions_ids_full counts the conditions\n"
-        "         with a check term that read that full table.\n");
+        "         (true), with one line on stderr. With --conditions or a\n"
+        "         recording's own conditions the end line's\n"
+        "         conditions_ids_full counts the conditions with a check\n"
+        "         term that read that full table.\n");
     usage_stream_plugins(to);
 }
 

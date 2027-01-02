@@ -641,7 +641,8 @@ int run_stream(const StreamArgs& args)
 
     int code = kExitOk;
     poll_recording(out, recorder, marks.get(), &recording_failed);
-    char buf[512];
+    constexpr size_t kEndLineBytes = 1024;
+    char buf[kEndLineBytes];
     cli::Line l(buf, sizeof buf);
     if (!out.failed) {
         poll_scan(out, session, channels, scan_seen, session_seen, scan_reports,
