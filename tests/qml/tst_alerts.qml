@@ -107,6 +107,12 @@ TestCase {
         compare(alerts.stateWords({ key: "a" }, { live: true, stale: true, unavailable: false,
                                                   state: "on", why: "" }),
                 "stale", "a stale term says so before its state")
+        compare(alerts.stateWords({ key: "a" }, { live: true, stale: false, unavailable: false,
+                                                  idsFull: true, state: "off", why: "" }),
+                "ID table full: IDs past it aren't judged", "a full ID table says so")
+        compare(alerts.stateWords({ key: "a" }, { live: true, stale: false, unavailable: false,
+                                                  idsFull: true, state: "on", why: "" }),
+                "ON, ID table full: IDs past it aren't judged", "after the state")
     }
 
     function test_anImperialLevelReadsInItsSignalsDecimals() {

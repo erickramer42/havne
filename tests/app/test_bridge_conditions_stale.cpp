@@ -112,6 +112,27 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
             model.judgeStaleSince(read, offset);
             EXPECT_EQ(since(), -1) << "fresh again";
             EXPECT_EQ(notified, 2);
+            const auto idsFull = [&model]() {
+                return model.data(model.index(0), ConditionModel::IdsFullRole)
+                    .toBool();
+            };
+            EXPECT_FALSE(idsFull()) << "a table with room";
+            bool idsFullNotified = false;
+            QObject::connect(
+                &model, &QAbstractItemModel::dataChanged,
+                [&](const QModelIndex&, const QModelIndex&,
+                    const QList<int>& roles) {
+                    idsFullNotified =
+                        idsFullNotified ||
+                        roles.contains(ConditionModel::IdsFullRole);
+                });
+            s.flags = ECUIO_CONDITION_IDS_FULL;
+            model.applyStates(&s, 1);
+            EXPECT_TRUE(idsFull()) << "core's flag, as its state gives it";
+            EXPECT_TRUE(idsFullNotified);
+            s.flags = 0;
+            model.applyStates(&s, 1);
+            EXPECT_FALSE(idsFull()) << "room again";
             readAt[ECUIO_MOCK_SIG_SPEED_ID] = 900;
             s.flags = ECUIO_CONDITION_STALE;
             model.applyStates(&s, 1);

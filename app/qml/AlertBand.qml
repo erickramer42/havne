@@ -55,7 +55,8 @@ Rectangle {
                 next = Math.min(next, at + band.floorMs)
             list.push({ row: i, at: at, key: r.key, name: r.name, level: r.level,
                         value: r.value, unit: r.unit, decimals: r.decimals,
-                        stale: r.stale, staleSinceMs: Number(r.staleSinceMs) })
+                        stale: r.stale, staleSinceMs: Number(r.staleSinceMs),
+                        idsFull: r.idsFull })
         }
         list.sort((a, b) => ((b.level === "danger") - (a.level === "danger"))
                             || (b.at - a.at) || (a.row - b.row))
@@ -78,6 +79,7 @@ Rectangle {
         required property string state
         required property bool stale
         required property bool unavailable
+        required property bool idsFull
         required property double fired
         required property double value
         required property string unit
@@ -192,6 +194,17 @@ Rectangle {
             visible: band.shown && band.shownRow.stale
             wrapMode: Text.WordWrap
             text: band.shown ? band.staleText(band.shownRow) : ""
+            color: band.ink
+            font.pixelSize: Theme.fontCaption
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "alertBandIdsFull"
+            Accessible.ignored: true
+            Layout.fillWidth: true
+            visible: band.shown && band.shownRow.idsFull
+            wrapMode: Text.WordWrap
+            text: qsTr("ID table full: IDs past it aren't judged")
             color: band.ink
             font.pixelSize: Theme.fontCaption
         }

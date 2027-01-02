@@ -135,6 +135,50 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         EXPECT_EQ(why(b3), QString());
         EXPECT_EQ(why(coolant), QStringLiteral("unsupported"));
     }
+    {
+        const auto hiddenOf = [](const QByteArray& text) {
+            ecuio_signal_file_t* file = nullptr;
+            EXPECT_EQ(ecuio_signal_file_load(text.constData(),
+                                             static_cast<size_t>(text.size()),
+                                             &file),
+                      ECUIO_OK)
+                << ecuio_last_error_detail();
+            const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+            SignalListModel model;
+            model.setSignalSet(set, file);
+            std::vector<uint16_t> ids;
+            for (uint32_t i = 0; i < set->count; ++i) {
+                ids.push_back(set->defs[i].id);
+            }
+            model.applyAbsent(ids);
+            const QVariantList rows = model.hiddenSignals();
+            ecuio_signal_file_free(file);
+            return rows;
+        };
+        const QByteArray one =
+            R"({"havne_signals":1,"name":"One","source":{"name":"t"},)"
+            R"("ecus":[{"id":"a","rx":"7E8","name":"Engine"}],"signals":[)"
+            R"({"key":"s1","name":"S1","ecu":"a","read":{"service":"22","number":"1000"},"field":{"byte":0}}]})";
+        const QByteArray two =
+            R"({"havne_signals":1,"name":"Two","source":{"name":"t"},)"
+            R"("ecus":[{"id":"a","rx":"7E8","name":"Engine"},{"id":"b","rx":"7E9"}],"signals":[)"
+            R"({"key":"s1","name":"S1","ecu":"a","read":{"service":"22","number":"1000"},"field":{"byte":0}},)"
+            R"({"key":"s2","name":"S2","ecu":"b","read":{"service":"22","number":"1001"},"field":{"byte":0}}]})";
+        const QVariantList alone = hiddenOf(one);
+        ASSERT_EQ(alone.size(), 1);
+        EXPECT_FALSE(alone.at(0).toMap().contains(QStringLiteral("module")))
+            << "a set of one module names none";
+        const QVariantList both = hiddenOf(two);
+        ASSERT_EQ(both.size(), 2);
+        EXPECT_EQ(both.at(0).toMap().value(QStringLiteral("module")).toString(),
+                  QStringLiteral("Engine"))
+            << "the module's name";
+        EXPECT_EQ(both.at(1).toMap().value(QStringLiteral("module")).toString(),
+                  QStringLiteral("B"))
+            << "its id, upper case, where it has no name";
+        EXPECT_EQ(both.at(1).toMap().value(QStringLiteral("name")).toString(),
+                  QStringLiteral("S2"));
+    }
 }
 
 TEST(BridgeTest,

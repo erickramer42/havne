@@ -202,9 +202,11 @@ ColumnLayout {
             return ""
         if (s.unavailable)
             return qsTr("not available: %1").arg(s.why)
-        if (s.stale)
-            return qsTr("stale")
-        return s.state === "on" ? qsTr("ON") : ""
+        const state = s.stale ? qsTr("stale") : s.state === "on" ? qsTr("ON") : ""
+        if (!s.idsFull)
+            return state
+        const full = qsTr("ID table full: IDs past it aren't judged")
+        return state !== "" ? state + ", " + full : full
     }
 
     property var stateOf: ({})
@@ -214,6 +216,7 @@ ColumnLayout {
         required property string state
         required property bool stale
         required property bool unavailable
+        required property bool idsFull
         required property string why
     }
     Instantiator {

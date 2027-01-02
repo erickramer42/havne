@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "ecuio/core.h"
+#include "ecuio/plugin.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 
@@ -47,6 +49,10 @@ struct BridgeFormats
     static QString refusalText(uint8_t service, uint8_t nrc);
     // The negative reply alone: "7F 22 31"
     static QString refusalCode(uint8_t service, uint8_t nrc);
+    static QStringList
+    silentModuleLines(const std::vector<ecuio_session_expected_t>& expected,
+                      const ecuio_channel_support_t* reports, uint32_t count,
+                      const QStringList& names);
     // refusedUnnamed's words for each ECU's ID and its refusals past the list
     static QString
     refusedUnnamedText(const std::vector<std::pair<uint32_t, uint32_t>>& more);
