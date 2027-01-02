@@ -76,7 +76,8 @@ void readVariant(const ecuio_plugin_t* p, uint32_t v, Uses* uses,
             : QStringLiteral("Variant '%1' is under %2")
                   .arg(text(id), license);
     if (shareAlike) {
-        line += QStringLiteral(": ") + words;
+        line = words;
+        line[0] = line[0].toUpper();
     }
     *variants << QVariantMap{{QStringLiteral("variant"), text(id)},
                              {QStringLiteral("license"), license},

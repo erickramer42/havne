@@ -213,7 +213,7 @@ SettingsKit {
         find(row, "rowCheck").clicked()
         compare(find(row, "checkVariants").count, 1)
         compare(find(row, "checkVariants").itemAt(0).text,
-                "Variant 'my2021' is under CC-BY-SA-4.0: variant 'my2021' holds data under CC-BY-SA-4.0, a "
+                "Variant 'my2021' holds data under CC-BY-SA-4.0, a "
                 + "share-alike license: whoever passes the plugin on keeps that license and the variant's "
                 + "source with it")
         page.rowActionsPart.openRow = ""

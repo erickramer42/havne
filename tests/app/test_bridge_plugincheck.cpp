@@ -197,7 +197,11 @@ TEST(BridgeTest, PluginCheckSaysNothingToFixOfACleanPluginAndTheLicenseOfEachVar
                       "variant 'base' holds data under CC-BY-SA-4.0, a "
                       "share-alike license: whoever passes the plugin on "
                       "keeps that license and the variant's source with it"));
-        EXPECT_TRUE(str(v, "text").endsWith(str(v, "words")));
+        EXPECT_EQ(str(v, "text"),
+                  QStringLiteral(
+                      "Variant 'base' holds data under CC-BY-SA-4.0, a "
+                      "share-alike license: whoever passes the plugin on "
+                      "keeps that license and the variant's source with it"));
         EXPECT_TRUE(flag(c, "nothingToFix"))
             << "a license is said, not a thing to fix";
     }
