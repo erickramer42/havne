@@ -6,6 +6,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -60,6 +62,36 @@ def killed(rc):
 
 def timed_out(results):
     return sorted(c for c, r in results.items() if r == "timeout")
+
+
+TIMEOUT_CAP = 3
+
+
+class Run:
+    """One mutant's cases. A case starts only while the run is open: fewer than
+    TIMEOUT_CAP of its cases have timed out (a mutant that never ends would
+    otherwise run every case to its limit) and the tree's deadline, if any, has
+    not passed. A case under way is never cut short: it ends at its own limit."""
+
+    def __init__(self, tree):
+        self.tree = tree
+        self.timeouts = 0
+        self.late = False
+        self.lock = threading.Lock()
+
+    def capped(self):
+        return self.timeouts >= TIMEOUT_CAP
+
+    def admit(self):
+        with self.lock:
+            if self.tree.late():
+                self.late = True
+            return not self.late and not self.capped()
+
+    def note(self, rc):
+        if rc == "timeout":
+            with self.lock:
+                self.timeouts += 1
 
 
 def shard_plan(plan, shard, shards):
@@ -119,6 +151,10 @@ class Tree:
         self.mem_limit = mem_limit
         self.nolimit = set()
         self.tests = {}
+        self.deadline = None
+
+    def late(self):
+        return self.deadline is not None and time.time() > self.deadline
 
     def sh(self, cmd):
         return subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -171,16 +207,25 @@ class Tree:
         self.nolimit.update(freed)
         return freed
 
-    def run_many(self, names, mutant=None):
+    def run_many(self, names, mutant=None, run=None):
+        """The cases' results by name. With a Run, a case it no longer admits
+        is not started and is left out of the result."""
+        def one(n):
+            if run is not None and not run.admit():
+                return None
+            rc = self.run_test(n, mutant)
+            if run is not None:
+                run.note(rc)
+            return rc
         par = [n for n in names if n in self.tests and not SERIAL.search(n)]
         ser = [n for n in names if n in self.tests and SERIAL.search(n)]
         rcs = {}
         with cf.ThreadPoolExecutor(self.jobs) as ex:
-            for n, rc in zip(par, ex.map(lambda n: self.run_test(n, mutant), par)):
+            for n, rc in zip(par, ex.map(one, par)):
                 rcs[n] = rc
         for n in ser:
-            rcs[n] = self.run_test(n, mutant)
-        return rcs
+            rcs[n] = one(n)
+        return {n: rc for n, rc in rcs.items() if rc is not None}
 
     def targets_of(self, names):
         out = set()
@@ -202,15 +247,23 @@ def expand(names, tests):
 
 
 def judge(tree, entry, p, mutant):
-    cr = tree.run_many(p["cands"], mutant)
+    """Fill the entry from the mutant's cases and return it, or return None
+    when the tree's deadline passed before every case had started: the line is
+    then not judged. After TIMEOUT_CAP timed-out cases no more start (the
+    remaining ones included); the timeouts seen are kept, and the mutant is
+    never counted as killed by them, nor as unique."""
+    run = Run(tree)
+    cr = tree.run_many(p["cands"], mutant, run)
     entry["cases_run"] = len(cr)
     entry["cand_kills"] = [c for c, r in cr.items() if killed(r)]
     timeouts = timed_out(cr)
-    if entry["cand_kills"]:
-        rr = tree.run_many(p["remaining"], mutant)
+    if entry["cand_kills"] and not run.late and not run.capped():
+        rr = tree.run_many(p["remaining"], mutant, run)
         timeouts += timed_out(rr)
         entry["remaining_kills"] = [c for c, r in rr.items() if killed(r)][:3]
-        entry["unique"] = not entry["remaining_kills"]
+        entry["unique"] = not entry["remaining_kills"] and not run.capped() and not run.late
+    if run.late:
+        return None
     if timeouts:
         entry["timeouts"] = timeouts
     return entry
@@ -223,11 +276,107 @@ def selftest():
     assert expand(["A.x", "B", "Bx"], {"A.x": 0, "B.y": 0, "B.z": 0, "Bxy.q": 0}) == ["A.x", "B.y", "B.z"]
 
     class Stub:
-        def run_many(self, names, mutant=None):
+        def late(self):
+            return False
+
+        def run_many(self, names, mutant=None, run=None):
             return {n: "timeout" if n.startswith("slow") else 0 for n in names}
 
     e = judge(Stub(),{}, {"cands": ["slow1", "ok"], "remaining": []}, 1)
     assert e["cand_kills"] == [] and e["timeouts"] == ["slow1"] and "unique" not in e
+
+    class Fake(Tree):
+        """A tree whose cases answer from `rc` (0 when unnamed) and are counted as they start."""
+
+        def __init__(self, src, jobs=1, past_at=None):
+            super().__init__(src, src, 120, jobs)
+            self.rc, self.started, self.past_at = {}, [], past_at
+
+        def build(self, targets=None):
+            return subprocess.CompletedProcess([], 0)
+
+        def run_test(self, name, mutant):
+            self.started.append(name)
+            if len(self.started) == self.past_at:
+                self.deadline = time.time() - 1
+            return self.rc.get(name, 0)
+
+    with tempfile.TemporaryDirectory() as d:
+        src = Path(d)
+        body = "int f() {\n    return a == b;\n    return c == d;\n}\n"
+        (src / "f.cpp").write_text(body)
+
+        def fake(names, **kw):
+            t = Fake(src, **kw)
+            t.tests = {n: {} for n in names}
+            return t
+
+        def plan_of(cands, remaining=(), line=2):
+            return {"file": "f.cpp", "line": line, "cands": list(cands), "remaining": list(remaining)}
+
+        names = ["c1", "c2", "c3", "c4", "r1", "r2"]
+        t = fake(names)
+        t.rc = {"c1": "timeout", "c2": "timeout", "c3": "timeout"}
+        e = rebuild_line(t, plan_of(names[:4], names[4:]), None)
+        assert t.started == ["c1", "c2", "c3"], t.started
+        assert e["mutant"] and e["cand_kills"] == [] and e["timeouts"] == ["c1", "c2", "c3"] and e["cases_run"] == 3
+        assert (src / "f.cpp").read_text() == body
+        t = fake(names)
+        t.rc = {"c1": 1, "c2": "timeout", "c3": "timeout", "c4": "timeout", "r1": 1}
+        e = rebuild_line(t, plan_of(names[:4], names[4:]), None)
+        assert t.started == ["c1", "c2", "c3", "c4"], "the remaining cases start no more after 3 timeouts"
+        assert e["cand_kills"] == ["c1"] and e["timeouts"] == ["c2", "c3", "c4"]
+        assert "unique" not in e and "remaining_kills" not in e
+        t = fake(names)
+        t.rc = {"c1": 1, "c2": "timeout", "c3": "timeout", "r1": 1}
+        e = rebuild_line(t, plan_of(names[:4], names[4:]), None)
+        assert len(t.started) == 6 and e["timeouts"] == ["c2", "c3"] and e["remaining_kills"] == ["r1"]
+        assert e["unique"] is False
+        t = fake(names, jobs=4)
+        t.rc = {n: "timeout" for n in names}
+        e = rebuild_line(t, plan_of(names[:4], names[4:]), None)
+        assert TIMEOUT_CAP <= len(t.started) <= TIMEOUT_CAP + 3 and len(e["timeouts"]) == len(t.started)
+        t = fake(names)
+        e = rebuild_line(t, plan_of(names[:4], names[4:]), None)
+        assert len(t.started) == 4 and e["cand_kills"] == [] and "timeouts" not in e, "a plain survivor is kept"
+
+        t = fake(names, past_at=2)
+        assert rebuild_line(t, plan_of(names[:4], names[4:]), None) is None, "the deadline ends a rebuilt mutant"
+        assert t.started == ["c1", "c2"] and (src / "f.cpp").read_text() == body
+        t = fake(names, past_at=1)
+        t.rc = {"c1": 1}
+        assert rebuild_line(t, plan_of(names[:1], names[1:]), None) is None, "past the deadline before the remaining ones"
+        assert t.started == ["c1"]
+        res = {}
+        t = fake(names, past_at=2)
+        assert judge_file(t, None, "f.cpp", [plan_of(names[:4], names[4:], 2), plan_of(["c1"], [], 3)], 1, res,
+                          lambda: None) == {}
+        assert res == {} and t.started == ["c1", "c2"] and (src / "f.cpp").read_text() == body
+
+        class Schema:
+            @staticmethod
+            def apply(path, muts, first_id):
+                Path(path).write_text(Path(path).read_text() + "// wrapped\n")
+                return {first_id + k: ln for k, (ln, _) in enumerate(muts)}, []
+
+        t = fake(names, past_at=4)
+        two = [plan_of(names[:3], (), 2), plan_of(names[:3], (), 3)]
+        done, fallback = wrap_file(Schema, t, "f.cpp", two, 1)
+        assert done == {} and fallback == {2, 3} and t.started == ["c1", "c2", "c3", "c1"], t.started
+        assert (src / "f.cpp").read_text() == body
+        res = {}
+        t = fake(names, past_at=4)
+        assert judge_file(t, Schema, "f.cpp", two, 1, res, lambda: None) == {} and res == {}
+        assert (src / "f.cpp").read_text() == body
+        t = fake(names, past_at=6)
+        done, fallback = wrap_file(Schema, t, "f.cpp", two, 1)
+        assert sorted(done) == [2] and fallback == {3} and done[2]["method"] == "schema", "a judged line is kept"
+        t = fake(names)
+        t.rc = {"c1": "timeout", "c2": "timeout", "c3": "timeout"}
+        done, fallback = wrap_file(Schema, t, "f.cpp", two, 1)
+        assert sorted(done) == [2, 3] and done[2]["timeouts"] == ["c1", "c2", "c3"] and not fallback
+        assert t.started == ["c1", "c2", "c3"] * 3, "one baseline pass, then three cases per mutant"
+        assert (src / "f.cpp").read_text() == body
     assert address_limit(0) is None and address_limit(-1) is None
     assert limited(["a", "b"], None) == ["a", "b"]
     assert limited(["a", "b"], 5)[-3:] == ["5", "a", "b"]
@@ -268,6 +417,8 @@ def selftest():
 
 
 def rebuild_line(tree, p, method):
+    """The line's entry, or None when the tree's deadline ended it under way:
+    the source line is put back either way."""
     path = tree.src / p["file"]
     lines = read_lines(path)
     idx = p["line"] - 1
@@ -284,7 +435,8 @@ def rebuild_line(tree, p, method):
             if tree.build(tree.targets_of(p["cands"] + p["remaining"])).returncode:
                 continue
             entry["mutant"] = mut.strip()
-            judge(tree, entry, p, None)
+            if judge(tree, entry, p, None) is None:
+                return None
         finally:
             lines[idx] = orig
             write_lines(path, lines)
@@ -335,12 +487,37 @@ def wrap_file(ms, tree, f, ps, first_id):
             if any(killed(r) for r in base.values()):
                 fallback.update(ids.values())
                 ids = {}
-        for i, ln in sorted(ids.items()):
+        pending = sorted(ids.items())
+        for k, (i, ln) in enumerate(pending):
             entry = {"mutant": chosen[ln].strip(), "method": "schema", "id": i}
-            done[ln] = judge(tree, entry, by_line[ln], i)
+            if judge(tree, entry, by_line[ln], i) is None:
+                fallback.update(l for _, l in pending[k:])
+                break
+            done[ln] = entry
     finally:
         path.write_bytes(orig_bytes)
     return done, fallback - set(done)
+
+
+def judge_file(tree, ms, f, ps, first_id, res, saved):
+    """Judge one file's lines into res, calling saved() after each. A line the
+    tree's deadline ended under way, or before it began, is left out of res (the
+    gate lists it as not judged). Returns the lines the schema pass judged."""
+    done, fallback = wrap_file(ms, tree, f, ps, first_id) if ms else ({}, {p["line"] for p in ps})
+    for p in sorted(ps, key=lambda p: p["line"]):
+        ln = p["line"]
+        entry = done.get(ln)
+        if entry is None and ln in fallback:
+            if tree.late():
+                continue
+            entry = rebuild_line(tree, p, "rebuild" if ms else None)
+            if entry is None:
+                continue
+        elif entry is None:
+            entry = {"mutant": None}
+        res[f"{f}:{ln}"] = entry
+        saved()
+    return done
 
 
 def schema_module(tree_src):
@@ -401,25 +578,15 @@ def run(a):
           f" {'schemata' if ms else 'rebuilds only'}", flush=True)
     first_id = 1
 
-    def late():
-        return a.stop_after and time.time() - t0 > a.stop_after
+    tree.deadline = t0 + a.stop_after if a.stop_after else None
 
     for f, ps in files.items():
-        if late():
+        if tree.late():
             print(f"[{shard}] stopped at {a.stop_after} s", flush=True)
             break
         t1 = time.time()
-        done, fallback = wrap_file(ms, tree, f, ps, first_id) if ms else ({}, {p["line"] for p in ps})
+        done = judge_file(tree, ms, f, ps, first_id, res, lambda: save(outp, res))
         first_id += len(ps) + 1
-        for p in sorted(ps, key=lambda p: p["line"]):
-            ln = p["line"]
-            entry = done.get(ln)
-            if entry is None and ln in fallback and late():
-                continue
-            if entry is None:
-                entry = rebuild_line(tree, p, "rebuild" if ms else None) if ln in fallback else {"mutant": None}
-            res[f"{f}:{ln}"] = entry
-            save(outp, res)
         u = sum(1 for e in res.values() if e.get("unique"))
         print(f"[{shard}] {f}: {len(done)} by schema, {len(ps) - len(done)} other, {int(time.time() - t1)} s;"
               f" unique so far {u} ({int(time.time() - t0)} s)", flush=True)
