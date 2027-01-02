@@ -113,6 +113,65 @@ TEST(ExportTest, AMessageTheWindowRuleTakesHoldingTheVinFails)
     EXPECT_EQ(r.keep, none_kept(2));
 }
 
+std::vector<Mem> broadcast_in_pieces()
+{
+    const std::string v(kVin);
+    const auto piece = [&v](uint8_t index, size_t at, size_t n, size_t pad) {
+        std::vector<uint8_t> d{index};
+        d.insert(d.end(), v.begin() + static_cast<std::ptrdiff_t>(at),
+                 v.begin() + static_cast<std::ptrdiff_t>(at + n));
+        d.resize(d.size() + pad, 0);
+        return d;
+    };
+    return {
+        {1000, 0x3C0, 0, piece(0, 0, 7, 0)},
+        {1100, 0x123, 0, {0x01, 0x02}},
+        {1200, 0x3C0, 0, piece(1, 7, 7, 0)},
+        {1300, 0x3C0, 0, piece(2, 14, 3, 4)},
+        {1400, 0x3E0, 0, {'A', 'B', 'C', 'D', '1', '2', '3', '4'}},
+        {1500, 0x3E0, 0, {'5', '6', '7', '8'}},
+        {2000, 0x3C0, 0, piece(0, 0, 7, 0)},
+        {2100, 0x3C0, 0, piece(1, 7, 7, 0)},
+        {2200, 0x3C0, 0, piece(2, 14, 3, 0)},
+        {3000, 0x3D0, 0, {0x00, 'C', 'A', 'L', 'X', '1', '2', '3'}},
+        {3100, 0x3D0, 0, {0x01, '4', '5', '6', '7', '8', 0x00, 0x00}},
+        {4000, 0x7E8, kWhole, text_bytes({0x49, 0x04, 0x01}, "CALX12345678")},
+    };
+}
+
+TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
+{
+    const std::vector<Mem> m = broadcast_in_pieces();
+    Folder f;
+    recording(f, rows_of(m));
+    Exported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(e.report.left_out[kVinClass], 6u);
+    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 3u);
+    EXPECT_EQ(e.report.frames, 3u);
+    ASSERT_EQ(e.pcap.packets.size(), 3u);
+    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x123u);
+    EXPECT_EQ(e.pcap.packets[1].can_id(), 0x3E0u);
+    EXPECT_EQ(e.pcap.packets[2].can_id(), 0x3E0u);
+
+    FolderExported copy(f);
+    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
+    EXPECT_EQ(copy.report.left_out[kVinClass], 6u);
+    EXPECT_EQ(copy.files["frames.csv"],
+              "host_us,timestamp_us,id,flags,data\n" +
+                  rows_of({m[1], m[4], m[5]}));
+
+    Source s;
+    s.frames = m;
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    EXPECT_EQ(r.keep,
+              (std::vector<uint8_t>{0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0}));
+    EXPECT_EQ(r.report.left_out[kVinClass], 6u);
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 3u);
+    EXPECT_EQ(r.report.frames, 3u);
+}
+
 TEST(ExportTest, AJoinsFramesAlreadyLeftOutAreCountedOnce)
 {
     {

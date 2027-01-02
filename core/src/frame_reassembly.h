@@ -561,6 +561,118 @@ private:
     std::map<uint64_t, message> open_;
 };
 
+constexpr size_t kClassicBytes = 8;
+constexpr size_t kPieceHeaderMax = 2;
+constexpr size_t kPieceStartMin = 4;
+
+inline bool ascii_alnum(uint8_t c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+           (c >= 'a' && c <= 'z');
+}
+
+struct lead_run {
+    size_t at = 0;
+    size_t end = 0;
+
+    static lead_run of(const ecuio_frame_t& f)
+    {
+        lead_run r;
+        const size_t n = f.data_length;
+        size_t i = 0;
+        while (i < n && !ascii_alnum(f.data[i])) {
+            ++i;
+        }
+        if (i > kPieceHeaderMax || i == n) {
+            return r;
+        }
+        r.at = i;
+        r.end = i;
+        while (r.end < n && ascii_alnum(f.data[r.end])) {
+            ++r.end;
+        }
+        return r;
+    }
+
+    bool empty() const { return end == at; }
+    bool fills(const ecuio_frame_t& f) const
+    {
+        return !empty() && end == f.data_length;
+    }
+};
+
+class plain_pieces
+{
+public:
+    void take(const ecuio_frame_t& f, bool written, std::vector<joined>& out,
+              const seg* s = nullptr)
+    {
+        if (!tp_readable(f) || f.data_length > kClassicBytes) {
+            return;
+        }
+        const uint64_t key = tp_key(f, 0);
+        const lead_run r = lead_run::of(f);
+        auto it = open_.find(key);
+        if (it != open_.end()) {
+            if (!r.empty()) {
+                piece_join& p = it->second;
+                add(p, f, r, written, s);
+                if (!r.fills(f) || f.data_length != p.width ||
+                    p.j.data.size() >= kFollowMax) {
+                    end(it, out);
+                }
+                return;
+            }
+            end(it, out);
+        }
+        if (!r.fills(f) || r.end - r.at < kPieceStartMin) {
+            return;
+        }
+        if (open_.size() >= kOpenMax) {
+            end(open_.begin(), out);
+        }
+        piece_join& p = open_[key];
+        p.width = f.data_length;
+        add(p, f, r, written, s);
+    }
+
+    void finish(std::vector<joined>& out)
+    {
+        while (!open_.empty()) {
+            end(open_.begin(), out);
+        }
+    }
+
+private:
+    struct piece_join {
+        size_t width = 0;
+        size_t pieces = 0;
+        joined j;
+    };
+
+    static void add(piece_join& p, const ecuio_frame_t& f, const lead_run& r,
+                    bool written, const seg* s)
+    {
+        p.j.data.insert(p.j.data.end(), f.data + r.at, f.data + r.end);
+        p.j.written = p.j.written || written;
+        if (s != nullptr) {
+            p.j.frames.push_back(*s);
+        }
+        ++p.pieces;
+    }
+
+    void end(const std::map<uint64_t, piece_join>::iterator& it,
+             std::vector<joined>& out)
+    {
+        if (it->second.pieces > 1) {
+            out.push_back(std::move(it->second.j));
+        }
+        open_.erase(it);
+    }
+
+    std::map<uint64_t, piece_join> open_;
+};
+
 } // namespace ecuio_frame_reassembly
 
 #endif /* ECUIO_FRAME_REASSEMBLY_H */

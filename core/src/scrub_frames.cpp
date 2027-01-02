@@ -77,6 +77,7 @@ public:
         fr::reassembly rs;
         fr::other_id_identification others;
         fr::any_id_messages any;
+        fr::plain_pieces pieces;
         std::vector<fr::message_end> ends;
         std::vector<fr::joined> joins;
         std::vector<uint8_t> whole;
@@ -124,6 +125,9 @@ public:
                 joins.clear();
                 any.take(f, true, joins, &s);
                 vin_joins(joins);
+                joins.clear();
+                pieces.take(f, true, joins, &s);
+                keep_piece_joins(joins);
             }
         }
         ends.clear();
@@ -141,13 +145,21 @@ public:
         joins.clear();
         any.finish(joins);
         vin_joins(joins);
-        return vin_values();
+        joins.clear();
+        pieces.finish(joins);
+        keep_piece_joins(joins);
+        if (!vin_values()) {
+            return false;
+        }
+        piece_joins_end();
+        return true;
     }
 
     bool check()
     {
         fr::reassembly rs;
         fr::any_id_messages any;
+        fr::plain_pieces pieces;
         std::vector<fr::message_end> ends;
         std::vector<fr::joined> joins;
         for (size_t i = 0; i < count_; ++i) {
@@ -164,6 +176,7 @@ public:
             } else if (fr::tp_readable(f)) {
                 joins.clear();
                 any.take(f, keep_[i] != 0, joins);
+                pieces.take(f, keep_[i] != 0, joins);
                 if (!check_joined(joins)) {
                     return false;
                 }
@@ -176,6 +189,7 @@ public:
         rs.finish(ends);
         joins.clear();
         any.finish(joins);
+        pieces.finish(joins);
         if (!check_ends(ends) || !check_joined(joins)) {
             return false;
         }
@@ -252,6 +266,30 @@ private:
                 }
             }
         }
+    }
+
+    void keep_piece_joins(std::vector<fr::joined>& joins)
+    {
+        for (fr::joined& j : joins) {
+            if (j.data.size() >= scrub::kValueMin) {
+                piece_joins_.push_back(std::move(j));
+            }
+        }
+    }
+
+    void piece_joins_end()
+    {
+        for (const fr::joined& j : piece_joins_) {
+            const uint32_t found =
+                scrub::check_bytes(values_, j.data.data(), j.data.size());
+            if (found == 0) {
+                continue;
+            }
+            for (const fr::seg& s : j.frames) {
+                left_out(static_cast<size_t>(s.index), found - 1);
+            }
+        }
+        piece_joins_.clear();
     }
 
     /* A message the window rule took that holds an identity value */
@@ -374,6 +412,7 @@ private:
     std::vector<const ecuio_signal_def_t*> text_;
     scrub::values values_;
     std::vector<std::vector<uint8_t>> vin_messages_;
+    std::vector<fr::joined> piece_joins_;
     std::vector<uint64_t> cut_wire_rows_rising_;
     ecuio_status_t status_ = ECUIO_OK;
 };
