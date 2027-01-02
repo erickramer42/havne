@@ -421,7 +421,8 @@ ColumnLayout {
             readonly property var condition: root.conditions[index] ?? ({})
             readonly property var live: root.stateOf[condition.key] ?? null
             readonly property string stateText: root.stateWords(condition, live)
-            readonly property bool on: stateText === qsTr("ON")
+            readonly property bool on: condition.enabled !== false && live !== null && live.live
+                                       && !live.unavailable && !live.stale && live.state === "on"
             objectName: "alertRow_" + index
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(Theme.touchTarget, rowContent.implicitHeight + 16)

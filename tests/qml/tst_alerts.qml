@@ -113,6 +113,17 @@ TestCase {
         compare(alerts.stateWords({ key: "a" }, { live: true, stale: false, unavailable: false,
                                                   idsFull: true, state: "on", why: "" }),
                 "ON, ID table full: IDs past it aren't judged", "after the state")
+
+        const state = (over) => Object.assign({ key: "always", live: true, stale: false, unavailable: false,
+                                                 idsFull: true, state: "on", why: "" }, over)
+        alerts.stateOf = { always: state({}) }
+        compare(wordsOf(rowOf(page, 0), "alertState"), "ON, ID table full: IDs past it aren't judged")
+        verify(rowOf(page, 0).on, "on with a full ID table is styled as on")
+        compare(find(rowOf(page, 0), "alertState").font.weight, Font.Bold)
+        alerts.stateOf = { always: state({ stale: true }) }
+        verify(!rowOf(page, 0).on, "stale with a full table isn't styled as on")
+        alerts.stateOf = { always: state({ state: "off" }) }
+        verify(!rowOf(page, 0).on, "off with a full table isn't styled as on")
     }
 
     function test_anImperialLevelReadsInItsSignalsDecimals() {
