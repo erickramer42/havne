@@ -479,9 +479,7 @@ ecuio_reply ecuio_engine_on_frame(ecuio_request_engine* e, uint32_t c,
                                   int64_t now_us, uint8_t* out_nrc)
 {
     ecuio_engine_functional_heard(e, c, data, len, now_us);
-    if (c < 32) {
-        e->heard |= 1u << c;
-    }
+    e->heard |= 1u << c;
     if (!ecuio_engine_module_hears(e->chans[c])) {
         return ecuio_reply::none;
     }
