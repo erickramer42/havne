@@ -209,14 +209,16 @@ void ecuio_engine_diag_step_settled(ecuio_request_engine* e,
                                     ecuio_engine_channel& ch, bool same)
 {
     ch.diag_step = false;
-    if (!same && ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
+    const bool whole = e->clear_reaches_bus && ecuio_engine_bus_four_unsent(e);
+    if (!same && (whole || !e->clear_reaches_bus) &&
+        ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
         (ch.clear_step == ECUIO_CLEAR_STEP_WAIT ||
          ch.clear_step == ECUIO_CLEAR_STEP_CLEAR ||
          ch.clear_step == ECUIO_CLEAR_STEP_SHARED)) {
         ch.clear_step = ECUIO_CLEAR_STEP_NONE;
         ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
         ch.diag.clear = ECUIO_CLEAR_REPORT_CHANGED;
-        if (e->clear_reaches_bus) {
+        if (whole) {
             ecuio_engine_bus_clear_unsent(e);
         }
         ecuio_engine_judge_drop(e);
@@ -613,6 +615,9 @@ void ecuio_engine_bus_four_sent(ecuio_request_engine* e, uint32_t c,
     for (uint32_t k = 0; k < e->chan_count && k < 32; ++k) {
         ecuio_engine_channel& ch = e->chans[k];
         if (k != c && ch.clear_step == ECUIO_CLEAR_STEP_SHARED) {
+            // trap: a read still out would be asked again as this 04
+            ch.diagnosing = false;
+            ch.diag_step = false;
             ecuio_engine_take_clear(ch, k);
             ch.clear_step = ECUIO_CLEAR_STEP_CLEAR;
             shared |= 1u << k;

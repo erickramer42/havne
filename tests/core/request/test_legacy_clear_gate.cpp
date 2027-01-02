@@ -159,19 +159,39 @@ TEST(LegacyClearGateTest, APlainFourTalkNeverPassesALegacyBus)
         << "a talk's {04} one-shot in a clear's CLEAR step";
 }
 
-void clear_behind_a_read(Clears& m)
+void clear_behind_a_read(Clears& m, uint32_t reader = 0)
 {
     ASSERT_NO_FATAL_FAILURE(m.make(2));
     m.e.clear_reaches_bus = true;
-    m.e.rpm_module = 1;
-    ecuio_engine_channel& ch = m.e.chans[0];
-    ecuio_engine_take_diag_at(&m.e, 0, 0);
+    m.e.rpm_module = 1 - reader;
+    ecuio_engine_channel& ch = m.e.chans[reader];
+    ecuio_engine_take_diag_at(&m.e, reader, 0);
     ch.diag_step = true;
-    ecuio_engine_sent(&m.e, 0, ECUIO_ENGINE_ONCE, true, m.now);
-    m.reply[0].assign(ch.once.bytes, ch.once.bytes + ch.once.len);
-    m.reply[0][0] = static_cast<uint8_t>(m.reply[0][0] + 0x40);
-    m.reply[0].resize(6, 0x00);
+    ecuio_engine_sent(&m.e, reader, ECUIO_ENGINE_ONCE, true, m.now);
+    m.reply[reader].assign(ch.once.bytes, ch.once.bytes + ch.once.len);
+    m.reply[reader][0] = static_cast<uint8_t>(m.reply[reader][0] + 0x40);
+    m.reply[reader].resize(6, 0x00);
+    m.reply_at[reader] = INT64_MAX;
     ASSERT_TRUE(m.request({0, 1}));
+}
+
+void each_answers_the_four(Clears& k)
+{
+    k.respond = [&k](uint32_t c, const Bytes& q) {
+        if (c == 0 && q == kClear) {
+            k.reply[1] = {0x44};
+            k.reply_at[1] = k.now + 4 * kMs;
+        }
+        return Clears::answer(q);
+    };
+}
+
+void both_cleared_by_one_four(Clears& m)
+{
+    m.until(m.now + 2000 * kMs);
+    EXPECT_EQ(m.clear_of(0), ECUIO_CLEAR_CLEARED);
+    EXPECT_EQ(m.clear_of(1), ECUIO_CLEAR_CLEARED);
+    EXPECT_EQ(m.senders(kClear), std::vector<uint32_t>{0}) << "one 04";
 }
 
 template <class At> void step_until(Clears& m, At at)
@@ -195,6 +215,27 @@ void ended_unsent(Clears& m, uint8_t first)
     EXPECT_TRUE(m.senders(kClear).empty()) << "no 04 typed";
 }
 
+void four_over_a_read(Clears& m)
+{
+    ASSERT_NO_FATAL_FAILURE(clear_behind_a_read(m, 1));
+    each_answers_the_four(m);
+    ASSERT_NO_FATAL_FAILURE(
+        step_until(m, [&m] { return !m.senders(kClear).empty(); }));
+    const ecuio_engine_channel& shared = m.e.chans[1];
+    ASSERT_EQ(shared.clear_step, ECUIO_CLEAR_STEP_CLEAR) << "the 04 reached it";
+    EXPECT_FALSE(shared.diagnosing || shared.diag_step)
+        << "the 04 took its read's place";
+}
+
+void settled_by_each_answer(Clears& m)
+{
+    for (uint32_t c = 0; c < 2; ++c) {
+        EXPECT_NE(m.clear_of(c), ECUIO_CLEAR_REPORT_CHANGED) << c;
+    }
+    EXPECT_TRUE(ecuio_engine_clear_running(&m.e)) << "the 04 is out";
+    ASSERT_NO_FATAL_FAILURE(both_cleared_by_one_four(m));
+}
+
 TEST(LegacyClearGateTest, EveryTargetEndsTogetherBeforeTheFourIsOut)
 {
     {
@@ -209,19 +250,9 @@ TEST(LegacyClearGateTest, EveryTargetEndsTogetherBeforeTheFourIsOut)
         m->reply_at[0] = m->now;
         m->step();
         ASSERT_NO_FATAL_FAILURE(ended_unsent(*m, ECUIO_CLEAR_REPORT_CHANGED));
-        Clears& k = *m;
-        k.respond = [&k](uint32_t c, const Bytes& q) {
-            if (c == 0 && q == kClear) {
-                k.reply[1] = {0x44};
-                k.reply_at[1] = k.now + 4 * kMs;
-            }
-            return Clears::answer(q);
-        };
+        each_answers_the_four(*m);
         EXPECT_TRUE(m->request({0, 1})) << "a fresh clear of both";
-        m->until(m->now + 2000 * kMs);
-        EXPECT_EQ(m->clear_of(0), ECUIO_CLEAR_CLEARED);
-        EXPECT_EQ(m->clear_of(1), ECUIO_CLEAR_CLEARED);
-        EXPECT_EQ(m->senders(kClear), std::vector<uint32_t>{0}) << "one 04";
+        ASSERT_NO_FATAL_FAILURE(both_cleared_by_one_four(*m));
     }
     {
         SCOPED_TRACE("module 0's report changes while the judgment's 01 0C "
@@ -248,6 +279,21 @@ TEST(LegacyClearGateTest, EveryTargetEndsTogetherBeforeTheFourIsOut)
         }));
         ecuio_engine_clear_not_opened(&m->e, 0);
         ASSERT_NO_FATAL_FAILURE(ended_unsent(*m, ECUIO_CLEAR_NOT_OPENED));
+    }
+    {
+        SCOPED_TRACE("a target's quiet read settles as changed with the 04 "
+                     "out");
+        auto m = std::make_unique<Clears>();
+        ASSERT_NO_FATAL_FAILURE(four_over_a_read(*m));
+        ecuio_engine_diag_step_settled(&m->e, m->e.chans[1], false);
+        ASSERT_NO_FATAL_FAILURE(settled_by_each_answer(*m));
+    }
+    {
+        SCOPED_TRACE("the other target can't be opened with the 04 out");
+        auto m = std::make_unique<Clears>();
+        ASSERT_NO_FATAL_FAILURE(four_over_a_read(*m));
+        ecuio_engine_clear_not_opened(&m->e, 1);
+        ASSERT_NO_FATAL_FAILURE(settled_by_each_answer(*m));
     }
 }
 }
