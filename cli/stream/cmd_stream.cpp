@@ -166,6 +166,43 @@ void end_anomalies(cli::Line& l, bool on, const Stream& stream)
     }
 }
 
+void end_head(cli::Line& l, const char* reason, uint64_t covered,
+              const Stream& stream)
+{
+    l.raw("{\"type\":\"end\"");
+    l.key("reason");
+    l.string(reason, SIZE_MAX);
+    l.key("frames");
+    l.u64(covered);
+    l.key("dropped_frames");
+    l.u64(stream.ring.dropped_frames());
+    l.key("dropped_values");
+    l.u64(stream.ring.dropped_values());
+}
+
+void end_ids_full(cli::Line& l, ecuio_session_t* session, bool anomalies,
+                  bool judging, ShownConditions* shown)
+{
+    ecuio_check_summary_t summary{};
+    ecuio_session_get_check_summary(session, &summary);
+    const bool check_full = (summary.flags & ECUIO_CHECK_IDS_FULL) != 0;
+    uint32_t conditions_full = 0;
+    uint32_t n = 0;
+    const uint32_t count = static_cast<uint32_t>(shown->now.size());
+    if (count != 0 &&
+        ecuio_session_get_condition_states(session, shown->now.data(), count,
+                                           &n) == ECUIO_OK) {
+        conditions_full =
+            cli::conditions_ids_full(shown->now.data(), std::min(n, count));
+    }
+    cli::ids_full_keys(l, anomalies, check_full, judging, conditions_full);
+    const std::string words =
+        cli::ids_full_words(anomalies && check_full, conditions_full);
+    if (!words.empty()) {
+        std::fprintf(stderr, "%s\n", words.c_str());
+    }
+}
+
 void start_anomalies(Output& out, ecuio_session_t* session, Stream* stream,
                      bool set_rules, const ecuio_check_options_t& set)
 {
@@ -617,15 +654,7 @@ int run_stream(const StreamArgs& args)
         if (args.count && covered > args.count) {
             covered = args.count;
         }
-        l.raw("{\"type\":\"end\"");
-        l.key("reason");
-        l.string(reason, SIZE_MAX);
-        l.key("frames");
-        l.u64(covered);
-        l.key("dropped_frames");
-        l.u64(stream->ring.dropped_frames());
-        l.key("dropped_values");
-        l.u64(stream->ring.dropped_values());
+        end_head(l, reason, covered, *stream);
         if (judging) {
             l.key("conditions_dropped");
             l.u64(stream->conditions_dropped.load());
@@ -635,27 +664,7 @@ int run_stream(const StreamArgs& args)
             write_faults(l, session);
         }
         write_isotp(l, session);
-        ecuio_check_summary_t summary{};
-        ecuio_session_get_check_summary(session, &summary);
-        const bool check_full = (summary.flags & ECUIO_CHECK_IDS_FULL) != 0;
-        uint32_t conditions_full = 0;
-        if (!shown.now.empty()) {
-            uint32_t n = 0;
-            if (ecuio_session_get_condition_states(
-                    session, shown.now.data(),
-                    static_cast<uint32_t>(shown.now.size()), &n) == ECUIO_OK) {
-                conditions_full = cli::conditions_ids_full(
-                    shown.now.data(),
-                    std::min(n, static_cast<uint32_t>(shown.now.size())));
-            }
-        }
-        cli::ids_full_keys(l, args.anomalies, check_full, judging,
-                           conditions_full);
-        const std::string words = cli::ids_full_words(
-            args.anomalies && check_full, conditions_full);
-        if (!words.empty()) {
-            std::fprintf(stderr, "%s\n", words.c_str());
-        }
+        end_ids_full(l, session, args.anomalies, judging, &shown);
         l.ch('}');
     }
     // The recording's last note is the end line; it closes after its
