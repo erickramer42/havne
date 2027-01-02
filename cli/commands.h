@@ -133,6 +133,7 @@ struct WriteArgs : OperationArgs {
     std::string own_sha;
     std::string copy_name;
     std::string implied_image;
+    std::string head;
 };
 bool file_sha256(const char* path, std::string* hex, std::string* why);
 int run_write(const WriteArgs& args);

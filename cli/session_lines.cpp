@@ -252,7 +252,7 @@ void write_held_session(Output& out, ecuio_session_t* session,
     write_session(out, session, info);
 }
 
-void say_unfinished_flashes(const ecuio_session_t* session)
+void say_unfinished_flashes(const ecuio_session_t* session, uint32_t quiet)
 {
     ecuio_session_info_t info{};
     ecuio_session_get_info(session, &info);
@@ -260,7 +260,8 @@ void say_unfinished_flashes(const ecuio_session_t* session)
         ecuio_module_recovery_t r{};
         r.struct_size = sizeof r;
         ecuio_channel_decl_t d{};
-        if (ecuio_session_get_module_recovery(session, c, &r) == ECUIO_OK &&
+        if (cli::held_notice_for(c, quiet) &&
+            ecuio_session_get_module_recovery(session, c, &r) == ECUIO_OK &&
             cli::recovery_holds(r.state) &&
             ecuio_session_get_module(session, c, &d) == ECUIO_OK) {
             std::fprintf(stderr,
@@ -312,14 +313,15 @@ void poll_unfinished_flashes(const ecuio_session_t* session,
     const bool late = std::chrono::steady_clock::now() >= n.until;
     if (settled || late) {
         n.said = true;
-        say_unfinished_flashes(session);
+        say_unfinished_flashes(session, n.quiet);
         say_expected_gaps(session, late);
     }
 }
 
-void await_unfinished_flashes(const ecuio_session_t* session)
+void await_unfinished_flashes(const ecuio_session_t* session, uint32_t quiet)
 {
     UnfinishedNotice n;
+    n.quiet = quiet;
     for (poll_unfinished_flashes(session, n); !n.said && !g_interrupted.load();
          poll_unfinished_flashes(session, n)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

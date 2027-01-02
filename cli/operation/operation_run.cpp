@@ -91,8 +91,21 @@ struct Watch {
     bool said_whole = false;
     bool shown_erasing = false;
     bool shown_writing = false;
+    bool said_erase = false;
+    bool said_ignition_off = false;
     std::chrono::steady_clock::time_point next_progress{};
 };
+
+void say_erase(const ecuio_operation_state_t& s, Watch* w)
+{
+    if (!w->write || w->said_erase || s.end != ECUIO_OPERATION_END_NONE ||
+        (s.phase != ECUIO_OPERATION_PHASE_ERASING &&
+         s.phase != ECUIO_OPERATION_PHASE_WRITING && !cli::write_past_floor(s))) {
+        return;
+    }
+    w->said_erase = true;
+    std::fprintf(stderr, "havne-cli: %s\n", cli::kNoInterruptWords);
+}
 
 void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
@@ -173,7 +186,10 @@ void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
         std::fprintf(stderr, "havne-cli: %s '%s'\n",
                      cli::dump_phase_word(s.phase), name.c_str());
     } else if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
-        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
+        if (!w->said_ignition_off) {
+            w->said_ignition_off = true;
+            std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
+        }
     } else if (s.phase != ECUIO_OPERATION_PHASE_DONE) {
         std::fprintf(stderr, "havne-cli: %s\n", cli::dump_phase_word(s.phase));
     }
@@ -192,8 +208,9 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
     cli::progress_line(l, s);
     write_line(out, l);
     if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
-        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
-    } else if (s.waiting_ms > 0) {
+        return;
+    }
+    if (s.waiting_ms > 0) {
         std::fprintf(stderr, "havne-cli: the module is still working (%u s)\n",
                      (s.waiting_ms + 999u) / 1000u);
     } else if (s.sectors != 0) {
@@ -638,6 +655,7 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         take_interrupt(session, s, &w);
         show_warnings(out, s, &w);
         show_skipped(out, s, &w);
+        say_erase(s, &w);
         show_phase(out, s, &w);
         show_progress(out, s, &w);
         out.flush();

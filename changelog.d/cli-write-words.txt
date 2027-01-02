@@ -1,0 +1,2 @@
+### Changed
+- CLI: a flash, restore or recover that leaves its module part-written names the way back as a command you can run, with the URI, plugin, --operation, --folder, stores, --parked and --yes that run was given, and says it once. A write's start says Ctrl+C still stops it until the module's erase begins, and "don't interrupt" comes when the erase does. At the ignition-off question `havne-cli` says "turn the ignition off now" once, with what Ctrl+C does there, and then waits quietly instead of repeating it every second.

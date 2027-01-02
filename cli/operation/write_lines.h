@@ -199,7 +199,65 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
     return c;
 }
 
-inline std::string recover_base(const ecuio_module_recovery_t& r)
+constexpr char kPlaceholderHead[] = "<uri> --plugin <pkg>";
+
+struct RunGiven {
+    const char* uri = nullptr;
+    const char* plugin = nullptr;
+    const char* operation = nullptr;
+    const char* folder = nullptr;
+    const char* consent_store = nullptr;
+    const char* security_store = nullptr;
+    const char* vehicle = nullptr;
+    bool parked = false;
+    bool yes = false;
+};
+
+inline std::string shell_word(const char* w)
+{
+    bool plain = w[0] != '\0';
+    for (const char* p = w; *p != '\0'; ++p) {
+        const char c = *p;
+        plain = plain && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') ||
+                          std::strchr("_./:@%+,=-", c) != nullptr);
+    }
+    if (plain) {
+        return w;
+    }
+    const char q = std::strchr(w, '"') != nullptr ? '\'' : '"';
+    return q + std::string(w) + q;
+}
+
+inline std::string run_head(const RunGiven& g)
+{
+    if (g.uri == nullptr || g.plugin == nullptr) {
+        return kPlaceholderHead;
+    }
+    std::string h = shell_word(g.uri) + " --plugin " + shell_word(g.plugin);
+    const struct {
+        const char* option;
+        const char* value;
+    } given[] = {{"--operation", g.operation},
+                 {"--folder", g.folder},
+                 {"--consent-store", g.consent_store},
+                 {"--security-store", g.security_store},
+                 {"--vehicle", g.vehicle}};
+    for (const auto& o : given) {
+        if (o.value != nullptr) {
+            h += std::string(" ") + o.option + " " + shell_word(o.value);
+        }
+    }
+    return h + (g.parked ? " --parked" : "") + (g.yes ? " --yes" : "");
+}
+
+inline bool held_notice_for(uint32_t channel, uint32_t quiet)
+{
+    return channel != quiet;
+}
+
+inline std::string recover_base(const ecuio_module_recovery_t& r,
+                                const std::string& head)
 {
     const std::string image(r.image, strnlen(r.image, sizeof r.image));
     if (r.state == ECUIO_RECOVERY_UNREADABLE) {
@@ -207,33 +265,35 @@ inline std::string recover_base(const ecuio_module_recovery_t& r)
                "it out of the folder";
     }
     if ((r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
-        return "havne-cli recover <uri> --plugin <pkg>";
+        return "havne-cli recover " + head;
     }
     if ((r.flags & ECUIO_RECOVERY_RESTORE_RAW) != 0) {
-        return "havne-cli flash <uri> --plugin <pkg> --file <the file "
-               "whose SHA-256 begins " +
-               image.substr(0, 12) + "> --image <its SHA-256>";
+        return "havne-cli flash " + head +
+               " --file <the file whose SHA-256 begins " + image.substr(0, 12) +
+               "> --image <its SHA-256>";
     }
-    return "havne-cli restore <uri> --plugin <pkg> " +
+    return "havne-cli restore " + head + " " +
            (image.empty() ? std::string("<the copy>") : image) +
            " --image <its SHA-256>";
 }
 
-inline std::string recover_command(const ecuio_module_recovery_t& r)
+inline std::string recover_command(const ecuio_module_recovery_t& r,
+                                   const std::string& head = kPlaceholderHead)
 {
     const bool asks = r.state != ECUIO_RECOVERY_UNREADABLE &&
                       (r.flags & ECUIO_RECOVERY_SAME_CAR) != 0;
-    return recover_base(r) + (asks ? " --same-car" : "");
+    return recover_base(r, head) + (asks ? " --same-car" : "");
 }
 
-inline std::string flash_over_command(const ecuio_module_recovery_t& r)
+inline std::string flash_over_command(const ecuio_module_recovery_t& r,
+                                      const std::string& head = kPlaceholderHead)
 {
     if ((r.flags & ECUIO_RECOVERY_RESTORE_RAW) != 0 ||
         r.state == ECUIO_RECOVERY_UNREADABLE) {
-        return recover_command(r);
+        return recover_command(r, head);
     }
     const bool copy = (r.flags & ECUIO_RECOVERY_RESTORE) != 0;
-    return std::string("havne-cli flash <uri> --plugin <pkg>") +
+    return "havne-cli flash " + head +
            (copy ? " --file <your file> --image <its SHA-256>" : "") +
            ((r.flags & ECUIO_RECOVERY_SAME_CAR) != 0 ? " --same-car" : "");
 }
