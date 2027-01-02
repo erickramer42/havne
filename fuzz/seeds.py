@@ -386,6 +386,11 @@ def main(argv):
                   b"\x00" + data + SEP + second)
             write(out, "fuzz_plugin_wrap", "replace_" + name + "_" + other,
                   b"\x20" + data + SEP + second)
+    hidden = dict(chain, name="Chai\x7fed extras",
+                  ecus=[{"id": "pcm", "rx": "7E8", "name": "Engine\n\u202e\x7f"}])
+    hidden = json.dumps(hidden).encode()
+    write(out, "fuzz_plugin_wrap", "wrap_hidden_names", b"\x10" + hidden + SEP + hidden)
+    write(out, "fuzz_plugin_wrap", "packed_put_hidden_names", b"\x40" + text + SEP + hidden)
 
     # The recording and export harnesses: a folder, 'F' then events.log,
     # signals.csv, markers.csv and frames.csv cut at 0x1E, each opened

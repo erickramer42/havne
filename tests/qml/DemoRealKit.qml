@@ -142,6 +142,22 @@ DriveViewKit {
         const bar = view.ScrollBar.vertical
         const barBox = bar && bar.visible && bar.size < 1 ? boxOf(bar, root) : null
         const chip = s.dash.drivePart.driving ? find(s.dash, "driveExitChip") : null
+        if (chip) {
+            const part = s.dash.drivePart
+            const state = () => "barsUp " + part.barsUp + ", barsHeld " + part.barsHeld + ", barsShown "
+                               + part.barsShown + ", link " + Bridge.linkState + ", notice '" + Bridge.logNotice + "'"
+            if (!chip.visible) {
+                const first = state()
+                console.warn("the Exit chip is hidden on page " + p + " (" + when + "): " + first)
+                verify(!part.barsUp, "the Exit chip is hidden because the bars are up, not a slide tail: " + first)
+                let waited = 0
+                for (; !chip.visible && waited < 3000; waited += 50)
+                    wait(50)
+                console.warn("the Exit chip " + (chip.visible ? "showed after " + waited + " ms" : "stayed hidden for "
+                             + waited + " ms") + " on page " + p + " (" + when + "): " + state())
+                verify(chip.visible, "the Exit chip shows in the drive view: first " + first + ", now " + state())
+            }
+        }
         const chipBox = chip && chip.visible ? boxOf(chip, root) : null
         if (view.contentHeight > view.height + 1)
             verify(barBox, "page " + p + " is taller than its view, so the scroll bar shows")

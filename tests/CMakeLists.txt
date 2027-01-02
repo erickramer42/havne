@@ -730,6 +730,9 @@ if(TARGET havne-cli)
             ${_cli_plugins}/operation-download.json)
         app_py_add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
             cli_plugin_conversation.py ${_cli} ${_cli_plugins}/conversation.json PROPERTIES TIMEOUT 120)
+        app_py_add_test(NAME CliPluginMakeTest.NewMakesAFolderThatChecksAndPackKeepsItsFingerprint
+            cli_plugin_pack.py ${_cli}
+            PROPERTIES TIMEOUT 120)
         app_py_add_test(NAME CliPluginConversationTest.TheExampleUnlocksTheSimulatedEngine
             cli_plugin_example_conversation.py ${_cli} ${CMAKE_SOURCE_DIR}/plugins/example-conversation
             PROPERTIES TIMEOUT 180)
@@ -1263,6 +1266,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_one_store_update.cpp
         app/test_one_store_index.cpp
         app/test_one_store_wrap.cpp
+        app/test_bridge_setup.cpp
         app/test_bridge_variantshape.cpp
         app/test_bridge_pluginpages.cpp
         app/test_bridge_gate.cpp

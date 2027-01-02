@@ -742,6 +742,8 @@ conditions  check reads a condition file as a session would:
        havne-cli plugins list <pkg>...
        havne-cli plugins check <pkg> [--on <vcan>]
        havne-cli plugins match <pkg> --vin <VIN>
+       havne-cli plugins new <folder> --id <id>
+       havne-cli plugins pack <folder> --out <pkg>
        havne-cli plugins wrap <signal-file> --out <pkg> [--id <id>]
                       [--variant <id>]
        havne-cli plugins put <pkg> <signal-file> [--variant <id>]

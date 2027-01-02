@@ -131,20 +131,122 @@ QtObject {
             f => fittedFileName(f.name) === m.name || f.name.startsWith(m.name + ": ")))
     }
 
-    function neededFiles(doc, vehicleFiles) {
-        const used = {}
-        for (const p of doc.pages) {
-            for (const c of p.cells) {
-                for (const r of c.refs)
-                    used[r] = true
-            }
-        }
+    function keyRefs(c) {
         const out = []
-        for (const f of vehicleFiles) {
-            if (f.refs.some(r => r.startsWith("key:") && used[r] === true))
-                out.push({ name: fittedFileName(f.name), sha256: f.sha256 })
+        for (const r of (isObject(c) && Array.isArray(c.refs) ? c.refs : [])) {
+            if (typeof r === "string" && r.startsWith("key:") && out.indexOf(r) < 0)
+                out.push(r)
         }
         return out
+    }
+
+    function isSha(v) {
+        return typeof v === "string" && /^[0-9a-f]{64}$/.test(v)
+    }
+
+    function keptFrom(c, listed) {
+        if (!isObject(c.from))
+            return null
+        const keys = keyRefs(c)
+        const out = {}
+        for (const k of Object.keys(c.from)) {
+            if (keys.indexOf(k) >= 0 && isSha(c.from[k]) && listed[c.from[k]] === true)
+                out[k] = c.from[k]
+        }
+        return Object.keys(out).length > 0 ? out : null
+    }
+
+    function withSources(doc, store) {
+        const d = copy(doc)
+        const known = {}
+        const answers = {}
+        for (const f of (Array.isArray(store) ? store : [])) {
+            if (!isSha(f.sha256))
+                continue
+            for (const s of [f.sha256].concat(Array.isArray(f.also) ? f.also : [])) {
+                if (isSha(s) && known[s] === undefined)
+                    known[s] = fittedFileName(String(f.name))
+            }
+            for (const r of (Array.isArray(f.refs) ? f.refs : [])) {
+                if (typeof r === "string" && r.startsWith("key:") && answers[r] === undefined)
+                    answers[r] = f.sha256
+            }
+        }
+        for (const f of (Array.isArray(d.files) ? d.files : [])) {
+            if (fileFits(f) && known[f.sha256] === undefined)
+                known[f.sha256] = f.name
+        }
+        const order = []
+        for (const p of d.pages) {
+            for (const c of p.cells) {
+                const old = isObject(c.from) ? c.from : {}
+                const next = {}
+                for (const k of keyRefs(c)) {
+                    const s = isSha(old[k]) && known[old[k]] !== undefined ? old[k] : answers[k]
+                    if (s === undefined)
+                        continue
+                    next[k] = s
+                    if (order.indexOf(s) < 0)
+                        order.push(s)
+                }
+                if (Object.keys(next).length > 0)
+                    c.from = next
+                else
+                    delete c.from
+            }
+        }
+        const files = []
+        let leftOut = 0
+        for (const s of order) {
+            const entry = { name: known[s], sha256: s }
+            if (leftOut === 0 && files.length < maxFiles
+                    && utf8Bytes(serialize(files.concat([entry]))) <= fileKeysBytes)
+                files.push(entry)
+            else
+                ++leftOut
+        }
+        const listed = {}
+        for (const f of files)
+            listed[f.sha256] = true
+        for (const p of d.pages) {
+            for (const c of p.cells) {
+                const kept = keptFrom(c, listed)
+                if (kept !== null)
+                    c.from = kept
+                else
+                    delete c.from
+            }
+        }
+        if (files.length > 0)
+            d.files = files
+        else
+            delete d.files
+        if (utf8Bytes(serialize(d)) > maxBytes)
+            return { doc: bare(d), leftOut: leftOut }
+        return { doc: d, leftOut: leftOut }
+    }
+
+    function bare(doc) {
+        const d = copy(doc)
+        delete d.files
+        for (const p of (Array.isArray(d.pages) ? d.pages : [])) {
+            for (const c of (isObject(p) && Array.isArray(p.cells) ? p.cells : [])) {
+                if (isObject(c))
+                    delete c.from
+            }
+        }
+        return d
+    }
+
+    function unnamedKeyCells(doc) {
+        let n = 0
+        for (const p of doc.pages) {
+            for (const c of p.cells) {
+                if (keyRefs(c).length > 0 && !isObject(c.from))
+                    ++n
+            }
+        }
+        return n
     }
 
     function unboundKeyCells(doc, vehicleFiles) {
@@ -202,9 +304,37 @@ QtObject {
                      files: [], missing: [], notes: [] }
         const files = (listed ?? []).map(f => ({ name: f.name, sha256: f.sha256 }))
         const have = Array.isArray(vehicleSha256s) ? vehicleSha256s : []
+        const notes = declared === undefined ? ["no-form"] : []
+        const isListed = {}
+        for (const f of files)
+            isListed[f.sha256] = true
+        const named = {}
+        let fromLeftOut = false
+        for (const p of r.doc.pages) {
+            for (const c of p.cells) {
+                if (c.from === undefined)
+                    continue
+                const kept = keptFrom(c, isListed)
+                if ((kept === null ? 0 : Object.keys(kept).length)
+                        !== (isObject(c.from) ? Object.keys(c.from).length : -1))
+                    fromLeftOut = true
+                if (kept === null) {
+                    delete c.from
+                    continue
+                }
+                c.from = kept
+                for (const k in kept)
+                    named[kept[k]] = true
+            }
+        }
+        if (fromLeftOut)
+            notes.push("from-left-out")
+        const sourced = files.filter(f => named[f.sha256] === true)
+        if (sourced.length > 0)
+            r.doc.files = sourced.filter((f, i) => sourced.findIndex(g => g.sha256 === f.sha256) === i)
         const out = { doc: r.doc, problem: r.problem, form: declared ?? "", files: files,
                       missing: files.filter(f => have.indexOf(f.sha256) < 0),
-                      notes: declared === undefined ? ["no-form"] : [] }
+                      notes: notes }
         if (r.dropped !== undefined)
             out.dropped = r.dropped
         return out
@@ -317,7 +447,7 @@ QtObject {
                     || p.cells.some(c => cellProblem(c) !== ""))
                 return "page"
         }
-        return utf8Bytes(serialize(doc)) > maxBytes ? "size" : ""
+        return utf8Bytes(serialize(bare(doc))) > maxBytes ? "size" : ""
     }
 
     function labelOf(cell) {

@@ -152,6 +152,14 @@ def run(root, update):
 
 
 def selftest():
+    saved = {k: os.environ.pop(k) for k in [k for k in os.environ if k.startswith("GIT_")]}
+    try:
+        return selftest_run()
+    finally:
+        os.environ.update(saved)
+
+
+def selftest_run():
     if shutil.which("git") is None:
         print("no git found")
         return 77

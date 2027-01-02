@@ -91,6 +91,20 @@ def selftest():
         ([], both),
     ]:
         check(f"ci measure {paths}", ci_measure(paths), want)
+    for paths, qml_want, deep_want in [
+        (["app/qml/Main.qml"], "yes", "no"),
+        (["tests/qml/tst_settings.qml", "docs/ci.md"], "yes", "no"),
+        (["app/bridge/bridge_files.cpp", "tests/app/test_qml.cpp"], "no", "no"),
+        ([".github/workflows/ci.yml"], "no", ".github/workflows/ci.yml"),
+        (["scripts/configure_tree.sh", ".github/workflows/ci.yml"], "no",
+         ".github/workflows/ci.yml,scripts/configure_tree.sh"),
+        ([".github/workflows/heavy.yml", ".github/workflows/ci.yml"], "no",
+         ".github/workflows/ci.yml,.github/workflows/heavy.yml"),
+        ([".github/workflows/nightly.yml", "scripts/verify.sh"], "no", "no"),
+        ([], "no", "no"),
+    ]:
+        check(f"ci qml {paths}", ci_qml(paths), qml_want)
+        check(f"ci deep {paths}", ci_deep(paths), deep_want)
     none = dict(load="no", fuzz="no", mac="no")
     everything = {group: "yes" for group in none}
     for paths, want in [

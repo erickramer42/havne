@@ -296,18 +296,18 @@ DashEditKit {
                            Object.assign(cellOf("Loose 2"), { refs: ["key:loose2"] })])
         const none = storedPageOf({}, own)
         verify(none.layoutFilePart.exportLayoutTo(layoutUrl("layout-unbound.json")), none.layoutFilePart.layoutNote)
-        verify(none.layoutFilePart.layoutNote.indexOf("2 gauges read signals none of the vehicle's picked plugins has") >= 0,
+        verify(none.layoutFilePart.layoutNote.indexOf("2 gauges read signals no plugin in the store or the layout names") >= 0,
                none.layoutFilePart.layoutNote)
         verify(!none.layoutFilePart.layoutNoteBad, "a note, not a refusal")
         const one = storedPageOf({}, docOf([cellOf("A"), Object.assign(cellOf("Loose"), { refs: ["key:loose"] })]))
         verify(one.layoutFilePart.exportLayoutTo(layoutUrl("layout-unbound-one.json")), one.layoutFilePart.layoutNote)
-        verify(one.layoutFilePart.layoutNote.indexOf("1 gauge reads a signal none of") >= 0, one.layoutFilePart.layoutNote)
+        verify(one.layoutFilePart.layoutNote.indexOf("1 gauge reads a signal no plugin") >= 0, one.layoutFilePart.layoutNote)
         const good = VehicleBook.setPicks(VehicleBook.add(VehicleBook.empty(), "Good car"),
                                           [keptPlugin("Loads", "loads", "D101").profiles[0]])
         const bound = storedPageOf({ vehicles: good },
                                    docOf([cellOf("A"), Object.assign(cellOf("Loads"), { refs: ["key:loads"] })]))
         verify(bound.layoutFilePart.exportLayoutTo(layoutUrl("layout-bound.json")), bound.layoutFilePart.layoutNote)
-        verify(bound.layoutFilePart.layoutNote.indexOf("none of the vehicle's picked plugins") < 0, bound.layoutFilePart.layoutNote)
+        verify(bound.layoutFilePart.layoutNote.indexOf("no plugin in the store") < 0, bound.layoutFilePart.layoutNote)
     }
 
     function test_exportAsksBeforeItWritesWhenAGaugeHasNoPlugin() {
@@ -320,7 +320,7 @@ DashEditKit {
         verify(find(page, "dashExportConfirm").visible, "the question shows")
         verify(!find(page, "dashMoreRow").visible, "in the buttons' place")
         compare(find(page, "exportQuestion").text,
-                "1 gauge reads a signal none of the vehicle's picked plugins has, so the file can't name a plugin for it. Save anyway?")
+                "1 gauge reads a signal no plugin in the store or the layout names, so the file can't name a plugin for it. Save anyway?")
         verify(find(page, "exportConfirm").visible, "beside Don't save")
         click(page, "exportKeep")
         compare(page.confirmExport, 0)
@@ -358,6 +358,97 @@ DashEditKit {
         compare(page.layoutFilePart.layoutNote,
                 "Loaded the layout. 1 gauge reads a signal none of this vehicle's picked plugins has",
                 "the pick answers one of the two")
+    }
+
+    function test_aStoredLayoutKeepsThePluginsItsGaugesNeedWhateverIsPicked() {
+        keptPlugin("Boosty", "boosty", "D100")
+        const sha = Bridge.pickFiles([Bridge.plugins()[0].profiles[0]])[0].sha256
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
+        verify(page.edit(DashboardEdit.addCell(page.doc, 0, Object.assign(cellOf("Boosty"), { refs: ["key:boosty"] }))))
+        const stored = JSON.parse(storedText(page))
+        compare(stored.files, [{ name: "Boosty", sha256: sha }], "no vehicle is picked: the store names it")
+        compare(stored.pages[0].cells[1].from, { "key:boosty": sha }, "set at the add")
+        const url = layoutUrl("layout-from-the-store.json")
+        verify(page.layoutFilePart.exportLayoutTo(url), page.layoutFilePart.layoutNote)
+        const raw = JSON.parse(Bridge.layoutFileText(url).text)
+        compare(raw.files, [{ name: "Boosty", sha256: sha }])
+        compare(raw.pages[0].cells[1].from, { "key:boosty": sha })
+
+        for (const p of Bridge.plugins())
+            Bridge.removePlugin(p.sha256)
+        verify(page.edit(DashboardEdit.setCell(page.doc, 0, 0, { label: "Renamed" })))
+        compare(JSON.parse(storedText(page)).files, [{ name: "Boosty", sha256: sha }],
+                "carried while a cell names it, with the plugin gone")
+        verify(page.edit(DashboardEdit.removeCell(page.doc, 0, 1)))
+        compare(JSON.parse(storedText(page)).files, undefined, "dropped once no cell names it")
+    }
+
+    function test_aCarriedGaugeIsSourcedAtThatSave() {
+        keptPlugin("Boosty", "boosty", "D100")
+        const sha = Bridge.pickFiles([Bridge.plugins()[0].profiles[0]])[0].sha256
+        const doc = docOf([cellOf("A"), Object.assign(cellOf("Old"), { refs: ["id:65000"] })])
+        doc.files = [{ name: "Stale", sha256: "c".repeat(64) }]
+        const page = storedPageOf({}, doc)
+        compare(page.carryOver([{ baseRef: "id:65000", standingKey: "boosty" }], r => r === "id:65000"), 1)
+        const stored = JSON.parse(storedText(page))
+        compare(stored.files, [{ name: "Boosty", sha256: sha }], "named from the store, the stale entry dropped")
+        compare(stored.pages[0].cells[1].from, { "key:boosty": sha })
+        compare(page.doc.files, stored.files, "the shown form too")
+    }
+
+    function test_addedPagesPastTheFilesBoundAreRefused() {
+        const doc = docOf([cellOf("A")])
+        doc.pages.push({ name: "More", cells: [] })
+        doc.files = []
+        for (let n = 0; n < DashboardBook.maxFiles; ++n) {
+            const s = n.toString(16).padStart(64, "0")
+            doc.pages[n % 2].cells.push(Object.assign(cellOf("K" + n), { refs: ["key:k" + n], from: { ["key:k" + n]: s } }))
+            doc.files.push({ name: "F" + n, sha256: s })
+        }
+        const page = editing(storedPageOf({}, doc))
+        const before = storedText(page)
+        const more = "e".repeat(64)
+        const url = Harness.writeScratchFile("layout-one-more.json", DashboardBook.exportText(
+            docOf([Object.assign(cellOf("More"), { refs: ["key:more"], from: { "key:more": more } })]),
+            "desktop", [{ name: "More", sha256: more }]))
+        verify(!page.layoutFilePart.loadLayoutFrom(url, true), page.layoutFilePart.layoutNote)
+        compare(page.layoutFilePart.layoutNote, "Not added: the layout's gauges would name more plugins than a file lists, "
+                + "which is 32 plugins in 16384 bytes at most")
+        verify(page.layoutFilePart.layoutNoteBad)
+        compare(storedText(page), before, "nothing is dropped")
+    }
+
+    function test_anExportPastTheFilesBoundIsRefusedInWordsThatNameIt() {
+        const doc = docOf([])
+        doc.pages.push({ name: "More", cells: [] })
+        doc.files = []
+        for (let n = 0; n <= DashboardBook.maxFiles; ++n) {
+            const s = n.toString(16).padStart(64, "0")
+            doc.pages[n % 2].cells.push(Object.assign(cellOf("K" + n), { refs: ["key:k" + n], from: { ["key:k" + n]: s } }))
+            doc.files.push({ name: "F" + n, sha256: s })
+        }
+        const page = storedPageOf({}, doc)
+        compare(page.sourced(page.doc).leftOut, 1)
+        verify(!page.layoutFilePart.exportLayoutTo(layoutUrl("layout-past-the-bound.json")))
+        compare(page.layoutFilePart.layoutNote, "Not saved: the layout's gauges name more plugins than a file lists, "
+                + "which is 32 plugins in 16384 bytes at most")
+        verify(page.layoutFilePart.layoutNoteBad)
+    }
+
+    function test_aLoadOpensThePanelOnThePluginsTheLayoutNames() {
+        const sha = "a".repeat(64)
+        const own = docOf([cellOf("A"), Object.assign(cellOf("Boost"), { refs: ["key:boost"], from: { "key:boost": sha } }),
+                           Object.assign(cellOf("Loose"), { refs: ["key:loose"] })])
+        const url = Harness.writeScratchFile("layout-names-absent.json",
+                                             DashboardBook.exportText(own, "desktop", [{ name: "Boost", sha256: sha }]))
+        const page = editing(storedPageOf({}, docOf([cellOf("X")])))
+        verify(page.layoutFilePart.loadLayoutFrom(url), page.layoutFilePart.layoutNote)
+        compare(page.panel, "needs", "the gauges the picks don't answer open the panel")
+        compare(page.doc.files, [{ name: "Boost", sha256: sha }], "the stored layout keeps the file's entry")
+        const panel = find(page, "dashNeedsPanel")
+        compare(find(panel, "needsRow_" + sha).text, "Boost: not in the store, import it (1 gauge)")
+        compare(find(panel, "needsAbsent").text, "1 gauge reads a signal no plugin in the store has: import its plugin")
+        verify(!find(panel, "needsPick").visible, "nothing to pick")
     }
 
     function openPresetList(page) {

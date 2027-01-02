@@ -13,6 +13,7 @@
 #include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */
 #include "request/request_engine_table.h"
+#include "signal/def_by_id.h"
 #include "signal/signal_labels.h"
 #include <algorithm>
 #include <cstdio>
@@ -170,13 +171,8 @@ ecuio_status_t ecuio_session_get_signal_label(const ecuio_session_t* session,
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     *length = 0;
-    const ecuio_signal_set_t* set = session->active_signal_set;
-    const ecuio_signal_def_t* def = nullptr;
-    for (uint32_t i = 0; set != nullptr && set->defs != nullptr &&
-                         i < set->count && def == nullptr;
-         ++i) {
-        def = set->defs[i].id == id ? &set->defs[i] : nullptr;
-    }
+    const ecuio_signal_def_t* def =
+        ecuio_def_by_id(session->active_signal_set, id);
     if (def == nullptr) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }

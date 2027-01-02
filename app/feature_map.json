@@ -3604,6 +3604,71 @@
    "effect": "leaves-app"
   },
   {
+   "name": "Advanced settings: Include what identifies my car and adapter",
+   "type": "ThemedCheckBox",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupIdentifies",
+   "id": "identifiesBox",
+   "in": "Advanced settings",
+   "effect": "safe"
+  },
+  {
+   "name": "Advanced settings: Save setup…",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupSave",
+   "in": "Advanced settings",
+   "effect": "leaves-app"
+  },
+  {
+   "name": "Advanced settings: Save setup… after the share-alike note",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupSaveAnyway",
+   "in": "Advanced settings",
+   "effect": "leaves-app"
+  },
+  {
+   "name": "Advanced settings: Cancel the setup save",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupSaveCancel",
+   "in": "Advanced settings",
+   "effect": "safe"
+  },
+  {
+   "name": "Advanced settings: Restore setup…",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupRestore",
+   "in": "Advanced settings",
+   "effect": "leaves-app"
+  },
+  {
+   "name": "Advanced settings: Replace a form's layout with the setup file's",
+   "type": "ThemedCheckBox",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupReplace_*",
+   "in": "Advanced settings",
+   "effect": "safe"
+  },
+  {
+   "name": "Advanced settings: Restore the setup file",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupConfirm",
+   "in": "Advanced settings",
+   "effect": "deletes-file"
+  },
+  {
+   "name": "Advanced settings: Cancel the setup restore",
+   "type": "ThemedButton",
+   "file": "SettingsSetup.qml",
+   "objectName": "setupCancel",
+   "in": "Advanced settings",
+   "effect": "safe"
+  },
+  {
    "name": "Signal settings: Import...",
    "type": "ThemedButton",
    "file": "SettingsSignals.qml",

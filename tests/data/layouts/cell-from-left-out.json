@@ -1,0 +1,69 @@
+{
+ "format": 2,
+ "form": "desktop",
+ "files": [
+  {
+   "name": "Boost",
+   "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ ],
+ "pages": [
+  {
+   "name": "Engine",
+   "cells": [
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Boost or oil",
+     "refs": [
+      "key:boost",
+      "key:oil"
+     ],
+     "unit": "kPa",
+     "from": {
+      "key:boost": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key:oil": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+     }
+    },
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Not its own",
+     "refs": [
+      "key:loose"
+     ],
+     "unit": "kPa",
+     "from": {
+      "key:boost": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Not an object",
+     "refs": [
+      "key:boost"
+     ],
+     "unit": "kPa",
+     "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+     "kind": "digital",
+     "w": 2,
+     "h": 4,
+     "label": "Upper case",
+     "refs": [
+      "key:boost"
+     ],
+     "unit": "kPa",
+     "from": {
+      "key:boost": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,8 @@
 
 #include "test_signals_support.h"
 
+#include "signal/def_by_id.h"
+
 TEST_F(SignalDecodeTest, NullsAndOverlongNameUnitDecimalsAreRefused)
 {
     ecuio_signal_def_t signal = {};
@@ -73,6 +75,28 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
     signal.mux_offset = 0;
     f.data_length = static_cast<uint16_t>(ECUIO_FRAME_DATA_MAX + 1u);
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
+}
+
+TEST(SignalsTest, DefByIdFindsTheEntryPointerAndStopsAtCount)
+{
+    ecuio_signal_def_t defs[4] = {};
+    for (uint32_t i = 0; i < 4; ++i) {
+        defs[i].id = 10 + i;
+    }
+    ecuio_signal_set_t set = {};
+    set.count = 3;
+    set.defs = defs;
+
+    EXPECT_EQ(ecuio_def_by_id(nullptr, 10), nullptr);
+    ecuio_signal_set_t bare = {};
+    bare.count = 3;
+    EXPECT_EQ(ecuio_def_by_id(&bare, 10), nullptr);
+
+    EXPECT_EQ(ecuio_def_by_id(&set, 10), &defs[0]);
+    EXPECT_EQ(ecuio_def_by_id(&set, 11), &defs[1]);
+    EXPECT_EQ(ecuio_def_by_id(&set, 12), &defs[2]);
+    EXPECT_EQ(ecuio_def_by_id(&set, 13), nullptr);
+    EXPECT_EQ(ecuio_def_by_id(&set, 99), nullptr);
 }
 
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)

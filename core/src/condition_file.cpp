@@ -12,6 +12,7 @@
 #include "condition_file.h"
 #include "error_detail.h"
 #include "json.h"
+#include "signal/def_by_id.h"
 #include "signal/signal_file_build.h"
 #include "status_guard.h"
 #include "text_kind.h"
@@ -504,15 +505,8 @@ const ecuio_signal_def_t* def_of(const ecuio_condition_reference_t& r,
     if (r.kind == ECUIO_REFERENCE_KEY) {
         return ecuio_signal_file_find(file, r.text + 4);
     }
-    if (signals == nullptr || r.id >= ECUIO_UDS_GENERIC_SIG_ID_BASE) {
-        return nullptr;
-    }
-    for (uint32_t i = 0; i < signals->count; ++i) {
-        if (signals->defs[i].id == r.id) {
-            return &signals->defs[i];
-        }
-    }
-    return nullptr;
+    return r.id < ECUIO_UDS_GENERIC_SIG_ID_BASE ? ecuio_def_by_id(signals, r.id)
+                                                : nullptr;
 }
 
 /* Why a term can't be judged on the def it bound to, or _NONE */

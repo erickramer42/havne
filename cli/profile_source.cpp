@@ -461,6 +461,36 @@ ecuio_status_t load_package(const char* path, ecuio_plugin_t** out,
     return st;
 }
 
+ecuio_status_t pack_package(const char* path, char** text, size_t* length,
+                            std::string* why)
+{
+    std::string bytes;
+    if (!is_folder(path)) {
+        *why = "the plugin isn't a folder: pack takes a folder with a "
+               "manifest.json";
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+    PackageFolder folder;
+    folder.root = path;
+    if (!is_plain_file_under(folder.root, "manifest.json")) {
+        *why = "the plugin's manifest.json can't be read: there's no "
+               "such file, or it's a link or not a regular file";
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+    if (!read_whole((folder.root + "/manifest.json").c_str(),
+                    ECUIO_PLUGIN_MANIFEST_MAX, "plugin's manifest.json", &bytes,
+                    why)) {
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+    const ecuio_status_t st =
+        ecuio_plugin_pack(bytes.data(), bytes.size(), &PackageFolder::read,
+                          &folder, text, length);
+    if (st != ECUIO_OK) {
+        *why = ecuio_last_error_detail();
+    }
+    return st;
+}
+
 ecuio_plugin_info_t plugin_info(const ecuio_plugin_t* p)
 {
     ecuio_plugin_info_t info{};

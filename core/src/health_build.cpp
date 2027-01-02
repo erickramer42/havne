@@ -10,6 +10,7 @@
 
 #include "pid_support.h" /* ecuio_service01_keyed */
 #include "scrub.h"
+#include "signal/def_by_id.h"
 #include "uri_profile.h"
 
 #include "ecuio/profile.h"
@@ -103,19 +104,6 @@ std::string dtc_text(uint16_t code)
     return b;
 }
 
-const ecuio_signal_def_t* def_of(const ecuio_signal_set_t* set, uint32_t id)
-{
-    if (set == nullptr) {
-        return nullptr;
-    }
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if (set->defs[i].id == id) {
-            return &set->defs[i];
-        }
-    }
-    return nullptr;
-}
-
 /* A def's value as shown, in the units asked; false for a value that
  * can't be written (not finite) */
 bool show(const ecuio_signal_set_t* set, const ecuio_signal_def_t& d, double v,
@@ -165,7 +153,7 @@ void since_cleared_of(const inputs& in, uint32_t rx, ecu* e)
 {
     for (uint8_t pid : kSinceCleared) {
         for (uint32_t i = 0; i < in.value_count; ++i) {
-            const ecuio_signal_def_t* def = def_of(in.set, in.values[i].def_id);
+            const auto* def = ecuio_def_by_id(in.set, in.values[i].def_id);
             shown s;
             if (def != nullptr && since_cleared_pid(*def) &&
                 (def->mux_key & 0xFFu) == pid && def->message_id == rx &&
@@ -247,7 +235,7 @@ ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
     }
     const uint8_t fn = std::min<uint8_t>(d.freeze_count, ECUIO_DIAG_MAX_FREEZE);
     for (uint8_t i = 0; i < fn; ++i) {
-        const ecuio_signal_def_t* def = def_of(obd2, d.freeze_values[i].def_id);
+        const auto* def = ecuio_def_by_id(obd2, d.freeze_values[i].def_id);
         shown s;
         if (def != nullptr &&
             show(obd2, *def, d.freeze_values[i].value, in.units, &s)) {
@@ -419,7 +407,7 @@ model build(const inputs& in, scrub::values* identity)
     };
     for (uint8_t pid : kSinceCleared) {
         for (uint32_t i = 0; i < in.value_count; ++i) {
-            const ecuio_signal_def_t* def = def_of(in.set, in.values[i].def_id);
+            const auto* def = ecuio_def_by_id(in.set, in.values[i].def_id);
             shown s;
             if (def != nullptr && since_cleared_pid(*def) &&
                 (def->mux_key & 0xFFu) == pid && !listed(def->message_id) &&

@@ -192,6 +192,8 @@ void usage_plugins_synopsis(FILE* to)
         "       havne-cli plugins list <pkg>...\n"
         "       havne-cli plugins check <pkg> [--on <vcan>]\n"
         "       havne-cli plugins match <pkg> --vin <VIN>\n"
+        "       havne-cli plugins new <folder> --id <id>\n"
+        "       havne-cli plugins pack <folder> --out <pkg>\n"
         "       havne-cli plugins wrap <signal-file> --out <pkg> [--id <id>]\n"
         "                      [--variant <id>]\n"
         "       havne-cli plugins put <pkg> <signal-file> [--variant <id>]\n"

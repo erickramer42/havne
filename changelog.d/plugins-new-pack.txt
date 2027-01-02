@@ -1,0 +1,2 @@
+### Added
+- `havne-cli plugins new <folder> --id <id>` makes a format 4 plugin's folder (manifest, one data file, one fixture) that `plugins check` takes as it stands, and `plugins pack <folder> --out <pkg>` packs a folder into one file, filling each key module's and helper's `sha256` from its file; the packed file has the folder's fingerprint. New core call `ecuio_plugin_pack`.
