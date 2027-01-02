@@ -42,6 +42,22 @@ inline wasm_builder::module guest()
     return m;
 }
 
+inline bytes key_module()
+{
+    using namespace wasm_builder;
+    module m;
+    m.memory_max = 1;
+    m.funcs.push_back(plain_func("ecuio_abi", {I32_CONST, 2}));
+    m.funcs.push_back(plain_func("ecuio_buffer", {I32_CONST, 0x80, 0x08}));
+    func key;
+    key.params = {I32, I32};
+    key.results = {I32};
+    key.body = {I32_CONST, 4};
+    key.exported = "key";
+    m.funcs.push_back(key);
+    return m.build();
+}
+
 inline std::string base64(const bytes& in)
 {
     static const char digits[] =
@@ -227,12 +243,36 @@ inline Plugin load_folder(Folder& f, ecuio_status_t* status = nullptr)
     return Plugin(s == ECUIO_OK ? p : nullptr);
 }
 
-inline std::string packed_refusal(const Made& m)
+inline std::string refusal_of(const std::string& package)
 {
     ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_packed(m.json(), &s);
+    const Plugin p = load_packed(package, &s);
     EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
     return ecuio_last_error_detail();
+}
+
+inline std::string packed_refusal(const Made& m)
+{
+    return refusal_of(m.json());
+}
+
+inline std::string fingerprint_of(const ecuio_plugin_t* p)
+{
+    ecuio_plugin_fingerprint_t f{};
+    f.struct_size = sizeof f;
+    EXPECT_EQ(ecuio_plugin_fingerprint(p, &f), ECUIO_OK);
+    return ecuio_sha256::hex(f.fingerprint);
+}
+
+inline std::string swap(std::string text, const std::string& from,
+                        const std::string& to)
+{
+    const size_t at = text.find(from);
+    EXPECT_NE(at, std::string::npos) << from;
+    if (at != std::string::npos) {
+        text.replace(at, from.size(), to);
+    }
+    return text;
 }
 
 inline ecuio_plugin_conversation_t conversation_of(const ecuio_plugin_t* p)

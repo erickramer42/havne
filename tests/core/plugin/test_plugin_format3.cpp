@@ -8,11 +8,14 @@
 #include <cstring>
 #include <string>
 
+#include "plugin_conversation_support.h"
 #include "plugin_wrap_support.h"
 
 using namespace plugin_wrap_test;
 
 namespace {
+using conversation_test::refusal_of;
+
 const char kNamedPcm[] = R"({"id": "pcm", "rx": "7E8", "name": "Engine"})";
 const char kOneFile[] = R"({"id": "base", "files": ["a.json"]})";
 const char kTwoFiles[] = R"({"id": "base", "files": ["a.json", "b.json"]})";
@@ -31,16 +34,6 @@ std::string named_sig(const std::string& key, const std::string& name,
            "\", \"ecu\": \"pcm\", \"read\": {\"service\": \"22\", "
            "\"number\": \"" +
            did + "\"}, \"field\": {\"byte\": 0}}";
-}
-
-std::string refusal_of(const std::string& package)
-{
-    ecuio_plugin_t* p = nullptr;
-    EXPECT_EQ(
-        ecuio_plugin_load(package.data(), package.size(), nullptr, nullptr, &p),
-        ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(p, nullptr);
-    return ecuio_last_error_detail();
 }
 
 std::string module_name(const ecuio_signal_file_t* f, uint32_t index)

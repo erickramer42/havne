@@ -22,6 +22,17 @@ uint16_t focus_id_of(const ecuio_signal_set_t* set,
     ADD_FAILURE() << "no def asks that request";
     return 0;
 }
+
+ecuio_status_t build(ecuio_session_t* s, const request_params& params,
+                     ecuio_request_engine* e)
+{
+    bool probe = false;
+    bool identify = false;
+    return ecuio_build_requests(s, ecuio_session_signal_set(s), params,
+                                s->info.rx_ids, s->info.tx_ids,
+                                s->info.channel_count, e, &probe, &identify);
+}
+
 CASE_ROW(set_focus, set_focus_clears_a_stale_detail, no_fixture)
 {
     ecuio_session_t* s = nullptr;
@@ -104,15 +115,9 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ecuio_session_destroy(s);
 
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
     request_params params;
     auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
+    ASSERT_EQ(build(s, params, e.get()), ECUIO_OK);
     ecuio_focus_seen seen;
     const uint16_t speed = ECUIO_OBD2_SIG_SPEED_ID;
     ASSERT_EQ(ecuio_session_set_focus(s, &speed, 1), ECUIO_OK);
@@ -129,12 +134,8 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ecuio_session_destroy(s);
 
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
-    set = ecuio_session_signal_set(s);
     auto d = std::make_unique<ecuio_request_engine>();
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   d.get(), &probe, &identify),
-              ECUIO_OK);
+    ASSERT_EQ(build(s, params, d.get()), ECUIO_OK);
     uint32_t maf_row = d->count;
     for (uint32_t k = 0; k < d->count; ++k) {
         if (d->requests[k].len == 2 && d->requests[k].bytes[1] == 0x10) {
@@ -209,12 +210,7 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
     const uint16_t rpm = focus_id_of(set, {0x01, 0x0C});
     request_params params;
     auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
+    ASSERT_EQ(build(s, params, e.get()), ECUIO_OK);
     ecuio_focus_seen seen;
     ecuio_take_focus(s, e.get(), seen);
 
@@ -355,12 +351,7 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
     const uint16_t rpm = focus_id_of(set, {0x01, 0x0C});
     request_params params;
     auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
+    ASSERT_EQ(build(s, params, e.get()), ECUIO_OK);
     ecuio_focus_seen seen;
     ecuio_take_focus(s, e.get(), seen);
 
@@ -401,10 +392,7 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
     poll.has_poll = true;
     poll.poll_pid = 0x0C;
     auto p = std::make_unique<ecuio_request_engine>();
-    ASSERT_EQ(ecuio_build_requests(s, set, poll, s->info.rx_ids, s->info.tx_ids,
-                                   s->info.channel_count, p.get(), &probe,
-                                   &identify),
-              ECUIO_OK);
+    ASSERT_EQ(build(s, poll, p.get()), ECUIO_OK);
     ASSERT_EQ(attach(s, on("r", "obd2.rpm", "RPM", "")), ECUIO_OK);
     EXPECT_EQ(ecuio_session_set_focus(s, &speed, 1),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -415,14 +403,9 @@ TEST(CoreTest, ABuildStoresWhetherItListsIdentification)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    const auto build = [&](const request_params& params) {
+    const auto build_with = [&](const request_params& params) {
         auto e = std::make_unique<ecuio_request_engine>();
-        bool probe = false;
-        bool identify = false;
-        return ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                    s->info.tx_ids, s->info.channel_count,
-                                    e.get(), &probe, &identify);
+        return build(s, params, e.get());
     };
     const request_params on;
     request_params off;
@@ -433,15 +416,15 @@ TEST(CoreTest, ABuildStoresWhetherItListsIdentification)
     request_params refused;
     refused.scan_first = true;
 
-    ASSERT_EQ(build(on), ECUIO_OK);
+    ASSERT_EQ(build_with(on), ECUIO_OK);
     EXPECT_TRUE(s->identifies.load());
-    ASSERT_EQ(build(off), ECUIO_OK);
+    ASSERT_EQ(build_with(off), ECUIO_OK);
     EXPECT_FALSE(s->identifies.load());
-    ASSERT_EQ(build(on), ECUIO_OK);
-    ASSERT_EQ(build(poll), ECUIO_OK);
+    ASSERT_EQ(build_with(on), ECUIO_OK);
+    ASSERT_EQ(build_with(poll), ECUIO_OK);
     EXPECT_FALSE(s->identifies.load());
-    ASSERT_EQ(build(on), ECUIO_OK);
-    EXPECT_EQ(build(refused), ECUIO_ERR_BAD_URI);
+    ASSERT_EQ(build_with(on), ECUIO_OK);
+    EXPECT_EQ(build_with(refused), ECUIO_ERR_BAD_URI);
     EXPECT_FALSE(s->identifies.load());
     ecuio_session_destroy(s);
 }

@@ -66,6 +66,17 @@ void held(Rig* r, const Bytes& file)
     r->b.node.s.flash.dead = false;
 }
 
+void journal_names(Bench& b, const char* map)
+{
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    j.head.map = map;
+    put_journal(b, j.head, j.mark);
+}
+
 ecuio_status_t picked(Bench& b, uint32_t flags)
 {
     ecuio_operation_request_t q =
@@ -279,20 +290,8 @@ TEST(SessionFlashMapTest, AJournalNamingNoMapThePluginHasRefusesTheRecovery)
         ASSERT_NO_FATAL_FAILURE(bind(&r));
         const Bytes file = window_file("AB");
         const CarLink car(r.b);
-        ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ASSERT_EQ(r.b.until_ended(20000).end,
-                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
-        ecuio_operation::journal_record j;
-        std::string why;
-        ASSERT_EQ(
-            ecuio_operation::journal_load(r.b.folder.str(), 0x7E8, &j, &why),
-            ecuio_operation::journal_found::unfinished)
-            << why;
-        j.head.map = named;
-        put_journal(r.b, j.head, j.mark);
-        r.b.node.s.flash.faults.silent = false;
-        r.b.node.s.flash.dead = false;
+        ASSERT_NO_FATAL_FAILURE(held(&r, file));
+        ASSERT_NO_FATAL_FAILURE(journal_names(r.b, named));
         const size_t sent = r.b.sent.size();
         EXPECT_EQ(restore(r.b, "", nullptr,
                           kFlags | ECUIO_OPERATION_RECOVER |
@@ -315,11 +314,7 @@ TEST(SessionFlashMapTest, AReadVinRecoversItsOwnJournalOnTheMapItNames)
     const Bytes file = window_file("AB");
     const CarLink car(r.b);
     ASSERT_NO_FATAL_FAILURE(identified(r.b, "ZZZFAKE11M0000001"));
-    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    r.b.node.s.flash.faults.silent = false;
-    r.b.node.s.flash.dead = false;
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
     ASSERT_EQ(
         restore(r.b, "", nullptr,
                 kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
@@ -367,11 +362,7 @@ TEST(SessionFlashMapTest, ARecoveryThatCantFindItsJournalSaysWhySendingNothing)
 
     const Bytes file = window_file("AB");
     ASSERT_NO_FATAL_FAILURE(identified(r.b, "ZZZFAKE11M0000001"));
-    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    r.b.node.s.flash.faults.silent = false;
-    r.b.node.s.flash.dead = false;
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
     sent = r.b.sent.size();
     refused(r, picked(r, 0), ECUIO_ERR_INVALID_ARGUMENT,
             "the car's VIN is read, so its own journal is the one recovered, "
@@ -397,11 +388,7 @@ TEST(SessionFlashMapTest, ARecoveryNeedsTheReadBackAndAFileNotACopy)
     ASSERT_NO_FATAL_FAILURE(bind(&r));
     const Bytes file = window_file("AB");
     const CarLink car(r.b);
-    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    r.b.node.s.flash.faults.silent = false;
-    r.b.node.s.flash.dead = false;
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
     const size_t sent = r.b.sent.size();
     EXPECT_EQ(restore(r.b, "copy.havnedump", nullptr,
                       kFlags | ECUIO_OPERATION_RECOVER),
@@ -433,18 +420,8 @@ TEST(SessionFlashMapTest, AJournalsMapIsTheOneARecoveryHoldsItsFileTo)
     ASSERT_NO_FATAL_FAILURE(bind(&r));
     const Bytes file = window_file("AB");
     const CarLink car(r.b);
-    ASSERT_EQ(flash_file(r.b, raw_of(r.b, file), sha_of(file)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(r.b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    ecuio_operation::journal_record j;
-    std::string why;
-    ASSERT_EQ(ecuio_operation::journal_load(r.b.folder.str(), 0x7E8, &j, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    j.head.map = "map-b";
-    put_journal(r.b, j.head, j.mark);
-    r.b.node.s.flash.faults.silent = false;
-    r.b.node.s.flash.dead = false;
+    ASSERT_NO_FATAL_FAILURE(held(&r, file));
+    ASSERT_NO_FATAL_FAILURE(journal_names(r.b, "map-b"));
     const size_t sent = r.b.sent.size();
     EXPECT_EQ(
         restore(r.b, "", nullptr,
