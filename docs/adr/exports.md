@@ -34,15 +34,10 @@ file should not need to know what to look for.
   window inside a longer run whose ninth character is the check digit or whose maker code is listed). A match
   fails the export naming the class, never the value, and leaves no file. A recording whose `signals.json` is
   present but will not load refuses a scrubbed export.
-  A value a module broadcasts over several plain frames (no ISO-TP header, a piece a frame; note 2027-01-01)
-  is joined on its ID: a classic frame whose letters and digits, after at most 2 other bytes, run to its
-  end (4 or more of them) starts a join; each next frame on that ID whose letters and digits start after at
-  most 2 other bytes adds them, and ends the join when it is shorter than the first or its run stops short.
-  Any other frame on that ID ends the join before it. The
-  plan checks each join of 2 or more frames as one message at its end, when the identity values are all
-  known, and leaves out all of its frames when the check matches: counted under the class it matched
-  (IDENTIFICATION, TEXT_VALUES or VIN_SHAPED), not failed. The check then checks each join a written frame
-  is in. Pieces on different IDs, or with letters or digits in their header, are not joined.
+  Plain frames one ID sends a piece at a time (no ISO-TP header; note 2027-01-01) are joined: a frame whose
+  letters and digits, after at most 2 other bytes, fill it (4 or more) starts a join; each next one there whose
+  run starts within 2 bytes adds it, ending the join if shorter or stopping short. At the plan's end a join of 2
+  or more frames the check matches is left out whole, counted under the class it matched, never failed.
 - **Masked, not failed:** a VIN-shaped token that is not one of the recording's own identity values is masked
   as `*` in text a user wrote (CSV, events.log, signals.csv, markers.csv, signals.json, conditions.json;
   counted in `ECUIO_EXPORT_LEFT_OUT_VIN_MASKED`) and its whole message is left out in frames. The recording's

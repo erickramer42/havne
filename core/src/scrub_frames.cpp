@@ -125,9 +125,7 @@ public:
                 joins.clear();
                 any.take(f, true, joins, &s);
                 vin_joins(joins);
-                joins.clear();
-                pieces.take(f, true, joins, &s);
-                keep_piece_joins(joins);
+                pieces.take(f, s, piece_joins_);
             }
         }
         ends.clear();
@@ -145,9 +143,7 @@ public:
         joins.clear();
         any.finish(joins);
         vin_joins(joins);
-        joins.clear();
-        pieces.finish(joins);
-        keep_piece_joins(joins);
+        pieces.finish(piece_joins_);
         if (!vin_values()) {
             return false;
         }
@@ -159,7 +155,6 @@ public:
     {
         fr::reassembly rs;
         fr::any_id_messages any;
-        fr::plain_pieces pieces;
         std::vector<fr::message_end> ends;
         std::vector<fr::joined> joins;
         for (size_t i = 0; i < count_; ++i) {
@@ -176,7 +171,6 @@ public:
             } else if (fr::tp_readable(f)) {
                 joins.clear();
                 any.take(f, keep_[i] != 0, joins);
-                pieces.take(f, keep_[i] != 0, joins);
                 if (!check_joined(joins)) {
                     return false;
                 }
@@ -189,7 +183,6 @@ public:
         rs.finish(ends);
         joins.clear();
         any.finish(joins);
-        pieces.finish(joins);
         if (!check_ends(ends) || !check_joined(joins)) {
             return false;
         }
@@ -268,15 +261,6 @@ private:
         }
     }
 
-    void keep_piece_joins(std::vector<fr::joined>& joins)
-    {
-        for (fr::joined& j : joins) {
-            if (j.data.size() >= scrub::kValueMin) {
-                piece_joins_.push_back(std::move(j));
-            }
-        }
-    }
-
     void piece_joins_end()
     {
         for (const fr::joined& j : piece_joins_) {
@@ -289,7 +273,6 @@ private:
                 left_out(static_cast<size_t>(s.index), found - 1);
             }
         }
-        piece_joins_.clear();
     }
 
     /* A message the window rule took that holds an identity value */

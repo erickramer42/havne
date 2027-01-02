@@ -286,7 +286,17 @@ bool recording_export::vin_end()
 bool recording_export::vin_joined_end()
 {
     std::sort(dropped_.begin(), dropped_.end());
-    std::vector<seg> out;
+    std::vector<std::pair<seg, uint32_t>> out;
+    for (const joined& j : piece_joins_) {
+        const uint32_t found =
+            scrub::check_bytes(values_, j.data.data(), j.data.size());
+        if (found == 0) {
+            continue;
+        }
+        for (const seg& s : j.frames) {
+            out.emplace_back(s, found - 1);
+        }
+    }
     for (const joined& j : vin_joined_) {
         bool kept = false;
         for (const seg& s : j.frames) {
@@ -302,49 +312,25 @@ bool recording_export::vin_joined_end()
                         "write: nothing was written",
                         scrub::failed_words(found));
         }
-        out.insert(out.end(), j.frames.begin(), j.frames.end());
+        for (const seg& s : j.frames) {
+            out.emplace_back(s, kVinShaped);
+        }
     }
     std::sort(out.begin(), out.end(),
-              [](const seg& a, const seg& b) { return a.index < b.index; });
+              [](const std::pair<seg, uint32_t>& a,
+                 const std::pair<seg, uint32_t>& b) {
+                  return a.first.index < b.first.index;
+              });
     const auto planned = static_cast<std::ptrdiff_t>(dropped_.size());
     for (size_t i = 0; i < out.size(); ++i) {
-        if ((i > 0 && out[i - 1].index == out[i].index) ||
+        if ((i > 0 && out[i - 1].first.index == out[i].first.index) ||
             std::binary_search(dropped_.begin(), dropped_.begin() + planned,
-                               out[i].index)) {
+                               out[i].first.index)) {
             continue;
         }
-        left_out(out[i], kVinShaped, true);
+        left_out(out[i].first, out[i].second, true);
     }
     return true;
-}
-
-void recording_export::keep_piece_joins(std::vector<joined>& joins)
-{
-    for (joined& j : joins) {
-        if (j.data.size() >= scrub::kValueMin) {
-            piece_joins_.push_back(std::move(j));
-        }
-    }
-}
-
-void recording_export::piece_joins_end()
-{
-    std::sort(dropped_.begin(), dropped_.end());
-    const auto planned = static_cast<std::ptrdiff_t>(dropped_.size());
-    for (const joined& j : piece_joins_) {
-        const uint32_t found =
-            scrub::check_bytes(values_, j.data.data(), j.data.size());
-        if (found == 0) {
-            continue;
-        }
-        for (const seg& s : j.frames) {
-            if (!std::binary_search(dropped_.begin(),
-                                    dropped_.begin() + planned, s.index)) {
-                left_out(s, found - 1, true);
-            }
-        }
-    }
-    piece_joins_.clear();
 }
 
 bool recording_export::plan(const std::string& folder)
@@ -376,9 +362,7 @@ bool recording_export::plan(const std::string& folder)
             joins_.clear();
             any.take(f, true, joins_, &s);
             vin_joins(joins_);
-            joins_.clear();
-            pieces.take(f, true, joins_, &s);
-            keep_piece_joins(joins_);
+            pieces.take(f, s, piece_joins_);
         }
         if (wire) {
             if (in_range(s.host_us)) {
@@ -415,13 +399,10 @@ bool recording_export::plan(const std::string& folder)
     joins_.clear();
     any.finish(joins_);
     vin_joins(joins_);
-    joins_.clear();
-    pieces.finish(joins_);
-    keep_piece_joins(joins_);
+    pieces.finish(piece_joins_);
     if (!vin_end()) {
         return false;
     }
-    piece_joins_end();
     std::sort(dropped_.begin(), dropped_.end());
     return true;
 }

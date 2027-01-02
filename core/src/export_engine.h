@@ -356,9 +356,6 @@ private:
     bool vin_end();
     bool vin_joined_end();
 
-    void keep_piece_joins(std::vector<joined>& joins);
-    void piece_joins_end();
-
     /* Messages reassembled from the wire: an identification reply's
      * frames left out, a text or hex def's, a torn one's on a reply ID */
     bool judge(std::vector<message_end>& ends);
@@ -485,8 +482,8 @@ private:
     /* The messages any ISO-TP-shaped frames join (any_id_messages) that
      * a written frame carries, each checked whole: frame f's (f nullptr:
      * those still open at the end) */
-    bool check_joined(any_id_messages& any, plain_pieces& pieces,
-                      const ecuio_frame_t* f, bool written)
+    bool check_joined(any_id_messages& any, const ecuio_frame_t* f,
+                      bool written)
     {
         if (raw_ || (f != nullptr && !fr::tp_readable(*f))) {
             return true;
@@ -494,10 +491,8 @@ private:
         joins_.clear();
         if (f != nullptr) {
             any.take(*f, written, joins_);
-            pieces.take(*f, written, joins_);
         } else {
             any.finish(joins_);
-            pieces.finish(joins_);
         }
         for (const joined& j : joins_) {
             if (j.written && !check_message(j.data.data(), j.data.size())) {
@@ -511,7 +506,6 @@ private:
     {
         reassembly rs;
         any_id_messages any;
-        plain_pieces pieces;
         std::vector<message_end> ends;
         uint64_t index = 0;
         int got = 0;
@@ -530,7 +524,7 @@ private:
                 }
             }
             const bool written = in_range(s.host_us) && !is_dropped(s.index);
-            if (!wire && !check_joined(any, pieces, &f, written)) {
+            if (!wire && !check_joined(any, &f, written)) {
                 return false;
             }
             if (!written) {
@@ -549,7 +543,7 @@ private:
         }
         ends.clear();
         rs.finish(ends);
-        return check_ends(ends) && check_joined(any, pieces, nullptr, false);
+        return check_ends(ends) && check_joined(any, nullptr, false);
     }
 
     /* signals.csv in host_us order, each value a scrubbed export keeps:
