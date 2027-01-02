@@ -104,6 +104,7 @@ add_library(ecuio-core STATIC
     src/signal/signal_file_merge_signals.cpp
     src/signal/signal_file_readers.cpp
     src/signal/signal_expr.cpp
+    src/signal/signal_chain.cpp
     src/signal/signal_file_expr.cpp
     src/signal/signal_keys.cpp
     src/signal/signal_set_module.cpp

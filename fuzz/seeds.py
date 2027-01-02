@@ -221,6 +221,13 @@ def main(argv):
                               for n, (k, name) in enumerate(digits)],
                   "x-expr": "obd2.map + x9"}
     write(out, "fuzz_signal_file", "digit_keys.json", json.dumps(digit_keys).encode())
+    format4 = dict(chain, havne_signals=4)
+    for n, (base, expr) in enumerate([
+            (chain, "smooth(a, 2) + rate(b) - prev(top) + total(c)"), (format4, "prev(a) + total(b)"),
+            (dict(grammar, havne_signals=1, signals=leaves), "rate(a)"), (digit_keys, "prev(x9)"),
+            (chain, "smooth(a, 1000)"), (chain, "prev(a, b)"), (format4, "smooth(a, 1000)")]):
+        checked = dict(base, **{"x-expr": expr, "x-key": ""})
+        write(out, "fuzz_signal_file", "checked_past_%d.json" % n, json.dumps(checked).encode())
 
     # The merge (ADR-0065): a base byte (1 asks for obd2), then
     # up to four signal files cut at 0x1E. Each file alone with obd2 under

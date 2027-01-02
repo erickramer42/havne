@@ -85,10 +85,11 @@ inline constexpr version kMemoryMap = {{0, 9, 2}};
 inline constexpr version kExpected = {{0, 9, 3}};
 inline constexpr version kKeyModule = {{0, 9, 3}};
 inline constexpr version kExpectedFormat4 = {{0, 9, 4}};
+inline constexpr version kFormat4 = {{0, 9, 4}};
 
 /* Each "havne_signals" by its number: [0] stands for none */
-inline constexpr version kSignalFormatSince[] = {kSignalFile, kSignalFile,
-                                                 kFormat2, kFormat3};
+inline constexpr version kSignalFormatSince[] = {
+    kSignalFile, kSignalFile, kFormat2, kFormat3, kFormat4};
 static_assert(sizeof kSignalFormatSince / sizeof kSignalFormatSince[0] ==
                   ECUIO_SIGNAL_FILE_FORMAT + 1,
               "a new signal-file format needs its row in kSignalFormatSince");
@@ -128,7 +129,7 @@ static_assert(ECUIO_COMPUTED_MAX_INPUTS == 4 &&
                   ECUIO_COMPUTED_MAX_DEPTH == 8,
               "a computed bound moved: add a row for it beside kFormat2");
 static_assert(ECUIO_COMPUTED_MAX_PAST == 4,
-              "ECUIO_COMPUTED_MAX_PAST moved: add a row beside kFormat2");
+              "ECUIO_COMPUTED_MAX_PAST moved: add a row beside kFormat4");
 static_assert(ECUIO_PLUGIN_PACKAGE_MAX == 16777216 &&
                   ECUIO_PLUGIN_MAX_FILES == 64 &&
                   ECUIO_PLUGIN_MAX_VARIANTS == 32 &&

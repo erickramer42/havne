@@ -63,7 +63,7 @@ refuses the file.
 
 | Key | Required | What it holds |
 |---|---|---|
-| `havne_signals` | yes, first | Format `1`; `2` (computed signals reading a computed signal); `3` (files read together). A version this Havne doesn't read is refused |
+| `havne_signals` | yes, first | Format `1`; `2` (computed signals reading a computed signal); `3` (files read together); `4` (functions with a past). A version this Havne doesn't read is refused |
 | `name` | yes | 1 to 63 bytes; the profile is `user.<slug>` made from it |
 | `source` | yes | Attribution, below |
 | `extends` | no | `obd2` only: load that set first, then this file's signals |
@@ -152,21 +152,16 @@ entries, labels at most 27 bytes; an unlabeled value shows as its number.
 
 Worked out in core from other signals; no `read` or `field`:
 ```json
-{
-  "key": "boost", "name": "Boost", "kind": "computed",
-  "expr": "obd2.map - obd2.baro",
-  "max_age": { "obd2.baro": 30 },
-  "unit": "kPa", "decimals": 0, "group": "air", "plot": 1
-}
+{ "key": "boost", "name": "Boost", "kind": "computed", "expr": "obd2.map - obd2.baro",
+  "max_age": { "obd2.baro": 30 }, "unit": "kPa", "decimals": 0, "group": "air", "plot": 1 }
 ```
 
 - **`expr`:** `+ - * /` with the usual precedence, parentheses, decimal
   constants, inputs by key (`tft`, or `obd2.<key>` of the base set).
   At most 4 inputs and 16 constants. Format 1: 16 operations, no calls.
-  Formats 2 and 3: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
-  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062). An
-  input is a number, an enumeration, or in formats 2 and 3 a computed signal
-  (8 deep, no circle). Division by zero or a non-finite result gives no value. `prev`, `rate`, `smooth` and `total` wait for format 4 (ADR-0098).
+  Formats 2 to 4: 33 steps, `min`, `max`, `abs`, `clamp`, `sqrt`, `round`,
+  `floor`, `ceil`, comparisons, `if`, `all`, `any`, `not` (ADR-0062); format 4's below. An input is a number, an
+  enumeration, or in formats 2 to 4 a computed signal (8 deep, no circle). Division by zero or a non-finite result gives no value.
 - **`obd2` keys:** `pid_0b` (a PID's first field), `pid_14_1` to
   `pid_14_7` (later ones), and `load` 04, `coolant` 05, `map` 0B, `rpm`
   0C, `speed` 0D, `iat` 0F, `maf` 10, `throttle` 11, `fuel_level` 2F,
@@ -194,15 +189,11 @@ those, so `kph` doesn't pass for `km/h`.
 
 ### Gauges
 
-`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }`
-on a number or computed signal: `min` below `max` required;
-`warn_low` (at or below it warns) and `warn_high` (at or above it
-warns, above `warn_low`) optional and within the range. All are in the
-signal's `unit`, after `scale` and `offset`. A range sharing nothing
-with what the field can read is refused; a computed signal's isn't
-judged. `signals check`, `plugins check`, `stream` and Python's
-`SignalFile.gauge(key)` report it; the app's dials don't read it. `gauge`
-needs Havne 0.7.2 or later (name it in a plugin's `requires.core`).
+`"gauge": { "min": 40, "max": 130, "warn_low": 60, "warn_high": 110 }` on a number or computed signal: `min` below `max`
+required; `warn_low` (at or below it warns) and `warn_high` (at or above it warns, above `warn_low`) optional and within
+the range. All are in the signal's `unit`, after `scale` and `offset`. A range sharing nothing with what the field can read
+is refused; a computed signal's isn't judged. `signals check`, `plugins check`, `stream` and Python's `SignalFile.gauge(key)`
+report it; the app's dials don't read it. `gauge` needs Havne 0.7.2 or later (name it in a plugin's `requires.core`).
 
 ## Format 3
 
@@ -223,6 +214,15 @@ then left out with a note along with what is computed from it; read with
 a file defining the key, it computes. A plugin's data file takes `needs`
 too. The app's form fills `needs` and raises the file to 3 on Save.
 
+## Format 4
+
+`"havne_signals": 4` ([ADR-0098](adr/signals.md), Havne 0.9.4) keeps format 3's meaning (a raised format 1 or 2
+file stops replacing `obd2`'s signals by name) and adds, at most 4 an expression over a number that reads a signal:
+`prev(x)` (the sample before the newest), `rate(x)` (per second), `smooth(x, seconds)` (a time constant, a written
+number from 0.1 to 600: `smooth(rate(obd2.speed), 0.5)`) and `total(x)` (over seconds since the session's start).
+Samples more than `x`'s age bound apart are not joined; each starts empty with the session or a recording's first
+frame. `signals expr --value` keeps nothing: `smooth` gives the value, `total` 0, `prev` and `rate` why `past`.
+
 ### A set made of several files
 
 `ecuio_signal_file_merge` layers loaded files, later over earlier, with
@@ -233,7 +233,7 @@ reply and request IDs are one, under the earliest `id`. Left out with a
 note: a module whose reply ID another answers under another request ID,
 a module past 32, a file of the other ID width, a computed signal
 reading an absent key, a text or a left-out signal. The result is one
-format 3 file (a recording's `signals.json`), profile `merged.` plus 16
+format 3 file (format 4 when a part is) (a recording's `signals.json`), profile `merged.` plus 16
 hex digits of the parts in order, never imported or part of another.
 
 | Key | Where | What it holds |
@@ -267,7 +267,7 @@ ECU, the base set's counted; 16 files read together.
   and 29-bit IDs; neither `rx` nor `address`; an `address` of `00` or `F1`
   or beside `rx`, `tx`, `session` or `session_parts`; K-line and CAN ECUs.
 - **Format 3:** two signals at one address, a bad need, `needs` in
-  format 1 or 2, merged-set keys outside a merged set.
+  format 1 or 2, merged-set keys outside a merged set; format 4's calls in 1 to 3.
 
 ## Importing an OBDb signal set
 

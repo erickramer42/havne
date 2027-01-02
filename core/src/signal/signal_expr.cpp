@@ -372,7 +372,8 @@ private:
         if (f == nullptr) {
             fail(start, "calls " + name +
                             "(), which isn't a function: min, max, abs, clamp, "
-                            "sqrt, round, floor, ceil, if, all, any or not");
+                            "sqrt, round, floor, ceil, if, all, any, not, "
+                            "prev, rate, smooth or total");
         }
         if (format_ < 2) {
             fail(start,
@@ -473,6 +474,108 @@ private:
                                                          : ECUIO_COMPUTED_IF));
     }
 
+    static uint8_t past_step(const std::string& name)
+    {
+        return static_cast<uint8_t>(name == "prev"     ? ECUIO_COMPUTED_PREV
+                                    : name == "rate"   ? ECUIO_COMPUTED_RATE
+                                    : name == "smooth" ? ECUIO_COMPUTED_SMOOTH
+                                    : name == "total"  ? ECUIO_COMPUTED_TOTAL
+                                                       : 0u);
+    }
+
+    part any_call(size_t start, const std::string& name, unsigned depth)
+    {
+        const uint8_t s = past_step(name);
+        return s != 0 ? past_call(start, name, s, depth)
+                      : call(start, name, depth);
+    }
+
+    bool reads_input_since(uint32_t first) const
+    {
+        for (uint32_t i = first; i < steps_; ++i) {
+            if ((p_.steps[i] & 0xF0u) == ECUIO_COMPUTED_PUSH_INPUT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static std::string takes_words(const std::string& name, bool smooth,
+                                   const char* given)
+    {
+        return "gives " + name + "() " + given + " where it takes " +
+               (smooth ? "2: a value and its seconds" : "1");
+    }
+
+    void seconds(size_t start, unsigned depth)
+    {
+        if (pos_ >= s_.size() || s_[pos_] != ',') {
+            fail(start, takes_words("smooth", true, "1 value"));
+        }
+        ++pos_;
+        skip();
+        const size_t at = pos_;
+        const char c = at < s_.size() ? s_[at] : '\0';
+        const std::string written =
+            "gives smooth() its seconds as other than a written number";
+        if (!((c >= '0' && c <= '9') || c == '.')) {
+            fail(at, written);
+        }
+        const part t = factor(depth + 1);
+        skip();
+        if (pos_ < s_.size() && s_[pos_] != ')' && s_[pos_] != ',') {
+            fail(at, written);
+        }
+        if (t.value < ECUIO_COMPUTED_SMOOTH_MIN_S ||
+            t.value > ECUIO_COMPUTED_SMOOTH_MAX_S) {
+            fail(at, "gives smooth() " + ecuio_json::number_text(t.value) +
+                         " seconds, where 0.1 to 600 should be");
+        }
+    }
+
+    part past_call(size_t start, const std::string& name, uint8_t s,
+                   unsigned depth)
+    {
+        if (format_ < 4) {
+            fail(start, "uses " + name + "(), which needs \"havne_signals\": 4");
+        }
+        if (past_calls_ >= ECUIO_COMPUTED_MAX_PAST) {
+            fail(start, "calls more than 4 of prev, rate, smooth and total");
+        }
+        ++past_calls_;
+        const bool smooth = s == ECUIO_COMPUTED_SMOOTH;
+        ++pos_;
+        skip();
+        if (pos_ < s_.size() && s_[pos_] == ')') {
+            fail(start, takes_words(name, smooth, "no value"));
+        }
+        const uint32_t first = steps_;
+        const part x = comparison(depth + 1);
+        number(x, "gives " + name + "()");
+        if (!reads_input_since(first)) {
+            fail(x.at, "gives " + name +
+                           "() no signal's value: what it follows must read one");
+        }
+        skip();
+        if (smooth) {
+            seconds(start, depth);
+        }
+        if (pos_ < s_.size() && s_[pos_] == ',') {
+            fail(start, takes_words(name, smooth, "more values"));
+        }
+        if (pos_ >= s_.size()) {
+            fail(pos_, "has no ')' to close its " + name + "(");
+        }
+        if (s_[pos_] != ')') {
+            fail(pos_, "has " + q(glyph()) + " where ',' or ')' should be");
+        }
+        ++pos_;
+        step(s);
+        part r;
+        r.at = start;
+        return r;
+    }
+
     part factor(unsigned depth)
     {
         if (depth > 16) {
@@ -554,7 +657,7 @@ private:
             const size_t after = pos_;
             skip();
             if (pos_ < s_.size() && s_[pos_] == '(') {
-                return call(start, name, depth);
+                return any_call(start, name, depth);
             }
             pos_ = after;
             input(start, name);
@@ -574,6 +677,7 @@ private:
     std::vector<size_t> places_; /* where each input is first read */
     size_t pos_ = 0;
     uint32_t steps_ = 0;
+    uint32_t past_calls_ = 0;
 };
 
 } // namespace
@@ -692,229 +796,5 @@ const char* const kReplacedFormat =
     ": a computed signal read by another needs \"havne_signals\": 2";
 const char* const kReplacedAged =
     " with an age bound: a computed input's ages are its own inputs'";
-
-std::string chain_words(const std::vector<std::string>& chain)
-{
-    std::string words;
-    for (size_t k = 0; k < chain.size(); ++k) {
-        words += (k == 0 ? "" : ", which reads ") + q(chain[k]);
-    }
-    return words;
-}
-
-std::vector<std::string> deepest_chain(const std::vector<chain_node>& nodes,
-                                       const std::vector<std::string>& names,
-                                       const std::vector<uint32_t>& depth,
-                                       size_t from)
-{
-    std::vector<std::string> chain;
-    size_t at = from;
-    while (at != kNoNode) {
-        chain.push_back(names[at]);
-        size_t next = kNoNode;
-        const ecuio_computed_t* p = nodes[at].program;
-        for (uint32_t k = 0; p != nullptr && k < p->input_count &&
-                             k < ECUIO_COMPUTED_MAX_INPUTS;
-             ++k) {
-            for (size_t j = 0; j < nodes.size(); ++j) {
-                if (nodes[j].id == p->input_ids[k] &&
-                    nodes[j].program != nullptr && depth[j] + 1 == depth[at]) {
-                    next = j;
-                    break;
-                }
-            }
-            if (next != kNoNode) {
-                break;
-            }
-        }
-        at = next;
-    }
-    return chain;
-}
-
-std::string too_deep_words(const std::string& name, uint32_t depth,
-                           const std::vector<std::string>& chain)
-{
-    return ": that puts " + q(name) + " " + std::to_string(depth) +
-           " computed signals deep: a chain goes " +
-           std::to_string(ECUIO_COMPUTED_MAX_DEPTH) +
-           " deep at most, through " + chain_words(chain);
-}
-
-std::string reads_deep_base_words(const std::vector<std::string>& chain,
-                                  uint32_t depth)
-{
-    const std::string words = "the program reads " + chain_words(chain);
-    return words + " (" + std::to_string(depth - 1) +
-           " computed signals deep): that puts the program " +
-           std::to_string(depth) + " deep, and a chain goes " +
-           std::to_string(ECUIO_COMPUTED_MAX_DEPTH) + " deep at most";
-}
-
-namespace {
-
-/* A node as a refusal names it: one with no key is the expression a
- * check was given */
-std::string named(const chain_node& node)
-{
-    return node.key != nullptr ? "signal " + q(*node.key)
-                               : std::string("the expression");
-}
-
-/* Each node's computed inputs, as node indexes. An input is found by its
- * ID, a replacement's (the base def's) too. */
-std::vector<std::vector<size_t>>
-chain_reads(const std::vector<chain_node>& nodes)
-{
-    const size_t n = nodes.size();
-    /* The nodes by ID, to find an input's */
-    std::vector<std::pair<uint16_t, size_t>> by_id(n);
-    for (size_t i = 0; i < n; ++i) {
-        by_id[i] = {nodes[i].id, i};
-    }
-    std::sort(by_id.begin(), by_id.end());
-    std::vector<std::vector<size_t>> reads(n);
-    for (size_t i = 0; i < n; ++i) {
-        if (nodes[i].program == nullptr) {
-            continue;
-        }
-        const ecuio_computed_t& c = *nodes[i].program;
-        for (uint32_t k = 0; k < c.input_count; ++k) {
-            const auto it =
-                std::lower_bound(by_id.begin(), by_id.end(),
-                                 std::pair<uint16_t, size_t>{
-                                     static_cast<uint16_t>(c.input_ids[k]), 0});
-            if (it != by_id.end() && it->first == c.input_ids[k] &&
-                nodes[it->second].program != nullptr) {
-                reads[i].push_back(it->second);
-            }
-        }
-    }
-    return reads;
-}
-
-/* Each node's depth: 1 for a node reading no computed node, else one
- * more than the deepest it reads; settled once all it reads are, so the
- * work is the nodes and the reads, however long a chain. One left at 0
- * is on a circle or reads one. */
-std::vector<uint32_t>
-settled_depths(const std::vector<chain_node>& nodes,
-               const std::vector<std::vector<size_t>>& reads)
-{
-    const size_t n = nodes.size();
-    std::vector<uint32_t> depth(n, 0);
-    std::vector<size_t> waiting(n, 0); /* reads not yet settled */
-    std::vector<std::vector<size_t>> readers(n);
-    std::vector<size_t> ready;
-    for (size_t i = 0; i < n; ++i) {
-        if (nodes[i].program == nullptr) {
-            continue;
-        }
-        waiting[i] = reads[i].size();
-        for (const size_t j : reads[i]) {
-            readers[j].push_back(i);
-        }
-        if (waiting[i] == 0) {
-            ready.push_back(i);
-        }
-    }
-    for (size_t at = 0; at < ready.size(); ++at) {
-        const size_t i = ready[at];
-        uint32_t d = 1;
-        for (const size_t j : reads[i]) {
-            d = std::max(d, depth[j] + 1);
-        }
-        depth[i] = d;
-        for (const size_t r : readers[i]) {
-            if (--waiting[r] == 0) {
-                ready.push_back(r);
-            }
-        }
-    }
-    return depth;
-}
-
-/* The shortest way from i back to it through what each node reads: i,
- * then the nodes back from it. Empty when i is on no circle. */
-std::vector<size_t> way_round(const std::vector<std::vector<size_t>>& reads,
-                              size_t i)
-{
-    const size_t n = reads.size();
-    std::vector<size_t> from(n, n);
-    std::vector<size_t> queue(reads[i]);
-    for (const size_t j : reads[i]) {
-        from[j] = i;
-    }
-    for (size_t at = 0; at < queue.size() && from[i] == n; ++at) {
-        for (const size_t j : reads[queue[at]]) {
-            if (from[j] == n) {
-                from[j] = queue[at];
-                queue.push_back(j);
-            }
-        }
-    }
-    if (from[i] == n) {
-        return {};
-    }
-    std::vector<size_t> path{i};
-    for (size_t j = from[i]; j != i; j = from[j]) {
-        path.push_back(j);
-    }
-    return path;
-}
-
-/* The refusal of the circle way_round found from path's first node */
-chain_refused circle_refused(const std::vector<chain_node>& nodes,
-                             const std::vector<size_t>& path,
-                             const std::vector<uint32_t>& depth)
-{
-    const size_t i = path[0];
-    /* Only a signal with a key is read, so every node here has one */
-    std::string words = "signal " + q(*nodes[i].key);
-    std::vector<size_t> circle{i};
-    for (size_t k = path.size(); k-- > 1;) {
-        words += (k + 1 == path.size() ? " reads " : ", which reads ") +
-                 q(*nodes[path[k]].key);
-        circle.push_back(path[k]);
-    }
-    words += (path.size() == 1 ? " reads " : ", which reads ") +
-             q(*nodes[i].key) + ": computed signals can't read in a circle";
-    return chain_refused{i, words, circle, depth};
-}
-
-} // namespace
-
-/* Computed signals reading each other (ADR-0062): no circle and no
- * chain past ECUIO_COMPUTED_MAX_DEPTH, refused at the first signal of
- * either in the nodes' order */
-std::vector<uint32_t> chain_depths(const std::vector<chain_node>& nodes)
-{
-    const std::vector<std::vector<size_t>> reads = chain_reads(nodes);
-    std::vector<uint32_t> depth = settled_depths(nodes, reads);
-    for (size_t i = 0; i < nodes.size(); ++i) {
-        if (nodes[i].program == nullptr) {
-            continue;
-        }
-        if (depth[i] > ECUIO_COMPUTED_MAX_DEPTH) {
-            throw chain_refused{
-                i,
-                named(nodes[i]) + " sits " + std::to_string(depth[i]) +
-                    " computed signals deep: a chain goes " +
-                    std::to_string(ECUIO_COMPUTED_MAX_DEPTH) + " deep at most",
-                {},
-                depth};
-        }
-        if (depth[i] != 0) {
-            continue;
-        }
-        /* One that only reads a circle is passed by: a later signal is
-         * on it */
-        const std::vector<size_t> path = way_round(reads, i);
-        if (!path.empty()) {
-            throw circle_refused(nodes, path, depth);
-        }
-    }
-    return depth;
-}
 
 } // namespace ecuio_sf
