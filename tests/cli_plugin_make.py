@@ -120,10 +120,47 @@ def golden_run(cli, signals, obdb, gold, rewrite):
             if f.get("source", doc["source"])["license"] != "CC-BY-SA-4.0":
                 print(f"FAIL  a variant's file lost OBDb's license: {f}")
                 failed = True
+        code, rows, err = run(cli, ["signals", "import", "obdb", r / "set.json",
+                                    "--plugin", "--out", r / "none" / "z.json"]
+                              + OBDB)
+        kinds = [row.get("type") for row in rows]
+        if (code != 1 or kinds[-1:] != ["error"]
+                or rows[-1].get("detail") != "the plugin can't be written: "
+                "there's no such folder"
+                or "imported" in kinds or "import_note" not in kinds):
+            print(f"FAIL  an unwritten import with no --year: exit {code}, "
+                  f"{kinds}, {rows[-1:]}")
+            failed = True
+        for name, extra, taken, words in [
+                ("nothing", {"filter": {}}, "skipped",
+                 "its command is for some model years only: give the "
+                 "vehicle's model year"),
+                ("every", {"filter": {"from": 1970}}, "converted", None)]:
+            (r / (name + ".json")).write_text(json.dumps({"commands": [
+                {"hdr": "7E0", "rax": "7E8", "cmd": {"22": did}, **e,
+                 "signals": [{"id": "S" + did, "fmt": {"len": 8}}]}
+                for did, e in [("1000", {}), ("1001", extra)]]}),
+                encoding="utf-8")
+            code, rows, err = run(cli, ["signals", "import", "obdb",
+                                        r / (name + ".json"), "--plugin",
+                                        "--out", r / (name + "-p.json")])
+            said = [(row["what"], row["text"]) for row in rows
+                    if row.get("signal") == "S1001"]
+            lines = [(row["type"], row.get("variant")) for row in rows
+                     if row.get("type") in ("imported", "written")]
+            whats = [w for w, _ in said]
+            if (code != 0 or (said != [(taken, words)] if words else
+                              taken not in whats or "skipped" in whats)
+                    or lines != [("imported", None), ("written", "base")]):
+                print(f"FAIL  a set no year breaks, {name}: exit {code}, "
+                      f"{said}, {lines}\n{err}")
+                failed = True
         left = listing(r)
         expected = sorted(["extras.json", "gauges.json", "modules.json",
                            "set.json", "a.json", "n.json", "b.json", "c.json",
-                           "e.json", "d.json", "o.json", "p.json", "y.json"])
+                           "e.json", "d.json", "o.json", "p.json", "y.json",
+                           "nothing.json", "nothing-p.json", "every.json",
+                           "every-p.json"])
         if left != expected:
             print(f"FAIL  the folder holds {left}: a partial left behind?")
             failed = True

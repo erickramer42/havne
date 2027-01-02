@@ -11,8 +11,8 @@
 {"field": "din", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb enters diagnostic session 03 first; Havne asks in the default session, where the module may refuse it", "type": "import_note", "what": "changed"}
 {"field": "max", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb holds the value within 0 to 2500; Havne shows it as read", "type": "import_note", "what": "changed"}
 {"field": "nullmax", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb shows nothing at or above 6553.5; Havne shows the value", "type": "import_note", "what": "changed"}
-{"field": "", "key": "", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model year 1980", "type": "import_note", "what": "skipped"}
-{"field": "", "key": "", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model year 1980", "type": "import_note", "what": "skipped"}
+{"field": "", "key": "", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model years 1980 to 2017", "type": "import_note", "what": "skipped"}
+{"field": "", "key": "", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model years 1980 to 2017", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 61, "signal": "EXAMPLE_DEBUG", "text": "hidden in OBDb", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 63, "signal": "EXAMPLE_KNOCK", "text": "a field across bytes that isn't whole bytes (bix 4, len 10), which a signal file can't say", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 72, "signal": "EXAMPLE_DOOR", "text": "29-bit IDs aren't imported", "type": "import_note", "what": "skipped"}
@@ -33,7 +33,7 @@
 {"field": "nullmax", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb shows nothing at or above 6553.5; Havne shows the value", "type": "import_note", "what": "changed"}
 {"field": "", "key": "example_boost_target", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "converted", "type": "import_note", "what": "converted"}
 {"field": "max", "key": "example_boost_target", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "OBDb holds the value within 0 to 255; Havne shows it as read", "type": "import_note", "what": "changed"}
-{"field": "", "key": "", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model year 2018", "type": "import_note", "what": "skipped"}
+{"field": "", "key": "", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model years 2018 to 2020", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 61, "signal": "EXAMPLE_DEBUG", "text": "hidden in OBDb", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 63, "signal": "EXAMPLE_KNOCK", "text": "a field across bytes that isn't whole bytes (bix 4, len 10), which a signal file can't say", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "", "line": 72, "signal": "EXAMPLE_DOOR", "text": "29-bit IDs aren't imported", "type": "import_note", "what": "skipped"}
@@ -52,7 +52,7 @@
 {"field": "din", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb enters diagnostic session 03 first; Havne asks in the default session, where the module may refuse it", "type": "import_note", "what": "changed"}
 {"field": "max", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb holds the value within 0 to 2500; Havne shows it as read", "type": "import_note", "what": "changed"}
 {"field": "nullmax", "key": "example_line_pressure", "line": 37, "signal": "EXAMPLE_LINE_PRESSURE", "text": "OBDb shows nothing at or above 6553.5; Havne shows the value", "type": "import_note", "what": "changed"}
-{"field": "", "key": "", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model year 2021", "type": "import_note", "what": "skipped"}
+{"field": "", "key": "", "line": 46, "signal": "EXAMPLE_BOOST_TARGET", "text": "its command isn't for model years 2021 to 2039", "type": "import_note", "what": "skipped"}
 {"field": "", "key": "example_boost_target", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "converted", "type": "import_note", "what": "converted"}
 {"field": "max", "key": "example_boost_target", "line": 54, "signal": "EXAMPLE_BOOST_TARGET", "text": "OBDb holds the value within 0 to 255; Havne shows it as read", "type": "import_note", "what": "changed"}
 {"field": "", "key": "", "line": 61, "signal": "EXAMPLE_DEBUG", "text": "hidden in OBDb", "type": "import_note", "what": "skipped"}
