@@ -641,6 +641,9 @@ Page {
                     function onSubscribedCountChanged() { chart.requestPaint() }
                     function onModelReset() { liveClock.reset() }
                 }
+                Connections {
+                    function onPaintTook(tookMs) { liveClock.painted(tookMs) }
+                }
                 LiveClock {
                     id: liveClock
                     objectName: "liveClock"

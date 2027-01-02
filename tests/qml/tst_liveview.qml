@@ -75,7 +75,12 @@ LiveViewKit {
 
     Component {
         id: clockComponent
-        LiveClock { active: true; staleMs: 2000 }
+        LiveClock {
+            active: true
+            staleMs: 2000
+            property int frames: 0
+            onFrame: frames += 1
+        }
     }
 
     function test_liveNowMovesEvenlyBetweenSlowSamples() {
@@ -119,6 +124,19 @@ LiveViewKit {
         verify(!live.framing, "and no frame repaints an unchanged chart")
         stepTo(now + 500, 12600)
         verify(!live.stalled && live.framing, "a new sample starts the frames again")
+
+        live.painted(400)
+        live.frames = 0
+        wait(150)
+        now += 1199
+        wait(150)
+        compare(live.frames, 0, "a frame repaint waits 3 times the last paint's time out")
+        now += 1
+        tryVerify(() => live.frames > 0, 1000, "and comes when it has passed")
+        live.painted(1)
+        live.frames = 0
+        now += 3
+        tryVerify(() => live.frames > 0, 1000, "a short paint frames again at once")
 
         live.active = false
         compare(live.endMs(), -1, "a paused or hidden Live keeps no clock")
@@ -176,6 +194,7 @@ LiveViewKit {
         verify(live.framing, "a slow source while Live shows")
         const before = chart.paints
         tryVerify(() => chart.paints >= before + 5, 3000, "painted on display frames")
+        verify(isFinite(live.paintedAt), "a paint tells the clock when it ended")
 
         page.pause()
         verify(page.paused, "paused")

@@ -12,6 +12,9 @@ Item {
     property real gapMs: 0
     readonly property bool slow: gapMs > 1.5 * batchMs
     readonly property bool framing: active && slow && !stalled
+    property real paintShare: 3
+    property real paintedAt: -Infinity
+    property real paintMs: 0
     signal frame()
 
     property real newest: -1
@@ -39,6 +42,11 @@ Item {
         stalled = false
     }
 
+    function painted(tookMs) {
+        paintMs = tookMs
+        paintedAt = clock()
+    }
+
     function endMs() {
         if (newest < 0)
             return -1
@@ -53,6 +61,9 @@ Item {
 
     FrameAnimation {
         running: live.framing
-        onTriggered: live.frame()
+        onTriggered: {
+            if (live.clock() - live.paintedAt >= live.paintShare * live.paintMs)
+                live.frame()
+        }
     }
 }

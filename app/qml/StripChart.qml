@@ -20,6 +20,7 @@ Canvas {
     property real paintMs: 0
     property real paintMaxMs: 0
     property bool moving: false
+    signal paintTook(real tookMs)
     antialiasing: !moving
     onMovingChanged: if (!moving) requestPaint()
 
@@ -140,6 +141,7 @@ Canvas {
         paints += 1
         paintMs += took
         paintMaxMs = Math.max(paintMaxMs, took)
+        paintTook(took)
     }
 
     property real digitW: 0
