@@ -63,7 +63,7 @@ SwipeView {
     anchors.right: swipe.host.sideTools ? swipe.host.sideBarItem.left : parent.right
     anchors.top: swipe.host.drivePart.driving ? swipe.host.driveStatusItem.bottom : swipe.host.topBarItem.bottom
     anchors.bottom: swipe.host.indicatorItem.visible ? swipe.host.indicatorItem.top : parent.bottom
-    anchors.bottomMargin: swipe.host.drivePart.driving ? swipe.host.drivePart.driveInsetBottom : 0
+    anchors.bottomMargin: swipe.host.drivePart.driving ? swipe.host.drivePart.driveInsetBottom : swipe.host.setupOfferRoom
     clip: true
     interactive: swipe.host.form === "phone" && swipe.host.held < 0
     onCountChanged: {

@@ -1,4 +1,5 @@
 
+import QtCore
 import QtQuick
 import QtTest
 import App
@@ -10,8 +11,14 @@ TestCase {
     property alias mainComponent: mainComponent
 
     Component { id: mainComponent; Main {} }
+    Settings {
+        id: sessionStore
+        category: "session"
+    }
 
     function init() {
+        sessionStore.setValue("setupOffered", true)
+        sessionStore.sync()
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
         Theme.developerMode = false
     }
