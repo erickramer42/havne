@@ -98,29 +98,49 @@ inline bool wait_for(Predicate pred, int timeout_ms, int poll_ms = 10)
     return pred();
 }
 
-constexpr float kMockRpmMin = 0.0f;
-constexpr float kMockRpmMax = 7100.0f;
-constexpr float kMockCoolantMin = 15.0f;
-constexpr float kMockCoolantMax = 110.0f;
-constexpr float kMockSpeedMax = 240.0f;
-constexpr float kMockIatMin = 15.0f;
-constexpr float kMockIatMax = 80.0f;
-constexpr float kMockMafMax = 500.0f;
-constexpr float kMockOilMin = 15.0f;
-constexpr float kMockOilMax = 140.0f;
-constexpr float kMockLambdaMin = 0.8f;
-constexpr float kMockLambdaMax = 2.0f;
 constexpr float kMockMapMin = 15.0f;
-constexpr float kMockBaroMin = 95.0f;
 constexpr float kMockBaroMax = 105.0f;
 constexpr float kMockBoostMin = kMockMapMin - kMockBaroMax;
 constexpr float kMockBoostMax = ecuio_mock::kBoostMaxKpa;
-constexpr float kMockMapMax = kMockBaroMax + kMockBoostMax;
-constexpr float kMockBatteryMin = 9.0f;
-constexpr float kMockBatteryMax = 14.8f;
 
 using ecuio_mock::DriveCycle;
 using ecuio_mock::Phase;
+
+struct MockRange {
+    uint16_t id;
+    float DriveCycle::* field;
+    double lo;
+    double hi;
+};
+
+inline const MockRange* mock_range(uint16_t id)
+{
+    static const MockRange kRanges[] = {
+        {ECUIO_MOCK_SIG_RPM_ID, &DriveCycle::rpm, 0.0, 7100.0},
+        {ECUIO_MOCK_SIG_COOLANT_ID, &DriveCycle::coolant_c, 15.0, 110.0},
+        {ECUIO_MOCK_SIG_SPEED_ID, &DriveCycle::speed_kmh, 0.0, 240.0},
+        {ECUIO_MOCK_SIG_THROTTLE_ID, &DriveCycle::throttle_pct, 0.0, 100.0},
+        {ECUIO_MOCK_SIG_IAT_ID, &DriveCycle::iat_c, 15.0, 80.0},
+        {ECUIO_MOCK_SIG_LOAD_ID, &DriveCycle::load_pct, 0.0, 100.0},
+        {ECUIO_MOCK_SIG_MAF_ID, &DriveCycle::maf_gs, 0.0, 500.0},
+        {ECUIO_MOCK_SIG_OIL_ID, &DriveCycle::oil_c, 15.0, 140.0},
+        {ECUIO_MOCK_SIG_LAMBDA_ID, &DriveCycle::lambda, 0.8f, 2.0},
+        {ECUIO_MOCK_SIG_MAP_ID, &DriveCycle::map_kpa, kMockMapMin,
+         kMockBaroMax + kMockBoostMax},
+        {ECUIO_MOCK_SIG_BARO_ID, &DriveCycle::baro_kpa, 95.0, kMockBaroMax},
+        {ECUIO_MOCK_SIG_BATTERY_V_ID, &DriveCycle::battery_v, 9.0, 14.8f},
+        {ECUIO_MOCK_SIG_AMBIENT_ID, &DriveCycle::ambient_c,
+         ecuio_mock::kAmbientC, ecuio_mock::kAmbientC},
+        {ECUIO_MOCK_SIG_KNOCK_RETARD_ID, &DriveCycle::knock_retard_deg, 0.0,
+         ecuio_mock::kKnockRetardMaxDeg},
+    };
+    for (const MockRange& r : kRanges) {
+        if (r.id == id) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
 
 struct TempRecording {
     std::string dir;

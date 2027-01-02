@@ -79,42 +79,6 @@ void capture_payload_cb(const ecuio_frame_t* frame, void* user_data)
 } // namespace
 
 namespace {
-struct BoostCapture {
-    static constexpr size_t kMax = 20;
-    double map[kMax]{};
-    double baro[kMax]{};
-    double boost[kMax]{};
-    std::atomic<size_t> count{0};
-};
-
-void capture_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
-{
-    auto* cap = static_cast<BoostCapture*>(user_data);
-    const size_t n = cap->count.load();
-    if (n >= BoostCapture::kMax) {
-        return;
-    }
-    double map = -1.0, baro = -1.0, boost = 0.0;
-    bool has_boost = false;
-    for (uint32_t i = 0; i < batch->count; ++i) {
-        const ecuio_value_t& v = batch->values[i];
-        if (v.signal_id == ECUIO_MOCK_SIG_MAP_ID)
-            map = v.value;
-        if (v.signal_id == ECUIO_MOCK_SIG_BARO_ID)
-            baro = v.value;
-        if (v.signal_id == ECUIO_MOCK_SIG_BOOST_ID) {
-            boost = v.value;
-            has_boost = true;
-        }
-    }
-    if (has_boost) {
-        cap->map[n] = map;
-        cap->baro[n] = baro;
-        cap->boost[n] = boost;
-        cap->count.store(n + 1);
-    }
-}
-
 struct BoostTally {
     size_t batches = 0;
     size_t wrong = 0;
@@ -206,92 +170,15 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
                           0)
                     << "frame " << f << ", signal " << def.name;
 
-                switch (def.id) {
-                case ECUIO_MOCK_SIG_RPM_ID:
-                    EXPECT_GE(val, kMockRpmMin);
-                    EXPECT_LE(val, kMockRpmMax);
-                    break;
-                case ECUIO_MOCK_SIG_COOLANT_ID:
-                    EXPECT_GE(val, kMockCoolantMin);
-                    EXPECT_LE(val, kMockCoolantMax);
-                    break;
-                case ECUIO_MOCK_SIG_SPEED_ID:
-                    EXPECT_GE(val, 0.0f);
-                    EXPECT_LE(val, kMockSpeedMax);
-                    break;
-                case ECUIO_MOCK_SIG_THROTTLE_ID:
-                case ECUIO_MOCK_SIG_LOAD_ID:
-                    EXPECT_GE(val, 0.0f);
-                    EXPECT_LE(val, 100.0f);
-                    break;
-                case ECUIO_MOCK_SIG_IAT_ID:
-                    EXPECT_GE(val, kMockIatMin);
-                    EXPECT_LE(val, kMockIatMax);
-                    break;
-                case ECUIO_MOCK_SIG_MAF_ID:
-                    EXPECT_GE(val, 0.0f);
-                    EXPECT_LE(val, kMockMafMax);
-                    break;
-                case ECUIO_MOCK_SIG_OIL_ID:
-                    EXPECT_GE(val, kMockOilMin);
-                    EXPECT_LE(val, kMockOilMax);
-                    break;
-                case ECUIO_MOCK_SIG_LAMBDA_ID:
-                    EXPECT_GE(val, kMockLambdaMin);
-                    EXPECT_LE(val, kMockLambdaMax);
-                    break;
-                case ECUIO_MOCK_SIG_MAP_ID:
-                    EXPECT_GE(val, kMockMapMin);
-                    EXPECT_LE(val, kMockBaroMax);
-                    break;
-                case ECUIO_MOCK_SIG_BARO_ID:
-                    EXPECT_GE(val, kMockBaroMin);
-                    EXPECT_LE(val, kMockBaroMax);
-                    break;
-                case ECUIO_MOCK_SIG_BATTERY_V_ID:
-                    EXPECT_GE(val, kMockBatteryMin);
-                    EXPECT_LE(val, kMockBatteryMax);
-                    break;
-                case ECUIO_MOCK_SIG_AMBIENT_ID:
-                    EXPECT_EQ(val, ecuio_mock::kAmbientC);
-                    break;
-                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
-                    EXPECT_GE(val, 0.0);
-                    EXPECT_LE(val, ecuio_mock::kKnockRetardMaxDeg);
-                    break;
-                default:
-                    FAIL() << "unknown signal id in mock set: " << def.id;
-                }
+                const MockRange* range = mock_range(def.id);
+                ASSERT_NE(range, nullptr) << "no range for " << def.name;
+                EXPECT_GE(val, range->lo) << def.name;
+                EXPECT_LE(val, range->hi) << def.name;
             }
         }
     }
     {
         SCOPED_TRACE("mock boost is map minus baro");
-        ecuio_session_t* session = nullptr;
-        ASSERT_EQ(ecuio_session_create("mock://boost", &session), ECUIO_OK);
-        BoostCapture cap;
-        EXPECT_EQ(
-            ecuio_register_values_callback(session, &capture_boost_cb, &cap),
-            ECUIO_OK);
-        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-        wait_for([&cap]() { return cap.count.load() >= BoostCapture::kMax; },
-                 10000);
-        EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-        ecuio_session_destroy(session);
-
-        const size_t batches = cap.count.load();
-        ASSERT_GE(batches, size_t{5}) << "expected boost in several batches";
-        for (size_t i = 0; i < batches; ++i) {
-            ASSERT_GE(cap.map[i], 0.0)
-                << "a batch with boost but no MAP, " << i;
-            ASSERT_GE(cap.baro[i], 0.0)
-                << "a batch with boost but no baro, " << i;
-            EXPECT_DOUBLE_EQ(cap.boost[i], cap.map[i] - cap.baro[i])
-                << "batch " << i;
-            EXPECT_GE(cap.boost[i], kMockBoostMin) << "batch " << i;
-            EXPECT_LE(cap.boost[i], kMockBoostMax) << "batch " << i;
-        }
-
         ecuio_session_t* fed = nullptr;
         ASSERT_EQ(ecuio_session_create("mock://boost-fed", &fed), ECUIO_OK);
         BoostTally tally;

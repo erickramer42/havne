@@ -1,7 +1,6 @@
 
 #include <gtest/gtest.h>
 
-#include "case_rows.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "link_health.h"
@@ -11,10 +10,7 @@
 #include <memory>
 
 namespace {
-CASE_ROWS(channel_functional, case_rows::None);
-
-CASE_ROW(channel_functional, a_channel_is_functional_by_its_request_id,
-         no_fixture)
+TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://functional", &s), ECUIO_OK);
@@ -40,10 +36,5 @@ CASE_ROW(channel_functional, a_channel_is_functional_by_its_request_id,
     EXPECT_FALSE(isotp_functional_id(0x7E0));
     EXPECT_FALSE(isotp_functional_id(0x18DA10F1));
     ecuio_session_destroy(s);
-}
-
-TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
-{
-    CASE_ROWS_RUN(channel_functional);
 }
 } // namespace

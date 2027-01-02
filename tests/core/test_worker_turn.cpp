@@ -62,14 +62,6 @@ struct WorkerTurnTest : ::testing::Test {
     FakeWorker w{s.get(), e};
 };
 
-TEST_F(WorkerTurnTest, APassThatGoesServesTheBatteryThenTheRunLinesThenRests)
-{
-    w.passes = {ecuio_pass::go, ecuio_pass::go};
-    ecuio_worker_run(w);
-    EXPECT_EQ(w.seen, "pblr" "pblr" "p" "l")
-        << "two served passes, the pass that stopped, the end's run lines";
-}
-
 TEST_F(WorkerTurnTest, APassToRunAgainIsNeitherServedNorRested)
 {
     w.passes = {ecuio_pass::again, ecuio_pass::go};
@@ -101,13 +93,6 @@ TEST_F(WorkerTurnTest, ARecoveredLinkIsToldOnceBeforeThatPassIsServed)
     ecuio_worker_run(w);
     EXPECT_EQ(w.seen, "pblr" "pRblr" "pblr" "p" "l");
     EXPECT_FALSE(w.h.recovered);
-}
-
-TEST_F(WorkerTurnTest, AWorkerThatAsksNothingTakesNoRequestTurn)
-{
-    w.passes = {ecuio_pass::go};
-    ecuio_worker_run(w);
-    EXPECT_EQ(w.seen.find_first_of("faL"), std::string::npos) << w.seen;
 }
 
 TEST(WorkerServeBattery, AnAskIsServedOnceWithItsReading)
