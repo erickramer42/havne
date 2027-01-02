@@ -336,7 +336,8 @@ def scripted(s, monkeypatch, *states):
 
     monkeypatch.setattr(s, "_report", report)
 
-def test_wait_talking_scripted_for_the_states_the_fake_cannot_make(monkeypatch):    c = havne.c
+def test_wait_talking_scripted_for_the_states_the_fake_cannot_make(monkeypatch):
+    c = havne.c
     with havne.Session("mock://py") as s:
         scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_NONE, 0),
                  (c.ECUIO_CONVERSATION_UNBEGUN, 0), (c.ECUIO_CONVERSATION_TALKING, 0))

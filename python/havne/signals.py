@@ -632,9 +632,9 @@ class Plugin:
             check(lib.ecuio_plugin_operation(self._handle, i, ctypes.byref(op)),
                   "ecuio_plugin_operation")
             out.append(Plan(text(op.id), text(op.title),
-                                 _OPERATION_KINDS.get(op.kind, str(op.kind)),
-                                 _OPERATION_CLASSES.get(op.op_class, str(op.op_class)),
-                                 op.rx_id, op.image_bytes))
+                            _OPERATION_KINDS.get(op.kind, str(op.kind)),
+                            _OPERATION_CLASSES.get(op.op_class, str(op.op_class)),
+                            op.rx_id, op.image_bytes))
         return out
 
     def pages(self):
