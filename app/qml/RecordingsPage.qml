@@ -152,13 +152,7 @@ Page {
         const l = chart.drawn
         if (!l)
             return ""
-        const folded = {}
-        for (const tr of l.traces) {
-            const k = tr.pane !== undefined ? l.panes[tr.pane].key : ""
-            if (k === "mixed" || k === "difference")
-                folded[String(tr.paneKey)] = true
-        }
-        const n = Object.keys(folded).length
+        const n = ChartLayout.foldedPanes(l)
         return n === 0 ? ""
              : n === 1 ? qsTr("1 pane is folded into the last one: maximize the chart or move a signal")
                        : qsTr("%1 panes are folded into the last one: maximize the chart or move a signal").arg(n)

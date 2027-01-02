@@ -13,6 +13,11 @@ LiveViewKit {
         category: "live"
     }
 
+    Component {
+        id: spyComponent
+        SignalSpy { signalName: "viewsChanged" }
+    }
+
     function init() {
         liveStore.setValue("views", "{}")
         Bridge.vehicleLabel = ""
@@ -81,19 +86,34 @@ LiveViewKit {
         const s = plottedRow(page)
         page.panesPart.openPaneMenu(s.index, page.chart)
         page.panesPart.choosePane("new")
-        tryVerify(() => page.paneBoxes.length > 1, 5000, "two panes, so a seam")
+        tryVerify(() => page.paneBoxes.length > 1 && page.paneBoxes.some(b => b.key === "own:1"), 5000,
+                  "two panes, so a seam")
         const count = page.paneBoxes.length
         const seam = findChild(page, "paneSeam_0")
         verify(seam, "the seam is there")
+        const keys = page.paneBoxes.map(b => b.key)
         const split = Array(count).fill(1)
-        split[0] = 3
-        page.panesPart.setPaneShares(count, split)
-        compare(page.paneShares[count].length, count,"the shares are kept for this pane count")
+        const writes = createTemporaryObject(spyComponent, testCase, { target: page.viewerSettings })
+        for (const w of [1.5, 2, 2.5, 3]) {
+            split[0] = w
+            page.panesPart.resizeTo(keys, split.map(v => v / (split.reduce((a, b) => a + b, 0))))
+        }
+        compare(writes.count, 0, "nothing is written while the seam is held")
         tryVerify(() => page.chart.drawn.panes[0].h > page.chart.drawn.panes[1].h, 5000, "the first pane is taller")
+        page.panesPart.resizeEnd(true)
+        compare(writes.count, 1, "one write for the drag")
+        compare(Object.keys(page.viewEntry.heights).join("|"), keys.join("|"), "the sizes are kept by pane")
+        verify(page.viewEntry.heights[keys[0]] > page.viewEntry.heights[keys[1]])
+        tryVerify(() => String(liveStore.value("views", "")).indexOf("\"heights\"") >= 0, 5000, "stored")
+        verify(String(liveStore.value("views", "")).indexOf("\"shares\"") < 0, "no shares are written")
+        page.panesPart.resizeTo(keys, Array(count).fill(1 / count))
+        page.panesPart.resizeEnd(false)
+        compare(writes.count, 1, "a drag put back writes nothing")
+        compare(page.viewEntry.heights[keys[0]] > page.viewEntry.heights[keys[1]], true, "the old sizes are back")
         const l = page.chart.drawn
         const sy = l.seams[0]
         compare(page.panesPart.doubleTapAt(l.left + 10, sy), "seam")
-        compare(page.paneShares[count], undefined, "a double tap on a seam resets the split")
+        compare(page.viewEntry.heights, undefined, "a double tap on a seam resets the sizes")
     }
 
     function test_aPaneRangeIsPerPaneAndResetsFromItsAxis() {

@@ -56,6 +56,7 @@ Item {
                 radius: 2
                 color: seamDrag.active || seamHover.hovered ? Theme.textDim : Theme.outline
             }
+            Component.onDestruction: if (seamDrag.active) root.panes.resizeEnd(false)
             HoverHandler { id: seamHover; cursorShape: Qt.SizeVerCursor }
             DragHandler {
                 id: seamDrag
@@ -64,11 +65,37 @@ Item {
                 margin: root.panes.host.phoneShape ? Math.max(0, (Theme.touchTarget - seam.height) / 2) : 0
                 xAxis.enabled: false
                 property var startHeights: []
-                onActiveChanged: if (active) startHeights = root.panes.host.paneBoxes.map(b => b.h)
+                property var startKeys: []
+                property bool aborted: false
+                // trap: a canceled touch says so after it goes inactive, so the end waits a turn to hear it
+                function finish() {
+                    root.panes.resizeEnd(!aborted)
+                }
+                onActiveChanged: {
+                    if (active) {
+                        aborted = false
+                        startHeights = root.panes.host.paneBoxes.map(b => b.h)
+                        startKeys = root.panes.host.paneBoxes.map(b => b.key)
+                    } else if (!aborted) {
+                        Qt.callLater(finish)
+                    }
+                }
+                onCanceled: {
+                    aborted = true
+                    finish()
+                }
                 onActiveTranslationChanged: {
-                    if (active && startHeights.length > seam.index + 1)
-                        root.panes.setPaneShares(startHeights.length, ChartLayout.seamShares(
+                    if (active && !aborted && startHeights.length > seam.index + 1)
+                        root.panes.resizeTo(startKeys, ChartLayout.seamShares(
                             startHeights, seam.index, activeTranslation.y, ChartLayout.paneMinH))
+                }
+            }
+            Shortcut {
+                sequence: "Escape"
+                enabled: seamDrag.active
+                onActivated: {
+                    seamDrag.aborted = true
+                    root.panes.resizeEnd(false)
                 }
             }
         }

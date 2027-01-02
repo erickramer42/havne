@@ -180,6 +180,20 @@ per-second summaries, and the CLI must print what the viewer computes.
 **Why:** Refused: several y-axes on one plot, user-assigned panes, cursors fixed at the edges, a mean from raw
 rows (slow on a phone), a time-weighted mean (disagrees with the analyst's sheet) and a pause that records.
 
+**Note (2027-01-02), panes on both pages, and their sizes by pane:** "Live keeps one pane" and the refusal of
+user-assigned panes no longer hold: since v0.9.3 the Live chart and the viewer's both draw panes by unit and keep a
+signal's own pane, the count and the sizes for each vehicle or recording (`live/views`, `recordings/views`). A
+pane's size is kept by its key as a weight (1 is an average pane), so a size stays with its pane when a pane is
+added, folded away or moved, and a pane added takes an average share. Weights stay between 0.05 and 20, 64 keys at
+most; the 72 px least still holds. A seam's drag is page state and is written once, at its release; Esc or a
+canceled touch puts the old sizes back. An entry written with sizes by position (`shares`) is read as before until
+the first drag, which writes `heights` and drops `shares`. A malformed `heights`, `order` or `closed` is left out
+and the entry is kept; an older Havne keeps `assign` and `count` and drops the rest at its next change. The stored
+text keeps to its 262,144 limit by dropping the oldest entries. Designed for v0.10.0, not built: a stored order,
+closing a pane and opening one. Closing takes a pane's signals off the chart and leaves them ticked, read and
+logged, because a tick decides what the car is asked and what a log holds, and a layout act must not stop a log's
+column. No empty pane is opened: an empty strip takes 72 px, so a pane is opened with its first signal.
+
 ## ADR-0089: Calibration tables, read side: a definition file, a view of a copy, and a live cursor only on a proven calibration
 
 **Status:** Accepted as a design; nothing of it is built. The note of 2027-01-01 below turns the bind's refusal on a differing calibration into a warning, leaves out and names a table it can't read, and builds no live cursor first. Out of its scope: importers (XDF, ECUFlash XML, A2L); table corrections from logs and hit maps come after it. Editing a cell, checksum repair and a flash of an edited image are designed in [ADR-0104](exports.md), which adds the optional `checksums` key to this file's format.
