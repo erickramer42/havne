@@ -267,3 +267,14 @@ def test_a_plugins_pages_are_its_manifests_the_same_packed(tmp_path):
     packed.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     assert havne.Plugin(str(packed)).pages() == pages
     assert havne.Plugin(os.path.join(PLUGINS, "example-sim")).pages() == []
+
+def test_a_plugin_lists_its_plans_and_one_with_none_lists_nothing():
+    p = havne.Plugin(os.path.join(ROOT, "tests", "fixtures", "plugins", "operation.json"))
+    plans = p.operations()
+    assert [(o.id, o.kind, o.class_, o.images) for o in plans] == [
+        ("copy-memory", "dump", "read", 65536), ("copy-calibration", "dump", "read", 4096),
+        ("copy-boot", "dump", "read", 2048)]
+    assert plans[0].title == "Copy the module's memory"
+    assert {plans[0].rx, plans[1].rx} <= set(p.conversation_ecus().values())
+    assert plans[0].rx != plans[1].rx
+    assert havne.Plugin(os.path.join(PLUGINS, "example-sim")).operations() == []
