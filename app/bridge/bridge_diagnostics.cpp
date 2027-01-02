@@ -200,6 +200,15 @@ bool SessionBridge::clearFindsNothing() const
     return any;
 }
 
+bool SessionBridge::clearReachesBus() const
+{
+    ecuio_session_info_t info{};
+    return m_session != nullptr &&
+           ecuio_session_get_info(m_session, &info) == ECUIO_OK &&
+           info.backend == ECUIO_BACKEND_ELM327 && info.protocol_id >= 1 &&
+           info.protocol_id <= 4;
+}
+
 QStringList SessionBridge::clearTargets() const
 {
     QStringList ecus;
@@ -254,6 +263,8 @@ QString SessionBridge::clearDiagnostics()
     }
     const std::vector<ecuio_status_t> rc =
         cli::ask_clears(m_session, targets, ECUIO_CLEAR_ALLOW_RUNNING);
+    const QString why = QString::fromUtf8(ecuio_last_error_detail());
+    const bool bus = clearReachesBus() && !why.isEmpty();
     bool sent = false;
     for (uint32_t i = 0; i < n; ++i) {
         if (rc[i] == ECUIO_OK) {
@@ -261,9 +272,12 @@ QString SessionBridge::clearDiagnostics()
             m_clearAsked[channels[i]] = true;
             m_clearAskedGeneration[channels[i]] = reports[i].generation;
         } else {
-            emit logMessage(
-                QStringLiteral("ECU %1 clear: not sent: %2")
-                    .arg(hexId(reports[i].rx_id), clearNotSent(rc[i])));
+            const bool core_refused = rc[i] == ECUIO_ERR_INVALID_ARGUMENT &&
+                                      bus &&
+                                      cli::one_module(m_session, channels[i]);
+            emit logMessage(QStringLiteral("ECU %1 clear: not sent: %2")
+                                .arg(hexId(reports[i].rx_id),
+                                     core_refused ? why : clearNotSent(rc[i])));
         }
     }
     return sent ? shown : QString();

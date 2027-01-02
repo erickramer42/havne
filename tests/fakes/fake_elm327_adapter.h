@@ -50,6 +50,7 @@ public:
     uint32_t service04 = 0;
     uint32_t exact04 = 0;
     uint32_t speed_before_04 = 0;
+    uint32_t second04 = 0;
     uint32_t stops = 0;
     uint8_t last_stop = 0;
     uint32_t interrupts = 0;
@@ -68,7 +69,7 @@ public:
         head_ = tail_ = 0;
         in_len_ = 0;
         commands = requests = packs = resets = bare_crs = stops = reads = 0;
-        service04 = exact04 = speed_before_04 = lates_heard = 0;
+        service04 = exact04 = speed_before_04 = second04 = lates_heard = 0;
         for (late_reply& l : late_) {
             l.len = 0;
         }
@@ -249,21 +250,6 @@ private:
     bool searched_ = false;
     bool bus_init_ = false;
 
-    void legacy_text_line(const legacy_line& l, int64_t at)
-    {
-        char line[64];
-        size_t n = 0;
-        const size_t from = headers_ ? 0 : 3;
-        const size_t to = headers_ ? l.n : l.n - 1;
-        for (size_t i = from; i < to; ++i) {
-            n += static_cast<size_t>(
-                snprintf(line + n, sizeof(line) - n,
-                         spaces_ && i + 1 < to ? "%02X " : "%02X", l.b[i]));
-        }
-        line[n] = '\0';
-        text_line(line, at);
-    }
-
     void legacy_request(const uint8_t* req, size_t len, int64_t at)
     {
         if (protocol_ != k.bus) {
@@ -278,12 +264,22 @@ private:
             bus_init_ = true;
         }
         size_t n = 0;
-        if (k.no_data ||
-            !fake_ecu::answer_for(0x7E8, req, len, k.unsupported_nrc, answer_,
-                                  &n) ||
-            !legacy_reply(
-                protocol_, kLegacyEngine, answer_, n,
-                [&](const legacy_line& l) { legacy_text_line(l, at); })) {
+        const auto read = [&](unsigned char* out) {
+            return !k.no_data && fake_ecu::answer_for(0x7E8, req, len,
+                                                      k.unsupported_nrc, out, &n)
+                       ? n
+                       : 0;
+        };
+        const auto line = [&](const legacy_line& l) {
+            char text[64];
+            text_line(legacy_text(l, headers_, spaces_, text), at);
+        };
+        const size_t own = read(answer_);
+        const bool engine =
+            own > 0 && legacy_reply(protocol_, kLegacyEngine, answer_, own, line);
+        n = legacy_second(k, second04, req, len, answer_, read);
+        if (!(n > 0 && legacy_reply(protocol_, k.second, answer_, n, line)) &&
+            !engine) {
             reply("NO DATA", at);
             return;
         }

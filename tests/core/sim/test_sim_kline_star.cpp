@@ -1,25 +1,11 @@
-#include "../../../core/src/sim/sim_kline_wire.h"
+#include "sim_kline_support.h"
 
-#include <gtest/gtest.h>
-
-#include <algorithm>
 #include <cstdint>
-#include <vector>
+
+using namespace sim_kline_test;
 
 namespace {
-using Bytes = std::vector<uint8_t>;
-
-constexpr uint8_t kAddress = ECUIO_SIM_KLINE_ADDRESS;
-constexpr uint8_t kTester = ECUIO_SIM_KLINE_TESTER;
-constexpr uint32_t kInit = ECUIO_SIM_KLINE_INIT_BAUD;
-constexpr int64_t kWait = 400000;
 constexpr int64_t kByte = (11000000 + kInit / 2) / kInit;
-
-Bytes cat(Bytes a, const Bytes& b)
-{
-    a.insert(a.end(), b.begin(), b.end());
-    return a;
-}
 
 Bytes star(const Bytes& pdu, uint8_t target = kAddress,
            uint8_t source = kTester)
@@ -40,9 +26,6 @@ Bytes answer(const Bytes& pdu)
     return star(pdu, kTester, kAddress);
 }
 
-const Bytes kStatus = {0x1A, ECUIO_SIM_KLINE_ID_STATUS};
-const Bytes kStatusUp = {0x5A, ECUIO_SIM_KLINE_ID_STATUS, 1};
-
 ecuio_sim_kline_wire_config starred(bool no_init = true)
 {
     ecuio_sim_kline_wire_config c;
@@ -51,41 +34,12 @@ ecuio_sim_kline_wire_config starred(bool no_init = true)
     return c;
 }
 
-struct Line {
-    ecuio_sim_kline_wire w;
-    int64_t now = 0;
-
+struct Line : Wire {
     explicit Line(const ecuio_sim_kline_config& module = {},
                   const ecuio_sim_kline_wire_config& wire = starred())
+        : Wire(module, wire)
     {
-        EXPECT_TRUE(ecuio_sim_kline_wire_arm(w, wire, module));
         ecuio_sim_kline_wire_parity(w, now, true);
-    }
-
-    void send(const Bytes& b)
-    {
-        ecuio_sim_kline_wire_send(w, now, b.data(),
-                                  static_cast<uint32_t>(b.size()));
-    }
-
-    Bytes read()
-    {
-        uint8_t out[1024];
-        const uint32_t n = ecuio_sim_kline_wire_read(w, now, out, sizeof out);
-        return Bytes(out, out + n);
-    }
-
-    Bytes exchange(const Bytes& f)
-    {
-        send(f);
-        now += kWait;
-        const Bytes all = read();
-        if (all.size() < f.size() ||
-            !std::equal(f.begin(), f.end(), all.begin())) {
-            ADD_FAILURE() << "the echo is not the frame sent";
-            return all;
-        }
-        return Bytes(all.begin() + static_cast<long>(f.size()), all.end());
     }
 
     Bytes ask(const Bytes& pdu) { return exchange(star(pdu)); }
@@ -186,9 +140,7 @@ TEST(SimKlineStarTest, AStarModuleWithAFastInitWakesOnItsStartAndSleepsAtP3max)
 {
     Line l({}, starred(false));
     EXPECT_TRUE(l.ask(kStatus).empty()) << "asleep until its init";
-    l.now += ECUIO_SIM_KLINE_IDLE_US;
-    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
-    l.now += ECUIO_SIM_KLINE_WAKE_US;
+    l.fast_init();
     EXPECT_EQ(l.ask({0x81}),
               answer({0xC1, ECUIO_SIM_KLINE_KB1, ECUIO_SIM_KLINE_KB2}));
     EXPECT_EQ(l.w.inits, 1u);

@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "bounded_text.h"
 #include "clear_busy.h"
 #include "module_pair.h"
 #include "part_written.h"
@@ -457,6 +458,36 @@ bool clear_targets_valid(const ecuio_session_t* session,
     return true;
 }
 
+ecuio_status_t refuse_part_of_bus(const ecuio_session_t* session,
+                                  const ecuio_clear_target_t* targets,
+                                  uint32_t count)
+{
+    uint32_t named = 0;
+    for (uint32_t k = 0; k < count; ++k) {
+        named |= 1u << targets[k].channel;
+    }
+    const uint32_t left = session->heard & ~named;
+    if (!session->clear_reaches_bus || left == 0) {
+        return ECUIO_OK;
+    }
+    char ids[ECUIO_MAX_CHANNELS * 12 + 1] = "";
+    size_t n = 0;
+    uint32_t out = 0;
+    for (uint32_t c = 0; c < session->module_rx.size() && c < 32; ++c) {
+        if (((left >> c) & 1u) != 0) {
+            ecuio_append_text(ids, sizeof ids, n, "%s0x%X",
+                              out++ == 0 ? "" : ", ",
+                              static_cast<unsigned>(session->module_rx[c]));
+        }
+    }
+    ecuio_detail_set("a clear on this bus reaches every module, and %s "
+                     "answered but %s left out: nothing was sent; clear "
+                     "every module that answered, each report read to "
+                     "the end",
+                     ids, out == 1 ? "is" : "are");
+    return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
 } // namespace
 
 ecuio_status_t
@@ -498,6 +529,11 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
                 d.generation != targets[k].generation) {
                 return ECUIO_ERR_REPORT_CHANGED;
             }
+        }
+        if (const ecuio_status_t bus =
+                refuse_part_of_bus(session, targets, count);
+            bus != ECUIO_OK) {
+            return bus;
         }
     }
     if (const ecuio_status_t busy = ecuio_clear_pending(session);

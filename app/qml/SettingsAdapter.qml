@@ -117,7 +117,7 @@ ColumnLayout {
                 cursorShape: Qt.PointingHandCursor
                 enabled: root.host.ownPart.idle
                 onClicked: {
-                    root.host.uriPart.fillUri(row.modelData.base)
+                    root.host.uriPart.fillUri(root.host.deviceAddress(row.modelData))
                     root.host.showUriField()
                 }
             }
@@ -215,7 +215,7 @@ ColumnLayout {
                 objectName: "relayButton"
                 text: Relay.running ? qsTr("Stop relaying") : qsTr("Relay")
                 enabled: Relay.running
-                         || (root.host.ownPart.idle && /^elm327:\/\/bt:/i.test(root.host.connectPart.uriField.text))
+                         || (root.host.ownPart.idle && /^(elm327|dvi):\/\/bt:/i.test(root.host.connectPart.uriField.text))
                 onClicked: {
                     if (Relay.running) {
                         Relay.stop()

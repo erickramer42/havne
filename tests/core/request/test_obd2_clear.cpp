@@ -235,6 +235,10 @@ CASE_ROW(clears_outcome, a_refused_clear_reads_nothing_again, fixture)
     ASSERT_TRUE(ecuio_engine_clear(&e, 0, d.generation));
     EXPECT_EQ(requests_of(drive(&e, &now, stopped_engine)),
               (std::vector<Bytes>{{0x01, 0x0C}, {0x04}}));
+    const int64_t past_the_cap = now + 6000 * kMs;
+    EXPECT_TRUE(
+        requests_of(drive(&e, &now, stopped_engine, past_the_cap)).empty())
+        << "nothing asked again past the failure backoff's 5 s cap";
     ecuio_engine_diagnostics(&e, 0, &d);
     EXPECT_EQ(d.clear, ECUIO_CLEAR_REFUSED);
     EXPECT_EQ(d.clear_nrc, 0x22u);

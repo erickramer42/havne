@@ -1,50 +1,12 @@
-#include "../../../core/src/sim/sim_kline.h"
+#include "sim_kline_support.h"
 
-#include <gtest/gtest.h>
-
-#include <algorithm>
 #include <cstdint>
-#include <iterator>
-#include <vector>
+
+using namespace sim_kline_test;
 
 namespace {
-using Bytes = std::vector<uint8_t>;
-
-constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
-
-Bytes cat(Bytes a, const Bytes& b)
-{
-    a.insert(a.end(), b.begin(), b.end());
-    return a;
-}
-
-Bytes refused(uint8_t sid, uint8_t nrc)
-{
-    return {0x7F, sid, nrc};
-}
-
-struct Module {
-    ecuio_sim_kline k;
-
-    explicit Module(const ecuio_sim_kline_config& config = {})
-    {
-        EXPECT_TRUE(ecuio_sim_kline_arm(k, config));
-    }
-
-    Bytes ask(const Bytes& q)
-    {
-        uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX];
-        std::fill(std::begin(out), std::end(out), uint8_t{0xAA});
-        const uint32_t n = ecuio_sim_kline_answer(
-            k, 0, q.data(), static_cast<uint32_t>(q.size()), out);
-        return Bytes(out, out + n);
-    }
-
-    Bytes bytes(uint32_t address, uint32_t size) const
-    {
-        const auto at = k.code.begin() + (address - kCode);
-        return Bytes(at, at + size);
-    }
+struct Module : sim_kline_test::Module {
+    using sim_kline_test::Module::Module;
 
     Bytes data(const Bytes& q, size_t head)
     {
@@ -52,16 +14,6 @@ struct Module {
         return a.size() < head ? Bytes{} : Bytes(a.begin() + head, a.end());
     }
 };
-
-ecuio_sim_kline_config booted()
-{
-    ecuio_sim_kline_config c;
-    c.boot = true;
-    return c;
-}
-
-const Bytes kDevelopment = {0x10, ECUIO_SIM_KLINE_DEVELOPMENT};
-const Bytes kDevelopmentOn = {0x50, ECUIO_SIM_KLINE_DEVELOPMENT};
 
 TEST(SimKlineServicesTest, CommonIdentifiersHoldTheLocalRecordsBytes)
 {
@@ -382,24 +334,5 @@ TEST(SimKlineServicesTest, TimingIsSetAsFiveBytesAndRefusedOutOfItsBounds)
         EXPECT_EQ(m.ask({0x83, 0x02}), kDefaultTiming)
             << "a session change restores the default";
     }
-}
-
-TEST(SimKlineServicesTest, EverySessionTakesARateByte)
-{
-    Module m;
-    EXPECT_EQ(m.ask({0x10, 0x81, 0x02}), (Bytes{0x50, 0x81}));
-    EXPECT_EQ(m.k.rate, uint8_t{2});
-    EXPECT_EQ(m.ask({0x10, ECUIO_SIM_KLINE_DEVELOPMENT, 0x03}), kDevelopmentOn);
-    EXPECT_TRUE(m.k.developing);
-    EXPECT_EQ(m.k.rate, uint8_t{3});
-    EXPECT_EQ(m.ask({0x10, 0x81, 0x09}), refused(0x10, ECUIO_SIM_NRC_RANGE));
-    EXPECT_TRUE(m.k.developing) << "a refusal keeps the session";
-    EXPECT_EQ(m.ask({0x10, 0x81}), (Bytes{0x50, 0x81}));
-    EXPECT_EQ(m.k.rate, uint8_t{0});
-    EXPECT_EQ(m.ask({0x10, 0x81, 0x06}), (Bytes{0x50, 0x81}));
-    EXPECT_EQ(ecuio_sim_kline_baud(m.k.rate), ECUIO_SIM_KLINE_INIT_BAUD)
-        << "the init rate has a byte of its own";
-    EXPECT_EQ(m.ask({0x10, 0x81, 0x02, 0x00}),
-              refused(0x10, ECUIO_SIM_NRC_LENGTH));
 }
 }

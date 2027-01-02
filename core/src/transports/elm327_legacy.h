@@ -3,6 +3,7 @@
 
 #include "elm327_protocol.h"
 #include "hex.h"
+#include "request/request_engine_state.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -273,6 +274,15 @@ inline bool elm327_legacy_reads(const char* cmd)
     default:
         return false;
     }
+}
+
+inline bool elm327_legacy_sends(const ecuio_request_engine* e, uint32_t c,
+                                int32_t r, const char* cmd)
+{
+    if (elm327_legacy_reads(cmd)) {
+        return true;
+    }
+    return strcmp(cmd, "04\r") == 0 && ecuio_engine_clear_four_out(e, c, r);
 }
 
 inline bool elm327_legacy_joins(const uint8_t* d, size_t n)

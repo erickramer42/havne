@@ -1,19 +1,10 @@
-#include "../../../core/src/sim/sim_kline.h"
-
-#include <gtest/gtest.h>
+#include "sim_kline_support.h"
 
 #include <cstdint>
-#include <vector>
+
+using namespace sim_kline_test;
 
 namespace {
-using Bytes = std::vector<uint8_t>;
-
-Bytes cat(Bytes a, const Bytes& b)
-{
-    a.insert(a.end(), b.begin(), b.end());
-    return a;
-}
-
 Bytes refused(uint8_t nrc)
 {
     return {0x7F, 0x31, nrc};
@@ -28,8 +19,6 @@ const Bytes kNonce = {0x10, 0x20, 0x30, 0x40};
 const Bytes kIdentity = {0x1A, kLayout.identity};
 const Bytes kRequest = cat({0x31, kLayout.request, 0x53, 0x49}, kNonce);
 const Bytes kSignedIn = {0x71, kLayout.answer};
-const Bytes kProgramming = {0x10, 0x85};
-const Bytes kProgrammingOn = {0x50, 0x85};
 
 ecuio_sim_kline_config signing()
 {
@@ -38,21 +27,10 @@ ecuio_sim_kline_config signing()
     return c;
 }
 
-struct Module {
-    ecuio_sim_kline k;
-    int64_t now_us = 0;
-
+struct Module : sim_kline_test::Module {
     explicit Module(const ecuio_sim_kline_config& config = signing())
+        : sim_kline_test::Module(config)
     {
-        EXPECT_TRUE(ecuio_sim_kline_arm(k, config));
-    }
-
-    Bytes ask(const Bytes& q)
-    {
-        uint8_t out[ECUIO_SIM_KLINE_REPLY_MAX] = {};
-        const uint32_t n = ecuio_sim_kline_answer(
-            k, now_us, q.data(), static_cast<uint32_t>(q.size()), out);
-        return Bytes(out, out + n);
     }
 
     Bytes answer()

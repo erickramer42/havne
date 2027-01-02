@@ -77,6 +77,9 @@ int clear_ended(Output& out, ecuio_session_t* session,
     if (r.no_engine_speed) {
         say_no_engine_speed(session, uds);
     }
+    if (!r.refusal.empty()) {
+        std::fprintf(stderr, "havne-cli: %s\n", r.refusal.c_str());
+    }
     ecuio_session_destroy(session);
     const int code =
         std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;

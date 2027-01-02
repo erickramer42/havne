@@ -12,6 +12,7 @@
 namespace {
 using conversation_test::Made;
 using conversation_test::Plugin;
+using conversation_test::refusal_of;
 
 const char* const kTerms = "Use at your own risk.\n\tNo warranty.";
 
@@ -33,14 +34,6 @@ Made format3(const std::string& publisher = block())
     m.format = "3";
     m.publisher = publisher;
     return m;
-}
-
-std::string refusal_of(const std::string& text)
-{
-    ecuio_status_t s = ECUIO_OK;
-    const Plugin p = conversation_test::load_packed(text, &s);
-    EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
-    return ecuio_last_error_detail();
 }
 
 std::string refusal(const Made& m)

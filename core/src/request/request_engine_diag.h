@@ -180,6 +180,11 @@ bool ecuio_engine_clear_request(ecuio_request_engine* e,
                                 const ecuio_clear_target_t* targets,
                                 uint32_t count, uint32_t flags);
 
+void ecuio_engine_bus_clear_unsent(ecuio_request_engine* e);
+
+void ecuio_engine_bus_four_sent(ecuio_request_engine* e, uint32_t c,
+                                int64_t now_us);
+
 bool
 ecuio_engine_module_clear_request(ecuio_request_engine* e,
                                   const ecuio_module_clear_t* targets,

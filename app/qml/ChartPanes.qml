@@ -123,7 +123,7 @@ Item {
             items.push({ text: qsTr("With %1").arg(c.label), key: c.key, checked: here === c.key })
         items.push({ text: qsTr("New pane"), key: "new", checked: false })
         const count = part.host.paneCount
-        if (count < ChartViews.viewsMaxPanes)
+        if (count < part.host.paneCap)
             items.push({ text: qsTr("More panes (%1)").arg(count + 1), key: "more", checked: false })
         if (count > 1)
             items.push({ text: qsTr("Fewer panes (%1)").arg(count - 1), key: "fewer", checked: false })

@@ -160,6 +160,7 @@ constexpr uint8_t ECUIO_CLEAR_STEP_SPEED = 1;   /* 01 0C */
 constexpr uint8_t ECUIO_CLEAR_STEP_CLEAR = 2;   /* 04, past the judgment */
 constexpr uint8_t ECUIO_CLEAR_STEP_VEHICLE = 3; /* 01 0D, under ALLOW_RUNNING */
 constexpr uint8_t ECUIO_CLEAR_STEP_WAIT = 4;    /* a target: the judgment */
+constexpr uint8_t ECUIO_CLEAR_STEP_SHARED = 5;
 
 constexpr uint8_t ECUIO_CODES_STEP_NONE = 0;
 constexpr uint8_t ECUIO_CODES_STEP_COUNT = 1; /* 19 01 */
@@ -599,6 +600,8 @@ struct ecuio_request_engine {
     uint32_t speed_asked = 0;
     uint32_t rpm_module = UINT32_MAX;
     uint32_t engine_reply_chan = UINT32_MAX;
+    uint32_t heard = 0;
+    bool clear_reaches_bus = false;
 };
 
 /* Whether module ch has a clear under way: a target's step, or the
@@ -615,6 +618,13 @@ bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd);
 
 /* A module's own 14 is no OBD service; the judgment's 01 0C and 01 0D are */
 bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch);
+
+bool ecuio_engine_clear_four_out(const ecuio_request_engine* e, uint32_t c,
+                                 int32_t r);
+
+bool ecuio_engine_bus_clear_holds(const ecuio_request_engine* e);
+
+bool ecuio_engine_bus_four_unsent(const ecuio_request_engine* e);
 
 bool ecuio_engine_obd_work(const ecuio_engine_channel& ch);
 

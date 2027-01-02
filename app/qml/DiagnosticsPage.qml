@@ -734,7 +734,10 @@ Page {
                             color: Theme.text
                             text: (root.confirmingEcu !== null
                                    ? qsTr("Clears the module's own trouble codes (UDS 14): its freeze frames and snapshots go and its readiness monitors start over. The read after shows what remains.")
-                                   : (Bridge.clearFindsNothing
+                                   : (Bridge.clearReachesBus
+                                   ? qsTr("On this car (before CAN) one clear reaches every module on the bus, a module Havne has no channel for too; it is sent only when every module that answered is in the list above.") + "\n\n"
+                                   : "") +
+                                  (Bridge.clearFindsNothing
                                    ? qsTr("No codes are stored and the check-engine light is off: a clear now only sets the readiness monitors back to incomplete and resets any values the manufacturer chose.") + "\n\n"
                                    : "") +
                                   qsTr("Each ECU that obeys erases its stored and pending codes and its freeze frame, turns the check-engine light off, and sets its readiness monitors back to incomplete. Permanent codes stay: only the ECU clears them, once its monitor passes. Until the monitors complete again, which takes some driving, the car can fail an emissions inspection.")) +

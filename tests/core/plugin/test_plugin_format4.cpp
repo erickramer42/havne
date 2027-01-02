@@ -20,29 +20,17 @@
 namespace {
 using conversation_test::base64;
 using conversation_test::bytes;
+using conversation_test::fingerprint_of;
 using conversation_test::Folder;
+using conversation_test::key_module;
 using conversation_test::Plugin;
+using conversation_test::refusal_of;
 using conversation_test::sha_of;
+using conversation_test::swap;
 
 const char kSimValue[] = "4841564E4553494D2D53572D30303031";
 const char kOtherValue[] = "0102030405060708";
 const std::string kZeros(64, '0');
-
-bytes key_module()
-{
-    using namespace wasm_builder;
-    module m;
-    m.memory_max = 1;
-    m.funcs.push_back(plain_func("ecuio_abi", {I32_CONST, 2}));
-    m.funcs.push_back(plain_func("ecuio_buffer", {I32_CONST, 0x80, 0x08}));
-    func key;
-    key.params = {I32, I32};
-    key.results = {I32};
-    key.body = {I32_CONST, 4};
-    key.exported = "key";
-    m.funcs.push_back(key);
-    return m.build();
-}
 
 std::string map_json(const std::string& id, const std::string& value,
                      const std::string& base)
@@ -145,35 +133,6 @@ struct Pack {
                "], \"operations\": " + operations() + "}";
     }
 };
-
-std::string swap(std::string text, const std::string& from,
-                 const std::string& to)
-{
-    const size_t at = text.find(from);
-    EXPECT_NE(at, std::string::npos) << from;
-    if (at != std::string::npos) {
-        text.replace(at, from.size(), to);
-    }
-    return text;
-}
-
-std::string refusal_of(const std::string& package)
-{
-    ecuio_plugin_t* p = nullptr;
-    EXPECT_EQ(
-        ecuio_plugin_load(package.data(), package.size(), nullptr, nullptr, &p),
-        ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(p, nullptr);
-    return ecuio_last_error_detail();
-}
-
-std::string fingerprint_of(const ecuio_plugin_t* p)
-{
-    ecuio_plugin_fingerprint_t f{};
-    f.struct_size = sizeof f;
-    EXPECT_EQ(ecuio_plugin_fingerprint(p, &f), ECUIO_OK);
-    return ecuio_sha256::hex(f.fingerprint);
-}
 
 std::string read_file(const std::string& path)
 {

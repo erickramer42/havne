@@ -223,6 +223,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_request_quiet_reports.cpp core/request/test_request_counts.cpp
     core/request/test_request_slots.cpp core/request/test_request_modules.cpp core/request/test_pick_modules.cpp
     core/request/test_diag_visit.cpp core/request/test_probe_range.cpp core/request/test_clear_request.cpp
+    core/request/test_legacy_clear_gate.cpp
     core/transports/test_j2534_hold.cpp core/transports/test_j2534_hold_session.cpp core/transports/test_j2534_hold_key.cpp
     core/transports/test_j2534_hold_order.cpp core/transports/test_j2534_hold_absent.cpp core/sim/test_sim_car.cpp
     core/sim/test_sim_timing.cpp core/sim/test_sim_gateway.cpp core/sim/test_sim_gateway_lock.cpp
@@ -790,7 +791,7 @@ if(TARGET havne-cli)
         if(WIN32)
             set(_write_modes written,restore,corrupt,read_back,read_silent,held,same_car,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         else()
-            set(_write_modes ${_write_modes},hangup)
+            set(_write_modes ${_write_modes},hangup,held)
         endif()
         if(_app_j2534)
             set(_write_groups

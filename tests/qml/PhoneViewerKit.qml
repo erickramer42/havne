@@ -226,7 +226,8 @@ PhoneKit {
     }
 
     function test_theSideViewFollowsTheSwitch() {
-        const main = mainAt(832, 384)
+        // trap: a kept window that was upright keeps the chart's phone minimum when it turns on its side
+        const main = mainAt(832, 384, true)
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
         page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",

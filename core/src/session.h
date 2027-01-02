@@ -265,6 +265,8 @@ struct ecuio_session {
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     uint32_t support_count = 0;
+    uint32_t heard = 0;
+    bool clear_reaches_bus = false;
     std::atomic<bool> identifies{false};
     struct label_state {
         uint32_t rx = 0;

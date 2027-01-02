@@ -69,37 +69,22 @@ struct Findings {
     }
 };
 
-}
-
-TEST(ConditionCheckTest, ARateDropTermIsOnWhileAnIdsDropIsOpen)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
+struct Judged : Session {
     Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
-    for (uint64_t t = 0; t <= 2100000; t += 10000) {
-        frame_at(s.s, t, 0x100);
-        if (t + 5000 <= 1005000 || t + 5000 >= 2005000) {
-            frame_at(s.s, t + 5000, 0x200);
-        }
+    Findings findings;
+    Judged() : Session("mock://x?profile=obd2")
+    {
+        EXPECT_EQ(ecuio_register_conditions_callback(s, Calls::on, &calls),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_register_checks_callback(s, Findings::on, &findings),
+                  ECUIO_OK);
     }
-    const std::vector<std::string> want = {
-        "0 c0 off id0 k2 f0",
-        "1105001 c0 on fired id200 k2 f0",
-        "2015000 c0 off id200 k2 f0",
-    };
-    EXPECT_EQ(calls.lines, want);
+};
 }
 
 TEST(ConditionCheckTest, AGapTermsOnAndOffComeTogetherAtTheFrameEndingIt)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "gap") + "," +
                               check_condition(1, "rate_drop")),
               ECUIO_OK);
@@ -109,16 +94,12 @@ TEST(ConditionCheckTest, AGapTermsOnAndOffComeTogetherAtTheFrameEndingIt)
         "0 c0 off id0 k1 f0 | 0 c1 off id0 k2 f0",
         "2005000 c0 on fired id0 k1 f1 | 2500000 c0 off id0 k1 f1",
     };
-    EXPECT_EQ(calls.lines, want);
+    EXPECT_EQ(s.calls.lines, want);
 }
 
 TEST(ConditionCheckTest, ASetWithTheSameChecksTakenAtALinkChangeMidGapIsOn)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "gap")), ECUIO_OK);
     two_ids(s.s, 1000000, 0);
     ecuio_session_dispatch_link(s.s, ECUIO_OK, 2100000);
@@ -133,16 +114,12 @@ TEST(ConditionCheckTest, ASetWithTheSameChecksTakenAtALinkChangeMidGapIsOn)
         "2200000 c0 on fired id0 k1 f1",
         "2300000 c0 off id0 k1 f1",
     };
-    EXPECT_EQ(calls.lines, want);
+    EXPECT_EQ(s.calls.lines, want);
 }
 
 TEST(ConditionCheckTest, ASetTakenWhileADropIsOpenIsOnOnEitherPath)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
     two_ids(s.s, 1500000, 1005000);
     ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
@@ -160,23 +137,19 @@ TEST(ConditionCheckTest, ASetTakenWhileADropIsOpenIsOnOnEitherPath)
         "1535000 c0 off id200 k2 f0",
         "1610000 c0 off id0 k2 f0",
     };
-    EXPECT_EQ(calls.lines, want);
+    EXPECT_EQ(s.calls.lines, want);
 }
 
 TEST(ConditionCheckTest, ADropDueInAQuietWaitsForTheQuietsEndPastALinkChange)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "rate_drop")), ECUIO_OK);
     two_ids(s.s, 1000000, 1005000);
     ecuio_session_dispatch_link(s.s, ECUIO_OK, 1500000);
-    EXPECT_EQ(calls.lines.size(), 1u);
+    EXPECT_EQ(s.calls.lines.size(), 1u);
     two_ids(s.s, 1700000, 0, 1600000);
-    ASSERT_GE(calls.lines.size(), 2u);
-    EXPECT_EQ(calls.lines[1], "1500000 c0 on fired id100 k2 f0");
+    ASSERT_GE(s.calls.lines.size(), 2u);
+    EXPECT_EQ(s.calls.lines[1], "1500000 c0 on fired id100 k2 f0");
 }
 
 TEST(ConditionCheckTest, AFrameUnderWayAcrossASwapCountsOnlyTheNewDetector)
@@ -218,11 +191,8 @@ TEST(ConditionCheckTest, AFrameUnderWayAcrossASwapCountsOnlyTheNewDetector)
 
 TEST(ConditionCheckTest, AFullTableOpensAndSettlesEveryDropInOneFrame)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Findings found;
-    ASSERT_EQ(ecuio_register_checks_callback(s.s, Findings::on, &found),
-              ECUIO_OK);
+    Judged s;
+    Findings& found = s.findings;
     ecuio_check_options_t o{};
     ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
     const uint32_t ids = ECUIO_CHECK_SESSION_IDS;
@@ -252,11 +222,7 @@ TEST(ConditionCheckTest, AFullTableOpensAndSettlesEveryDropInOneFrame)
 
 TEST(ConditionCheckTest, AnInstantHoldsItsTermASecond)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "late_id")), ECUIO_OK);
     for (uint64_t t = 0; t <= 4600000; t += 10000) {
         frame_at(s.s, t, 0x100);
@@ -269,7 +235,7 @@ TEST(ConditionCheckTest, AnInstantHoldsItsTermASecond)
         "3000001 c0 on fired id300 k3 f0",
         "4500001 c0 off id301 k3 f0",
     };
-    EXPECT_EQ(calls.lines, want);
+    EXPECT_EQ(s.calls.lines, want);
 }
 
 TEST(ConditionCheckTest, IsotpBindsOnlyOnFramesAsTheyCrossedTheBus)
@@ -292,11 +258,7 @@ TEST(ConditionCheckTest, IsotpBindsOnlyOnFramesAsTheyCrossedTheBus)
 
 TEST(ConditionCheckTest, AnOverflowTermHoldsFromTheFlaggedFrameToTheNext)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Calls calls;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, Calls::on, &calls),
-              ECUIO_OK);
+    Judged s;
     ASSERT_EQ(attach(s.s, check_condition(0, "overflow")), ECUIO_OK);
     frame_at(s.s, 0, 0x100);
     frame_at(s.s, 10000, 0x100, ECUIO_FRAME_FLAG_OVERFLOW);
@@ -307,16 +269,13 @@ TEST(ConditionCheckTest, AnOverflowTermHoldsFromTheFlaggedFrameToTheNext)
         "10000 c0 on fired id0 k4 f1",
         "30000 c0 off id0 k4 f1",
     };
-    EXPECT_EQ(calls.lines, want);
+    EXPECT_EQ(s.calls.lines, want);
 }
 
 TEST(ConditionCheckTest, FindingsComeWithNoSetAndTheSummaryCountsThem)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Findings found;
-    ASSERT_EQ(ecuio_register_checks_callback(s.s, Findings::on, &found),
-              ECUIO_OK);
+    Judged s;
+    Findings& found = s.findings;
     ecuio_queue_t* q = nullptr;
     ASSERT_EQ(ecuio_queue_open(s.s, ECUIO_QUEUE_CHECKS, 16, &q), ECUIO_OK);
     two_ids(s.s, 300000, 0);
@@ -401,11 +360,8 @@ TEST(ConditionCheckTest, SetChecksJudgesItsOptionsAsTheRecordingCheck)
 
 TEST(ConditionCheckTest, TheSetsThresholdsRuleWhileItHasACheckTerm)
 {
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Findings found;
-    ASSERT_EQ(ecuio_register_checks_callback(s.s, Findings::on, &found),
-              ECUIO_OK);
+    Judged s;
+    Findings& found = s.findings;
     ecuio_check_options_t o{};
     o.gap_us = 5000000;
     ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
@@ -433,11 +389,8 @@ TEST(ConditionCheckTest, TheSetsThresholdsRuleWhileItHasACheckTerm)
 TEST(ConditionCheckTest, ASleepInAQuietIsNoGap)
 {
     for (const bool slept : {false, true}) {
-        Session s("mock://x?profile=obd2");
-        ASSERT_NE(s.s, nullptr);
-        Findings found;
-        ASSERT_EQ(ecuio_register_checks_callback(s.s, Findings::on, &found),
-                  ECUIO_OK);
+        Judged s;
+        Findings& found = s.findings;
         ecuio_check_options_t o{};
         ASSERT_EQ(ecuio_session_set_checks(s.s, &o), ECUIO_OK);
         two_ids(s.s, 500000, 505000);

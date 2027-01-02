@@ -21,6 +21,7 @@ struct ecuio_worker_turn {
     uint32_t published_identity[ECUIO_MAX_CHANNELS] = {};
     uint32_t published_diagnostics[ECUIO_MAX_CHANNELS] = {};
     uint32_t published_codes[ECUIO_MAX_CHANNELS] = {};
+    uint32_t published_heard = 0;
     uint32_t diag_seen = 0;
     uint32_t clear_seen = 0;
     ecuio_focus_seen focus_seen;
@@ -101,6 +102,8 @@ template <class W> void ecuio_turn_take(W& w)
 
 template <class W> void ecuio_turn_publish(W& w)
 {
+    // trap: heard before the reports, so a report seen has its module heard
+    ecuio_publish_heard(w.s, w.e, w.published_heard);
     for (uint32_t c = 0; c < w.chan_count(); ++c) {
         const uint32_t rx = w.rx_id(c);
         ecuio_publish_support(w.s, w.e, c, rx, w.published[c]);

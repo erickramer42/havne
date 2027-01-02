@@ -33,6 +33,11 @@ QtObject {
         return u.startsWith("j2534://") || u.startsWith("elm327://") || u.startsWith("dvi://")
     }
 
+    function deviceKey(base) {
+        const found = /^(?:elm327|dvi):\/\/((?:bt|ble):.+)$/.exec(base)
+        return found === null ? base : found[1]
+    }
+
     function isString(v) {
         return typeof v === "string"
     }

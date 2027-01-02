@@ -71,6 +71,16 @@
    ]
   },
   {
+   "name": "Import a log",
+   "uri": null,
+   "steps": [
+    {"go": "Recordings: Import…", "see": [["Recordings: Import…", "enabled"]]},
+    {"press": "Recordings: Import…", "allow": ["leaves-app"]},
+    {"file": "tests/fixtures/import/csv/logger-c/log.csv", "timeout": 30, "see": [["Import panel: Import", "enabled"]]},
+    {"press": "Import panel: Import", "timeout": 30, "see": [["Recording viewer: Back to the list", "visible"], ["Import panel: Import", "!visible"]]}
+   ]
+  },
+  {
    "name": "Import a signal file",
    "uri": null,
    "steps": [
