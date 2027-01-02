@@ -58,3 +58,30 @@ TEST(CliMonitorsTest, ARefusedReadNamesTheCodeAndAWaitingOneAsksForMoreTime)
               std::string::npos);
     EXPECT_EQ(waiting.find("\"nrc\""), std::string::npos);
 }
+
+TEST(CliMonitorsTest, AnOlderLayoutTestShowsItsRawNumbersAndOneLimit)
+{
+    ecuio_monitor_test_t t{};
+    t.mid = 0x01;
+    t.tid = 0x05;
+    t.value = 256;
+    t.min = 128;
+    t.verdict = ECUIO_MONITOR_VERDICT_PASS;
+    t.flags = ECUIO_MONITOR_TEST_OLDER | ECUIO_MONITOR_TEST_NO_MAX;
+    std::strcpy(t.unit, "V");
+    char buf[cli::kMonitorLineBytes];
+    cli::Line l(buf, sizeof buf);
+    cli::monitor_line(l, 0x7E8, 3, t);
+    EXPECT_EQ(std::string(l.data(), l.size()),
+              "{\"type\":\"monitor\",\"rx\":\"0x7E8\",\"read\":3,"
+              "\"layout\":\"older\",\"test\":\"0x01\",\"component\":\"0x05\","
+              "\"value\":256,\"min\":128,\"max\":null,\"verdict\":\"pass\"}")
+        << "no mid, tid, uas or unit";
+    t.flags = ECUIO_MONITOR_TEST_OLDER | ECUIO_MONITOR_TEST_NO_MIN;
+    t.max = 512;
+    cli::Line m(buf, sizeof buf);
+    cli::monitor_line(m, 0x7E8, 3, t);
+    EXPECT_NE(std::string(m.data(), m.size())
+                  .find("\"min\":null,\"max\":512,"),
+              std::string::npos);
+}

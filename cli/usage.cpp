@@ -472,7 +472,13 @@ void usage_monitors(FILE* to)
         "         part of the connect. Reads only. An --ecu ID the URI\n"
         "         can't name is exit 2, a read the core refuses is exit\n"
         "         3, and any other read that did not run through is\n"
-        "         exit 1.\n");
+        "         exit 1. On a car before CAN (?protocol=), Service 06\n"
+        "         has the older layout: each monitor line says\n"
+        "         \"layout\":\"older\" and gives the raw test and component\n"
+        "         numbers, the raw value and its one limit (min or max,\n"
+        "         the other null), pass or fail against that limit, and\n"
+        "         no MID, TID, unit-and-scaling ID, scaled value or\n"
+        "         unit.\n");
 }
 
 std::string usage_text()

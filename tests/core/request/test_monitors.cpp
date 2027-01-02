@@ -157,6 +157,37 @@ TEST(MonitorWalkTest, PassIsInsideTheLimitsReadSignedOnlyWhereTheTableSaysSo)
         << "unsigned, the same words are 65534 within 65526 to 65535";
     EXPECT_EQ(test_of(0x0B, 5, 10, 1).verdict, ECUIO_MONITOR_VERDICT_NONE)
         << "a minimum above the maximum judges nothing";
+    const auto older = [](uint8_t type_cid, uint16_t value, uint16_t limit) {
+        ecuio_monitor_test_t t;
+        const uint8_t r[] = {type_cid, static_cast<uint8_t>(value >> 8),
+                             static_cast<uint8_t>(value),
+                             static_cast<uint8_t>(limit >> 8),
+                             static_cast<uint8_t>(limit)};
+        ecuio_monitors::fill_older_test(t, 0x05, r);
+        return t;
+    };
+    EXPECT_EQ(older(0x03, 0x200, 0x200).verdict, ECUIO_MONITOR_VERDICT_PASS);
+    EXPECT_EQ(older(0x03, 0x201, 0x200).verdict, ECUIO_MONITOR_VERDICT_FAIL);
+    EXPECT_EQ(older(0x83, 0x200, 0x200).verdict, ECUIO_MONITOR_VERDICT_PASS);
+    EXPECT_EQ(older(0x83, 0x1FF, 0x200).verdict, ECUIO_MONITOR_VERDICT_FAIL);
+    EXPECT_EQ(older(0x83, 0, 0).verdict, ECUIO_MONITOR_VERDICT_PASS)
+        << "the older layout has no not-completed reading";
+    const ecuio_monitor_test_t min = older(0x83, 0xFFFF, 0x0001);
+    EXPECT_EQ(min.verdict, ECUIO_MONITOR_VERDICT_PASS) << "unsigned";
+    EXPECT_EQ(min.mid, 0x05);
+    EXPECT_EQ(min.tid, 0x03);
+    EXPECT_EQ(min.min, 0x0001);
+    EXPECT_EQ(min.flags, ECUIO_MONITOR_TEST_OLDER | ECUIO_MONITOR_TEST_NO_MAX);
+
+    auto report = std::make_unique<ecuio_monitor_report_t>();
+    const Bytes none = {0x46, 0x05, 0x01};
+    EXPECT_FALSE(ecuio_monitors::take_older_tests(0x05, none.data(),
+                                                  none.size(), *report));
+    EXPECT_NE(report->flags & ECUIO_MONITORS_PARTIAL, 0u);
+    const Bytes other = {0x46, 0x06, 0x00, 0x01, 0x00, 0x01, 0x00, 0x02};
+    EXPECT_FALSE(ecuio_monitors::take_older_tests(0x05, other.data(),
+                                                  other.size(), *report));
+    EXPECT_EQ(report->count, 0);
 }
 
 TEST(MonitorWalkTest, ATestWithItsValueAndLimitsAllZeroHasNotCompleted)

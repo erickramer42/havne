@@ -287,6 +287,17 @@ inline bool elm327_legacy_sends(const ecuio_request_engine* e, uint32_t c,
     return strcmp(cmd, "04\r") == 0 && ecuio_engine_clear_four_out(e, c, r);
 }
 
+constexpr uint8_t ELM327_LEGACY_MONITORS = 0x46;
+constexpr uint8_t ELM327_LEGACY_TEST_LINE = 7;
+constexpr uint8_t ELM327_LEGACY_LIST_LINE = 6;
+constexpr uint8_t ELM327_LEGACY_TEST_BYTES = 5;
+constexpr uint8_t ELM327_LEGACY_BITMAP_BYTES = 4;
+
+inline bool elm327_legacy_listing(uint8_t test_id)
+{
+    return (test_id & 0x1Fu) == 0;
+}
+
 inline bool elm327_legacy_joins(const uint8_t* d, size_t n)
 {
     if (n < 1) {
@@ -294,6 +305,9 @@ inline bool elm327_legacy_joins(const uint8_t* d, size_t n)
     }
     if (d[0] == 0x43 || d[0] == 0x47 || d[0] == 0x4A) {
         return true;
+    }
+    if (d[0] == ELM327_LEGACY_MONITORS) {
+        return n >= 2;
     }
     return d[0] == 0x49 && n >= 3 &&
            (d[1] == 0x02 || d[1] == 0x04 || d[1] == 0x06 || d[1] == 0x0A);
@@ -311,6 +325,7 @@ struct elm327_legacy_join {
         uint8_t pid = 0;
         uint8_t lines = 0;
         uint8_t top = 0;
+        uint8_t dropped = 0;
         uint16_t have = 0;
         uint8_t data[ELM327_LEGACY_ITEMS_MAX * ELM327_LEGACY_ITEM_BYTES] = {};
     };
@@ -340,16 +355,41 @@ inline elm327_legacy_join::slot* elm327_join_slot(elm327_legacy_join& j,
     return free_slot;
 }
 
+inline void elm327_join_monitor(elm327_legacy_join::slot& s,
+                                const elm327_legacy_line& l)
+{
+    const bool listing = elm327_legacy_listing(l.data[1]);
+    const uint8_t want =
+        listing ? ELM327_LEGACY_BITMAP_BYTES : ELM327_LEGACY_TEST_BYTES;
+    const bool fits = listing ? (l.len == ELM327_LEGACY_LIST_LINE ||
+                                 l.len == ELM327_LEGACY_TEST_LINE) &&
+                                    s.have == 0
+                              : l.len == ELM327_LEGACY_TEST_LINE;
+    if (!fits || s.have + want > sizeof(s.data)) {
+        if (s.dropped < 0xFF) {
+            ++s.dropped;
+        }
+        return;
+    }
+    memcpy(s.data + s.have, l.data + (l.len - want), want);
+    s.have = static_cast<uint16_t>(s.have + want);
+}
+
 inline bool elm327_join_take(elm327_legacy_join& j, const elm327_legacy_line& l)
 {
     const uint8_t sid = l.data[0];
     const bool info = sid == 0x49;
+    const bool keyed = info || sid == ELM327_LEGACY_MONITORS;
     elm327_legacy_join::slot* s =
-        elm327_join_slot(j, l.source, sid, info ? l.data[1] : 0);
+        elm327_join_slot(j, l.source, sid, keyed ? l.data[1] : 0);
     if (s == nullptr) {
         return false;
     }
     ++s->lines;
+    if (sid == ELM327_LEGACY_MONITORS) {
+        elm327_join_monitor(*s, l);
+        return true;
+    }
     if (info) {
         const uint8_t seq = l.data[2];
         if (seq == 0 || seq > ELM327_LEGACY_ITEMS_MAX || l.len < 4) {
@@ -397,10 +437,11 @@ void elm327_join_flush(elm327_legacy_join& j, OnMessage&& on_message)
         uint8_t m[3 + sizeof(s.data)];
         size_t n = 0;
         m[n++] = s.sid;
-        if (s.sid == 0x49) {
+        if (s.sid == 0x49 || s.sid == ELM327_LEGACY_MONITORS) {
             m[n++] = s.pid;
         }
-        m[n++] = elm327_join_count(s);
+        m[n++] = s.sid == ELM327_LEGACY_MONITORS ? s.dropped
+                                                 : elm327_join_count(s);
         memcpy(m + n, s.data, s.have);
         n += s.have;
         s.active = false;

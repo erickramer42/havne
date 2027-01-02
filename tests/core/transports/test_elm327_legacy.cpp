@@ -3,7 +3,9 @@
 #include "test_elm327_support.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -281,6 +283,110 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].codes[0], 0x0301);
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].codes[2], 0xC100);
     fake_ecu::reset_diagnostics();
+}
+
+TEST(Elm327LegacyTest, OlderMonitorLinesJoinBySourceAndTestIdAndDropWrongLengths)
+{
+    elm327_legacy_join j;
+    const auto take = [&](uint8_t source, std::vector<uint8_t> d) {
+        elm327_legacy_line l;
+        l.source = source;
+        l.len = static_cast<uint8_t>(d.size());
+        memcpy(l.data, d.data(), d.size());
+        ASSERT_TRUE(elm327_legacy_joins(l.data, l.len));
+        ASSERT_TRUE(elm327_join_take(j, l));
+    };
+    take(0x10, {0x46, 0x00, 0xC0, 0x00, 0x00, 0x01});
+    take(0x18, {0x46, 0x00, 0xFF, 0x80, 0x00, 0x00, 0x00});
+    take(0x1A, {0x46, 0x00, 0x80, 0x00, 0x00});
+    take(0x1A, {0x46, 0x00, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x00});
+    take(0x10, {0x46, 0x01, 0x81, 0x01, 0x00, 0x00, 0x80});
+    take(0x10, {0x46, 0x01, 0x01, 0x01, 0x00, 0x00});
+    take(0x10, {0x46, 0x02, 0x01, 0x00, 0x10, 0x00, 0x20});
+    take(0x10, {0x46, 0x01, 0x02, 0x00, 0x01, 0x00, 0x02});
+    std::vector<std::string> out;
+    elm327_join_flush(j, [&](uint8_t source, const uint8_t* m, size_t n) {
+        char at[8];
+        snprintf(at, sizeof at, "%02X: ", source);
+        out.push_back(at + hex_of(m, n));
+    });
+    EXPECT_EQ(out, (std::vector<std::string>{
+                       "10: 46 00 00 C0 00 00 01",
+                       "18: 46 00 00 80 00 00 00",
+                       "1A: 46 00 02",
+                       "10: 46 01 01 81 01 00 00 80 02 00 01 00 02",
+                       "10: 46 02 00 01 00 10 00 20",
+                   }))
+        << "a bitmap with or without its filler; 5 and 8 bytes refused; each "
+           "test ID and source its own, a short line dropped and counted";
+    const uint8_t bare[] = {0x46};
+    EXPECT_FALSE(elm327_legacy_joins(bare, sizeof bare));
+}
+
+TEST_F(Elm327SessionTest, LegacyMonitorsReadTheOlderLayoutOnEveryBus)
+{
+    for (size_t i = 0; i < std::size(kBuses); ++i) {
+        const BusRow& b = kBuses[i];
+        SCOPED_TRACE(b.name);
+        const bool filler = i % 2 == 1;
+        const bool cut = i == 2;
+        fake_elm327::with([&](fake_elm327::adapter& a) {
+            a.clear();
+            a.k.bus = b.protocol;
+            a.k.monitor_filler = filler;
+            a.k.monitor_cut = cut;
+        });
+        Session s{legacy_uri(b.name)};
+        s.start();
+        uint32_t id = 0;
+        ASSERT_EQ(ecuio_session_read_monitors(s.s, 0, &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_monitor_report_t r{};
+        r.struct_size = sizeof r;
+        ASSERT_TRUE(wait_for(
+            [&] {
+                return ecuio_session_get_monitors(s.s, &r) == ECUIO_OK &&
+                       r.state == ECUIO_MONITOR_READ_DONE;
+            },
+            15000));
+        EXPECT_EQ(r.outcome, ECUIO_MONITOR_OK) << "filler " << filler;
+        EXPECT_EQ(r.mids_listed, 2);
+        EXPECT_EQ(r.mids_read, 2);
+        EXPECT_EQ(r.flags, cut ? ECUIO_MONITORS_PARTIAL : 0u)
+            << "a cut line is dropped, counted, and never decoded";
+        ASSERT_EQ(r.count, 3);
+        struct Want {
+            uint8_t test, component, verdict;
+            uint16_t value, min, max;
+            uint16_t flags;
+        };
+        constexpr uint16_t kOlder = ECUIO_MONITOR_TEST_OLDER;
+        const Want want[] = {
+            {1, 1, ECUIO_MONITOR_VERDICT_PASS, 0x100, 0, 0x200,
+             kOlder | ECUIO_MONITOR_TEST_NO_MIN},
+            {1, 1, ECUIO_MONITOR_VERDICT_PASS, 0x100, 0x80, 0,
+             kOlder | ECUIO_MONITOR_TEST_NO_MAX},
+            {2, 2, ECUIO_MONITOR_VERDICT_FAIL, 0x10, 0x20, 0,
+             kOlder | ECUIO_MONITOR_TEST_NO_MAX},
+        };
+        for (int k = 0; k < 3; ++k) {
+            const ecuio_monitor_test_t& t = r.tests[k];
+            EXPECT_EQ(t.mid, want[k].test) << k;
+            EXPECT_EQ(t.tid, want[k].component) << k;
+            EXPECT_EQ(t.uas_id, 0) << k;
+            EXPECT_EQ(t.verdict, want[k].verdict) << k;
+            EXPECT_EQ(t.value, want[k].value) << k;
+            EXPECT_EQ(t.min, want[k].min) << k;
+            EXPECT_EQ(t.max, want[k].max) << k;
+            EXPECT_EQ(t.flags, want[k].flags) << k;
+            EXPECT_EQ(t.unit[0], '\0') << k;
+        }
+        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        const std::vector<std::string> sent = fake_commands();
+        for (const char* c : {"0600", "0601", "0602"}) {
+            EXPECT_EQ(std::count(sent.begin(), sent.end(), c), 1) << c;
+        }
+    }
 }
 
 TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)

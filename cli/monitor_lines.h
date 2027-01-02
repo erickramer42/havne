@@ -65,6 +65,31 @@ inline void monitor_scaled(Line& l, const char* key, double v)
     l.raw(tmp, static_cast<size_t>(n));
 }
 
+inline void monitor_limit(Line& l, const char* key, bool absent, uint16_t v)
+{
+    l.key(key);
+    if (absent) {
+        l.raw("null");
+    } else {
+        l.u64(v);
+    }
+}
+
+inline void older_monitor_line(Line& l, const ecuio_monitor_test_t& t)
+{
+    l.key("layout");
+    l.string("older", SIZE_MAX);
+    monitor_byte(l, "test", t.mid);
+    monitor_byte(l, "component", t.tid);
+    l.key("value");
+    l.u64(t.value);
+    monitor_limit(l, "min", (t.flags & ECUIO_MONITOR_TEST_NO_MIN) != 0, t.min);
+    monitor_limit(l, "max", (t.flags & ECUIO_MONITOR_TEST_NO_MAX) != 0, t.max);
+    l.key("verdict");
+    l.string(monitor_verdict_word(t.verdict), SIZE_MAX);
+    l.ch('}');
+}
+
 inline void monitor_line(Line& l, uint32_t rx, uint32_t read_id,
                          const ecuio_monitor_test_t& t)
 {
@@ -73,6 +98,10 @@ inline void monitor_line(Line& l, uint32_t rx, uint32_t read_id,
     l.hex_id(rx);
     l.key("read");
     l.u64(read_id);
+    if ((t.flags & ECUIO_MONITOR_TEST_OLDER) != 0) {
+        older_monitor_line(l, t);
+        return;
+    }
     monitor_byte(l, "mid", t.mid);
     monitor_byte(l, "tid", t.tid);
     monitor_byte(l, "uas", t.uas_id);

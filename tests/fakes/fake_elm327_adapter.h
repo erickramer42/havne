@@ -274,6 +274,13 @@ private:
             char text[64];
             text_line(legacy_text(l, headers_, spaces_, text), at);
         };
+        if (len == 2 && req[0] == 0x06 && !k.no_data &&
+            legacy_monitors(protocol_, req[1], k.monitor_filler, k.monitor_cut,
+                            line)) {
+            end_line(at);
+            prompt(at);
+            return;
+        }
         const size_t own = read(answer_);
         const bool engine =
             own > 0 && legacy_reply(protocol_, kLegacyEngine, answer_, own, line);

@@ -287,7 +287,13 @@ monitors reads a module's on-board monitor results (SAE J1979
          part of the connect. Reads only. An --ecu ID the URI
          can't name is exit 2, a read the core refuses is exit
          3, and any other read that did not run through is
-         exit 1.
+         exit 1. On a car before CAN (?protocol=), Service 06
+         has the older layout: each monitor line says
+         "layout":"older" and gives the raw test and component
+         numbers, the raw value and its one limit (min or max,
+         the other null), pass or fail against that limit, and
+         no MID, TID, unit-and-scaling ID, scaled value or
+         unit.
 ```
 
 ## dump

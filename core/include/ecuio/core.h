@@ -1611,6 +1611,10 @@ ecuio_status_t ecuio_session_get_pair_stats(const ecuio_session_t* session,
 #define ECUIO_MONITOR_VERDICT_FAIL 2
 
 #define ECUIO_MONITOR_TEST_SCALED 0x0001u
+// trap: OLDER (pre-CAN, ADR-0069): mid is the test ID, tid the component, no unit; NO_MIN/NO_MAX marks the absent limit, never a 0
+#define ECUIO_MONITOR_TEST_OLDER  0x0002u
+#define ECUIO_MONITOR_TEST_NO_MIN 0x0004u
+#define ECUIO_MONITOR_TEST_NO_MAX 0x0008u
 
 typedef struct ecuio_monitor_test {
     uint8_t mid;

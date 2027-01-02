@@ -485,6 +485,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
     describe_session(t.get(), version, &session->info);
     session->module_range = t->range;
     session->clear_reaches_bus = legacy(t.get());
+    session->monitors.older = legacy(t.get());
     const ecuio_status_t st = ecuio_hand_modules(session, t->engine, t->rx_ids,
                                                  t->tx_ids, t->chan_count);
     if (st != ECUIO_OK) {

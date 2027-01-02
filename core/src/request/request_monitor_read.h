@@ -59,7 +59,12 @@ inline void ecuio_monitor_settle(ecuio_monitor_slot& m, ecuio_request_engine* e)
         res.end == ecuio_talk_end::answered && m.kept && m.reply_len > 0;
     if (m.walk.listing) {
         const bool first = m.walk.base == 0;
-        if (got && ecuio_monitors::take_bitmap(m.walk, m.reply, m.reply_len)) {
+        const bool listed =
+            got && (m.older ? ecuio_monitors::take_older_bitmap(
+                                  m.walk, m.reply, m.reply_len, m.report)
+                            : ecuio_monitors::take_bitmap(m.walk, m.reply,
+                                                          m.reply_len));
+        if (listed) {
             m.report.mids_listed = m.walk.count;
         } else if (first) {
             const uint8_t nrc =
@@ -72,8 +77,12 @@ inline void ecuio_monitor_settle(ecuio_monitor_slot& m, ecuio_request_engine* e)
         return;
     }
     const uint8_t mid = ecuio_monitors::asked(m.walk);
-    if (got &&
-        ecuio_monitors::take_tests(mid, m.reply, m.reply_len, m.report)) {
+    const bool read =
+        got && (m.older ? ecuio_monitors::take_older_tests(
+                              mid, m.reply, m.reply_len, m.report)
+                        : ecuio_monitors::take_tests(mid, m.reply, m.reply_len,
+                                                     m.report));
+    if (read) {
         ++m.report.mids_read;
     } else {
         m.report.flags |= ECUIO_MONITORS_PARTIAL;
@@ -183,6 +192,10 @@ inline void ecuio_monitor_read_frame(ecuio_session_t* s,
         (t.result.end != ecuio_talk_end::answered &&
          t.result.end != ecuio_talk_end::refused)) {
         return;
+    }
+    if (m.older && t.result.end == ecuio_talk_end::answered &&
+        len < ecuio_monitors::kOlderHead) {
+        return; // trap: a line too short to name its test ID is no join's
     }
     constexpr uint32_t room = 1 + (ECUIO_MONITOR_REPLY_MAX - 1) /
                                       ecuio_monitors::kRecordLen *

@@ -57,6 +57,8 @@ struct knobs {
     uint8_t second = 0;
     char second_04 = '4';
     uint16_t second_after = 0;
+    bool monitor_filler = false;
+    bool monitor_cut = false;
 };
 } // namespace fake_elm327
 

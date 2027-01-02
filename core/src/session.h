@@ -128,6 +128,7 @@ struct ecuio_monitor_slot {
     bool running = false;
     std::atomic<bool> out{false};
     bool kept = false;
+    bool older = false;
     uint32_t reply_len = 0;
     uint8_t reply[ECUIO_MONITOR_REPLY_MAX] = {};
     ecuio_monitors::walk walk;

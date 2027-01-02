@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 namespace fake_elm327 {
 
@@ -103,6 +104,40 @@ size_t legacy_second(Knobs& k, uint32_t& fours, const uint8_t* req,
     out[1] = 0x04;
     out[2] = 0x22;
     return k.second_04 == '4' ? 1 : k.second_04 == 'F' ? 3 : 0;
+}
+
+template <typename Out>
+bool legacy_monitors(char p, uint8_t tid, bool filler, bool cut, Out&& out)
+{
+    const auto line = [&](std::initializer_list<uint8_t> d) {
+        uint8_t b[8] = {};
+        size_t n = 0;
+        for (const uint8_t v : d) {
+            b[n++] = v;
+        }
+        out(legacy_frame(p, kLegacyEngine, b, n));
+    };
+    switch (tid) {
+    case 0x00:
+        if (filler) {
+            line({0x46, 0x00, 0xFF, 0xC0, 0x00, 0x00, 0x00});
+        } else {
+            line({0x46, 0x00, 0xC0, 0x00, 0x00, 0x00});
+        }
+        return true;
+    case 0x01:
+        line({0x46, 0x01, 0x01, 0x01, 0x00, 0x02, 0x00});
+        line({0x46, 0x01, 0x81, 0x01, 0x00, 0x00, 0x80});
+        return true;
+    case 0x02:
+        line({0x46, 0x02, 0x82, 0x00, 0x10, 0x00, 0x20});
+        if (cut) {
+            line({0x46, 0x02, 0x83, 0x00, 0x10, 0x00});
+        }
+        return true;
+    default:
+        return false;
+    }
 }
 
 template <typename Out>

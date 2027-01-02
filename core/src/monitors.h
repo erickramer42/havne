@@ -150,6 +150,65 @@ inline bool take_tests(uint8_t mid, const uint8_t* reply, uint32_t len,
     return true;
 }
 
+constexpr uint32_t kOlderHead = 3;
+constexpr uint32_t kOlderRecordLen = 5;
+constexpr uint8_t kOlderMinimum = 0x80;
+
+inline bool take_older_bitmap(walk& w, const uint8_t* reply, uint32_t len,
+                              ecuio_monitor_report_t& report)
+{
+    if (len != kOlderHead + 4 || reply[0] != kPositive || reply[1] != w.base) {
+        return false;
+    }
+    if (reply[2] != 0) {
+        report.flags |= ECUIO_MONITORS_PARTIAL;
+    }
+    uint8_t bitmap[kBitmapLen] = {kPositive, w.base};
+    std::memcpy(bitmap + 2, reply + kOlderHead, 4);
+    return take_bitmap(w, bitmap, kBitmapLen);
+}
+
+inline void fill_older_test(ecuio_monitor_test_t& t, uint8_t test_id,
+                            const uint8_t* record)
+{
+    t = ecuio_monitor_test_t{};
+    t.mid = test_id;
+    t.tid = static_cast<uint8_t>(record[0] & ~kOlderMinimum);
+    t.value = static_cast<uint16_t>(be16(record + 1));
+    const uint16_t limit = static_cast<uint16_t>(be16(record + 3));
+    const bool minimum = (record[0] & kOlderMinimum) != 0;
+    t.flags = ECUIO_MONITOR_TEST_OLDER;
+    if (minimum) {
+        t.min = limit;
+        t.flags |= ECUIO_MONITOR_TEST_NO_MAX;
+    } else {
+        t.max = limit;
+        t.flags |= ECUIO_MONITOR_TEST_NO_MIN;
+    }
+    const bool pass = minimum ? t.value >= limit : t.value <= limit;
+    t.verdict = pass ? ECUIO_MONITOR_VERDICT_PASS : ECUIO_MONITOR_VERDICT_FAIL;
+}
+
+inline bool take_older_tests(uint8_t test_id, const uint8_t* reply,
+                             uint32_t len, ecuio_monitor_report_t& report)
+{
+    if (len < kOlderHead || reply[0] != kPositive || reply[1] != test_id ||
+        (len - kOlderHead) % kOlderRecordLen != 0) {
+        return false;
+    }
+    if (reply[2] != 0) {
+        report.flags |= ECUIO_MONITORS_PARTIAL;
+    }
+    for (uint32_t at = kOlderHead; at < len; at += kOlderRecordLen) {
+        if (report.count >= ECUIO_MONITOR_TESTS_MAX) {
+            report.flags |= ECUIO_MONITORS_TRUNCATED;
+            break;
+        }
+        fill_older_test(report.tests[report.count++], test_id, reply + at);
+    }
+    return len > kOlderHead;
+}
+
 }
 
 #endif
