@@ -233,6 +233,7 @@ SettingsKit {
         const list = find(page, "deviceList")
         page.j2534Devices = []
         page.serialPorts = []
+        page.canInterfaces = []
         page.bluetoothAdapters = [
             { name: "OBDX Pro", address: "00:11:22:33:44:55", kind: "bt" },
             { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt" }]
