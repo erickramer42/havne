@@ -131,7 +131,8 @@ Page {
     readonly property bool paused: snapshot !== null
     property double snapshotEndMs: 0     // the newest sample's session time
     property double snapshotStartMs: 0   // the oldest sample's time (<= 0)
-    property double viewEndMs: 0         // the paused view's right edge (<= 0)
+    property double viewEndMs: 0
+    property double pausedLeadMs: 0
     property double cursorMs: NaN        // the tapped time, NaN for none
     property double pausedAt: 0          // Date.now() at the pause, for its age
     property double clockNow: 0
@@ -152,6 +153,7 @@ Page {
         }
         if (!isFinite(end))
             return
+        const lead = Math.min(Math.max(0, liveClock.endMs() - end), staleMs)
         const kept = []
         for (const s of series) {
             const samples = []
@@ -161,7 +163,8 @@ Page {
         }
         snapshotEndMs = end
         snapshotStartMs = start - end
-        viewEndMs = 0
+        viewEndMs = lead
+        pausedLeadMs = lead
         cursorMs = NaN
         pausedAt = Date.now()
         clockNow = pausedAt
@@ -178,6 +181,7 @@ Page {
             return
         snapshot = null
         viewEndMs = 0
+        pausedLeadMs = 0
         cursorMs = NaN
         hintShown = false
         chart.held = null
@@ -185,7 +189,7 @@ Page {
     }
     function clampedEnd(end) {
         const least = Math.min(0, snapshotStartMs + chartWindowS * 1000)
-        return Math.max(least, Math.min(0, end))
+        return Math.max(least, Math.min(pausedLeadMs, end))
     }
     function setViewEnd(end) {
         viewEndMs = clampedEnd(end)
@@ -640,7 +644,7 @@ Page {
                 LiveClock {
                     id: liveClock
                     objectName: "liveClock"
-                    active: root.visible && !root.paused && Bridge.connected
+                    active: root.visible && !root.paused && Bridge.connected && !Bridge.replayFinished
                     onFrame: chart.requestPaint()
                 }
                 Connections {

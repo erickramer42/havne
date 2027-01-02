@@ -75,7 +75,7 @@ LiveViewKit {
 
     Component {
         id: clockComponent
-        LiveClock { active: true; staleMs: 2000; displayMs: 16 }
+        LiveClock { active: true; staleMs: 2000 }
     }
 
     function test_liveNowMovesEvenlyBetweenSlowSamples() {
@@ -99,7 +99,8 @@ LiveViewKit {
         for (let i = 1; i < ends.length; ++i)
             compare(ends[i] - ends[i - 1], 100, "step " + i)
         compare(ends[ends.length - 1], 12000, "the last sample's time")
-        verify(live.slow, "samples 500 ms apart are slower than the display")
+        verify(live.slow, "samples 500 ms apart are slower than the batch tick")
+        verify(live.framing, "and the chart repaints per frame")
 
         stepTo(now + 1300)
         const ahead = ends[ends.length - 1]
@@ -114,6 +115,10 @@ LiveViewKit {
         compare(stopped, 12550 + 2000, "it stops at staleMs past the newest sample")
         stepTo(now + 5000)
         compare(ends[ends.length - 1], stopped, "a stalled link does not scroll on")
+        verify(live.stalled)
+        verify(!live.framing, "and no frame repaints an unchanged chart")
+        stepTo(now + 500, 12600)
+        verify(!live.stalled && live.framing, "a new sample starts the frames again")
 
         live.active = false
         compare(live.endMs(), -1, "a paused or hidden Live keeps no clock")
@@ -124,11 +129,40 @@ LiveViewKit {
         let now = 0
         const live = createTemporaryObject(clockComponent, testCase, { clock: () => now })
         for (let k = 0; k < 6; ++k) {
-            now = k * 8
-            live.seen(5000 + k * 8)
+            now = k * 100
+            live.seen(5000 + k * 100)
         }
-        verify(!live.slow, "a sample every 8 ms is not slower than the display")
+        verify(!live.slow, "a sample in every batch is not slow")
         verify(!live.framing, "no repaint per frame")
+    }
+
+    function test_theEndOfAReplayLeavesTheWindowAtTheNewestSample() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const chart = findChild(page, "chart")
+        const live = findChild(page, "liveClock")
+        compare(Harness.connectNow("replay://" + Harness.replayFixtures
+                                   + "/2026-10-25-engine-start?profile=obd2&speed=max"), "",
+                "the replay connects")
+        tryVerify(() => live.newest >= 0, 5000, "the replay's samples come")
+        tryCompare(Bridge, "replayFinished", true, 10000)
+        verify(!live.active, "the clock stops at the end")
+        compare(chart.windowEnd(), -1, "the window ends at the newest sample")
+    }
+
+    function test_pausingKeepsTheRunningEdge() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const live = findChild(page, "liveClock")
+        connectMock(page)
+        tryVerify(() => live.newest >= 0, 2000, "samples come")
+        live.clock = () => live.cameAt + 300
+        tryVerify(() => live.edge === live.newest + 300, 2000, "the edge is 300 ms past the newest sample")
+        const newest = live.newest
+        page.pause()
+        verify(page.paused, "paused")
+        compare(page.viewEndMs, 300, "the paused view starts where the running edge was")
+        compare(page.snapshotEndMs, newest, "at the newest sample")
+        page.resume()
+        compare(page.viewEndMs, 0, "a resume forgets it")
     }
 
     function test_theChartRepaintsPerFrameOnlyWhileLiveRuns() {
