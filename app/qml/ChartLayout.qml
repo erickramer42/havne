@@ -347,17 +347,12 @@ QtObject {
         if (prior)
             prior.forEach((slot, i) => { rank[slot] = i })
         if (prior && byY.every(tr => rank[tr.slot] !== undefined)) {
-            byY.sort((a, b) => rank[a.slot] - rank[b.slot])
-            for (let moved = true, pass = 0; moved && pass < byY.length; ++pass) {
-                moved = false
-                for (let i = 0; i + 1 < byY.length; ++i) {
-                    if (byY[i].endY - byY[i + 1].endY > lineH / 2) {
-                        const t = byY[i]
-                        byY[i] = byY[i + 1]
-                        byY[i + 1] = t
-                        moved = true
-                    }
-                }
+            const remaining = byY.slice().sort((a, b) => rank[a.slot] - rank[b.slot])
+            const mustPrecede = (r, c) => r.endY < c.endY - lineH / 2
+            byY.length = 0
+            while (remaining.length > 0) {
+                const next = remaining.findIndex(c => !remaining.some(r => mustPrecede(r, c)))
+                byY.push(remaining.splice(next, 1)[0])
             }
         }
         const n = byY.length
