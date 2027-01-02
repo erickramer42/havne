@@ -137,7 +137,8 @@ Page {
 
     readonly property int paneCount: viewEntry !== undefined && viewEntry.count !== undefined ? viewEntry.count
                                                                                               : ChartLayout.paneMax
-    readonly property int paneLimit: phoneShape && !chartMaximized ? Math.min(3, paneCount) : paneCount
+    readonly property int paneCap: phoneShape && !chartMaximized ? 3 : ChartViews.viewsMaxPanes
+    readonly property int paneLimit: Math.min(paneCap, paneCount)
     property var paneRanges: ({})
     readonly property var viewsBook: ChartViews.viewsParse(viewerSettings.views)
     readonly property string viewName: recording.state === RecordingView.Open ? panesPart.viewNameOf(recording.folder) : ""

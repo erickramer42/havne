@@ -151,6 +151,10 @@ ChartLayoutKit {
         compare(l.panes.map(p => p.key + " " + p.axis + " " + p.label).join("|"),
                 "pair:engine false rpm \u00b7 %|pair:trim 1 true %")
         verify(l.traces.find(t => t.row === 1).vMax <= 100 + 1e-9, "the load keeps its own scale beside RPM")
+        const afr = paned([ramp(0, "", 0, 2), ramp(1, "AFR", 10, 20)], 600,
+                          { assign: { 0: "pair:mixture", 1: "pair:mixture" } })
+        compare(afr.panes.map(p => p.key + " " + p.axis + " [" + p.label + "]").join("|"),
+                "pair:mixture false [AFR]", "a unitless lambda adds no empty word to the label")
     }
 
     function test_aViewKeepsThePaneCountItWasGiven() {

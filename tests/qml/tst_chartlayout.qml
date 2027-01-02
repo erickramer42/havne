@@ -196,6 +196,29 @@ ChartLayoutKit {
                 Math.floor(thin.plotH / ChartLayout.labelPx), "as many as fit at labelPx")
         verify(thin.traces[0].labeled && thin.traces[many - 1].labeled,
                "the stack's ends keep their labels")
+
+        const order = l => l.traces.map(t => t.row).join(",")
+        const cross = (held, aEnd, bEnd, unit) => {
+            const a = series(0, [[0, 0], [1000, aEnd]], 0, unit)
+            const b = series(1, [[0, 100], [1000, bEnd]], 0, unit)
+            a.scaleKey = 0
+            b.scaleKey = 0
+            return layout([a, b], { minSpanUnits: 0, held: held })
+        }
+        const first = cross(null, 50, 51)
+        compare(order(first), "1,0", "a fresh pair goes by where the ends are")
+        const jitter = cross(first.held, 51, 50)
+        compare(order(jitter), "1,0", "ends about equal: no swap")
+        verify(jitter.traces[0].labelY < jitter.traces[1].labelY, "still one line apart")
+        compare(order(cross(null, 51, 50)), "0,1", "a fresh set ignores the last order")
+        const clear = cross(jitter.held, 60, 50)
+        compare(order(clear), "0,1", "clearly past each other: one swap")
+        compare(order(cross(clear.held, 50, 51)), "0,1", "and the new order holds through the next jitter")
+        compare(order(cross(first.held, 51, 50, "x")), "0,1", "a new set of traces starts fresh")
+        for (const l of [first, jitter, clear]) {
+            verify(l.traces[1].labelY - l.traces[0].labelY >= ChartLayout.labelPx - 0.01, "labels never overlap")
+            verify(l.traces[0].labelY - ChartLayout.lineH / 2 >= l.top - 0.01, "and stay inside the plot")
+        }
     }
 
     function stacked(n) {

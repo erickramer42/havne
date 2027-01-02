@@ -223,6 +223,38 @@ LiveViewKit {
         compare(again.paneCount, ChartLayout.paneMax, "another vehicle has the default")
     }
 
+    function test_theMenuOffersOnlyACountThePageDraws() {
+        Bridge.vehicleLabel = "Bench car"
+        const page = plottedPage()
+        const s = plottedRow(page)
+        const more = () => {
+            page.panesPart.openPaneMenu(s.index, page.chart)
+            const item = page.paneMenuItems.find(i => i.key === "more")
+            page.paneMenu.close()
+            return item ? item.text : ""
+        }
+        compare(more(), "More panes (5)", "a desktop draws any count")
+        try {
+            Theme.compact = true
+            compare(page.paneLimit, 3, "an upright phone draws 3 of the 4")
+            compare(more(), "", "so no More panes upright")
+            page.panesPart.setPaneCount(3)
+            compare(more(), "", "not at 3 either")
+            page.panesPart.setPaneCount(2)
+            compare(more(), "More panes (3)", "but 3 is drawn from 2")
+            page.panesPart.setPaneCount(3)
+            page.maximizedTall = true
+            compare(page.paneLimit, 3)
+            compare(more(), "More panes (4)", "the maximized chart draws 4")
+            page.maximizedTall = false
+            Theme.phoneLandscape = true
+            compare(more(), "More panes (4)", "on its side too")
+        } finally {
+            Theme.phoneLandscape = false
+            Theme.compact = false
+        }
+    }
+
     function test_ThePausedChartKeepsItsPanes() {
         const page = plottedPage()
         const s = plottedRow(page)

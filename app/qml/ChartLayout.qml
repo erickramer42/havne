@@ -341,8 +341,25 @@ QtObject {
         return s.length > 0 ? s + "…" : (measure("…") <= room ? "…" : "")
     }
 
-    function placeLabels(traces, plotTop, plotH) {
+    function placeLabels(traces, plotTop, plotH, prior) {
         const byY = traces.slice().sort((a, b) => a.endY - b.endY)
+        const rank = {}
+        if (prior)
+            prior.forEach((slot, i) => { rank[slot] = i })
+        if (prior && byY.every(tr => rank[tr.slot] !== undefined)) {
+            byY.sort((a, b) => rank[a.slot] - rank[b.slot])
+            for (let moved = true, pass = 0; moved && pass < byY.length; ++pass) {
+                moved = false
+                for (let i = 0; i + 1 < byY.length; ++i) {
+                    if (byY[i].endY - byY[i + 1].endY > lineH / 2) {
+                        const t = byY[i]
+                        byY[i] = byY[i + 1]
+                        byY[i + 1] = t
+                        moved = true
+                    }
+                }
+            }
+        }
         const n = byY.length
         const keep = Math.min(n, Math.max(1, Math.floor(plotH / labelPx)))
         const kept = []
@@ -470,7 +487,7 @@ QtObject {
             const pane = { key: g.key, axis: g.axis, manual: false, top: paneTop, h: heights[i],
                            vMin: NaN, vMax: NaN, ticks: [],
                            label: !po ? "" : g.axis ? g.units.filter(u => u !== "").join(", ")
-                                                    : g.units.length > 0 ? g.units.join(" · ")
+                                                    : g.units.length > 0 ? g.units.filter(u => u !== "").join(" · ")
                                                                          : (po.mixedLabel || "mixed") }
             paneTop += heights[i] + paneGap
             for (const tr of g.traces)
@@ -670,12 +687,13 @@ QtObject {
                     tr.endY = Math.min(pane.top + pane.h, Math.max(pane.top, tr.endY))
                 }
             }
-            placed = placed.concat(placeLabels(mine, pane.top, pane.h))
+            placed = placed.concat(placeLabels(mine, pane.top, pane.h, held ? held.order : null))
         }
 
         return { left: left, plotW: plotW, plotH: plotH, top: top, hGrid: hGrid, ticks: ticks,
                  traces: placed, labelX: left + plotW + 6, panes: panes, seams: seams,
                  axisH: axisRoom,
-                 held: { key: key, labelW: labelW, dense: denseNow, ranges: rangesNow } }
+                 held: { key: key, labelW: labelW, dense: denseNow, ranges: rangesNow,
+                         order: placed.map(tr => tr.slot) } }
     }
 }
