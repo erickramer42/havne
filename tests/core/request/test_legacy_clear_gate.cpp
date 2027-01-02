@@ -42,6 +42,8 @@ TEST(LegacyClearGateTest, OnlyTheClearsOwnFourPassesALegacyBus)
     ASSERT_NO_FATAL_FAILURE(m->make(1));
     EXPECT_FALSE(sends(*m, 0, ECUIO_ENGINE_ONCE, "04\r")) << "no clear running";
     EXPECT_FALSE(sends(*m, 0, 0, "04\r")) << "a table row";
+    EXPECT_TRUE(sends(*m, 0, 0, "050101\r")) << "an oxygen sensor test";
+    EXPECT_TRUE(sends(*m, 0, 0, "0600\r")) << "a monitor test";
     struct Seen {
         Bytes q;
         bool passed;
