@@ -75,6 +75,11 @@ TestCase {
         property string book: ""
     }
 
+    function storeSpanHintSeen(on) {
+        recordingStore.setValue("spanHintSeen", on)
+        recordingStore.sync()
+    }
+
     function freshMain() {
         dropKept()
         const main = createTemporaryObject(mainComponent, testCase)
@@ -147,6 +152,8 @@ TestCase {
         recordings.importFailed = false
         live.maximizedTall = false
         live.maximizedShort = true
+        recordings.maximizedTall = false
+        recordings.maximizedShort = true
         live.snapshot = null
         live.snapshotEndMs = 0
         live.snapshotStartMs = 0
@@ -177,12 +184,15 @@ TestCase {
         settings.lastActivity = "Ready."
         settings.connectPart.errorLabel.text = ""
         settings.connectPart.errorLabel.visible = false
+        settings.connectPart.logExplains = false
+        settings.autoPending = false
+        settings.connectLastOffer = false
         settings.bluetoothAsks = 0
         settings.bluetoothRechecks = 0
         recordings.cursorMs = NaN
         recordings.cursorBMs = NaN
         recordings.spanHintUp = false
-        recordings.spanHintSeen = false
+        recordings.spanHintSeen = String(recordingStore.value("spanHintSeen", false)) === "true"
         recordings.viewT0 = 0
         recordings.viewT1 = 1000
         recordings.plotted = ({})
@@ -196,7 +206,8 @@ TestCase {
         log.exportFailed = false
         scrolledBack(main.contentItem)
         main.menuOpen = false
-        main.menuWide = uiStore.value("menuWide", false) === true
+        uiStore.sync()
+        main.menuWide = String(uiStore.value("menuWide", false)) === "true"
         main.writeAsked = ""
         main.replayPending = ""
         main.reviewScreen = ({})

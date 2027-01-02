@@ -440,6 +440,8 @@ PhoneKit {
         dash.connectTapped = "mock://demo"
         live.maximizedTall = true
         live.maximizedShort = false
+        recordings.maximizedTall = true
+        recordings.maximizedShort = false
         log.view = "frames"
         log.byId = true
         log.filterOpen = true
@@ -450,6 +452,9 @@ PhoneKit {
         settings.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt" }]
         settings.connectPart.errorLabel.text = "refused"
         settings.connectPart.errorLabel.visible = true
+        settings.connectPart.logExplains = true
+        settings.autoPending = true
+        settings.connectLastOffer = true
         settings.lastActivity = "Connected"
         settings.open("connection")
         kept.gotoPage(kept.recordingsPage)
@@ -457,6 +462,7 @@ PhoneKit {
                                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
         tryVerify(() => find(recordings, "chartFrame").visible, 10000, "the recording opens")
         recordings.cursorMs = 1000
+        storeSpanHintSeen(true)
         recordings.detailView = "frames"
         kept.width = 832
         kept.height = 384
@@ -465,14 +471,20 @@ PhoneKit {
         kept.writeAsked = "quit"
         kept.reviewSha = "00"
         kept.gotoPage(kept.settingsPage)
-        asNew(kept)
-        const fresh = createTemporaryObject(mainComponent, testCase)
-        verify(fresh, "Main loads")
-        verify(waitForPolish(fresh), "laid out")
-        verify(waitForPolish(kept), "laid out")
-        wait(0)
-        const left = differences(windowState(kept), windowState(fresh), "")
-        compare(left.join(", "), "", "properties a kept window keeps from the case before")
-        dropKept()
+        try {
+            asNew(kept)
+            compare(recordings.spanHintSeen, true, "the stored span hint stays seen, as a new window reads it")
+            const fresh = createTemporaryObject(mainComponent, testCase)
+            verify(fresh, "Main loads")
+            verify(waitForPolish(fresh), "laid out")
+            verify(waitForPolish(kept), "laid out")
+            wait(0)
+            const left = differences(windowState(kept), windowState(fresh), "")
+            compare(left.join(", "), "", "properties a kept window keeps from the case before")
+        } finally {
+            dropKept()
+            wait(50)
+            storeSpanHintSeen(false)
+        }
     }
 }
