@@ -301,6 +301,15 @@ QStringList BridgeFormats::silentModuleLines(
             s.ranges != 0) {
             continue;
         }
+        bool answeredNegatively = false;
+        const uint32_t listed =
+            std::min<uint32_t>(s.dropped, ECUIO_SUPPORT_MAX_DROPPED);
+        for (uint32_t i = 0; i < listed && !answeredNegatively; ++i) {
+            answeredNegatively = s.dropped_list[i].nrc != 0;
+        }
+        if (answeredNegatively) {
+            continue;
+        }
         const QString name = names.value(static_cast<qsizetype>(c));
         lines << (name.isEmpty() ? QStringLiteral("ECU 0x%1").arg(
                                        QString::number(s.rx_id, 16).toUpper())

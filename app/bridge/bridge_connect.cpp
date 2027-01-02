@@ -436,8 +436,13 @@ void SessionBridge::disconnectSession()
     m_errorEpisodes = 0;              // outlive the session
     m_replaySettling = false;
     const bool replayWasFinished = std::exchange(m_replayFinished, false);
+    const bool hadSilentModules = !m_silentModules.isEmpty();
+    m_silentModules.clear();
 
     emit disconnectingChanged();
+    if (hadSilentModules) {
+        emit silentModulesChanged();
+    }
     if (!uri.isEmpty()) {
         emit currentUriChanged();
     }
