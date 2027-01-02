@@ -9,7 +9,7 @@ TestCase {
     name: "Gauges"
 
     function usePalette(name) {
-        const night = Theme.nightPalettes.indexOf(name) >= 0
+        const night = name.startsWith("night")
         Theme.night = night ? "on" : "off"
         if (night)
             Theme.nightStyle = name === "nightRed" ? "red" : "amber"
@@ -69,7 +69,8 @@ TestCase {
         same(find(g, "readout").color, Theme.gaugeWarn, "past the warning")
         g.value = 90
         same(find(g, "readout").color, Theme.gaugeDanger, "past the danger")
-        const other = Theme.paletteNames[(Theme.paletteNames.indexOf(data.theme) + 1) % Theme.paletteNames.length]
+        const names = Object.keys(Theme.palettes)
+        const other = names[(names.indexOf(data.theme) + 1) % names.length]
         usePalette(other)
         same(g.accent, Theme.gaugeValue, "after the switch to " + other)
         same(find(g, "readout").color, Theme.gaugeDanger, "the danger readout after the switch")
