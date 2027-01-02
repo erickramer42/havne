@@ -8,4 +8,4 @@
 {"fired": false, "key": "knock_retard", "stale": false, "state": "off", "term": 0, "type": "condition", "value": 0}
 {"fired": false, "key": "knock_retard_heavy", "stale": false, "state": "off", "term": 0, "type": "condition", "value": 0}
 {"ch": 0, "data": "00 00 3C 00 25 3C 00 00 00 3C B8 FE 65 65 AB 30 40 00 00 00", "flags": 4, "id": "0xC0", "type": "frame"}
-{"conditions_dropped": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 3, "reason": "count", "type": "end"}
+{"conditions_dropped": 0, "conditions_ids_full": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 3, "reason": "count", "type": "end"}

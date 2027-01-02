@@ -1,0 +1,3 @@
+### Changed
+- `havne-cli stream --anomalies` says when the frames check's table of 512 IDs is full: the end line's `check_ids_full` is true and one line on stderr says frames of new IDs are counted, not judged. With `--conditions` or a recording's own conditions the end line's `conditions_ids_full` counts the conditions with a check term that read a full table.
+- Every `havne-cli` command that writes a plugin line (`plugins list`, `check`, `match`, `wrap`, `put`, `drop` and the OBDb import) ends it with `format` (1 to 4) and, for a format 4 manifest, `protocol` (`uds` or `kwp2000`).

@@ -675,6 +675,9 @@ if(TARGET havne-cli)
             mock://x --conditions ${_cli_conditions}/replay.json --count 3)
         app_cli_golden(StreamJudgesConditionsOnAReplay stream-anomalies-unbound.jsonl --ignore t_us --
             stream mock://x --conditions ${_cli_conditions}/unbound-checks.json --anomalies --count 1)
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-anomalies-ids-full.jsonl --last 3 -- stream
+            "replay://${_fix}/replay/many-ids?profile=raw&speed=max" --conditions
+            ${_cli_conditions}/gap-check.json --anomalies)
         foreach(_pack knock-retard lean-under-boost oil-pressure)
             app_cli_golden(ConditionsCheckReadsAFile conditions-example-${_pack}.jsonl -- conditions check
                 --profile mock ${CMAKE_SOURCE_DIR}/docs/examples/${_pack}.json)

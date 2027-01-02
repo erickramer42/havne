@@ -1,0 +1,13 @@
+{
+  "havne_conditions": 1,
+  "name": "A gap check",
+  "notes": "Synthetic: written for Havne's tests; a condition on the frames check's gap",
+  "checks": { "gap": 0.5 },
+  "conditions": [
+    {
+      "key": "quiet",
+      "name": "Bus quiet",
+      "when": { "check": "gap" }
+    }
+  ]
+}

@@ -308,4 +308,4 @@
 {"ch": 0, "data": "41 11 24", "flags": 0, "id": "0x7E8", "t_us": 11777924, "type": "frame"}
 {"ch": 0, "data": "41 2F 8A", "flags": 0, "id": "0x7E8", "t_us": 11815681, "type": "frame"}
 {"ch": 0, "data": "41 42 2E E6", "flags": 0, "id": "0x7E8", "t_us": 11864219, "type": "frame"}
-{"conditions_dropped": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 300, "reason": "count", "type": "end"}
+{"conditions_dropped": 0, "conditions_ids_full": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 300, "reason": "count", "type": "end"}

@@ -130,6 +130,18 @@ inline void plugin_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
     } else {
         l.raw("null");
     }
+    uint32_t format = 0;
+    uint32_t protocol = ECUIO_PLUGIN_PROTOCOL_NONE;
+    if (ecuio_plugin_protocol(p, &format, &protocol) == ECUIO_OK) {
+        l.key("format");
+        l.u64(format);
+        if (protocol == ECUIO_PLUGIN_PROTOCOL_UDS ||
+            protocol == ECUIO_PLUGIN_PROTOCOL_KWP2000) {
+            l.key("protocol");
+            l.string(protocol == ECUIO_PLUGIN_PROTOCOL_UDS ? "uds" : "kwp2000",
+                     SIZE_MAX);
+        }
+    }
     l.ch('}');
 }
 

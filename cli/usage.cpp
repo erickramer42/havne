@@ -73,7 +73,13 @@ void usage_stream(FILE* to)
         "         term), then an anomaly line each finding, on the\n"
         "         session's time, open while a gap, rate drop or overflow\n"
         "         is under way and again when it settles; the end line's\n"
-        "         anomalies_dropped counts those with no line.\n");
+        "         anomalies_dropped counts those with no line. The check\n"
+        "         judges 512 IDs; past them a frame of a new ID is counted,\n"
+        "         not judged, and the end line's check_ids_full says so\n"
+        "         (true), with one line on stderr. With --conditions or a\n"
+        "         recording's own conditions the end line's\n"
+        "         conditions_ids_full counts the conditions with a check\n"
+        "         term that read that full table.\n");
     usage_stream_plugins(to);
 }
 
@@ -221,6 +227,9 @@ void usage_plugins(FILE* to)
         "         check reads one as a session would, then its value\n"
         "         fixtures: with --on (Linux), each answered by the\n"
         "         simulated ECU on that interface and decoded back.\n"
+        "         The plugin line ends with format (the manifest's\n"
+        "         \"havne_plugin\", 1 to 4) and, for a format 4 manifest,\n"
+        "         protocol (\"uds\" or \"kwp2000\"); formats 1 to 3 have none.\n"
         "         match lists the variants a VIN's manufacturer code and\n"
         "         model year fall in: the choice stays yours. check also\n"
         "         names each variant's license, and says when it's\n"

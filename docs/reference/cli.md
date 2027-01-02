@@ -68,7 +68,13 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          term), then an anomaly line each finding, on the
          session's time, open while a gap, rate drop or overflow
          is under way and again when it settles; the end line's
-         anomalies_dropped counts those with no line.
+         anomalies_dropped counts those with no line. The check
+         judges 512 IDs; past them a frame of a new ID is counted,
+         not judged, and the end line's check_ids_full says so
+         (true), with one line on stderr. With --conditions or a
+         recording's own conditions the end line's
+         conditions_ids_full counts the conditions with a check
+         term that read that full table.
          --plugin loads a plugin (a folder or a packed file) and
          registers its variants as plugin.<id>.<variant>; the URI's
          profile= names the one to read (a plugin with one variant
@@ -769,6 +775,9 @@ plugins  list says what each package holds, or why it's refused.
          check reads one as a session would, then its value
          fixtures: with --on (Linux), each answered by the
          simulated ECU on that interface and decoded back.
+         The plugin line ends with format (the manifest's
+         "havne_plugin", 1 to 4) and, for a format 4 manifest,
+         protocol ("uds" or "kwp2000"); formats 1 to 3 have none.
          match lists the variants a VIN's manufacturer code and
          model year fall in: the choice stays yours. check also
          names each variant's license, and says when it's
