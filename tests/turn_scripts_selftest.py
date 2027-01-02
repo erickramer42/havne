@@ -85,6 +85,15 @@ def turn_checks(bash, tmp):
     got = calls(log)[-1]
     out.append(("--whole is a turn mode", ("--whole" in got, got[-3:], read_result(repo).get("scoped")),
                 (True, ["--", "-R", "x"], "1")))
+    before = len(calls(log))
+    run(bash, repo, env, turn, "--target", "alpha", "-R", "x")
+    got = calls(log)[before:]
+    out.append(("--target builds the target, then tests without it",
+                (len(got), got[0][got[0].index("--build-lock"):], got[1][-3:], read_result(repo).get("scoped")),
+                (2, ["--build-lock", "--", "bash", "scripts/verify.sh", "--target", "alpha", "--build-only"],
+                 ["--", "-R", "x"], "1")))
+    rc, _, _ = run(bash, repo, env, turn, "--target", "alpha", "--changed")
+    out.append(("--target with --changed runs nothing", (rc, len(calls(log)) - before), (2, 2)))
     rc, _, _ = run(bash, repo, dict(env, VERIFY_TURN_STALE_OK="1"), turn, "--tests-only", "--suite", "a")
     got = calls(log)[-1]
     out.append(("--tests-only is a turn mode", (rc, "--tests-only" in got, got[-3:]), (0, True, ["--", "--suite", "a"])))
@@ -98,6 +107,34 @@ def turn_checks(bash, tmp):
     out.append(("the run setup is exported", envs, [["-MP4", "1", "6"], ["-MP2", "1", "3"]]))
     rc, text, _ = run(bash, repo, env, turn, "--help")
     out.append(("--help", (rc, "verify-turn.sh" in text), (0, True)))
+    return out
+
+
+def verify_target_checks(bash, tmp):
+    verify = os.path.join(SCRIPTS, "verify.sh")
+
+    def dry(*args):
+        rc, text, err = run(bash, tmp, {}, verify, *args, "--dry-run")
+        return rc, text.replace("\r", ""), err
+
+    out = []
+    rc, text, _ = dry("--target", "alpha")
+    out.append(("--target plans one target", (rc, "scope       --target alpha (win32 and cross-arch skipped)" in text,
+                                              "build       run: --target alpha" in text),
+                (0, True, True)))
+    out.append(("--target warns about unbuilt tests", "test whose binary isn't among them runs as last built" in text, True))
+    out.append(("--target is not a full verify", "every target but alpha" in text, True))
+    rc, text, _ = dry("--target", "alpha", "--target", "b.2", "-R", "^X\\.")
+    out.append(("--target repeats", (rc, "--target alpha b.2 (win32" in text, "build       run: --target alpha b.2" in text),
+                (0, True, True)))
+    rc, text, _ = dry("--build-only")
+    out.append(("no --target leaves the plan alone", (rc, "--target" in text, "every target" in text), (0, False, False)))
+    for refused in (["--changed"], ["--cross-only"], ["--tests-only"], [""], ["bad name"], ["-R"]):
+        args = ["--target", "alpha"] + refused if refused[0].startswith("--") else ["--target"] + refused
+        rc, text, err = dry(*args)
+        out.append((f"--target refuses {args[1:]}", (rc, text, "--target" in err), (2, "", True)))
+    rc, _, err = dry("--target", "")
+    out.append(("--target needs a name", (rc, "needs a target name" in err), (2, True)))
     return out
 
 
@@ -166,7 +203,7 @@ def main_run():
         print("turn scripts selftest: no bash, skipped")
         return 77
     with tempfile.TemporaryDirectory() as tmp:
-        checks = turn_checks(bash, tmp) + out_dirs_checks(bash, tmp) + linux_turn_checks(bash, tmp) + msvc_env_checks(bash, tmp)
+        checks = turn_checks(bash, tmp) + verify_target_checks(bash, tmp) + out_dirs_checks(bash, tmp) + linux_turn_checks(bash, tmp) + msvc_env_checks(bash, tmp)
     rc, text, _ = run(bash, ROOT, {}, os.path.join(SCRIPTS, "hooks", "pre-push-selftest.sh"))
     checks.append(("pre-push-selftest.sh", (rc, "FAIL" in text), (0, False)))
     bad = [f"{name}: got {got!r}, want {want!r}" for name, got, want in checks if got != want]
