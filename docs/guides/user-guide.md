@@ -326,9 +326,9 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
    exits 5 and names `recover ... --journal <name>`. A `havne-cli` flash, restore or recover that leaves its module
    part-written names the module and why, once, with the way back as a command that carries the URI, `--plugin`,
    `--operation`, `--folder`, `--consent-store`, `--security-store`, `--vehicle`, `--parked`, `--battery-support`,
-   `--keep-codes` and `--yes` that run was given, quoted for the shell (on Windows a value with `%`, `$` or a backtick
-   stays a placeholder such as `<folder>`). A restore's copy or raw file and its `--image` stay for you to fill in,
-   unless that run named them itself. With the car's VIN read, a flash over a journal it can't place (an
+   `--keep-codes` and `--yes` that run was given, quoted for the shell (on Windows a value with `"`, `%`, `$` or a
+   backtick stays a placeholder such as `<folder>`). A restore's copy or raw file and its `--image` stay for you to
+   fill in, unless that run named them itself. With the car's VIN read, a flash over a journal it can't place (an
    unread VIN's) first asks the module's own id and, where the plan doesn't list it, ends with nothing erased. Such a
    journal is then recovered by its own ids once you confirm the module is on the car the flash began on:
    **Flash...** over it asks **Is this the car the flash began on?**, nothing preselected, as **Recover...** does on

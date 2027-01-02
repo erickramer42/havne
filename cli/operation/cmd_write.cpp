@@ -201,9 +201,14 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     }
     if (r.state == ECUIO_RECOVERY_UNREADABLE) {
         write_error(out, ECUIO_ERR_IN_USE, r.words);
-        std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
-                     cli::write_kind_word(a.kind), r.words);
-        say_held(session, a, b->channel);
+        ecuio_channel_decl_t d{};
+        char on[32] = "";
+        if (ecuio_session_get_module(session, b->channel, &d) == ECUIO_OK) {
+            std::snprintf(on, sizeof on, " on module 0x%03X", d.rx_id);
+        }
+        std::fprintf(stderr, "havne-cli: the %s wasn't started%s\n",
+                     cli::write_kind_word(a.kind), on);
+        say_held(session, a, b->channel, false, true);
         return kExitConnect;
     }
     if (held && (a.kind == cli::WriteKind::flash ||

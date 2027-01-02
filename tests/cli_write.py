@@ -298,6 +298,13 @@ def recover_by_flash(c):
             or f": havne-cli flash {head(c)}\n" not in err \
             or err.count(f"havne-cli flash {head(c)}") != 1:
         return f"held, a journal naming no sector: exit {code} {err!r}"
+    code, err = recover_altered(c, path, kept, "{")
+    said = re.search(r"still in use: (.+)\n", err)
+    if code == 0 or not said or err.count("module 0x7E8") != 1 \
+            or "wasn't started on module 0x7E8\n" not in err \
+            or err.count(said.group(1)) != 1 \
+            or "driven: repair the module's journal" not in err:
+        return f"held, an unreadable journal: exit {code} {err!r}"
     return None
 
 

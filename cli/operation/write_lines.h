@@ -231,7 +231,7 @@ inline bool shell_plain(char c, Shell sh)
                nullptr;
 }
 
-// trap: empty where no quoting is safe: cmd expands %, PowerShell $ and `
+// trap: empty where no quoting is safe: cmd expands %, no \" escape; PS $, `
 inline std::string shell_word(const char* w, Shell sh = kHostShell)
 {
     bool plain = w[0] != '\0';
@@ -248,24 +248,16 @@ inline std::string shell_word(const char* w, Shell sh = kHostShell)
         }
         return q + "'";
     }
-    if (std::strpbrk(w, "%$`") != nullptr) {
+    if (std::strpbrk(w, "%$`\"") != nullptr) {
         return {};
     }
     std::string q = "\"";
     size_t slashes = 0;
-    for (const char* p = w;; ++p) {
-        if (*p == '\\') {
-            ++slashes;
-            continue;
-        }
-        q.append(*p == '"' || *p == '\0' ? 2 * slashes : slashes, '\\');
-        slashes = 0;
-        if (*p == '\0') {
-            break;
-        }
-        q += *p == '"' ? "\\\"" : std::string(1, *p);
+    for (const char* p = w; *p != '\0'; ++p) {
+        slashes = *p == '\\' ? slashes + 1 : 0;
+        q += *p;
     }
-    return q + "\"";
+    return q + std::string(slashes, '\\') + "\"";
 }
 
 inline std::string given_word(const char* w, const char* blank, Shell sh)

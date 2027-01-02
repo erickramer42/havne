@@ -285,8 +285,8 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
         {S::windows, "a b", "\"a b\""},
         {S::windows, "C:\\my dir\\", "\"C:\\my dir\\\\\""},
         {S::windows, "it's", "\"it's\""},
-        {S::windows, "a\"b", "\"a\\\"b\""},
-        {S::windows, "a\\\"b", "\"a\\\\\\\"b\""},
+        {S::windows, "a\"b", ""},
+        {S::windows, "x\"&y", ""},
         {S::windows, "a\\b c", "\"a\\b c\""},
         {S::windows, "$HOME", ""},
         {S::windows, "50%", ""},
@@ -339,6 +339,10 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     EXPECT_EQ(cli::run_head(bare),
               "mock://x --plugin 'a\"b' --operation flash-code")
         << "no --parked or --yes this run wasn't given";
+    bare.shell = S::windows;
+    bare.operation = "x\"&y";
+    EXPECT_EQ(cli::run_head(bare), "mock://x --plugin <pkg> --operation <plan>")
+        << "cmd takes no \\\" as an escape: the placeholder";
     EXPECT_FALSE(cli::held_notice_for(2, 2))
         << "the run's own module: its end says the hold, once";
     EXPECT_TRUE(cli::held_notice_for(1, 2));
