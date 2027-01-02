@@ -66,7 +66,8 @@ int c_abi_exchange(void)
         ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED != 4u ||
         ECUIO_EXPORT_LEFT_OUT_VIN_MASKED != 5u ||
         ECUIO_EXPORT_LEFT_OUT_ACCESS != 6u ||
-        ECUIO_EXPORT_LEFT_OUT_COUNT != 7u ||
+        ECUIO_EXPORT_LEFT_OUT_KLINE != 7u ||
+        ECUIO_EXPORT_LEFT_OUT_COUNT != 8u ||
         ECUIO_FRAME_FLAG_FD_ESI != 0x200u ||
         ecuio_export(NULL, &export_report) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_export(&export_options, NULL) != ECUIO_ERR_NULL_ARGUMENT ||

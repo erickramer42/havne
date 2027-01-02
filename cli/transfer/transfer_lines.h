@@ -359,6 +359,8 @@ inline const char* left_out_word(uint32_t cls)
         return "vin_masked";
     case ECUIO_EXPORT_LEFT_OUT_ACCESS:
         return "access";
+    case ECUIO_EXPORT_LEFT_OUT_KLINE:
+        return "kline";
     default:
         return "unknown";
     }

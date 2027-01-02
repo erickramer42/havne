@@ -40,7 +40,7 @@ typedef struct ecuio_session ecuio_session_t;
                                                          state indicator: its
                                                          sender was error
                                                          passive (ADR-0054) */
-/* trap: on a K-line frame a 36, a 76 and a 63 keep the service byte alone, as KWP's have no block counter (ADR-0096's 2026-12-29 note); the rule binds with the K-line build, and no K-line frame is recorded before it */
+/* trap: on a K-line frame core sets ACCESS_CUT before dispatch as the sender's mark (the sign-in's answer, whose ids only the manifest knows), and a 36, a 76 and a 63 keep the service byte alone (ADR-0096's 2026-12-29 and 2026-12-30 notes) */
 #define ECUIO_FRAME_FLAG_ACCESS_CUT       0x00000400u /* a recording's: a
                                                          security access's
                                                          27 or 67 on a bound

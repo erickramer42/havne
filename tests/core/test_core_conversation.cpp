@@ -563,7 +563,8 @@ CASE_ROW(recording_names,
 
 void recorded(Bound& b, const char* name,
               const std::vector<std::vector<uint8_t>>& frames,
-              std::string* rows, std::string* events)
+              std::string* rows, std::string* events, uint32_t id = 0x7E8,
+              const std::vector<uint32_t>& flags = {})
 {
     namespace fs = std::filesystem;
     const fs::path root = fs::u8path(testing::TempDir()) / name;
@@ -579,10 +580,11 @@ void recorded(Bound& b, const char* name,
               ECUIO_OK);
     ASSERT_EQ(ecuio_session_record(b.session.get(), rec), ECUIO_OK);
     auto f = std::make_unique<ecuio_frame_t>();
-    for (const std::vector<uint8_t>& bytes : frames) {
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const std::vector<uint8_t>& bytes = frames[i];
         *f = ecuio_frame_t{};
-        f->arbitration_id = 0x7E8;
-        f->flags = ECUIO_FRAME_FLAG_REASSEMBLED;
+        f->arbitration_id = id;
+        f->flags = i < flags.size() ? flags[i] : ECUIO_FRAME_FLAG_REASSEMBLED;
         f->data_length = static_cast<uint16_t>(bytes.size());
         std::memcpy(f->data, bytes.data(), bytes.size());
         ecuio_session_dispatch_callbacks(b.session.get(), f.get());
@@ -637,7 +639,9 @@ CASE_ROW(recording_names, a_security_access_is_cut_from_the_recording,
 
 std::vector<std::pair<uint32_t, std::vector<uint8_t>>>
 heard_by_callback(const char* uri,
-                  const std::vector<std::vector<uint8_t>>& frames)
+                  const std::vector<std::vector<uint8_t>>& frames,
+                  uint32_t id = 0x7E8,
+                  const std::vector<uint32_t>& flags = {})
 {
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> heard;
     Bound bound;
@@ -650,10 +654,11 @@ heard_by_callback(const char* uri,
     EXPECT_EQ(ecuio_register_frame_callback(bound.session.get(), take, &heard),
               ECUIO_OK);
     auto f = std::make_unique<ecuio_frame_t>();
-    for (const std::vector<uint8_t>& bytes : frames) {
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const std::vector<uint8_t>& bytes = frames[i];
         *f = ecuio_frame_t{};
-        f->arbitration_id = 0x7E8;
-        f->flags = ECUIO_FRAME_FLAG_REASSEMBLED;
+        f->arbitration_id = id;
+        f->flags = i < flags.size() ? flags[i] : ECUIO_FRAME_FLAG_REASSEMBLED;
         f->data_length = static_cast<uint16_t>(bytes.size());
         std::memcpy(f->data, bytes.data(), bytes.size());
         ecuio_session_dispatch_callbacks(bound.session.get(), f.get());
@@ -725,6 +730,105 @@ CASE_ROW(recording_names, a_memory_reads_answer_is_cut_from_the_recording,
     EXPECT_NE(rows.find(",0x7E8,0x100,63 11 22 33 44\n"), std::string::npos)
         << rows;
     EXPECT_EQ(events.find("  cut  "), std::string::npos);
+}
+
+CASE_ROW(recording_names, a_kline_frame_is_cut_by_its_own_rule, no_fixture)
+{
+    DoorOpen open;
+    const uint32_t kline = ECUIO_FRAME_FLAG_KLINE;
+    const uint32_t marked = kline | ECUIO_FRAME_FLAG_ACCESS_CUT;
+    const std::vector<std::vector<uint8_t>> frames = {
+        {0x67, 0x01, 0x11, 0x22, 0x33, 0x44},
+        {0x76, 0x01, 0x11, 0x22},
+        {0x63, 0x11, 0x22},
+        {0x36, 0x11, 0x22},
+        {0x31, 0x03, 0x11, 0x22, 0x33},
+        {0x71, 0x02, 0x5A, 0x5B},
+        {0x31, 0x02, 0x01, 0x02, 0x03, 0x04},
+        {0x61, 0x01, 0x5A}};
+    const std::vector<uint32_t> flags = {kline, kline,  kline, kline,
+                                         marked, kline, kline, kline};
+    const uint32_t key = ECUIO_KLINE_KEY(0x10);
+    for (const char* uri : {static_cast<const char*>(nullptr), "mock://x"}) {
+        SCOPED_TRACE(uri == nullptr ? "bound" : uri);
+        std::string rows;
+        std::string events;
+        {
+            Bound bound;
+            if (uri == nullptr) {
+                make_session(&bound, made());
+            } else {
+                make_session(&bound, made(), uri);
+            }
+            ASSERT_NO_FATAL_FAILURE(recorded(bound, "kline_cut", frames, &rows,
+                                             &events, key, flags));
+        }
+        EXPECT_NE(rows.find(",0x40000010,0xC00,67 01 00 00 00 00\n"),
+                  std::string::npos)
+            << rows;
+        EXPECT_NE(rows.find(",0x40000010,0xC00,76 00 00 00\n"),
+                  std::string::npos)
+            << "no block counter kept" << rows;
+        EXPECT_NE(rows.find(",0x40000010,0xC00,63 00 00\n"), std::string::npos);
+        EXPECT_NE(rows.find(",0x40000010,0xC00,36 00 00\n"), std::string::npos);
+        EXPECT_NE(rows.find(",0x40000010,0xC00,31 03 00 00 00\n"),
+                  std::string::npos)
+            << "the sign-in's answer, marked by its sender" << rows;
+        EXPECT_NE(rows.find(",0x40000010,0x800,71 02 5A 5B\n"),
+                  std::string::npos)
+            << "the module's random is kept" << rows;
+        EXPECT_NE(rows.find(",0x40000010,0x800,31 02 01 02 03 04\n"),
+                  std::string::npos);
+        EXPECT_NE(rows.find(",0x40000010,0x800,61 01 5A\n"), std::string::npos);
+        EXPECT_EQ(rows.find("11 22"), std::string::npos) << rows;
+        EXPECT_NE(events.find("  cut  0x40000010 76: 3 bytes cut\n"),
+                  std::string::npos)
+            << events;
+        EXPECT_NE(events.find("  cut  0x40000010 31 03: 3 bytes cut\n"),
+                  std::string::npos)
+            << events;
+        EXPECT_NE(events.find("  cut  0x40000010 67 01: 4 bytes cut\n"),
+                  std::string::npos)
+            << events;
+    }
+    const auto heard = heard_by_callback("mock://x", frames, key, flags);
+    ASSERT_EQ(heard.size(), frames.size());
+    EXPECT_EQ(heard[1].first, marked);
+    EXPECT_EQ(heard[1].second, (std::vector<uint8_t>{0x76, 0x00, 0x00, 0x00}));
+    EXPECT_EQ(heard[4].second,
+              (std::vector<uint8_t>{0x31, 0x03, 0x00, 0x00, 0x00}));
+    EXPECT_EQ(heard[5].first, kline);
+    EXPECT_EQ(heard[5].second, frames[5]);
+
+    const auto uds = heard_by_callback("elm327://bench",
+                                       {{0x76, 0x01, 0x11, 0x22}});
+    ASSERT_EQ(uds.size(), 1u);
+    EXPECT_EQ(uds[0].second, (std::vector<uint8_t>{0x76, 0x01, 0x00, 0x00}))
+        << "UDS keeps its block counter";
+}
+
+CASE_ROW(recording_names, a_frame_whose_kline_flag_and_tag_disagree_is_dropped,
+         no_fixture)
+{
+    DoorOpen open;
+    const std::vector<std::vector<uint8_t>> frames = {{0x61, 0x01, 0x5A},
+                                                      {0x61, 0x01, 0x5B}};
+    const std::vector<uint32_t> untagged = {ECUIO_FRAME_FLAG_KLINE, 0};
+    EXPECT_EQ(heard_by_callback("mock://x", frames, 0x10, untagged).size(), 1u)
+        << "the flagged one alone is dropped";
+    EXPECT_TRUE(heard_by_callback("mock://x", {frames[0]},
+                                  ECUIO_KLINE_KEY(0x10), {0})
+                    .empty());
+    std::string rows;
+    std::string events;
+    {
+        Bound bound;
+        make_session(&bound, made(), "mock://x");
+        ASSERT_NO_FATAL_FAILURE(recorded(bound, "kline_disagree", frames, &rows,
+                                         &events, 0x10, untagged));
+    }
+    EXPECT_EQ(rows.find("5A"), std::string::npos) << rows;
+    EXPECT_NE(rows.find(",0x10,0x0,61 01 5B\n"), std::string::npos) << rows;
 }
 
 TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)

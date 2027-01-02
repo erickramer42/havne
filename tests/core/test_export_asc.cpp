@@ -73,16 +73,27 @@ TEST(AscExportTest, FdAndErrorFramesAreLeftOutAsUnattributable)
             row(2000, 0x456, ECUIO_FRAME_FLAG_FD, {0xAA, 0xBB, 0xCC}) +
             row(2500, 0x7E8, ECUIO_FRAME_FLAG_FD, {0x04, 0x41, 0x0D, 0x40}) +
             row(3000, 0x004, ECUIO_FRAME_FLAG_ERROR, {0, 0, 8, 0}) +
+            row(3500, ECUIO_KLINE_KEY(0x10), ECUIO_FRAME_FLAG_KLINE,
+                {0x61, 0x01, 0xAA}) +
+            row(3600, ECUIO_KLINE_TX_KEY(0x10), ECUIO_FRAME_FLAG_KLINE,
+                {0x21, 0x01}) +
             row(4000, 0x7E0, 0, {0x02, 0x01, 0x0C}));
-    AscExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.frames, 2u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
-    const std::vector<std::string> l = e.lines();
-    ASSERT_EQ(l.size(), 8u) << e.bytes;
-    EXPECT_EQ(l[5], "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
-    EXPECT_EQ(l[6], "   0.004000 1  7E0             Rx   d 3 02 01 0C");
-    EXPECT_EQ(l[7], "End TriggerBlock");
+    for (uint32_t flags : {0u, ECUIO_EXPORT_RAW}) {
+        SCOPED_TRACE(flags);
+        AscExported e(f, flags, flags == 0 ? "out.asc" : "raw.asc");
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        EXPECT_EQ(e.report.frames, 2u);
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE],
+                  3u);
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE], 2u);
+        const std::vector<std::string> l = e.lines();
+        ASSERT_EQ(l.size(), 8u) << e.bytes;
+        EXPECT_NE(l[4].find("2 K-line frames"), std::string::npos) << l[4];
+        EXPECT_EQ(l[5],
+                  "   0.001000 1  7E8             Rx   d 5 04 41 0C 1A F8");
+        EXPECT_EQ(l[6], "   0.004000 1  7E0             Rx   d 3 02 01 0C");
+        EXPECT_EQ(l[7], "End TriggerBlock");
+    }
 }
 
 TEST(AscExportTest, AScrubbedTraceHoldsNoIdentificationAndMarksMadeUpFrames)

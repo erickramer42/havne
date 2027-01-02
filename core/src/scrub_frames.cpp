@@ -41,11 +41,12 @@ constexpr uint32_t kUnattributable = ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE;
 constexpr uint32_t kTextValues = ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES;
 constexpr uint32_t kVinShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED;
 constexpr uint32_t kAccess = ECUIO_EXPORT_LEFT_OUT_ACCESS;
+constexpr uint32_t kKline = ECUIO_EXPORT_LEFT_OUT_KLINE;
 
 bool uncut_access(uint32_t flags, const uint8_t* data, size_t n)
 {
     return (flags & ECUIO_FRAME_FLAG_ACCESS_CUT) == 0 &&
-           ecuio_capture_kept(data, n) != 0;
+           ecuio_capture_kept(data, n, flags) != 0;
 }
 
 /* The two passes; a false return has set the detail and status_ */
@@ -85,6 +86,10 @@ public:
                 return false;
             }
             const ecuio_frame_t& f = *frame_;
+            if (ecuio_kline_frame(f.arbitration_id, f.flags)) {
+                left_out(i, kKline);
+                continue;
+            }
             ends.clear();
             if (fr::reassembly::on_the_wire(f)) {
                 if ((f.flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0) {

@@ -472,6 +472,93 @@ TEST(ScrubFramesTest, ASeedAKeyOrMemoryNoCaptureCutIsLeftOut)
     EXPECT_EQ(r.report.frames, 5u);
 }
 
+TEST(ExportTest, AKLineFrameIsLeftOutAndCountedByEveryExportNeverMasked)
+{
+    const uint32_t kline = ECUIO_FRAME_FLAG_KLINE;
+    const std::string rows =
+        row(1000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}) +
+        row(2000, ECUIO_KLINE_KEY(0x10), kline, {0x61, 0x01, 0xAA, 0xBB}) +
+        row(3000, ECUIO_KLINE_TX_KEY(0x10), kline,
+            {0x10, 0x0A, 0x62, 0xF1, 0x90, 0x41, 0x42, 0x43}) +
+        row(4000, ECUIO_KLINE_KEY(0x10), kline | kWhole,
+            {0x5A, 0x90, 0x57, 0x30, 0x4C}) +
+        row(5000, 0x010, 0, {0x03, 0x41, 0x0D, 0x00});
+    Folder f;
+    recording(f, rows, "1000,rpm,1726,rpm\n");
+    const std::string kline_bytes[] = {"AA BB", "62 F1 90", "5A 90 57"};
+    for (uint32_t flags : {0u, ECUIO_EXPORT_RAW}) {
+        SCOPED_TRACE(flags);
+        const std::string name = flags == 0 ? "out.pcapng" : "raw.pcapng";
+        Exported e(f, flags, 0, 0, name);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE], 3u);
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u)
+            << "judged K-line before any ISO-TP rule";
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 0u);
+        EXPECT_EQ(e.report.frames, 2u);
+        ASSERT_EQ(e.pcap.packets.size(), 2u);
+        EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7E8u);
+        EXPECT_EQ(e.pcap.packets[1].can_id(), 0x010u)
+            << "the CAN frame of the address alone";
+        EXPECT_NE(e.bytes.find("3 K-line frames"), std::string::npos);
+        EXPECT_EQ(e.pcap.packets[1].payload(),
+                  (std::vector<uint8_t>{0x03, 0x41, 0x0D, 0x00}));
+
+        const std::string copy = flags == 0 ? "copy" : "raw-copy";
+        FolderExported c(f, flags, 0, 0, copy);
+        ASSERT_EQ(c.rc, ECUIO_OK) << c.detail;
+        EXPECT_EQ(c.report.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE], 3u);
+        const std::string& frames = c.files["frames.csv"];
+        EXPECT_EQ(frames.find("0x4000"), std::string::npos) << frames;
+        EXPECT_EQ(frames.find("0x80"), std::string::npos) << frames;
+        EXPECT_NE(frames.find(",0x10,0x0,03 41 0D 00"), std::string::npos)
+            << frames;
+        for (const std::string& b : kline_bytes) {
+            EXPECT_EQ(frames.find(b), std::string::npos) << b;
+        }
+
+        CsvExported v(f, flags, 0, 0, flags == 0 ? "out.csv" : "raw.csv");
+        ASSERT_EQ(v.rc, ECUIO_OK) << v.detail;
+        EXPECT_NE(v.bytes.find("rpm"), std::string::npos);
+        for (const std::string& b : kline_bytes) {
+            EXPECT_EQ(v.bytes.find(b), std::string::npos) << b;
+        }
+    }
+
+    Source s;
+    s.frames = {
+        {1000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
+        {2000, ECUIO_KLINE_KEY(0x10), kline, {0x61, 0x01, 0xAA, 0xBB}},
+        {3000, ECUIO_KLINE_TX_KEY(0x10), kline,
+         {0x10, 0x0A, 0x62, 0xF1, 0x90, 0x41, 0x42, 0x43}},
+        {4000, ECUIO_KLINE_KEY(0x10), kline | kWhole,
+         {0x5A, 0x90, 0x57, 0x30, 0x4C}},
+        {5000, 0x010, 0, {0x03, 0x41, 0x0D, 0x00}},
+    };
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    EXPECT_EQ(r.keep, (std::vector<uint8_t>{1, 0, 0, 0, 1}));
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE], 3u);
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
+    EXPECT_EQ(r.report.frames, 2u);
+}
+
+TEST(ExportTest, ARowWhoseKLineFlagAndTagDisagreeFailsTheExport)
+{
+    for (const std::string& bad :
+         {row(2000, 0x10, ECUIO_FRAME_FLAG_KLINE, {0x61, 0x01}),
+          row(2000, ECUIO_KLINE_KEY(0x10), 0, {0x61, 0x01})}) {
+        Folder f;
+        recording(f, row(1000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}) + bad);
+        Exported e(f);
+        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED) << bad;
+        EXPECT_NE(e.detail.find("the K-line flag and the id's tag disagree"),
+                  std::string::npos)
+            << e.detail;
+        expect_no_file(f);
+    }
+}
+
 TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)
 {
     const std::string header = "profile  raw\nsignal  DID D100,text,,0,0\n";

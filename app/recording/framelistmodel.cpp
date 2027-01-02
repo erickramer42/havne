@@ -489,7 +489,7 @@ QByteArray scrubbedCsvCounts(const FrameListModel::ScrubbedCsv& out,
                "identification replies, %6 of text signals' messages, %7 "
                "segments of messages that couldn't be reassembled, %8 frames "
                "of messages holding a VIN-shaped token, %9 frames of seeds, "
-               "keys or memory\n")
+               "keys or memory, %10 K-line frames\n")
         .arg(QString::fromLatin1(ecuio_version_string()))
         .arg(out.written)
         .arg(filtered ? QStringLiteral(" (those the filter shows)") : QString())
@@ -499,6 +499,7 @@ QByteArray scrubbedCsvCounts(const FrameListModel::ScrubbedCsv& out,
         .arg(out.unattributed)
         .arg(out.vinShaped)
         .arg(out.access)
+        .arg(out.kline)
         .toUtf8();
 }
 }
@@ -543,6 +544,7 @@ FrameListModel::ScrubbedCsv FrameListModel::scrubbedCsv() const
     out.unattributed = report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE];
     out.vinShaped = report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED];
     out.access = report.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS];
+    out.kline = report.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE];
     QByteArray body;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];

@@ -19,6 +19,8 @@
 #include "hex.h"
 #include "sha256.h"
 
+#include "ecuio/core.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -41,16 +43,51 @@ constexpr bool ecuio_memory_request(uint8_t sid)
     return sid == 0x23 || sid == 0x36;
 }
 
+constexpr uint8_t ECUIO_KLINE_SIGNIN_SID = 0x31;
+
+constexpr bool ecuio_kline_frame(uint32_t id, uint32_t flags)
+{
+    return (flags & ECUIO_FRAME_FLAG_KLINE) != 0 ||
+           (id & ECUIO_KLINE_KEY_TAG) != 0;
+}
+
+constexpr bool ecuio_kline_agrees(uint32_t id, uint32_t flags)
+{
+    return (flags & ECUIO_FRAME_FLAG_KLINE) != 0
+               ? (id & ~(ECUIO_KLINE_KEY_TAG | ECUIO_KLINE_KEY_TX_BIT |
+                         0xFFu)) == 0 &&
+                     (id & ECUIO_KLINE_KEY_TAG) != 0
+               : (id & ECUIO_KLINE_KEY_TAG) == 0;
+}
+
+inline size_t ecuio_kline_kept(uint8_t sid, bool marked)
+{
+    if (sid == 0x27 || sid == 0x67) {
+        return ECUIO_ACCESS_KEPT;
+    }
+    if (sid == 0x63 || sid == 0x76 || sid == 0x36) {
+        return 1;
+    }
+    if (!marked) {
+        return 0;
+    }
+    return sid == ECUIO_KLINE_SIGNIN_SID ? ECUIO_ACCESS_KEPT : 1;
+}
+
 /* How many of pdu's first bytes a capture keeps, 0 for a PDU it keeps
  * whole: a security access's two, a 63's one, a 76's two, each only with
  * bytes after them */
-inline size_t ecuio_capture_kept(const uint8_t* pdu, size_t len)
+inline size_t ecuio_capture_kept(const uint8_t* pdu, size_t len,
+                                 uint32_t flags = 0)
 {
     if (len == 0) {
         return 0;
     }
     size_t kept = 0;
-    if (pdu[0] == 0x63) {
+    if ((flags & ECUIO_FRAME_FLAG_KLINE) != 0) {
+        kept = ecuio_kline_kept(
+            pdu[0], (flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0);
+    } else if (pdu[0] == 0x63) {
         kept = 1;
     } else if (pdu[0] == 0x76 || pdu[0] == 0x36 || pdu[0] == 0x27 ||
                pdu[0] == 0x67) {

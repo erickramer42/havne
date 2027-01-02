@@ -70,6 +70,65 @@ TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
                   sid == 0x27 || sid == 0x67)
             << sid;
     }
+
+    const uint32_t kline = ECUIO_FRAME_FLAG_KLINE;
+    const uint32_t marked = kline | ECUIO_FRAME_FLAG_ACCESS_CUT;
+    const auto kept_as = [](uint32_t flags, std::initializer_list<uint8_t> pdu) {
+        return ecuio_capture_kept(pdu.begin(), pdu.size(), flags);
+    };
+    EXPECT_EQ(kept_as(kline, {0x76, 0x01, 0xAA}), 1u)
+        << "no block counter: the second byte is firmware";
+    EXPECT_EQ(kept_as(kline, {0x76, 0xAA}), 1u);
+    EXPECT_EQ(kept_as(kline, {0x36, 0xAA}), 1u);
+    EXPECT_EQ(kept_as(kline, {0x63, 0xAA, 0xBB}), 1u);
+    EXPECT_EQ(kept_as(kline, {0x36}), 0u) << "an upload's ask is whole";
+    EXPECT_EQ(kept_as(kline, {0x27, 0x02, 0xAA}), 2u);
+    EXPECT_EQ(kept_as(kline, {0x67, 0x01, 0xAA}), 2u);
+    EXPECT_EQ(kept_as(kline, {0x31, 0x02, 0xAA, 0xBB}), 0u)
+        << "core's nonce: not marked by the sender";
+    EXPECT_EQ(kept_as(kline, {0x71, 0x02, 0xAA, 0xBB}), 0u)
+        << "the module's random is kept";
+    EXPECT_EQ(kept_as(marked, {0x31, 0x03, 0xAA, 0xBB}), 2u)
+        << "the sign-in's answer, marked by its sender";
+    EXPECT_EQ(kept_as(marked, {0x31, 0x03}), 0u);
+    EXPECT_EQ(kept_as(marked, {0x21, 0x01, 0xAA}), 1u)
+        << "a marked frame of no rule keeps its service alone";
+    EXPECT_EQ(kept_as(marked, {0x27, 0x02, 0xAA}), 2u);
+    EXPECT_EQ(kept_as(kline, {0x61, 0x01, 0xAA}), 0u);
+    EXPECT_EQ(kept_as(0, {0x76, 0x01, 0xAA}), 2u) << "UDS is unchanged";
+    EXPECT_EQ(kept_as(ECUIO_FRAME_FLAG_ACCESS_CUT, {0x31, 0x03, 0xAA}), 0u)
+        << "the sender's mark is a K-line frame's";
+    EXPECT_EQ(ecuio_capture_kept(nullptr, 0, marked), 0u);
+    unsigned kline_cut = 0;
+    for (unsigned sid = 0; sid < 256; ++sid) {
+        kline_cut += kept_as(kline, {static_cast<uint8_t>(sid), 0x01, 0x02,
+                                     0x03}) != 0
+                         ? 1u
+                         : 0u;
+        EXPECT_NE(kept_as(marked, {static_cast<uint8_t>(sid), 0x01, 0x02}), 0u)
+            << sid;
+    }
+    EXPECT_EQ(kline_cut, 5u);
+}
+
+TEST(AccessCutTest, AKLineFramesFlagAndKeyAgree)
+{
+    const uint32_t kline = ECUIO_FRAME_FLAG_KLINE;
+    EXPECT_TRUE(ecuio_kline_agrees(ECUIO_KLINE_KEY(0x10), kline));
+    EXPECT_TRUE(ecuio_kline_agrees(ECUIO_KLINE_TX_KEY(0x10), kline));
+    EXPECT_TRUE(ecuio_kline_agrees(0x7E8, 0));
+    EXPECT_TRUE(ecuio_kline_agrees(0x18DAF110, ECUIO_FRAME_FLAG_EXTENDED));
+    EXPECT_FALSE(ecuio_kline_agrees(0x10, kline)) << "a CAN ID flagged K-line";
+    EXPECT_FALSE(ecuio_kline_agrees(ECUIO_KLINE_KEY(0x10), 0))
+        << "a K-line key with no flag";
+    EXPECT_FALSE(ecuio_kline_agrees(ECUIO_KLINE_KEY(0x10) | 0x200u, kline))
+        << "bits 9 to 29 are zero";
+    EXPECT_FALSE(ecuio_kline_agrees(ECUIO_KLINE_KEY(0x10) | 0x20000000u, kline));
+    EXPECT_FALSE(ecuio_kline_agrees(0x80000010u | ECUIO_KLINE_KEY_TAG, kline));
+    EXPECT_TRUE(ecuio_kline_frame(ECUIO_KLINE_KEY(0x10), 0))
+        << "either half says K-line";
+    EXPECT_TRUE(ecuio_kline_frame(0x10, kline));
+    EXPECT_FALSE(ecuio_kline_frame(0x7E8, ECUIO_FRAME_FLAG_EXTENDED));
 }
 
 TEST(AccessCutTest, TheLineIsTheLengthAndSha256OnlyOfALongCut)
