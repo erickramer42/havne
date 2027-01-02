@@ -492,6 +492,13 @@ ColumnLayout {
                     onClicked: root.host.rowActionsPart.exportPluginAs(row.entry.sha256)
                 }
                 ThemedButton {
+                    objectName: "rowCheck"
+                    width: Math.min(implicitWidth, parent.width)
+                    text: qsTr("Check")
+                    enabled: root.host.confirming === ""
+                    onClicked: check.run()
+                }
+                ThemedButton {
                     objectName: "rowReplace"
                     visible: row.entry.mine
                     width: Math.min(implicitWidth, parent.width)
@@ -534,6 +541,11 @@ ColumnLayout {
                     enabled: root.canChange
                     onClicked: root.host.rowActionsPart.askRemovePlugin(row.entry.sha256)
                 }
+            }
+            SettingsPluginCheck {
+                id: check
+                entry: row.entry
+                open: row.open
             }
             Label {
                 textFormat: Text.PlainText

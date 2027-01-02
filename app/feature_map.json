@@ -3805,6 +3805,14 @@
    "effect": "leaves-app"
   },
   {
+   "name": "Signal row menu: Check",
+   "type": "ThemedButton",
+   "file": "SettingsSignals.qml",
+   "objectName": "rowCheck",
+   "in": "Signal row menu",
+   "effect": "safe"
+  },
+  {
    "name": "Signal row menu: Replace...",
    "type": "ThemedButton",
    "file": "SettingsSignals.qml",

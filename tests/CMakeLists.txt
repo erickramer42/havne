@@ -1270,6 +1270,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app/test_bridge_setup.cpp
         app/test_bridge_variantshape.cpp
         app/test_bridge_pluginpages.cpp
+        app/test_bridge_plugincheck.cpp
         app/test_bridge_gate.cpp
         app/test_store_migration.cpp
         app/test_store_migration_marks.cpp

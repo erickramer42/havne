@@ -459,6 +459,11 @@ QVariantMap SessionBridge::pluginExportNote(const QString& sha)
     return m_pluginStore.exportNote(sha);
 }
 
+QVariantMap SessionBridge::checkPlugin(const QString& sha)
+{
+    return m_pluginStore.check(sha);
+}
+
 QVariantMap SessionBridge::pluginVariantText(const QString& sha,
                                              const QString& variant)
 {

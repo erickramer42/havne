@@ -187,6 +187,8 @@ public:
     // when no variant is
     QVariantMap exportNote(const QString& sha);
 
+    QVariantMap check(const QString& sha);
+
     // Copy to my plugin (ADR-0064): a variant's signal file into a
     // plugin of the user's own, a new one (into "": wrap's rules, for no
     // vehicle, variant newVariant) or one held (put's rules: into must
