@@ -223,11 +223,8 @@ havne-cli plugins drop boost2.havne-plugin.json --variant my2022 --out boost3.ha
 {"type":"written","action":"dropped","variant":"my2022","version":"1.2.0"...}
 ```
 
-`signals import obdb --plugin` writes an OBDb conversion as a plugin, its variant named for the model year you
-give, with `--wmi` and `--years` for the VINs it matches ([signal-files.md](../signal-files.md)). With no
-`--year` it writes a variant for each run of model years that takes other commands, `my2018-2020` with
-`"years": [2018, 2020]`, so `plugins match` offers the one for a VIN's year; a set whose commands no year
-changes stays one `base` variant, and more than 32 runs is refused with their count.
+`signals import obdb --plugin` writes an OBDb conversion as a plugin: one variant for `--year`, else one per run of
+years with other commands (`my2018-2020`); `--wmi` and `--years` match VINs ([signal-files.md](../signal-files.md)).
 
 ## Versions
 

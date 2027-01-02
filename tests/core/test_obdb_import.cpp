@@ -240,13 +240,18 @@ TEST(ObdbImportTest, ASetsModelYearsRunByWhatItsFiltersTake)
     EXPECT_EQ(files[0], files[1]);
     EXPECT_NE(files[1], files[2]);
 
-    ecuio_obdb_years_t first[2] = {};
+    ecuio_obdb_years_t first[5] = {};
     uint32_t count = 0;
     ASSERT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), first, 1, &count),
               ECUIO_OK);
     EXPECT_EQ(count, 3u) << "the count is every run's";
     EXPECT_EQ(first[0].last, 2017u);
     EXPECT_EQ(first[1].first, 0u) << "past cap, nothing copied";
+    first[3].first = 7;
+    ASSERT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), first, 5, &count),
+              ECUIO_OK);
+    EXPECT_EQ(first[2].first, 2021u);
+    EXPECT_EQ(first[3].first, 7u) << "past the count, nothing written";
     EXPECT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), nullptr, 0,
                                      nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
@@ -257,11 +262,16 @@ TEST(ObdbImportTest, ASetsModelYearsRunByWhatItsFiltersTake)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_obdb_year_ranges("[]", 2, nullptr, 0, &count),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("\"commands\""),
-              std::string::npos);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "line 1, column 1: this isn't an OBDb signal set: it has no "
+                 "\"commands\" list");
     EXPECT_EQ(count, 0u);
     EXPECT_EQ(ecuio_obdb_year_ranges("{", 1, nullptr, 0, &count),
               ECUIO_ERR_INVALID_ARGUMENT);
+    ASSERT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), nullptr, 0,
+                                     &count),
+              ECUIO_OK);
+    EXPECT_STREQ(ecuio_last_error_detail(), "");
 }
 
 TEST(ObdbImportTest, ASetConvertsToAFileThatLoads)
