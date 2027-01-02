@@ -108,6 +108,29 @@ ecuio_status_t ecuio_obdb_import(const char* bytes, size_t length,
 /* Frees a converted file; NULL is a no-op */
 void ecuio_obdb_free(char* json);
 
+#define ECUIO_OBDB_YEAR_FIRST 1980u
+#define ECUIO_OBDB_YEAR_LAST  2039u
+
+typedef struct ecuio_obdb_years {
+    uint32_t first;
+    uint32_t last;
+    uint32_t commands; /* trap: those with no filter counted too; 0 takes none */
+    uint32_t reserved;
+} ecuio_obdb_years_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_obdb_years_t) == 16,
+              "ecuio_obdb_years_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_obdb_years_t) == 16,
+               "ecuio_obdb_years_t size is ABI");
+#endif
+
+/* trap: a run's years answer every command's and "ecu" entry's filter alike (ADR-0064 note 2027-01-02), so ecuio_obdb_import gives one file at each; *count is every run's, cap 0 asks it */
+ecuio_status_t ecuio_obdb_year_ranges(const char* bytes, size_t length,
+                                      ecuio_obdb_years_t* ranges,
+                                      uint32_t cap, uint32_t* count);
+
 #ifdef __cplusplus
 }
 #endif

@@ -46,6 +46,22 @@
 
 using namespace ecuio_obdb_impl;
 
+static bool parsed_set(const char* bytes, size_t length, ecuio_json::Value* root,
+                ecuio_status_t* st)
+{
+    ecuio_json::Error error;
+    ecuio_json::Limits limits;
+    limits.max_bytes = ECUIO_OBDB_MAX_BYTES;
+    if (ecuio_json::parse(bytes != nullptr ? bytes : "", length, root, &error,
+                          limits)) {
+        return true;
+    }
+    ecuio_detail_set("%s", error.to_string().c_str());
+    *st = error.words == "out of memory" ? ECUIO_ERR_OUT_OF_MEMORY
+                                         : ECUIO_ERR_INVALID_ARGUMENT;
+    return false;
+}
+
 ecuio_status_t ecuio_obdb_import(const char* bytes, size_t length,
                                  const ecuio_obdb_options_t* options,
                                  ecuio_obdb_note_fn note, void* user,
@@ -76,14 +92,9 @@ ecuio_status_t ecuio_obdb_import(const char* bytes, size_t length,
     }
     try {
         ecuio_json::Value root;
-        ecuio_json::Error error;
-        ecuio_json::Limits limits;
-        limits.max_bytes = ECUIO_OBDB_MAX_BYTES;
-        if (!ecuio_json::parse(bytes != nullptr ? bytes : "", length, &root,
-                               &error, limits)) {
-            ecuio_detail_set("%s", error.to_string().c_str());
-            return error.words == "out of memory" ? ECUIO_ERR_OUT_OF_MEMORY
-                                                  : ECUIO_ERR_INVALID_ARGUMENT;
+        ecuio_status_t parse_st = ECUIO_OK;
+        if (!parsed_set(bytes, length, &root, &parse_st)) {
+            return parse_st;
         }
         importer im(o, note, user);
         const std::string text = im.run(root);
@@ -128,4 +139,44 @@ ecuio_status_t ecuio_obdb_import(const char* bytes, size_t length,
 void ecuio_obdb_free(char* json)
 {
     std::free(json);
+}
+
+ecuio_status_t ecuio_obdb_year_ranges(const char* bytes, size_t length,
+                                      ecuio_obdb_years_t* ranges, uint32_t cap,
+                                      uint32_t* count)
+{
+    ecuio_detail_clear();
+    if (count == nullptr || (bytes == nullptr && length > 0) ||
+        (ranges == nullptr && cap > 0)) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    *count = 0;
+    try {
+        ecuio_json::Value root;
+        ecuio_status_t st = ECUIO_OK;
+        if (!parsed_set(bytes, length, &root, &st)) {
+            return st;
+        }
+        const Value* commands =
+            root.type == Type::object ? root.find("commands") : nullptr;
+        if (commands == nullptr || commands->type != Type::array) {
+            ecuio_detail_set("line %u, column %u: this isn't an OBDb signal "
+                             "set: it has no \"commands\" list",
+                             static_cast<unsigned>(root.line),
+                             static_cast<unsigned>(root.column));
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        const std::vector<ecuio_obdb::year_range> runs =
+            ecuio_obdb::year_ranges(root, ECUIO_OBDB_YEAR_FIRST,
+                                    ECUIO_OBDB_YEAR_LAST);
+        for (size_t i = 0; i < runs.size() && i < cap; ++i) {
+            ranges[i] = ecuio_obdb_years_t{runs[i].first, runs[i].last,
+                                           runs[i].commands, 0};
+        }
+        *count = static_cast<uint32_t>(runs.size());
+        return ECUIO_OK;
+    } catch (...) {
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the set couldn't be read");
+    }
 }

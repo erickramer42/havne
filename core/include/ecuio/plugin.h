@@ -1486,6 +1486,12 @@ ecuio_status_t ecuio_plugin_drop_variant(const char* packed, size_t length,
                                          const char* variant, char** out,
                                          size_t* out_length);
 
+/* trap: 0 0 leaves the variant no years (every year's); the minor is raised as a put raises it unless the variant had those years already */
+ecuio_status_t ecuio_plugin_variant_years(const char* packed, size_t length,
+                                          const char* variant, uint32_t first,
+                                          uint32_t last, char** out,
+                                          size_t* out_length);
+
 /* trap: releases a text one of the four calls here gave; NULL is nothing */
 void ecuio_plugin_text_free(char* text);
 

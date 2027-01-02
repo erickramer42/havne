@@ -626,7 +626,7 @@ bool write_made_file(Output& out, const char* path, const MadeText& m)
 
 // The plugin line of the plugin written, then the written line
 void write_made_lines(Output& out, const MadeText& m, cli::Written action,
-                      const std::string& variant)
+                      const char* variant)
 {
     ecuio_plugin_t* p = nullptr;
     if (ecuio_plugin_load(m.text.data(), m.text.size(), nullptr, nullptr, &p) !=
@@ -642,7 +642,7 @@ void write_made_lines(Output& out, const MadeText& m, cli::Written action,
     char lineage[ECUIO_PLUGIN_LINEAGE_LEN + 1] = {};
     ecuio_plugin_lineage(p, lineage, sizeof lineage);
     BigLine b(cli::written_line_bytes(m.words));
-    cli::written_line(b.line, action, variant.c_str(), info.version, lineage,
+    cli::written_line(b.line, action, variant, info.version, lineage,
                       m.text.size(), m.words);
     write_line(out, b.line);
     ecuio_plugin_free(p);
@@ -694,7 +694,7 @@ int end_made(Output& out, const char* path, const MadeText& m,
     if (!write_made_file(out, path, m)) {
         return ended(out, kExitFailed);
     }
-    write_made_lines(out, m, action, variant);
+    write_made_lines(out, m, action, variant.c_str());
     return ended(out, kExitOk);
 }
 

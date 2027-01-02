@@ -281,6 +281,10 @@ havne-cli signals import obdb default.json --out extras.json --year 2019   --url
 It writes the file whole or not at all, one `import_note` line per
 conversion, difference and signal left out, then `imported` counts and
 `signals check`'s lines; a non-OBDb set is an `error` line and exit 3.
+With `--plugin` and no `--year` each run of model years is converted at
+its first year: its notes, then an `imported` line naming its
+`variant`; the `written` line's `variant` is then null, and `signals
+check`'s lines follow for each variant.
 `--alone` leaves `obd2` out of the module count. The app's **Import an
 OBDb set** (Settings, Signals) takes an **OBDb model year**, reports,
 and **Keep** adds the file as "<label> OBDb" (a repeat replaces it). The
@@ -288,7 +292,8 @@ and **Keep** adds the file as "<label> OBDb" (a repeat replaces it). The
 
 - **Converts:** Service 01 and 22 commands on 11-bit IDs (`hdr` is the
   request ID, `rax` the reply ID; none: 7E0 to 7E7 takes the reply 8
-  above, else left out; a model-year `filter` needs `--year`). Bits
+  above, else left out; a model-year `filter` needs `--year`, or
+  `--plugin`'s variant per run of years). Bits
   count from the top of the first byte after the echo: whole bytes are
   big-endian (little under `blsb`), a field within one byte
   little-endian. `sign`, `mul` / `div`, `add`, units, a `map` as an

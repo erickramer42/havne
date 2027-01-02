@@ -217,7 +217,7 @@ struct MadeText {
 MadeText made_text(ecuio_status_t status, char* text, size_t length);
 bool write_made_file(Output& out, const char* path, const MadeText& m);
 void write_made_lines(Output& out, const MadeText& m, cli::Written action,
-                      const std::string& variant);
+                      const char* variant);
 
 // plugins wrap, put and drop (ADR-0064): what each reads and names
 struct PluginMakeArgs {

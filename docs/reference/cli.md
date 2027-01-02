@@ -703,8 +703,11 @@ signals  check reads a signal file as a session would: what it
          out; --year takes the commands for that model year, --name,
          --url and --commit go in the file, and --alone leaves
          obd2 out of it. --plugin writes it as a plugin instead,
-         its variant my<year> with --year, else base; --wmi and
-         --years give it a match, never taken from a VIN.
+         its variant my<year> with --year, else a variant for
+         each run of model years that takes other commands,
+         my<first>-<last> with those years (base when no
+         year differs; past 32 refused); --wmi and --years
+         give it a match, never taken from a VIN.
          expr reads <expr> as a computed signal's expression in
          that file, or in a plugin's variant: what it reads and
          the file format it needs, or the character it is refused

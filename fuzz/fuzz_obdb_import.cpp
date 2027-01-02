@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -49,6 +50,50 @@ int note(const ecuio_obdb_note_t* n, void* user)
     return 0;
 }
 
+std::string file_at(const char* bytes, size_t length,
+                    ecuio_obdb_options_t options, uint32_t year)
+{
+    options.model_year = year;
+    char* json = nullptr;
+    size_t n = 0;
+    if (ecuio_obdb_import(bytes, length, &options, nullptr, nullptr, &json,
+                          &n) != ECUIO_OK) {
+        return std::string();
+    }
+    std::string text(json, n);
+    ecuio_obdb_free(json);
+    return text;
+}
+
+void check_runs(const char* bytes, size_t length,
+                const ecuio_obdb_options_t& options, ecuio_status_t imported)
+{
+    uint32_t count = 0;
+    const ecuio_status_t s =
+        ecuio_obdb_year_ranges(bytes, length, nullptr, 0, &count);
+    if (s != ECUIO_OK) {
+        check(s == ECUIO_ERR_INVALID_ARGUMENT || s == ECUIO_ERR_OUT_OF_MEMORY);
+        check(imported != ECUIO_OK && count == 0);
+        return;
+    }
+    std::vector<ecuio_obdb_years_t> runs(count);
+    check(ecuio_obdb_year_ranges(bytes, length, runs.data(), count, &count) ==
+          ECUIO_OK);
+    check(count == runs.size() && count >= 1 &&
+          count <= ECUIO_OBDB_YEAR_LAST - ECUIO_OBDB_YEAR_FIRST + 1);
+    uint32_t next = ECUIO_OBDB_YEAR_FIRST;
+    for (const ecuio_obdb_years_t& r : runs) {
+        check(r.first == next && r.last >= r.first && r.reserved == 0);
+        next = r.last + 1;
+        const uint32_t y = options.model_year;
+        if (y >= r.first && y <= r.last && r.first != r.last) {
+            check(file_at(bytes, length, options, r.first) ==
+                  file_at(bytes, length, options, r.last));
+        }
+    }
+    check(next == ECUIO_OBDB_YEAR_LAST + 1);
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -77,6 +122,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     check(sa == sb);
     check(detail_a == ecuio_last_error_detail());
     check(a.all == b.all);
+    check_runs(bytes, length, options, sa);
 
     if (sa != ECUIO_OK) {
         check(json_a == nullptr && json_b == nullptr);

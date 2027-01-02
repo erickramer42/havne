@@ -126,6 +126,44 @@ std::string sig(const std::string& id, const std::string& fmt)
 }
 
 const char* const kByte = "{\"len\":8,\"max\":255,\"unit\":\"volts\"}";
+
+std::string filtered_set(const std::vector<std::string>& filters,
+                         bool alone = false, const std::string& ecu = "")
+{
+    std::string commands = alone ? "" : one("", "1000", sig("A", kByte));
+    unsigned did = 1101;
+    for (const std::string& f : filters) {
+        const std::string d = std::to_string(did++);
+        commands += (commands.empty() ? "" : ",") +
+                    one(",\"filter\":" + f, d, sig("S" + d, kByte));
+    }
+    return "{" + ecu + "\"commands\":[" + commands + "]}";
+}
+
+std::string runs_in(const std::string& set)
+{
+    uint32_t count = 0;
+    EXPECT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), nullptr, 0,
+                                     &count),
+              ECUIO_OK);
+    std::vector<ecuio_obdb_years_t> r(count);
+    EXPECT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), r.data(), count,
+                                     &count),
+              ECUIO_OK);
+    std::string out;
+    for (const ecuio_obdb_years_t& y : r) {
+        out += (out.empty() ? "" : " ") + std::to_string(y.first) + "-" +
+               std::to_string(y.last) + ":" + std::to_string(y.commands);
+        EXPECT_EQ(y.reserved, 0u);
+    }
+    return out;
+}
+
+std::string runs_of(const std::vector<std::string>& filters,
+                    bool alone = false)
+{
+    return runs_in(filtered_set(filters, alone));
+}
 } // namespace
 
 TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
@@ -155,6 +193,75 @@ TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
     EXPECT_FALSE(ecuio_obdb::year_takes(&years, 2013));
     const ecuio_json::Value none = parsed("{}");
     EXPECT_FALSE(ecuio_obdb::year_takes(&none, 2015));
+}
+
+TEST(ObdbImportTest, ASetsModelYearsRunByWhatItsFiltersTake)
+{
+    EXPECT_EQ(runs_of(std::vector<std::string>{}), "1980-2039:1");
+    EXPECT_EQ(runs_of({"{\"from\":2018,\"to\":2020}"}),
+              "1980-2017:1 2018-2020:2 2021-2039:1");
+    EXPECT_EQ(runs_of({"{\"from\":2020,\"to\":2010}"}),
+              "1980-2010:2 2011-2019:1 2020-2039:2")
+        << "from past to: the years outside";
+    EXPECT_EQ(runs_of({"{\"from\":2018}"}), "1980-2017:1 2018-2039:2");
+    EXPECT_EQ(runs_of({"{\"to\":2018}"}), "1980-2018:2 2019-2039:1");
+    EXPECT_EQ(runs_of({"{\"years\":[2015,2012]}"}),
+              "1980-2011:1 2012-2012:2 2013-2014:1 2015-2015:2 2016-2039:1")
+        << "the same commands, but not neighbors";
+    EXPECT_EQ(runs_of({"{}"}), "1980-2039:1") << "a filter of no year";
+    EXPECT_EQ(runs_of({"{\"from\":2010,\"to\":2014}",
+                       "{\"from\":2015,\"to\":2019}"}),
+              "1980-2009:1 2010-2014:2 2015-2019:2 2020-2039:1");
+    EXPECT_EQ(runs_of({"{\"from\":2010,\"to\":2016}",
+                       "{\"from\":2014,\"to\":2019}"}),
+              "1980-2009:1 2010-2013:2 2014-2016:3 2017-2019:2 2020-2039:1");
+    EXPECT_EQ(runs_of({"{\"from\":1970,\"to\":1975}", "{\"from\":2045}",
+                       "{\"from\":1975,\"to\":2050}"}),
+              "1980-2039:2")
+        << "outside the manifest's years, or over all of them";
+    EXPECT_EQ(runs_of({"{\"from\":2018}"}, true), "1980-2017:0 2018-2039:1");
+    EXPECT_EQ(runs_in(filtered_set(
+                  {}, false,
+                  "\"ecu\":[{\"hdr\":\"7E1\",\"type\":\"engine\",\"filter\":"
+                  "{\"from\":2030}}],")),
+              "1980-2029:1 2030-2039:1")
+        << "an ecu entry's filter names the module";
+
+    const std::string set = filtered_set({"{\"from\":2018,\"to\":2020}"});
+    std::string files[3];
+    const uint32_t years[3] = {2018, 2020, 2021};
+    for (int i = 0; i < 3; ++i) {
+        ecuio_obdb_options_t o{};
+        o.model_year = years[i];
+        Imported im;
+        import(im, set, &o);
+        files[i] = im.json;
+    }
+    EXPECT_EQ(files[0], files[1]);
+    EXPECT_NE(files[1], files[2]);
+
+    ecuio_obdb_years_t first[2] = {};
+    uint32_t count = 0;
+    ASSERT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), first, 1, &count),
+              ECUIO_OK);
+    EXPECT_EQ(count, 3u) << "the count is every run's";
+    EXPECT_EQ(first[0].last, 2017u);
+    EXPECT_EQ(first[1].first, 0u) << "past cap, nothing copied";
+    EXPECT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), nullptr, 0,
+                                     nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_obdb_year_ranges(set.data(), set.size(), nullptr, 1,
+                                     &count),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_obdb_year_ranges(nullptr, 1, nullptr, 0, &count),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_obdb_year_ranges("[]", 2, nullptr, 0, &count),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("\"commands\""),
+              std::string::npos);
+    EXPECT_EQ(count, 0u);
+    EXPECT_EQ(ecuio_obdb_year_ranges("{", 1, nullptr, 0, &count),
+              ECUIO_ERR_INVALID_ARGUMENT);
 }
 
 TEST(ObdbImportTest, ASetConvertsToAFileThatLoads)

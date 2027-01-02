@@ -59,6 +59,16 @@ buttons, lists, save paths and rule sets trapped users. Kept: the signal-file fo
   The form edits the vehicle's own variant through `put_variant`.
 - **Q9, the CLI** has no store and reads only given paths: `plugins wrap`, `put`, `drop` and `signals import
   obdb --plugin --out` write new files; `plugins check` adds each variant's license and share-alike line.
+  **Note 2027-01-02, one variant per model-year range:** with no `--year`, `signals import obdb --plugin` no
+  longer leaves out every command of some years. Core's `ecuio_obdb_year_ranges` (obdb.h, appended) reads the
+  set's filters, the commands' and the `ecu` entries' (`year_takes`: a `years` list, `from` and `to`, from past
+  to meaning the years outside), over the manifest's 1980 to 2039, and joins neighbor years that take the same
+  ones, each range with its count of commands. The CLI imports each range with at least one command at its
+  first year and writes one plugin, a variant `my<first>-<last>` (`my<year>` for one year) with `years`
+  [first, last] per range; a set whose filters make no break stays today's single `base`, with no `years`.
+  Signals with no filter are in every variant, each data file keeps OBDb's `source` and license, and a match is
+  written only from `--wmi`. More than 32 ranges is refused with the count, never cut: `--year` then makes one
+  variant, byte for byte as before. A range whose import is refused refuses the whole plugin, naming its years.
 - Updating by `lineage` trusts the hash, not a signature: it guards against accidental id clashes, not an
   attacker, and a plugin is data only.
 
