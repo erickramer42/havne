@@ -145,6 +145,10 @@ std::vector<Mem> broadcast_in_pieces()
         {4400, 0x3A0, 0, piece({1}, "KE11M00")},
         {4500, 0x3B0, 0, piece({0, 3}, "00001", 1)},
         {4600, 0x3A0, 0, piece({2}, "00001", 2)},
+        {4700, 0x390, 0, piece({0}, "ZZZFAKE")},
+        {4710, 0x390, 0, {0xFF, 0xFF, 0xFF, 0xFF}},
+        {4720, 0x390, 0, piece({1}, "11M0000")},
+        {4730, 0x390, 0, piece({2}, "001", 4)},
         {5000, 0x3F0, 0, piece({}, "ZZZFAKE1")},
         {5100, 0x3F0, 0, piece({}, "1M000000")},
         {5200, 0x3F0, 0, piece({}, "1ZZZZZZZ")},
@@ -154,8 +158,8 @@ std::vector<Mem> broadcast_in_pieces()
 TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
 {
     const std::vector<Mem> m = broadcast_in_pieces();
-    const std::vector<uint8_t> keep = {0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1,
-                                       0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0};
+    const std::vector<uint8_t> keep = {0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0,
+                                       0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0};
     std::vector<Mem> kept;
     for (size_t i = 0; i < m.size(); ++i) {
         if (keep[i] != 0) {
@@ -187,6 +191,29 @@ TEST(ExportTest, AVinOrIdentityValueBroadcastInPlainFramesIsLeftOut)
     EXPECT_EQ(r.keep, keep);
     EXPECT_EQ(r.report.left_out[kVinClass], 14u);
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 3u);
+}
+
+TEST(ScrubFramesTest, AJoinOfPiecesEndsAtTheLengthAndOpenLimits)
+{
+    Source s;
+    for (uint32_t i = 0; i < 1024; ++i) {
+        s.frames.push_back({1000 + i, 0x3C0, 0, piece({}, "abcd")});
+    }
+    for (const char* p : {"ZZZF", "AKE1", "2M00", "0000", "1"}) {
+        s.frames.push_back({3000, 0x3C0, 0, piece({}, p)});
+    }
+    const size_t capped = s.frames.size();
+    s.frames.push_back({4000, 0x001, 0, piece({}, "ZZZFAKE1")});
+    s.frames.push_back({4001, 0x001, 0, piece({}, "1M000000")});
+    for (uint32_t i = 0; i < 1024; ++i) {
+        s.frames.push_back({5000 + i, 0x100 + i, 0, piece({}, "ABCDEFGH")});
+    }
+    s.frames.push_back({7000, 0x001, 0, piece({}, "1")});
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    std::vector<uint8_t> keep(s.frames.size(), 1);
+    std::fill(keep.begin() + 1024, keep.begin() + capped, uint8_t{0});
+    EXPECT_EQ(r.keep, keep);
 }
 
 TEST(ExportTest, AJoinsFramesAlreadyLeftOutAreCountedOnce)

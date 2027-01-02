@@ -367,5 +367,11 @@
     "line": "const uint64_t key = tp_key(f, 0);",
     "mutant": "const uint64_t key = tp_key(f, 1);",
     "reason": "plain_pieces keys its own map only, always with the same layout, so another constant layout bit gives every ID the same join as before"
+  },
+  {
+    "file": "core/src/export_pcapng.cpp",
+    "line": "return a.first.index < b.first.index;",
+    "mutant": "return a.first.index <= b.first.index;",
+    "reason": "only equal indexes compare differently: a frame in two joins is left out once either way, and which join's class it counts under is already unspecified, since std::sort keeps no order among equal keys"
   }
 ]

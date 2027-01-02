@@ -572,14 +572,15 @@ inline bool ascii_alnum(uint8_t c)
 
 struct lead_run {
     explicit lead_run(const ecuio_frame_t& f)
-        : from(std::find_if(f.data, f.data + f.data_length, ascii_alnum)),
-          to(std::find_if_not(from, f.data + f.data_length, ascii_alnum)),
-          header(static_cast<size_t>(from - f.data)),
-          fills(to == f.data + f.data_length)
+        : last(f.data + f.data_length),
+          from(std::find_if(f.data, last, ascii_alnum)),
+          to(std::find_if_not(from, last, ascii_alnum)),
+          header(static_cast<size_t>(from - f.data)), fills(to == last)
     {}
 
     bool piece() const { return to != from && header <= kPieceHeaderMax; }
 
+    const uint8_t* const last;
     const uint8_t* const from;
     const uint8_t* const to;
     const size_t header;
@@ -613,9 +614,8 @@ public:
         if (open_.size() >= kOpenMax) {
             end(open_.begin(), out);
         }
-        piece_join& p = open_[key];
-        p.width = f.data_length;
-        add(p, r, s);
+        auto started = open_.emplace(key, piece_join{f.data_length, joined{}});
+        add(started.first->second, r, s);
     }
 
     void finish(std::vector<joined>& out)
@@ -627,7 +627,7 @@ public:
 
 private:
     struct piece_join {
-        size_t width = 0;
+        size_t width;
         joined j;
     };
 
