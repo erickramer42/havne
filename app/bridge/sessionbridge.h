@@ -180,6 +180,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // erases (nothingStored): the confirmation then says a clear would
     // only set the monitors back and reset what the manufacturer chose
     Q_PROPERTY(bool clearFindsNothing READ clearFindsNothing NOTIFY diagnosticsChanged)
+    Q_PROPERTY(bool clearReachesBus READ clearReachesBus NOTIFY diagnosticsChanged)
     // The car's readiness against the federal inspection rule (ADR-0045):
     // every shown report judged together, for the model year of the VIN,
     // as inspectionEntry gives it
@@ -679,6 +680,7 @@ public:
     bool readingCodes() const;
     QStringList clearTargets() const;
     bool clearFindsNothing() const;
+    bool clearReachesBus() const;
     QVariantMap inspection() const;
     // Read: each module in turn, its standard codes then its enhanced ones
     // (UDS 0x19), a result per module as its pass ends; nothing without a

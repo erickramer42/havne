@@ -335,6 +335,7 @@ ecuio_status_t build_channels(ecuio_session_t* session,
     if (st != ECUIO_OK) {
         return st;
     }
+    t->engine.clear_reaches_bus = legacy(t);
     ecuio_attach_timing(t->engine, t->timing, ECUIO_TIMING_CLOCK_HOST);
     /* one command out for the whole adapter: the turns pick its channel */
     ecuio_engine_slots(&t->engine, ECUIO_ENGINE_INFLIGHT_DEFAULT, 1);
@@ -483,6 +484,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
     t->session = session;
     describe_session(t.get(), version, &session->info);
     session->module_range = t->range;
+    session->clear_reaches_bus = legacy(t.get());
     const ecuio_status_t st = ecuio_hand_modules(session, t->engine, t->rx_ids,
                                                  t->tx_ids, t->chan_count);
     if (st != ECUIO_OK) {

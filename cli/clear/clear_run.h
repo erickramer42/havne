@@ -27,6 +27,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -124,6 +125,7 @@ struct ClearResult {
     uint32_t cleared = 0;           /* ECUs that answered 44 */
     uint32_t not_cleared = 0;       /* every other ECU of the session */
     bool no_engine_speed = false;
+    std::string refusal;
 };
 
 /* What the run writes through and is stopped by */
@@ -132,6 +134,22 @@ struct ClearIo {
     std::function<bool()> flush;      /* false: the output failed */
     std::function<bool()> stop;       /* true: interrupted */
 };
+
+inline std::vector<ecuio_status_t>
+ask_clears_noting(ecuio_session_t* s,
+                  const std::vector<ecuio_clear_target_t>& targets,
+                  uint32_t flags, std::string* refusal)
+{
+    const std::vector<ecuio_status_t> st = ask_clears(s, targets, flags);
+    const std::string why = ecuio_last_error_detail();
+    for (size_t k = 0; k < targets.size(); ++k) {
+        if (st[k] == ECUIO_ERR_INVALID_ARGUMENT &&
+            one_module(s, targets[k].channel)) {
+            *refusal = why;
+        }
+    }
+    return st;
+}
 
 /* Clears every ECU of a started session, its `channels` reports read
  * through core: waits up to wait for them to complete, writes them,
@@ -226,7 +244,7 @@ run_clear(ecuio_session_t* s, uint32_t channels, uint32_t flags,
             targets.push_back({c, asked[c], {0, 0}});
         }
     }
-    const std::vector<ecuio_status_t> st = ask_clears(s, targets, flags);
+    const auto st = ask_clears_noting(s, targets, flags, &r.refusal);
     for (size_t k = 0; k < targets.size(); ++k) {
         const uint32_t c = targets[k].channel;
         const char* refused = clear_refused_word(st[k]);

@@ -174,7 +174,10 @@ clear    clears each ECU's trouble codes, freeze frame and
          first, then each ECU is cleared at that report, by its own
          ID, only at 0 rpm unless --engine-running gives your word
          (then only at 0 km/h unless --moving does too), and read
-         again. --yes is your word that the codes may go.
+         again. --yes is your word that the codes may go. On a
+         car before CAN (?protocol=) one 04 reaches every module,
+         one the URI doesn't name too: it goes only when every
+         module that answered is cleared with it.
          --uds clears each module's own codes by UDS 14 instead,
          every module read unless --ecu names some, every code
          unless --group names a group or one code: its freeze
