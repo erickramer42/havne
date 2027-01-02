@@ -290,6 +290,8 @@ TEST(Elm327ProtocolTest, TheRawPathsWireLogKeepsNoKeyMemoryOrSignInByte)
     EXPECT_FALSE(t->cut_memory);
     EXPECT_EQ(sent("stpx d:27 02 AA BB\r"), "stpx d:2702 (2 bytes cut)");
     EXPECT_TRUE(t->cutting);
+    EXPECT_EQ(sent("STPX D:2710A0B0\r"), "STPX D:2710 (2 bytes cut)")
+        << "a 0 digit ends no byte";
     EXPECT_EQ(sent("STPX D:36\r"), "STPX D:36") << "an upload's ask is whole";
     EXPECT_TRUE(t->cut_memory) << "its 76 is memory";
     EXPECT_EQ(sent("STPX D:3601AABB\r"), "STPX D:36 (3 bytes cut)")
@@ -311,6 +313,64 @@ TEST(Elm327ProtocolTest, TheRawPathsWireLogKeepsNoKeyMemoryOrSignInByte)
     EXPECT_EQ(sent("3103AABBCC\r"), "3103AABBCC")
         << "one data line alone; a CAN command is as before";
     EXPECT_FALSE(t->cutting);
+
+    struct Script {
+        std::vector<std::string> replies;
+        std::string out;
+    } script;
+    static const ecuio_elm327_port_ops_t ops = {
+        [](void* p, const uint8_t*, uint32_t) {
+            auto* s = static_cast<Script*>(p);
+            s->out = s->replies.front();
+            s->replies.erase(s->replies.begin());
+            return true;
+        },
+        [](void* p, uint8_t* buf, uint32_t cap, uint32_t) {
+            auto* s = static_cast<Script*>(p);
+            const size_t n = std::min<size_t>(cap, s->out.size());
+            memcpy(buf, s->out.data(), n);
+            s->out.erase(0, n);
+            return static_cast<int32_t>(n);
+        },
+        [](void*) {}};
+    const LogDir logs("elm327-raw-cut");
+    const auto w = std::make_unique<ecuio_elm327::transport>();
+    w->port = {&ops, &script};
+    w->port_open = true;
+    elm327_log_open(w->log);
+    const auto ask = [&](const char* cmd, const char* reply) {
+        script.replies = {reply};
+        return ecuio_elm327::command(w.get(), cmd, false,
+                                     [](const elm327_reader&) {});
+    };
+    const char* const seed = "67 01 A1 B2 C3 D4\r\r>";
+    EXPECT_EQ(ask("STPX D:2701\r", seed), ecuio_elm327::elm327_io::prompt);
+    ask("STPX L:2\r", "DATA>");
+    EXPECT_TRUE(w->raw_data_next);
+    ask("2701\r", seed);
+    ask("STPX L:2\r", "?\r\r>");
+    EXPECT_FALSE(w->raw_data_next) << "refused: no DATA>";
+    ask("2701\r", seed);
+    ask("STPX L:6\r", "?\r\r>");
+    ask("3601AABBCC\r", "76 01\r\r>");
+    ask("STPX L:2\r", "DATA>");
+    ecuio_elm327::close_port(w.get());
+    EXPECT_FALSE(w->raw_data_next) << "a link's start takes no data line";
+    elm327_log_close(w->log);
+    const std::string log = logs.only_log();
+    EXPECT_EQ(log.find("A1 B2"), std::string::npos) << log;
+    EXPECT_NE(log.find("> STPX D:2701"), std::string::npos) << log;
+    size_t cut = 0;
+    for (size_t at = log.find("< (a security access's line, cut: ");
+         at != std::string::npos;
+         at = log.find("< (a security access's line, cut: ", at + 1)) {
+        ++cut;
+    }
+    EXPECT_EQ(cut, 3u) << "the raw seed, its data line and CAN's: " << log;
+    EXPECT_NE(log.find("> 3601AABBCC"), std::string::npos)
+        << "a CAN upload after a refused STPX: " << log;
+    EXPECT_NE(log.find("< (a memory read's line, cut: "), std::string::npos)
+        << log;
 }
 
 TEST(Elm327ProtocolTest, FirstFramesAndPciTypesAreChecked)

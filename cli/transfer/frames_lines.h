@@ -88,18 +88,17 @@ inline bool frame_row_shown(const ecuio_frame_t& f)
            (f.arbitration_id & ECUIO_KLINE_KEY_TAG) == 0;
 }
 
-// {"type":"end", reason read|interrupted, rows, torn_rows}: rows the
-// frame lines written, torn_rows a last row cut short and left out
-inline void frames_end_line(Line& l, const char* reason,
-                            const ecuio_frames_read_t& s, uint64_t kline_rows)
+// trap: rows is the frame lines written, not rows read; kline_rows the rest
+inline void frames_end_line(Line& l, const char* reason, uint64_t rows,
+                            uint64_t torn_rows, uint64_t kline_rows)
 {
     l.raw("{\"type\":\"end\"");
     l.key("reason");
     l.string(reason, std::strlen(reason));
     l.key("rows");
-    l.u64(s.rows);
+    l.u64(rows);
     l.key("torn_rows");
-    l.u64(s.torn_rows);
+    l.u64(torn_rows);
     l.key("kline_rows");
     l.u64(kline_rows);
     l.ch('}');

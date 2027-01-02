@@ -10,4 +10,4 @@
 # For example:
 # ECUIO_PROFILE_MAX_REQUESTS  vX.Y.0 raises the cap (CHANGELOG.md)
 ECUIO_PLUGIN_FORMAT_MAX  v0.9.3 is format 4: a family's protocol, derived plans and key module (ADR-0077, CHANGELOG.md)
-ECUIO_EXPORT_LEFT_OUT_COUNT  v0.9.3 is 7: ECUIO_EXPORT_LEFT_OUT_ACCESS counts the frames of a seed, key or memory an export leaves out (ADR-0066, CHANGELOG.md)
+ECUIO_EXPORT_LEFT_OUT_COUNT  v0.9.4 is 8: ECUIO_EXPORT_LEFT_OUT_KLINE counts the K-line frames an export leaves out (ADR-0096, CHANGELOG.md)

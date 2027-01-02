@@ -80,6 +80,11 @@ inline elm327_step elm327_take(elm327_reader& r, uint8_t b)
     return s;
 }
 
+inline bool elm327_data_prompt(const elm327_reader& r)
+{
+    return r.done && r.len == 4 && memcmp(r.line, "DATA", 4) == 0;
+}
+
 /* A line without spaces, in upper case: how every rule below reads it.
  * Spaces between bytes are a setting (AT S0/S1) that clones don't all
  * honor, and case differs between adapters. out holds at least n + 1. */

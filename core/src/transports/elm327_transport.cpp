@@ -110,6 +110,7 @@ void close_port(transport* t)
         elm327_log_write(t->log, "%s closed", t->port_name);
     }
     t->configured = false;
+    t->raw_data_next = false;
     t->rx_len = t->rx_pos = 0;
     (void)isotp_end_all(t->isotp);
 }

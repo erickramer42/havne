@@ -153,6 +153,7 @@ ecuio_status_t run_setup(transport* t, char* version, size_t version_cap)
     t->wait_fixed = false;
     t->st = ELM327_ST_BASE;
     t->reader = elm327_reader{};
+    t->raw_data_next = false;
     setup_answer reset;
     bool reset_ok = false;
     for (int attempt = 0; attempt < 2; ++attempt) {

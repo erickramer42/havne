@@ -409,6 +409,9 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
 {
     t->prompt_owed = false;
     const elm327_io before = drain(t, 0);
+    if (before != elm327_io::prompt) {
+        t->raw_data_next = false;
+    }
     if (before == elm327_io::failed ||
         (watch_reset && before == elm327_io::reset)) {
         return before;
@@ -427,9 +430,14 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     if (!t->port.ops->write(t->port.impl, reinterpret_cast<const uint8_t*>(cmd),
                             static_cast<uint32_t>(strlen(cmd)))) {
         elm327_log_write(t->log, "the port failed (writing %s)", said(t, sent));
+        t->raw_data_next = false;
         return elm327_io::failed;
     }
-    return reply_to(t, sent, on_line);
+    const elm327_io io = reply_to(t, sent, on_line);
+    if (io != elm327_io::prompt || !elm327_data_prompt(t->reader)) {
+        t->raw_data_next = false;
+    }
+    return io;
 }
 
 /* How a setup command went. */

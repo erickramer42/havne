@@ -133,6 +133,25 @@ def refusals(cli):
         if raw["scrubbed"] or raw["frames"] != 8:
             raise SystemExit(f"FAIL  the raw export said {raw}")
 
+        kline = os.path.join(d, "kline")
+        os.makedirs(kline)
+        put(os.path.join(kline, "frames.csv"),
+            "host_us,timestamp_us,id,flags,data\n"
+            "1000000,1000000,0x7E8,0x0,41 0C 0B D7\n"
+            "2000000,2000000,0x40000110,0x800,27 01\n"
+            "3000000,3000000,0x7E8,0x0,41 0D 20\n"
+            "4000000,4000000,0x40000010,0x800,67 01 A1 B2\n"
+            "5000000,5000000,0x7E8,0x0,41 05 5A\n")
+        for args, want in (([], (3, 2)), (["--from", "1.5", "--to", "4.5"],
+                                         (1, 2))):
+            lines = run(cli, ["frames", kline] + args)
+            end = one(lines, "end")
+            shown = [l for l in lines if l["type"] == "frame"]
+            if (end["rows"], end["kline_rows"]) != want or \
+                    len(shown) != want[0] or \
+                    any(l["id"] != "0x7E8" for l in shown):
+                raise SystemExit(f"FAIL  frames {args} wrote {lines}")
+
 def tshark(cli):
     exe = shutil.which("tshark")
     if exe is None:

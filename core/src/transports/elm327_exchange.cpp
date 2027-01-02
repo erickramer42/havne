@@ -82,7 +82,7 @@ bool raw_command(transport* t, const char* sent)
                                       : 0u);
     const size_t kept = ecuio_capture_kept(pdu, n, flags);
     t->cut_memory = ecuio_memory_request(pdu[0]);
-    t->cutting = t->cut_memory || kept != 0;
+    t->cutting = t->cut_memory || kept != 0 || pdu[0] == 0x27;
     if (!t->cutting) {
         return true;
     }

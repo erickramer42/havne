@@ -121,6 +121,7 @@ namespace {
 // before it already out.
 struct FramesOut {
     Output* out = nullptr;
+    uint64_t rows = 0;
     uint64_t kline_rows = 0;
     char buf[kLineBytes];
 };
@@ -135,6 +136,7 @@ int on_frame_row(void* user, const ecuio_frame_t* f, uint64_t host_us)
     cli::Line l(w->buf, sizeof w->buf);
     cli::frame_row_line(l, *f, host_us);
     write_line(*w->out, l);
+    ++w->rows;
     return w->out->failed || g_interrupted.load() ? 1 : 0;
 }
 
@@ -159,8 +161,8 @@ int run_frames(const cli::FramesArgs& args)
     }
     char buf[256];
     cli::Line l(buf, sizeof buf);
-    cli::frames_end_line(l, rc == ECUIO_OK ? "read" : "interrupted", summary,
-                         w->kline_rows);
+    cli::frames_end_line(l, rc == ECUIO_OK ? "read" : "interrupted", w->rows,
+                         summary.torn_rows, w->kline_rows);
     write_line(out, l);
     return ended(out, kExitOk);
 }

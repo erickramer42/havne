@@ -75,11 +75,9 @@ TEST(CliTransferTest, FramesDropsAndCountsAKLineRowAndExportNamesItsClass)
     f.flags = ECUIO_FRAME_FLAG_KLINE;
     EXPECT_FALSE(cli::frame_row_shown(f)) << "the flag alone says K-line";
 
-    ecuio_frames_read_t s{};
-    s.rows = 5;
     char buf[256];
     cli::Line l(buf, sizeof buf);
-    cli::frames_end_line(l, "read", s, 2);
+    cli::frames_end_line(l, "read", 5, 0, 2);
     EXPECT_EQ(std::string(l.data(), l.size()),
               "{\"type\":\"end\",\"reason\":\"read\",\"rows\":5,"
               "\"torn_rows\":0,\"kline_rows\":2}");
