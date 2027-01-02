@@ -40,6 +40,7 @@ TestCase {
         stored.setValue("uri", "")
         stored.setValue("recentUris", "[]")
         stored.setValue("recording", false)
+        stored.setValue("setupOffered", false)
         stored.setValue("adapterVersions", "{}")
         stored.sync()
         storedVehicles.setValue("book", "")

@@ -32,6 +32,42 @@ PhoneKit {
                     "the demo reads no plugin")
             compare(find(main.contentItem, "homePage").profileWords[address], word, "Home's list too")
 
+            const dash = find(main.contentItem, "dashboardPage")
+            const pages = find(dash, "dashPages")
+            const bottom = onGlass(pages, main).y + pages.height
+            dash.setupOffer = true
+            const offer = find(dash, "dashSetupOffer")
+            tryVerify(() => offer.visible, 2000, "the setup offer shows over the connect list's Dash")
+            verify(waitForPolish(main), "laid out")
+            compare(onGlass(pages, main).y + pages.height, bottom - offer.height - 8, "the pages make room")
+            verify(onGlass(offer, main).y >= onGlass(pages, main).y + pages.height, "the offer is below the connect controls")
+            verify(onGlass(offer, main).y + offer.height <= main.contentItem.height + 0.5, "and on the glass")
+            for (const w of [384, 360, 320]) {
+                main.width = w
+                verify(waitForPolish(main), "laid out at " + w)
+                const box = onGlass(offer, main)
+                const words = onGlass(find(offer, "dashSetupOfferText"), main)
+                verify(words.width >= 200, "the text keeps its room at " + w + ": " + words.width)
+                for (const name of ["dashSetupOfferNo", "dashSetupOfferYes"]) {
+                    const b = onGlass(find(offer, name), main)
+                    verify(b.x >= box.x - 0.5 && b.y >= box.y - 0.5 && b.x + b.width <= box.x + box.width + 0.5
+                           && b.y + b.height <= box.y + box.height + 0.5, name + " inside the row at " + w)
+                    verify(b.y >= words.y + words.height - 0.5, name + " under the text at " + w)
+                }
+                verify(words.x >= box.x - 0.5 && words.y >= box.y - 0.5 && words.x + words.width <= box.x + box.width + 0.5
+                       && words.y + words.height <= box.y + box.height + 0.5, "the text inside the row at " + w)
+                const no = onGlass(find(offer, "dashSetupOfferNo"), main)
+                const yes = onGlass(find(offer, "dashSetupOfferYes"), main)
+                verify(no.x + no.width <= yes.x + 0.5, "the buttons don't overlap at " + w)
+                verify(onGlass(pages, main).y + pages.height <= box.y - 8 + 0.5, "the pages end above the row at " + w)
+            }
+            main.width = 384
+            verify(waitForPolish(main), "laid out")
+            dash.setupOffer = false
+            tryVerify(() => !offer.visible, 2000)
+            verify(waitForPolish(main), "laid out")
+            compare(onGlass(pages, main).y + pages.height, bottom, "the room is given back")
+
             tryCompare(list, "chosen", address, 2000, "the sole adapter")
             find(list, "connectGo").clicked()
             compare(find(settings, "uriField").text, address + "?profile=" + settings.picksPart.together.profile,

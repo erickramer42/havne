@@ -21,6 +21,48 @@ ColumnLayout {
     readonly property int staying: SetupFile.stays(host.vehicles)
     readonly property bool sessionOn: Bridge.connected || Bridge.connecting
 
+    property bool offer: false
+    property bool fromOffer: false
+    signal surfaced()
+    Settings {
+        id: offerStore
+        category: "session"
+        property bool setupOffered: false
+    }
+
+    function fresh() {
+        if (host.bookLater || host.vehicles.list.length > 0 || Bridge.plugins().length > 0)
+            return false
+        const stored = layouts()
+        return Object.keys(stored.docs).length === 0 && stored.unread.length === 0
+    }
+    function markOffered() {
+        offerStore.setupOffered = true
+        offerStore.sync()
+    }
+    function offerIfFresh() {
+        if (offerStore.setupOffered)
+            return false
+        offer = fresh()
+        if (!offer)
+            markOffered()
+        return offer
+    }
+    function answerOffer(yes) {
+        offer = false
+        markOffered()
+        if (!yes || sessionOn)
+            return
+        fromOffer = true
+        openDialog.open()
+    }
+    function surface() {
+        if (!fromOffer)
+            return
+        fromOffer = false
+        surfaced()
+    }
+
     function say(words, bad) {
         note = words
         noteBad = bad === true
@@ -91,6 +133,11 @@ ColumnLayout {
     }
 
     function openFrom(url) {
+        const ok = readFrom(url)
+        surface()
+        return ok
+    }
+    function readFrom(url) {
         review = null
         if (sessionOn) {
             say(qsTr("Not read: disconnect first, a setup file isn't restored while a session is connected"), true)
@@ -385,6 +432,10 @@ ColumnLayout {
         nameFilters: [qsTr("Setup files (*.json)")]
         currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
         onAccepted: root.openFrom(openDialog.selectedFile)
-        onFailed: words => root.say(words, true)
+        onRejected: root.fromOffer = false
+        onFailed: words => {
+            root.say(words, true)
+            root.surface()
+        }
     }
 }
