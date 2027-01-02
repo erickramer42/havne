@@ -36,6 +36,7 @@
 
 #include "conditions/conditionstore.h"
 #include "../property_rounds.h"
+#include "logger_log_shape.h"
 #include "../core/plugin/packed_plugin.h"
 #include "plugins/pluginstore.h"
 #include "recording/recordingexport.h"
@@ -330,6 +331,32 @@ public:
         }
         f.write(text.toUtf8());
         return QUrl::fromLocalFile(f.fileName());
+    }
+
+    Q_INVOKABLE QUrl writeLoggerLog(const QString& name)
+    {
+        return writeScratchFile(name, QString::fromLatin1(loggerlog::make().csv));
+    }
+
+    Q_INVOKABLE QVariantMap loggerLogFacts() const
+    {
+        const loggerlog::Log log = loggerlog::make();
+        QVariantMap values;
+        QVariantList text;
+        for (int s = 0; s < log.names.size(); ++s) {
+            QStringList column;
+            for (const QStringList& row : log.cells) {
+                if (!row[s].isEmpty()) {
+                    column << row[s];
+                }
+            }
+            values.insert(log.names[s], column);
+            text << log.text[s];
+        }
+        return {{QStringLiteral("names"), log.names},
+                {QStringLiteral("text"), text},
+                {QStringLiteral("values"), values},
+                {QStringLiteral("count"), static_cast<qlonglong>(log.values)}};
     }
 
     Q_INVOKABLE QString writeFramesRecording(const QString& name, int rows,

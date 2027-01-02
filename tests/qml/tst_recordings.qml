@@ -117,6 +117,62 @@ RecordingsKit {
         verify(!panel.visible, "with nothing under way Cancel closes the panel")
     }
 
+    function test_aLoggersLogOfMinutesImportsOpensPlotsAndExportsItsValues() {
+        const facts = Harness.loggerLogFacts()
+        const page = createPage()
+        page.openPart.chooseImportFile(Harness.writeLoggerLog("bench-log.csv"))
+        const preview = guessed(page)
+        verify(preview.visible)
+        verify(preview.included >= facts.names.length, "a column each: " + preview.included)
+        verify(find(page, "importStart").enabled, "its time's unit is in the header")
+        runImport(page)
+        const note = find(page, "importNote")
+        verify(note.text.indexOf("Imported " + facts.count + " values") === 0, note.text)
+        verify(Qt.colorEqual(note.color, Theme.success))
+        tryVerify(() => page.viewing && find(page, "signalRows").visible, 20000, "the import opens its recording")
+        verify(waitForPolish(page.Window.window), "the viewer laid out")
+
+        const plots = ["Engine speed", "Vehicle speed", "Boost", "Coolant temp", "Battery"]
+        const picks = {}
+        for (const name of plots) {
+            const shown = page.shownSignals.find(s => s.name === name)
+            verify(shown !== undefined, "no signal " + name)
+            picks[shown.index] = true
+        }
+        page.plotted = picks
+        tryVerify(() => page.plottedNames.length === plots.length, 5000, "the signals are plotted")
+        const chart = find(page, "chart")
+        tryVerify(() => chart.drawn && chart.drawn.panes.length >= 1, 10000, "the chart is drawn")
+
+        const panel = openExport(page)
+        panel.longLayout = true
+        const marker = Harness.writeScratchFile("bench-export-marker", "").toString()
+        const url = marker.substring(0, marker.lastIndexOf("/")) + "/bench-export.csv"
+        verify(panel.exportTo(url))
+        const exported = find(panel, "exportNote")
+        tryVerify(() => exported.text.indexOf("Saved: ") === 0, 30000, exported.text)
+        const got = {}
+        const lines = Harness.readScratchFile(url).split("\n").filter(l => l.charAt(0) !== "#")
+        compare(lines[0].trim(), "time_s,signal,unit,value")
+        for (const line of lines.slice(1)) {
+            const c = line.trim().split(",")
+            if (c.length === 4)
+                (got[c[1]] = got[c[1]] || []).push(c[3])
+        }
+        let wrong = ""
+        for (let s = 0; s < facts.names.length && wrong === ""; ++s) {
+            const want = facts.text[s] ? [] : facts.values[facts.names[s]]
+            const have = got[facts.names[s]] || []
+            if (have.length !== want.length)
+                wrong = facts.names[s] + ": " + have.length + " values, not " + want.length
+            for (let i = 0; i < want.length && wrong === ""; ++i) {
+                if (Math.abs(Number(have[i]) - Number(want[i])) > 1e-6)
+                    wrong = facts.names[s] + " value " + i + ": " + have[i] + " for " + want[i]
+            }
+        }
+        compare(wrong, "", "the export gives the values back")
+    }
+
     function runImport(page) {
         find(page, "importStart").clicked()
         tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000, "the import ends")
