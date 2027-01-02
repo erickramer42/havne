@@ -6,9 +6,20 @@ havne-cli would ask, so every flag is the person's own.
         --consent-store consent.json --parked --may-unlock --may-clear
 
 The folder holds the copies and the flash journals (Session(journal_folder=)),
-so every run below is started without naming it. Exit 0 when the run
-saved, wrote or recovered; 1 when it ended short (RunEnded), and says when
-recover is next; 2 when core refused the start, nothing sent."""
+so every run below is started without naming it. Each warning is printed
+as it comes, a write held past its first erase among them. Exits:
+
+    0  the run saved, wrote or recovered
+    1  the run ended short (RunEnded); it says when recover is next
+    2  the start was refused (core's Error, or a ValueError), nothing
+       sent; or the module's conversation didn't talk
+    3  the run's end couldn't be read (an Error from result()): check
+       the module with recover
+    4  --seconds passed: short of its first erase the session's close
+       stops the run; past it the write was held to its own end, which is
+       printed (recover when that end holds)
+
+A usage error (restore with no --image among them) is argparse's exit 2."""
 
 import argparse
 import sys
@@ -16,6 +27,8 @@ import time
 import warnings
 
 import havne
+
+HOLDING = ("recovery_needed", "check_failed")
 
 
 def shared(parser):
@@ -58,9 +71,20 @@ def parse(argv):
     parser.add_argument("--image", help="restore, recover: a copy's name in the folder")
     parser.add_argument("--own-restore", action="store_true",
                         help="flash: you hold a restore of your own")
-    parser.add_argument("--seconds", type=float, default=120, help="the wait for the end")
+    parser.add_argument("--seconds", type=float,
+                        help="the wait for the end (none: until the run ends); past the "
+                        "first erase the write is held to its end")
     shared(parser)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "restore" and args.image is None:
+        parser.error("restore needs --image, a copy's name in the folder")
+    return args
+
+
+def say(message, category, filename, lineno, file=None, line=None):
+    """Each warning on stderr as it comes, none held back to the run's end"""
+    check = getattr(message, "check", category.__name__)
+    print(f"flash: warning {check}: {message}", file=sys.stderr, flush=True)
 
 
 def started(s, args):
@@ -86,41 +110,61 @@ def started(s, args):
             time.sleep(0.1)
 
 
+def run(s, args):
+    """The run's exit (the docstring's), its end printed"""
+    try:
+        op = started(s, args)
+    except havne.Error as refused:
+        reason = f" ({refused.reason})" if refused.reason else ""
+        print(f"flash: refused{reason}: {refused.detail or refused.words}", file=sys.stderr)
+        return 2
+    except ValueError as wrong:
+        print(f"flash: {wrong}", file=sys.stderr)
+        return 2
+    try:
+        state = op.result(args.seconds)
+    except havne.RunEnded as short:
+        print(f"flash: {short}", file=sys.stderr)
+        if short.recover_next:
+            print("flash: run it again as recover", file=sys.stderr)
+        return 1
+    except havne.Error as lost:
+        print(f"flash: the run's end couldn't be read: {lost}; check the module with "
+              "recover", file=sys.stderr)
+        return 3
+    except TimeoutError as late:
+        print(f"flash: {late}", file=sys.stderr)
+        end = op.state().end
+        if end == "none":
+            print("flash: the run hasn't reached its first erase: the session's close "
+                  "stops it", file=sys.stderr)
+        else:
+            print(f"flash: the run ended {end}", file=sys.stderr)
+            if end in HOLDING:
+                print("flash: run it again as recover", file=sys.stderr)
+        return 4
+    print(f"{state.end} {state.name}".rstrip())
+    return 0
+
+
 def main(argv=None):
     args = parse(argv)
     plugin = havne.Plugin(args.plugin)
-    with havne.Session(args.uri, plugin=plugin, journal_folder=args.folder) as s:
-        with havne.ConsentStore(args.consent_store) as store:
-            s.apply_consent(store)
-        s.start()
-        ecu = next(iter(plugin.conversation_ecus()))
-        until = time.monotonic() + 20
-        while s.conversation(ecu).state != "talking":
-            if time.monotonic() > until:
-                print("flash: the module's conversation didn't talk", file=sys.stderr)
-                return 2
-            time.sleep(0.1)
-        try:
-            with warnings.catch_warnings(record=True) as told:
-                warnings.simplefilter("always", havne.OperationWarning)
-                try:
-                    state = started(s, args).result(args.seconds)
-                finally:
-                    for w in told:
-                        check = getattr(w.message, "check", w.category.__name__)
-                        print(f"flash: warning {check}: {w.message}", file=sys.stderr)
-        except havne.Error as refused:
-            reason = f" ({refused.reason})" if refused.reason else ""
-            print(f"flash: refused{reason}: {refused.detail or refused.words}",
-                  file=sys.stderr)
-            return 2
-        except havne.RunEnded as short:
-            print(f"flash: {short}", file=sys.stderr)
-            if short.recover_next:
-                print("flash: run it again as recover", file=sys.stderr)
-            return 1
-    print(f"{state.end} {state.name}".rstrip())
-    return 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("always", havne.OperationWarning)
+        warnings.showwarning = say
+        with havne.Session(args.uri, plugin=plugin, journal_folder=args.folder) as s:
+            with havne.ConsentStore(args.consent_store) as store:
+                s.apply_consent(store)
+            s.start()
+            ecu = next(iter(plugin.conversation_ecus()))
+            until = time.monotonic() + 20
+            while s.conversation(ecu).state != "talking":
+                if time.monotonic() > until:
+                    print("flash: the module's conversation didn't talk", file=sys.stderr)
+                    return 2
+                time.sleep(0.1)
+            return run(s, args)
 
 
 if __name__ == "__main__":

@@ -16,11 +16,6 @@ from ._core import check, lib, text, utf8
 from .errors import Error, RunEnded
 from .lookup import dtc_format_uds
 
-_CHECK_NAMES = sorted((getattr(e, n), n[len("ECUIO_OPERATION_CHECK_"):].lower())
-                      for n in dir(e) if n.startswith("ECUIO_OPERATION_CHECK_") and
-                      isinstance(getattr(e, n), int))
-
-
 class OperationState(namedtuple("OperationState", "generation operation phase end reading "
                                 "step nrc bytes_done bytes_total differ_offset name words "
                                 "volts_mv volts_min_mv checks waiting_ms rpm kmh sectors "
@@ -34,9 +29,12 @@ class OperationState(namedtuple("OperationState", "generation operation phase en
 
     def check_names(self):
         """The checks set, in words: havne-cli's ("no_battery_support" for
-        ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT), lowest bit first; a bit
-        the package doesn't know (a newer core's) as its hex"""
-        known = 0
+        ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT), lowest bit first, its
+        kDumpWarnings' bits alone, the phase bits among them; the bits that
+        say a reading is in (rpm, kmh, volts, volts_from_ecu) are no check
+        and left out; a bit the package doesn't know (a newer core's) as
+        its hex"""
+        known = _READING_BITS
         out = []
         for bit, name in _CHECK_NAMES:
             known |= bit
@@ -49,7 +47,10 @@ class OperationState(namedtuple("OperationState", "generation operation phase en
 class OperationWarning(UserWarning):
     """A check of an ended run that havne-cli warns on (its kDumpWarnings,
     the erase and write phases aside): check the check's word, the text
-    havne-cli's words. Operation.result() warns each; wait() warns none"""
+    havne-cli's words, dfi_claimed's "(dfi XX)" the plan's first step's
+    byte as havne-cli reads it (00 where that step is no download), left
+    out for a session made with no plugin. Operation.result() warns each,
+    at every call; wait() warns none"""
 
     def __init__(self, check, words):
         super().__init__(words)
@@ -60,8 +61,9 @@ def _volts(mv):
     return f"{mv // 1000}.{(mv % 1000) // 100}"
 
 
-def _warning_words(bit, s, write):
+def _warning_words(bit, s, write, dfi=None):
     read = bool(s.checks & e.ECUIO_OPERATION_CHECK_VOLTS)
+    said = "" if dfi is None else f" (dfi {dfi:02X})"
     if bit == e.ECUIO_OPERATION_CHECK_VOLTS_LOW:
         return (f"the battery is at {_volts(s.volts_mv)} V: keep a charger on" if read
                 else "the battery is low: keep a charger on")
@@ -72,9 +74,9 @@ def _warning_words(bit, s, write):
         return (f"the battery is at {_volts(s.volts_min_mv)} V: the car may not start" if read
                 else "the battery sagged: the car may not start")
     if bit == e.ECUIO_OPERATION_CHECK_DFI_CLAIMED:
-        return ("the image is sent packed as the plugin states; Havne can't check it" if write
-                else "the helper is sent in the data format the plugin states; Havne cannot "
-                "check its contents")
+        return (f"the image is sent packed as the plugin states{said}; Havne can't check it"
+                if write else f"the helper is sent in the data format the plugin states{said}; "
+                "Havne cannot check its contents")
     if bit == e.ECUIO_OPERATION_CHECK_MOVING:
         return (f"the vehicle is moving ({s.kmh} km/h)" +
                 ("" if write else ": a dump belongs on a parked vehicle"))
@@ -120,6 +122,15 @@ _WARNED = (e.ECUIO_OPERATION_CHECK_VOLTS_LOW, e.ECUIO_OPERATION_CHECK_VOLTS_HIGH
            e.ECUIO_OPERATION_CHECK_NOT_RESTARTED, e.ECUIO_OPERATION_CHECK_NOT_PARKED,
            e.ECUIO_OPERATION_CHECK_MOVING, e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT,
            e.ECUIO_OPERATION_CHECK_READ_BACK, e.ECUIO_OPERATION_CHECK_ENGINE_UNCONFIRMED)
+_PHASE_BITS = (e.ECUIO_OPERATION_CHECK_ERASED, e.ECUIO_OPERATION_CHECK_WROTE,
+               e.ECUIO_OPERATION_CHECK_PAST_FLOOR)
+# trap: a reading is in, not a check: known, so never named nor shown as hex
+_READING_BITS = (e.ECUIO_OPERATION_CHECK_RPM | e.ECUIO_OPERATION_CHECK_KMH |
+                 e.ECUIO_OPERATION_CHECK_VOLTS | e.ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU)
+_CONSTANT_OF = {getattr(e, n): n for n in dir(e)
+                if n.startswith("ECUIO_OPERATION_CHECK_") and isinstance(getattr(e, n), int)}
+_CHECK_NAMES = sorted((bit, _CONSTANT_OF[bit][len("ECUIO_OPERATION_CHECK_"):].lower())
+                      for bit in _WARNED + _PHASE_BITS)
 _NAME_OF = dict(_CHECK_NAMES)
 _GOOD_ENDS = ("saved", "written", "recovered")
 
@@ -492,16 +503,44 @@ class Operation:
         whether recover() is next. It waits as wait() does, each Ctrl+C,
         terminate signal and timeout taken and held alike, and asks
         nothing of the run: it has ended before either is judged. Each
-        check havne-cli warns on is first an OperationWarning"""
+        check havne-cli warns on is first an OperationWarning, at every
+        call (a registry of its own, as WriteHeldWarning's). One raised by
+        an error filter is raised as it is after a good end; after any
+        other end RunEnded is raised from it, so recover_next still says
+        what comes next"""
         s = self.wait(timeout_s, poll_s)
-        for bit in _WARNED:
-            if s.checks & bit:
-                warnings.warn(OperationWarning(_NAME_OF[bit],
-                                               _warning_words(bit, s, self._write)),
-                              stacklevel=2)
+        caller = sys._getframe(1)
+        dfi = (self._dfi(s.operation) if s.checks & e.ECUIO_OPERATION_CHECK_DFI_CLAIMED
+               else None)
+        try:
+            for bit in _WARNED:
+                if s.checks & bit:
+                    warnings.warn_explicit(
+                        OperationWarning(_NAME_OF[bit],
+                                         _warning_words(bit, s, self._write, dfi)),
+                        OperationWarning, caller.f_code.co_filename, caller.f_lineno,
+                        module=caller.f_globals.get("__name__"), registry={},
+                        module_globals=caller.f_globals)
+        except OperationWarning as raised:
+            if s.end in _GOOD_ENDS:
+                raise
+            raise RunEnded(s) from raised
         if s.end in _GOOD_ENDS:
             return s
         raise RunEnded(s)
+
+    def _dfi(self, index):
+        """havne-cli's helper_dfi: the plan's first step's dfi, 0 where that
+        step is no download or isn't read; None with no plugin to read"""
+        plugin = getattr(self._session, "_plugin", None)
+        if plugin is None:
+            return None
+        step = e.ecuio_plugin_operation_step_t()
+        step.struct_size = ctypes.sizeof(step)
+        if (lib.ecuio_plugin_operation_step(plugin._handle, index, 0, ctypes.byref(step)) !=
+                e.ECUIO_OK or step.kind != e.ECUIO_STEP_DOWNLOAD):
+            return 0
+        return step.dfi
 
     def cancel(self):
         """Asks the run to stop; past a flash's first erase an Error (IN_USE),

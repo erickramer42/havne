@@ -1,4 +1,5 @@
 import contextlib
+import importlib.util
 import os
 import re
 import warnings
@@ -9,7 +10,7 @@ import pytest
 import havne
 from havne import _ecuio as e, _operation
 
-from conftest import run_example, until
+from conftest import EXAMPLES, run_example, until
 from test_operation import FAKE, FLASH, WORDS, kit  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,19 +32,32 @@ def cli_words():
     return {name.lower(): "".join(re.findall(r"\"([^\"]*)\"", words)) for name, words in plain}
 
 
-def ended(monkeypatch, end, checks=0, words=b"core's words"):
+def cli_dfi_words(dfi):
+    case = re.search(r"case ECUIO_OPERATION_CHECK_DFI_CLAIMED: \{.*?write \? ((?:\"[^\"]*\"\s*)+)"
+                     r": ((?:\"[^\"]*\"\s*)+),", HEADER, re.S)
+    return ["".join(re.findall(r"\"([^\"]*)\"", words)).replace("%02X", f"{dfi:02X}")
+            for words in case.groups()]
+
+
+def ended(monkeypatch, end, checks=0, words=b"core's words", dfi=None, write=False):
     class Core:
         def ecuio_session_get_operation(self, handle, state):
             s = state._obj
             s.generation, s.end, s.checks, s.words = 1, end, checks, words
             return e.ECUIO_OK
 
+        def ecuio_plugin_operation_step(self, plugin, index, step, out):
+            out._obj.kind, out._obj.dfi = e.ECUIO_STEP_DOWNLOAD, dfi
+            return e.ECUIO_OK
+
     class Owner:
+        _plugin = None if dfi is None else type("Plugin", (), {"_handle": None})
+
         def _handle(self):
             return None
 
     monkeypatch.setattr(_operation, "lib", Core())
-    return _operation.Operation(Owner())
+    return _operation.Operation(Owner(), write)
 
 
 ENDS = sorted(_operation._ENDS.items())
@@ -90,8 +104,9 @@ def test_a_result_warns_each_check_havne_cli_warns_on_in_its_words(monkeypatch):
     for bit, _ in table:
         every |= bit
     words = cli_words()
-    for end in (e.ECUIO_OPERATION_END_WRITTEN, e.ECUIO_OPERATION_END_RECOVERY_NEEDED):
-        op = ended(monkeypatch, end, every)
+    for end, write in ((e.ECUIO_OPERATION_END_WRITTEN, True),
+                       (e.ECUIO_OPERATION_END_RECOVERY_NEEDED, False)):
+        op = ended(monkeypatch, end, every, dfi=0x1A, write=write)
         with warnings.catch_warnings(record=True) as seen:
             warnings.simplefilter("always")
             with contextlib.suppress(havne.RunEnded):
@@ -102,7 +117,21 @@ def test_a_result_warns_each_check_havne_cli_warns_on_in_its_words(monkeypatch):
             assert w.filename == __file__, w.filename
             if w.message.check in words:
                 assert str(w.message) == words[w.message.check], w.message.check
+        dfi = [str(w.message) for w in seen if w.message.check == "dfi_claimed"]
+        assert dfi == [cli_dfi_words(0x1A)[0 if write else 1]]
     assert "no_battery_support" in words and "volts_low" not in words
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        ended(monkeypatch, e.ECUIO_OPERATION_END_WRITTEN,
+              e.ECUIO_OPERATION_CHECK_DFI_CLAIMED).result(5)
+    assert "(dfi" not in str(seen[0].message) and "plugin states; Havne" in str(seen[0].message)
+    op = ended(monkeypatch, e.ECUIO_OPERATION_END_WRITTEN,
+               e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("default")
+        for _ in range(2):
+            op.result(5)
+    assert [w.message.check for w in seen] == ["no_battery_support"] * 2
 
 
 def test_a_result_with_only_phase_checks_warns_nothing(monkeypatch):
@@ -122,6 +151,12 @@ def test_a_warning_raised_as_an_error_comes_after_the_end_and_stops_nothing(monk
             op.result(5)
         assert raised.value.check == "no_battery_support"
         assert op.state().end == "written"
+        op = ended(monkeypatch, e.ECUIO_OPERATION_END_RECOVERY_NEEDED,
+                   e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT)
+        with pytest.raises(havne.RunEnded) as short:
+            op.result(5)
+        assert (short.value.end, short.value.recover_next) == ("recovery_needed", True)
+        assert short.value.__cause__.check == "no_battery_support"
 
 
 def test_wait_warns_nothing(monkeypatch):
@@ -138,6 +173,11 @@ def test_check_names_are_havne_clis_words(monkeypatch):
     both = e.ECUIO_OPERATION_CHECK_READ_BACK | e.ECUIO_OPERATION_CHECK_VOLTS_LOW
     assert ended(monkeypatch, 0, both).state().check_names() == ["volts_low", "read_back"]
     assert ended(monkeypatch, 0, 0x80000000).state().check_names() == ["0x80000000"]
+    readings = (e.ECUIO_OPERATION_CHECK_VOLTS | e.ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU |
+                e.ECUIO_OPERATION_CHECK_RPM | e.ECUIO_OPERATION_CHECK_KMH)
+    assert ended(monkeypatch, 0, readings).state().check_names() == []
+    assert ended(monkeypatch, 0, readings | e.ECUIO_OPERATION_CHECK_VOLTS_LOW).state(
+        ).check_names() == ["volts_low"]
 
 
 REASONS = [
@@ -257,6 +297,92 @@ def test_the_sessions_folder_is_each_runs_own_and_its_results_read(kit):
     with foldered(kit) as s:
         until("the car's journal is read", lambda: s.recoveries()[0].state == "needed")
         assert s.recover(FLASH, **WORDS).result(60).end == "recovered"
+
+
+def flash_example():
+    spec = importlib.util.spec_from_file_location("flash_example",
+                                                  os.path.join(EXAMPLES, "flash.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ARGV = ["mock://", "plugin.json", "folder", "flash", "--plan", "p", "--consent-store", "c"]
+
+
+def test_the_example_says_a_held_write_at_once(monkeypatch, capsys):
+    flash = flash_example()
+
+    class Held:
+        def __init__(self, *args, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        apply_consent = start = __init__
+
+        def conversation_ecus(self):
+            return ["pcm"]
+
+        def conversation(self, ecu):
+            return type("Conversation", (), {"state": "talking"})
+
+    for name in ("Plugin", "Session", "ConsentStore"):
+        monkeypatch.setattr(havne, name, Held)
+    before = []
+
+    def run(s, args):
+        _operation._say_held("the stop", 1)
+        before.append(capsys.readouterr().err)
+        return 0
+
+    monkeypatch.setattr(flash, "run", run)
+    assert flash.main(ARGV) == 0
+    assert "flash: warning WriteHeldWarning: the stop waits for the run's end" in before[0]
+    assert flash.parse(ARGV).seconds is None
+
+
+def test_the_examples_exits(monkeypatch, capsys):
+    flash = flash_example()
+    with pytest.raises(SystemExit) as usage:
+        flash.parse(ARGV[:3] + ["restore"] + ARGV[4:])
+    assert usage.value.code == 2 and "--image" in capsys.readouterr().err
+    refused = havne.Error(e.ECUIO_ERR_CONSENT_REQUIRED, "words", "no consent")
+    ends = {}
+
+    def op(raised=None, end="none"):
+        class Op:
+            def result(self, seconds):
+                raise raised
+
+            def state(self):
+                return type("State", (), {"end": end})
+
+        return Op()
+
+    short = havne.RunEnded(ended(monkeypatch, e.ECUIO_OPERATION_END_RECOVERY_NEEDED).state())
+    for name, start, rc, said in [
+            ("refused", refused, 2, "refused (no_consent): no consent"),
+            ("wrong", ValueError("no plan"), 2, "flash: no plan"),
+            ("short", op(short), 1, "run it again as recover"),
+            ("lost", op(refused), 3, "check the module with recover"),
+            ("early", op(TimeoutError("late")), 4, "the session's close stops it"),
+            ("held", op(TimeoutError("late"), "recovery_needed"), 4,
+             "the run ended recovery_needed\nflash: run it again as recover")]:
+        class S:
+            def flash(self, plan, **kw):
+                if isinstance(start, Exception):
+                    raise start
+                return start
+
+        ends[name] = flash.run(S(), flash.parse(ARGV + ["--seconds", "1"]))
+        err = capsys.readouterr().err
+        assert ends[name] == rc and said in err, (name, err)
+        assert ("refused" in err) is (name == "refused"), err
 
 
 def example(kit, command, *extra):
