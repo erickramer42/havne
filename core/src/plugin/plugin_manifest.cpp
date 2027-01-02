@@ -201,6 +201,7 @@ void loader::read_manifest(ecuio_plugin& p)
     } else {
         read_tiers(root, p);
     }
+    read_kline_ecus(root, p);
     read_publisher(root, p);
     check_ecu_sessions(root, p);
     read_match(root, p);

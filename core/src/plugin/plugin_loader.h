@@ -19,6 +19,7 @@
 #include "json.h"
 #include "least_core.h"
 #include "operation/operation_plan.h"
+#include "plugin_kline.h"
 #include "plugin_rules.h"
 #include "signal/signal_file_build.h"
 
@@ -155,6 +156,7 @@ struct ecuio_plugin {
     std::vector<std::vector<ecuio_operation::plan>> picks;
     std::vector<ecuio_plugin_loader::helper_file> helpers;
     std::vector<ecuio_plugin_loader::conversation_ecu> expected;
+    std::vector<ecuio_plugin_loader::kline_ecu> kline_ecus;
     /* conversation's copy for the registry, made at the first register */
     std::shared_ptr<const ecuio_conversation_part> conversation_part;
     std::vector<ecuio_plugin_loader::match_rule> match;
@@ -224,6 +226,8 @@ private:
     void read_target(const Value& root);
     void read_conversation4(const Value& root, ecuio_plugin& p);
     void read_operations4(const Value& root, ecuio_plugin& p);
+    void read_kline_ecus(const Value& root, ecuio_plugin& p);
+    void read_kline_operations(const Value& root, ecuio_plugin& p);
     static void list_flashes(ecuio_plugin& p);
     static void declare_session4(ecuio_plugin& p);
     const helper_file& helper_at(const Value& file, const std::string& path,
@@ -278,6 +282,8 @@ private:
     std::string code_sha_filled_;
     std::vector<std::pair<std::string, std::string>> helper_sha_filled_;
     Value manifest_;
+    Value kline_ecus_;
+    bool kline_ = false;
     std::deque<data_file> files_; /* a deque: chosen lists point into it */
     std::vector<binary_file> binaries_; /* a packed package's */
     std::vector<std::string> page_paths_;

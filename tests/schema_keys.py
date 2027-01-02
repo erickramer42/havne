@@ -10,6 +10,7 @@ LOADERS = ("core/src/signal/signal_file.cpp", "core/src/signal/signal_file_parts
            "core/src/plugin/plugin_operations.cpp",
            "core/src/plugin/plugin_operation_closing.cpp", "core/src/plugin/plugin.cpp",
            "core/src/plugin/plugin_memory.cpp", "core/src/plugin/plugin_format4.cpp",
+           "core/src/plugin/plugin_kline.cpp",
            "core/src/condition_file.cpp")
 RULES = "core/src/signal/signal_file_rules.cpp"
 SCHEMAS = ("signal-file", "plugin-manifest", "plugin-manifest-4", "plugin-fixtures", "condition-file")
@@ -76,6 +77,17 @@ CALLS = {
     ("plugin_format4.cpp", '"a format 4 operation"', 1): ("plugin-manifest-4", "/$defs/operation"),
     ("plugin_format4.cpp", '"a format 4 flash"', 1):
         ("plugin-manifest-4", "/$defs/operationFlash"),
+    ("plugin_kline.cpp", '"a kwp2000 ECU"', 1): ("plugin-manifest-4", "/$defs/klineEcu"),
+    ("plugin_kline.cpp", '"an engine_speed"', 1): ("plugin-manifest-4", "/$defs/engineSpeed"),
+    ("plugin_kline.cpp", '"the codes"', 1): ("plugin-manifest-4", "/$defs/codes"),
+    ("plugin_kline.cpp", '"a kwp2000 operation"', 1):
+        ("plugin-manifest-4", "/$defs/klineOperation"),
+    ("plugin_kline.cpp", '"the timing"', 1): ("plugin-manifest-4", "/$defs/klineTiming"),
+    ("plugin_memory.cpp", '"a kwp2000 memory map"', 1): ("plugin-manifest-4", "/$defs/klineMap"),
+    ("plugin_memory.cpp", '"a kwp2000 memory range"', 1):
+        ("plugin-manifest-4", "/$defs/klineRange"),
+    ("plugin_memory.cpp", '"a shape"', 1): ("plugin-manifest-4", "/$defs/shape"),
+    ("plugin_memory.cpp", '"a segment"', 1): ("plugin-manifest-4", "/$defs/segment"),
     ("plugin.cpp", '"a fixture file"', 1): ("plugin-fixtures", ""),
     ("plugin.cpp", '"a value fixture"', 1): ("plugin-fixtures", "/$defs/value"),
     ("condition_file.cpp", '"the file"', 1): ("condition-file", ""),

@@ -372,6 +372,7 @@ ApplicationWindow {
         Theme.developerMode = uiSettings.developerMode
         Bridge.minSweepMs = uiSettings.minSweepMs   // anything but a choice is ignored
         leaveHomeForTheTabs()
+        Qt.callLater(() => settingsView.setupPart.offerIfFresh())
     }
     Connections {
         target: Bridge.signalModel
@@ -561,6 +562,8 @@ ApplicationWindow {
                         connectProfileWords: settingsView.connectFromPart.connectProfileWords
                         reconnectOffer: settingsView.connectLastOffer
                         onReconnectAnswered: yes => settingsView.setConnectLast(yes)
+                        setupOffer: settingsView.setupPart.offer
+                        onSetupOfferAnswered: yes => settingsView.setupPart.answerOffer(yes)
                         onConnectListShown: root.listAdapters()
                         onConnectToUri: uri => settingsView.connectFromPart.connectFromList(uri)
                         Connections {
@@ -616,6 +619,13 @@ ApplicationWindow {
                         onLogRequested: root.openLog()
                         onLeaveRequested: root.leaveSettings()
                         onReviewRequested: sha => root.reviewConsent(sha)
+                        Connections {
+                            target: settingsView.setupPart
+                            function onSurfaced() {
+                                settingsView.open("advanced")
+                                root.gotoPage(root.settingsPage)
+                            }
+                        }
                     }
                 }
             }

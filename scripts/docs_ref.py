@@ -96,6 +96,8 @@ def type_of(schema):
         return f"always {code(json.dumps(schema['const']))}"
     if "enum" in schema:
         return "one of " + ", ".join(code(json.dumps(v)) for v in schema["enum"])
+    if "anyOf" in schema and "type" not in schema:
+        return " or ".join(type_of(choice) for choice in schema["anyOf"])
     kind = schema.get("type", "any")
     if kind == "array":
         item = schema.get("items", {})
@@ -294,6 +296,9 @@ def selftest():
     check_eq("escape", escape("plugin.<id>"), "plugin.\\<id\\>")
     check_eq("enum", type_of({"enum": [1, 2]}), "one of `1`, `2`")
     check_eq("local ref", type_of({"$ref": "#/$defs/Variant"}), "[Variant](#variant)")
+    check_eq("anyOf", type_of({"anyOf": [{"$ref": "#/$defs/A"}, {"type": "array", "items": {"anyOf": [
+        {"$ref": "#/$defs/B"}, {"$ref": "#/$defs/C"}]}}]}),
+             "[A](#a) or array of [B](#b) or [C](#c)")
     check_eq("string bounds", type_of({"type": "string", "minLength": 1, "maxLength": 63}), "string (1 to 63 bytes)")
     check_eq("array", type_of({"type": "array", "items": {"type": "string"}, "maxItems": 4}),
              "array of string (0 to 4 items)")
