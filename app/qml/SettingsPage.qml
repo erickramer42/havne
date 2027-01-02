@@ -155,14 +155,15 @@ Pane {
     }
 
     function withVersions(row) {
-        row.versions = page.seenVersions[row.base] || page.seenVersions[vendorBase(row)] || ""
+        row.versions = page.seenVersions[VehicleBook.deviceKey(row.base)] || page.seenVersions[row.base]
+                       || page.seenVersions[vendorBase(row)] || ""
         return row
     }
 
     function rememberVersions(uri, versions) {
         if (versions === "")
             return
-        const base = rowBase(uriCompose.splitUri(uri).base)
+        const base = VehicleBook.deviceKey(rowBase(uriCompose.splitUri(uri).base))
         if (seenVersions[base] === versions)
             return
         const next = Object.assign({}, seenVersions)

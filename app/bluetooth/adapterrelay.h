@@ -90,9 +90,6 @@ public:
     qint64 bytesIn() const { return m_bytesIn; }
     qint64 bytesOut() const { return m_bytesOut; }
 
-    // Relays the adapter uri names, elm327://bt:<address> (its query
-    // ignored), on 127.0.0.1 at port (0: one the system picks), and opens
-    // its link. "" once listening, else why not
     Q_INVOKABLE QString start(const QString& uri, int port = kDefaultPort);
     // Ends the computer's link, the listening and the adapter's link
     Q_INVOKABLE void stop();

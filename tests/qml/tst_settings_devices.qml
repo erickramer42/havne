@@ -250,6 +250,12 @@ SettingsKit {
         type(uri, "elm327://bt:00:11:22:33:44:55")
         compare(page.deviceAddress(page.devices[0]), "elm327://bt:00:11:22:33:44:55",
                 "no recent: the paired address, never a guessed DVI")
+
+        page.rememberVersions("dvi://bt:00:11:22:33:44:55?baud=500000", "OBDX 1.0")
+        compare(versionsOf(page, 0), "last seen: OBDX 1.0", "versions seen over DVI show on the paired row")
+        page.seenVersions = ({ "elm327://bt:00:11:22:33:44:55": "ELM 2.1" })
+        page.bluetoothAdapters = page.bluetoothAdapters.slice()
+        compare(versionsOf(page, 0), "last seen: ELM 2.1", "an earlier elm327:// note carries over")
     }
 
     function labels(page) {

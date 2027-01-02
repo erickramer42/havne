@@ -1,2 +1,2 @@
 ### Fixed
-- A recent `dvi://bt:<address>` now matches its paired Bluetooth device in the Connect list and in Settings: the device shows once, under its name, with the recent's own address kept when it is picked, and a `dvi://` Bluetooth row no longer shows the "no adapter" row. The relay's refusal words name `dvi://bt:` as well as `elm327://bt:`.
+- A recent `dvi://bt:<address>` now matches its paired Bluetooth device in the Connect list and in Settings: the device shows once, under its name, with the recent's own address kept when it is picked, and the adapter versions seen over DVI show on its row. The relay's refusal words name `dvi://bt:` as well as `elm327://bt:`.

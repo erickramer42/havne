@@ -77,7 +77,7 @@ Rectangle {
         if (device === undefined)
             return { uri: u, title: Bridge.uriLabelFor(u), kind: kindOf(u), adapter: false, detail: "" }
         const shared = recents.filter(r => VehicleBook.deviceKey(baseOf(r)) === VehicleBook.deviceKey(baseOf(u))).length > 1
-        return { uri: u, title: device.title, kind: device.kind, adapter: false,
+        return { uri: u, title: device.title, kind: u.startsWith("dvi://") ? kindOf(u) : device.kind, adapter: false,
                  detail: Bridge.uriLabelFor(u), profileWord: shared ? profileWordOf(u) : "" }
     })
     function folded(a) {
@@ -134,8 +134,7 @@ Rectangle {
     readonly property bool bluetoothAsk: bluetoothAvailable && bluetoothPermission !== "granted"
     readonly property bool bluetoothNone: bluetoothAvailable && bluetoothPermission === "granted"
         && !adapters.some(a => a.other !== true
-                               && (VehicleBook.deviceKey(a.uri).startsWith("bt:")
-                                   || VehicleBook.deviceKey(a.uri).startsWith("ble:")))
+                               && (a.uri.startsWith("elm327://bt:") || a.uri.startsWith("elm327://ble:")))
     function askBluetooth() {
         ++bluetoothAsks
         if (bluetoothNeedsSettings)

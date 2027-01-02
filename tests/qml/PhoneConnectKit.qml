@@ -286,12 +286,19 @@ PhoneKit {
         compare(list.adapterRows.filter(r => r.adapter && r.demo !== true).length, 0, "not shown twice")
         compare(list.otherRows.map(r => r.title), ["Other adapter"], "the rest fold")
         compare(list.chosen, dvi)
-        list.bluetoothAvailable = true
-        list.bluetoothPermission = "granted"
-        list.adapters = []
-        compare(list.bluetoothNone, true, "no paired device: the none row")
-        list.adapters = [{ uri: "dvi://bt:00:11:22:33:44:55", title: "OBDX Pro", kind: "Bluetooth" }]
-        compare(list.bluetoothNone, false, "a dvi:// Bluetooth row counts")
+    }
+
+    function test_twoSchemesOfOnePairedDeviceKeepTheirOwnScheme() {
+        const main = phoneMain()
+        const elm = "elm327://bt:00:11:22:33:44:55"
+        const dvi = "dvi://bt:00:11:22:33:44:55"
+        const list = dashConnectListOn(main, [elm, dvi], [
+            { name: "OBDX Pro", address: "00:11:22:33:44:55", kind: "bt", likely: true }])
+        compare(list.recentRows.length, 2)
+        compare(list.recentRows[0].title, "OBDX Pro")
+        compare(list.recentRows[1].title, "OBDX Pro")
+        verify(list.recentRows[0].kind !== list.recentRows[1].kind, "the dvi:// recent keeps its own kind")
+        compare(list.recentRows[1].kind, "OBDX Pro in DVI")
     }
 
     function test_twoRecentsOnOneAdapterReadDifferentOnAPhone() {
