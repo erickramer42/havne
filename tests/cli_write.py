@@ -372,7 +372,8 @@ def recover_by_flash(c):
     if other == kept or code == 0 \
             or "the flash was begun by another plugin" not in err \
             or f"driven: havne-cli flash {head(c)}\n" not in err \
-            or "<uri>" in err or err.count(head(c)) != 1:
+            or "<uri>" in err \
+            or err.count(f"havne-cli flash {head(c)}") != 1:
         return f"held, another plugin's recover: exit {code} {err!r}"
     bare = json.loads(kept)
     bare["sectors"] = []
@@ -380,7 +381,7 @@ def recover_by_flash(c):
     code, err = recover_altered(c, path, kept, json.dumps(bare))
     if code == 0 or "names no sector" not in err \
             or f": havne-cli flash {head(c)}\n" not in err \
-            or err.count(head(c)) != 1:
+            or err.count(f"havne-cli flash {head(c)}") != 1:
         return f"held, a journal naming no sector: exit {code} {err!r}"
     return None
 
