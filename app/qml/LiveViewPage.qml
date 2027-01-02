@@ -607,10 +607,11 @@ Page {
                 emptyText: root.chartEmptyText()
                 moving: pan.active
                 holds: true
-                fetch: function(widthPx) {
+                fetch: function(widthPx, endMs) {
                     return root.paused ? root.pausedSeries(widthPx)
-                                       : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx)
+                                       : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx, endMs)
                 }
+                windowEnd: function() { return root.paused ? -1 : liveClock.endMs() }
                 onDrawnChanged: panesPart.notePanes(drawn)
                 layoutOpts: root.paused
                     ? ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
@@ -629,10 +630,18 @@ Page {
                 Connections {
                     target: Bridge.signalModel
                     function onValuesUpdated() {
+                        liveClock.seen(Bridge.signalModel.newestMs())
                         if (!root.paused)
                             chart.requestPaint()
                     }
                     function onSubscribedCountChanged() { chart.requestPaint() }
+                    function onModelReset() { liveClock.reset() }
+                }
+                LiveClock {
+                    id: liveClock
+                    objectName: "liveClock"
+                    active: root.visible && !root.paused && Bridge.connected
+                    onFrame: chart.requestPaint()
                 }
                 Connections {
                     target: Bridge

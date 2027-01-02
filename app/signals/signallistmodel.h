@@ -295,7 +295,10 @@ public:
     // stays put as others are unsubscribed. The QML Canvas calls it once
     // per valuesUpdated batch (~10 Hz), one call per repaint rather than
     // role lookups per row.
-    Q_INVOKABLE QVariantList chartData(qint64 windowMs = 0, int columns = 0) const;
+    Q_INVOKABLE QVariantList chartData(qint64 windowMs = 0, int columns = 0,
+                                       qint64 endMs = -1) const;
+    Q_INVOKABLE qint64 newestMs() const;
+    Q_INVOKABLE qint64 nowMs() const;
 
     // One signal's trace for the Dashboard's sparkline and Number tile:
     // [ts, val, ...] as chartData's samples, for the row of def `id`
@@ -400,6 +403,7 @@ private:
     // rows, choices.
     void judgePlotted();
     static void pushSample(Entry& e, qint64 stamp, double value);
+    static bool plotted(const Entry& e);
     static const char* whyWords(Entry::Why why);
     // An enum row's label for its newest value, "" when it has none
     static QString labelOf(const Entry& e);

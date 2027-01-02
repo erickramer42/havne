@@ -8,18 +8,31 @@
 #include <cmath>
 #include <limits>
 
-QVariantList SignalListModel::chartData(qint64 windowMs, int columns) const
+bool SignalListModel::plotted(const Entry& e)
 {
-    const auto plotted = [](const Entry& e) {
-        return e.subscribed && !e.isText && !e.hidden && e.histCount != 0;
-    };
-    qint64 newest = std::numeric_limits<qint64>::min();
+    return e.subscribed && !e.isText && !e.hidden && e.histCount != 0;
+}
+
+qint64 SignalListModel::newestMs() const
+{
+    qint64 newest = -1;
     for (const Entry& e : m_entries) {
         if (plotted(e)) {
             const uint32_t last = (e.histHead + HistoryCapacity - 1) % HistoryCapacity;
             newest = std::max(newest, e.history[last].timestampMs);
         }
     }
+    return newest;
+}
+
+qint64 SignalListModel::nowMs() const
+{
+    return m_clock.elapsed();
+}
+
+QVariantList SignalListModel::chartData(qint64 windowMs, int columns, qint64 endMs) const
+{
+    const qint64 newest = std::max(newestMs(), endMs);
     const qint64 from = windowMs > 0 ? newest - windowMs
                                      : std::numeric_limits<qint64>::min();
     const double sliceMs = (windowMs > 0 && columns > 0)
