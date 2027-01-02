@@ -254,10 +254,10 @@ trim), and a vehicle **picks** the variants it reads. Vehicles and picks change 
 change someone else's variant), **Replace...**, **Mine** and **Remove**. **Look up a VIN** on the Vehicle page
 decodes a VIN's model year and make on the device and marks the variants it matches; the VIN isn't saved.
 
-**Check** says what `havne-cli plugins check` says of the plugin's kept copy, in the same words: each Dashboard page
-that fails and why, what its `requires` core is too old for, the signals of its own with no gauge range, each
-variant's license (with the share-alike line when it is one), its conversation and plans by name, or "Nothing to
-fix". It reads the kept copy alone: no session is needed or started, nothing is sent and no consent is asked or
+**Check** says what `havne-cli plugins check` says of the plugin's kept copy, with the CLI's verdicts and its words for
+each fault: each Dashboard page that fails and why, what its `requires` core is too old for, the signals of its own
+with no gauge range, each variant's license (with the share-alike line when it is one), its conversation and plans
+by name, or "Nothing to fix". The license, conversation and plan lines are the app's own sentences. It reads the kept copy alone: no session is needed or started, nothing is sent and no consent is asked or
 changed, so it works while connected. Value fixtures run from a plugin's folder with `havne-cli plugins check`: a
 packed plugin carries none, so Check doesn't run them.
 
