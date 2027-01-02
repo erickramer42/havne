@@ -603,8 +603,7 @@ PhoneKit {
     }
 
     function test_theReportsPagesAndTheDashboardTakeSettingsVehicles() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = freshMain()
         const folder = Harness.recordingFixtures + "/findings"
         find(main.contentItem, "settingsPage").vehicles = { salt: "", picked: "v1", list: [{
             id: "v1", label: "Daily driver", vinKey: "", uri: "", plotted: [], unplotted: [],

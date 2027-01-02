@@ -423,4 +423,56 @@ PhoneKit {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000)
     }
+
+    function test_aKeptWindowPutBackAsNewMatchesANewOne() {
+        const kept = phoneMain()
+        const dash = find(kept.contentItem, "dashboardPage")
+        const live = find(kept.contentItem, "livePage")
+        const log = find(kept.contentItem, "logPage")
+        const recordings = find(kept.contentItem, "recordingsPage")
+        const settings = find(kept.contentItem, "settingsPage")
+        Theme.developerMode = true
+        dash.startEditing()
+        dash.doc = { format: 2, pages: [{ name: "Only", cells: [] }] }
+        dash.copied = { kind: "digital" }
+        dash.alertNote = "note"
+        dash.setupOffer = true
+        dash.connectTapped = "mock://demo"
+        live.maximizedTall = true
+        live.maximizedShort = false
+        log.view = "frames"
+        log.byId = true
+        log.filterOpen = true
+        settings.vehicles = VehicleBook.add(VehicleBook.empty(), "Desk car")
+        settings.connectFromPart.recentUris = ["elm327://COM1"]
+        settings.connectPart.uriField.text = "elm327://COM1?profile=raw"
+        settings.serialPorts = [{ name: "COM1", device: "" }]
+        settings.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt" }]
+        settings.connectPart.errorLabel.text = "refused"
+        settings.connectPart.errorLabel.visible = true
+        settings.lastActivity = "Connected"
+        settings.open("connection")
+        kept.gotoPage(kept.recordingsPage)
+        recordings.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
+                                   folder: Harness.recordingFixtures + "/findings", profile: "raw" })
+        tryVerify(() => find(recordings, "chartFrame").visible, 10000, "the recording opens")
+        recordings.cursorMs = 1000
+        recordings.detailView = "frames"
+        kept.width = 832
+        kept.height = 384
+        kept.menuOpen = true
+        kept.replayPending = "replay://x"
+        kept.writeAsked = "quit"
+        kept.reviewSha = "00"
+        kept.gotoPage(kept.settingsPage)
+        asNew(kept)
+        const fresh = createTemporaryObject(mainComponent, testCase)
+        verify(fresh, "Main loads")
+        verify(waitForPolish(fresh), "laid out")
+        verify(waitForPolish(kept), "laid out")
+        wait(0)
+        const left = differences(windowState(kept), windowState(fresh), "")
+        compare(left.join(", "), "", "properties a kept window keeps from the case before")
+        dropKept()
+    }
 }

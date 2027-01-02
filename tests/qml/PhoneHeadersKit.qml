@@ -369,7 +369,7 @@ PhoneKit {
     }
 
     function test_theTabBarHasFivePagesAndThePhoneOpensOnDash() {
-        const main = phoneMain()
+        const main = phoneMain(true)
         const bar = find(main.contentItem, "tabBar")
         tryVerify(() => bar.visible, 2000, "the tab bar shows")
         compare(main.currentPage, main.dashboardPage, "a phone opens on Dash")

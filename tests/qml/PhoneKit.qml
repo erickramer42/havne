@@ -1,6 +1,7 @@
 
 import QtCore
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import App
 import AppTest
@@ -55,13 +56,248 @@ TestCase {
         main.gotoPage(stackIndex(live))
         return live
     }
-    function loadMain() {
+
+    property var keptMain: null
+    property var newWindow: null
+
+    Settings {
+        id: uiStore
+        category: "ui"
+        property bool menuWide: false
+    }
+    Settings {
+        id: recordingStore
+        category: "recordings"
+    }
+    Settings {
+        id: vehicleStore
+        category: "vehicles"
+        property string book: ""
+    }
+
+    function freshMain() {
+        dropKept()
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
         return main
     }
-    function mainAt(width, height) {
-        const main = loadMain()
+
+    function dropKept() {
+        if (keptMain) {
+            keptMain.destroy()
+            keptMain = null
+        }
+    }
+
+    function loadMain() {
+        let main = keptMain
+        if (main) {
+            asNew(main)
+        } else {
+            main = mainComponent.createObject(testCase)
+            verify(main, "Main loads")
+            keptMain = main
+            newWindow = { width: main.width, height: main.height, pointSize: main.font.pointSize,
+                          pixelSize: main.font.pixelSize }
+        }
+        return main
+    }
+
+    // trap: a kept window has to read back everything a new one reads when it is made
+    function asNew(main) {
+        const dash = find(main.contentItem, "dashboardPage")
+        const settings = find(main.contentItem, "settingsPage")
+        const recordings = find(main.contentItem, "recordingsPage")
+        const log = find(main.contentItem, "logPage")
+        const live = find(main.contentItem, "livePage")
+        find(main.contentItem, "zoomRoot").forceActiveFocus()
+        dash.stopEditing()
+        dash.closePanel()
+        dash.phoneEdit = false
+        dash.form = Qt.binding(() => Theme.mobile || dash.phoneEdit ? "phone" : "desktop")
+        dash.setupOffer = Qt.binding(() => settings.setupPart.offer)
+        dash.doc = Qt.binding(() => dash.parsed.doc)
+        dash.addKind = ""
+        dash.changingKind = false
+        dash.copied = null
+        dash.alertNote = ""
+        dash.connectTapped = ""
+        dash.historyPart.clearHistory()
+        dash.historyPart.lastAt = 0
+        dash.addFlowPart.profileRows = []
+        dash.addFlowPart.rowsFor = ""
+        dash.addFlowPart.guessed = null
+        const drive = dash.drivePart
+        drive.leaveDrive(false)
+        drive.barsUp = false
+        drive.barsHeld = false
+        drive.driveHintUp = false
+        drive.driveLogEnded = false
+        drive.barTouches = 0
+        dash.goTo(0)
+        if (recordings.viewing)
+            recordings.openPart.backToList()
+        recordingStore.sync()
+        recordings.chartHeight = Number(recordingStore.value("chartHeight", -1))
+        recordings.stripFolded = String(recordingStore.value("stripFolded", false)) === "true"
+        recordings.importOpen = false
+        recordings.importFile = ""
+        recordings.importMap = ""
+        recordings.importNote = ""
+        recordings.importFailed = false
+        live.maximizedTall = false
+        live.maximizedShort = true
+        live.snapshot = null
+        live.snapshotEndMs = 0
+        live.snapshotStartMs = 0
+        live.viewEndMs = 0
+        live.cursorMs = NaN
+        live.pausedAt = 0
+        settings.closeShown()
+        settings.pageKey = ""
+        settings.backLeaves = false
+        sessionStore.sync()
+        vehicleStore.sync()
+        settings.vehicles = VehicleBook.parse(String(vehicleStore.value("book", "")))
+        const migrated = VehicleBook.migrate(settings.vehicles)
+        if (migrated.doc !== settings.vehicles)
+            settings.saveVehicles(migrated.doc)
+        const from = settings.connectFromPart
+        const uri = from.keptUri(String(sessionStore.value("uri", ""))) ? String(sessionStore.value("uri", "")) : ""
+        settings.connectPart.uriField.text = ""
+        settings.uriPart.profileChoice = "default"
+        settings.connectPart.uriField.text = from.listConnectUri(uri)
+        from.recentUris = from.parseRecentUris(String(sessionStore.value("recentUris", "[]")), uri)
+        from.connectKeeps = ""
+        settings.bluetoothAdapters = Qt.binding(() => Bluetooth.adapters)
+        settings.refreshDevices()
+        settings.devicesOtherOpen = false
+        settings.confirming = ""
+        settings.plottedApplied = false
+        settings.lastActivity = "Ready."
+        settings.connectPart.errorLabel.text = ""
+        settings.connectPart.errorLabel.visible = false
+        settings.bluetoothAsks = 0
+        settings.bluetoothRechecks = 0
+        recordings.cursorMs = NaN
+        recordings.cursorBMs = NaN
+        recordings.spanHintUp = false
+        recordings.spanHintSeen = false
+        recordings.viewT0 = 0
+        recordings.viewT1 = 1000
+        recordings.plotted = ({})
+        recordings.slots = ({})
+        recordings.rowsPerSecond = 0
+        recordings.stretchUnits = 0
+        log.view = "activity"
+        log.byId = false
+        log.filterOpen = false
+        log.exportNote = ""
+        log.exportFailed = false
+        scrolledBack(main.contentItem)
+        main.menuOpen = false
+        main.menuWide = uiStore.value("menuWide", false) === true
+        main.writeAsked = ""
+        main.replayPending = ""
+        main.reviewScreen = ({})
+        main.reviewSha = ""
+        main.testMobile = false
+        main.driveMobile = false
+        main.testInsets = ({ left: 0, top: 0, right: 0, bottom: 0 })
+        main.testWindowSafe = ({ left: 0, top: 0, right: 0, bottom: 0 })
+        main.width = newWindow.width
+        main.height = newWindow.height
+        if (newWindow.pixelSize > 0)
+            main.font.pixelSize = newWindow.pixelSize
+        else
+            main.font.pointSize = newWindow.pointSize
+        main.gotoPage(main.homePage)
+        main.cameFrom = -1
+        main.lastPage = 0
+        main.cameFromBeforeLog = -1
+    }
+
+    function scrolledBack(item) {
+        for (const child of item.children) {
+            if (child.contentY !== undefined && child.originY !== undefined) {
+                child.contentX = child.originX
+                child.contentY = child.originY
+            }
+            scrolledBack(child)
+        }
+    }
+
+    readonly property var pageNames: ["homePage", "dashboardPage", "livePage", "diagnosticsPage", "logPage",
+                                      "recordingsPage", "settingsPage"]
+    readonly property var ownTree: ["objectName", "data", "children", "visibleChildren", "resources",
+                                    "contentData", "contentChildren", "focus", "activeFocus"]
+
+    function windowState(main) {
+        const state = { main: stateOf(main, 0) }
+        state.overlay = Array.from(main.contentItem.Overlay.overlay.children).filter(c => c.visible)
+                             .map(c => String(c).replace(/\(0x[0-9a-f]+\)/, ""))
+        for (const name of pageNames)
+            state[name] = stateOf(find(main.contentItem, name), 0)
+        return state
+    }
+
+    function stateOf(object, depth) {
+        const state = {}
+        for (const key in object) {
+            let value
+            try {
+                value = object[key]
+            } catch (e) {
+                continue
+            }
+            if (typeof value === "function" || key.endsWith("Changed") || ownTree.indexOf(key) >= 0)
+                continue
+            if (value !== null && typeof value === "object" && value.objectName !== undefined) {
+                if (key.endsWith("Part") && depth < 1)
+                    state[key] = stateOf(value, depth + 1)
+                continue
+            }
+            state[key] = value
+        }
+        return state
+    }
+
+    function sorted(key, value) {
+        if (value === null || typeof value !== "object" || Array.isArray(value))
+            return value
+        const out = {}
+        for (const k of Object.keys(value).sort())
+            out[k] = value[k]
+        return out
+    }
+
+    function text(value) {
+        try {
+            return String(JSON.stringify(value, sorted))
+        } catch (e) {
+            return String(value)
+        }
+    }
+
+    readonly property var layoutCountersAndClocks: /(^|\.)(childrenRect|transformOriginPoint|implicit\w+|available\w+|nowMs|vinRev|storeRev|framesThisSecond|framesPerSecond|activeFocusItem|paneBoxes|labelBoxes|listPaneWidth)$|(Part|Page)\.(x|y|width|height|contentWidth|contentHeight|defaultChartHeight)$/
+
+    function differences(a, b, path) {
+        const found = []
+        for (const key in a) {
+            const here = path + key
+            const nested = typeof a[key] === "object" && a[key] !== null && !Array.isArray(a[key])
+                           && typeof b[key] === "object" && b[key] !== null
+                           && key !== "overlay" && (key.endsWith("Part") || key.endsWith("Page") || key === "main")
+            if (nested)
+                found.push(...differences(a[key], b[key], here + "."))
+            else if (!layoutCountersAndClocks.test(here) && text(a[key]) !== text(b[key]))
+                found.push(here)
+        }
+        return found
+    }
+
+    function mainAt(width, height, fresh) {
+        const main = fresh ? freshMain() : loadMain()
         main.width = width
         main.height = height
         return main
@@ -147,8 +383,8 @@ TestCase {
         seq.release(0, item, x, y).commit()
     }
 
-    function phoneMain() {
-        const main = loadMain()
+    function phoneMain(fresh) {
+        const main = fresh ? freshMain() : loadMain()
         main.testMobile = true
         main.width = 384
         main.height = 832
