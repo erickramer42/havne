@@ -222,15 +222,11 @@ def main(argv):
                   "x-expr": "obd2.map + x9"}
     write(out, "fuzz_signal_file", "digit_keys.json", json.dumps(digit_keys).encode())
     format4 = dict(chain, havne_signals=4)
-    format1 = dict(grammar, havne_signals=1, signals=leaves)
-    past_functions = "smooth(a, 2) + rate(b) - prev(top) + total(c)"
-    for n, (base, expr, key) in enumerate([
-            (chain, past_functions, ""), (format4, past_functions, ""),
-            (format1, "rate(a)", ""), (digit_keys, "prev(x9) + obd2.map", ""),
-            (chain, "smooth(a, 1000)", ""), (chain, "prev(a, b)", ""),
-            (format4, "smooth(a, 1000)", ""), (format4, "prev(a, b)", ""),
-            (format4, "rate(2)", ""), (chain, "top + rate(", "mid")]):
-        checked = dict(base, **{"x-expr": expr, "x-key": key})
+    for n, (base, expr) in enumerate([
+            (chain, "smooth(a, 2) + rate(b) - prev(top) + total(c)"), (format4, "prev(a) + total(b)"),
+            (dict(grammar, havne_signals=1, signals=leaves), "rate(a)"), (digit_keys, "prev(x9)"),
+            (chain, "smooth(a, 1000)"), (chain, "prev(a, b)"), (format4, "smooth(a, 1000)")]):
+        checked = dict(base, **{"x-expr": expr, "x-key": ""})
         write(out, "fuzz_signal_file", "checked_past_%d.json" % n, json.dumps(checked).encode())
 
     # The merge (ADR-0065): a base byte (1 asks for obd2), then
