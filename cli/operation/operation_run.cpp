@@ -99,8 +99,7 @@ struct Watch {
 void say_erase(const ecuio_operation_state_t& s, Watch* w)
 {
     if (!w->write || w->said_erase || s.end != ECUIO_OPERATION_END_NONE ||
-        (s.phase != ECUIO_OPERATION_PHASE_ERASING &&
-         s.phase != ECUIO_OPERATION_PHASE_WRITING && !cli::write_past_floor(s))) {
+        !cli::write_past_floor(s)) {
         return;
     }
     w->said_erase = true;

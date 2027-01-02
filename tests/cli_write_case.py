@@ -80,10 +80,18 @@ class Case:
             return f.read()
 
 
-def word(w):
+def word(w, windows=os.name == "nt"):
+    if windows:
+        if w and re.fullmatch(r"[A-Za-z0-9_./:\\+=-]+", w):
+            return w
+        if re.search(r"[%$`]", w):
+            return None
+        quoted = re.sub(r'(\\*)("|$)', lambda m: m.group(1) * 2 +
+                        ('\\"' if m.group(2) else ""), w)
+        return f'"{quoted}"'
     if w and re.fullmatch(r"[A-Za-z0-9_./:@%+,=-]+", w):
         return w
-    return f"'{w}'" if '"' in w else f'"{w}"'
+    return "'" + w.replace("'", "'\\''") + "'"
 
 
 def head(c, plugin=None):
@@ -91,4 +99,4 @@ def head(c, plugin=None):
     return (f"{word(c.uri())} --plugin {word(plugin or c.plugin)} "
             f"--folder {word(c.backups)} --consent-store {word(c.store())} "
             f"--security-store {word(os.path.join(c.d, 'security.json'))} "
-            "--vehicle bench --parked --yes")
+            "--vehicle bench --parked --battery-support --yes")

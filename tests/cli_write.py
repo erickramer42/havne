@@ -9,7 +9,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from cli_kit import give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
-from cli_write_case import Case, head  # noqa: E402
+from cli_write_case import Case, head, word  # noqa: E402
 
 FAKE_VIN = "ZZZFAKE11M0000001"
 
@@ -311,12 +311,21 @@ def held_case(c):
             or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
             or words or err.count(head(c)) != 1:
         return f"held: exit {code} {w!r} {words!r} {err!r}"
+    code, rows, err = c.write("flash", own, env_extra={
+        "HAVNE_CLI_DUMP_CANCEL_AT": "start"})
+    said = of_type(rows, "recovery")[0].get("words", "") \
+        if of_type(rows, "recovery") else ""
+    if code == 0 or ended(rows).get("end") != "canceled" \
+            or err.count(head(c)) != 1 or not said \
+            or err.count(f"module 0x7E8: {said}") != 1:
+        return f"held, interrupted before the start: exit {code} {err!r}"
     why = recover_by_flash(c)
     if why:
         return why
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
     w = ended(rows)
+    said = recoveries[0].get("words", "") if recoveries else ""
     if code != 0 or len(recoveries) != 1 \
             or recoveries[0].get("state") != "needed" \
             or recoveries[0].get("ecu") != "0x7E8" \
@@ -325,6 +334,9 @@ def held_case(c):
             or w.get("kind") != "flash" or w.get("end") != "recovered" \
             or w.get("recovery") == "needed" or of_type(rows, "error") \
             or err.count("goes on as that unfinished flash's recovery") != 1 \
+            or not said or err.count(f"module 0x7E8: {said}; the flash goes "
+                                     "on as") != 1 \
+            or err.count(said) != 1 \
             or "to recover it" in err or "<uri>" in err \
             or "writing" in c.journal():
         return f"held, flashed again: exit {code} {rows!r} {err!r}"
@@ -607,7 +619,8 @@ def restored_case(c):
     copy = ["--image", sha_of(os.path.join(c.backups, c.copy))]
     code, rows, err = c.write("restore", [c.copy] + copy, flash="silent")
     if code != 5 or ended(rows).get("recovery") != "needed" \
-            or f"havne-cli restore {head(c)} {c.copy} --image" not in err \
+            or f"havne-cli restore {head(c)} {word(c.copy)} --image " \
+               f"{copy[1]}" not in err \
             or err.count(head(c)) != 1:
         return f"restored: exit {code} {rows!r} {err!r}"
     path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
@@ -651,7 +664,8 @@ def cancel_case(c):
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="erasing"))
     w = ended(rows)
     if (code, w.get("end")) not in ((4, "canceled"), (0, "written")) \
-            or w.get("recovery") != "none":
+            or w.get("recovery") != "none" \
+            or err.count("don't interrupt") != (1 if code == 0 else 0):
         return f"cancel at erasing: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("flash", flash, env_extra=dict(
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
