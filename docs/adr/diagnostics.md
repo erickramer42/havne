@@ -1,7 +1,7 @@
 # Diagnostics decisions
 
 What a session learns about the car beyond live values: its identity and VIN, trouble codes and readiness,
-clearing codes, trouble-code titles, and the inspection verdict.
+clearing codes, trouble-code titles, the inspection verdict, and a survey of the diagnostic interface.
 
 ## ADR-0021: Vehicle identification, the VIN and the ECU's identifiers, asked once at connect
 

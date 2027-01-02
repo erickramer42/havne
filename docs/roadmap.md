@@ -53,7 +53,7 @@ The Python package becomes a library for security research tools ([ADR-0086](adr
 
 - Finding every module on a vehicle, including modules that do not answer a broadcast, and naming each.
 - Manifests of the modules a vehicle model should have, so a missing or silent module shows as a gap.
-- A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/exports.md)).
+- A report of how a vehicle's diagnostic interface and gateway respond, writing nothing to a module: which addresses answer, with what timing, and what a gateway refuses ([ADR-0087](adr/diagnostics.md)).
 - Finding what an unknown identifier means from the person's own recording: each moving field fitted against known signals, its scale and offset snapped to a plain form, graded in words with the numbers behind it, and written as a signal only when the person accepts it ([ADR-0100](adr/signal-files.md)).
 
 ## A full-vehicle scan tool
@@ -96,7 +96,7 @@ The read side comes first. The write side follows behind the same gates as a fla
 
 ### Read side
 
-- A table definition format and a view of a dumped image, with a live cursor at the operating point, drawn only where the running calibration's CVN proves it is the image ([ADR-0089](adr/exports.md)).
+- A table definition format and a view of a dump or a flash file through the definition the person picks, with one warning line when its calibration differs; later a live cursor at the operating point, drawn only where the running calibration's CVN proves it is the image ([ADR-0089](adr/exports.md)).
 - Suggested table corrections from logged data.
 - Table usage maps showing where a drive spent its time.
 - Ready-made safety alerts for tuned vehicles.
