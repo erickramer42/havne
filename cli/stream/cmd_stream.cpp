@@ -27,6 +27,7 @@
 #include "common.h"
 
 #include "ecuio/core.h"
+#include <algorithm>
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
@@ -634,6 +635,27 @@ int run_stream(const StreamArgs& args)
             write_faults(l, session);
         }
         write_isotp(l, session);
+        ecuio_check_summary_t summary{};
+        ecuio_session_get_check_summary(session, &summary);
+        const bool check_full = (summary.flags & ECUIO_CHECK_IDS_FULL) != 0;
+        uint32_t conditions_full = 0;
+        if (!shown.now.empty()) {
+            uint32_t n = 0;
+            if (ecuio_session_get_condition_states(
+                    session, shown.now.data(),
+                    static_cast<uint32_t>(shown.now.size()), &n) == ECUIO_OK) {
+                conditions_full = cli::conditions_ids_full(
+                    shown.now.data(),
+                    std::min(n, static_cast<uint32_t>(shown.now.size())));
+            }
+        }
+        cli::ids_full_keys(l, args.anomalies, check_full, judging,
+                           conditions_full);
+        const std::string words = cli::ids_full_words(
+            args.anomalies && check_full, conditions_full);
+        if (!words.empty()) {
+            std::fprintf(stderr, "%s\n", words.c_str());
+        }
         l.ch('}');
     }
     // The recording's last note is the end line; it closes after its

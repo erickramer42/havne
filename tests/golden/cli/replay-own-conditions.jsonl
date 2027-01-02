@@ -225,4 +225,4 @@
 {"ch": 0, "data": "41 05 8C", "flags": 256, "id": "0x7E8", "t_us": 29500000, "type": "frame"}
 {"ch": 0, "data": "41 05 8C", "flags": 256, "id": "0x7E8", "t_us": 29750000, "type": "frame"}
 {"ch": 0, "data": "41 05 8C", "flags": 256, "id": "0x7E8", "t_us": 30000000, "type": "frame"}
-{"conditions_dropped": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 217, "reason": "replay-end", "type": "end"}
+{"conditions_dropped": 0, "conditions_ids_full": 0, "dropped_frames": 0, "dropped_values": 0, "frames": 217, "reason": "replay-end", "type": "end"}

@@ -1,6 +1,7 @@
 
 #include "test_cli_support.h"
 #include "condition_lines.h"
+#include "stream/anomaly_lines.h"
 #include "stream/line_ring.h"
 #include "../temp_name.h"
 
@@ -72,6 +73,39 @@ TEST(CliConditionTest,
                   R"({"type":"recording","state":"closed","whole":true,)"
                   R"("windows":3,"preroll_short":1})");
     }
+}
+
+TEST(CliConditionTest, AFullIdTableIsSaidOnTheEndLineAndOnStderr)
+{
+    char buf[256];
+    const auto keys = [&](bool anomalies, bool full, bool judging,
+                          uint32_t conditions) {
+        cli::Line l(buf, sizeof buf);
+        l.raw("{");
+        cli::ids_full_keys(l, anomalies, full, judging, conditions);
+        return std::string(l.data(), l.size());
+    };
+    EXPECT_EQ(keys(false, true, false, 3), "{");
+    EXPECT_EQ(keys(true, false, false, 0), "{\"check_ids_full\":false");
+    EXPECT_EQ(keys(true, true, true, 2),
+              "{\"check_ids_full\":true,\"conditions_ids_full\":2");
+    EXPECT_EQ(keys(false, false, true, 0), "{\"conditions_ids_full\":0");
+
+    EXPECT_EQ(cli::ids_full_words(false, 0), "");
+    EXPECT_EQ(cli::ids_full_words(true, 0),
+              "havne-cli: the check's table of 512 IDs is full: frames of new "
+              "IDs are counted, not judged");
+    EXPECT_EQ(cli::ids_full_words(true, 1),
+              "havne-cli: the check's table of 512 IDs is full: frames of new "
+              "IDs are counted, not judged; 1 condition reads that table");
+    EXPECT_NE(cli::ids_full_words(false, 2).find("2 conditions read"),
+              std::string::npos);
+
+    ecuio_condition_state_t states[3] = {};
+    states[0].flags = ECUIO_CONDITION_IDS_FULL | ECUIO_CONDITION_UNAVAILABLE;
+    states[2].flags = ECUIO_CONDITION_IDS_FULL;
+    EXPECT_EQ(cli::conditions_ids_full(states, 3), 2u);
+    EXPECT_EQ(cli::conditions_ids_full(states, 0), 0u);
 }
 
 namespace {

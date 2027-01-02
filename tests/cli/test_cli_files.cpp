@@ -151,6 +151,48 @@ TEST(CliPluginTest, AMatchOnNoModelYearSaysNull)
     EXPECT_NE(text_of(l).find("\"model_year\":null"), std::string::npos);
 }
 
+TEST(CliPluginTest, ThePluginLineEndsWithTheManifestsFormatAndProtocol)
+{
+    const auto line_of = [](const std::string& manifest) {
+        ecuio_plugin_t* p = nullptr;
+        EXPECT_EQ(ecuio_plugin_load(manifest.data(), manifest.size(), nullptr,
+                                    nullptr, &p),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_plugin_info_t info{};
+        info.struct_size = sizeof info;
+        ecuio_plugin_info(p, &info);
+        char buf[4096];
+        cli::Line l(buf, sizeof buf);
+        cli::plugin_line(l, 0, p, info);
+        ecuio_plugin_free(p);
+        return text_of(l);
+    };
+    const auto swapped = [](std::string text, const std::string& from,
+                            const std::string& to) {
+        text.replace(text.find(from), from.size(), to);
+        return text;
+    };
+    for (const char* format : {"1", "2", "3"}) {
+        SCOPED_TRACE(format);
+        const std::string line =
+            line_of(swapped(kPacked, "\"havne_plugin\": 1",
+                            std::string("\"havne_plugin\": ") + format));
+        const std::string tail = std::string(",\"format\":") + format + "}\n";
+        ASSERT_GE(line.size(), tail.size());
+        EXPECT_EQ(line.substr(line.size() - tail.size()), tail);
+        EXPECT_EQ(line.find("\"protocol\""), std::string::npos);
+    }
+    const std::string manifest = swapped(
+        swapped(kPacked, "\"havne_plugin\": 1", "\"havne_plugin\": 4"),
+        " \"tiers\": [\"data\"],",
+        " \"protocol\": \"uds\", \"target\": \"pcm\",");
+    const std::string line = line_of(manifest);
+    const std::string tail = ",\"format\":4,\"protocol\":\"uds\"}\n";
+    ASSERT_GE(line.size(), tail.size());
+    EXPECT_EQ(line.substr(line.size() - tail.size()), tail);
+}
+
 TEST(CliPluginTest, AGaugeWantsTheCoreThatReadsIt)
 {
     struct Version {

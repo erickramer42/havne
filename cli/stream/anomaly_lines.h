@@ -9,6 +9,7 @@
 #include "ecuio/recording.h"
 
 #include <cstdint>
+#include <string>
 
 namespace cli {
 
@@ -31,6 +32,45 @@ inline void anomalies_line(Line& l, const char* source,
     l.string(source, SIZE_MAX);
     threshold_fields(l, o);
     l.ch('}');
+}
+
+inline uint32_t conditions_ids_full(const ecuio_condition_state_t* states,
+                                    uint32_t count)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        n += (states[i].flags & ECUIO_CONDITION_IDS_FULL) != 0 ? 1u : 0u;
+    }
+    return n;
+}
+
+inline void ids_full_keys(Line& l, bool anomalies, bool check_full,
+                          bool judging, uint32_t conditions_full)
+{
+    if (anomalies) {
+        l.key("check_ids_full");
+        l.raw(check_full ? "true" : "false");
+    }
+    if (judging) {
+        l.key("conditions_ids_full");
+        l.u64(conditions_full);
+    }
+}
+
+inline std::string ids_full_words(bool check_full, uint32_t conditions_full)
+{
+    if (!check_full && conditions_full == 0) {
+        return "";
+    }
+    std::string s = "havne-cli: the check's table of " +
+                    std::to_string(ECUIO_CHECK_SESSION_IDS) +
+                    " IDs is full: frames of new IDs are counted, not judged";
+    if (conditions_full != 0) {
+        s += "; " + std::to_string(conditions_full) +
+             (conditions_full == 1 ? " condition reads" : " conditions read") +
+             " that table";
+    }
+    return s;
 }
 
 }
