@@ -109,8 +109,25 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
         fake_elm327::with(
             [&](fake_elm327::adapter& a) { fixed = a.count("ATAT0"); });
         EXPECT_EQ(fixed, 1u) << "no adaptive wait shorter than a slow answer";
+        uint32_t id = 0;
+        ASSERT_EQ(ecuio_session_read_module_codes(s.get(), 0, 0, &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_module_codes_t r{};
+        for (int i = 0; i < 400; ++i) {
+            ASSERT_EQ(ecuio_session_get_module_codes(s.get(), 0, &r), ECUIO_OK);
+            if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+                r.read_id >= id) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ASSERT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
     }
     const std::string log = logs.only_log();
+    const size_t run = log.find("run envelope");
+    ASSERT_NE(run, std::string::npos) << log;
+    EXPECT_EQ(log.find("> 22F40D", run), std::string::npos)
+        << "no row is asked from the run's start on: " << log.substr(run);
     EXPECT_NE(log.find("> 231301000080"), std::string::npos) << log;
     const std::string cut = "< (a memory read's line, cut: ";
     size_t cut_lines = 0;
@@ -138,36 +155,6 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
     }
     EXPECT_EQ(log.find(spaced), std::string::npos) << spaced;
     EXPECT_EQ(log.find(bare), std::string::npos) << bare;
-}
-
-TEST_F(Elm327OperationTest, NoRowIsAskedFromTheRunsStartOn)
-{
-    const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
-    const LogDir logs("elm327-operation");
-    {
-        conversation_session::Session s;
-        ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
-        ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-        ASSERT_EQ(session_operation::ended(s.get()).end,
-                  ECUIO_OPERATION_END_SAVED);
-        uint32_t id = 0;
-        ASSERT_EQ(ecuio_session_read_module_codes(s.get(), 0, 0, &id), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ecuio_module_codes_t r{};
-        for (int i = 0; i < 400; ++i) {
-            ASSERT_EQ(ecuio_session_get_module_codes(s.get(), 0, &r), ECUIO_OK);
-            if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
-                r.read_id >= id) {
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        ASSERT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
-    }
-    const std::string log = logs.only_log();
-    const size_t run = log.find("run envelope");
-    ASSERT_NE(run, std::string::npos) << log;
-    EXPECT_EQ(log.find("> 22F40D", run), std::string::npos) << log.substr(run);
 }
 
 TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
@@ -299,7 +286,7 @@ TEST_F(Elm327OperationTest, AResetAnsweringTheBatteryReadGetsItsSetupAgain)
     });
 }
 
-TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
+TEST_F(Elm327OperationTest, ASlowReadsWaitIsFittedInItsRunAndIsTheFirstsAgain)
 {
     fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
     conversation_session::Session s;
@@ -309,8 +296,11 @@ TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
               session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
-    fake_elm327::with([](fake_elm327::adapter& a) {
+    uint32_t first_of_second = 0;
+    fake_elm327::with([&](fake_elm327::adapter& a) {
         ASSERT_GE(a.reads, 2u);
+        first_of_second = a.reads;
+        ASSERT_LT(first_of_second, a.kReadDepth);
         EXPECT_EQ(a.read_st_ms[0], 0xFFu * 4u) << "the first read waits most";
         const uint32_t fit = a.read_st_ms[a.reads - 1];
         EXPECT_GE(fit, 225u) << "half again the 150 ms answer";
@@ -325,6 +315,15 @@ TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
             }
         }
         EXPECT_GT(others, 3u) << "the run's steps were checked";
+    });
+    const dump_file_test::Folder again;
+    ASSERT_EQ(begin(s.get(), again), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        ASSERT_GT(a.reads, first_of_second);
+        ASSERT_LT(first_of_second, a.kReadDepth);
+        EXPECT_EQ(a.read_st_ms[first_of_second], 0xFFu * 4u)
+            << "nothing carried over from the run before";
     });
 }
 
@@ -356,31 +355,6 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsListenedForThenAskedAgain)
         EXPECT_GE(again_ms, 2500) << "asked again once its wait ran out";
         EXPECT_LT(again_ms, 2900) << "the listening ends with the wait";
         EXPECT_EQ(a.read_st_ms[3], 0xFFu * 4u) << "asked again waiting most";
-    });
-}
-
-TEST_F(Elm327OperationTest, ANewRunsFirstReadWaitsMostAgain)
-{
-    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
-    uint32_t first_of_second = 0;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        first_of_second = a.reads;
-        ASSERT_LT(first_of_second, a.kReadDepth);
-        EXPECT_LT(a.read_st_ms[first_of_second - 1], 0xFFu * 4u)
-            << "the first run fitted its waits";
-    });
-    const dump_file_test::Folder again;
-    ASSERT_EQ(begin(s.get(), again), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        ASSERT_GT(a.reads, first_of_second);
-        ASSERT_LT(first_of_second, a.kReadDepth);
-        EXPECT_EQ(a.read_st_ms[first_of_second], 0xFFu * 4u)
-            << "nothing carried over from the run before";
     });
 }
 

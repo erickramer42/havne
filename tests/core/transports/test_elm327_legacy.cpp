@@ -177,49 +177,6 @@ TEST(Elm327LegacyTest, ProtocolNamesAndSearchAnswers)
     EXPECT_EQ(elm327_legacy_reply_id(0x18), 0x18u);
 }
 
-TEST_F(Elm327SessionTest, EachLegacyBusReadsThroughItsHeaderWithNoCountDigit)
-{
-    for (const BusRow& b : kBuses) {
-        SCOPED_TRACE(b.name);
-        fake_elm327::with([&](fake_elm327::adapter& a) {
-            a.clear();
-            a.k.bus = b.protocol;
-        });
-        Session s;
-        ASSERT_EQ(s.create(uri(std::string("?protocol=") + b.name +
-                               "&identify=0&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        s.start();
-        ASSERT_TRUE(engine_speed(s));
-        Capture::Frame f{};
-        ASSERT_TRUE(s.cap.find("41 0C", &f));
-        EXPECT_EQ(f.id, 0x7E8u);
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
-        EXPECT_EQ(info.protocol_id, b.pt);
-        EXPECT_EQ(info.baud, b.baud);
-        EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-        const std::vector<std::string> sent = fake_commands();
-        const auto has = [&](const std::string& c) {
-            return std::find(sent.begin(), sent.end(), c) != sent.end();
-        };
-        EXPECT_TRUE(has(std::string("ATSP") + b.protocol));
-        EXPECT_TRUE(has(b.header));
-        EXPECT_TRUE(has("010C"));
-        EXPECT_FALSE(has("010C1"))
-            << "several ECUs may answer a functional ask";
-        EXPECT_EQ(std::count_if(sent.begin(), sent.end(),
-                                [](const std::string& c) {
-                                    return c.rfind("ATCRA", 0) == 0 ||
-                                           (c.rfind("ATCF", 0) == 0 &&
-                                            c.rfind("ATCFC", 0) != 0);
-                                }),
-                  0)
-            << "no CAN receive filter on a legacy bus";
-    }
-}
-
 TEST_F(Elm327SessionTest, AutoSearchFindsTheLegacyBusOnceAndRefusesCan)
 {
     set_knobs([](fake_elm327::knobs& k) { k.bus = '4'; });
@@ -283,7 +240,8 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
     fake_ecu::reset_diagnostics();
 }
 
-TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
+TEST_F(Elm327SessionTest,
+       EachLegacyBusReadsThroughItsHeaderAndClearsWithA04AfterTheEngineAsk)
 {
     for (const BusRow& b : kBuses) {
         SCOPED_TRACE(b.name);
@@ -295,6 +253,14 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
         });
         Session s{legacy_uri(b.name)};
         s.start();
+        ASSERT_TRUE(engine_speed(s));
+        Capture::Frame f{};
+        ASSERT_TRUE(s.cap.find("41 0C", &f));
+        EXPECT_EQ(f.id, 0x7E8u);
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        EXPECT_EQ(info.protocol_id, b.pt);
+        EXPECT_EQ(info.baud, b.baud);
         ecuio_channel_diagnostics_t d{};
         ASSERT_TRUE(s.diagnosed(0, &d, 15000));
         ASSERT_EQ(d.lists[ECUIO_DIAG_STORED].held, 3u);
@@ -310,6 +276,23 @@ TEST_F(Elm327SessionTest, LegacyClearSends04AfterTheEngineAskOnEveryBus)
             << "the fake answered 44";
         EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u) << "read again";
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        const std::vector<std::string> sent = fake_commands();
+        const auto has = [&](const std::string& c) {
+            return std::find(sent.begin(), sent.end(), c) != sent.end();
+        };
+        EXPECT_TRUE(has(std::string("ATSP") + b.protocol));
+        EXPECT_TRUE(has(b.header));
+        EXPECT_TRUE(has("010C"));
+        EXPECT_FALSE(has("010C1"))
+            << "several ECUs may answer a functional ask";
+        EXPECT_EQ(std::count_if(sent.begin(), sent.end(),
+                                [](const std::string& c) {
+                                    return c.rfind("ATCRA", 0) == 0 ||
+                                           (c.rfind("ATCF", 0) == 0 &&
+                                            c.rfind("ATCFC", 0) != 0);
+                                }),
+                  0)
+            << "no CAN receive filter on a legacy bus";
     }
     fake_ecu::reset_diagnostics();
 }

@@ -12,7 +12,7 @@ public:
 };
 } // namespace
 
-TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)
+TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWaitAndAFailedOneSaysWhy)
 {
     auto app = std::make_unique<AppStream>(kBt);
     ASSERT_EQ(app->registered(), ECUIO_OK);
@@ -29,21 +29,16 @@ TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)
     EXPECT_LT(took, 2000);
     EXPECT_EQ(s, nullptr);
     EXPECT_EQ(app->closes(), 1u);
-    EXPECT_EQ(app->unregister(), ECUIO_OK) << "free again after the refusal";
-}
 
-TEST(Elm327StreamTest, AFailedOpenSaysWhy)
-{
-    auto app = std::make_unique<AppStream>(kBt);
-    ASSERT_EQ(app->registered(), ECUIO_OK);
     app->answer_with(AppStream::answer::failed, "pairing was\nrefused");
-    ecuio_session_t* s = nullptr;
     EXPECT_EQ(ecuio_session_create(bt_uri("?poll=0x0C").c_str(), &s),
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              std::string(kBt) + ": pairing was refused");
+              std::string(kBt) + ": pairing was refused")
+        << "a failed open says why";
     EXPECT_EQ(s, nullptr);
-    EXPECT_EQ(app->closes(), 1u);
+    EXPECT_EQ(app->closes(), 2u);
+    EXPECT_EQ(app->unregister(), ECUIO_OK) << "free again after the refusal";
 }
 
 TEST(Elm327StreamTest, ClosingEndsAReopensWait)
