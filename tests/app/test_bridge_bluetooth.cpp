@@ -280,6 +280,18 @@ TEST(BridgeTest, RelayCarriesOneComputerAndEndsWithItsAdapter)
                       "The port must be 0 to 65535 (0: the system picks)"));
         EXPECT_FALSE(f.relay.running());
         EXPECT_EQ(f.s->opens, 0);
+        for (const char* uri :
+             {"dvi://ble:00:11:22:33:44:55", "dvi://COM5", "dvi://bt:"}) {
+            EXPECT_FALSE(f.relay.start(uri, 0).isEmpty()) << uri;
+            EXPECT_FALSE(f.relay.running()) << uri;
+        }
+        ASSERT_EQ(f.relay.start("dvi://bt:00:11:22:33:44:55?baud=500000", 0),
+                  QString());
+        EXPECT_EQ(f.address, QStringLiteral("00:11:22:33:44:55"))
+            << "a dvi:// start relays the same address, its query ignored";
+        EXPECT_EQ(f.relay.adapterUri(),
+                  QStringLiteral("dvi://bt:00:11:22:33:44:55?baud=500000"));
+        f.relay.stop();
         ASSERT_EQ(f.start(), QString());
         EXPECT_FALSE(f.start().isEmpty()) << "one relay at a time";
     }

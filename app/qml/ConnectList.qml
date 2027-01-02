@@ -59,7 +59,7 @@ Rectangle {
 
     function deviceOf(uri) {
         const base = baseOf(uri)
-        return adapters.find(a => a.uri === base)
+        return adapters.find(a => VehicleBook.deviceKey(a.uri) === VehicleBook.deviceKey(base))
     }
     function profileWordOf(uri) {
         const query = uri.indexOf("?")
@@ -76,7 +76,7 @@ Rectangle {
         const device = deviceOf(u)
         if (device === undefined)
             return { uri: u, title: Bridge.uriLabelFor(u), kind: kindOf(u), adapter: false, detail: "" }
-        const shared = recents.filter(r => baseOf(r) === baseOf(u)).length > 1
+        const shared = recents.filter(r => VehicleBook.deviceKey(baseOf(r)) === VehicleBook.deviceKey(baseOf(u))).length > 1
         return { uri: u, title: device.title, kind: device.kind, adapter: false,
                  detail: Bridge.uriLabelFor(u), profileWord: shared ? profileWordOf(u) : "" }
     })
@@ -101,7 +101,7 @@ Rectangle {
         .concat(strongerFirst(adapters.filter(a => notRecent(a) && folded(a))))
         .map(a => ({ uri: a.uri, title: a.title, kind: a.kind, adapter: true, other: true }))
     function notRecent(a) {
-        return recents.map(baseOf).indexOf(a.uri) < 0
+        return recents.map(r => VehicleBook.deviceKey(baseOf(r))).indexOf(VehicleBook.deviceKey(a.uri)) < 0
     }
     property bool otherOpen: false
     readonly property bool otherHeld: otherRows.some(r => r.uri === chosen)
@@ -134,7 +134,8 @@ Rectangle {
     readonly property bool bluetoothAsk: bluetoothAvailable && bluetoothPermission !== "granted"
     readonly property bool bluetoothNone: bluetoothAvailable && bluetoothPermission === "granted"
         && !adapters.some(a => a.other !== true
-                               && (a.uri.startsWith("elm327://bt:") || a.uri.startsWith("elm327://ble:")))
+                               && (VehicleBook.deviceKey(a.uri).startsWith("bt:")
+                                   || VehicleBook.deviceKey(a.uri).startsWith("ble:")))
     function askBluetooth() {
         ++bluetoothAsks
         if (bluetoothNeedsSettings)

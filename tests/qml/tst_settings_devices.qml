@@ -227,6 +227,31 @@ SettingsKit {
         compare(versionsOf(page, 0), "")
     }
 
+    function test_aDviRecentMatchesItsPairedDeviceAndKeepsItsOwnAddress() {
+        const page = createPage()
+        const uri = find(page, "uriField")
+        const list = find(page, "deviceList")
+        page.j2534Devices = []
+        page.serialPorts = []
+        page.bluetoothAdapters = [
+            { name: "OBDX Pro", address: "00:11:22:33:44:55", kind: "bt" },
+            { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt" }]
+        page.connectFromPart.recentUris = ["dvi://bt:00:11:22:33:44:55?baud=500000"]
+        compare(page.deviceRowsFirst.map(d => d.title), ["OBDX Pro"], "one row, by its name")
+        compare(page.deviceRowsFolded.map(d => d.title), ["Other adapter"], "the rest fold")
+        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
+
+        tap(find(list.itemAtIndex(0), "deviceRowArea"))
+        compare(uri.text, "dvi://bt:00:11:22:33:44:55", "the recent's own address, no query")
+        verify(page.isChosen(page.devices[0].base), "chosen by link and address")
+        verify(!page.isChosen(page.devices[1].base))
+
+        page.connectFromPart.recentUris = []
+        type(uri, "elm327://bt:00:11:22:33:44:55")
+        compare(page.deviceAddress(page.devices[0]), "elm327://bt:00:11:22:33:44:55",
+                "no recent: the paired address, never a guessed DVI")
+    }
+
     function labels(page) {
         return page.vehicles.list.map(v => v.label)
     }

@@ -274,6 +274,26 @@ PhoneKit {
         compare(find(list, "connectAdapters").visible, true)
     }
 
+    function test_aDviRecentOfAPairedDeviceTakesItsNameAndKeepsItsAddress() {
+        const main = phoneMain()
+        const dvi = "dvi://bt:00:11:22:33:44:55?baud=500000"
+        const list = dashConnectListOn(main, [dvi], [
+            { name: "OBDX Pro", address: "00:11:22:33:44:55", kind: "bt", likely: true },
+            { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt", likely: true }])
+        compare(list.recentRows.length, 1)
+        compare(list.recentRows[0].title, "OBDX Pro", "named by its paired device")
+        compare(list.recentRows[0].uri, dvi, "its own address")
+        compare(list.adapterRows.filter(r => r.adapter && r.demo !== true).length, 0, "not shown twice")
+        compare(list.otherRows.map(r => r.title), ["Other adapter"], "the rest fold")
+        compare(list.chosen, dvi)
+        list.bluetoothAvailable = true
+        list.bluetoothPermission = "granted"
+        list.adapters = []
+        compare(list.bluetoothNone, true, "no paired device: the none row")
+        list.adapters = [{ uri: "dvi://bt:00:11:22:33:44:55", title: "OBDX Pro", kind: "Bluetooth" }]
+        compare(list.bluetoothNone, false, "a dvi:// Bluetooth row counts")
+    }
+
     function test_twoRecentsOnOneAdapterReadDifferentOnAPhone() {
         const main = phoneMain()
         const list = dashConnectListOn(main, ["elm327://COM9", "elm327://COM9?profile=raw",

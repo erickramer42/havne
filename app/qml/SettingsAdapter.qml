@@ -117,7 +117,7 @@ ColumnLayout {
                 cursorShape: Qt.PointingHandCursor
                 enabled: root.host.ownPart.idle
                 onClicked: {
-                    root.host.uriPart.fillUri(row.modelData.base)
+                    root.host.uriPart.fillUri(root.host.deviceAddress(row.modelData))
                     root.host.showUriField()
                 }
             }
