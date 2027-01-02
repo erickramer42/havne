@@ -254,6 +254,14 @@ SettingsKit {
         verify(!relay.enabled, "not for a serial address")
         type(uri, "dvi://bt:00:11:22:33:44:55")
 
+        page.vehicles = VehicleBook.rememberUri(VehicleBook.add(VehicleBook.empty(), "Other car"),
+                                                "elm327://COM9")
+        compare(page.ownPart.readOnceAdapter(), "dvi://bt:00:11:22:33:44:55",
+                "Read once asks the typed dvi:// address, not the picked vehicle's adapter")
+        type(uri, "serial://COM3")
+        compare(page.ownPart.readOnceAdapter(), "elm327://COM9", "no typed adapter: the vehicle's")
+        type(uri, "dvi://bt:00:11:22:33:44:55")
+
         page.connectFromPart.recentUris = []
         type(uri, "elm327://bt:00:11:22:33:44:55")
         compare(page.deviceAddress(page.devices[0]), "elm327://bt:00:11:22:33:44:55",
