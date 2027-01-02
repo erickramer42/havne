@@ -361,5 +361,11 @@
     "line": "!ecuio_kwp2_allowed(0x19, 0x02, 0) && !ecuio_kwp2_allowed(0x2A, 0x01, 0) &&",
     "mutant": "!ecuio_kwp2_allowed(0x19, 0x02, 0) || !ecuio_kwp2_allowed(0x2A, 0x01, 0) &&",
     "reason": "a term of kwp2's static_assert joined by || instead of &&: it weakens the assert, so the build still passes and no run can see it; KwpCeilingTest checks each term again at run time"
+  },
+  {
+    "file": "core/src/frame_reassembly.h",
+    "line": "const uint64_t key = tp_key(f, 0);",
+    "mutant": "const uint64_t key = tp_key(f, 1);",
+    "reason": "plain_pieces keys its own map only, always with the same layout, so another constant layout bit gives every ID the same join as before"
   }
 ]

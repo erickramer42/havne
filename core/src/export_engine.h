@@ -80,6 +80,7 @@ using fr::any_id_messages;
 using fr::joined;
 using fr::message_end;
 using fr::other_id_identification;
+using fr::plain_pieces;
 using fr::reassembly;
 using fr::seg;
 
@@ -794,6 +795,7 @@ private:
     /* The plan's messages the window rule took, and the joins' frames */
     std::vector<std::vector<uint8_t>> vin_messages_;
     std::vector<joined> vin_joined_;
+    std::vector<joined> piece_joins_;
     uint64_t written_ = 0;
 };
 

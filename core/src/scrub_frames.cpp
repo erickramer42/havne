@@ -77,6 +77,7 @@ public:
         fr::reassembly rs;
         fr::other_id_identification others;
         fr::any_id_messages any;
+        fr::plain_pieces pieces;
         std::vector<fr::message_end> ends;
         std::vector<fr::joined> joins;
         std::vector<uint8_t> whole;
@@ -124,6 +125,7 @@ public:
                 joins.clear();
                 any.take(f, true, joins, &s);
                 vin_joins(joins);
+                pieces.take(f, s, piece_joins_);
             }
         }
         ends.clear();
@@ -141,7 +143,12 @@ public:
         joins.clear();
         any.finish(joins);
         vin_joins(joins);
-        return vin_values();
+        pieces.finish(piece_joins_);
+        if (!vin_values()) {
+            return false;
+        }
+        piece_joins_end();
+        return true;
     }
 
     bool check()
@@ -250,6 +257,20 @@ private:
                 for (const fr::seg& s : j.frames) {
                     left_out(static_cast<size_t>(s.index), kVinShaped);
                 }
+            }
+        }
+    }
+
+    void piece_joins_end()
+    {
+        for (const fr::joined& j : piece_joins_) {
+            const uint32_t found =
+                scrub::check_bytes(values_, j.data.data(), j.data.size());
+            if (found == 0) {
+                continue;
+            }
+            for (const fr::seg& s : j.frames) {
+                left_out(static_cast<size_t>(s.index), found - 1);
             }
         }
     }
@@ -374,6 +395,7 @@ private:
     std::vector<const ecuio_signal_def_t*> text_;
     scrub::values values_;
     std::vector<std::vector<uint8_t>> vin_messages_;
+    std::vector<fr::joined> piece_joins_;
     std::vector<uint64_t> cut_wire_rows_rising_;
     ecuio_status_t status_ = ECUIO_OK;
 };

@@ -561,6 +561,100 @@ private:
     std::map<uint64_t, message> open_;
 };
 
+constexpr size_t kPieceHeaderMax = 2;
+constexpr size_t kPieceStartMin = 4;
+
+inline bool ascii_alnum(uint8_t c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+           (c >= 'a' && c <= 'z');
+}
+
+// trap: starts at ascii_alnum; a Consecutive Frame's header is 0x21-0x2F
+inline bool piece_char(uint8_t c)
+{
+    return ascii_alnum(c) || c == '-' || c == '.' || c == '_';
+}
+
+struct lead_run {
+    explicit lead_run(const ecuio_frame_t& f)
+        : last(f.data + f.data_length),
+          from(std::find_if(f.data, last, ascii_alnum)),
+          to(std::find_if_not(from, last, piece_char)),
+          header(static_cast<size_t>(from - f.data)), fills(to == last)
+    {}
+
+    bool piece() const { return to != from && header <= kPieceHeaderMax; }
+
+    const uint8_t* const last;
+    const uint8_t* const from;
+    const uint8_t* const to;
+    const size_t header;
+    const bool fills;
+};
+
+class plain_pieces
+{
+public:
+    void take(const ecuio_frame_t& f, const seg& s, std::vector<joined>& out)
+    {
+        const uint64_t key = tp_key(f, 0);
+        const lead_run r(f);
+        auto it = open_.find(key);
+        if (it != open_.end() && r.piece()) {
+            piece_join& p = it->second;
+            add(p, r, s);
+            if (!r.fills || f.data_length != p.width ||
+                p.j.data.size() >= kFollowMax) {
+                end(it, out);
+            }
+            return;
+        }
+        if (it != open_.end()) {
+            end(it, out);
+        }
+        if (!r.piece() || !r.fills ||
+            static_cast<size_t>(r.to - r.from) < kPieceStartMin) {
+            return;
+        }
+        if (open_.size() >= kOpenMax) {
+            end(open_.begin(), out);
+        }
+        auto started = open_.emplace(key, piece_join{f.data_length, joined{}});
+        add(started.first->second, r, s);
+    }
+
+    void finish(std::vector<joined>& out)
+    {
+        while (!open_.empty()) {
+            end(open_.begin(), out);
+        }
+    }
+
+private:
+    struct piece_join {
+        size_t width;
+        joined j;
+    };
+
+    static void add(piece_join& p, const lead_run& r, const seg& s)
+    {
+        p.j.data.insert(p.j.data.end(), r.from, r.to);
+        p.j.frames.push_back(s);
+    }
+
+    void end(const std::map<uint64_t, piece_join>::iterator& it,
+             std::vector<joined>& out)
+    {
+        if (it->second.j.frames.size() > 1) {
+            out.push_back(std::move(it->second.j));
+        }
+        open_.erase(it);
+    }
+
+    std::map<uint64_t, piece_join> open_;
+};
+
 } // namespace ecuio_frame_reassembly
 
 #endif /* ECUIO_FRAME_REASSEMBLY_H */
