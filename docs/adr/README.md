@@ -51,12 +51,13 @@ The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on 
 
 ## [diagnostics](diagnostics.md)
 
-Trouble codes, vehicle identification, readiness and what is decoded on the device.
+Trouble codes, vehicle identification, readiness, what is decoded on the device and a survey of the diagnostic interface.
 
 - Vehicle identification (0021)
 - Reading trouble codes (0037)
 - Clearing trouble codes (0038)
 - On-board monitor results, Service 06, read only (0084)
+- A survey of a car's diagnostic interface, read only (0087)
 
 ## [diagnostics-device](diagnostics-device.md)
 
@@ -83,7 +84,6 @@ How a recording or a copy is viewed, what leaves the program and what comes in: 
 - Exports and imports (0054)
 - The viewer's chart in panes (0061)
 - Triage after another tool's failed flash, its shared text (0080)
-- A survey of a car's diagnostic interface, read only (0087)
 - Calibration tables, read side (0089)
 - Editing a calibration: a draft, sealed versions, a compare by bytes, checksums proven on the original (0104)
 

@@ -368,6 +368,8 @@ inline const char* eval_why_word(uint32_t why)
         return "stale";
     case ECUIO_EVAL_WHY_NO_NUMBER:
         return "no_number";
+    case ECUIO_EVAL_WHY_PAST:
+        return "past";
     default:
         return "unknown";
     }

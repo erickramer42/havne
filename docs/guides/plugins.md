@@ -118,8 +118,8 @@ havne-cli signals expr --plugin plugins/example-car "pcm_oil_temp - obd2.coolant
 {"type":"value","value":10...}
 ```
 
-`havne_signals` is the file's format, 1 to 3: 2 lets a computed signal read another computed one, 3 is for files
-a variant reads together (`needs` names keys another file defines; [signal-files.md](../signal-files.md#format-3)).
+`havne_signals` is the file's format, 1 to 4: 2 lets a computed signal read another computed one, 3 is for files
+a variant reads together (`needs`; [signal-files.md](../signal-files.md#format-3)), 4 adds `prev`, `rate`, `smooth`, `total`.
 
 ### 4. The variants
 

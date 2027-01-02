@@ -22,10 +22,14 @@ ColumnLayout {
              : ""
     }
 
+    readonly property var silent: Bridge.silentModules
+    readonly property bool shown: part.hiddenCount > 0 || part.silent.length > 0
+
     spacing: 2
     onHiddenCountChanged: if (hiddenCount === 0) open = false
 
     RowLayout {
+        visible: part.hiddenCount > 0
         Layout.fillWidth: true
         spacing: 8
         Label {
@@ -52,6 +56,19 @@ ColumnLayout {
         }
     }
 
+    Repeater {
+        model: part.silent
+        delegate: Label {
+            required property string modelData
+            textFormat: Text.PlainText
+            objectName: "silentModule"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.textDim
+            text: modelData
+        }
+    }
+
     ListView {
         id: list
         objectName: "hiddenList"
@@ -68,14 +85,29 @@ ColumnLayout {
             width: ListView.view.width
             spacing: 0
             Accessible.role: Accessible.ListItem
-            Accessible.name: qsTr("%1: %2").arg(modelData.name).arg(part.reasonText(modelData.why))
-            Label {
-                textFormat: Text.PlainText
-                objectName: "hiddenName"
+            Accessible.name: (modelData.module ? qsTr("%1 on %2: %3").arg(modelData.name).arg(modelData.module)
+                                               : qsTr("%1: %2").arg(modelData.name))
+                             .arg(part.reasonText(modelData.why))
+            RowLayout {
                 Layout.fillWidth: true
-                elide: Text.ElideRight
-                color: Theme.text
-                text: row.modelData.name
+                spacing: 8
+                Label {
+                    textFormat: Text.PlainText
+                    objectName: "hiddenName"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: Theme.text
+                    text: row.modelData.name
+                }
+                Label {
+                    textFormat: Text.PlainText
+                    objectName: "hiddenModule"
+                    visible: text !== ""
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.textDim
+                    text: row.modelData.module ?? ""
+                }
             }
             Label {
                 textFormat: Text.PlainText

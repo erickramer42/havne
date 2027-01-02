@@ -115,7 +115,7 @@ TestCase {
         verify(Qt.colorEqual(actual, expected), what + ": " + actual + ", expected " + expected)
     }
     function usePalette(name) {
-        const night = Theme.nightPalettes.indexOf(name) >= 0
+        const night = name.startsWith("night")
         Theme.night = night ? "on" : "off"
         if (night)
             Theme.nightStyle = name === "nightRed" ? "red" : "amber"

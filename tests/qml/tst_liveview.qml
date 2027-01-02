@@ -317,6 +317,8 @@ LiveViewKit {
         verify(findChild(first, "hiddenName").text !== "")
         compare(findChild(first, "hiddenWhy").text, "the ECU's supported-PID list leaves it out",
                 "the demo car's missing PIDs are the bitmaps' doing")
+        verify(!findChild(first, "hiddenModule").visible, "a set of one module names none")
+        verify(!findChild(page, "silentModule"), "a module that answered is not said silent")
         compare(part.reasonText("unsupported"), "the ECU's supported-PID list leaves it out")
         compare(part.reasonText("absent"), "its replies come without this field")
         compare(part.reasonText(""), "")
@@ -325,6 +327,47 @@ LiveViewKit {
         tryVerify(() => !list.visible, 2000, "the list closes")
         compare(toggle.text, "Show")
         Bridge.disconnectSession()
+    }
+
+    function test_aModuleThatNeverAnswersIsNamedUnderTheHiddenNote() {
+        if (Harness.fakeDllPath === "")
+            skip("needs the fake J2534 DLL (Windows)")
+        const signal = (key, ecu, did, at = 0) => '{"key": "' + key + '", "name": "' + key.toUpperCase()
+            + '", "ecu": "' + ecu + '", "read": {"service": "22", "number": "' + did
+            + '"}, "field": {"byte": ' + at + '}}'
+        const plugin = '{"havne_plugin": 4, "id": "silent-car", "name": "Silent car", "version": "1.0.0",'
+            + ' "requires": {"core": "0.1.0"}, "source": {"name": "t"}, "protocol": "uds", "target": "pcm",'
+            + ' "ecus": [{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9"}],'
+            + ' "expected": ["pcm", "tcm"], "variants": [{"id": "base", "files": ["a.json"]}],'
+            + ' "files": {"a.json": {"havne_signals": 1, "signals": ['
+            + signal("p", "pcm", "1000") + ", " + signal("t", "tcm", "1001") + ", "
+            + signal("q", "pcm", "1002", 3) + "]}}}"
+        const imported = Bridge.readImport(Harness.writeScratchFile("silent.havne-plugin.json", plugin))
+        verify(imported.ok, imported.words)
+        Harness.armFakeKnob("ECUIO_FAKE_MODULE_DIDS", "7E8:1000=11;7E8:1002=22;7E9:1001=12")
+        Harness.armFakeKnob("ECUIO_FAKE_ABSENT_ECU", "7E9")
+        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem)
+        const part = findChild(page, "hiddenSignals")
+        const uri = "j2534://" + Harness.fakeDllPath + "?profile=plugin.silent-car.base"
+        compare(Harness.connectNow(uri), "", uri + " connects")
+        verify(!findChild(page, "silentModule"), "none while the ECU has had no turn")
+        tryVerify(() => findChild(page, "silentModule") !== null, 15000, "the silent module is said")
+        compare(findChild(page, "silentModule").text, "tcm: expected at 0x7E9, silent")
+        verify(part.visible, "under the note, with or without hidden signals")
+        compare(findChild(page, "hiddenNote").visible, Bridge.signalModel.hiddenCount > 0,
+                "the note counts the hidden rows alone")
+        const toggle = findChild(page, "hiddenToggle")
+        const list = findChild(page, "hiddenList")
+        tryVerify(() => Bridge.signalModel.hiddenCount > 0, 15000, "a signal the module's reply lacks is hidden")
+        mouseClick(toggle)
+        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the hidden row is drawn")
+        const row = list.itemAtIndex(0)
+        compare(findChild(row, "hiddenName").text, "Q")
+        verify(findChild(row, "hiddenModule").visible, "two modules: the row names its module")
+        compare(findChild(row, "hiddenModule").text, "PCM")
+        compare(row.Accessible.name, "Q on PCM: its replies come without this field")
+        Bridge.disconnectSession()
+        tryVerify(() => findChild(page, "silentModule") === null, 2000, "no module is silent without a session")
     }
 
     function test_aRefusedDidSaysSo() {

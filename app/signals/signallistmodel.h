@@ -422,6 +422,7 @@ private:
     int m_subscribedCount = 0;
     int m_tickedCount = 0;
     int m_hiddenCount = 0;
+    int m_moduleCount = 0;
     int m_unaskedCount = 0;
     std::vector<int> m_noRoomModules;
     int m_noRoomCount = 0;

@@ -208,6 +208,8 @@ void SessionBridge::applySessionMembers(ecuio_session_t* session,
     }
     news->hadRefusedUnnamed = !m_refusedUnnamed.isEmpty();
     m_refusedUnnamed.clear();
+    news->hadSilentModules = !m_silentModules.isEmpty();
+    m_silentModules.clear();
     const ecuio_signal_set_t* set = news->set;
     m_absentRead.assign((set != nullptr && set->defs != nullptr) ? set->count : 0u, 0);
     m_unsupportedRead.assign(m_absentRead.size(), 0);
@@ -276,6 +278,9 @@ void SessionBridge::announceConnected(const QString& uri,
     }
     if (news.hadRefusedUnnamed) {
         emit refusedUnnamedChanged();
+    }
+    if (news.hadSilentModules) {
+        emit silentModulesChanged();
     }
     resetModuleCodes();
     emit clearMovingChanged();
@@ -431,8 +436,13 @@ void SessionBridge::disconnectSession()
     m_errorEpisodes = 0;              // outlive the session
     m_replaySettling = false;
     const bool replayWasFinished = std::exchange(m_replayFinished, false);
+    const bool hadSilentModules = !m_silentModules.isEmpty();
+    m_silentModules.clear();
 
     emit disconnectingChanged();
+    if (hadSilentModules) {
+        emit silentModulesChanged();
+    }
     if (!uri.isEmpty()) {
         emit currentUriChanged();
     }

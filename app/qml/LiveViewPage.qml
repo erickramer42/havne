@@ -795,7 +795,7 @@ Page {
 
     ColumnLayout {
         id: listNotes
-        readonly property bool anyShown: Bridge.signalModel.hiddenCount > 0
+        readonly property bool anyShown: hiddenNote.shown
             || (Bridge.connected && Bridge.signalModel.unaskedCount > 0) || noRoomNote.text !== ""
         parent: root.sideways ? sideNotesSlot : notesSlot
         width: parent ? parent.width : 0
@@ -803,7 +803,7 @@ Page {
 
         HiddenSignals {
             id: hiddenNote
-            visible: Bridge.signalModel.hiddenCount > 0
+            visible: shown
             Layout.fillWidth: true
             rowHeight: root.rowHeight
         }

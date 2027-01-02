@@ -728,7 +728,7 @@ int ecuio_display_convert(const char* unit, uint8_t decimal_places,
  * a base def is a second signal of that name (in formats 1 and 2 it
  * replaces the base def), and two of the file's own signals at one
  * address are refused. */
-#define ECUIO_SIGNAL_FILE_FORMAT        3u
+#define ECUIO_SIGNAL_FILE_FORMAT        4u
 #define ECUIO_SIGNAL_FILE_FORMAT_OLDEST 1u
 
 typedef struct ecuio_signal_file ecuio_signal_file_t;
@@ -830,9 +830,7 @@ typedef struct ecuio_expr_check {
                                  from 1 (a byte and a character are one up
                                  to there: the grammar is ASCII); 0 when
                                  the expression compiles */
-    uint32_t format;          /* the oldest "havne_signals" whose loader
-                                 takes it: 1 or 2, since no later format
-                                 changes the grammar; 0 refused */
+    uint32_t format;
     uint32_t depth;           /* its chain's levels: 1 reading no computed
                                  signal, to ECUIO_COMPUTED_MAX_DEPTH; 0
                                  refused */
@@ -996,6 +994,7 @@ typedef struct ecuio_eval_input {
 /* No leaf lacked a value and the steps still gave none: a division by
  * zero, a square root below zero, a result past a double */
 #define ECUIO_EVAL_WHY_NO_NUMBER 3u
+#define ECUIO_EVAL_WHY_PAST 4u
 
 typedef struct ecuio_eval_result {
     uint32_t struct_size; /* in: the caller's sizeof, at least this one's;

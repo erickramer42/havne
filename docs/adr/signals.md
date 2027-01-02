@@ -229,7 +229,7 @@ each call's state beside the leaves.
 ## ADR-0098: Functions with a past in format 4: `prev`, `rate`, `smooth` and `total`
 
 **Status:** Accepted (owner, 2026-12-27). Built in parts: the machine, the decoder's state and the reader's marks
-first; format 4's grammar, `least_core.h`'s row and `ECUIO_EVAL_WHY_PAST` follow. Amends ADR-0062 (functions with a
+first; then format 4's grammar, `least_core.h`'s row and `ECUIO_EVAL_WHY_PAST` (2027-01-01). Amends ADR-0062 (functions with a
 past were out, nothing was stored, a mark saved leaves alone), ADR-0051 (format 4), ADR-0049 section 5 (the
 reader's memory) and ADR-0024 (when a session decodes).
 
@@ -278,12 +278,16 @@ and a replay or a read of the recording must give the bits the session gave.
   depends on who listens. The reader's mark keeps each call's state: 32 bytes a call a second with frames, in a pool
   beside the leaves' (every mark saves as many), counted by `ecuio_recording_test_table_bytes`.
 - `ecuio_signal_file_evaluate` keeps nothing, so it reads a past function as at its first sample: `smooth` the
-  value, `total` 0, `prev` and `rate` no value (`ECUIO_EVAL_WHY_NO_NUMBER` until format 4 adds
-  `ECUIO_EVAL_WHY_PAST`, 4).
+  value, `total` 0, `prev` and `rate` no value with `ECUIO_EVAL_WHY_PAST` (4): no leaf lacked one, and the program
+  gives a value once each `prev` and `rate` is given its argument's.
+- The grammar: each call compiles to its argument's steps, then its step; `smooth`'s seconds must be a written
+  number (the compiler emits steps as it reads, so `1 / 2` or `-1` would be three), refused by name out of range.
+  A fifth call, a comparison or an argument over constants alone is refused by name. `ecuio_signal_file_check_expr`
+  answers the lowest of formats 1, 2 and 4 that takes an expression (3 changes no grammar).
 - Formats: `least_core.h` gains format 4 at 0.9.4. A format 1 to 3 file calling a past function is refused naming
   format 4; a merged set is written at format 4 only when a part is. An older Havne refuses a format 4 file by its
   format and a caller's set by the unlisted step; it still opens such a recording by `signals.csv`. `havne-cli` and
-  Python gain nothing but the format number; the app's form raises a file to 4 on Save and its preview says a past
+  Python gain nothing but the format number and the reason `past`; the app's form raises a file to 4 on Save and its preview says a past
   function needs a run.
 
 **Why:** State per call, fed by frames alone, is the least that gives these four and still replays. Refused: `exp`

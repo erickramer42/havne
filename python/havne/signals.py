@@ -64,12 +64,13 @@ signal: what evaluate takes a value for"""
 
 Evaluation = collections.namedtuple("Evaluation", "value why leaf bound_us")
 Evaluation.__doc__ = """evaluate's answer: value, or None with why "missing",
-"stale" or "no_number" (the steps gave none: a division by zero); leaf the
-name of the first signal read without a value (None for no_number) and
-bound_us the age a stale one is past (None otherwise)"""
+"stale", "no_number" (the steps gave none: a division by zero) or "past" (a
+prev() or rate() needs a sample before the one given); leaf the name of the
+first signal read without a value (None for no_number and past) and bound_us
+the age a stale one is past (None otherwise)"""
 
 _WHY = {e.ECUIO_EVAL_WHY_MISSING: "missing", e.ECUIO_EVAL_WHY_STALE: "stale",
-        e.ECUIO_EVAL_WHY_NO_NUMBER: "no_number"}
+        e.ECUIO_EVAL_WHY_NO_NUMBER: "no_number", e.ECUIO_EVAL_WHY_PAST: "past"}
 
 
 def _defs(file):

@@ -154,6 +154,7 @@
         QStringList conditionsLines;
         bool replayWasFinished = false;
         bool hadRefusedUnnamed = false;
+        bool hadSilentModules = false;
         bool hadDiagnostics = false;
     };
     void applySessionMembers(ecuio_session_t* session, const QString& uri,
@@ -168,6 +169,8 @@
     // What each channel's ECU said it supports, logged once per update
     void pollChannelSupport();
     void applyRefusals();
+    // Each tick: silentModules from what core says of the session's modules
+    void pollSilentModules();
     // The signals core reports its frames come without (ADR-0039):
     // read each tick into m_absentRead (sized at connect), handed to the
     // model when they differ from m_absentIds

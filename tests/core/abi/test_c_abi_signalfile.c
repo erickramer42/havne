@@ -105,7 +105,7 @@ int c_abi_signalfile(void)
             ECUIO_SIGNAL_DESCRIPTION_MAX != 240 ||
             ECUIO_COMPUTED_PREV != 0x40u || ECUIO_COMPUTED_RATE != 0x41u ||
             ECUIO_COMPUTED_SMOOTH != 0x42u || ECUIO_COMPUTED_TOTAL != 0x43u ||
-            ECUIO_COMPUTED_MAX_PAST != 4u ||
+            ECUIO_COMPUTED_MAX_PAST != 4u || ECUIO_EVAL_WHY_PAST != 4u ||
             ECUIO_COMPUTED_SMOOTH_MIN_S != 0.1 ||
             ECUIO_COMPUTED_SMOOTH_MAX_S != 600.0) {
             return 1;

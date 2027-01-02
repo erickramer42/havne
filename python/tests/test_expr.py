@@ -52,6 +52,9 @@ def test_an_expression_is_worked_out_from_values():
         havne.Evaluation(None, "stale", "coolant", stale)
     assert f.evaluate("coolant / oil", {"coolant": 1, "oil": 0}) == \
         havne.Evaluation(None, "no_number", None, None)
+    assert f.evaluate("rate(oil)", {"oil": 90}) == havne.Evaluation(None, "past", None, None)
+    assert f.evaluate("total(oil)", {"oil": 90}) == havne.Evaluation(0.0, None, None, None)
+    assert f.check_expr("smooth(oil, 2)").format == 4
     with pytest.raises(havne.ExprRefused) as r:
         f.evaluate("margin + 1", {"coolant": 1, "oil": 1}, key="hottest")
     assert r.value.at == 1

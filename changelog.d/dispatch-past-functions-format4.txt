@@ -1,0 +1,7 @@
+### Added
+- Signal-file format 4 (`"havne_signals": 4`, ADR-0098, Havne 0.9.4 or later): computed signals can call `prev(x)`, `rate(x)` (per second), `smooth(x, seconds)` (a time constant, a written number from 0.1 to 600) and `total(x)` (over seconds since the session's start), at most 4 an expression. Format 4 keeps format 3's meaning. A file of format 1 to 3 that calls one is refused naming format 4; a fifth call, a call over constants alone or a comparison, and `smooth`'s seconds out of range or not a written number are refused by name. `ECUIO_SIGNAL_FILE_FORMAT` is 4.
+- `ecuio_signal_file_evaluate` keeps nothing, so a past call answers as at its first sample: `smooth` the value, `total` 0, `prev` and `rate` no value with the new reason `ECUIO_EVAL_WHY_PAST` (4), "past" in `havne-cli signals expr --value` and Python's `evaluate`.
+- `havne-cli plugins check` writes a `requires_core` line for a plugin with a format 4 data file whose `requires.core` is under 0.9.4.
+
+### Changed
+- `ecuio_signal_file_check_expr` answers format 4 for an expression with a past call (else 1 or 2, as before). A merged set is written at format 3, or 4 when a part is format 4, so an older Havne still reads a recording made without one.

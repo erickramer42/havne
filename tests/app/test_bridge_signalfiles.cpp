@@ -34,11 +34,11 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
                     .contains(QStringLiteral("\"havne_signals\": 2")))
         << r.value(QStringLiteral("words")).toString().toStdString();
 
-    r = keep("4", "a");
+    r = keep("5", "a");
     EXPECT_FALSE(isOk(r));
     EXPECT_TRUE(r.value(QStringLiteral("words"))
                     .toString()
-                    .contains(QStringLiteral("format 4")))
+                    .contains(QStringLiteral("format 5")))
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(bridge.plugins().size(), 1);
 

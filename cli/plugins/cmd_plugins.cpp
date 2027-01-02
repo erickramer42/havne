@@ -320,6 +320,7 @@ ecuio_status_t run_variant_fixtures(const std::string& profile, uint32_t index,
 struct VariantUses {
     bool gauge = false;
     bool format2 = false;
+    bool format4 = false;
 };
 
 // For each variant a variant line, a share_alike line when its license is
@@ -331,9 +332,10 @@ VariantUses write_variant_lines(Output& out, const ecuio_plugin_t* p,
     for (uint32_t v = 0; v < info.variant_count; ++v) {
         const ecuio_signal_set_t& set = *ecuio_plugin_variant_set(p, v);
         const std::string id = variant_of(p, v);
-        uses.format2 =
-            uses.format2 ||
-            ecuio_signal_file_format(ecuio_plugin_variant_file(p, v)) >= 2;
+        const uint32_t format =
+            ecuio_signal_file_format(ecuio_plugin_variant_file(p, v));
+        uses.format2 = uses.format2 || format >= 2;
+        uses.format4 = uses.format4 || format >= 4;
         {
             BigLine b(
                 cli::variant_line_bytes(set, ecuio_plugin_variant_file(p, v)));
@@ -517,6 +519,12 @@ void write_requires_core_lines(Output& out, const ecuio_plugin_t* p,
             BigLine b(512);
             cli::requires_core_line(b.line, declared, cli::kFormat2Core,
                                     "\"havne_signals\": 2");
+            write_line(out, b.line);
+        }
+        if (uses.format4 && cli::core_older_than(declared, cli::kFormat4Core)) {
+            BigLine b(512);
+            cli::requires_core_line(b.line, declared, cli::kFormat4Core,
+                                    "\"havne_signals\": 4");
             write_line(out, b.line);
         }
         if (cli::pages_need_newer_core(declared, page_count)) {

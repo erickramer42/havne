@@ -160,6 +160,12 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
         value_line_of(f, "ratio * 4", {value("oil=3"), value("obd2.rpm=0")}),
         "{\"type\":\"value\",\"value\":null,\"why\":\"no_number\","
         "\"leaf\":null,\"bound_us\":null}");
+    EXPECT_EQ(value_line_of(f, "oil - prev(oil)", {value("oil=3")}),
+              "{\"type\":\"value\",\"value\":null,\"why\":\"past\","
+              "\"leaf\":null,\"bound_us\":null}");
+    EXPECT_EQ(value_line_of(f, "smooth(oil, 2)", {value("oil=3")}),
+              "{\"type\":\"value\",\"value\":3,\"why\":null,\"leaf\":null,"
+              "\"bound_us\":null}");
     ecuio_eval_result_t later{};
     later.why = 9;
     later.leaf = 7003;

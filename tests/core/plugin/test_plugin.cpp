@@ -39,9 +39,9 @@ TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
         << ecuio_last_error_detail();
 
     const std::string got =
-        packed_refusal(packed(kHead, R"({"havne_signals": 4})"));
+        packed_refusal(packed(kHead, R"({"havne_signals": 5})"));
     EXPECT_EQ(got.rfind("line 1, column ", 0), 0u) << got;
-    EXPECT_NE(got.find("format 4, and this Havne reads formats 1 to 3"),
+    EXPECT_NE(got.find("format 5, and this Havne reads formats 1 to 4"),
               std::string::npos)
         << got;
 }
