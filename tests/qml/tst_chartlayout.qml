@@ -196,6 +196,51 @@ ChartLayoutKit {
                 Math.floor(thin.plotH / ChartLayout.labelPx), "as many as fit at labelPx")
         verify(thin.traces[0].labeled && thin.traces[many - 1].labeled,
                "the stack's ends keep their labels")
+
+        const order = l => l.traces.map(t => t.row).join(",")
+        const cross = (held, aEnd, bEnd, unit) => {
+            const a = series(0, [[0, 0], [1000, aEnd]], 0, unit)
+            const b = series(1, [[0, 100], [1000, bEnd]], 0, unit)
+            a.scaleKey = 0
+            b.scaleKey = 0
+            return layout([a, b], { minSpanUnits: 0, held: held })
+        }
+        const first = cross(null, 50, 51)
+        compare(order(first), "1,0", "a fresh pair goes by where the ends are")
+        const jitter = cross(first.held, 51, 50)
+        compare(order(jitter), "1,0", "ends about equal: no swap")
+        verify(jitter.traces[0].labelY < jitter.traces[1].labelY, "still one line apart")
+        compare(order(cross(null, 51, 50)), "0,1", "a fresh set ignores the last order")
+        const clear = cross(jitter.held, 60, 50)
+        compare(order(clear), "0,1", "clearly past each other: one swap")
+        compare(order(cross(clear.held, 50, 51)), "0,1", "and the new order holds through the next jitter")
+        compare(order(cross(first.held, 51, 50, "x")), "0,1", "a new set of traces starts fresh")
+        const three = (held, ends) => {
+            const list = [0, 100, 50].map((from, row) => {
+                const s = series(row, [[0, from], [1000, ends[row]]])
+                s.scaleKey = 0
+                return s
+            })
+            return layout(list, { minSpanUnits: 0, held: held })
+        }
+        const endOf = (l, row) => l.traces.find(t => t.row === row).endY
+        const cal = three(null, [60, 50, 40])
+        const valuesPerLine = 20 * ChartLayout.lineH / (endOf(cal, 2) - endOf(cal, 0))
+        const ends = (a, b, c) => [a, b, c].map(lines => 50 + lines * valuesPerLine)
+        const start = three(null, ends(2, 1, 0))
+        compare(order(start), "0,1,2", "fresh: the highest end on top")
+        const ahead = three(start.held, ends(0, 0.4, 0.8))
+        compare(order(ahead), "1,2,0", "no neighbor pair is a half line apart, yet rows 0 and 2 are 0.8")
+        for (let i = 0; i < 3; ++i)
+            for (let j = i + 1; j < 3; ++j)
+                verify(ahead.traces[i].endY - ahead.traces[j].endY <= ChartLayout.lineH / 2 + 0.01,
+                       "no label sits above one whose end is over half a line higher")
+        const near3 = three(start.held, ends(0, 0.4, 0.2))
+        compare(order(near3), "0,1,2", "every pair within half a line: nothing moves")
+        for (const l of [first, jitter, clear]) {
+            verify(l.traces[1].labelY - l.traces[0].labelY >= ChartLayout.labelPx - 0.01, "labels never overlap")
+            verify(l.traces[0].labelY - ChartLayout.lineH / 2 >= l.top - 0.01, "and stay inside the plot")
+        }
     }
 
     function stacked(n) {

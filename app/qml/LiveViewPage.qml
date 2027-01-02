@@ -43,7 +43,8 @@ Page {
     readonly property bool panesByKey: true
     readonly property int paneCount: viewEntry !== undefined && viewEntry.count !== undefined ? viewEntry.count
                                                                                               : ChartLayout.paneMax
-    readonly property int paneLimit: phoneShape && !chartMaximized && !sideways ? Math.min(3, paneCount) : paneCount
+    readonly property int paneCap: phoneShape && !chartMaximized && !sideways ? 3 : ChartViews.viewsMaxPanes
+    readonly property int paneLimit: Math.min(paneCap, paneCount)
     readonly property var recording: liveRows
     QtObject {
         id: liveRows
