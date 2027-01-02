@@ -180,82 +180,9 @@ per-second summaries, and the CLI must print what the viewer computes.
 **Why:** Refused: several y-axes on one plot, user-assigned panes, cursors fixed at the edges, a mean from raw
 rows (slow on a phone), a time-weighted mean (disagrees with the analyst's sheet) and a pause that records.
 
-## ADR-0087: A survey of a car's diagnostic interface that writes nothing to a module, as one shareable file
-
-**Status:** Accepted (owner 2026-12-24). Nothing is built.
-
-**Context:** A connection that fails says little: a module that never answers, a gateway that drops a session
-request and a DID refused 31 or 33 look alike from the front ends. A person helping on a support thread needs
-the car's interface, not its identity: which modules answer and on which reply ID, what a gateway does, the
-sessions a module grants, the DIDs it answers or refuses, whether security access is open. Pieces exist: the
-probe's walk (ADR-0015), the DID scan and its `scan_refused` (ADR-0020), the multi-DID read (ADR-0071),
-triage's tester present (ADR-0080), the health report's scrubbed file (ADR-0054). None walks sessions, a
-gateway or `27`, and each names a refusal its own way.
-
-**Decision:**
-- `havne-cli survey <uri> <out> [--ids <list>] [--sweep <from>-<to>] [--dids <ranges>] [--seed [--level <n>]]
-  [--signals <file> | --plugin <pkg>] [--timeout <s>]` writes one JSON file (`havne_survey: 1`) and one
-  `survey` line a module. The command is `survey`. Core runs the walk and writes the file, as it does the health report, so the app can
-  offer it later with the same text; `cli/survey_lines.h` only prints.
-- The modules: the probe's functional walk, the ISO 15765-4 physical pairs, the `ecus` of `--signals` or
-  `--plugin`, and `--ids`; each is asked `3E 00` on its request ID. `--sweep` asks `3E 00` on every 11-bit
-  request ID in its range (at most 256); the walk asks only named IDs unless `--sweep` is given. A module's convention is the reply ID that answered:
-  read off the bus where the transport hears every ID (SocketCAN, J2534's CAN with a pass-all filter), else
-  tried as ADR-0020's rule (request + 8, the `18DA` swap); `unknown` when neither answered.
-- The walk, one module at a time and one request on the bus at a time: `3E 00`; `22` over ISO 14229-1's
-  identification range `F180`-`F19F` plus `--dids` (at most `ECUIO_ENGINE_SCAN_MAX` a module), through
-  ADR-0020's scan; `19 01 FF` and `19 02 FF`; `10 03`, then the same reads again in it; `29 08` (the
-  authentication configuration, a presence check); with `--seed`, one `27 <level>` (odd, 01 unless `--level`);
-  `10 01` last. `--seed` is off by default: without it no `27` is sent.
-- What it changes on a module: it writes nothing (no write, routine, reset, clear or key; never `10 02`). It
-  enters the extended session and leaves it with `10 01`. With `--seed` it asks one seed a module, which on
-  some ECUs starts the module's attempt delay, so the seed is opt-in and never repeated.
-- The ceiling is a talk kind of its own, `survey`, with a `static_assert` list (`core/src/survey_ceiling.h`):
-  `10 01`, `10 03`, `3E 00`, `22`, `19 01`, `19 02`, `29 08` and `27` with an odd sub-function 01 to 41. Never
-  `10 02`, an even `27` (a key), `2E`, `31`, `14`, `11` or anything else; a survey runs no plugin code.
-- Pacing and lockout: ADR-0020's scan pace and the channel's `?gap=`; `7F xx 78` waits as the engine does; `21`
-  is asked once more after 200 ms, then recorded. `36` or `37` to any request ends that module's walk, and the
-  walk of every module behind the same gateway. A seed is asked at most once a module a run, never while the
-  attempts' store (ADR-0066 section 2.3) holds its delay open, and never followed by a key; the store is read,
-  never written, since no key is offered. A positive seed is reported as its length and whether it is all zero
-  (open), never its bytes.
-- A gateway is told apart by its answers, not its make: a reply from an ID that is not the module's, or one
-  outcome for one service class (the same NRC, silence, or `33`/`34` until an unlock) across every module that
-  answers reads. The file names each class's outcome (`forward`, `nrc`, `silent`, `challenge`) and whether a
-  later request saw a lockout (`36`, `37`, or silence after answers).
-- Every refusal is structured: `{service, sub, did, session, nrc, name}`, the name from core's NRC table, so a
-  file's refusals read as `scan_refused` and a replay's notes do. Each request's outcome is `answered`,
-  `refused`, `silent` or `skipped` with its reason (lockout, store delay, not asked).
-- Scrubbed by construction: no DID value at all (an answer is its length), no VIN, serial, seed, URI (the
-  transport kind only), adapter version, label or time of day; `scrub::check` runs over the file before the
-  rename, as for the health report. Core holds no make's IDs, DIDs or levels; they come from `--ids`, `--dids`,
-  `--level` or a plugin, so manufacturer specifics stay out of the repository.
-- ABI, appended: `ecuio_session_survey_start(session, const ecuio_survey_plan_t*, uint32_t* out_id)`,
-  `ecuio_session_get_survey(session, ecuio_survey_report_t*)` (`struct_size` first; modules and refusals
-  bounded by `ECUIO_SURVEY_MODULES_MAX` and `ECUIO_SURVEY_REFUSALS_MAX`, `ECUIO_SURVEY_TRUNCATED` past them)
-  and `ecuio_survey_write(session, path)`. One survey runs at a time; a session running a conversation or an
-  operation refuses one. The code is `core/src/survey/` (walk, judge, model, writer).
-
-**Why:** One walk in core keeps the CLI and the app from parsing frames and wording refusals twice, and its own
-ceiling makes "no write, routine, reset, clear or key" a compile-time fact, not a flag. A seed tells open from
-delayed from locked out. On ISO 14229 modules a key counts the attempt, and on some a seed alone does; that is
-why the seed is opt-in. Refused: building it in the CLI from `dids`
-and triage's probe (no session control, no shared text); a default sweep of the 11-bit IDs (it sends on IDs a
-car may use for its own traffic); `10 02` or a maker's sessions (a programming or unknown state can change
-the module); keeping DID values (a make's serial DIDs are unknown to the scrub); retrying a refused seed; a make's
-cues in core.
-
-**Test plan, on the simulated ECU:** `mock://sim?modules=2&gateway=1&behind=7E9` with `route=` set to
-`refuse`, `silent` and `gated` per class gives each gateway outcome; `sa=never`, `faults=seeddelay:1` and
-`faults=relock` give locked out, delayed and a lockout seen mid-walk (the walk stops and the gateway's other
-modules read `skipped`); `faults=sessionrefused` a refused `10 03`; the sim's `7F 29 11` an absent `29`; `vin=`
-a VIN the scrub check must not find in the file. A ceiling test sends every service and sub-function byte
-through the `survey` kind and pins the list. `CliSurveyTest` checks the file against its schema, and a
-`replay://` of a recording surveys to the same file twice.
-
 ## ADR-0089: Calibration tables, read side: a definition file, a view of a copy, and a live cursor only on a proven calibration
 
-**Status:** Accepted as a design; nothing of it is built. Out of its scope: importers (XDF, ECUFlash XML, A2L); table corrections from logs and hit maps come after it. Editing a cell, checksum repair and a flash of an edited image are designed in [ADR-0104](exports.md), which adds the optional `checksums` key to this file's format.
+**Status:** Accepted as a design; nothing of it is built. The note of 2027-01-01 below turns the bind's refusal on a differing calibration into a warning, leaves out and names a table it can't read, and builds no live cursor first. Out of its scope: importers (XDF, ECUFlash XML, A2L); table corrections from logs and hit maps come after it. Editing a cell, checksum repair and a flash of an edited image are designed in [ADR-0104](exports.md), which adds the optional `checksums` key to this file's format.
 
 **Context:** A copy (`.havnedump`, [ADR-0066](writes.md)'s "A copy" bullet, under section 4's dump) is bytes; what a person reads in it is tables, a fuel map's cells over engine speed and load. Tuning editors keep a definition apart from the image, and a definition read against another calibration shows plausible numbers from the wrong bytes. Forces: core decodes and the UI is handed final values; the ABI is append-only; car definitions stay private, and Havne ships the format and a simulated example; nothing here sends a request beyond ADR-0021's identification.
 
@@ -273,6 +200,22 @@ through the `survey` kind and pins the list. `CliSurveyTest` checks the file aga
 
 **Test plan:** each load and bind refusal pinned with its words, line and column; the fuzz target; `tables show` goldens over a sim copy for each dtype, byte order, major order, stride and alias; locate at the corners, mid-cell, clamped, on a descending axis and on a curve; on the sim, the match: equal (proven), a byte changed after the copy (`CVN_DIFFERS`), a `09 06` refused by a fault (`NOT_ANSWERED`), a raw file (`NO_RECORD`); mutants matching by calibration ID alone, by part number and by the first CVN only each fail a case; a QML test that the cursor is hidden unless proven and the reason line shows.
 
+**Note (2027-01-01), the first build: the definition the person picks, one warning line, no cursor.** For v0.11.0 or sooner. It replaces "Anything else is refused" in "The calibration it matches" and moves the cursor out of the first build; the file's keys, its load refusals, the image calls and the view's layout stand.
+- **The person picks.** A copy in Settings, Backups, or a flash file (the bytes a person would hand `flash --file`, read as a raw file at the `base` they state), opens with the definition file the person picks. Core searches no folder and picks no definition.
+- **A differing calibration warns.** `ecuio_tables_bind` no longer refuses on the match: it returns the bind and one outcome, and the tables open either way. `MATCHED` is the rule above, each stated key holding. Otherwise the first that applies, in this order, is the view's one line under the list, in core's words, each ending "the values may be read from the wrong bytes": `OTHER_MODULE` ("written for module `<ecu>`; this copy is of `<ecu>`"), `CALID_DIFFERS` ("written for calibration `<id>`; this copy holds `<id>`"), `MARK_DIFFERS` ("the mark at `<address>` holds `<bytes>`; the definition allows `<bytes>`", a mark outside the image's ranges counting as one), `NOT_CHECKED` ("nothing in this image could be checked against the definition": a raw file, or a copy that recorded no calibration ID, against a definition with `calids` and no marks). `tables check` prints every difference, a line each. The outcomes are append-only values. Still refused, as before: a file that fails its load, a copy that fails `ecuio_dump_verify`.
+- **What can't be read is left out and named, never guessed.** A table or a stored axis that does not lie wholly inside one of the image's ranges is left out, never read in part; a table whose stored axis is left out goes with it. `ecuio_table_bind_left_out_count` and `ecuio_table_bind_get_left_out` give each one's id, address range and reason (`OUTSIDE_IMAGE`, `AXIS_LEFT_OUT`); the view lists them by name under the groups ("`<id>` at `<address>` to `<address>`: outside this image"), and `tables check` and `tables show` print the same lines. A bind that leaves every table out still opens and lists them.
+- **No live cursor in the first build.** `ecuio_table_locate`, `ecuio_tables_live_match`, the ring and the reason line are not built; an axis's `signal` is still read and kept, so a definition written now serves a later cursor. "The live proof" above stays, as written, the condition for adding one, with one more: a bind with any warning draws no cursor, whatever the session answers. In the first build the simulated ECU answers `09 04` and a dump records the module's answer in the copy's record, so a sim copy records a calibration ID to differ from; its `09 06` comes with the cursor.
+- **What ADR-0104 then rests on.** Its draft, compare and export bind by this same rule, so an edit can now start on a definition that warns, or has tables left out (those take no edit: they are not shown). The compare's refusal does not move with the bind: two images whose records (a copy's, or a version's root's) hold differing calibration IDs for the definition's `ecu` get the byte totals and the refusal naming both IDs, whatever either bind's outcome; two images of one calibration, or where either records none (a raw file, a version of one), compare their cells, each bind's warning line shown above them ([ADR-0104](exports.md)'s "A compare" bullet). None of the following moves, and together they hold a wrong definition to wrong values in a file, never to a write outside the gates. The flash path's own checks: the dry run, consent, the envelope, ADR-0072's memory map, the journal, ADR-0085's check after the write and recovery, none of which reads a tables definition. The export's marks check: `ecuio_calibration_export` still refuses a region the version doesn't hold and a map `mark` it no longer holds, and picks the map by the identifier the root recorded (or, for a raw file, only one that binds by content). The checksums' proof on the original: a wrong definition's declaration fails on the root, is `UNPROVEN` and is never written, and a flash of the export shows `ECUIO_CONSENT_LINE_EDITED_UNCORRECTED`. An edit of a cell under one of the definition's `marks` stays refused whether the mark held or not. The version's record keeps the bind's outcome and its line, shown at the save and the export; it adds no line to the confirmation and refuses nothing.
+- **Other tools.** TunerPro opens a bin and an XDF as two files the person picks; it warns when an item's address lies beyond the bin size the XDF's header states (release notes, <https://tunerpro.net/downloadApp.htm>), and a mismatched XDF shows plausible values from the wrong place (<https://www.hpacademy.com/blog/what-is-an-xdf-file/>). RomRaider picks the definition itself, by the calibration ID text (`internalidstring`) at the definition's `internalidaddress`, and opens no ROM that no definition matches ("ECU definition not found"; <https://mailserver.romraider.com/index.php/RomRaider/EditorXMLReferenceGuide>, <https://mailserver.romraider.com/index.php/Documentation/AboutEcuDefinitions>). HP Tuners' VCM Editor opens only files of the operating systems it supports, refusing the rest at open ("Unable to Open File. File Failed Validation Check", <https://www.hptuners.com/documentation/files/VCM-Editor/Content/troubleshooting/unable%20to%20open%20file_validation.htm>), and refuses a write whose file's OS ID differs from the controller's (<https://www.hptuners.com/help/VCM-Scanner/Content/troubleshooting/file_and_vcm_os_ID_dont_%20match.htm>). The pages were read from search summaries on 2027-01-01. Havne opens as TunerPro does and says the difference in core's words; HP Tuners' check at the write is ADR-0077's map identifier, unchanged.
+- **Why:** a calibration no one has a definition for, or whose ID a tune left as it was, still reads through a near one, and a refusal showed nothing. A read changes no byte; a wrong definition's harm is at a write, which the gates above hold. Refused: a guessed layout for a table outside the image; a partial table; a cursor on a bind that warns; picking a definition for the person.
+- **The build, in pull requests, in order.** None sends a request beyond ADR-0021's identification or touches the flash path.
+  1. Core, the file: `tables.h`, `ecuio_tables_load` and `_free`, the getters, the bounds, the fuzz target `fuzz_tables_file`, `examples/tables/sim.json`. Tests: each load refusal with its words, line and column; each bound at and one past its limit; the example loads.
+  2. The simulated ECU answers `09 04` (and lists it in `09 00`), its calibration ID fixed per profile; a dump run reads the module's `09 04` with its identification, once, before its reads ([ADR-0066](writes.md)'s "Dump identity" bullet), and records the answer in the copy's record as `obd.calids` (none when the module doesn't answer). Tests: the sim's identification case extended with `09 04`; the written record of a dump copy of the sim holds the sim's ID in `obd.calids`, and a module that refuses `09 04` still gives a copy, with no `calids`. Mutant: the answer read and not written.
+  3. Core, images and the bind: `ecuio_table_image_from_dump`, `_from_bytes` and `_free`, `ecuio_tables_bind` with its outcome, its line and the left-out list. Tests: matched by `calids` and by `marks`; each warning's words on a sim copy and a raw file; two differences giving the first line in the order above; a table partly outside, a stored axis outside taking its tables, every table left out; a damaged copy still refused. Mutants: a warning turned into a refusal, a table partly outside read in part, a differing mark matched, a raw file against a `calids`-only definition judged `MATCHED`.
+  4. Core, the values: `ecuio_table_cells`, `ecuio_table_axis_values`, `ecuio_table_label`. Tests: cell goldens over a sim copy for each dtype, byte order, major order, stride, row stride and alias; a raw table read raw; a stored axis not monotonic flagged; a non-finite `f32` with no value; `_OVER_LIMIT`. Mutants: swapped major order, stride ignored, byte order swapped.
+  5. `havne-cli tables check` and `tables show` (`--dump`, or `--image` with `--base`), with the command-line reference. Tests: goldens of both over a sim copy and a raw file, a warning's line and a left-out line each in core's words.
+  6. The app's Tables view: from a copy in Settings, Backups and from a picked flash file with its base; the definition picker; the list by group, a curve, a map and a one-value table; hover; the warning line; the left-out list. Tests: a QML test that the tables open under a warning and its line shows, the left-out names show, and no cursor item exists; the bridge fake's case for a bind that warns.
+
 ## ADR-0104: Editing a calibration: a draft in core, sealed versions, a compare by bytes, checksums proven on the original, and a flash file like any other
 
 **Status:** Accepted as a design; nothing of it is built. Built, it amends [ADR-0089](exports.md) (a cell takes input; the tables file gains `checksums`) and adds one appended line to the write's confirmation, for a file exported from a version whose checksums are not all corrected or covered. No call, argument or step is appended to the flash path: core reads one more thing at the confirmation, the export records in the folder the call already takes, by the SHA-256 it already takes; every gate of ADR-0066, ADR-0072, ADR-0077 and ADR-0085 stands. Out of its scope: importers, editing a running module (never: it needs `3D` or `2E` outside a plan, which ADR-0072's ceiling never sends), corrections from logs.
@@ -284,7 +227,7 @@ through the `survey` kind and pins the list. `CliSurveyTest` checks the file aga
 - **An edit** is `ecuio_table_edit_apply(tables, edit, table, &op, &result)` over a rectangle of cells: `SET`, `ADD`, `SCALE`, `SET_CELLS`, `INTERPOLATE` (rows, columns or both), `SET_RAW` and `REVERT`, append-only kinds. Core encodes by the table's scale (to nearest, held to the dtype) and reports each cell `ROUNDED`, `CLAMPED` or `OVER_LIMIT`; `limits` never refuse. `REVERT` copies the root's bytes, byte for byte. Refused: a non-finite value, a value no enum lists, a cell under one of the bound definition's `marks`, a cell with any byte inside a `signed` range, by every kind of edit. Stored axes take no edit.
 - **History** is the draft's: one step an apply, at most `ECUIO_EDIT_HISTORY_MAX` (1024) steps and 16 MiB, `ecuio_table_edit_undo` and `_redo`. The draft's bytes are saved by replacement after each step and reopened after a crash; history is not kept.
 - **A version** is a `.havnecal` file in `calibrations/`: the whole image at the root's ranges and a record (`root`, `parent`, `label`, `note`, the time, the definition's name and SHA-256, the root's module key and map identifier (only where the root is a copy), each checksum's outcome, the counts of changed bytes, of changed bytes under no proven checksum and of cells beyond `limits`). It is sealed as a copy is (SHA-256 in its name, read back, read-only), has its own magic, records no CVN, and is refused by every call that takes a copy. Never pruned; removed only by the person.
-- **A compare** is computed from two images' bytes under one definition both bind: `ecuio_tables_compare` gives the tables and cells that differ, the differing bytes in total and the runs of them that lie in no table. Images of two calibrations get the byte totals and a refusal naming both IDs. No difference is stored.
+- **A compare** is computed from two images' bytes under one definition both bind: `ecuio_tables_compare` gives the tables and cells that differ, the differing bytes in total and the runs of them that lie in no table. Images of two calibrations get the byte totals and a refusal naming both IDs, whatever either bind's outcome (ADR-0089's note of 2027-01-01, "What ADR-0104 then rests on"). No difference is stored.
 - **Checksums.** The tables file may hold `checksums[]`: `id`, `kind` (`sum8`, `sum16`, `sum32`, `xor8`, `crc16`, `crc32` with `poly`, `init`, `xorout`, `reflect`; or `signed`), `over` (ranges), `store` (`address`, `dtype`, `order`), `form` (`value`, `negated`, `inverted`), `provenance`; at most 32, corrected in array order. A computed kind (every kind but `signed`) takes `over`, `store` and `form`. `signed` takes `over` and `provenance` only: a range whose signature core can't compute, held read-only. Refused at load: a table over a store, two checksums of one store, an empty or wrapping range, a CRC without its parameters, a `signed` with a `store`, `form` or CRC parameter, a computed kind without its `store`. A computed checksum is `PROVEN` when core's value over the untouched root equals the root's stored bytes, else `UNPROVEN`; a `signed` entry is neither, its outcome is `SIGNED`, and it is never written.
 - **Correction** happens at `ecuio_calibration_save` and nowhere else: each `PROVEN` checksum is computed and written, an `UNPROVEN` store is never written, and every proven checksum must hold on the result or the save is refused by name. There is no override. The record's words are core's: corrected and matched the original; not corrected, the declaration doesn't match the original; none declared; changed bytes under no declared checksum; and for a `signed` entry, "signed range, not editable" (no byte of it changes, so it is never uncorrected).
 - **The proof.** Core proves a declaration on the original. The module proves the result: ADR-0085's check after the write and the CVN it then answers. Nothing proves a corrected image before a real write, and the record says so. The simulated ECU's calibration carries two declared checksums its check and its start verify.
