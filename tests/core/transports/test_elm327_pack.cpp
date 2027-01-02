@@ -16,10 +16,7 @@
 namespace {
 double median_request_gap_ms(const std::string& query, uint32_t prompt_ms)
 {
-    static constexpr uint32_t kAsked = 72;
-    constexpr uint32_t kLast = 12;
-    static_assert(kAsked <= fake_elm327::adapter::kRecordDepth,
-                  "every request timed is on record");
+    constexpr size_t kLast = 24;
     fake_elm327::installed installed;
     fake_elm327::with([prompt_ms](fake_elm327::adapter& a) {
         a.k.multi_frame_prompt_ms_before_fw_1_1_12_447 = prompt_ms;
@@ -28,11 +25,14 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms)
     EXPECT_EQ(s.create(uri(query)), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(ecuio_session_start(s.s), ECUIO_OK);
     EXPECT_TRUE(wait_for(
-        [] { return fake_value(&fake_elm327::adapter::requests) >= kAsked; },
+        [] {
+            return fake_value(&fake_elm327::adapter::requests) >=
+                   fake_elm327::adapter::kRecordDepth;
+        },
         20000));
     std::vector<int64_t> at;
     fake_elm327::with([&](fake_elm327::adapter& a) {
-        at.assign(a.request_us, a.request_us + kAsked);
+        at.assign(a.request_us, a.request_us + a.kRecordDepth);
     });
     std::vector<int64_t> gaps;
     for (size_t i = at.size() - kLast; i < at.size(); ++i) {
