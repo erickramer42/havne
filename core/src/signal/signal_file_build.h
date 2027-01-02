@@ -192,6 +192,10 @@ bool share_alike(const std::string& license);
 /* An "ecus" entry's addresses, the entry one a load took: its rx, and
  * its tx as given or the standard's for that rx */
 void ecu_addresses(const ecuio_json::Value& ecu, uint32_t* rx, uint32_t* tx);
+bool is_kline(uint32_t id);
+int validate_set(const ecuio_signal_set_t* set, ecuio_validation_t* out,
+                 bool kline);
+uint8_t kline_address_of(const ecuio_json::Value& v, const std::string& id);
 
 /* The loader's rules for any JSON it reads, each throwing refused */
 [[noreturn]] void refuse(const ecuio_json::Value& at, std::string words);

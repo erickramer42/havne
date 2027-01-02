@@ -163,7 +163,7 @@ target_link_libraries(bench_car PRIVATE ecuio-core)
 app_enable_warnings(bench_car)
 
 add_executable(test_signals core/signal/test_signals.cpp core/signal/test_signals_text.cpp core/signal/test_signal_tables.cpp core/signal/test_computed.cpp core/signal/test_signal_file.cpp core/signal/test_signal_file_gauge.cpp core/signal/test_signal_expr.cpp core/signal/test_signal_expr_checks.cpp core/signal/test_signal_expr_names.cpp core/signal/test_signal_set_module.cpp
-    core/signal/test_signal_file_format3.cpp core/plugin/test_plugin_format3.cpp core/plugin/test_plugin_format4.cpp core/signal/test_signal_needs.cpp
+    core/signal/test_signal_file_format3.cpp core/plugin/test_plugin_format3.cpp core/plugin/test_plugin_format4.cpp core/plugin/test_plugin_kwp2000.cpp core/signal/test_signal_needs.cpp
     core/signal/test_signal_merged_text.cpp core/signal/test_signal_merge.cpp core/signal/test_signal_merge_bounds.cpp core/signal/test_signal_merge_base.cpp
     core/signal/test_signal_eval.cpp
     core/signal/test_signal_keys.cpp
@@ -211,7 +211,7 @@ add_executable(test_obd2 core/request/test_obd2.cpp
     core/request/test_session_control.cpp
     core/request/test_session_enter.cpp
     core/request/test_session_declared.cpp core/request/test_session_declared_obd.cpp
-    core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp
+    core/request/test_request_table.cpp core/test_tier2_ceiling.cpp core/test_tier3_ceiling.cpp core/test_kwp_ceiling.cpp
     core/sim/test_sim_security.cpp core/sim/test_sim_kernel.cpp core/sim/test_sim_kline.cpp
     core/sim/test_sim_kline_wire.cpp core/sim/test_sim_kline_star.cpp
     core/sim/test_sim_kline_services.cpp core/sim/test_sim_kline_signin.cpp

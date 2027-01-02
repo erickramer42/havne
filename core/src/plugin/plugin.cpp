@@ -183,6 +183,13 @@ ecuio_status_t register_with_part(ecuio_plugin& p,
                                   const ecuio_signal_set_t* set,
                                   const char* name)
 {
+    if (p.protocol == ECUIO_PLUGIN_PROTOCOL_KWP2000) {
+        ecuio_detail_set("plugin %s is a kwp2000 plugin, and this Havne sends "
+                         "nothing to a kwp2000 module yet: its log and dump "
+                         "come with the K-line link",
+                         p.id.c_str());
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
     const ecuio_status_t made = make_part(p);
     return made != ECUIO_OK
                ? made

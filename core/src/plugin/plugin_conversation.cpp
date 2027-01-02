@@ -376,6 +376,17 @@ void loader::declare_session4(ecuio_plugin& p)
     if (p.conversation == nullptr) {
         return;
     }
+    if (p.protocol == ECUIO_PLUGIN_PROTOCOL_KWP2000) {
+        for (const kline_ecu& e : p.kline_ecus) {
+            if (e.id == p.conversation->ecus[0].id && e.session != 0) {
+                ecuio_plugin_service_t session{};
+                session.sid = 0x10;
+                session.subs[session.sub_count++] = e.session;
+                p.conversation->services.push_back(session);
+            }
+        }
+        return;
+    }
     bool extended = p.lowered.empty();
     for (const auto& plans : p.lowered) {
         for (const ecuio_operation::plan& plan : plans) {

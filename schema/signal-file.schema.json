@@ -267,15 +267,22 @@
     },
     "ecu": {
       "title": "ECU",
-      "description": "A module by the ID it replies on and the ID it's asked on.",
+      "description": "A module by the ID it replies on and the ID it's asked on, or a K-line module by its address alone.",
       "type": "object",
-      "required": ["id", "rx"],
+      "required": ["id"],
+      "oneOf": [{ "required": ["rx"] }, { "required": ["address"] }],
       "properties": {
         "id": {
           "title": "ECU id",
           "description": "The name a signal's \"ecu\" gives it, 1 to 31 of a-z, 0-9 and _.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,31}$"
+        },
+        "address": {
+          "title": "K-line address",
+          "description": "A K-line module's address, one byte in hex, never 00 or F1 (ADR-0096): core keys it 0x40000000 | address, beside no \"rx\", \"tx\", \"session\" or \"session_parts\" and no CAN module in the file. Such a set loads and is never registered: this Havne sends nothing to a K-line module yet.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{2}$"
         },
         "rx": {
           "title": "Reply ID",

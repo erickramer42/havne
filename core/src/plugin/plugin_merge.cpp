@@ -73,7 +73,7 @@ void loader::build_variant(const ecuio_plugin& p, const Value& at,
     parts.at = &at;
     parts.name = p.name;
     parts.profile = out.profile;
-    parts.ecus = manifest_.find("ecus");
+    parts.ecus = kline_ ? &kline_ecus_ : manifest_.find("ecus");
     parts.signals_at = &at;
     parts.max_signals = ECUIO_SIGNAL_SET_MAX_SIGNALS;
     /* The first of the variant's files that has a source of its own
