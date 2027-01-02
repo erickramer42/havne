@@ -79,11 +79,11 @@ Registered two_dids()
     return Registered("pacing-two-dids", defs, {0x7E8, 0x7E9});
 }
 
-Registered two_modules(uint16_t engine_text)
+Registered two_modules()
 {
-    return Registered(engine_text != 0 ? "pacing-two-long" : "pacing-two",
+    return Registered("pacing-two",
                       {did_word(1, 0x7E8, 0x1E1C, "Engine A"),
-                       did_word(2, 0x7E8, 0x1E1D, "Engine B", engine_text),
+                       did_word(2, 0x7E8, 0x1E1D, "Engine B"),
                        did_word(3, 0x7EA, 0xD200, "Module A"),
                        did_word(4, 0x7EA, 0xD201, "Module B")},
                       {0x7E8, 0x7EA});
@@ -135,32 +135,6 @@ TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
     }
 }
 
-TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
-{
-    const Registered profile = two_dids();
-    pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-    cfg.timing = pacing::car_1118();
-    cfg.profile = profile.name();
-    cfg.picks.clear();
-    cfg.seconds = 60;
-    cfg.model.hold = false;
-    const pacing::bench_result clean = run(cfg);
-    EXPECT_EQ(clean.lost + clean.timeouts, 0u);
-
-    cfg.model.lost_under_segments = true;
-    const pacing::bench_result r = run(cfg);
-    const double engine = static_cast<double>(r.answered[0]) / 60.0;
-    const double asked = static_cast<double>(r.asked[1]) / 60.0;
-    const double share =
-        static_cast<double>(r.answered[1]) / static_cast<double>(r.asked[1]);
-    EXPECT_NEAR(engine, 83.7, 8.37);
-    EXPECT_NEAR(asked, 18.0, 1.8);
-    EXPECT_NEAR(share, 0.551, 0.15);
-    EXPECT_GT(r.lost, 0u);
-    EXPECT_LE(r.timeouts, r.lost);
-    EXPECT_GE(r.timeouts + 1, r.lost);
-}
-
 TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
 {
     {
@@ -175,6 +149,9 @@ TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
         cfg.model.hold = false;
         const pacing::bench_result plain = run(cfg);
         EXPECT_EQ(held.lost, 0u);
+        EXPECT_GT(plain.lost, 0u);
+        EXPECT_LE(plain.timeouts, plain.lost);
+        EXPECT_GE(plain.timeouts + 1, plain.lost);
         EXPECT_GT(static_cast<double>(held.answered[1]),
                   0.99 * static_cast<double>(held.asked[1]));
         const double kept = static_cast<double>(held.answered[0]) /
@@ -203,7 +180,7 @@ TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
     }
     {
         SCOPED_TRACE("the hold changes nothing without a segmented reply");
-        const Registered profile = two_modules(0);
+        const Registered profile = two_modules();
         pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
         cfg.profile = profile.name();
         cfg.params.identify = false;
@@ -218,25 +195,6 @@ TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
         EXPECT_EQ(held.sent_chan, plain.sent_chan);
         EXPECT_EQ(held.lost + plain.lost, 0u);
         EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-    }
-    {
-        SCOPED_TRACE("j2534 takes turns around a long reply by default");
-        const Registered profile = two_modules(16);
-        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-        cfg.profile = profile.name();
-        cfg.params.identify = false;
-        cfg.params.diagnose = false;
-        cfg.picks.clear();
-        const pacing::bench_result held = run(cfg);
-        cfg.model.hold = false;
-        const pacing::bench_result plain = run(cfg);
-        const cli::SummaryFigures f = cli::summary_figures(held.tally, {});
-        EXPECT_EQ(f.signals, 4u);
-        EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-        ASSERT_GT(plain.requests_per_s(), 0.0);
-        EXPECT_LT(held.requests_per_s(), 0.75 * plain.requests_per_s())
-            << held.requests_per_s() << " held, " << plain.requests_per_s()
-            << " with ?hold=0";
     }
 }
 

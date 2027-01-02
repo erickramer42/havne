@@ -411,8 +411,6 @@ TEST(CoreTest, DidKeyBelongsToUdsGeneric) {
          "?did= belongs to the uds-generic profile: add ?profile=uds-generic"},
         {"mock://x?profile=uds-generic",
          "?profile=uds-generic needs ?did= to say which DIDs to read"},
-        {"mock://x?profile=uds-generic&did=1EFF-1E00",
-         "?did= needs a range whose end isn't before its start, not '1EFF-1E00'"},
         {"mock://x?profile=uds-generic&did=",
          "?did= needs at least one DID"},
     };

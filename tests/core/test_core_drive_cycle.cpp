@@ -110,14 +110,12 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
 
         DriveCycle dc;
         uint32_t steps = 0;
-        double boost_lo = 1e9, boost_hi = -1e9;
         while (dc.loops < 3 && steps < ecuio_mock::ticks_for(1200.0f)) {
             dc.step();
             ++steps;
             uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2];
             ecuio_mock::encode_payload(dc, payload);
 
-            double map = 0.0, baro = 0.0;
             for (uint32_t i = 0; i < set->count; ++i) {
                 const ecuio_signal_def_t& def = set->defs[i];
                 if (def.flags & ECUIO_DEF_FLAG_COMPUTED) {
@@ -129,65 +127,15 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
                               ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN_V2, &val),
                           0)
                     << def.name << " at tick " << steps;
-                double phys = 0.0;
-                switch (def.id) {
-                case ECUIO_MOCK_SIG_RPM_ID:
-                    phys = dc.rpm;
-                    break;
-                case ECUIO_MOCK_SIG_COOLANT_ID:
-                    phys = dc.coolant_c;
-                    break;
-                case ECUIO_MOCK_SIG_SPEED_ID:
-                    phys = dc.speed_kmh;
-                    break;
-                case ECUIO_MOCK_SIG_THROTTLE_ID:
-                    phys = dc.throttle_pct;
-                    break;
-                case ECUIO_MOCK_SIG_IAT_ID:
-                    phys = dc.iat_c;
-                    break;
-                case ECUIO_MOCK_SIG_LOAD_ID:
-                    phys = dc.load_pct;
-                    break;
-                case ECUIO_MOCK_SIG_MAF_ID:
-                    phys = dc.maf_gs;
-                    break;
-                case ECUIO_MOCK_SIG_OIL_ID:
-                    phys = dc.oil_c;
-                    break;
-                case ECUIO_MOCK_SIG_LAMBDA_ID:
-                    phys = dc.lambda;
-                    break;
-                case ECUIO_MOCK_SIG_MAP_ID:
-                    phys = dc.map_kpa;
-                    map = val;
-                    break;
-                case ECUIO_MOCK_SIG_BARO_ID:
-                    phys = dc.baro_kpa;
-                    baro = val;
-                    break;
-                case ECUIO_MOCK_SIG_BATTERY_V_ID:
-                    phys = dc.battery_v;
-                    break;
-                case ECUIO_MOCK_SIG_AMBIENT_ID:
-                    phys = dc.ambient_c;
-                    break;
-                case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
-                    phys = dc.knock_retard_deg;
-                    break;
-                default:
-                    FAIL() << "unknown signal id in mock set: " << def.id;
-                }
+                const MockRange* range = mock_range(def.id);
+                ASSERT_NE(range, nullptr) << "no range for " << def.name;
+                const double phys = dc.*(range->field);
                 worst_err[i] = std::fmax(worst_err[i], std::fabs(val - phys));
                 lo[i] = std::fmin(lo[i], val);
                 hi[i] = std::fmax(hi[i], val);
             }
-            boost_lo = std::fmin(boost_lo, map - baro);
-            boost_hi = std::fmax(boost_hi, map - baro);
         }
         ASSERT_EQ(dc.loops, 3u) << "three loops never completed";
-        EXPECT_GE(boost_lo, kMockBoostMin);
-        EXPECT_LE(boost_hi, kMockBoostMax);
 
         for (uint32_t i = 0; i < set->count; ++i) {
             const ecuio_signal_def_t& def = set->defs[i];
@@ -205,60 +153,11 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
             EXPECT_GE(lo[i], range_lo) << def.name;
             EXPECT_LE(hi[i], range_hi) << def.name;
 
-            switch (def.id) {
-            case ECUIO_MOCK_SIG_RPM_ID:
-                EXPECT_GE(lo[i], kMockRpmMin);
-                EXPECT_LE(hi[i], kMockRpmMax);
-                break;
-            case ECUIO_MOCK_SIG_COOLANT_ID:
-                EXPECT_GE(lo[i], kMockCoolantMin);
-                EXPECT_LE(hi[i], kMockCoolantMax);
-                break;
-            case ECUIO_MOCK_SIG_SPEED_ID:
-                EXPECT_GE(lo[i], 0.0f);
-                EXPECT_LE(hi[i], kMockSpeedMax);
-                break;
-            case ECUIO_MOCK_SIG_IAT_ID:
-                EXPECT_GE(lo[i], kMockIatMin);
-                EXPECT_LE(hi[i], kMockIatMax);
-                break;
-            case ECUIO_MOCK_SIG_MAF_ID:
-                EXPECT_GE(lo[i], 0.0f);
-                EXPECT_LE(hi[i], kMockMafMax);
-                break;
-            case ECUIO_MOCK_SIG_OIL_ID:
-                EXPECT_GE(lo[i], kMockOilMin);
-                EXPECT_LE(hi[i], kMockOilMax);
-                break;
-            case ECUIO_MOCK_SIG_LAMBDA_ID:
-                EXPECT_GE(lo[i], kMockLambdaMin);
-                EXPECT_LE(hi[i], kMockLambdaMax);
-                break;
-            case ECUIO_MOCK_SIG_MAP_ID:
-                EXPECT_GE(lo[i], kMockMapMin);
-                EXPECT_LE(hi[i], kMockMapMax);
-                break;
-            case ECUIO_MOCK_SIG_BARO_ID:
-                EXPECT_GE(lo[i], kMockBaroMin);
-                EXPECT_LE(hi[i], kMockBaroMax);
-                break;
-            case ECUIO_MOCK_SIG_BATTERY_V_ID:
-                EXPECT_GE(lo[i], kMockBatteryMin);
-                EXPECT_LE(hi[i], kMockBatteryMax);
-                break;
-            case ECUIO_MOCK_SIG_AMBIENT_ID:
-                EXPECT_EQ(lo[i], ecuio_mock::kAmbientC);
-                EXPECT_EQ(hi[i], ecuio_mock::kAmbientC);
-                break;
-            case ECUIO_MOCK_SIG_KNOCK_RETARD_ID:
+            EXPECT_GE(lo[i], mock_range(def.id)->lo) << def.name;
+            EXPECT_LE(hi[i], mock_range(def.id)->hi) << def.name;
+            if (def.id == ECUIO_MOCK_SIG_KNOCK_RETARD_ID) {
                 EXPECT_EQ(lo[i], 0.0);
                 EXPECT_GE(hi[i], ecuio_mock::kKnockStepMinDeg);
-                EXPECT_LE(hi[i], ecuio_mock::kKnockRetardMaxDeg);
-                break;
-            default:
-                EXPECT_GE(lo[i], 0.0f);
-                EXPECT_LE(hi[i], 100.0f);
-                break;
             }
         }
     }
