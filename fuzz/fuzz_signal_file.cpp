@@ -7,6 +7,7 @@
 
 #include "signal/computed.h"      /* core/src: the reference's machine */
 #include "signal/frame_decoder.h" /* core/src: the set's decode, chains and all */
+#include "signal/signal_expr.h"
 #include "json.h"          /* core/src: the file with an expression put in */
 
 #include "fuzz_same_tables.h"
@@ -187,6 +188,28 @@ ecuio_json::Value text_value(const std::string& text)
     return v;
 }
 
+void set_format(ecuio_json::Value& havne_signals, uint32_t f)
+{
+    havne_signals.type = ecuio_json::Type::number;
+    havne_signals.integer = true;
+    havne_signals.in_int64 = true;
+    havne_signals.whole = f;
+    havne_signals.number = f;
+}
+
+bool refuses_past_call_below_format4(const std::string& said)
+{
+    static const std::string needs =
+        "(), which needs \"havne_signals\": 4 (at character ";
+    const size_t at = said.rfind(needs);
+    if (at == std::string::npos || said.compare(0, 6, "expr '") != 0) {
+        return false;
+    }
+    const size_t digits = at + needs.size();
+    return said.size() > digits + 1 && said.back() == ')' &&
+           said.find_first_not_of("0123456789", digits) == said.size() - 1;
+}
+
 /* Whether text loads, its detail kept; *program the computed signal
  * key's when it does */
 bool loads(const std::string& text, const std::string& key,
@@ -212,6 +235,7 @@ bool loads(const std::string& text, const std::string& key,
  * expression, and the signal it is put in */
 struct expr_case {
     ecuio_json::Value root;
+    ecuio_json::Value root_before_expr;
     ecuio_json::Value* signals = nullptr;
     ecuio_json::Value* version = nullptr;
     std::string expr;
@@ -249,6 +273,7 @@ struct expr_case {
             return false;
         }
         ecuio_signal_file_free(again);
+        root_before_expr = root;
         const ecuio_json::Value* x_key = root.find("x-key");
         key =
             x_key != nullptr && x_key->type == Type::string ? x_key->text : "";
@@ -314,12 +339,26 @@ struct expr_case {
     /* The JSON's text at a format */
     std::string at_format(uint32_t f)
     {
-        version->type = ecuio_json::Type::number;
-        version->integer = true;
-        version->in_int64 = true;
-        version->whole = f;
-        version->number = f;
+        set_format(*version, f);
         return ecuio_json::write(root);
+    }
+
+    bool root_before_expr_not_refused_at(uint32_t f) const
+    {
+        ecuio_json::Value moved = root_before_expr;
+        for (ecuio_json::Member& m : moved.members) {
+            if (m.key == "havne_signals") {
+                set_format(m.value, f);
+            }
+        }
+        const std::string text = ecuio_json::write(moved);
+        ecuio_signal_file_t* g = nullptr;
+        const ecuio_status_t st =
+            ecuio_signal_file_load(text.data(), text.size(), &g);
+        if (g != nullptr) {
+            ecuio_signal_file_free(g);
+        }
+        return st != ECUIO_ERR_INVALID_ARGUMENT;
     }
 
     /* A check refused is a file refused. A new signal's refusal is the
@@ -329,10 +368,10 @@ struct expr_case {
     {
         ecuio_computed_t program{};
         std::string detail;
-        /* At the newest grammar, format 2's, and never past the file's
-         * own format otherwise: format 3 reads names and addresses anew */
-        const std::string with = at_format(
-            std::max<uint32_t>(static_cast<uint32_t>(version->whole), 2u));
+        // trap: past 2 come format 3's rules; below 4 a past call words apart
+        const uint32_t reload =
+            std::max<uint32_t>(static_cast<uint32_t>(version->whole), 2u);
+        const std::string with = at_format(reload);
         if (with.size() > ECUIO_SIGNAL_FILE_MAX_BYTES) {
             return;
         }
@@ -344,6 +383,10 @@ struct expr_case {
         const size_t colon = detail.find(": ");
         check(colon != std::string::npos);
         const std::string said = detail.substr(colon + 2);
+        if (reload < ecuio_sf::kGrammarFormat &&
+            refuses_past_call_below_format4(said)) {
+            return;
+        }
         const std::string own = "the expression ";
         if (words.compare(0, own.size(), own) == 0 &&
             said.compare(0, 6, "expr '") == 0) {
@@ -365,16 +408,19 @@ struct expr_case {
     {
         ecuio_computed_t program{};
         std::string detail;
-        check(out.format >= ECUIO_SIGNAL_FILE_FORMAT_OLDEST &&
-              out.format <= 2u);
+        check(out.format == ECUIO_SIGNAL_FILE_FORMAT_OLDEST ||
+              out.format == 2u || out.format == ecuio_sf::kGrammarFormat);
         check(out.depth >= 1 && out.depth <= ECUIO_COMPUTED_MAX_DEPTH);
         check(ecuio_computed_check(out.program));
-        const std::string with = at_format(std::max(format, out.format));
+        const uint32_t reload = std::max(format, out.format);
+        const std::string with = at_format(reload);
         if (with.size() > ECUIO_SIGNAL_FILE_MAX_BYTES) {
             return;
         }
         if (!loads(with, key, &program, &detail)) {
-            check(detail == "out of memory");
+            check(detail == "out of memory" ||
+                  (format < 3 && reload >= 3 &&
+                   !root_before_expr_not_refused_at(reload)));
             return;
         }
         check(memcmp(&program, &out.program, sizeof program) == 0);
