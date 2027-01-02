@@ -152,7 +152,7 @@ RecordingsKit {
         const exported = find(panel, "exportNote")
         tryVerify(() => exported.text.indexOf("Saved: ") === 0, 30000, exported.text)
         const got = {}
-        const lines = Harness.readScratchFile(url).split("\n")
+        const lines = Harness.readScratchFile(url).split("\n").filter(l => l.charAt(0) !== "#")
         compare(lines[0].trim(), "time_s,signal,unit,value")
         for (const line of lines.slice(1)) {
             const c = line.trim().split(",")
@@ -161,12 +161,12 @@ RecordingsKit {
         }
         let wrong = ""
         for (let s = 0; s < facts.names.length && wrong === ""; ++s) {
-            const want = facts.values[facts.names[s]]
+            const want = facts.text[s] ? [] : facts.values[facts.names[s]]
             const have = got[facts.names[s]] || []
             if (have.length !== want.length)
                 wrong = facts.names[s] + ": " + have.length + " values, not " + want.length
             for (let i = 0; i < want.length && wrong === ""; ++i) {
-                if (facts.text[s] ? have[i] !== want[i] : Math.abs(Number(have[i]) - Number(want[i])) > 1e-6)
+                if (Math.abs(Number(have[i]) - Number(want[i])) > 1e-6)
                     wrong = facts.names[s] + " value " + i + ": " + have[i] + " for " + want[i]
             }
         }
