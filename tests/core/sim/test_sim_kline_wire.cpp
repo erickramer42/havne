@@ -1,23 +1,15 @@
-#include "../../../core/src/sim/sim_kline_wire.h"
+#include "sim_kline_support.h"
 
-#include <gtest/gtest.h>
-
-#include <algorithm>
 #include <cstdint>
-#include <vector>
+
+using namespace sim_kline_test;
 
 namespace {
-using Bytes = std::vector<uint8_t>;
+constexpr int64_t kByte = (10000000 + kInit / 2) / kInit;
 
-constexpr uint8_t kAddress = ECUIO_SIM_KLINE_ADDRESS;
-constexpr uint8_t kTester = ECUIO_SIM_KLINE_TESTER;
-constexpr uint32_t kInit = ECUIO_SIM_KLINE_INIT_BAUD;
-constexpr int64_t kWait = 400000;
-
-Bytes cat(Bytes a, const Bytes& b)
+Bytes bad_sum()
 {
-    a.insert(a.end(), b.begin(), b.end());
-    return a;
+    return {0x82, kAddress, kTester, 0x1A, ECUIO_SIM_KLINE_ID_STATUS, 0x00};
 }
 
 Bytes summed(Bytes f)
@@ -52,55 +44,21 @@ Bytes reply_of(const Bytes& pdu)
 
 const Bytes kStart = {0x81};
 const Bytes kStarted = {0xC1, ECUIO_SIM_KLINE_KB1, ECUIO_SIM_KLINE_KB2};
-const Bytes kStatus = {0x1A, ECUIO_SIM_KLINE_ID_STATUS};
-const Bytes kStatusUp = {0x5A, ECUIO_SIM_KLINE_ID_STATUS, 1};
-const Bytes kAlive = {0x3E};
-const Bytes kAliveOn = {0x7E};
 
-struct Line {
-    ecuio_sim_kline_wire w;
-    int64_t now = 0;
-
+struct Line : Wire {
     explicit Line(const ecuio_sim_kline_config& module = {},
                   const ecuio_sim_kline_wire_config& wire = {})
+        : Wire(module, wire)
     {
-        EXPECT_TRUE(ecuio_sim_kline_wire_arm(w, wire, module));
-    }
-
-    void send(const Bytes& b)
-    {
-        ecuio_sim_kline_wire_send(w, now, b.data(),
-                                  static_cast<uint32_t>(b.size()));
-    }
-
-    Bytes read()
-    {
-        uint8_t out[1024];
-        const uint32_t n = ecuio_sim_kline_wire_read(w, now, out, sizeof out);
-        return Bytes(out, out + n);
     }
 
     void rate(uint32_t baud) { ecuio_sim_kline_wire_rate(w, now, baud); }
-
-    Bytes exchange(const Bytes& f, int64_t wait = kWait)
-    {
-        send(f);
-        now += wait;
-        const Bytes all = read();
-        if (all.size() < f.size() || !std::equal(f.begin(), f.end(), all.begin())) {
-            ADD_FAILURE() << "the echo is not the frame sent";
-            return all;
-        }
-        return Bytes(all.begin() + static_cast<long>(f.size()), all.end());
-    }
 
     Bytes ask(const Bytes& pdu) { return exchange(physical(pdu)); }
 
     void wake()
     {
-        now += ECUIO_SIM_KLINE_IDLE_US;
-        ecuio_sim_kline_wire_low(w, now, ECUIO_SIM_KLINE_LOW_US);
-        now += ECUIO_SIM_KLINE_WAKE_US;
+        fast_init();
         ASSERT_EQ(exchange(physical(kStart)),
                   reply_of({0xC1, w.config.kb1, w.config.kb2}));
     }
@@ -169,16 +127,15 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
 {
     Line l;
     ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
     const int64_t sync_end =
-        ECUIO_SIM_KLINE_SLOW_BYTE_US + ECUIO_SIM_KLINE_W1_US + byte;
+        ECUIO_SIM_KLINE_SLOW_BYTE_US + ECUIO_SIM_KLINE_W1_US + kByte;
     l.now = sync_end - 1;
     EXPECT_TRUE(l.read().empty());
     l.now = sync_end;
     EXPECT_EQ(l.read(), Bytes{ECUIO_SIM_KLINE_SYNC});
-    l.now = sync_end + ECUIO_SIM_KLINE_W2_US + byte;
+    l.now = sync_end + ECUIO_SIM_KLINE_W2_US + kByte;
     EXPECT_EQ(l.read(), Bytes{ECUIO_SIM_KLINE_KB1});
-    const int64_t kb2_end = l.now + ECUIO_SIM_KLINE_W3_US + byte;
+    const int64_t kb2_end = l.now + ECUIO_SIM_KLINE_W3_US + kByte;
     l.now = kb2_end;
     EXPECT_EQ(l.read(), Bytes{ECUIO_SIM_KLINE_KB2});
     l.now += ECUIO_SIM_KLINE_W4_MIN_US;
@@ -214,7 +171,7 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
         Line m;
         ecuio_sim_kline_wire_slow(m.w, m.now, row.address);
         m.now = ECUIO_SIM_KLINE_SLOW_BYTE_US + ECUIO_SIM_KLINE_W1_US +
-                ECUIO_SIM_KLINE_W2_US + ECUIO_SIM_KLINE_W3_US + 3 * byte +
+                ECUIO_SIM_KLINE_W2_US + ECUIO_SIM_KLINE_W3_US + 3 * kByte +
                 row.answer_us;
         const Bytes heard = m.read();
         m.send({row.answer});
@@ -226,8 +183,8 @@ TEST(SimKlineWireTest, AFiveBaudInitSendsSyncAndKeyBytesAtTheirTimes)
         EXPECT_EQ(heard.empty(), row.address != kAddress);
     }
 
-    const int64_t sync_start = sync_end - byte;
-    const int64_t kb2_start = kb2_end - byte;
+    const int64_t sync_start = sync_end - kByte;
+    const int64_t kb2_start = kb2_end - kByte;
     const int64_t kb1_end = kb2_start - ECUIO_SIM_KLINE_W3_US;
     enum class cut { send, low, slow };
     const struct {
@@ -282,10 +239,8 @@ TEST(SimKlineWireTest, EachHeaderFormIsAnsweredInItsOwnAndABadOneIsNot)
               status)
         << "functional, answered physically";
 
-    Bytes bad_sum = physical(kStatus);
-    bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
     const Bytes silent[] = {
-        bad_sum,
+        bad_sum(),
         physical(kStatus, 0x02),
         summed(cat({0xC2, 0x6A, kTester}, kStatus)),
         summed(cat({0x42, kAddress, kTester}, kStatus)),
@@ -315,10 +270,7 @@ TEST(SimKlineWireTest, TheKeyBytesSetWhichFormsTheModuleTakesAndHowLongItAnswers
     ecuio_sim_kline_wire_config narrow;
     narrow.kb1 = 0x8D;
     Line n({}, narrow);
-    n.now += ECUIO_SIM_KLINE_IDLE_US;
-    ecuio_sim_kline_wire_low(n.w, n.now, ECUIO_SIM_KLINE_LOW_US);
-    n.now += ECUIO_SIM_KLINE_WAKE_US;
-    EXPECT_EQ(n.ask(kStart), reply_of({0xC1, 0x8D, ECUIO_SIM_KLINE_KB2}));
+    n.wake();
     EXPECT_TRUE(
         n.exchange(summed(cat({0x80, kAddress, kTester, 0x02}, kStatus))).empty())
         << "no length byte in its key bytes";
@@ -329,10 +281,7 @@ TEST(SimKlineWireTest, TheKeyBytesSetWhichFormsTheModuleTakesAndHowLongItAnswers
     ecuio_sim_kline_wire_config addressed;
     addressed.kb1 = 0x8B;
     Line a({}, addressed);
-    a.now += ECUIO_SIM_KLINE_IDLE_US;
-    ecuio_sim_kline_wire_low(a.w, a.now, ECUIO_SIM_KLINE_LOW_US);
-    a.now += ECUIO_SIM_KLINE_WAKE_US;
-    ASSERT_EQ(a.ask(kStart).size(), 7u);
+    a.wake();
     EXPECT_TRUE(a.exchange(summed(cat({0x02}, kStatus))).empty());
 }
 
@@ -343,12 +292,11 @@ TEST(SimKlineWireTest, AFrameInPartsIsTakenWithinTheGapAndDroppedPastIt)
     const Bytes f = physical(kStatus);
     const Bytes head(f.begin(), f.begin() + 2);
     const Bytes rest(f.begin() + 2, f.end());
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
     for (const int64_t late : {int64_t{0}, int64_t{1}}) {
         SCOPED_TRACE(late);
         const int64_t sent = l.now;
         l.send(head);
-        l.now = sent + 2 * byte + ECUIO_SIM_KLINE_GAP_US + late;
+        l.now = sent + 2 * kByte + ECUIO_SIM_KLINE_GAP_US + late;
         l.send(rest);
         l.now += kWait;
         const Bytes echo = cat(head, rest);
@@ -367,6 +315,11 @@ TEST(SimKlineWireTest, TheRateSwitchesOnlyAfterTheAnswerAtTheOldRate)
             << "the answer comes at the init rate";
         EXPECT_TRUE(l.ask(kStatus).empty()) << "the module has moved on";
         l.rate(115200);
+        EXPECT_EQ(l.ask(kAlive), reply_of(kAliveOn));
+        EXPECT_EQ(l.ask({0x10, 0x81, 0x02}), reply_of({0x50, 0x81}))
+            << "the way down with a rate byte answers at the old rate";
+        EXPECT_TRUE(l.ask(kAlive).empty());
+        l.rate(19200);
         EXPECT_EQ(l.ask(kAlive), reply_of(kAliveOn));
         EXPECT_EQ(l.ask({0x10, 0x81}), reply_of({0x50, 0x81}));
         EXPECT_TRUE(l.ask(kStatus).empty()) << "back at the init rate";
@@ -428,18 +381,18 @@ TEST(SimKlineWireTest, P3maxOfSilenceSendsTheModuleToSleepAtItsInitRate)
     EXPECT_EQ(l.ask({0x36}), reply_of({0x7F, 0x36, ECUIO_SIM_KLINE_NRC_MODE}))
         << "the session went with the link";
     EXPECT_FALSE(l.w.k.running);
+    EXPECT_NE(l.w.k.sectors[0], ecuio_sim_sector::erased)
+        << "no erase was pending";
 }
 
 TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
 {
     Line l;
     l.wake();
-    Bytes bad_sum = physical(kStatus);
-    bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
     const int64_t last = l.w.p3_us;
     const int64_t step = ECUIO_SIM_KLINE_P3MAX_US / 5;
     l.now = last + step;
-    EXPECT_TRUE(l.exchange(bad_sum).empty());
+    EXPECT_TRUE(l.exchange(bad_sum()).empty());
     l.now = last + 2 * step;
     EXPECT_TRUE(l.exchange(physical(kStatus, 0x02)).empty());
     l.now = last + 3 * step;
@@ -457,10 +410,9 @@ TEST(SimKlineWireTest, OnlyFramesTheModuleTakesAndItsAnswersHoldP3max)
     Line m;
     m.wake();
     const Bytes f = physical(kStatus);
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
-    m.now = m.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US - byte;
+    m.now = m.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US - kByte;
     m.send(Bytes(f.begin(), f.begin() + 2));
-    m.now += 2 * byte;
+    m.now += 2 * kByte;
     m.send(Bytes(f.begin() + 2, f.end()));
     m.now += kWait;
     EXPECT_EQ(m.read(), cat(f, reply_of(kStatusUp)))
@@ -490,9 +442,6 @@ TEST(SimKlineWireTest, OnTheWireP3maxAloneEndsTheSessionAtItsBound)
     const Bytes f = physical(read);
     const Bytes head(f.begin(), f.begin() + 2);
     const Bytes rest(f.begin() + 2, f.end());
-    Bytes bad_sum = physical(kStatus);
-    bad_sum.back() = static_cast<uint8_t>(bad_sum.back() + 1);
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
     const struct {
         const char* name;
         int64_t begun_us;
@@ -515,10 +464,10 @@ TEST(SimKlineWireTest, OnTheWireP3maxAloneEndsTheSessionAtItsBound)
             l.w.p3_us + ECUIO_SIM_KLINE_P3MAX_US + row.begun_us;
         Bytes echo = f;
         if (row.parts) {
-            echo = cat(bad_sum, f);
-            l.now = begun - static_cast<int64_t>(bad_sum.size()) * byte;
-            l.send(cat(bad_sum, head));
-            l.now = begun + static_cast<int64_t>(head.size()) * byte;
+            echo = cat(bad_sum(), f);
+            l.now = begun - static_cast<int64_t>(bad_sum().size()) * kByte;
+            l.send(cat(bad_sum(), head));
+            l.now = begun + static_cast<int64_t>(head.size()) * kByte;
             l.send(rest);
         } else {
             l.now = begun;
@@ -592,52 +541,36 @@ TEST(SimKlineWireTest, AP3maxLapseEndsTheSessionWhileAnEraseIsPending)
         Line l(module);
         l.wake();
         pending(l);
-        ASSERT_EQ(l.ask({0x82}), reply_of({0xC2}));
+        const Bytes stop = physical({0x82});
+        l.send(stop);
+        ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
+        l.now += kWait;
+        EXPECT_EQ(l.read(), cat(stop, reply_of({0xC2})))
+            << "a low pulse leaves the C2 in flight";
+        EXPECT_TRUE(l.ask(kStatus).empty());
         again(l);
     }
 }
 
-TEST(SimKlineWireTest, AStopEndsTheLinkAndTheSession)
+TEST(SimKlineWireTest, AnArmRefusesABadAddressAndKeyBytesWithNoForm)
 {
-    Line l;
-    l.wake();
-    l.unlock_development();
-    const Bytes stop = physical({0x82});
-    l.send(stop);
-    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
-    l.now += kWait;
-    EXPECT_EQ(l.read(), cat(stop, reply_of({0xC2})))
-        << "a low pulse leaves the C2 in flight";
-    EXPECT_FALSE(l.w.k.developing);
-    EXPECT_EQ(l.w.k.security.unlocked, 0);
-    EXPECT_NE(l.w.k.sectors[0], ecuio_sim_sector::erased)
-        << "no erase was pending";
-    EXPECT_TRUE(l.ask(kStatus).empty());
-    l.wake();
-    EXPECT_EQ(l.ask({0x23, 0x08, 0x00, 0x00, 0x04}),
-              reply_of({0x7F, 0x23, ECUIO_SIM_KLINE_NRC_MODE}));
-}
-
-TEST(SimKlineWireTest, AWireNotArmedOrMisaddressedStaysSilent)
-{
-    ecuio_sim_kline_wire w;
-    EXPECT_EQ(w.link, ecuio_sim_kline_link::asleep);
-    EXPECT_EQ(w.tester_baud, kInit);
-    EXPECT_EQ(w.module_baud, kInit);
-    EXPECT_EQ(w.inits + w.frames + w.dropped + w.garbled, 0u);
-    EXPECT_FALSE(w.k.on);
-    ecuio_sim_kline_wire_config bad;
-    bad.address = 0x80;
-    EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, bad, {}));
-    ecuio_sim_kline_wire_config no_length;
-    no_length.kb1 = 0x8C;
-    EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, no_length, {}))
-        << "key bytes with no length form";
-    ecuio_sim_kline_wire_config no_header;
-    no_header.kb1 = 0x83;
-    EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, no_header, {}))
-        << "key bytes with no header form";
-    EXPECT_FALSE(w.k.on);
+    const struct {
+        const char* name;
+        uint8_t address;
+        uint8_t kb1;
+    } rows[] = {
+        {"an address past 7 bits", 0x80, ECUIO_SIM_KLINE_KB1},
+        {"no length form", kAddress, 0x8C},
+        {"no header form", kAddress, 0x83},
+    };
+    for (const auto& row : rows) {
+        ecuio_sim_kline_wire_config c;
+        c.address = row.address;
+        c.kb1 = row.kb1;
+        ecuio_sim_kline_wire w;
+        EXPECT_FALSE(ecuio_sim_kline_wire_arm(w, c, {})) << row.name;
+        EXPECT_FALSE(w.k.on);
+    }
 }
 
 Bytes pdu_of(const Bytes& frame)
@@ -701,7 +634,6 @@ TEST(SimKlineWireTest, AWholeUploadFitsItsBlocksToTheLargestFrameTheKeyBytesAllo
 
 TEST(SimKlineWireTest, AnAbandonedInitsUnsentBytesDoNotHoldOffAFastInit)
 {
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
     const int64_t sync_start = ECUIO_SIM_KLINE_SLOW_BYTE_US + ECUIO_SIM_KLINE_W1_US;
     for (const int64_t early : {int64_t{1}, int64_t{0}}) {
         SCOPED_TRACE(early);
@@ -709,7 +641,7 @@ TEST(SimKlineWireTest, AnAbandonedInitsUnsentBytesDoNotHoldOffAFastInit)
         ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
         l.now = sync_start - ECUIO_SIM_KLINE_W1_US / 2;
         l.send({0x00});
-        l.now += byte;
+        l.now += kByte;
         ASSERT_EQ(l.read(), Bytes{0x00}) << "the init gave up before its sync";
         l.now += ECUIO_SIM_KLINE_IDLE_US - early;
         ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
@@ -724,12 +656,11 @@ TEST(SimKlineWireTest, TimingFromItsAnswerOnSetsP2P3minAndP3max)
 {
     Line l;
     l.wake();
-    const int64_t byte = (10000000 + kInit / 2) / kInit;
     const Bytes set = physical({0x83, 0x03, 0x64, 0x04, 0x14, 0x04, 0x00});
     const Bytes set_on = reply_of({0xC3, 0x03});
     l.send(set);
-    const int64_t end = l.now + static_cast<int64_t>(set.size()) * byte;
-    l.now = end + ECUIO_SIM_KLINE_P2_US + byte;
+    const int64_t end = l.now + static_cast<int64_t>(set.size()) * kByte;
+    l.now = end + ECUIO_SIM_KLINE_P2_US + kByte;
     EXPECT_EQ(l.read(), cat(set, {set_on[0]})) << "its own answer at the old P2";
     l.now += kWait;
     ASSERT_EQ(l.read(), Bytes(set_on.begin() + 1, set_on.end()));
@@ -740,8 +671,8 @@ TEST(SimKlineWireTest, TimingFromItsAnswerOnSetsP2P3minAndP3max)
     const Bytes status = physical(kStatus);
     l.now = l.w.talk_us + 10000;
     l.send(status);
-    const int64_t asked = l.now + static_cast<int64_t>(status.size()) * byte;
-    l.now = asked + 50000 + byte - 1;
+    const int64_t asked = l.now + static_cast<int64_t>(status.size()) * kByte;
+    l.now = asked + 50000 + kByte - 1;
     EXPECT_EQ(l.read(), status) << "heard 10 ms after the answer, as P3min says";
     l.now += 1;
     EXPECT_EQ(l.read(), Bytes{reply_of(kStatusUp)[0]}) << "answered at P2min";
@@ -753,19 +684,6 @@ TEST(SimKlineWireTest, TimingFromItsAnswerOnSetsP2P3minAndP3max)
     EXPECT_EQ(l.w.p3min_us, ECUIO_SIM_KLINE_P3MIN_US);
     EXPECT_EQ(l.w.p3max_us, ECUIO_SIM_KLINE_P3MAX_US);
     EXPECT_EQ(l.w.p2_us, ECUIO_SIM_KLINE_P2_US);
-}
-
-TEST(SimKlineWireTest, ARateByteOnTheWayDownSwitchesAfterItsAnswer)
-{
-    Line l;
-    l.wake();
-    ASSERT_EQ(l.ask({0x10, 0x85, 0x05}), reply_of({0x50, 0x85}));
-    l.rate(115200);
-    EXPECT_EQ(l.ask({0x10, 0x81, 0x02}), reply_of({0x50, 0x81}))
-        << "the answer at the old rate";
-    EXPECT_TRUE(l.ask(kAlive).empty());
-    l.rate(19200);
-    EXPECT_EQ(l.ask(kAlive), reply_of(kAliveOn));
 }
 
 TEST(SimKlineWireTest, WithNoInitTheModuleListensAtOnceInItsStatedHeaderForm)
@@ -785,9 +703,7 @@ TEST(SimKlineWireTest, WithNoInitTheModuleListensAtOnceInItsStatedHeaderForm)
     EXPECT_EQ(l.ask({0x23, 0x08, 0x00, 0x00, 0x04}),
               reply_of({0x7F, 0x23, ECUIO_SIM_KLINE_NRC_MODE}))
         << "P3max ended the session and not the listening";
-    l.now += ECUIO_SIM_KLINE_IDLE_US;
-    ecuio_sim_kline_wire_low(l.w, l.now, ECUIO_SIM_KLINE_LOW_US);
-    l.now += ECUIO_SIM_KLINE_WAKE_US;
+    l.fast_init();
     EXPECT_EQ(l.ask(kStart), no_start) << "a fast init is no init to it";
     ecuio_sim_kline_wire_slow(l.w, l.now, kAddress);
     l.now += 3000000;

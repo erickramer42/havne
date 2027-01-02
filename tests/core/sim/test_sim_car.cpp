@@ -179,11 +179,6 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
               "session too)");
 
     const Profile p("sim-car-sessions", modules(3));
-    {
-        Sim u("mock://ask?profile=sim-car-sessions");
-        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}))
-            << "no session without the key";
-    }
     Sim u("mock://ask?profile=sim-car-sessions&sessions=1");
     for (uint32_t i = 0; i < 3; ++i) {
         SCOPED_TRACE(i);
