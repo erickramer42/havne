@@ -128,7 +128,7 @@ def test_a_result_takes_waits_stops_and_holds_as_they_are(monkeypatch, raised):
     battery = e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
     for end, checks, told in [
             (e.ECUIO_OPERATION_END_WRITTEN, e.ECUIO_OPERATION_CHECK_PAST_FLOOR | battery,
-             ["no_battery_support"] if raised is TimeoutError else []),
+             ["no_battery_support"]),
             (e.ECUIO_OPERATION_END_NONE, battery, [])]:
         run = ended(monkeypatch, end, checks)
         monkeypatch.setattr(run, "wait", wait)
@@ -303,22 +303,36 @@ def test_recoveries_wait_for_a_folder_core_took(monkeypatch):
         s.recoveries()
     calls = refusing_core(monkeypatch)
     s.flash(0, "run")
+    with pytest.raises(ValueError, match="journal_folder="):
+        s.recoveries()
+    two = [(0x7E8, 0x7E0), (0x7E9, 0x7E1)]
+
+    def plan(plugin, index, out):
+        out._obj.rx_id = 0x7E8
+        return e.ECUIO_OK
 
     def needed(handle, channel, out):
         calls.append("ecuio_session_get_module_recovery")
-        out._obj.state = e.ECUIO_RECOVERY_NEEDED
+        out._obj.state = e.ECUIO_RECOVERY_NEEDED if channel == 0 else e.ECUIO_RECOVERY_NONE
         return e.ECUIO_OK
 
+    monkeypatch.setattr(_operation.lib, "ecuio_plugin_operation", plan, raising=False)
     monkeypatch.setattr(_operation.lib, "ecuio_session_get_module_recovery", needed,
                         raising=False)
-    assert [(r.rx_id, r.state) for r in s.recoveries()] == [(0x7E8, "needed")]
-    assert calls[-2:] == ["ecuio_session_operation_start_from",
+    s.modules, s._plugin = two, type("Plugin", (), {"_handle": None})
+    s.flash(0, "run")
+    assert [(r.rx_id, r.state) for r in s.recoveries()] == [(0x7E8, "needed"),
+                                                           (0x7E9, "unknown")]
+    assert calls[-3:] == ["ecuio_session_operation_start_from",
+                          "ecuio_session_get_module_recovery",
                           "ecuio_session_get_module_recovery"]
     s = Bare()
-    calls = refusing_core(monkeypatch)
+    s.modules = two
     s.journal_folder("x")
-    assert [r.rx_id for r in s.recoveries()] == [0x7E8]
-    assert calls == ["ecuio_session_journal_folder", "ecuio_session_get_module_recovery"]
+    assert [(r.rx_id, r.state) for r in s.recoveries()] == [(0x7E8, "needed"),
+                                                           (0x7E9, "none")]
+    assert calls[-3:] == ["ecuio_session_journal_folder", "ecuio_session_get_module_recovery",
+                          "ecuio_session_get_module_recovery"]
 
 
 @contextlib.contextmanager
@@ -437,6 +451,8 @@ def test_the_examples_exits(monkeypatch, capsys):
                 return type("State", (), {"end": end})
 
             def recover_next(self):
+                if isinstance(held, Exception):
+                    raise held
                 return held
 
         return Op()
@@ -451,7 +467,9 @@ def test_the_examples_exits(monkeypatch, capsys):
             ("held", op(TimeoutError("late"), "canceled", True), 4,
              "the run ended canceled\nflash: run it again as recover"),
             ("whole", op(TimeoutError("late"), "recovery_needed"), 4,
-             "the run ended recovery_needed\n")]:
+             "the run ended recovery_needed\n"),
+            ("unread", op(TimeoutError("late"), "canceled", refused), 3,
+             "check the module with recover")]:
         class S:
             def flash(self, plan, **kw):
                 if isinstance(start, Exception):

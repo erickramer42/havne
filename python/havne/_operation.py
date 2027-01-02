@@ -148,9 +148,12 @@ OperationCode.__doc__ = ("A code the run caused, or one a module held before its
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
-Recovery.__doc__ = ("A module's recovery: state \"none\", \"needed\", \"unreadable\" or "
-                    "\"recovered\"; operation the plan's index (None for none); image the "
-                    "copy's name or the file's SHA-256 a recovery writes back")
+Recovery.__doc__ = ("A module's recovery: state \"none\", \"needed\", \"unreadable\", "
+                    "\"recovered\" or \"unknown\" (no journal folder set and no write of "
+                    "this session known on the module, so an earlier session's journal "
+                    "was never read: not \"none\"); operation the plan's index (None for "
+                    "none); image the copy's name or the file's SHA-256 a recovery writes "
+                    "back")
 
 Candidate = namedtuple("Candidate", "index journal vin utc pins part hardware ecu_name "
                        "file recovery")
@@ -403,6 +406,19 @@ def hold_to_end(handle, before, poll_s=0.05, stacklevel=2, to_question=False):
     return pressed[0] if pressed else held
 
 
+def _plan_rx(session, index):
+    """The rx_id of the module the plan runs on (havne-cli's plan_channel
+    answers it); None where the plugin or the plan can't be read"""
+    plugin = getattr(session, "_plugin", None)
+    if plugin is None:
+        return None
+    op = e.ecuio_plugin_operation_t()
+    op.struct_size = ctypes.sizeof(op)
+    if lib.ecuio_plugin_operation(plugin._handle, index, ctypes.byref(op)) != e.ECUIO_OK:
+        return None
+    return op.rx_id
+
+
 def _sha256_of(path):
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -509,14 +525,15 @@ class Operation:
         other end RunEnded is raised from it, so recover_next still says
         what comes next. recover_next is the end's judgment with core's
         recovery of the run's own module, read after the end (recover_next()).
-        A timeout_s that passed with the write held to its end (past its
-        first erase) gives that end's OperationWarnings before the
-        TimeoutError, which an error filter never hides; a timeout short of
-        the first erase warns nothing"""
+        A timeout_s, Ctrl+C or terminate signal taken with the write held
+        to its end (past its first erase, the run ended) gives that end's
+        OperationWarnings before the TimeoutError, KeyboardInterrupt or
+        SystemExit, which an error filter never hides; one short of the
+        first erase, or with the run still going, warns nothing"""
         caller = sys._getframe(1)
         try:
             s = self.wait(timeout_s, poll_s)
-        except TimeoutError as late:
+        except (TimeoutError, KeyboardInterrupt, SystemExit) as late:
             try:
                 s = self.state()
             except Error:
@@ -551,19 +568,15 @@ class Operation:
         """Core's recovery state of the plan's own module, the channel whose
         module answers the plan's rx_id (havne-cli's plan_channel); None
         where the plan or the recovery can't be read"""
-        plugin = getattr(self._session, "_plugin", None)
-        if plugin is None:
-            return None
-        op = e.ecuio_plugin_operation_t()
-        op.struct_size = ctypes.sizeof(op)
-        if lib.ecuio_plugin_operation(plugin._handle, index, ctypes.byref(op)) != e.ECUIO_OK:
+        rx_id = _plan_rx(self._session, index)
+        if rx_id is None:
             return None
         try:
             modules = self._session.modules
         except Error:
             return None
         for channel, (rx, _) in enumerate(modules):
-            if rx != op.rx_id:
+            if rx != rx_id:
                 continue
             r = e.ecuio_module_recovery_t()
             r.struct_size = ctypes.sizeof(r)
@@ -615,11 +628,13 @@ class _Run:
     The person's word for each confirmation is a keyword; nothing asks."""
 
     _journal = None
-    _wrote = False
+    _wrote_to = frozenset()
 
-    def _write_started(self):
+    def _write_started(self, index):
         # trap: only after core accepted the start; core's slot then holds this run's recovery
-        self._wrote = True
+        rx = _plan_rx(self, index)
+        if rx is not None:
+            self._wrote_to = self._wrote_to | {rx}
         return Operation(self, write=True)
 
     def journal_folder(self, folder):
@@ -744,7 +759,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
-        return self._write_started()
+        return self._write_started(q.operation)
 
     def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
               candidate=None):
@@ -754,7 +769,7 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
             "ecuio_session_operation_flash_file")
-        return self._write_started()
+        return self._write_started(q.operation)
 
     def _restore(self, plan, folder, image, raw, flags, sha256=None, candidate=None):
         if raw and sha256 is not None:
@@ -767,7 +782,7 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
             "ecuio_session_operation_restore")
-        return self._write_started()
+        return self._write_started(q.operation)
 
     def restore(self, plan, folder=None, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
@@ -817,7 +832,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")
-        return self._write_started()
+        return self._write_started(q.operation)
 
     def recovery_candidates(self, channel):
         """The module's journals the car's VIN can't place, each a Candidate;
@@ -845,9 +860,13 @@ class _Run:
         Once core has started a write in this session (flash, restore or
         recover, each given its folder) core holds that run's own recovery,
         so it is returned even with no journal folder set; then only this
-        session's own runs are known, not journals left by an earlier one.
-        A dump doesn't count"""
-        if self._journal is None and not self._wrote:
+        session's own runs are known, not journals left by an earlier one:
+        a module no accepted write ran on (the plan's rx_id) reads
+        "unknown" in place of "none", while "needed" or "unreadable" is
+        core's as it is. Where a write's module couldn't be read after its
+        start, that write is not counted. A dump doesn't count. With a
+        folder set each state is core's"""
+        if self._journal is None and not self._wrote_to:
             raise ValueError("no journal folder is set, so no recovery is known: make the "
                              "session with journal_folder=, or call journal_folder() first")
         out = []
@@ -857,7 +876,11 @@ class _Run:
             check(lib.ecuio_session_get_module_recovery(self._handle(), channel,
                                                         ctypes.byref(r)),
                   "ecuio_session_get_module_recovery")
-            out.append(Recovery(rx, _RECOVERY_STATES.get(r.state, str(r.state)), r.flags,
+            state = _RECOVERY_STATES.get(r.state, str(r.state))
+            if state == "none" and self._journal is None and rx not in self._wrote_to:
+                # trap: an earlier session's journal of this module was never read
+                state = "unknown"
+            out.append(Recovery(rx, state, r.flags,
                                 r.attempts, None if r.operation == 0xFFFFFFFF else r.operation,
                                 r.sectors, r.sectors_written, text(r.words), text(r.image)))
         return out

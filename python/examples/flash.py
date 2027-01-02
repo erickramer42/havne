@@ -14,7 +14,8 @@ as it comes, a write held past its first erase among them. Exits:
        end holds, or the module's recovery is needed or unreadable)
     2  the start was refused (core's Error, or a ValueError), nothing
        sent; or the module's conversation didn't talk
-    3  the run's end couldn't be read (an Error from result()): check
+    3  the run's end couldn't be read (an Error from result(), or after
+       --seconds passed from Operation.state() or recover_next()): check
        the module with recover
     4  --seconds passed: short of its first erase the session's close
        stops the run; past it the write was held to its own end, which is
@@ -110,6 +111,13 @@ def started(s, args):
             time.sleep(0.1)
 
 
+def lost_end(lost):
+    """Exit 3: the run's end couldn't be read"""
+    print(f"flash: the run's end couldn't be read: {lost}; check the module with "
+          "recover", file=sys.stderr)
+    return 3
+
+
 def run(s, args):
     """The run's exit (the docstring's), its end printed"""
     try:
@@ -129,18 +137,20 @@ def run(s, args):
             print("flash: run it again as recover", file=sys.stderr)
         return 1
     except havne.Error as lost:
-        print(f"flash: the run's end couldn't be read: {lost}; check the module with "
-              "recover", file=sys.stderr)
-        return 3
+        return lost_end(lost)
     except TimeoutError as late:
         print(f"flash: {late}", file=sys.stderr)
-        end = op.state().end
+        try:
+            end = op.state().end
+            again = end != "none" and op.recover_next()
+        except havne.Error as lost:
+            return lost_end(lost)
         if end == "none":
             print("flash: the run hasn't reached its first erase: the session's close "
                   "stops it", file=sys.stderr)
         else:
             print(f"flash: the run ended {end}", file=sys.stderr)
-            if op.recover_next():
+            if again:
                 print("flash: run it again as recover", file=sys.stderr)
         return 4
     print(f"{state.end} {state.name}".rstrip())
