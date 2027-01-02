@@ -328,7 +328,7 @@ def scripted(s, monkeypatch, *states):
     last = []
 
     def report(channel):
-        last[:] = [next(seen, last[0])]
+        last[:] = [next(seen, None) or last[0]]
         r = havne.c.ecuio_channel_conversation_t()
         r.state, r.fault = last[0]
         return r
