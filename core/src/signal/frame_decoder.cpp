@@ -69,8 +69,10 @@ void decode_frame(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
         }
         if (ecuio_service01_bit_unsupported(def, frame->data, len) ||
             (ecuio_service01_keyed(def) &&
-             ecuio_obd2_field_unused(frame->data, len, def.start_byte,
-                                     def.bit_offset, def.bit_length))) {
+             ecuio_obd2_field_unused(
+                 frame->data, len, def.start_byte, def.bit_offset,
+                 def.bit_length,
+                 def.byte_order == ECUIO_BYTE_ORDER_BE_BITS))) {
             note_decode(d, i, ECUIO_DECODE_ERR_PAST_PAYLOAD);
             continue;
         }

@@ -1,6 +1,9 @@
 #include "test_obd2_support.h"
 #include "../../test_paths.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace {
 
 std::vector<uint8_t> did_ask(const ecuio_signal_set_t& set, uint32_t rx,
@@ -64,7 +67,7 @@ TEST(SimDidsTest, EachFieldDecodesToTheValueItWasGiven)
 
 TEST(SimDidsTest, AFieldsRangeIsWhatItAnswers)
 {
-    uint32_t raw = 0;
+    uint64_t raw = 0;
     const ecuio_signal_def_t u8 =
         did_def(1, 0x7E8, 1, ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 3, 0, 8,
                 1.0, -40.0, "u8");
@@ -97,6 +100,96 @@ TEST(SimDidsTest, AFieldsRangeIsWhatItAnswers)
                 0.0, 7.0, "flat");
     EXPECT_TRUE(ecuio_sim_raw_for(flat, 7.0, &raw));
     EXPECT_FALSE(ecuio_sim_raw_for(flat, 8.0, &raw));
+}
+
+TEST(SimDidsTest, AWideFieldAndABitRunDecodeBackWithinHalfAStep)
+{
+    struct Row {
+        const char* why;
+        uint8_t kind;
+        uint8_t order;
+        uint8_t bit_offset;
+        uint8_t bits;
+        double scale;
+        double value;
+        uint32_t end;
+    };
+    const Row rows[] = {
+        {"uint 40", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_LE, 3, 40, 0.5,
+         123456789012.0, 3 + 6},
+        {"uint 48 BE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 0, 48, 0.001,
+         281474976710.655, 3 + 6},
+        {"uint 53 LE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_LE, 0, 53, 1.0,
+         9007199254740991.0, 3 + 7},
+        {"uint 64", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 0, 64, 1.0,
+         1.8446744073709550e19, 3 + 8},
+        {"int 64", ECUIO_VALUE_INT, ECUIO_BYTE_ORDER_LE, 0, 64, 1.0,
+         -4611686018427387904.0, 3 + 8},
+        {"int 40", ECUIO_VALUE_INT, ECUIO_BYTE_ORDER_LE, 5, 40, 1.0,
+         -549755813888.0, 3 + 6},
+        {"run of 12 from bit 3", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE_BITS, 3,
+         12, 1.0, 2748.0, 3 + 2},
+        {"run of 12 from bit 0", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE_BITS, 0,
+         12, 0.5, 1500.5, 3 + 3},
+        {"signed run", ECUIO_VALUE_INT, ECUIO_BYTE_ORDER_BE_BITS, 5, 10, 1.0,
+         -300.0, 3 + 2},
+        {"run of 40", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE_BITS, 6, 40, 1.0,
+         1099511627775.0, 3 + 6},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.why);
+        const ecuio_signal_def_t d =
+            did_def(1, 0x7E8, 0x1234, r.kind, r.order, 3, r.bit_offset, r.bits,
+                    r.scale, 0.0, "wide");
+        ASSERT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
+        EXPECT_EQ(ecuio_sim_field_end(d), r.end);
+        const std::vector<ecuio_signal_def_t> defs = {d};
+        const ecuio_signal_set_t set = set_of(defs);
+        const std::vector<uint8_t> reply =
+            did_ask(set, 0x7E8, {0x22, 0x12, 0x34}, {r.value});
+        ASSERT_EQ(reply.size(), size_t{r.end});
+        double back = 0.0;
+        ASSERT_EQ(ecuio_decode_signal(&d, reply.data(),
+                                      static_cast<uint16_t>(reply.size()),
+                                      &back),
+                  ECUIO_DECODE_OK);
+        const double step = std::fabs(r.scale);
+        const double rounding = std::ldexp(std::fabs(r.value), -52);
+        EXPECT_LE(std::fabs(back - r.value), std::max(step / 2, rounding));
+    }
+}
+
+TEST(SimDidsTest, AWideFieldsRangeStopsBeforeThePowerOfTwo)
+{
+    uint64_t raw = 0;
+    const ecuio_signal_def_t u64 =
+        did_def(1, 0x7E8, 1, ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 3, 0, 64,
+                1.0, 0.0, "u64");
+    EXPECT_TRUE(ecuio_sim_raw_for(u64, 0.0, &raw));
+    EXPECT_EQ(raw, 0u);
+    EXPECT_TRUE(ecuio_sim_raw_for(u64, 9007199254740992.0, &raw));
+    EXPECT_EQ(raw, 9007199254740992ull);
+    EXPECT_FALSE(ecuio_sim_raw_for(u64, 18446744073709551616.0, &raw))
+        << "2^64 is no 64-bit raw, and its cast has no defined result";
+    EXPECT_FALSE(ecuio_sim_raw_for(u64, -1.0, &raw));
+    const ecuio_signal_def_t s64 =
+        did_def(2, 0x7E8, 1, ECUIO_VALUE_INT, ECUIO_BYTE_ORDER_BE, 3, 0, 64,
+                1.0, 0.0, "s64");
+    EXPECT_TRUE(ecuio_sim_raw_for(s64, -9223372036854775808.0, &raw));
+    EXPECT_EQ(raw, 0x8000000000000000ull);
+    EXPECT_FALSE(ecuio_sim_raw_for(s64, 9223372036854775808.0, &raw))
+        << "2^63 is past the signed top";
+    EXPECT_FALSE(ecuio_sim_raw_for(s64, -9223372036854777856.0, &raw));
+    const ecuio_signal_def_t e33 =
+        did_def(3, 0x7E8, 1, ECUIO_VALUE_ENUM, ECUIO_BYTE_ORDER_LE, 3, 0, 33,
+                1.0, 0.0, "e33");
+    EXPECT_FALSE(ecuio_sim_raw_for(e33, 1.0, &raw)) << "an enum stops at 32";
+    const ecuio_signal_def_t run =
+        did_def(4, 0x7E8, 1, ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE_BITS, 3, 3,
+                12, 1.0, 0.0, "run");
+    EXPECT_TRUE(ecuio_sim_raw_for(run, 4095.0, &raw));
+    EXPECT_EQ(raw, 4095u);
+    EXPECT_FALSE(ecuio_sim_raw_for(run, 4096.0, &raw));
 }
 
 TEST(SimDidsTest, WhatTheSetDoesntReadIsRefused)

@@ -20,6 +20,7 @@ namespace {
  * locale: rounded half away from zero, no "-0.0"; not finite, "" (no
  * cell). At 9e15 or more scaled, %.12g as signals.csv writes it, so a cell
  * is never empty for being large */
+// trap: signals.csv writes %.17g from 1e12 (append_value), so a cell past 9e15 is that text
 std::string fixed_text(double v, int d)
 {
     static const double kPow10[] = {1.0, 10.0, 100.0, 1000.0};

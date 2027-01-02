@@ -16,6 +16,7 @@
 #define ECUIO_SIM_DIDS_H
 
 #include "ecuio/signals.h"
+#include "field_end.h"
 #include "text_kind.h"
 
 #include <cmath>
@@ -55,7 +56,7 @@ inline uint32_t ecuio_sim_field_end(const ecuio_signal_def_t& d)
             d.byte_length != 0 ? d.byte_length : ecuio_sim_name_len(d);
         return d.start_byte + n;
     }
-    return d.start_byte + (d.bit_offset + d.bit_length + 7u) / 8u;
+    return ecuio_numeric_field_end(d);
 }
 
 /* The raw field that decodes to value through d: the nearest raw of the
@@ -63,10 +64,11 @@ inline uint32_t ecuio_sim_field_end(const ecuio_signal_def_t& d)
  * False for a text def, a value that isn't finite, a zero scale off its
  * offset, or a raw outside the field */
 inline bool ecuio_sim_raw_for(const ecuio_signal_def_t& d, double value,
-                              uint32_t* raw)
+                              uint64_t* raw)
 {
+    const bool wide = d.kind == ECUIO_VALUE_UINT || d.kind == ECUIO_VALUE_INT;
     if (ecuio_sim_text_def(d) || !std::isfinite(value) || d.bit_length == 0 ||
-        d.bit_length > 32) {
+        d.bit_length > (wide ? 64u : 32u)) {
         return false;
     }
     if (d.scale == 0.0) {
@@ -85,37 +87,52 @@ inline bool ecuio_sim_raw_for(const ecuio_signal_def_t& d, double value,
             return false;
         }
         const float f = static_cast<float>(x);
-        std::memcpy(raw, &f, sizeof f);
+        uint32_t pattern = 0;
+        std::memcpy(&pattern, &f, sizeof f);
+        *raw = pattern;
         return true;
     }
     const double r = std::nearbyint(x);
     const unsigned bits = d.bit_length;
+    // trap: 2^64 - 1 rounds to 2^64 as a double and a cast of 2^64 or 2^63 has no defined result, so compare against the power
     if (d.kind == ECUIO_VALUE_INT) {
-        const double lo = -std::ldexp(1.0, static_cast<int>(bits) - 1);
-        const double hi = std::ldexp(1.0, static_cast<int>(bits) - 1) - 1.0;
-        if (r < lo || r > hi) {
+        const double top = std::ldexp(1.0, static_cast<int>(bits) - 1);
+        if (r < -top || r >= top) {
             return false;
         }
-        const int64_t s = static_cast<int64_t>(r);
-        const uint64_t mask = bits == 32 ? 0xFFFFFFFFull : ((1ull << bits) - 1);
-        *raw = static_cast<uint32_t>(static_cast<uint64_t>(s) & mask);
+        const uint64_t mask = bits == 64 ? ~0ull : ((1ull << bits) - 1);
+        *raw = static_cast<uint64_t>(static_cast<int64_t>(r)) & mask;
         return true;
     }
     /* An enum is answered by its raw number (ADR-0051) */
     if (d.kind != ECUIO_VALUE_UINT && d.kind != ECUIO_VALUE_ENUM) {
         return false; /* a kind with no inverse here: unanswered */
     }
-    const double hi = std::ldexp(1.0, static_cast<int>(bits)) - 1.0;
-    if (r < 0.0 || r > hi) {
+    if (r < 0.0 || r >= std::ldexp(1.0, static_cast<int>(bits))) {
         return false;
     }
-    *raw = static_cast<uint32_t>(r);
+    *raw = static_cast<uint64_t>(r);
     return true;
+}
+
+inline void ecuio_sim_put_run(const ecuio_signal_def_t& d, uint64_t raw,
+                              uint8_t* reply)
+{
+    const uint32_t from = uint32_t{d.start_byte} * 8u + (7u - (d.bit_offset & 7u));
+    for (uint32_t k = 0; k < d.bit_length; ++k) {
+        const uint32_t at = from + k;
+        const uint8_t bit = static_cast<uint8_t>(0x80u >> (at % 8u));
+        if ((raw >> (d.bit_length - 1u - k)) & 1u) {
+            reply[at / 8u] = static_cast<uint8_t>(reply[at / 8u] | bit);
+        } else {
+            reply[at / 8u] = static_cast<uint8_t>(reply[at / 8u] & ~bit);
+        }
+    }
 }
 
 /* Writes raw into d's field of reply (the whole reply, 62 at 0), which
  * holds at least ecuio_sim_field_end(d) bytes */
-inline void ecuio_sim_put_field(const ecuio_signal_def_t& d, uint32_t raw,
+inline void ecuio_sim_put_field(const ecuio_signal_def_t& d, uint64_t raw,
                                 uint8_t* reply)
 {
     if (d.byte_order == ECUIO_BYTE_ORDER_BE) {
@@ -124,6 +141,10 @@ inline void ecuio_sim_put_field(const ecuio_signal_def_t& d, uint32_t raw,
             reply[d.start_byte + i] =
                 static_cast<uint8_t>(raw >> (8u * (n - 1u - i)));
         }
+        return;
+    }
+    if (d.byte_order == ECUIO_BYTE_ORDER_BE_BITS) {
+        ecuio_sim_put_run(d, raw, reply);
         return;
     }
     for (uint32_t k = 0; k < d.bit_length; ++k) {
@@ -192,7 +213,7 @@ uint32_t ecuio_sim_did_answer(const ecuio_signal_set_t& set, uint32_t rx,
                 ecuio_sim_put_text(d, out);
                 continue;
             }
-            uint32_t raw = 0;
+            uint64_t raw = 0;
             if (!ecuio_sim_raw_for(d, value(i), &raw)) {
                 raw = 0;
             }

@@ -122,7 +122,20 @@ TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm)\r\n"
                        "100,1e+17\r\n"
-                       "200,-2.5e+16\r\n");
+                       "200,-25000000000000000\r\n");
     EXPECT_EQ(e.report.values, 2u);
+}
+
+TEST(CsvExportTest, AWideCellAt2To48IsWrittenWholeNotRoundedToTwelveDigits)
+{
+    Folder f;
+    recording(f, "",
+              "100000,Energy,281474976710656,kWh\n"
+              "200000,Energy,281474976710655,kWh\n");
+    WideExported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(unbommed(e.bytes), "Time (ms),Energy (kWh)\r\n"
+                                 "100,281474976710656\r\n"
+                                 "200,281474976710655\r\n");
 }
 } // namespace

@@ -746,7 +746,7 @@ ecuio_status_t ecuio_sim_set_value(ecuio_sim_t* sim, uint16_t signal_id,
         if (d.id != signal_id || !ecuio_sim_did_def(d)) {
             continue;
         }
-        uint32_t raw = 0;
+        uint64_t raw = 0;
         if (!ecuio_sim_raw_for(d, value, &raw)) {
             ecuio_detail_set(ecuio_sim_text_def(d)
                                  ? "signal %u is text: it answers its name"

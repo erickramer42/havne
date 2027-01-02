@@ -211,6 +211,86 @@ TEST(CoreTest, WorkersAllocateNothingPerFrame)
         }
     }
     {
+        SCOPED_TRACE("a wide reply of 192 defs decodes without allocating");
+        std::vector<ecuio_signal_def_t> defs;
+        for (uint16_t i = 0; i < 96; ++i) {
+            for (uint16_t field = 0; field < 2; ++field) {
+                ecuio_signal_def_t d = {};
+                d.id = static_cast<uint16_t>(1 + 2 * i + field);
+                d.message_id = 0x7E8;
+                d.mux_length = 3;
+                d.mux_key = 0x62D220u;
+                d.kind = ECUIO_VALUE_UINT;
+                d.byte_order = field == 0 ? ECUIO_BYTE_ORDER_BE
+                                          : ECUIO_BYTE_ORDER_BE_BITS;
+                d.start_byte = static_cast<uint16_t>(3 + 3 * i + field * 2);
+                d.bit_offset = field == 0 ? 0 : 6;
+                d.bit_length = field == 0 ? 16 : 12;
+                d.scale = field == 0 ? 0.001 : 1.0;
+                std::snprintf(d.name, sizeof d.name, "Cell %u %c", i + 1u,
+                              field == 0 ? 'V' : 'T');
+                defs.push_back(d);
+            }
+        }
+        ecuio_signal_set_t set = {};
+        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        set.count = static_cast<uint32_t>(defs.size());
+        set.defs = defs.data();
+        ecuio_validation_t verdict = {};
+        ASSERT_EQ(ecuio_profile_register("test-wide-reply", &set, &verdict),
+                  ECUIO_OK)
+            << verdict.code << " at " << verdict.index;
+        std::string reply = "62 D2 20";
+        for (int i = 0; i < 96 * 3 + 2; ++i) {
+            char byte[8];
+            std::snprintf(byte, sizeof byte, " %02X", (i * 37 + 11) & 0xFF);
+            reply += byte;
+        }
+        std::string rows = kFramesHeader;
+        for (int i = 0; i < 3; ++i) {
+            const std::string t = std::to_string(5000000 + 100000 * i);
+            rows += t + "," + t + ",0x7E8,0x40," + reply + "\n";
+        }
+        TempRecording rec(rows);
+        WorkerNews w;
+        w.to = 200;
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(ecuio_session_create(
+                      rec.uri("?speed=max&loop=1&profile=test-wide-reply")
+                          .c_str(),
+                      &session),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        size_t most = 0;
+        struct Most {
+            size_t* most;
+            WorkerNews* news;
+        } seen{&most, &w};
+        EXPECT_EQ(ecuio_register_frame_callback(session, worker_news_cb, &w),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_register_values_callback(
+                      session,
+                      [](const ecuio_value_batch_t* batch, void* user) {
+                          auto* m = static_cast<Most*>(user);
+                          ++m->news->batches;
+                          if (batch->count > *m->most) {
+                              *m->most = batch->count;
+                          }
+                      },
+                      &seen),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
+        const bool reached =
+            wait_for([&] { return w.frames.load() >= w.to; }, 5000);
+        EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
+        ecuio_session_destroy(session);
+        ASSERT_TRUE(reached) << w.frames.load() << " frames";
+        EXPECT_EQ(most, 192u) << "every def of the reply decoded in one batch";
+        EXPECT_EQ(w.at_to.load() - w.at_from.load(), 0u)
+            << "operator new on the worker between frames "
+            << WorkerNews::kFrom << " and " << w.to;
+    }
+    {
         SCOPED_TRACE("workers allocate nothing per frame into queues");
         TempRecording rec(paced_rows(3));
         const std::string replay = rec.uri("?speed=max&loop=1&profile=obd2");

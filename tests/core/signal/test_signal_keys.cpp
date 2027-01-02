@@ -225,6 +225,42 @@ TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
     }
 }
 
+TEST(SignalKeysTest, ABitRunsKeyHasABeforeItsWidthAndMeetsNoOtherDefs)
+{
+    std::set<std::string> seen;
+    uint32_t defs = 0;
+    for (uint8_t bits = 1; bits <= 64; ++bits) {
+        for (uint8_t at = 0; at <= 7; ++at) {
+            ecuio_signal_def_t le = number(0x7E8, 3, 0x62D210, 4, at, bits);
+            ecuio_signal_def_t run = le;
+            run.byte_order = ECUIO_BYTE_ORDER_BE_BITS;
+            const std::string le_key = address(le);
+            EXPECT_TRUE(seen.insert(le_key).second) << le_key;
+            ++defs;
+            if (ecuio_validate_signal(&run) != ECUIO_VALIDATE_OK) {
+                continue;
+            }
+            const std::string run_key = address(run);
+            EXPECT_EQ(run_key, "7E8:62D210:4." + std::to_string(at) + ":b" +
+                                   std::to_string(bits));
+            EXPECT_TRUE(seen.insert(run_key).second) << run_key << " twice";
+            ++defs;
+        }
+    }
+    EXPECT_GT(defs, 500u);
+    EXPECT_EQ(address(number(0x7E8, 3, 0x62D210, 4, 3, 12)), "7E8:62D210:4.3:12");
+    ecuio_signal_def_t run = number(0x7E8, 3, 0x62D210, 4, 3, 12);
+    run.byte_order = ECUIO_BYTE_ORDER_BE_BITS;
+    EXPECT_EQ(address(run), "7E8:62D210:4.3:b12");
+
+    const std::vector<ecuio_signal_def_t> pair = {
+        number(0x7E8, 3, 0x62D210, 4, 3, 12), run};
+    const ecuio_signal_set_t set = set_of(pair);
+    const std::vector<std::string> keys = keys_of(&set, nullptr);
+    EXPECT_EQ(keys[0], "7E8:62D210:4.3:12");
+    EXPECT_EQ(keys[1], "7E8:62D210:4.3:b12");
+}
+
 TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
 {
     {
