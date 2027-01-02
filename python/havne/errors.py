@@ -81,20 +81,34 @@ class TooSoon(Error):
 
 
 _HOLDING_ENDS = ("recovery_needed", "check_failed")
+_HOLDING_RECOVERIES = ("needed", "unreadable")
+
+
+def recover_next(end, recovery=None):
+    """True where the module may be part-written, so recover() comes next:
+    the run's end holds (recovery_needed, check_failed), as havne-cli's
+    end_holds, or core's recovery of the run's own module is needed or
+    unreadable (a recover that ended canceled before its first erase
+    leaves the module as it was); recovery None, not read, leaves the end
+    alone to judge"""
+    return end in _HOLDING_ENDS or recovery in _HOLDING_RECOVERIES
 
 
 class RunEnded(Exception):
     """A run that ended short of saved, written or recovered
     (Operation.result): state its last OperationState, end its end's word,
-    words core's for it, and recover_next True where the module may be
-    part-written (recovery_needed, check_failed), so recover() is what
-    comes next; the run itself has ended either way."""
+    words core's for it, recovery core's recovery state of the run's own
+    module read after the end (None where it couldn't be read), and
+    recover_next True where the module may be part-written (recover_next():
+    the end holds, or that recovery is needed or unreadable), so recover()
+    is what comes next; the run itself has ended either way."""
 
-    def __init__(self, state):
+    def __init__(self, state, recovery=None):
         self.state = state
         self.end = state.end
         self.words = state.words
-        self.recover_next = state.end in _HOLDING_ENDS
+        self.recovery = recovery
+        self.recover_next = recover_next(state.end, recovery)
         said = f"the run ended {self.end}"
         said += f": {self.words}" if self.words else ""
         super().__init__(said + ("; recover() is next" if self.recover_next else ""))

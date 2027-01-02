@@ -39,7 +39,8 @@ def cli_dfi_words(dfi):
             for words in case.groups()]
 
 
-def ended(monkeypatch, end, checks=0, words=b"core's words", dfi=None, write=False):
+def ended(monkeypatch, end, checks=0, words=b"core's words", dfi=None, write=False,
+          held=None):
     class Core:
         def ecuio_session_get_operation(self, handle, state):
             s = state._obj
@@ -50,8 +51,21 @@ def ended(monkeypatch, end, checks=0, words=b"core's words", dfi=None, write=Fal
             out._obj.kind, out._obj.dfi = e.ECUIO_STEP_DOWNLOAD, dfi
             return e.ECUIO_OK
 
+        def ecuio_plugin_operation(self, plugin, index, out):
+            out._obj.rx_id = 0x7E8
+            return e.ECUIO_OK
+
+        def ecuio_session_get_module_recovery(self, handle, channel, out):
+            state = (held or {}).get(channel, e.ECUIO_RECOVERY_NONE)
+            if state is None:
+                return e.ECUIO_ERR_IN_USE
+            out._obj.state = state
+            return e.ECUIO_OK
+
     class Owner:
-        _plugin = None if dfi is None else type("Plugin", (), {"_handle": None})
+        _plugin = (None if dfi is None and held is None
+                   else type("Plugin", (), {"_handle": None}))
+        modules = [(0x7E9, 0x7E1), (0x7E8, 0x7E0)]
 
         def _handle(self):
             return None
@@ -78,6 +92,22 @@ def test_a_result_is_the_state_for_a_good_end_and_else_run_ended(monkeypatch, en
     assert why.value.recover_next is (word in HOLDING)
     assert ("recover() is next" in str(why.value)) is (word in HOLDING)
     assert not isinstance(why.value, havne.Error)
+    for held, recovery, holds in [
+            ({1: e.ECUIO_RECOVERY_NEEDED}, "needed", True),
+            ({1: e.ECUIO_RECOVERY_UNREADABLE}, "unreadable", True),
+            ({0: e.ECUIO_RECOVERY_NEEDED}, "none", word in HOLDING),
+            ({1: None}, None, word in HOLDING)]:
+        op = ended(monkeypatch, end, held=held)
+        with pytest.raises(havne.RunEnded) as why:
+            op.result(5)
+        assert (why.value.recovery, why.value.recover_next) == (recovery, holds), held
+        assert op.recover_next() is holds
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(havne.RunEnded) as why:
+                ended(monkeypatch, end, e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT,
+                      held=held).result(5)
+        assert why.value.recover_next is holds, held
 
 
 @pytest.mark.parametrize("raised", [KeyboardInterrupt, TimeoutError, SystemExit])
@@ -95,6 +125,23 @@ def test_a_result_takes_waits_stops_and_holds_as_they_are(monkeypatch, raised):
         with pytest.raises(raised):
             op.result(7, 0.2)
     assert asked == [(7, 0.2)] and seen == []
+    battery = e.ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
+    for end, checks, told in [
+            (e.ECUIO_OPERATION_END_WRITTEN, e.ECUIO_OPERATION_CHECK_PAST_FLOOR | battery,
+             ["no_battery_support"] if raised is TimeoutError else []),
+            (e.ECUIO_OPERATION_END_NONE, battery, [])]:
+        run = ended(monkeypatch, end, checks)
+        monkeypatch.setattr(run, "wait", wait)
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            with pytest.raises(raised):
+                run.result(7, 0.2)
+        assert [w.message.check for w in seen] == told
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(raised) as why:
+                run.result(7, 0.2)
+        assert isinstance(why.value.__context__, havne.OperationWarning) is bool(told)
 
 
 def test_a_result_warns_each_check_havne_cli_warns_on_in_its_words(monkeypatch):
@@ -211,14 +258,14 @@ class Bare(_operation._Run):
         return None
 
 
-def refusing_core(monkeypatch, takes_folder=True):
+def refusing_core(monkeypatch, refuses=()):
     calls = []
 
     class Core:
         def __getattr__(self, name):
             def call(*args):
                 calls.append(name)
-                if name == "ecuio_session_journal_folder" and not takes_folder:
+                if name in refuses:
                     return e.ECUIO_ERR_IN_USE
                 return e.ECUIO_OK
             return call
@@ -243,12 +290,31 @@ def test_with_no_folder_anywhere_nothing_is_asked_of_core(monkeypatch, what, sta
 
 
 def test_recoveries_wait_for_a_folder_core_took(monkeypatch):
-    calls = refusing_core(monkeypatch, takes_folder=False)
+    calls = refusing_core(monkeypatch, ("ecuio_session_journal_folder",
+                                        "ecuio_session_operation_start_from"))
     s = Bare()
     with pytest.raises(havne.Error):
         s.journal_folder("x")
+    with pytest.raises(havne.Error):
+        s.flash(0, "run")
+    monkeypatch.setattr(s, "_dump_plan", lambda plan: plan)
+    s.dump(0, "run")
     with pytest.raises(ValueError, match="journal_folder="):
         s.recoveries()
+    calls = refusing_core(monkeypatch)
+    s.flash(0, "run")
+
+    def needed(handle, channel, out):
+        calls.append("ecuio_session_get_module_recovery")
+        out._obj.state = e.ECUIO_RECOVERY_NEEDED
+        return e.ECUIO_OK
+
+    monkeypatch.setattr(_operation.lib, "ecuio_session_get_module_recovery", needed,
+                        raising=False)
+    assert [(r.rx_id, r.state) for r in s.recoveries()] == [(0x7E8, "needed")]
+    assert calls[-2:] == ["ecuio_session_operation_start_from",
+                          "ecuio_session_get_module_recovery"]
+    s = Bare()
     calls = refusing_core(monkeypatch)
     s.journal_folder("x")
     assert [r.rx_id for r in s.recoveries()] == [0x7E8]
@@ -256,10 +322,10 @@ def test_recoveries_wait_for_a_folder_core_took(monkeypatch):
 
 
 @contextlib.contextmanager
-def foldered(kit, flash="1"):
+def foldered(kit, flash="1", plugin=None):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
-    with havne.Session(uri, plugin=kit["plugin"], journal_folder=kit["folder"]) as s:
+    with havne.Session(uri, plugin=plugin or kit["plugin"], journal_folder=kit["folder"]) as s:
         with havne.ConsentStore(kit["store"]) as store:
             s.apply_consent(store)
         s.start()
@@ -270,13 +336,20 @@ def foldered(kit, flash="1"):
 
 def test_the_sessions_folder_is_each_runs_own_and_its_results_read(kit):
     seen = []
-    real = _operation.lib.ecuio_session_operation_start_from
+    starts = ("ecuio_session_operation_start", "ecuio_session_operation_start_from",
+              "ecuio_session_operation_restore")
+    for name in starts:
+        def spy(handle, q, folder, *rest, real=getattr(_operation.lib, name), name=name):
+            seen.append((name, folder))
+            return real(handle, q, folder, *rest)
 
-    def start_from(handle, q, folder, own):
-        seen.append(folder)
-        return real(handle, q, folder, own)
-
-    kit["env"].setattr(_operation.lib, "ecuio_session_operation_start_from", start_from)
+        kit["env"].setattr(_operation.lib, name, spy)
+    chain = havne.Plugin(str(kit["file"].parent / "chain.json"))
+    with havne.ConsentStore(kit["store"]) as store:
+        store.give(chain, chain.terms)
+    with foldered(kit, plugin=chain) as s:
+        assert s.dump("dump-code", parked=True, may_unlock=True,
+                      may_clear=True).result(60).end == "saved"
     with foldered(kit) as s:
         assert [r.state for r in s.recoveries()] == ["none"]
         assert s.flash(FLASH, own_restore=True, **WORDS).result(60).end == "written"
@@ -289,7 +362,6 @@ def test_the_sessions_folder_is_each_runs_own_and_its_results_read(kit):
             s.flash(FLASH, own_restore=True, **dict(WORDS, battery_support=False)).result(60)
         assert "no_battery_support" in [w.message.check for w in told
                                         if w.category is havne.OperationWarning]
-    assert seen and set(seen) == {os.fspath(kit["folder"]).encode()}
     with foldered(kit, "silent") as s:
         with pytest.raises(havne.RunEnded) as stopped:
             s.flash(FLASH, own_restore=True, **WORDS).result(60)
@@ -297,6 +369,8 @@ def test_the_sessions_folder_is_each_runs_own_and_its_results_read(kit):
     with foldered(kit) as s:
         until("the car's journal is read", lambda: s.recoveries()[0].state == "needed")
         assert s.recover(FLASH, **WORDS).result(60).end == "recovered"
+    assert {n for n, _ in seen} == set(starts)
+    assert {f for _, f in seen} == {os.fspath(kit["folder"]).encode()}
 
 
 def flash_example():
@@ -354,13 +428,16 @@ def test_the_examples_exits(monkeypatch, capsys):
     refused = havne.Error(e.ECUIO_ERR_CONSENT_REQUIRED, "words", "no consent")
     ends = {}
 
-    def op(raised=None, end="none"):
+    def op(raised=None, end="none", held=False):
         class Op:
             def result(self, seconds):
                 raise raised
 
             def state(self):
                 return type("State", (), {"end": end})
+
+            def recover_next(self):
+                return held
 
         return Op()
 
@@ -371,8 +448,10 @@ def test_the_examples_exits(monkeypatch, capsys):
             ("short", op(short), 1, "run it again as recover"),
             ("lost", op(refused), 3, "check the module with recover"),
             ("early", op(TimeoutError("late")), 4, "the session's close stops it"),
-            ("held", op(TimeoutError("late"), "recovery_needed"), 4,
-             "the run ended recovery_needed\nflash: run it again as recover")]:
+            ("held", op(TimeoutError("late"), "canceled", True), 4,
+             "the run ended canceled\nflash: run it again as recover"),
+            ("whole", op(TimeoutError("late"), "recovery_needed"), 4,
+             "the run ended recovery_needed\n")]:
         class S:
             def flash(self, plan, **kw):
                 if isinstance(start, Exception):

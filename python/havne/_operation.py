@@ -13,7 +13,7 @@ from collections import namedtuple
 
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
-from .errors import Error, RunEnded
+from .errors import Error, RunEnded, recover_next
 from .lookup import dtc_format_uds
 
 class OperationState(namedtuple("OperationState", "generation operation phase end reading "
@@ -507,27 +507,82 @@ class Operation:
         call (a registry of its own, as WriteHeldWarning's). One raised by
         an error filter is raised as it is after a good end; after any
         other end RunEnded is raised from it, so recover_next still says
-        what comes next"""
-        s = self.wait(timeout_s, poll_s)
+        what comes next. recover_next is the end's judgment with core's
+        recovery of the run's own module, read after the end (recover_next()).
+        A timeout_s that passed with the write held to its end (past its
+        first erase) gives that end's OperationWarnings before the
+        TimeoutError, which an error filter never hides; a timeout short of
+        the first erase warns nothing"""
         caller = sys._getframe(1)
-        dfi = (self._dfi(s.operation) if s.checks & e.ECUIO_OPERATION_CHECK_DFI_CLAIMED
-               else None)
         try:
-            for bit in _WARNED:
-                if s.checks & bit:
-                    warnings.warn_explicit(
-                        OperationWarning(_NAME_OF[bit],
-                                         _warning_words(bit, s, self._write, dfi)),
-                        OperationWarning, caller.f_code.co_filename, caller.f_lineno,
-                        module=caller.f_globals.get("__name__"), registry={},
-                        module_globals=caller.f_globals)
+            s = self.wait(timeout_s, poll_s)
+        except TimeoutError as late:
+            try:
+                s = self.state()
+            except Error:
+                raise late
+            if s.end == "none" or not s.checks & e.ECUIO_OPERATION_CHECK_PAST_FLOOR:
+                raise
+            try:
+                self._warn(s, caller)
+            except OperationWarning:
+                raise late
+            raise
+        try:
+            self._warn(s, caller)
         except OperationWarning as raised:
             if s.end in _GOOD_ENDS:
                 raise
-            raise RunEnded(s) from raised
+            raise RunEnded(s, self._recovery(s.operation)) from raised
         if s.end in _GOOD_ENDS:
             return s
-        raise RunEnded(s)
+        raise RunEnded(s, self._recovery(s.operation))
+
+    def recover_next(self):
+        """True where the run's module may be part-written, so recover() is
+        next: the run's end holds (recovery_needed, check_failed), or core's
+        recovery of the module the plan runs on is needed or unreadable; the
+        end alone where that recovery can't be read. RunEnded.recover_next
+        is this judgment"""
+        s = self.state()
+        return recover_next(s.end, self._recovery(s.operation))
+
+    def _recovery(self, index):
+        """Core's recovery state of the plan's own module, the channel whose
+        module answers the plan's rx_id (havne-cli's plan_channel); None
+        where the plan or the recovery can't be read"""
+        plugin = getattr(self._session, "_plugin", None)
+        if plugin is None:
+            return None
+        op = e.ecuio_plugin_operation_t()
+        op.struct_size = ctypes.sizeof(op)
+        if lib.ecuio_plugin_operation(plugin._handle, index, ctypes.byref(op)) != e.ECUIO_OK:
+            return None
+        try:
+            modules = self._session.modules
+        except Error:
+            return None
+        for channel, (rx, _) in enumerate(modules):
+            if rx != op.rx_id:
+                continue
+            r = e.ecuio_module_recovery_t()
+            r.struct_size = ctypes.sizeof(r)
+            if lib.ecuio_session_get_module_recovery(self._session._handle(), channel,
+                                                     ctypes.byref(r)) != e.ECUIO_OK:
+                return None
+            return _RECOVERY_STATES.get(r.state, str(r.state))
+        return None
+
+    def _warn(self, s, caller):
+        dfi = (self._dfi(s.operation) if s.checks & e.ECUIO_OPERATION_CHECK_DFI_CLAIMED
+               else None)
+        for bit in _WARNED:
+            if s.checks & bit:
+                warnings.warn_explicit(
+                    OperationWarning(_NAME_OF[bit], _warning_words(bit, s, self._write, dfi)),
+                    OperationWarning, caller.f_code.co_filename, caller.f_lineno,
+                    module=caller.f_globals.get("__name__"), registry={},
+                    module_globals=caller.f_globals)
 
     def _dfi(self, index):
         """havne-cli's helper_dfi: the plan's first step's dfi, 0 where that
@@ -560,6 +615,12 @@ class _Run:
     The person's word for each confirmation is a keyword; nothing asks."""
 
     _journal = None
+    _wrote = False
+
+    def _write_started(self):
+        # trap: only after core accepted the start; core's slot then holds this run's recovery
+        self._wrote = True
+        return Operation(self, write=True)
 
     def journal_folder(self, folder):
         """Before start: the folder whose unfinished flash journals the start
@@ -683,7 +744,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
-        return Operation(self, write=True)
+        return self._write_started()
 
     def _file(self, plan, folder, file, sha256, flags, own_file=None, own_sha256=None,
               candidate=None):
@@ -693,7 +754,7 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)),
             utf8(os.fspath(file)), utf8(sha256), utf8(own_file), utf8(own_sha256)),
             "ecuio_session_operation_flash_file")
-        return Operation(self, write=True)
+        return self._write_started()
 
     def _restore(self, plan, folder, image, raw, flags, sha256=None, candidate=None):
         if raw and sha256 is not None:
@@ -706,7 +767,7 @@ class _Run:
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
             None),
             "ecuio_session_operation_restore")
-        return Operation(self, write=True)
+        return self._write_started()
 
     def restore(self, plan, folder=None, image=None, *, raw=False, sha256=None, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
@@ -756,7 +817,7 @@ class _Run:
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),
               "ecuio_session_operation_start_from")
-        return Operation(self, write=True)
+        return self._write_started()
 
     def recovery_candidates(self, channel):
         """The module's journals the car's VIN can't place, each a Candidate;
@@ -780,8 +841,13 @@ class _Run:
     def recoveries(self):
         """Each module's Recovery, in the modules' order. Until a journal
         folder is set (journal_folder(), or Session(journal_folder=)) no
-        journal has been read, so none is known: a ValueError, not "none" """
-        if self._journal is None:
+        journal has been read, so none is known: a ValueError, not "none".
+        Once core has started a write in this session (flash, restore or
+        recover, each given its folder) core holds that run's own recovery,
+        so it is returned even with no journal folder set; then only this
+        session's own runs are known, not journals left by an earlier one.
+        A dump doesn't count"""
+        if self._journal is None and not self._wrote:
             raise ValueError("no journal folder is set, so no recovery is known: make the "
                              "session with journal_folder=, or call journal_folder() first")
         out = []

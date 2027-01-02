@@ -10,14 +10,16 @@ so every run below is started without naming it. Each warning is printed
 as it comes, a write held past its first erase among them. Exits:
 
     0  the run saved, wrote or recovered
-    1  the run ended short (RunEnded); it says when recover is next
+    1  the run ended short (RunEnded); it says when recover is next (the
+       end holds, or the module's recovery is needed or unreadable)
     2  the start was refused (core's Error, or a ValueError), nothing
        sent; or the module's conversation didn't talk
     3  the run's end couldn't be read (an Error from result()): check
        the module with recover
     4  --seconds passed: short of its first erase the session's close
        stops the run; past it the write was held to its own end, which is
-       printed (recover when that end holds)
+       printed with its warnings (recover when Operation.recover_next()
+       says so)
 
 A usage error (restore with no --image among them) is argparse's exit 2."""
 
@@ -27,8 +29,6 @@ import time
 import warnings
 
 import havne
-
-HOLDING = ("recovery_needed", "check_failed")
 
 
 def shared(parser):
@@ -140,7 +140,7 @@ def run(s, args):
                   "stops it", file=sys.stderr)
         else:
             print(f"flash: the run ended {end}", file=sys.stderr)
-            if end in HOLDING:
+            if op.recover_next():
                 print("flash: run it again as recover", file=sys.stderr)
         return 4
     print(f"{state.end} {state.name}".rstrip())
