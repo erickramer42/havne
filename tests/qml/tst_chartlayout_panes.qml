@@ -86,9 +86,58 @@ ChartLayoutKit {
         compare(JSON.stringify(got.a), JSON.stringify(good))
         compare(JSON.stringify(got.fine.assign), "{}")
         compare(JSON.stringify(ChartViews.viewsParse(" ".repeat(ChartViews.viewsMaxText + 1))), "{}")
+
+        const whole = { used: 3, assign: { RPM: "own:1" }, shares: {}, count: 3,
+                        heights: { "unit rpm": 2, "own:1": 0.5 }, order: ["own:1", "unit rpm"], closed: ["Boost"] }
+        compare(JSON.stringify(ChartViews.viewEntry(whole)), JSON.stringify(whole), "the new keys are read and kept")
+        const long = n => Array.from({ length: n }, (_, i) => "k" + i)
+        const wide = {}
+        for (const k of long(ChartViews.viewsMaxSignals + 1))
+            wide[k] = 1
+        const damage = {
+            heights: ["text", [1], {}, { "unit rpm": "2" }, { "unit rpm": 0 }, { "unit rpm": -1 }, { "unit rpm": null },
+                      { "unit rpm": Infinity }, { ["k".repeat(41)]: 1 },
+                      wide],
+            order: ["own:1", [5], [[]], [""], ["x".repeat(41)], [], long(ChartViews.viewsMaxSignals + 1)],
+            closed: ["Boost", [5], [""], ["x".repeat(201)], [], long(ChartViews.viewsMaxSignals + 1)]
+        }
+        for (const key of Object.keys(damage)) {
+            for (const bad of damage[key]) {
+                const e = ChartViews.viewEntry(Object.assign({}, whole, { [key]: bad }))
+                verify(e !== null, key + " " + JSON.stringify(bad).slice(0, 40) + " keeps the entry")
+                compare(e[key], undefined, key + " " + JSON.stringify(bad).slice(0, 40) + " costs only itself")
+                for (const other of Object.keys(whole).filter(k => k !== key))
+                    compare(JSON.stringify(e[other]), JSON.stringify(whole[other]), other + " stays")
+            }
+        }
+        const clamped = ChartViews.viewEntry({ used: 1, heights: { a: 100, b: 0.001 } }).heights
+        compare(clamped.a, ChartViews.viewsMaxWeight)
+        compare(clamped.b, ChartViews.viewsMinWeight)
+        const fat = {}
+        for (let i = 0; i < 100; ++i) {
+            const assign = {}
+            for (let j = 0; j < ChartViews.viewsMaxSignals; ++j)
+                assign[String(j).padStart(3, "0") + "x".repeat(190)] = "own:1"
+            fat["r" + i] = { used: i, assign: assign }
+        }
+        const fit = ChartViews.viewsTrim(fat)
+        verify(JSON.stringify(fit).length <= ChartViews.viewsMaxText, "the text fits what is read back")
+        verify(fit.r99 !== undefined && fit.r0 === undefined, "the oldest went first")
+        verify(Object.keys(ChartViews.viewsParse(JSON.stringify(fit))).length > 0, "and it reads")
+
         let v = ChartViews.viewsWith({}, "r1", { assign: { RPM: "own:1" } }, 100)
         compare(v.r1.used, 100)
         compare(v.r1.assign.RPM, "own:1")
+        compare(v.r1.shares, undefined, "no shares are written")
+        v = ChartViews.viewsWith({ r1: { used: 1, assign: {}, shares: { "3": [1, 2, 1] } } }, "r1",
+                                 { heights: { "unit rpm": 2 }, order: ["own:1"], closed: ["Boost"] }, 100)
+        compare(v.r1.shares, undefined, "the sizes by pane take over from the old ones")
+        v = ChartViews.viewsWith(v, "r1", { assign: { RPM: "own:1" } }, 150)
+        compare(JSON.stringify([v.r1.heights, v.r1.order, v.r1.closed]),
+                JSON.stringify([{ "unit rpm": 2 }, ["own:1"], ["Boost"]]), "a field left out stays")
+        v = ChartViews.viewsWith(v, "r1", { heights: {}, order: null, closed: [], assign: {} }, 160)
+        compare(v.r1, undefined, "cleared, no entry")
+        v = ChartViews.viewsWith({}, "r1", { assign: { RPM: "own:1" } }, 100)
         v = ChartViews.viewsWith(v, "r1", { shares: { "3": [1, 1, 1] } }, 200)
         compare(v.r1.used, 200)
         compare(v.r1.assign.RPM, "own:1", "a field left out stays")
@@ -172,6 +221,12 @@ ChartLayoutKit {
         const many = [0, 1, 2, 3, 4, 5].map(i => ramp(i, "u" + i, 0, 10 + i))
         compare(paned(many, 900, { max: 6 }).panes.length, 6, "six asked, six drawn")
         compare(paned(many, 900, { max: 5 }).panes.map(p => p.key).pop(), "mixed")
+        const folded = paned(many, 900, { max: 5 })
+        compare(folded.traces.map(t => t.paneKey).sort().join("|"), many.map(s => "unit " + s.unit).join("|"),
+                "a trace names the pane it came from, folded or not")
+        compare(ChartLayout.foldedPanes(folded), 2, "two folded panes say 2")
+        compare(ChartLayout.foldedPanes(paned(many, 900, { max: 3 })), 4)
+        compare(ChartLayout.foldedPanes(paned(many, 900, { max: 6 })), 0)
     }
 
     function test_aPanesRangeIsItsTracesPadded() {
@@ -224,6 +279,32 @@ ChartLayoutKit {
         const two = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 400,
                           { shares: { 2: [3, 1] } })
         near(two.panes[0].h / two.panes[1].h, 3, 1e-9, "three to one")
+        const keyed = { "unit rpm": 1.5, "unit %": 0.5 }
+        const third = ramp(2, "km/h", 0, 120)
+        const byKey = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 900, { heights: keyed })
+        const added = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), third], 900, { heights: keyed })
+        near(byKey.panes[0].h / byKey.panes[1].h, 3, 1e-9, "a size by pane key")
+        near(added.panes[0].h / added.panes[1].h, 3, 1e-9, "kept when a pane is added")
+        near(added.panes[2].h, (added.panes[0].h + added.panes[1].h + added.panes[2].h) / 3, 1e-9,
+             "the new pane takes an average share")
+        const moved = paned([ramp(1, "%", 0, 100), ramp(0, "rpm", 800, 6000)], 900, { heights: keyed })
+        near(moved.panes[0].h / moved.panes[1].h, 1 / 3, 1e-9, "a size goes with its pane, not its place")
+        const both = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 900,
+                           { shares: { 2: [1, 3] }, heights: { "unit rpm": 3 } })
+        near(both.panes[0].h / both.panes[1].h, 3, 1e-9, "weights win over old shares")
+        const odd = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)], 900,
+                          { heights: { "unit rpm": "x", "unit %": -2, other: 5 } })
+        near(odd.panes[0].h, odd.panes[1].h, 1e-9, "a weight that is no number is an average one")
+        const kept = ChartLayout.heightsKept({ a: 2, b: 0.5, "unit rpm": 9 }, { "unit rpm": 1.23456789, "unit %": 0.7,
+                                                                           ["x".repeat(41)]: 1 })
+        compare(JSON.stringify(kept), JSON.stringify({ a: 2, b: 0.5, "unit rpm": 1.2346, "unit %": 0.7 }),
+                "the others stay, the long key is left out")
+        const crowd = {}
+        for (let i = 0; i < 70; ++i)
+            crowd["p" + i] = 1
+        const trimmed = ChartLayout.heightsKept(crowd, { "unit rpm": 1, "unit %": 1 })
+        compare(Object.keys(trimmed).length, ChartViews.viewsMaxSignals)
+        verify(trimmed["unit rpm"] === 1 && trimmed.p69 === 1 && trimmed.p0 === undefined, "the oldest others went")
         const fair = ChartLayout.paneHeights([1, 3], 2, 200, 72)
         compare(fair.join(","), "72,128")
         compare(ChartLayout.paneHeights(null, 3, 300, 72).join(","), "100,100,100")

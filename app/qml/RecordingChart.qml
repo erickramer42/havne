@@ -63,7 +63,8 @@ Rectangle {
             tags: root.host.cursorsPart.cursorTags(),
             axisH: root.host.phoneShape && root.host.hasCursor ? ChartLayout.axisHCursor : ChartLayout.axisH,
             panes: { max: root.host.paneLimit, minH: ChartLayout.paneMinH,
-                     shares: root.host.paneShares, ranges: root.host.paneRanges,
+                     shares: root.host.paneShares, heights: root.host.panesPart.heights,
+                     ranges: root.host.paneRanges,
                      assign: root.host.panesPart.assignRows(),
                      mixedLabel: qsTr("mixed") } })
         onDrawnChanged: root.host.panesPart.notePanes(drawn)

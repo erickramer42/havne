@@ -364,7 +364,7 @@ Page {
 
     readonly property int minSpanUnits: 20
     readonly property var paneOpts: ({ max: paneLimit, minH: ChartLayout.paneMinH,
-                                       shares: paneShares, ranges: paneRanges,
+                                       shares: paneShares, heights: panesPart.heights, ranges: paneRanges,
                                        assign: panesPart.assignRows(),
                                        mixedLabel: qsTr("mixed") })
 

@@ -135,6 +135,42 @@ QtObject {
         return { key: key, units: units, axis: false, traces: traces, pinned: key === "difference" }
     }
 
+    function heightWeights(po, groups) {
+        if (!po)
+            return null
+        const h = po.heights
+        if (h && Object.keys(h).length > 0)
+            return groups.map(g => clampWeight(Object.prototype.hasOwnProperty.call(h, g.key) ? h[g.key] : 1))
+        return po.shares ? po.shares[groups.length] : null
+    }
+    function clampWeight(w) {
+        return isFinite(w) && w > 0 ? Math.min(ChartViews.viewsMaxWeight, Math.max(ChartViews.viewsMinWeight, w)) : 1
+    }
+    function weightsOfShares(keys, shares) {
+        const out = {}
+        keys.forEach((k, i) => { out[k] = clampWeight(shares[i] * keys.length) })
+        return out
+    }
+    function heightsKept(stored, now) {
+        const out = {}
+        const keys = Object.keys(now).filter(k => k.length > 0 && k.length <= ChartViews.viewsMaxPaneKey)
+        const rest = Object.keys(stored || {}).filter(k => now[k] === undefined)
+        for (const k of rest.slice(Math.max(0, rest.length - (ChartViews.viewsMaxSignals - keys.length))))
+            out[k] = stored[k]
+        for (const k of keys)
+            out[k] = Math.round(now[k] * 10000) / 10000
+        return out
+    }
+    function foldedPanes(l) {
+        const folded = {}
+        for (const tr of l.traces) {
+            const k = tr.pane !== undefined ? l.panes[tr.pane].key : ""
+            if (k === "mixed" || k === "difference")
+                folded[String(tr.paneKey)] = true
+        }
+        return Object.keys(folded).length
+    }
+
     function paneHeights(shares, n, room, minH) {
         if (room < n * minH)
             return Array(n).fill(room / n)
@@ -473,7 +509,7 @@ QtObject {
         const groups = po ? paneGroups(traces, room, po)
                           : [{ key: "", units: [], axis: false, traces: traces }]
         const n = groups.length
-        const heights = paneHeights(po && po.shares ? po.shares[n] : null, n,
+        const heights = paneHeights(heightWeights(po, groups), n,
                                     room - (n - 1) * paneGap, po && po.minH > 0 ? po.minH : paneMinH)
         const panes = []
         let paneTop = top
@@ -641,7 +677,7 @@ QtObject {
                 }
                 out.push({ row: tr.row, slot: tr.slot,
                            dash: tr.dash,
-                           pane: tr.pane,
+                           pane: tr.pane, paneKey: tr.paneKey,
                            segments: [],
                            pieces: ChartBands.columnPieces(sampled, Math.floor(opts.gapMs / colMs), swing),
                            endY: traceY(tr.value),
@@ -663,7 +699,7 @@ QtObject {
             }
             out.push({ row: tr.row, slot: tr.slot,
                        dash: tr.dash,
-                       pane: tr.pane,
+                       pane: tr.pane, paneKey: tr.paneKey,
                        segments: segs,
                        pieces: pieces,
                        endY: traceY(tr.sp[tr.sp.length - 1]),

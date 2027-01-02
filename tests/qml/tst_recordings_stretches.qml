@@ -225,7 +225,14 @@ RecordingsKit {
         if (chart.drawn.panes.length < 3) {
             verify(note.visible, "folded panes are said")
             verify(page.paneFoldNote.indexOf("folded") >= 0)
-            verify(/^(1 pane is|[2-9] panes are) folded/.test(page.paneFoldNote), "one or many: " + page.paneFoldNote)
+            const folded = {}
+            for (const tr of chart.drawn.traces) {
+                if (chart.drawn.panes[tr.pane].key === "mixed")
+                    folded[tr.paneKey] = true
+            }
+            const n = Object.keys(folded).length
+            verify(n >= 2, "a chart that folds more than one pane: " + JSON.stringify(folded))
+            compare(page.paneFoldNote.indexOf(n + " panes are folded"), 0, "the note counts them: " + page.paneFoldNote)
         }
         const restore = growWindow(page)
         try {

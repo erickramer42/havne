@@ -217,13 +217,27 @@ Item {
         part.host.paneRanges = next
         part.host.chart.requestPaint()
     }
-    function setPaneShares(count, shares) {
-        const next = Object.assign({}, part.host.paneShares)
-        if (shares)
-            next[count] = shares
-        else
-            delete next[count]
-        part.writeView({ shares: next })
+    property var heightsNow: null
+    readonly property var heights: part.heightsNow !== null ? part.heightsNow
+                                   : part.host.viewEntry !== undefined && part.host.viewEntry.heights !== undefined
+                                     ? part.host.viewEntry.heights : ({})
+    function resizeTo(keys, shares) {
+        part.heightsNow = ChartLayout.weightsOfShares(keys, shares)
+        part.host.chart.requestPaint()
+    }
+    function resizeEnd(keep) {
+        const now = part.heightsNow
+        part.heightsNow = null
+        if (keep && now !== null) {
+            const stored = part.host.viewEntry !== undefined ? part.host.viewEntry.heights : undefined
+            part.writeView({ heights: ChartLayout.heightsKept(stored, now) })
+        } else {
+            part.host.chart.requestPaint()
+        }
+    }
+    function resetHeights() {
+        part.heightsNow = null
+        part.writeView({ heights: {}, shares: {} })
     }
     function notePanes(l) {
         const boxes = !l ? [] : l.panes.map((p, i) => ({ index: i, key: p.key, axis: p.axis,
@@ -246,7 +260,7 @@ Item {
         if (l && l.panes.length > 1) {
             for (const sy of l.seams) {
                 if (Math.abs(y - sy) <= ChartLayout.paneGap / 2 + 8 && x >= l.left) {
-                    part.setPaneShares(l.panes.length, null)
+                    part.resetHeights()
                     return "seam"
                 }
             }

@@ -188,31 +188,95 @@ RecordingsKit {
             const frame = find(page, "chartFrame")
             const chart = panedChart(page)
             const before = chart.drawn.panes.map(p => p.h)
+            const keys = chart.drawn.panes.map(p => p.key)
             const seam = find(page, "paneSeam_0")
             const at = seam.mapToItem(frame, seam.width / 2, seam.height / 2)
+            const writes = createTemporaryObject(spyComponent, testCase, { target: page.viewerSettings })
             mousePress(frame, at.x, at.y)
             for (let dy = 5; dy <= 30; dy += 5)
                 mouseMove(frame, at.x, at.y + dy, 10)
+            compare(writes.count, 0, "nothing is written while the seam is held")
             mouseRelease(frame, at.x, at.y + 30)
-            verify(page.paneShares["3"], "the shares kept for three panes")
+            tryVerify(() => page.panesPart.heightsNow === null && writes.count > 0, 2000, "written at the release")
+            compare(writes.count, 1, "one write for the whole drag")
+            compare(Object.keys(page.viewEntry.heights).join("|"), keys.join("|"), "the sizes kept by pane key")
             tryVerify(() => Math.abs(chart.drawn.panes[0].h - before[0] - 30) < 0.5, 2000,
                       "the upper pane 30 px taller: " + JSON.stringify(chart.drawn.panes.map(p => p.h)))
             fuzzyCompare(chart.drawn.panes[1].h, before[1] - 30, 0.5, "the lower one shorter")
             fuzzyCompare(chart.drawn.panes[2].h, before[2], 0.5, "the third untouched")
             const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-            tryVerify(() => { store.sync(); return String(store.value("views", "")).indexOf("\"3\"") >= 0 },
+            tryVerify(() => { store.sync(); return String(store.value("views", "")).indexOf("\"heights\"") >= 0 },
                       3000, "written to the store, with the recording")
+            verify(String(store.value("views", "")).indexOf("\"shares\"") < 0, "no shares are written")
             store.destroy()
+
+            mousePress(frame, at.x, at.y + 30)
+            for (let dy = 5; dy <= 25; dy += 5)
+                mouseMove(frame, at.x, at.y + 30 - dy, 10)
+            tryVerify(() => Math.abs(chart.drawn.panes[0].h - before[0] - 5) < 0.5, 2000, "the seam follows the pointer")
+            keyClick(Qt.Key_Escape)
+            mouseRelease(frame, at.x, at.y + 5)
+            tryVerify(() => Math.abs(chart.drawn.panes[0].h - before[0] - 30) < 0.5, 2000, "Esc puts the old sizes back")
+            compare(writes.count, 1, "and writes nothing")
 
             const evenAt = seam.mapToItem(frame, seam.width / 2, seam.height / 2)
             doubleClick(frame, evenAt.x, evenAt.y)
-            compare(page.paneShares["3"], undefined, "evened")
+            compare(Object.keys(page.panesPart.heights).length, 0, "evened")
             verify(!page.chartMaximized, "a seam's double click maximizes nothing")
             tryVerify(() => Math.abs(chart.drawn.panes[0].h - chart.drawn.panes[1].h) < 0.5, 2000, "even")
         } finally {
-            page.panesPart.setPaneShares(3, null)
+            page.panesPart.resetHeights()
             restore()
         }
+    }
+
+    function test_anOldLayoutIsReadAndItsFirstDragWritesTheNewOne() {
+        const shares = [3, 1, 1]
+        setStoredViews(JSON.stringify({ "pull-early": { used: 1, shares: { "3": shares } } }))
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            const sum = chart.drawn.panes.reduce((a, p) => a + p.h, 0)
+            const want = ChartLayout.paneHeights(shares, 3, sum, ChartLayout.paneMinH)
+            verify(want[0] > want[1], "the room is big enough to tell 3 to 1 from even")
+            chart.drawn.panes.forEach((p, i) => fuzzyCompare(p.h, want[i], 0.5, "pane " + i + " as the old shares say"))
+            const seam = find(page, "paneSeam_0")
+            const frame = find(page, "chartFrame")
+            const at = seam.mapToItem(frame, seam.width / 2, seam.height / 2)
+            mousePress(frame, at.x, at.y)
+            for (let dy = 5; dy <= 30; dy += 5)
+                mouseMove(frame, at.x, at.y - dy, 10)
+            mouseRelease(frame, at.x, at.y - 30)
+            tryVerify(() => page.viewEntry.heights !== undefined, 2000, "the first drag writes the sizes by pane")
+            compare(page.viewEntry.shares && Object.keys(page.viewEntry.shares).length, 0, "and drops the old shares")
+            tryVerify(() => Math.abs(chart.drawn.panes[0].h - want[0] + 30) < 0.5, 2000, "the upper pane 30 px shorter")
+            fuzzyCompare(chart.drawn.panes[1].h, want[1] + 30, 0.5, "the lower one taller")
+            fuzzyCompare(chart.drawn.panes[2].h, want[2], 0.5, "the third as the old shares had it")
+        } finally {
+            page.panesPart.resetHeights()
+            restore()
+        }
+    }
+
+    function test_aBadNewKeyCostsOnlyItself() {
+        setStoredViews(JSON.stringify({ "pull-early": { used: 1, assign: { RPM: "own:1" },
+                                                        heights: { "unit rpm": "wide" }, order: 7, closed: { a: 1 } } }))
+        const page = openEarly()
+        const restore = growWindow(page)
+        try {
+            const chart = panedChart(page)
+            compare(page.viewAssign.RPM, "own:1", "the pane the person gave stays")
+            compare(chart.drawn.panes[0].key, "own:1", "and is drawn")
+            fuzzyCompare(chart.drawn.panes[0].h, chart.drawn.panes[1].h, 0.5, "the bad sizes are left out")
+        } finally {
+            restore()
+        }
+    }
+
+    Component {
+        id: spyComponent
+        SignalSpy { signalName: "viewsChanged" }
     }
 
     function test_theViewStaysInsideTheRecording() {
