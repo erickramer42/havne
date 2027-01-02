@@ -54,6 +54,7 @@ constexpr uint32_t kUnattributable = ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE;
 constexpr uint32_t kTextValues = ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES;
 constexpr uint32_t kVinShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED;
 constexpr uint32_t kVinMasked = ECUIO_EXPORT_LEFT_OUT_VIN_MASKED;
+constexpr uint32_t kKline = ECUIO_EXPORT_LEFT_OUT_KLINE;
 /* A folder copy's note on its masks, beside the files it explains */
 constexpr const char* kMaskNoteName = "masks.txt";
 constexpr const char* kUtf8Bom = "\xEF\xBB\xBF"; /* the user CSVs start with one */

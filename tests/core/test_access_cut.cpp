@@ -1,5 +1,4 @@
 #include "../../core/src/access_cut.h"
-#include "../../core/src/kline_frame.h"
 
 #include <gtest/gtest.h>
 

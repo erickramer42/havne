@@ -170,6 +170,8 @@ QString leftOutWords(const Job& job, const ecuio_export_report_t& r)
         "VIN-shaped token masked", "VIN-shaped tokens masked");
     add(r.left_out[ECUIO_EXPORT_LEFT_OUT_ACCESS],
         "frame of a seed, key or memory", "frames of seeds, keys or memory");
+    add(r.left_out[ECUIO_EXPORT_LEFT_OUT_KLINE], "K-line frame",
+        "K-line frames");
     add(r.files_left_out, "other file", "other files");
     QString words = parts.isEmpty()
                               ? QStringLiteral("nothing left out")

@@ -1230,7 +1230,8 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
                                                    '*', one each; never a
                                                    failed check's class */
 #define ECUIO_EXPORT_LEFT_OUT_ACCESS         6u
-#define ECUIO_EXPORT_LEFT_OUT_COUNT          7u
+#define ECUIO_EXPORT_LEFT_OUT_KLINE          7u
+#define ECUIO_EXPORT_LEFT_OUT_COUNT          8u
 
 #define ECUIO_EXPORT_REPORT_ACCESS_UNCUT 0x1u
 

@@ -340,6 +340,10 @@ bool recording_export::plan(const std::string& folder)
         }
         const ecuio_frame_t& f = rows_in.frame();
         const seg s{index++, rows_in.host_us()};
+        if (ecuio_kline_frame(f.arbitration_id, f.flags)) {
+            left_out(s, kKline, false);
+            continue;
+        }
         ends.clear();
         const bool wire = on_wire(f);
         if (!raw_ && !wire && fr::tp_readable(f)) {
@@ -486,14 +490,14 @@ void recording_export::re_segment(const ecuio_frame_t& f, uint64_t host_us)
 
 std::string recording_export::section_comment() const
 {
-    char buf[384];
+    char buf[448];
     std::snprintf(
         buf, sizeof buf,
         "Havne %s, %s (ADR-0054): %llu frames, %llu of them made up from "
         "messages an adapter delivered whole; left out: %llu frames "
         "of identification replies, %llu of text signals' messages, "
         "%llu segments of messages that couldn't be reassembled, %llu "
-        "frames of messages holding a VIN-shaped token",
+        "frames of messages holding a VIN-shaped token, %llu K-line frames",
         ecuio_version_string(),
         raw_ ? "a raw export, not scrubbed" : "a scrubbed export",
         static_cast<unsigned long long>(r_.frames),
@@ -501,7 +505,8 @@ std::string recording_export::section_comment() const
         static_cast<unsigned long long>(r_.left_out[kIdentification]),
         static_cast<unsigned long long>(r_.left_out[kTextValues]),
         static_cast<unsigned long long>(r_.left_out[kUnattributable]),
-        static_cast<unsigned long long>(r_.left_out[kVinShaped]));
+        static_cast<unsigned long long>(r_.left_out[kVinShaped]),
+        static_cast<unsigned long long>(r_.left_out[kKline]));
     return buf;
 }
 

@@ -61,6 +61,7 @@ file should not need to know what to look for.
   existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
   rules for messages, and, unlike an export of a recording, (note 2026-12-25) leave out a seed, key or memory no capture cut (ADR-0066's `27`, `67`, `63`, `76`, `36`; `ECUIO_EXPORT_LEFT_OUT_ACCESS`); one core cut is kept. On a bound channel such a frame reaches frame callbacks and queues cut, as its recording keeps it.
   Constant change: `ECUIO_EXPORT_LEFT_OUT_ACCESS` 6 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 7. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
+  (note 2027-01-01) Every format, raw included, and `ecuio_scrub_frames` leave out a K-line frame (ADR-0096's capture notes) and count it in `ECUIO_EXPORT_LEFT_OUT_KLINE`, until a K-line form exists; a CSV writes values, no frame. Constant change: `ECUIO_EXPORT_LEFT_OUT_KLINE` 7 (appended), `ECUIO_EXPORT_LEFT_OUT_COUNT` 8.
 - **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, 227; `if_tsresol` 6), FD flag kept, times the UTC
   start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and
   Consecutive Frames, each with a packet comment that it was made up; a frame stored as it arrived is written

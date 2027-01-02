@@ -12,6 +12,7 @@
 #ifndef ECUIO_FRAMES_CSV_H
 #define ECUIO_FRAMES_CSV_H
 
+#include "access_cut.h"
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "error_detail.h"
@@ -209,6 +210,10 @@ inline bool parse_row(const char* line, row* r, ecuio_frame_t* frame, const char
     }
     if (!parse_hex32(p, &frame->flags) || *p++ != ',') {
         *why = "flags isn't 0x-prefixed hex";
+        return false;
+    }
+    if (!ecuio_kline_agrees(frame->arbitration_id, frame->flags)) {
+        *why = "the K-line flag and the id's tag disagree";
         return false;
     }
     uint16_t n = 0;

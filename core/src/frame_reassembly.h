@@ -77,7 +77,8 @@ public:
     static bool on_the_wire(const ecuio_frame_t& f)
     {
         return (f.flags &
-                (ECUIO_FRAME_FLAG_REASSEMBLED | ECUIO_FRAME_FLAG_ERROR)) == 0 &&
+                (ECUIO_FRAME_FLAG_REASSEMBLED | ECUIO_FRAME_FLAG_ERROR |
+                 ECUIO_FRAME_FLAG_KLINE)) == 0 &&
                f.data_length >= 1 && f.data_length <= 8 &&
                (f.data[0] >> 4) <= 3 &&
                ecuio_check::iso15765_id(f.arbitration_id,
@@ -326,7 +327,7 @@ struct tp_read {
 inline bool tp_readable(const ecuio_frame_t& f)
 {
     return (f.flags & (ECUIO_FRAME_FLAG_REASSEMBLED | ECUIO_FRAME_FLAG_ERROR |
-                       ECUIO_FRAME_FLAG_REMOTE)) == 0 &&
+                       ECUIO_FRAME_FLAG_REMOTE | ECUIO_FRAME_FLAG_KLINE)) == 0 &&
            f.data_length >= 1 && f.data_length <= ECUIO_FRAME_DATA_MAX;
 }
 

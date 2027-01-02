@@ -195,6 +195,7 @@ struct ecuio_elm327_transport {
      * read's (cut_memory): its reply's lines are */
     bool cutting = false;
     bool cut_memory = false;
+    bool raw_data_next = false;
     char cut_sent[ELM327_CMD_MAX + ECUIO_ACCESS_CUT_TEXT + 4] = {};
     /* BUFFER FULL came: the next frame dispatched carries
      * ECUIO_FRAME_FLAG_OVERFLOW */

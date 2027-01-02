@@ -1,6 +1,7 @@
 #ifndef ECUIO_ASC_LOG_H
 #define ECUIO_ASC_LOG_H
 
+#include "access_cut.h"
 #include "ecuio/core.h"
 
 #include <cstdint>
@@ -12,7 +13,7 @@ namespace ecuio_asc {
 inline bool unwritable(const ecuio_frame_t& f)
 {
     return (f.flags & (ECUIO_FRAME_FLAG_FD | ECUIO_FRAME_FLAG_ERROR)) != 0 ||
-           f.data_length > 8;
+           f.data_length > 8 || ecuio_kline_frame(f.arbitration_id, f.flags);
 }
 
 inline void head(std::string& out, uint64_t utc_us, const std::string& note)

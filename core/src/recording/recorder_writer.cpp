@@ -550,7 +550,7 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
     }
     const uint64_t host_us = rel(fb.host_us);
     const size_t kept = (fb.flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0
-                            ? ecuio_capture_kept(body + at, fb.length)
+                            ? ecuio_capture_kept(body + at, fb.length, fb.flags)
                             : 0;
     ecuio_recording_lines::frame_row(frame_out, host_us, fb.timestamp_us, fb.id,
                                      fb.flags, body + at, fb.length, kept);

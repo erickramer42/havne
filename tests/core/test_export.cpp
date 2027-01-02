@@ -188,7 +188,7 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
                   "frames of identification replies, 0 of text signals' "
                   "messages, 0 segments of messages that couldn't be "
                   "reassembled, 0 frames of messages holding a VIN-shaped "
-                  "token");
+                  "token, 0 K-line frames");
     ASSERT_EQ(e.pcap.packets.size(), 6u);
     const std::vector<Packet>& k = e.pcap.packets;
     for (size_t i = 0; i < k.size(); ++i) {

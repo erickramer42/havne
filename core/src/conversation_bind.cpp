@@ -388,8 +388,12 @@ bool ecuio_session_talks_on(const ecuio_session_t* session, uint32_t c)
 bool ecuio_session_cuts_frame(const ecuio_session_t* session,
                               const ecuio_frame_t* frame)
 {
-    if (ecuio_capture_kept(frame->data, frame->data_length) == 0) {
+    if (ecuio_capture_kept(frame->data, frame->data_length, frame->flags) ==
+        0) {
         return false;
+    }
+    if ((frame->flags & ECUIO_FRAME_FLAG_KLINE) != 0) {
+        return true;
     }
     const uint32_t id = frame->arbitration_id;
     for (uint32_t c = 0; c < session->module_rx.size(); ++c) {

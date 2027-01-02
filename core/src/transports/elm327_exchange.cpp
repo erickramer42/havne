@@ -23,8 +23,92 @@ bool logging(const transport* t)
     return elm327_log_is_open(t->log) && (!t->in_ask || t->log.requests);
 }
 
+size_t hex_pdu(const char* p, uint8_t* pdu, size_t cap)
+{
+    size_t n = 0;
+    while (n < cap) {
+        while (*p == ' ') {
+            ++p;
+        }
+        const int hi = ecuio_hex::value(p[0]);
+        const int lo = hi < 0 ? -1 : ecuio_hex::value(p[1]);
+        if (lo < 0) {
+            break;
+        }
+        pdu[n++] = static_cast<uint8_t>(hi << 4 | lo);
+        p += 2;
+    }
+    return n;
+}
+
+const char* raw_data_at(const char* sent)
+{
+    for (const char* p = sent; p[0] != '\0'; ++p) {
+        if ((p[0] == 'd' || p[0] == 'D') && p[1] == ':') {
+            return p + 2;
+        }
+    }
+    return nullptr;
+}
+
+bool raw_command(transport* t, const char* sent)
+{
+    const bool data_line = t->raw_data_next;
+    t->raw_data_next = false;
+    const char* data = sent;
+    if (!data_line) {
+        const char word[] = "STPX";
+        for (size_t i = 0; i < 4; ++i) {
+            if ((sent[i] & ~0x20) != word[i]) {
+                return false;
+            }
+        }
+        data = raw_data_at(sent);
+    }
+    t->cutting = false;
+    t->cut_memory = false;
+    if (data == nullptr) {
+        t->raw_data_next = true;
+        return true;
+    }
+    uint8_t pdu[ELM327_CMD_MAX / 2] = {};
+    const size_t n = hex_pdu(data, pdu, sizeof pdu);
+    if (n == 0) {
+        return true;
+    }
+    const uint32_t flags =
+        ECUIO_FRAME_FLAG_KLINE | (pdu[0] == ECUIO_KLINE_SIGNIN_SID
+                                      ? ECUIO_FRAME_FLAG_ACCESS_CUT
+                                      : 0u);
+    const size_t kept = ecuio_capture_kept(pdu, n, flags);
+    t->cut_memory = ecuio_memory_request(pdu[0]);
+    t->cutting = t->cut_memory || kept != 0;
+    if (!t->cutting) {
+        return true;
+    }
+    if (kept == 0) {
+        std::snprintf(t->cut_sent, sizeof t->cut_sent, "%s", sent);
+        return true;
+    }
+    size_t at = 0;
+    ecuio_append_text(t->cut_sent, sizeof t->cut_sent, at, "%.*s",
+                      static_cast<int>(data - sent), sent);
+    for (size_t i = 0; i < kept; ++i) {
+        ecuio_append_text(t->cut_sent, sizeof t->cut_sent, at, "%02X", pdu[i]);
+    }
+    ecuio_append_text(t->cut_sent, sizeof t->cut_sent, at, " (");
+    ecuio_capture_cut_text(pdu, n, kept, t->cut_sent + at,
+                           sizeof t->cut_sent - at - 1);
+    at = strlen(t->cut_sent);
+    ecuio_append_text(t->cut_sent, sizeof t->cut_sent, at, ")");
+    return true;
+}
+
 void cut_command(transport* t, const char* sent)
 {
+    if (raw_command(t, sent)) {
+        return;
+    }
     const int s1 = ecuio_hex::value(sent[0]);
     const int s2 = s1 < 0 ? -1 : ecuio_hex::value(sent[1]);
     t->cut_memory =

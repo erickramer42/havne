@@ -14,6 +14,7 @@
 #ifndef ECUIO_PCAPNG_H
 #define ECUIO_PCAPNG_H
 
+#include "access_cut.h"
 #include "ecuio/core.h"
 
 #include <cstdint>
@@ -138,7 +139,8 @@ inline bool socketcan(const ecuio_frame_t& f, uint8_t out[kFdBytes],
                       uint32_t* n)
 {
     const bool fd = (f.flags & ECUIO_FRAME_FLAG_FD) != 0;
-    if (f.data_length > (fd ? 64u : 8u)) {
+    if (f.data_length > (fd ? 64u : 8u) ||
+        ecuio_kline_frame(f.arbitration_id, f.flags)) {
         return false;
     }
     std::memset(out, 0, kFdBytes);

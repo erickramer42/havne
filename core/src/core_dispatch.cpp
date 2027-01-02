@@ -175,7 +175,8 @@ void hand_out_cut(ecuio_session_t* session, const ecuio_frame_t* frame,
                   bool frames_taken)
 {
     ecuio_frame_t cut = *frame;
-    const size_t kept = ecuio_capture_kept(cut.data, cut.data_length);
+    const size_t kept =
+        ecuio_capture_kept(cut.data, cut.data_length, cut.flags);
     std::fill(cut.data + kept, cut.data + cut.data_length, uint8_t{0});
     cut.flags |= ECUIO_FRAME_FLAG_ACCESS_CUT;
     hand_out_frame(session, &cut, frames, frames_taken);
@@ -213,7 +214,8 @@ void ecuio_session_dispatch_callbacks(
     if (session == nullptr || frame == nullptr) {
         return;
     }
-    if (session->closed.load()) {
+    if (session->closed.load() ||
+        !ecuio_kline_agrees(frame->arbitration_id, frame->flags)) {
         return;
     }
     ECUIO_PROBE5(frame, session, frame->arbitration_id, frame->flags,
