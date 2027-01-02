@@ -62,6 +62,14 @@ levels (1 reading no computed signal), inputs the names it reads, in its
 order, and leaves the names of the numbers under it through any computed
 signal: what evaluate takes a value for"""
 
+Operation = collections.namedtuple("Operation", "id title kind class_ rx images")
+Operation.__doc__ = """One of a plugin's plans: the id a run names it by, its title, kind
+("dump", "kernel_read" or "flash"), class_ ("read" or "write"), the ECU's reply
+ID and images, the bytes its steps move, added"""
+_OPERATION_KINDS = {e.ECUIO_OPERATION_KIND_DUMP: "dump", e.ECUIO_OPERATION_KIND_KERNEL_READ:
+                    "kernel_read", e.ECUIO_OPERATION_KIND_FLASH: "flash"}
+_OPERATION_CLASSES = {e.ECUIO_OPERATION_CLASS_READ: "read", e.ECUIO_OPERATION_CLASS_WRITE: "write"}
+
 Evaluation = collections.namedtuple("Evaluation", "value why leaf bound_us")
 Evaluation.__doc__ = """evaluate's answer: value, or None with why "missing",
 "stale", "no_number" (the steps gave none: a division by zero) or "past" (a
@@ -609,6 +617,24 @@ class Plugin:
             check(lib.ecuio_plugin_conversation_ecu(self._handle, i, ctypes.byref(ecu)),
                   "ecuio_plugin_conversation_ecu")
             out[text(ecu.id)] = ecu.rx_id
+        return out
+
+    def operations(self):
+        """The plugin's plans, in its order, as Operation tuples: the id a run
+        names a plan by (dump(), flash()) shows here; [] for a plugin with none"""
+        n = ctypes.c_uint32()
+        check(lib.ecuio_plugin_operation_count(self._handle, ctypes.byref(n)),
+              "ecuio_plugin_operation_count")
+        out = []
+        for i in range(n.value):
+            op = e.ecuio_plugin_operation_t()
+            op.struct_size = ctypes.sizeof(op)
+            check(lib.ecuio_plugin_operation(self._handle, i, ctypes.byref(op)),
+                  "ecuio_plugin_operation")
+            out.append(Operation(text(op.id), text(op.title),
+                                 _OPERATION_KINDS.get(op.kind, str(op.kind)),
+                                 _OPERATION_CLASSES.get(op.op_class, str(op.op_class)),
+                                 op.rx_id, op.image_bytes))
         return out
 
     def pages(self):

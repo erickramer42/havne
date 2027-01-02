@@ -321,3 +321,37 @@ def test_a_stale_generation_changes_nothing(tmp_path, emulator):
             s.unlock("pcm", 1, generation=s.conversation("pcm").generation + 1000)
         assert changed.value.name == "REPORT_CHANGED"
         assert s.conversation("pcm").unlock in ("none", "waiting")
+
+def scripted(s, monkeypatch, *states):
+    """The session's report walking through (state, fault) pairs, the last for good"""
+    seen = iter(states)
+    last = []
+
+    def report(channel):
+        last[:] = [next(seen, last[0])]
+        r = havne.c.ecuio_channel_conversation_t()
+        r.state, r.fault = last[0]
+        return r
+
+    monkeypatch.setattr(s, "_report", report)
+
+def test_wait_talking_returns_on_talk_and_raises_on_refusal_end_or_time(monkeypatch):
+    c = havne.c
+    with havne.Session("mock://py") as s:
+        scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_NONE, 0),
+                 (c.ECUIO_CONVERSATION_UNBEGUN, 0), (c.ECUIO_CONVERSATION_TALKING, 0))
+        assert s.wait_talking(0, timeout_s=5).state == "talking"
+        scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_DECLINED, 0))
+        with pytest.raises(havne.Error, match="declined") as refused:
+            s.wait_talking(0)
+        assert refused.value.name == "REQUEST_FAILED"
+        scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_FAULTED, c.ECUIO_CONVERSATION_FAULT_KEY))
+        with pytest.raises(havne.Error, match="fault ended.*key"):
+            s.wait_talking(0)
+        scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_ENDED, 0))
+        with pytest.raises(havne.Error) as ended:
+            s.wait_talking(0)
+        assert ended.value.name == "SESSION_CLOSED"
+        scripted(s, monkeypatch, (c.ECUIO_CONVERSATION_UNBEGUN, 0))
+        with pytest.raises(TimeoutError, match="unbegun"):
+            s.wait_talking(0, timeout_s=0.1)

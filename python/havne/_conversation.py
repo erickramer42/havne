@@ -9,11 +9,12 @@
 
 import ctypes
 import os
+import time
 from collections import namedtuple
 
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
-from .errors import TooSoon
+from .errors import Error, TooSoon
 
 Conversation = namedtuple("Conversation", "generation rx_id state unlock level nrc failed "
                           "delay_left_ms requests fault kept")
@@ -133,6 +134,34 @@ class _Talk:
                             r.delay_left_ms, r.requests,
                             "" if r.fault == 0 else _FAULTS.get(r.fault, str(r.fault)),
                             not r.flags & e.ECUIO_CONVERSATION_NOT_KEPT)
+
+    def wait_talking(self, ecu=0, timeout_s=10):
+        """The conversation of a channel (its number, or the plugin's ECU id) once
+        the plugin's code talks on it. Sends nothing, and answers no consent or
+        unlock: a state "none" (no consent applied) or "unbegun" is waited on.
+        An Error (REQUEST_FAILED, detail core's words) where the begin declined
+        or a fault ended it; (SESSION_CLOSED) where the session closed;
+        TimeoutError after timeout_s seconds."""
+        channel = self._channel_of(ecu)
+        deadline = time.monotonic() + timeout_s
+        while True:
+            r = self._report(channel)
+            state = _STATES.get(r.state)
+            if state == "talking":
+                return self.conversation(channel)
+            if state in ("declined", "faulted", "ended"):
+                status = e.ECUIO_ERR_SESSION_CLOSED if state == "ended" \
+                    else e.ECUIO_ERR_REQUEST_FAILED
+                detail = {"declined": "the module declined the conversation: data only",
+                          "faulted": "a fault ended the conversation: " +
+                                     _FAULTS.get(r.fault, str(r.fault)),
+                          "ended": "the conversation ended with the session"}[state]
+                raise Error(status, text(lib.ecuio_status_string(status)), detail,
+                            "ecuio_session_get_channel_conversation")
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"the conversation on {ecu!r} did not talk in "
+                                   f"{timeout_s} s (state {state!r})")
+            time.sleep(0.02)
 
     def unlock(self, ecu, level, generation=None):
         """The person's word for one attempt at security access `level` (odd, the
