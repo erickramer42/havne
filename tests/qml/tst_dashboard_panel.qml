@@ -615,7 +615,7 @@ DashboardKit {
     }
 
     function test_anAlertColorsTheGaugeItsSignalIs(data) {
-        const night = Theme.nightPalettes.indexOf(data.palette) >= 0
+        const night = data.palette.startsWith("night")
         Theme.night = night ? "on" : "off"
         if (night)
             Theme.nightStyle = data.palette === "nightRed" ? "red" : "amber"

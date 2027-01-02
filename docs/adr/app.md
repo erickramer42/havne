@@ -143,7 +143,7 @@ preference store. `havne-cli` has no dashboard: gauges are display only.
 
 ## ADR-0058: Night mode as its own control, with an amber and a red style
 
-**Status:** Accepted.
+**Status:** Accepted. Amended 2027-01-02: `Theme.palettes` is the only list of palettes.
 
 **Context:** One theme list mixed the occasion (night) with the style, so a schedule and a one-tap switch would
 need to know which theme "night" means. A driver wants night on at dusk without hunting in Settings.

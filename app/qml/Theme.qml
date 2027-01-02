@@ -20,8 +20,6 @@ QtObject {
     readonly property var lookNames: ["dark", "daylight"]
     readonly property var nightModes: ["off", "on", "schedule"]
     readonly property var nightStyles: ["amber", "red"]
-    readonly property var paletteNames: ["dark", "nightAmber", "nightRed", "daylight"]
-    readonly property var nightPalettes: ["nightAmber", "nightRed"]
     function clampLook(name) { return lookNames.indexOf(name) >= 0 ? name : "dark" }
     function clampNight(name) { return nightModes.indexOf(name) >= 0 ? name : "off" }
     function clampStyle(name) { return nightStyles.indexOf(name) >= 0 ? name : "amber" }

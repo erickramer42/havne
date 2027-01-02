@@ -55,7 +55,7 @@ TestCase {
     }
 
     function usePalette(name) {
-        const night = Theme.nightPalettes.indexOf(name) >= 0
+        const night = name.startsWith("night")
         Theme.night = night ? "on" : "off"
         if (night)
             Theme.nightStyle = name === "nightRed" ? "red" : "amber"
@@ -80,9 +80,8 @@ TestCase {
         "alertWarnFill", "alertDangerFill", "textOnAlertWarn", "textOnAlertDanger"]
 
     function test_paletteNamesAndClamps() {
-        compare(Theme.paletteNames.join(","), "dark,nightAmber,nightRed,daylight")
+        compare(Object.keys(Theme.palettes).join(","), "dark,nightAmber,nightRed,daylight")
         compare(Theme.lookNames.join(","), "dark,daylight")
-        compare(Theme.nightPalettes.join(","), "nightAmber,nightRed")
         compare(Theme.look, "dark", "dark until chosen")
         compare(Theme.night, "off")
         compare(Theme.nightStyle, "amber")
@@ -98,7 +97,7 @@ TestCase {
     }
 
     function paletteRows() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
+        return Object.keys(Theme.palettes).map(n => ({ tag: n, name: n }))
     }
     function test_everyThemeDefinesEveryRole_data() { return paletteRows() }
     function test_everyThemeDefinesEveryRole(data) {
