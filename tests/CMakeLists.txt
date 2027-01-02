@@ -894,6 +894,10 @@ if(TARGET havne-cli)
             ${_cli_made}/plugins-put-renamed.json)
         app_cli_golden(PluginsCheckReadsTheExample plugins-check-obdb.jsonl -- plugins check
             ${_cli_made}/obdb-import-plugin.json)
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-obdb-years.jsonl -- plugins check
+            ${_cli_made}/obdb-import-plugin-years.json)
+        app_cli_golden(PluginsCheckReadsTheExample plugins-match-obdb-years.jsonl -- plugins match
+            ${_cli_made}/obdb-import-plugin-years.json --vin ZZZFAKE11K0000001)
         app_cli_golden(ViewShowsWhatARecordingHolds view-enum.jsonl -- view ${_cli_pulls}/fuel-status
             --columns 4)
         app_cli_golden(ViewShowsWhatARecordingHolds view-rise.jsonl -- view ${_cli_pulls}/pull-early

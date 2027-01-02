@@ -278,17 +278,17 @@ set you have on disk (Havne ships and fetches none):
 havne-cli signals import obdb default.json --out extras.json --year 2019   --url https://github.com/OBDb/<repository> --commit <the commit>
 ```
 
-It writes the file whole or not at all, one `import_note` line per
-conversion, difference and signal left out, then `imported` counts and
-`signals check`'s lines; a non-OBDb set is an `error` line and exit 3.
-`--alone` leaves `obd2` out of the module count. The app's **Import an
-OBDb set** (Settings, Signals) takes an **OBDb model year**, reports,
-and **Keep** adds the file as "<label> OBDb" (a repeat replaces it). The
-`source` names OBDb's editors, the license, your URL and commit.
+It writes the file whole or not at all, one `import_note` line per conversion, difference and signal
+left out, then `imported` counts and `signals check`'s lines; a non-OBDb set is an `error` line and
+exit 3. `--plugin` with no `--year` converts each run of years at its first; once written, each run's
+notes (a skip names its years), `imported` with its `variant`, then `written` (variant null); with no
+year break, one `imported` and `written` as `base`. `--alone` leaves `obd2` out of the module count.
+The app's **Import an OBDb set** (Settings, Signals) takes an **OBDb model year**, reports, and **Keep**
+adds the file as "<label> OBDb" (a repeat replaces it). The `source` names OBDb's editors, the license, your URL and commit.
 
 - **Converts:** Service 01 and 22 commands on 11-bit IDs (`hdr` is the
   request ID, `rax` the reply ID; none: 7E0 to 7E7 takes the reply 8
-  above, else left out; a model-year `filter` needs `--year`). Bits
+  above, else left out; a model-year `filter` needs `--year` or `--plugin`). Bits
   count from the top of the first byte after the echo: whole bytes are
   big-endian (little under `blsb`), a field within one byte
   little-endian. `sign`, `mul` / `div`, `add`, units, a `map` as an

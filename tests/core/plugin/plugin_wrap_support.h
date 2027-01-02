@@ -73,6 +73,16 @@ inline Answer drop(const std::string& packed, const char* variant)
     return taken(s, out, length);
 }
 
+inline Answer years(const std::string& packed, const char* variant,
+                    uint32_t first, uint32_t last)
+{
+    char* out = reinterpret_cast<char*>(1);
+    size_t length = 77;
+    const ecuio_status_t s = ecuio_plugin_variant_years(
+        packed.data(), packed.size(), variant, first, last, &out, &length);
+    return taken(s, out, length);
+}
+
 inline std::string ok(const Answer& a)
 {
     EXPECT_EQ(a.status, ECUIO_OK) << a.detail;

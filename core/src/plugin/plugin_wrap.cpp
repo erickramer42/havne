@@ -21,6 +21,7 @@
 #include "signal/signal_file_build.h"
 #include "status_guard.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -736,6 +737,52 @@ std::string dropped(const char* packed, size_t length, const char* variant)
     return ecuio_json::write(p.doc);
 }
 
+std::string with_years(const char* packed, size_t length, const char* variant,
+                       uint32_t first, uint32_t last)
+{
+    check_packed(packed, length, "");
+    const bool none = first == 0 && last == 0;
+    if (!none && (first < 1980 || last > 2039 || first > last)) {
+        throw refusal{"a variant's years run from a first to a last model "
+                      "year, 1980 to 2039, or are 0 0 for none"};
+    }
+    package p;
+    p.doc = parsed(packed, length, ECUIO_PLUGIN_PACKAGE_MAX);
+    const size_t index = p.find(variant);
+    if (index == p.variants().items.size()) {
+        throw refusal{"the plugin has no variant " + q(variant)};
+    }
+    Value& entry = p.variants().items[index];
+    Value range = empty_of(Type::array);
+    if (!none) {
+        range.items.push_back(whole_value(first));
+        range.items.push_back(whole_value(last));
+    }
+    Value* have = at(entry, "years");
+    const bool same = have == nullptr
+                          ? none
+                          : !none && have->items[0].whole == first &&
+                                have->items[1].whole == last;
+    if (none) {
+        entry.members.erase(
+            std::remove_if(entry.members.begin(), entry.members.end(),
+                           [](const Member& m) { return m.key == "years"; }),
+            entry.members.end());
+    } else if (have != nullptr) {
+        *have = std::move(range);
+    } else {
+        Member m;
+        m.key = "years";
+        m.value = std::move(range);
+        entry.members.insert(entry.members.begin() + 1, std::move(m));
+    }
+    if (!same) {
+        p.raise_version();
+        keep_or_raise_core(p.doc);
+    }
+    return ecuio_json::write(p.doc);
+}
+
 /* text as the caller's to free, or bad_alloc */
 void give(const std::string& text, char** out, size_t* out_length)
 {
@@ -834,6 +881,20 @@ ecuio_status_t ecuio_plugin_drop_variant(const char* packed, size_t length,
         (packed == nullptr && length > 0) || variant == nullptr, out,
         out_length,
         [&](std::string*) { return dropped(packed, length, variant); },
+        [] { return std::string(); });
+}
+
+ecuio_status_t ecuio_plugin_variant_years(const char* packed, size_t length,
+                                          const char* variant, uint32_t first,
+                                          uint32_t last, char** out,
+                                          size_t* out_length)
+{
+    return answer(
+        (packed == nullptr && length > 0) || variant == nullptr, out,
+        out_length,
+        [&](std::string*) {
+            return with_years(packed, length, variant, first, last);
+        },
         [] { return std::string(); });
 }
 

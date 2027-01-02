@@ -17,6 +17,8 @@
 #include "json.h"
 
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 namespace ecuio_obdb {
 
@@ -68,6 +70,72 @@ inline bool year_takes(const ecuio_json::Value* filter, uint32_t model_year)
         return y <= to;
     }
     return false;
+}
+
+struct year_range {
+    uint32_t first;
+    uint32_t last;
+    uint32_t commands;
+};
+
+struct set_filter_list {
+    std::vector<const ecuio_json::Value*> filters;
+    size_t command_filters = 0;
+    uint32_t unfiltered = 0;
+};
+
+// trap: the "ecu" entries' filters follow the commands' first command_filters: they pick a module's id
+inline set_filter_list set_filters(const ecuio_json::Value& root)
+{
+    set_filter_list out;
+    if (const ecuio_json::Value* commands = root.find("commands")) {
+        for (const ecuio_json::Value& c : commands->items) {
+            if (c.type != ecuio_json::Type::object) {
+                continue;
+            }
+            const ecuio_json::Value* f = c.find("filter");
+            if (f == nullptr) {
+                ++out.unfiltered;
+            } else {
+                out.filters.push_back(f);
+                ++out.command_filters;
+            }
+        }
+    }
+    const ecuio_json::Value* ecus = root.find("ecu");
+    if (ecus != nullptr && ecus->type == ecuio_json::Type::array) {
+        for (const ecuio_json::Value& e : ecus->items) {
+            if (e.type == ecuio_json::Type::object &&
+                e.find("filter") != nullptr) {
+                out.filters.push_back(e.find("filter"));
+            }
+        }
+    }
+    return out;
+}
+
+inline std::vector<year_range> year_ranges(const ecuio_json::Value& root,
+                                           uint32_t first, uint32_t last)
+{
+    const set_filter_list set = set_filters(root);
+    const std::vector<const ecuio_json::Value*>& filters = set.filters;
+    std::vector<year_range> runs;
+    std::vector<bool> answers;
+    for (uint32_t y = first; y <= last; ++y) {
+        std::vector<bool> takes(filters.size());
+        year_range r{y, y, set.unfiltered};
+        for (size_t i = 0; i < filters.size(); ++i) {
+            takes[i] = year_takes(filters[i], y);
+            r.commands += takes[i] && i < set.command_filters ? 1u : 0u;
+        }
+        if (!runs.empty() && takes == answers) {
+            runs.back().last = y;
+            continue;
+        }
+        runs.push_back(r);
+        answers = std::move(takes);
+    }
+    return runs;
 }
 
 /* A field in a signal file's terms: the data byte it starts at (after the

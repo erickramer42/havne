@@ -492,6 +492,17 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     EXPECT_EQ(ecuio_plugin_drop_variant(one.data(), one.size(), "base", nullptr,
                                         &length),
               ECUIO_ERR_NULL_ARGUMENT);
+    out = reinterpret_cast<char*>(1);
+    EXPECT_EQ(ecuio_plugin_variant_years(one.data(), one.size(), nullptr, 2010,
+                                         2012, &out, &length),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(out, nullptr);
+    EXPECT_EQ(ecuio_plugin_variant_years(nullptr, 5, "base", 2010, 2012, &out,
+                                         &length),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_variant_years(one.data(), one.size(), "base", 2010,
+                                         2012, nullptr, &length),
+              ECUIO_ERR_NULL_ARGUMENT);
 
     out = nullptr;
     ASSERT_EQ(ecuio_plugin_wrap(a.data(), a.size(), nullptr, &out, nullptr),
@@ -512,5 +523,33 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     huge.append(ECUIO_PLUGIN_PACKAGE_MAX + 1 - huge.size(), ' ');
     EXPECT_TRUE(has(refused(put(huge, "v", a)), "the plugin, "));
     EXPECT_FALSE(refused(drop(huge, "base")).empty());
+    EXPECT_FALSE(refused(years(huge, "base", 2010, 2012)).empty());
+}
+
+TEST(PluginWrapTest, AVariantsYearsAreSetChangedOrLeftOut)
+{
+    const std::string one = ok(wrap(file_a()));
+    const std::string two = ok(put(one, "late", file_a()));
+    const std::string set = ok(years(two, "late", 2015, 2039));
+    EXPECT_TRUE(has(set, "      \"id\": \"late\",\n      \"years\": [\n"
+                         "        2015,\n        2039\n      ],\n"
+                         "      \"files\""))
+        << set;
+    EXPECT_TRUE(has(set, "\"version\": \"1.2.0\"")) << "raised as a put";
+    EXPECT_EQ(ok(years(set, "late", 2015, 2039)), set)
+        << "the same years change nothing";
+    const std::string changed = ok(years(set, "late", 2016, 2016));
+    EXPECT_TRUE(has(changed, "2016,\n        2016\n"));
+    EXPECT_TRUE(has(changed, "\"version\": \"1.3.0\""));
+    const std::string none = ok(years(changed, "late", 0, 0));
+    EXPECT_FALSE(has(none, "\"years\""));
+    EXPECT_TRUE(has(none, "\"version\": \"1.4.0\""));
+    EXPECT_EQ(ok(years(two, "late", 0, 0)), two);
+
+    EXPECT_TRUE(has(refused(years(two, "none", 2015, 2039)), "no variant"));
+    EXPECT_TRUE(has(refused(years(two, "late", 1979, 2039)), "1980 to 2039"));
+    EXPECT_TRUE(has(refused(years(two, "late", 2015, 2040)), "1980 to 2039"));
+    EXPECT_TRUE(has(refused(years(two, "late", 2016, 2015)), "1980 to 2039"));
+    EXPECT_TRUE(has(refused(years(two, "late", 0, 2015)), "1980 to 2039"));
 }
 

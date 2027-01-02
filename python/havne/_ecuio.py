@@ -537,6 +537,8 @@ ECUIO_OBDB_NOTE_CHANGED = 1
 ECUIO_OBDB_NOTE_CONVERTED = 0
 ECUIO_OBDB_NOTE_FILE = 3
 ECUIO_OBDB_NOTE_SKIPPED = 2
+ECUIO_OBDB_YEAR_FIRST = 0x7bc
+ECUIO_OBDB_YEAR_LAST = 0x7f7
 ECUIO_OPERATION_BATTERY_SUPPORT = 4
 ECUIO_OPERATION_CHECK_CODES_CAUSED = 0x8000
 ECUIO_OPERATION_CHECK_CODES_LEFT = 0x10000
@@ -1231,6 +1233,9 @@ class ecuio_obdb_note_t(Structure):
     pass
 
 class ecuio_obdb_options_t(Structure):
+    pass
+
+class ecuio_obdb_years_t(Structure):
     pass
 
 class ecuio_operation_code_t(Structure):
@@ -2158,6 +2163,12 @@ ecuio_obdb_options_t._fields_ = [
     ('url', c_char_p),
     ('commit', c_char_p),
 ]
+ecuio_obdb_years_t._fields_ = [
+    ('first', c_uint32),
+    ('last', c_uint32),
+    ('commands', c_uint32),
+    ('reserved', c_uint32),
+]
 ecuio_operation_code_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -3031,6 +3042,7 @@ FUNCTIONS = {
     'ecuio_obd2_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_obdb_free': (None, [POINTER(c_char)]),  # obdb.h
     'ecuio_obdb_import': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_options_t), ecuio_obdb_note_fn, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # obdb.h
+    'ecuio_obdb_year_ranges': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_years_t), c_uint32, POINTER(c_uint32)]),  # obdb.h
     'ecuio_plugin_consent_set': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
@@ -3084,6 +3096,7 @@ FUNCTIONS = {
     'ecuio_plugin_variant_file': (POINTER(ecuio_signal_file_t), [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
     'ecuio_plugin_variant_find': (POINTER(ecuio_signal_def_t), [POINTER(ecuio_plugin_t), c_uint32, c_char_p]),  # plugin.h
     'ecuio_plugin_variant_set': (POINTER(ecuio_signal_set_t), [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
+    'ecuio_plugin_variant_years': (c_int, [c_char_p, c_size_t, c_char_p, c_uint32, c_uint32, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_wrap': (c_int, [c_char_p, c_size_t, POINTER(ecuio_plugin_wrap_options_t), POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_profile_lookup': (c_int, [c_char_p, POINTER(POINTER(ecuio_signal_set_t))]),  # profile.h
     'ecuio_profile_register': (c_int, [c_char_p, POINTER(ecuio_signal_set_t), POINTER(ecuio_validation_t)]),  # profile.h

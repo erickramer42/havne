@@ -21,6 +21,9 @@
 #include "ecuio/plugin.h"
 #include "ecuio/signals.h"
 
+#include <string>
+#include <vector>
+
 namespace cmd {
 
 namespace {
@@ -82,22 +85,98 @@ int run_signals_check(const char* path)
 
 namespace {
 
-// What an import's note callback shares: the output and each kind's count
+// trap: held set writes no note to out: the caller writes it once the plugin is written, or before the refusal
 struct ImportNotes {
     Output* out = nullptr;
+    std::string* held = nullptr;
+    uint32_t first = 0;
+    uint32_t last = 0;
     uint64_t counts[4] = {};
 };
 
+// trap: a run is converted at its first year, so its year skip note is reworded to name the run's years
 int write_import_note(const ecuio_obdb_note_t* n, void* user)
 {
     auto* notes = static_cast<ImportNotes*>(user);
     if (n->what < 4) {
         ++notes->counts[n->what];
     }
-    BigLine b(cli::note_line_bytes(*n));
-    cli::import_note_line(b.line, *n);
-    write_line(*notes->out, b.line);
+    ecuio_obdb_note_t shown = *n;
+    std::string words;
+    if (notes->first < notes->last && n->what == ECUIO_OBDB_NOTE_SKIPPED &&
+        n->text == "its command isn't for model year " +
+                       std::to_string(notes->first)) {
+        words = "its command isn't for model years " +
+                std::to_string(notes->first) + " to " +
+                std::to_string(notes->last);
+        shown.text = words.c_str();
+    }
+    BigLine b(cli::note_line_bytes(shown));
+    cli::import_note_line(b.line, shown);
+    if (notes->held == nullptr) {
+        write_line(*notes->out, b.line);
+    } else if (b.line.finish()) {
+        notes->held->append(b.line.data(), b.line.size());
+    }
     return 0;
+}
+
+ecuio_status_t convert_at(const ImportArgs& args, const std::string& bytes,
+                          uint32_t year, std::string* text, ImportNotes* notes,
+                          std::string* why)
+{
+    ecuio_obdb_options_t o = args.options;
+    o.model_year = year;
+    char* json = nullptr;
+    size_t length = 0;
+    const ecuio_status_t st = ecuio_obdb_import(
+        bytes.data(), bytes.size(), &o,
+        notes == nullptr ? nullptr : write_import_note, notes, &json, &length);
+    if (st != ECUIO_OK) {
+        *why = ecuio_last_error_detail();
+        return st;
+    }
+    text->assign(json, length);
+    ecuio_obdb_free(json);
+    return ECUIO_OK;
+}
+
+bool import_at(Output& out, const ImportArgs& args, const std::string& bytes,
+               uint32_t year, std::string* text, ImportNotes* notes)
+{
+    notes->out = &out;
+    std::string why;
+    const ecuio_status_t st = convert_at(args, bytes, year, text, notes, &why);
+    if (st != ECUIO_OK) {
+        write_error(out, st, why.c_str());
+        return false;
+    }
+    return true;
+}
+
+void write_imported(Output& out, const ImportNotes& notes,
+                    const char* variant = nullptr)
+{
+    char buf[256];
+    cli::Line l(buf, sizeof buf);
+    cli::imported_line(l, notes.counts[ECUIO_OBDB_NOTE_CONVERTED],
+                       notes.counts[ECUIO_OBDB_NOTE_CHANGED],
+                       notes.counts[ECUIO_OBDB_NOTE_SKIPPED], variant);
+    write_line(out, l);
+}
+
+void write_variant_checks(Output& out, const MadeText& m)
+{
+    ecuio_plugin_t* p = nullptr;
+    if (ecuio_plugin_load(m.text.data(), m.text.size(), nullptr, nullptr, &p) !=
+        ECUIO_OK) {
+        return;
+    }
+    const uint32_t variants = plugin_info(p).variant_count;
+    for (uint32_t v = 0; v < variants; ++v) {
+        write_check_lines(out, ecuio_plugin_variant_file(p, v));
+    }
+    ecuio_plugin_free(p);
 }
 
 // signals import obdb ... --plugin (ADR-0064): the converted file
@@ -129,22 +208,174 @@ int import_as_plugin(Output& out, const ImportArgs& args,
         out.flush();
         return kExitFailed;
     }
-    {
-        char buf[256];
-        cli::Line l(buf, sizeof buf);
-        cli::imported_line(l, notes.counts[ECUIO_OBDB_NOTE_CONVERTED],
-                           notes.counts[ECUIO_OBDB_NOTE_CHANGED],
-                           notes.counts[ECUIO_OBDB_NOTE_SKIPPED]);
-        write_line(out, l);
-    }
+    write_imported(out, notes);
     write_made_lines(out, m, cli::Written::wrapped,
-                     variant.empty() ? std::string("base") : variant);
-    ecuio_plugin_t* p = nullptr;
-    if (ecuio_plugin_load(m.text.data(), m.text.size(), nullptr, nullptr, &p) ==
-        ECUIO_OK) {
-        write_check_lines(out, ecuio_plugin_variant_file(p, 0));
-        ecuio_plugin_free(p);
+                     variant.empty() ? "base" : variant.c_str());
+    write_variant_checks(out, m);
+    out.flush();
+    return ended(out, kExitOk);
+}
+
+std::string run_variant(const ecuio_obdb_years_t& r)
+{
+    return r.first == r.last ? cli::typed_year_variant(r.first)
+                             : "my" + std::to_string(r.first) + "-" +
+                                   std::to_string(r.last);
+}
+
+bool year_runs(Output& out, const std::string& bytes,
+               std::vector<ecuio_obdb_years_t>* runs)
+{
+    uint32_t count = 0;
+    ecuio_status_t st = ecuio_obdb_year_ranges(bytes.data(), bytes.size(),
+                                               nullptr, 0, &count);
+    std::vector<ecuio_obdb_years_t> all(count);
+    if (st == ECUIO_OK && count > 0) {
+        st = ecuio_obdb_year_ranges(bytes.data(), bytes.size(), all.data(),
+                                    count, &count);
     }
+    if (st != ECUIO_OK) {
+        write_error(out, st);
+        return false;
+    }
+    for (const ecuio_obdb_years_t& r : all) {
+        if (r.commands > 0) {
+            runs->push_back(r);
+        }
+    }
+    if (runs->size() > ECUIO_PLUGIN_MAX_VARIANTS) {
+        const std::string why =
+            "the set's model years make " + std::to_string(runs->size()) +
+            " variants, past the " + std::to_string(ECUIO_PLUGIN_MAX_VARIANTS) +
+            " a plugin holds: --year makes the one for a model year";
+        write_error(out, ECUIO_ERR_INVALID_ARGUMENT, why.c_str());
+        return false;
+    }
+    return true;
+}
+
+void made_step(MadeText* m, ecuio_status_t st, char* text, size_t length,
+               std::string* notes)
+{
+    *m = made_text(st, text, length);
+    if (m->status == ECUIO_OK && !m->words.empty()) {
+        *notes += (notes->empty() ? "" : "; ") + m->words;
+    }
+}
+
+MadeText made_of_runs(const ImportArgs& args,
+                      const std::vector<std::string>& files,
+                      const std::vector<ecuio_obdb_years_t>& runs)
+{
+    std::string notes;
+    const std::string first = run_variant(runs[0]);
+    ecuio_plugin_wrap_options_t o{};
+    o.struct_size = sizeof o;
+    o.variant = first.c_str();
+    o.wmi = args.wmi.empty() ? nullptr : args.wmi.c_str();
+    o.years[0] = args.years[0];
+    o.years[1] = args.years[1];
+    char* text = nullptr;
+    size_t length = 0;
+    MadeText m;
+    ecuio_status_t st = ecuio_plugin_wrap(files[0].data(), files[0].size(),
+                                          &o, &text, &length);
+    made_step(&m, st, text, length, &notes);
+    for (size_t i = 1; i < runs.size() && m.status == ECUIO_OK; ++i) {
+        const std::string v = run_variant(runs[i]);
+        st = ecuio_plugin_put_variant(m.text.data(), m.text.size(), v.c_str(),
+                                      files[i].data(), files[i].size(), &text,
+                                      &length);
+        made_step(&m, st, text, length, &notes);
+    }
+    for (size_t i = 0; i < runs.size() && m.status == ECUIO_OK; ++i) {
+        const std::string v = run_variant(runs[i]);
+        st = ecuio_plugin_variant_years(m.text.data(), m.text.size(),
+                                        v.c_str(), runs[i].first, runs[i].last,
+                                        &text, &length);
+        made_step(&m, st, text, length, &notes);
+    }
+    if (m.status == ECUIO_OK) {
+        m.words = notes;
+    }
+    return m;
+}
+
+// trap: a set no year breaks converts at year 0 when that gives the same file, so a command no year takes keeps the note asking for a year
+uint32_t every_year(const ImportArgs& args, const std::string& bytes)
+{
+    std::string none;
+    std::string first;
+    std::string why;
+    const bool same =
+        convert_at(args, bytes, 0, &none, nullptr, &why) == ECUIO_OK &&
+        convert_at(args, bytes, ECUIO_OBDB_YEAR_FIRST, &first, nullptr,
+                   &why) == ECUIO_OK &&
+        none == first;
+    return same ? 0 : ECUIO_OBDB_YEAR_FIRST;
+}
+
+// trap: a single run over every year is import_as_plugin's base, with no years (ADR-0064 note 2027-01-02)
+int import_year_variants(Output& out, const ImportArgs& args,
+                         const std::string& bytes)
+{
+    std::vector<ecuio_obdb_years_t> runs;
+    if (!year_runs(out, bytes, &runs)) {
+        return ended(out, kExitConnect);
+    }
+    const bool every = runs.size() == 1 &&
+                       runs[0].first == ECUIO_OBDB_YEAR_FIRST &&
+                       runs[0].last == ECUIO_OBDB_YEAR_LAST;
+    if (runs.empty() || every) {
+        ImportNotes notes;
+        std::string text;
+        if (!import_at(out, args, bytes, every ? every_year(args, bytes) : 0,
+                       &text, &notes)) {
+            return ended(out, kExitConnect);
+        }
+        return import_as_plugin(out, args, text, notes);
+    }
+    // trap: an imported line is only for a plugin written, so each run's notes wait with it
+    std::vector<std::string> files(runs.size());
+    std::vector<std::string> held(runs.size());
+    std::vector<ImportNotes> notes(runs.size());
+    const auto refused = [&](size_t runs_held, ecuio_status_t st,
+                             const std::string& why, int code) {
+        for (size_t i = 0; i < runs_held; ++i) {
+            out.write(held[i].data(), held[i].size());
+        }
+        write_error(out, st, why.c_str());
+        return ended(out, code);
+    };
+    for (size_t i = 0; i < runs.size(); ++i) {
+        notes[i].held = &held[i];
+        notes[i].first = runs[i].first;
+        notes[i].last = runs[i].last;
+        std::string why;
+        const ecuio_status_t st =
+            convert_at(args, bytes, runs[i].first, &files[i], &notes[i], &why);
+        if (st != ECUIO_OK) {
+            return refused(i + 1, st,
+                           "model years " + std::to_string(runs[i].first) +
+                               " to " + std::to_string(runs[i].last) + ": " +
+                               why,
+                           kExitConnect);
+        }
+    }
+    const MadeText m = made_of_runs(args, files, runs);
+    if (m.status != ECUIO_OK) {
+        return refused(runs.size(), m.status, m.words, kExitConnect);
+    }
+    std::string why;
+    if (!write_whole(args.out, m.text, &why, "the plugin")) {
+        return refused(runs.size(), ECUIO_ERR_LOAD_FAILED, why, kExitFailed);
+    }
+    for (size_t i = 0; i < runs.size(); ++i) {
+        out.write(held[i].data(), held[i].size());
+        write_imported(out, notes[i], run_variant(runs[i]).c_str());
+    }
+    write_made_lines(out, m, cli::Written::wrapped, nullptr);
+    write_variant_checks(out, m);
     out.flush();
     return ended(out, kExitOk);
 }
@@ -168,19 +399,14 @@ int run_signals_import(const ImportArgs& args)
         write_error(out, ECUIO_ERR_LOAD_FAILED, why.c_str());
         return ended(out, kExitConnect);
     }
+    if (args.plugin && args.options.model_year == 0) {
+        return import_year_variants(out, args, bytes);
+    }
     ImportNotes notes;
-    notes.out = &out;
-    char* json = nullptr;
-    size_t length = 0;
-    const ecuio_status_t st =
-        ecuio_obdb_import(bytes.data(), bytes.size(), &args.options,
-                          write_import_note, &notes, &json, &length);
-    if (st != ECUIO_OK) {
-        write_error(out, st);
+    std::string text;
+    if (!import_at(out, args, bytes, args.options.model_year, &text, &notes)) {
         return ended(out, kExitConnect);
     }
-    const std::string text(json, length);
-    ecuio_obdb_free(json);
     if (args.plugin) {
         return import_as_plugin(out, args, text, notes);
     }
@@ -188,14 +414,7 @@ int run_signals_import(const ImportArgs& args)
         write_error(out, ECUIO_ERR_LOAD_FAILED, why.c_str());
         return ended(out, kExitFailed);
     }
-    {
-        char buf[256];
-        cli::Line l(buf, sizeof buf);
-        cli::imported_line(l, notes.counts[ECUIO_OBDB_NOTE_CONVERTED],
-                           notes.counts[ECUIO_OBDB_NOTE_CHANGED],
-                           notes.counts[ECUIO_OBDB_NOTE_SKIPPED]);
-        write_line(out, l);
-    }
+    write_imported(out, notes);
     ecuio_signal_file_t* file = nullptr;
     if (ecuio_signal_file_load(text.data(), text.size(), &file) == ECUIO_OK) {
         write_check_lines(out, file);

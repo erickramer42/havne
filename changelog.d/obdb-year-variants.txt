@@ -1,0 +1,2 @@
+### Added
+- `havne-cli signals import obdb --plugin` with no `--year` now writes a variant for each run of model years that takes other commands (`my2018-2020`, with its years), so `plugins match` offers the right one for a VIN's year; before, every command OBDb gives for some years only was left out. A set that no year changes stays one `base` variant, and `--year` still writes the one variant it did. More than 32 runs is refused with their count. Core gives the runs through `ecuio_obdb_year_ranges` and sets a variant's years through `ecuio_plugin_variant_years`.

@@ -425,7 +425,7 @@ inline void import_note_line(Line& l, const ecuio_obdb_note_t& n)
 // {"type":"imported", converted, changed, skipped}: the notes of each kind
 // an import gave, the signals in the file being the converted
 inline void imported_line(Line& l, uint64_t converted, uint64_t changed,
-                          uint64_t skipped)
+                          uint64_t skipped, const char* variant = nullptr)
 {
     l.raw("{\"type\":\"imported\"");
     l.key("converted");
@@ -434,6 +434,10 @@ inline void imported_line(Line& l, uint64_t converted, uint64_t changed,
     l.u64(changed);
     l.key("skipped");
     l.u64(skipped);
+    if (variant != nullptr) {
+        l.key("variant");
+        l.string(variant, std::strlen(variant));
+    }
     l.ch('}');
 }
 
