@@ -1,0 +1,2 @@
+### Fixed
+- A recent `dvi://bt:<address>` now matches its paired Bluetooth device in the Connect list and in Settings: the device shows once, under its name, with the recent's own address kept when it is picked, and the adapter versions seen over DVI show on its row. The Relay button enables for that address, the relay's refusal words name `dvi://bt:` as well as `elm327://bt:`, and Read once asks the typed `dvi://` address instead of the picked vehicle's adapter.

@@ -84,7 +84,7 @@ Item {
 
     function readOnceAdapter() {
         const typed = host.connectPart.uriField.text.trim()
-        if (/^(j2534|elm327|socketcan):\/\//i.test(typed))
+        if (/^(j2534|elm327|dvi|socketcan):[/]{2}/i.test(typed))
             return typed
         return host.pickedVehicle !== null ? host.pickedVehicle.uri : ""
     }

@@ -90,7 +90,11 @@ Pane {
 
     property bool devicesOtherOpen: false
     function deviceRecentIndex(d) {
-        return connectFrom.recentUris.findIndex(u => u.split("?")[0] === d.base)
+        return connectFrom.recentUris.findIndex(u => VehicleBook.deviceKey(u.split("?")[0]) === VehicleBook.deviceKey(d.base))
+    }
+    function deviceAddress(d) {
+        const i = deviceRecentIndex(d)
+        return i < 0 ? d.base : connectFrom.recentUris[i].split("?")[0]
     }
     readonly property bool devicesHaveRecent: devices.some(d => deviceRecentIndex(d) >= 0)
     function deviceFolded(d) {
@@ -151,14 +155,15 @@ Pane {
     }
 
     function withVersions(row) {
-        row.versions = page.seenVersions[row.base] || page.seenVersions[vendorBase(row)] || ""
+        row.versions = page.seenVersions[VehicleBook.deviceKey(row.base)] || page.seenVersions[row.base]
+                       || page.seenVersions[vendorBase(row)] || ""
         return row
     }
 
     function rememberVersions(uri, versions) {
         if (versions === "")
             return
-        const base = rowBase(uriCompose.splitUri(uri).base)
+        const base = VehicleBook.deviceKey(rowBase(uriCompose.splitUri(uri).base))
         if (seenVersions[base] === versions)
             return
         const next = Object.assign({}, seenVersions)
@@ -352,7 +357,8 @@ Pane {
     }
 
     function isChosen(uri) {
-        return uri !== "" && rowBase(uriCompose.splitUri(settingsConnect.uriField.text).base) === uriCompose.splitUri(uri).base
+        return uri !== "" && VehicleBook.deviceKey(rowBase(uriCompose.splitUri(settingsConnect.uriField.text).base))
+                             === VehicleBook.deviceKey(uriCompose.splitUri(uri).base)
     }
 
     function showUriField() {

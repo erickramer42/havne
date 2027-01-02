@@ -30,8 +30,6 @@ QString AdapterRelay::start(const QString& uri, int port)
     if (!available()) {
         return tr("This build can't relay an adapter: the phone's app can");
     }
-    // elm327://bt:<address>[?...]: a paired classic adapter, whose link
-    // is one socket
     QString rest = uri.trimmed();
     const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(rest);
     const QString link = BridgeFormats::streamLink(rest);
@@ -46,7 +44,8 @@ QString AdapterRelay::start(const QString& uri, int port)
     }
     if (link != QLatin1String("bt") || rest.size() <= 3) {
         return tr("A relay takes a paired Bluetooth adapter's address, "
-                  "elm327://bt:<address>: select one in the list");
+                  "elm327://bt:<address> or dvi://bt:<address>: select "
+                  "one in the list");
     }
     if (port < 0 || port > 65535) {
         return tr("The port must be 0 to 65535 (0: the system picks)");

@@ -227,6 +227,54 @@ SettingsKit {
         compare(versionsOf(page, 0), "")
     }
 
+    function test_aDviRecentMatchesItsPairedDeviceAndKeepsItsOwnAddress() {
+        const page = createPage()
+        const uri = find(page, "uriField")
+        const list = find(page, "deviceList")
+        page.j2534Devices = []
+        page.serialPorts = []
+        page.canInterfaces = []
+        page.bluetoothAdapters = [
+            { name: "OBDX Pro", address: "00:11:22:33:44:55", kind: "bt" },
+            { name: "Other adapter", address: "AA:BB:CC:DD:EE:FF", kind: "bt" }]
+        page.connectFromPart.recentUris = ["dvi://bt:00:11:22:33:44:55?baud=500000"]
+        compare(page.deviceRowsFirst.map(d => d.title), ["OBDX Pro"], "one row, by its name")
+        compare(page.deviceRowsFolded.map(d => d.title), ["Other adapter"], "the rest fold")
+        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
+
+        tap(find(list.itemAtIndex(0), "deviceRowArea"))
+        compare(uri.text, "dvi://bt:00:11:22:33:44:55", "the recent's own address, no query")
+        verify(page.isChosen(page.devices[0].base), "chosen by link and address")
+        verify(!page.isChosen(page.devices[1].base))
+
+        const relay = find(page, "relayButton")
+        verify(relay.enabled, "Relay takes the dvi://bt: address the row filled")
+        type(uri, "dvi://ble:00:11:22:33:44:55")
+        verify(!relay.enabled, "not for dvi://ble:")
+        type(uri, "serial://COM3")
+        verify(!relay.enabled, "not for a serial address")
+        type(uri, "dvi://bt:00:11:22:33:44:55")
+
+        page.vehicles = VehicleBook.rememberUri(VehicleBook.add(VehicleBook.empty(), "Other car"),
+                                                "elm327://COM9")
+        compare(page.ownPart.readOnceAdapter(), "dvi://bt:00:11:22:33:44:55",
+                "Read once asks the typed dvi:// address, not the picked vehicle's adapter")
+        type(uri, "serial://COM3")
+        compare(page.ownPart.readOnceAdapter(), "elm327://COM9", "no typed adapter: the vehicle's")
+        type(uri, "dvi://bt:00:11:22:33:44:55")
+
+        page.connectFromPart.recentUris = []
+        type(uri, "elm327://bt:00:11:22:33:44:55")
+        compare(page.deviceAddress(page.devices[0]), "elm327://bt:00:11:22:33:44:55",
+                "no recent: the paired address, never a guessed DVI")
+
+        page.rememberVersions("dvi://bt:00:11:22:33:44:55?baud=500000", "OBDX 1.0")
+        compare(versionsOf(page, 0), "last seen: OBDX 1.0", "versions seen over DVI show on the paired row")
+        page.seenVersions = ({ "elm327://bt:00:11:22:33:44:55": "ELM 2.1" })
+        page.bluetoothAdapters = page.bluetoothAdapters.slice()
+        compare(versionsOf(page, 0), "last seen: ELM 2.1", "an earlier elm327:// note carries over")
+    }
+
     function labels(page) {
         return page.vehicles.list.map(v => v.label)
     }
