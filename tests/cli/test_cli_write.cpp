@@ -216,6 +216,8 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     EXPECT_EQ(cli::flash_over_command(r),
               "havne-cli flash <uri> --plugin <pkg> --same-car")
         << "where a recover is refused, the flash over it goes on";
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p --parked"),
+              "havne-cli recover mock://x --plugin p --parked --same-car");
     r.flags = ECUIO_RECOVERY_RESTORE;
     std::snprintf(r.image, sizeof r.image, "copy.havnedump");
     EXPECT_EQ(cli::recover_command(r),
@@ -226,12 +228,125 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
               "havne-cli flash <uri> --plugin <pkg> --file <your file> "
               "--image <its SHA-256> --same-car")
         << "a copy's restore refused over the held module goes by a flash";
+    EXPECT_EQ(cli::flash_over_command(r, "mock://x --plugin p --yes"),
+              "havne-cli flash mock://x --plugin p --yes --file <your file> "
+              "--image <its SHA-256> --same-car");
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p"),
+              "havne-cli restore mock://x --plugin p copy.havnedump --image "
+              "<its SHA-256> --same-car");
     r.flags = ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW;
     std::snprintf(r.image, sizeof r.image, "%s", std::string(64, '9').c_str());
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli flash <uri> --plugin <pkg> --file <the file whose "
               "SHA-256 begins 999999999999> --image <its SHA-256>");
     EXPECT_EQ(cli::flash_over_command(r), cli::recover_command(r));
+    cli::RunImage named;
+    named.file = "image.bin";
+    named.image = std::string(64, '9');
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p", named),
+              "havne-cli flash mock://x --plugin p --file image.bin --image " +
+                  named.image)
+        << "the raw file this run restored is named";
+    named.image = std::string(64, '8');
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p", named),
+              "havne-cli flash mock://x --plugin p --file <the file whose "
+              "SHA-256 begins 999999999999> --image <its SHA-256>");
+    r.flags = ECUIO_RECOVERY_RESTORE;
+    std::snprintf(r.image, sizeof r.image, "copy.havnedump");
+    named = cli::RunImage{"copy.havnedump", "", std::string(64, 'a')};
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p", named),
+              "havne-cli restore mock://x --plugin p copy.havnedump --image " +
+                  named.image);
+    named.copy = "other.havnedump";
+    EXPECT_EQ(cli::recover_command(r, "mock://x --plugin p", named),
+              "havne-cli restore mock://x --plugin p copy.havnedump --image "
+              "<its SHA-256>")
+        << "another copy's --image isn't this copy's";
+    r.flags = ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW;
+    std::snprintf(r.image, sizeof r.image, "%s", std::string(64, '9').c_str());
+    using S = cli::Shell;
+    const struct {
+        S shell;
+        const char* word;
+        const char* quoted;
+    } words[] = {
+        {S::posix, "plain-1.json", "plain-1.json"},
+        {S::posix, "", "''"},
+        {S::posix, "a b", "'a b'"},
+        {S::posix, "it's", "'it'\\''s'"},
+        {S::posix, "a\"b", "'a\"b'"},
+        {S::posix, "C:\\dir\\", "'C:\\dir\\'"},
+        {S::posix, "$HOME", "'$HOME'"},
+        {S::posix, "50%", "50%"},
+        {S::posix, "a`b", "'a`b'"},
+        {S::windows, "plain-1.json", "plain-1.json"},
+        {S::windows, "C:\\dir\\", "C:\\dir\\"},
+        {S::windows, "", "\"\""},
+        {S::windows, "a b", "\"a b\""},
+        {S::windows, "C:\\my dir\\", "\"C:\\my dir\\\\\""},
+        {S::windows, "it's", "\"it's\""},
+        {S::windows, "a\"b", ""},
+        {S::windows, "x\"&y", ""},
+        {S::windows, "a\\b c", "\"a\\b c\""},
+        {S::windows, "$HOME", ""},
+        {S::windows, "50%", ""},
+        {S::windows, "a`b", ""},
+    };
+    for (const auto& w : words) {
+        EXPECT_EQ(cli::shell_word(w.word, w.shell), w.quoted)
+            << (w.shell == S::posix ? "posix " : "windows ") << w.word;
+    }
+    EXPECT_EQ(cli::run_head(cli::RunGiven{}), "<uri> --plugin <pkg>");
+    cli::RunGiven g;
+    g.uri = "j2534://fake.dll?profile=a&identify=0";
+    g.plugin = "flash.json";
+    g.folder = "C:\\my backups";
+    g.consent_store = "consent.json";
+    g.security_store = "sec.json";
+    g.vehicle = "bench";
+    g.parked = true;
+    g.battery = true;
+    g.keep_codes = true;
+    g.yes = true;
+    g.shell = S::posix;
+    const std::string head = cli::run_head(g);
+    EXPECT_EQ(head, "'j2534://fake.dll?profile=a&identify=0' --plugin "
+                    "flash.json --folder 'C:\\my backups' --consent-store "
+                    "consent.json --security-store sec.json --vehicle bench "
+                    "--parked --battery-support --keep-codes --yes");
+    EXPECT_EQ(cli::recover_command(r, head),
+              "havne-cli flash " + head +
+                  " --file <the file whose SHA-256 begins 999999999999> "
+                  "--image <its SHA-256>");
+    g.shell = S::windows;
+    EXPECT_EQ(cli::run_head(g),
+              "\"j2534://fake.dll?profile=a&identify=0\" --plugin "
+              "flash.json --folder \"C:\\my backups\" --consent-store "
+              "consent.json --security-store sec.json --vehicle bench "
+              "--parked --battery-support --keep-codes --yes");
+    g.folder = "%TEMP%\\backups";
+    g.uri = "mock://$x";
+    EXPECT_EQ(cli::run_head(g).rfind("<uri> --plugin flash.json --folder "
+                                     "<folder> --consent-store",
+                                     0),
+              0u)
+        << "no command that would use another path";
+    cli::RunGiven bare;
+    bare.uri = "mock://x";
+    bare.plugin = "a\"b";
+    bare.operation = "flash-code";
+    bare.shell = S::posix;
+    EXPECT_EQ(cli::run_head(bare),
+              "mock://x --plugin 'a\"b' --operation flash-code")
+        << "no --parked or --yes this run wasn't given";
+    bare.shell = S::windows;
+    bare.operation = "x\"&y";
+    EXPECT_EQ(cli::run_head(bare), "mock://x --plugin <pkg> --operation <plan>")
+        << "cmd takes no \\\" as an escape: the placeholder";
+    EXPECT_FALSE(cli::held_notice_for(2, 2))
+        << "the run's own module: its end says the hold, once";
+    EXPECT_TRUE(cli::held_notice_for(1, 2));
+    EXPECT_TRUE(cli::held_notice_for(0, UINT32_MAX));
     using K = cli::WriteKind;
     const uint32_t outside = ECUIO_OPERATION_END_OUTSIDE_PLAN;
     const uint32_t unmatched = ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
@@ -258,6 +373,7 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     EXPECT_EQ(cli::recover_command(r),
               "repair the module's journal in the backups folder, or move it "
               "out of the folder");
+    EXPECT_EQ(cli::recover_command(r, head), cli::recover_command(r));
 }
 
 TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)

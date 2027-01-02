@@ -9,6 +9,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from cli_kit import give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
+from cli_write_case import Case, head, word  # noqa: E402
 
 FAKE_VIN = "ZZZFAKE11M0000001"
 
@@ -16,78 +17,6 @@ FAKE_VIN = "ZZZFAKE11M0000001"
 def sha_of(path):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
-
-
-class Case:
-    def __init__(self, cli, writer, dll, d):
-        self.cli, self.dll, self.d = cli, dll, d
-        self.identify = "0"
-        self.plugin = os.path.join(d, "flash.json")
-        self.backups = os.path.join(d, "backups")
-        self.raw = os.path.join(d, "image.bin")
-        self.plans = os.path.join(d, "plans.json")
-        self.chain = os.path.join(d, "chain.json")
-        self.kernel = os.path.join(d, "kernel.json")
-        self.kernel_close = os.path.join(d, "kernel-close.json")
-        self.pinned = os.path.join(d, "pinned.json")
-        os.makedirs(self.backups)
-        done = subprocess.run([writer, self.plugin, self.backups, self.raw,
-                               self.plans, self.chain, self.kernel,
-                               self.kernel_close, self.pinned],
-                              capture_output=True,
-                              text=True)
-        if done.returncode != 0:
-            raise SystemExit(f"FAIL  the fixture writer: {done.stderr!r}")
-        names = json.loads(done.stdout)
-        self.copy, self.current = names["copy"], names["current"]
-        give_consent(cli, self.plugin, self.store())
-        give_consent(cli, self.plans, self.store())
-        code, out, err = run(cli, ["plugins", "check", self.plugin])
-        steps = [s for p in of_type(rows_of(out), "operation")
-                 for s in p.get("steps", [])]
-        if code != 0 or len(steps) != 1 or len(steps[0].get("sha256", "")) \
-                != 64:
-            raise SystemExit(f"FAIL  plugins check: {code} {steps!r} {err!r}")
-        self.image = steps[0]["sha256"]
-
-    def store(self):
-        return os.path.join(self.d, "consent.json")
-
-    def uri(self):
-        return (f"j2534://{self.dll}?profile=plugin.talker.base"
-                f"&identify={self.identify}&diagnose=0")
-
-    def args(self, command, extra, folder=True, plugin=None):
-        args = [command, self.uri(), "--plugin", plugin or self.plugin,
-                "--consent-store", self.store(),
-                "--security-store", os.path.join(self.d, "security.json"),
-                "--vehicle", "bench", "--parked", "--battery-support",
-                "--yes"]
-        return args + (["--folder", self.backups] if folder else []) + \
-            list(extra)
-
-    def env(self, flash="1", env_extra=None):
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith("ECUIO_FAKE_")
-               and k != "HAVNE_CLI_DUMP_CANCEL_AT"}
-        env.update({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_FLASH": flash})
-        env.update(env_extra or {})
-        return env
-
-    def write(self, command, extra, flash="1", env_extra=None, folder=True,
-              plugin=None):
-        code, out, err = run(self.cli, self.args(command, extra, folder,
-                                                 plugin),
-                             self.env(flash, env_extra))
-        return code, rows_of(out), err
-
-    def journal(self):
-        names = [n for n in os.listdir(self.backups)
-                 if n.endswith(".havnejournal")]
-        if len(names) != 1:
-            return ""
-        with open(os.path.join(self.backups, names[0])) as f:
-            return f.read()
 
 
 def ended(rows):
@@ -357,15 +286,25 @@ def recover_by_flash(c):
     code, err = recover_altered(c, path, kept, other)
     if other == kept or code == 0 \
             or "the flash was begun by another plugin" not in err \
-            or "driven: havne-cli flash <uri> --plugin <pkg>\n" not in err:
+            or f"driven: havne-cli flash {head(c)}\n" not in err \
+            or "<uri>" in err \
+            or err.count(f"havne-cli flash {head(c)}") != 1:
         return f"held, another plugin's recover: exit {code} {err!r}"
     bare = json.loads(kept)
     bare["sectors"] = []
     bare.pop("erased", None)
     code, err = recover_altered(c, path, kept, json.dumps(bare))
     if code == 0 or "names no sector" not in err \
-            or ": havne-cli flash <uri> --plugin <pkg>\n" not in err:
+            or f": havne-cli flash {head(c)}\n" not in err \
+            or err.count(f"havne-cli flash {head(c)}") != 1:
         return f"held, a journal naming no sector: exit {code} {err!r}"
+    code, err = recover_altered(c, path, kept, "{")
+    said = re.search(r"still in use: (.+)\n", err)
+    if code == 0 or not said or err.count("module 0x7E8") != 1 \
+            or "wasn't started on module 0x7E8\n" not in err \
+            or err.count(said.group(1)) != 1 \
+            or "driven: repair the module's journal" not in err:
+        return f"held, an unreadable journal: exit {code} {err!r}"
     return None
 
 
@@ -377,14 +316,23 @@ def held_case(c):
              if r.get("check") == "own_restore_file"]
     if code != 5 or w.get("recovery") != "needed" \
             or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
-            or words:
+            or words or err.count(head(c)) != 1:
         return f"held: exit {code} {w!r} {words!r} {err!r}"
+    code, rows, err = c.write("flash", own, env_extra={
+        "HAVNE_CLI_DUMP_CANCEL_AT": "start"})
+    said = of_type(rows, "recovery")[0].get("words", "") \
+        if of_type(rows, "recovery") else ""
+    if code == 0 or ended(rows).get("end") != "canceled" \
+            or err.count(head(c)) != 1 or not said \
+            or err.count(f"module 0x7E8: {said}") != 1:
+        return f"held, interrupted before the start: exit {code} {err!r}"
     why = recover_by_flash(c)
     if why:
         return why
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
     w = ended(rows)
+    said = recoveries[0].get("words", "") if recoveries else ""
     if code != 0 or len(recoveries) != 1 \
             or recoveries[0].get("state") != "needed" \
             or recoveries[0].get("ecu") != "0x7E8" \
@@ -393,6 +341,10 @@ def held_case(c):
             or w.get("kind") != "flash" or w.get("end") != "recovered" \
             or w.get("recovery") == "needed" or of_type(rows, "error") \
             or err.count("goes on as that unfinished flash's recovery") != 1 \
+            or not said or err.count(f"module 0x7E8: {said}; the flash goes "
+                                     "on as") != 1 \
+            or err.count(said) != 1 \
+            or "to recover it" in err or "<uri>" in err \
             or "writing" in c.journal():
         return f"held, flashed again: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", [])
@@ -522,15 +474,17 @@ def keyoff_unwritten_case(c):
 
 
 def keyoff_past_case(c):
-    """A Ctrl+C past the floor doesn't carry over to the question, which
-    repeats in place of the percent words until the clear goes out"""
+    """A Ctrl+C past the floor doesn't carry over to the question, said once
+    with what Ctrl+C does there, then quiet, with no percent words, until the
+    clear goes out"""
     code, rows, err, sent = keyoff_flash(c, "writing")
     after = err[err.find("turn the ignition off now"):]
     if (code != 0 or ended(rows).get("end") != "written"
             or "past the point of no return" not in err
             or "the write is whole and journaled" in err
             or "%," in after
-            or after.count("turn the ignition off now") < 3
+            or after.count("turn the ignition off now") != 1
+            or "Ctrl+C here asks to stop without that clear" not in after
             or first_at(sent, "07 E0 14 FF FF FF") == len(sent)):
         return f"key off, Ctrl+C while writing: exit {code} {err!r}"
     return None
@@ -556,7 +510,7 @@ def unread_case(c):
               for k in of_type(rows, "candidate")]
     if code != 3 or listed != [(names[0], "needed")] \
             or "nothing to recover" in err \
-            or f"--journal {names[0]}" not in err:
+            or f"recover {head(c, c.pinned)} --journal {names[0]}" not in err:
         return f"unread, recover: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", "x" + names[0]],
                               flash=boot, plugin=c.pinned, env_extra=unread)
@@ -578,7 +532,8 @@ def unread_case(c):
         f.write(kept)
     if other == kept or code != 4 \
             or ended(rows).get("end") != "identity_unmatched" \
-            or f"<pkg> --journal {names[0]}" in err or "writing" not in after:
+            or f"{head(c, c.pinned)} --journal {names[0]}" in err \
+            or "writing" not in after:
         return f"unread, unmatched: exit {code} {ended(rows)!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]],
                               flash=boot + ",silent", plugin=c.pinned,
@@ -613,7 +568,8 @@ def unpinned_case(c):
                               env_extra=unread)
     if code == 0 or ended(rows) \
             or "nothing was sent" not in err \
-            or f"--journal {names[0]} --same-car" not in err \
+            or f"recover {head(c)} --journal {names[0]} --same-car" \
+            not in err \
             or "writing" not in c.journal():
         return f"unpinned, no word: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0], "--same-car"],
@@ -661,7 +617,7 @@ def keyed_off(code, rows, err, sent, end):
             or reset > clear or len(polls) < 3
             or after
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
-            or "turn the ignition off now" not in err):
+            or err.count("turn the ignition off now") != 1):
         return f"key off, {end}: exit {code} {w!r} {sent[-6:]!r} {err!r}"
     return None
 
@@ -670,8 +626,9 @@ def restored_case(c):
     copy = ["--image", sha_of(os.path.join(c.backups, c.copy))]
     code, rows, err = c.write("restore", [c.copy] + copy, flash="silent")
     if code != 5 or ended(rows).get("recovery") != "needed" \
-            or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
-            not in err:
+            or f"havne-cli restore {head(c)} {word(c.copy)} --image " \
+               f"{copy[1]}" not in err \
+            or err.count(head(c)) != 1:
         return f"restored: exit {code} {rows!r} {err!r}"
     path = next(os.path.join(c.backups, n) for n in os.listdir(c.backups)
                 if n.endswith(".havnejournal"))
@@ -683,8 +640,8 @@ def restored_case(c):
     code, err = recover_altered(c, path, kept, other, "restore", [c.copy] + copy)
     if other == kept or code == 0 \
             or "the flash was begun by another plugin" not in err \
-            or "driven: havne-cli flash <uri> --plugin <pkg> --file <your " \
-               "file> --image <its SHA-256>\n" not in err:
+            or f"driven: havne-cli flash {head(c)} --file <your file> " \
+               "--image <its SHA-256>\n" not in err:
         return f"restored, another plugin's journal: exit {code} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
@@ -707,20 +664,25 @@ def cancel_case(c):
                 or w.get("recovery") != "none" \
                 or words not in (w.get("words") or ""):
             return f"cancel at {at}: exit {code} {w!r} {err!r}"
-        if (at == "run") == ("don't interrupt: this takes a while" not in err):
-            return f"cancel at {at}: no-interrupt line {err!r}"
+        if (at == "run") == ("Ctrl+C stops the run until the module's erase "
+                             "begins" not in err) or "don't interrupt" in err:
+            return f"cancel at {at}: the run's start words {err!r}"
     code, rows, err = c.write("flash", flash, env_extra=dict(
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="erasing"))
     w = ended(rows)
     if (code, w.get("end")) not in ((4, "canceled"), (0, "written")) \
-            or w.get("recovery") != "none":
+            or w.get("recovery") != "none" \
+            or err.count("don't interrupt") != (1 if code == 0 else 0):
         return f"cancel at erasing: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("flash", flash, env_extra=dict(
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
     w = ended(rows)
+    start = err.find("Ctrl+C stops the run until the module's erase begins")
     if code != 0 or w.get("end") != "written" or w.get("recovery") != "none" \
             or "past the point of no return: the write runs to its end" \
-            not in err:
+            not in err or start < 0 \
+            or err.count("the erase begins: don't interrupt") != 1 \
+            or err.find("the erase begins: don't interrupt") < start:
         return f"cancel past the floor: exit {code} {w!r} {err!r}"
     return None
 

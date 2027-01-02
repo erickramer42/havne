@@ -86,11 +86,17 @@ constexpr bool dump_bit_is_phase(uint32_t bit)
 
 constexpr char kIgnitionOffWords[] =
     "turn the ignition off now: the codes are cleared once the module stops "
-    "answering";
+    "answering; Ctrl+C here asks to stop without that clear, and the next "
+    "line says whether it stopped; waiting quietly until then";
+
+constexpr char kRunStartWords[] =
+    "this takes a while: keep this window and the link to the car open until "
+    "it ends; Ctrl+C stops the run until the module's erase begins, and a "
+    "line here says when it does";
 
 constexpr char kNoInterruptWords[] =
-    "don't interrupt: this takes a while; keep this window and the link to "
-    "the car open until it ends";
+    "the erase begins: don't interrupt from here; keep this window and the "
+    "link to the car open until the run ends";
 
 constexpr char kIgnitionOffStopWords[] =
     "stopping at the ignition-off question: the write is whole and "

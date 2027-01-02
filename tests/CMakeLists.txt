@@ -791,7 +791,7 @@ if(TARGET havne-cli)
         if(WIN32)
             set(_write_modes written,restore,corrupt,read_back,read_silent,held,same_car,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,codes,${_write_modes})
         else()
-            set(_write_modes ${_write_modes},hangup)
+            set(_write_modes ${_write_modes},hangup,held)
         endif()
         if(_app_j2534)
             set(_write_groups

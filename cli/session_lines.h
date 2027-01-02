@@ -38,17 +38,20 @@ ecuio_status_t create_within(Output& out, const char* uri,
                              bool start_first = false,
                              const JournalHold& hold = {},
                              StartClock* clock = nullptr);
-void say_unfinished_flashes(const ecuio_session_t* session);
+void say_unfinished_flashes(const ecuio_session_t* session,
+                            uint32_t quiet = UINT32_MAX);
 constexpr auto kNoticeWait = std::chrono::seconds(10);
 struct UnfinishedNotice {
     bool said = false;
+    uint32_t quiet = UINT32_MAX;
     std::chrono::steady_clock::time_point until =
         std::chrono::steady_clock::now() + kNoticeWait;
 };
 // trap: a journal is its car's, so its notice waits for the car's VIN
 void poll_unfinished_flashes(const ecuio_session_t* session,
                              UnfinishedNotice& n);
-void await_unfinished_flashes(const ecuio_session_t* session);
+void await_unfinished_flashes(const ecuio_session_t* session,
+                              uint32_t quiet = UINT32_MAX);
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info, const uint32_t* ecu = nullptr,
                   bool* no_module = nullptr);

@@ -364,7 +364,8 @@ def keyoff_case(cli, writer, d):
         return f"key off: a 10 01 after the 14: {sent[-4:]!r}"
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
-            or "turn the ignition off now" not in err
+            or err.count("turn the ignition off now") != 1
+            or "Ctrl+C here asks to stop without that clear" not in err
             or -1 in at or at != sorted(at)):
         return f"key off: exit {code} {dumps!r} {closing!r} {err!r}"
     wires = []
@@ -458,7 +459,7 @@ def dll_keyoff_case(cli, writer, dll, d):
                   if x.startswith("7E8  14 FF FF FF")), -1)
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
-            or "turn the ignition off now" not in err
+            or err.count("turn the ignition off now") != 1
             or off < 0 or clear < off):
         return f"dll key off: exit {code} {dumps!r} {closing!r} {err!r}"
     says = closing_capture_says(wire, d)
