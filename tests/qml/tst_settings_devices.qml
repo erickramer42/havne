@@ -246,6 +246,14 @@ SettingsKit {
         verify(page.isChosen(page.devices[0].base), "chosen by link and address")
         verify(!page.isChosen(page.devices[1].base))
 
+        const relay = find(page, "relayButton")
+        verify(relay.enabled, "Relay takes the dvi://bt: address the row filled")
+        type(uri, "dvi://ble:00:11:22:33:44:55")
+        verify(!relay.enabled, "not for dvi://ble:")
+        type(uri, "serial://COM3")
+        verify(!relay.enabled, "not for a serial address")
+        type(uri, "dvi://bt:00:11:22:33:44:55")
+
         page.connectFromPart.recentUris = []
         type(uri, "elm327://bt:00:11:22:33:44:55")
         compare(page.deviceAddress(page.devices[0]), "elm327://bt:00:11:22:33:44:55",
