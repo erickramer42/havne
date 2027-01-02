@@ -439,8 +439,13 @@ SettingsKit {
         const w = freshWired()
         const part = w.page.setupPart
         verify(!askedRow(w).visible, "nothing is asked before the install is judged")
+        const pages = find(w.dash, "dashPages")
+        const pagesEnd = () => pages.mapToItem(w.dash, 0, pages.height).y
+        const endBefore = pagesEnd()
         verify(part.offerIfFresh())
         tryVerify(() => askedRow(w).visible, 2000, "the row shows on Dash")
+        tryVerify(() => pagesEnd() <= askedRow(w).mapToItem(w.dash, 0, 0).y - 8 + 0.5, 2000, "the pages end above the row in the desk form")
+        verify(pagesEnd() < endBefore, "the row has room of its own")
         verify(String(stored.value("setupOffered")) !== "true", "shown but not answered: not kept")
         const restarted = createPage()
         verify(restarted.setupPart.offerIfFresh(), "a restart with the offer unanswered offers it again")
@@ -460,6 +465,7 @@ SettingsKit {
         w.dash.editing = false
         press(w.dash, "dashSetupOfferNo")
         verify(!part.offer && !askedRow(w).visible, "Not now ends it")
+        tryVerify(() => pagesEnd() === endBefore, 2000, "the room is given back when answered")
         verify(!part.offerIfFresh(), "the same install isn't asked again")
         tryVerify(() => String(stored.value("setupOffered")) === "true", 2000, "kept for the next start")
         w.page.destroy()
