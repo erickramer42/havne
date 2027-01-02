@@ -68,6 +68,157 @@ LiveViewKit {
         letGo("the session's end")
     }
 
+    Component {
+        id: batchSpy
+        SignalSpy { signalName: "valuesUpdated" }
+    }
+
+    Component {
+        id: clockComponent
+        LiveClock {
+            active: true
+            staleMs: 2000
+            property int frames: 0
+            onFrame: frames += 1
+        }
+    }
+
+    function test_liveNowMovesEvenlyBetweenSlowSamples() {
+        let now = 1000
+        const live = createTemporaryObject(clockComponent, testCase, { clock: () => now })
+        compare(live.endMs(), -1, "no sample, no end")
+        const ends = []
+        const stepTo = (at, newest) => {
+            now = at
+            if (newest !== undefined)
+                live.seen(newest)
+            ends.push(live.endMs())
+        }
+        live.seen(10000)
+        ends.push(live.endMs())
+        for (let k = 0; k < 4; ++k) {
+            for (let dt = 100; dt <= 400; dt += 100)
+                stepTo(1000 + k * 500 + dt)
+            stepTo(1000 + (k + 1) * 500, 10000 + (k + 1) * 500)
+        }
+        for (let i = 1; i < ends.length; ++i)
+            compare(ends[i] - ends[i - 1], 100, "step " + i)
+        compare(ends[ends.length - 1], 12000, "the last sample's time")
+        verify(live.slow, "samples 500 ms apart are slower than the batch tick")
+        verify(live.framing, "and the chart repaints per frame")
+
+        stepTo(now + 1300)
+        const ahead = ends[ends.length - 1]
+        compare(ahead, 12000 + 1300)
+        stepTo(now, 12550)
+        compare(ends[ends.length - 1], ahead, "the end never goes back")
+        stepTo(now + 100)
+        compare(ends[ends.length - 1], ahead, "and waits for the samples to catch up")
+
+        stepTo(now + 5000)
+        const stopped = ends[ends.length - 1]
+        compare(stopped, 12550 + 2000, "it stops at staleMs past the newest sample")
+        stepTo(now + 5000)
+        compare(ends[ends.length - 1], stopped, "a stalled link does not scroll on")
+        verify(live.stalled)
+        verify(!live.framing, "and no frame repaints an unchanged chart")
+        stepTo(now + 500, 12600)
+        verify(!live.stalled && live.framing, "a new sample starts the frames again")
+
+        live.painted(400)
+        live.frames = 0
+        wait(150)
+        now += 1199
+        wait(150)
+        compare(live.frames, 0, "a frame repaint waits 3 times the last paint's time out")
+        now += 1
+        tryVerify(() => live.frames > 0, 1000, "and comes when it has passed")
+        live.painted(1)
+        live.frames = 0
+        now += 3
+        tryVerify(() => live.frames > 0, 1000, "a short paint frames again at once")
+
+        live.active = false
+        compare(live.endMs(), -1, "a paused or hidden Live keeps no clock")
+        verify(!live.framing)
+    }
+
+    function test_aFastSourceKeepsItsOwnRepaints() {
+        let now = 0
+        const live = createTemporaryObject(clockComponent, testCase, { clock: () => now })
+        for (let k = 0; k < 6; ++k) {
+            now = k * 100
+            live.seen(5000 + k * 100)
+        }
+        verify(!live.slow, "a sample in every batch is not slow")
+        verify(!live.framing, "no repaint per frame")
+    }
+
+    function test_theEndOfAReplayLeavesTheWindowAtTheNewestSample() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const chart = findChild(page, "chart")
+        const live = findChild(page, "liveClock")
+        compare(Harness.connectNow("replay://" + Harness.replayFixtures
+                                   + "/2026-10-25-engine-start?profile=obd2&speed=max"), "",
+                "the replay connects")
+        tryVerify(() => live.newest >= 0, 5000, "the replay's samples come")
+        tryCompare(Bridge, "replayFinished", true, 10000)
+        verify(!live.active, "the clock stops at the end")
+        compare(chart.windowEnd(), -1, "the window ends at the newest sample")
+    }
+
+    function test_pausingKeepsTheRunningEdge() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const live = findChild(page, "liveClock")
+        connectMock(page)
+        tryVerify(() => live.newest >= 0, 2000, "samples come")
+        live.clock = () => live.cameAt + 300
+        tryVerify(() => live.edge === live.newest + 300, 2000, "the edge is 300 ms past the newest sample")
+        const newest = live.newest
+        page.pause()
+        verify(page.paused, "paused")
+        compare(page.viewEndMs, 300, "the paused view starts where the running edge was")
+        compare(page.snapshotEndMs, newest, "at the newest sample")
+        page.resume()
+        compare(page.viewEndMs, 0, "a resume forgets it")
+    }
+
+    function test_theChartRepaintsPerFrameOnlyWhileLiveRuns() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const chart = findChild(page, "chart")
+        const live = findChild(page, "liveClock")
+        tryVerify(() => chart.available, 2000, "the canvas is ready")
+        verify(!live.framing, "not connected")
+        connectMock(page)
+        live.gapMs = 500
+        verify(live.framing, "a slow source while Live shows")
+        const before = chart.paints
+        tryVerify(() => chart.paints >= before + 5, 3000, "painted on display frames")
+        verify(isFinite(live.paintedAt), "a paint tells the clock when it ended")
+
+        page.pause()
+        verify(page.paused, "paused")
+        verify(!live.framing, "paused: no frames")
+        wait(100)
+        const paused = chart.paints
+        wait(400)
+        compare(chart.paints, paused, "no repaint while paused")
+        page.resume()
+        live.gapMs = 500
+        verify(live.framing)
+
+        page.visible = false
+        verify(!live.framing, "hidden: no frames")
+        wait(100)
+        const updates = createTemporaryObject(batchSpy, testCase, { target: Bridge.signalModel })
+        const hidden = chart.paints
+        wait(400)
+        verify(updates.count > 0, "batches kept coming")
+        verify(chart.paints - hidden <= updates.count + 2,
+               "no frame repaints while hidden: " + (chart.paints - hidden) + " paints, "
+               + updates.count + " batches")
+    }
+
     function test_fTogglesTheChartButNotInTheFilter() {
         if (Theme.mobile)
             skip("F is a desktop's key")

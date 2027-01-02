@@ -57,6 +57,21 @@ TEST(BridgeTest, ATraceSlicesAnyNumericRowInTheUnitSystemAndBreaksOnlyAtAStall)
         EXPECT_EQ(model.trace(1001, 5000, 10), plotted)
             << "the Dashboard still traces it";
 
+        EXPECT_EQ(model.newestMs(), 19990) << "the newest plotted sample";
+        const auto firstAt = [&model](qint64 endMs) {
+            return model.chartData(5000, 0, endMs)
+                .at(0).toMap().value("samples").toList().first().toDouble();
+        };
+        EXPECT_EQ(firstAt(-1), 19990.0 - 5000.0);
+        EXPECT_EQ(firstAt(20490), 20490.0 - 5000.0)
+            << "a window that ends past the newest sample";
+        EXPECT_EQ(firstAt(10000), 19990.0 - 5000.0)
+            << "an end before the newest sample changes nothing";
+        EXPECT_EQ(model.chartData(5000, 0, 20490).at(0).toMap()
+                      .value("samples").toList().last().toDouble(),
+                  19990.0)
+            << "the trace ends at its last sample";
+
         model.updateValues({{uint16_t(2001), 1.0}}, 30000);
         const QList<double> own = model.trace(1001, 5000, 0);
         ASSERT_FALSE(own.isEmpty());

@@ -390,8 +390,11 @@ QtObject {
                 if (sp[sp.length - 2] > tMax) tMax = sp[sp.length - 2]
             }
         }
-        if (opts.windowMs > 0 && isFinite(tMax))
+        if (opts.windowMs > 0 && isFinite(tMax)) {
+            if (opts.windowEndMs > tMax)
+                tMax = opts.windowEndMs
             tMin = tMax - opts.windowMs
+        }
         if (opts.span) {
             tMin = opts.span.t0
             tMax = opts.span.t1

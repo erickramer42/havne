@@ -267,6 +267,7 @@ qt_add_qml_module(app_ui
         qml/ChartBands.qml
         qml/ComparePairs.qml
         qml/StripChart.qml
+        qml/LiveClock.qml
         qml/VehicleBook.qml
         qml/DashboardBook.qml
         qml/DashboardEdit.qml

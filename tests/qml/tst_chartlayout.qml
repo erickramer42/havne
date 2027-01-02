@@ -146,6 +146,17 @@ ChartLayoutKit {
         const xs = l.traces[0].segments[0].map(p => p.x)
         verify(xs[0] > l.plotW * 0.9, "the first sample is at x " + xs[0] + " of " + l.plotW)
         compare(xs[xs.length - 1], l.plotW - 1, "the newest at the right edge")
+        const moved = layout([series(0, [[100000, 0], [102000, 1]])],
+                             { windowMs: 30000, windowEndMs: 105000 })
+        const mx = moved.traces[0].segments[0].map(p => p.x)
+        near(mx[mx.length - 1], (moved.plotW - 1) * 27 / 30, 0.01,
+             "the window ends 3 s on: the trace stops where its sample is")
+        compare(moved.ticks[0].x, moved.plotW - 1, "now stays at the right edge")
+        compare(moved.traces[0].segments[0].length, 2, "nothing drawn past the last sample")
+        const behind = layout([series(0, [[100000, 0], [102000, 1]])],
+                              { windowMs: 30000, windowEndMs: 101000 })
+        compare(behind.traces[0].segments[0].map(p => p.x)[1], behind.plotW - 1,
+                "an end before the newest sample changes nothing")
         compare(ChartLayout.tickStep(6.5), 2)
         compare(ChartLayout.tickStep(12.5), 5)
         compare(ChartLayout.tickStep(60), 5)

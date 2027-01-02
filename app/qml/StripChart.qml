@@ -6,7 +6,8 @@ import App
 Canvas {
     id: chart
 
-    property var fetch: function(widthPx) { return [] }
+    property var fetch: function(widthPx, endMs) { return [] }
+    property var windowEnd: null
     property var layoutOpts: ({})
     property string emptyText: ""
     property real bandAlpha: 0.3
@@ -19,6 +20,7 @@ Canvas {
     property real paintMs: 0
     property real paintMaxMs: 0
     property bool moving: false
+    signal paintTook(real tookMs)
     antialiasing: !moving
     onMovingChanged: if (!moving) requestPaint()
 
@@ -139,6 +141,7 @@ Canvas {
         paints += 1
         paintMs += took
         paintMaxMs = Math.max(paintMaxMs, took)
+        paintTook(took)
     }
 
     property real digitW: 0
@@ -197,7 +200,8 @@ Canvas {
         ctx.fillStyle = Theme.surface
         ctx.fillRect(0, 0, shownW, shownH)
 
-        const series = chart.fetch(Math.ceil(shownW))
+        const end = chart.windowEnd ? chart.windowEnd() : -1
+        const series = chart.fetch(Math.ceil(shownW), end)
         if (!series || series.length === 0) {
             chart.drawn = null
             setTraces([])
@@ -213,6 +217,8 @@ Canvas {
         const opts = { measure: text => tabularWidth(ctx, text) }
         for (const k in chart.layoutOpts)
             opts[k] = chart.layoutOpts[k]
+        if (end >= 0)
+            opts.windowEndMs = end
         if (chart.holds)
             opts.held = chart.held
         const l = ChartLayout.layout(series, shownW, shownH, opts)
